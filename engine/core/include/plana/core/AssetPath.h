@@ -28,6 +28,7 @@ enum class AssetPathKind : u8 {
     Behavior,
     UiScreen,
     Sequence,
+    WaterFlow,
 };
 
 template <AssetPathKind Kind>
@@ -67,19 +68,22 @@ using ScenePath = AssetPath<AssetPathKind::Scene>;
 using BehaviorPath = AssetPath<AssetPathKind::Behavior>;
 using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
+using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
 inline constexpr std::string_view SoundCueFileSuffix = ".soundcue.json";
 inline constexpr std::string_view BehaviorFileSuffix = ".behavior.json";
 inline constexpr std::string_view UiScreenFileSuffix = ".ui.json";
-inline constexpr std::string_view EditorUiPathPrefix = "engine://ui/editor/";
+// The Editor's own content; a packaged game does not have it.
+inline constexpr std::string_view EditorContentPrefix = "engine://editor/";
+inline constexpr std::string_view EditorUiPathPrefix = "engine://editor/ui/";
 inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
 inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {
-    return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://ui/editor/");
+    return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://editor/ui/");
 }
 
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);

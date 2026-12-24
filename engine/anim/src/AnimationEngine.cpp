@@ -137,12 +137,6 @@ struct StepStats {
     f64 DurationMs = 0.0;
 };
 
-[[nodiscard]] bool HasUnresolvedJoint(const asset::HumanoidAvatarData& Avatar) {
-    return std::ranges::any_of(Avatar.Bones, [](const asset::HumanoidBoneMapping& Bone) {
-        return !Bone.JointName.empty() && Bone.JointIndex < 0;
-    });
-}
-
 // Null until the skeleton is loaded.
 [[nodiscard]] asset::SkeletonAssetPtr LoadSkeleton(
     asset::AssetManager& Assets,
@@ -287,7 +281,7 @@ struct AnimationEngine::ImplState {
         const std::string& AvatarPath
     ) {
         if (Slot.SourceAvatar == nullptr || Slot.SourceAvatarPath != AvatarPath ||
-            HasUnresolvedJoint(*Slot.SourceAvatar)) {
+            Slot.SourceAvatar->HasUnresolvedJoint()) {
             Slot.SourceAvatarPath = AvatarPath;
             Slot.SourceAvatar = Assets.FindOrLoadAvatar(AvatarPath);
         }
@@ -1186,7 +1180,7 @@ std::vector<std::optional<core::Mat4>> LimbModelMatrices(
     };
     std::vector<std::optional<core::Mat4>> Matrices(Skeleton.Joints.size());
     for (const RagdollLimbWorldPose& Limb : LimbPoses) {
-        if (Limb.JointIndex < 0 || std::cmp_greater_equal(Limb.JointIndex, Matrices.size())) {
+        if (!IsValidJointIndex(Limb.JointIndex, Matrices.size())) {
             continue;
         }
         const auto Joint = static_cast<usize>(Limb.JointIndex);

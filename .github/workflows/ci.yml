@@ -177,6 +177,9 @@ jobs:
   # `build` compiles without clang-tidy and runs the tests; `clang-tidy 1/3` to `clang-tidy 3/3` each build a third of
   # the windows-debug objects with clang-tidy on (scripts/ci/clang_tidy_shard.py), in parallel. clang-tidy took about
   # half of a Windows build.
+  # The nightly run adds `tests with drawing 1/4` to `4/4`: runners have no GPU, so every other Windows job skips the
+  # tests that draw (about 160). These jobs draw on the CPU with Mesa's Lavapipe, like the Linux jobs, which takes about
+  # two hours for all tests on one runner.
   # No Windows headless preset: windows-debug builds everything it would, and Linux checks the headless-only branches.
   windows:
     name: Windows (${{ matrix.preset }}) ${{ matrix.name }}
@@ -196,12 +199,16 @@ jobs:
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty for the build job.
       TIDY_SHARD: ${{ matrix.tidy_shard }}
       SHARDS: ${{ matrix.shards }}
+      # The part (1 to SHARDS) of the tests a nightly `tests with drawing` job runs, empty otherwise.
+      TEST_SHARD: ${{ matrix.test_shard }}
       # Build cache entry of this job: the build job's sccache objects, or a clang-tidy job's results and objects.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
       # A main push builds and saves the caches without testing: main only takes commits through the merge queue,
       # whose run built and tested that same commit (the queue's merge commit becomes main).
       RUN_TESTS: ${{ github.event_name != 'push' }}
       CTEST_PARALLEL_LEVEL: '4'
+      # A test that cannot start Vulkan fails instead of being skipped (tests/support/TestGpu.h).
+      PLANA_REQUIRE_GPU: ${{ matrix.test_shard && '1' || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -277,7 +284,7 @@ jobs:
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' || matrix.test_shard
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -289,6 +296,14 @@ jobs:
             ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-
             build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
             build-cache-win-${{ matrix.preset }}-
+
+      # Before the build: the validation layer it names is one of the vcpkg ports the build makes.
+      - name: Install a software Vulkan driver
+        if: matrix.test_shard
+        shell: pwsh
+        run: ./scripts/ci/install_software_vulkan.ps1 -ValidationLayer "$env:GITHUB_WORKSPACE\build\$env:PRESET\vcpkg_installed\x64-windows\bin\VkLayer_khronos_validation.json"
+        env:
+          PRESET: ${{ matrix.preset }}
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it).
       - name: Configure, Build, and Test
@@ -305,7 +320,8 @@ jobs:
             Write-Output "Main push: the merge queue run tested this commit; building for the caches only."
             exit 0
           }
-          ctest --preset $env:PRESET
+          $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS") } else { @() }
+          ctest --preset $env:PRESET @part
           exit $LASTEXITCODE
 
       # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
@@ -373,7 +389,7 @@ jobs:
         run: bash scripts/ci/build_cache_stats.sh
 
       - name: Save build cache
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -382,7 +398,7 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         shell: bash
         env:

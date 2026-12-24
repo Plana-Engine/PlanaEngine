@@ -20,6 +20,10 @@ inline constexpr std::array<std::string_view, 2> UiStyleFiles = {
     "engine://ui/default_styles.json",
     "game://ui/styles.json"
 };
+inline constexpr std::array<std::string_view, 2> EditorUiStyleFiles = {
+    "engine://ui/default_styles.json",
+    "engine://editor/ui/styles.json"
+};
 
 inline constexpr std::string_view DefaultUiFont = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
 

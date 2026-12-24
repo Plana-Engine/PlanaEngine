@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/SchemaUpgrade.h"
@@ -27,8 +28,7 @@ constexpr std::array<core::SchemaUpgradeStep, 0> SaveUpgradeSteps{};
 constexpr usize MaxSlotNameLength = 64;
 
 [[nodiscard]] bool IsSlotNameCharacter(char Character) noexcept {
-    return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '_' ||
-        Character == '-';
+    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
 }
 
 [[nodiscard]] std::vector<world::EntityId> CollectSavedEntities(const world::World& Source, SaveScope Scope) {

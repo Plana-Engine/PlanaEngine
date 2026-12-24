@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "FbxToGltf.h"
 #include "GltfCookJob.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -104,16 +105,16 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
 
 void GltfCookJob::AppendModelNode(usize NodeIndex) {
     const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
-    if (!Node.meshIndex.has_value() || *Node.meshIndex >= CookedMeshPaths.size() ||
-        CookedMeshPaths[*Node.meshIndex].empty()) {
+    if (!Node.meshIndex.has_value() || *Node.meshIndex >= CookedMeshes.size() ||
+        CookedMeshes[*Node.meshIndex].LogicalPath.empty()) {
         return;
     }
     asset::CookedModelNodeDescription Description{};
     Description.Name = NodeNames[NodeIndex];
-    Description.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
-    if (Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size()) {
+    Description.MeshLogicalPath = CookedMeshes[*Node.meshIndex].LogicalPath;
+    if (Node.skinIndex.has_value() && !Summary.Model.SkeletonLogicalPath.empty()) {
         // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
-        Description.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
+        Description.SkeletonLogicalPath = Summary.Model.SkeletonLogicalPath;
     } else {
         const core::Mat4& Global = NodeGlobalBindMatrices[NodeIndex];
         Description.LocalToModel = TurnedToEngineForward ? CoordinateFix * Global * CoordinateFix : Global;
@@ -248,9 +249,15 @@ core::Result<GltfCookSummary> CookGltfFile(
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
     std::filesystem::create_directories(OutputDirectory, Ec);
 
-    auto DataBuffer = fastgltf::GltfDataBuffer::FromPath(GltfPath);
+    const core::Result<std::vector<u8>> GltfBytes =
+        IsFbxFile(GltfPath) ? ConvertFbxToGlb(GltfPath) : platform::ReadFileBytes(GltfPath);
+    if (!GltfBytes) {
+        return core::Fail(GltfBytes.error());
+    }
+    const std::span<const std::byte> GltfView = std::as_bytes(std::span(*GltfBytes));
+    auto DataBuffer = fastgltf::GltfDataBuffer::FromBytes(GltfView.data(), GltfView.size());
     if (DataBuffer.error() != fastgltf::Error::None) {
-        return core::Fail(core::ErrorCode::IoFailed, "fastgltf GltfDataBuffer::FromPath failed");
+        return core::Fail(core::ErrorCode::IoFailed, "fastgltf GltfDataBuffer::FromBytes failed");
     }
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
@@ -275,7 +282,7 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
-    core::Result<core::Json> RawGltfJson = ExtractRawGltfJsonFromFile(GltfPath);
+    core::Result<core::Json> RawGltfJson = ExtractRawGltfJson(*GltfBytes);
     if (!RawGltfJson) {
         return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));
     }

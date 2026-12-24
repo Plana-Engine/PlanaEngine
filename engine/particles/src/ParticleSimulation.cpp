@@ -82,8 +82,10 @@ void EmitBursts(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        const bool KeepsEmitting = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
-        EndSec = std::max(EndSec, Emitter.Spawn.DelaySec + (KeepsEmitting ? Emitter.Spawn.DurationSec : 0.0f));
+        EndSec = std::max(
+            EndSec,
+            Emitter.Spawn.DelaySec + (Emitter.Spawn.SpawnsOverTime() ? Emitter.Spawn.DurationSec : 0.0f)
+        );
     }
     return EndSec;
 }

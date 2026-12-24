@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "FbxToGltf.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
@@ -29,8 +30,8 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
-           "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
+           "Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
+           "  --input <FILE|DIR>         Source .gltf/.glb/.vrm/.fbx file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
            "                             or one .vmd motion (baked at 60 keys a second onto --model)\n"
@@ -55,6 +56,8 @@ std::string GetCookerUsageText() {
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
            "                             folder --output: the executable and Data/ (<GAME>.pak with the cooked\n"
            "                             shaders, licenses)\n"
+           "  --list-textures            .fbx only: print the image files it needs beside it as JSON, and cook "
+           "nothing\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -83,13 +86,14 @@ struct SwitchArgument {
     bool Value = true;
 };
 
-constexpr std::array<SwitchArgument, 7> SwitchArguments{{
+constexpr std::array<SwitchArgument, 8> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
     {.Name = "--no-mips", .Target = &CookerCliOptions::GenerateMipmaps, .Value = false},
     {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
     {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
+    {.Name = "--list-textures", .Target = &CookerCliOptions::ListTextures},
     {.Name = "--json", .Target = &CookerCliOptions::PrintJson},
 }};
 
@@ -386,6 +390,8 @@ i32 RunPackage(const CookerCliOptions& Options) {
     return 0;
 }
 
+constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb", ".vrm", ".fbx"};
+
 struct GltfSource {
     std::filesystem::path File;
     std::string LogicalPrefix;
@@ -402,7 +408,7 @@ struct GltfSource {
         const std::filesystem::directory_entry& Entry = *It;
         const std::string Extension = ToLowerAscii(PathToUtf8(Entry.path().extension()));
         std::error_code EntryEc;
-        if (!Entry.is_regular_file(EntryEc) || (Extension != ".gltf" && Extension != ".glb" && Extension != ".vrm")) {
+        if (!Entry.is_regular_file(EntryEc) || !std::ranges::contains(ModelExtensions, Extension)) {
             continue;
         }
         const std::filesystem::path Name = Entry.path().lexically_relative(Directory).replace_extension();
@@ -420,9 +426,23 @@ struct GltfSource {
     return Sources;
 }
 
+i32 ListTexturesOfFbx(const std::filesystem::path& File) {
+    const core::Result<FbxTextureFiles> Textures = ListFbxTextureFiles(File);
+    if (!Textures) {
+        std::cerr << "Error: " << Textures.error().Message << "\n";
+        return 1;
+    }
+    core::Json Found = core::Json::MakeArray();
+    for (const std::filesystem::path& Texture : Textures->Found) {
+        Found.PushBack(PathToUtf8(Texture));
+    }
+    std::cout << core::ToCanonicalJsonText(core::Json{{"found", std::move(Found)}, {"missing", Textures->Missing}});
+    return 0;
+}
+
 i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& Sources) {
     if (Sources.empty()) {
-        std::cerr << "Error: No .gltf, .glb, or .vrm files found in " << Options.InputPath << "\n";
+        std::cerr << "Error: No .gltf, .glb, .vrm or .fbx files found in " << Options.InputPath << "\n";
         return 1;
     }
     GltfCookSummary Total{};
@@ -497,6 +517,9 @@ i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& Fi
     }
     if (IsVmdExtension(Extension)) {
         return RunVmdCook(Options, File);
+    }
+    if (Options.ListTextures) {
+        return ListTexturesOfFbx(File);
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
         return RunMaterialCook(Options, File);
