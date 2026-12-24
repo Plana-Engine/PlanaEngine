@@ -1470,12 +1470,18 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
     }
     if (Path == Self->WatchedSceneLogicalPath && !IsParticleEffectFile(Path)) {
         core::Result<void> Loaded = ReloadLoadedScene(Text);
-        return Report("scene", Loaded ? RefreshCachedPrefab(Self->ActiveWorld, Path, *Root) : std::move(Loaded));
+        if (Loaded) {
+            Loaded = RefreshCachedPrefab(Self->ActiveWorld, Path, *Root);
+        }
+        return Report("scene", Loaded);
     }
     if (std::ranges::contains(Self->ListBasesOfOpenPrefab(), Path, &core::PrefabPath::GetPath)) {
         core::Result<void> Loaded =
             ReloadLoadedScene(Self->Vfs.ReadText(Self->WatchedSceneLogicalPath).value_or(std::string{}));
-        return Report("base prefab", Loaded ? RefreshCachedPrefab(Self->ActiveWorld, Path, *Root) : std::move(Loaded));
+        if (Loaded) {
+            Loaded = RefreshCachedPrefab(Self->ActiveWorld, Path, *Root);
+        }
+        return Report("base prefab", Loaded);
     }
     if (std::ranges::contains(ui::UiStyleFiles, Path)) {
         return Report("UI styles", Self->Ui->LoadStyles());
