@@ -154,7 +154,7 @@
         {
           "type": "Lifetime",
           "sec": {
-            "random": [1.2, 1.8]
+            "random": [2.0, 3.2]
           }
         },
         {
@@ -163,20 +163,16 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 70.0,
+          "angle_deg": 65,
           "speed_mps": {
-            "random": [0.4, 1.2]
+            "random": [0.4, 2.6]
           }
         },
         {
           "type": "Size",
           "m": {
-            "random": [0.5, 0.9]
+            "random": [0.6, 0.95]
           }
-        },
-        {
-          "type": "Color",
-          "color": [0.5, 0.42, 0.34, 0.45]
         },
         {
           "type": "Rotation",
@@ -184,17 +180,30 @@
             "random": [0.0, 360.0]
           },
           "speed_deg_per_sec": {
-            "random": [-30.0, 30.0]
+            "random": [-40.0, 40.0]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.4, 0.31, 0.22, 1],
+              [0.48, 0.38, 0.28, 1]
+            ]
           }
         }
       ],
       "render": {
         "type": "Sprite",
-        "lighting": "Lit",
-        "texture": "engine://particles/textures/smoke_puff_4x4",
         "flipbook": {
-          "columns": 4,
-          "rows": 4
+          "columns": 8,
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
+          "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
+          "self_shadow": 0.55
         }
       },
       "spawn": {
@@ -203,15 +212,25 @@
       },
       "update": [
         {
+          "type": "Acceleration",
+          "mps2": [0.1, 0.05, 0]
+        },
+        {
           "type": "Drag",
-          "per_sec": 1.2
+          "per_sec": 1.8
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.9,
+          "strength_mps2": 0.8
         },
         {
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0.0, 0.6],
-              [1.0, 1.8]
+              [0, 0.35],
+              [0.12, 1],
+              [1, 2.4]
             ]
           }
         },
@@ -220,12 +239,24 @@
           "color": {
             "gradient": [
               [
-                0.0,
-                [1, 1, 1, 1]
+                0,
+                [1, 1, 1, 0.5]
               ],
               [
-                1.0,
-                [1, 1, 1, 0]
+                0.12,
+                [1, 1, 1, 0.4]
+              ],
+              [
+                0.4,
+                [1, 1, 1, 0.175]
+              ],
+              [
+                0.7,
+                [1, 1, 1, 0.06]
+              ],
+              [
+                1,
+                [1, 1, 1, 0.0]
               ]
             ]
           }
