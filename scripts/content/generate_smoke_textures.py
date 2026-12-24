@@ -53,6 +53,8 @@ SCATTER_FORWARD = 0.35
 MANY_TIMES_SCATTERED = ((0.34, 0.45, 1.0), (0.14, 0.13, 3.0))
 # Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
 VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
+# Old smoke has mixed with the air: without this blur its fine curls stay sharp and it looks like wool.
+OLD_SMOKE_BLUR_PIXELS = 9.0
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -285,6 +287,15 @@ def spread_past_edges(image):
     return np.concatenate([light / weight, opacity, motion], -1)
 
 
+def soften_with_age(image, age):
+    """Blurs light and opacity, age 0 to 1."""
+    reach = OLD_SMOKE_BLUR_PIXELS * age**0.8
+    opacity = image[..., 6:7] + 1e-4
+    softer = gaussian_filter(opacity, (reach, reach, 0), mode="nearest")
+    light = gaussian_filter(image[..., :6] * opacity, (reach, reach, 0), mode="nearest") / softer
+    return np.concatenate([light, softer - 1e-4, image[..., 7:]], -1)
+
+
 def to_srgb(linear):
     linear = np.clip(linear, 0.0, 1.0)
     return np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * np.maximum(linear, 1e-9) ** (1 / 2.4) - 0.055)
@@ -308,7 +319,7 @@ def main():
 
     frames = []
     for state in simulate(args.cells, args.seed):
-        frames.append(bake_frame(*state))
+        frames.append(soften_with_age(bake_frame(*state), len(frames) / (FRAMES - 1)))
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
     start = os.path.join(args.output, args.name)

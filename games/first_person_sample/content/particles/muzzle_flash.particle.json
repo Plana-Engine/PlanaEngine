@@ -2,19 +2,145 @@
   "schema_version": 1,
   "emitters": [
     {
-      "name": "flash",
-      "max_particles": 8,
+      "name": "smoke",
+      "max_particles": 24,
       "init": [
         {
           "type": "Lifetime",
           "sec": {
-            "random": [0.04, 0.06]
+            "random": [0.35, 0.7]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.004
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 10,
+          "speed_mps": {
+            "random": [0.3, 1.6]
           }
         },
         {
           "type": "Size",
           "m": {
-            "random": [0.16, 0.22]
+            "random": [0.035, 0.06]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0.0, 360.0]
+          },
+          "speed_deg_per_sec": {
+            "random": [-40.0, 40.0]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.5, 0.485, 0.44, 1],
+              [0.54, 0.525, 0.485, 1]
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "flipbook": {
+          "columns": 8,
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
+          "rows": 8
+        },
+        "six_way_light": {
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
+          "self_shadow": 0.5
+        }
+      },
+      "spawn": {
+        "burst_count": 3
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [0, 0.25, 0]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 5.0
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.12,
+          "strength_mps2": 0.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.4],
+              [0.2, 1],
+              [1, 2.6]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 0.42]
+              ],
+              [
+                0.12,
+                [1, 1, 1, 0.336]
+              ],
+              [
+                0.4,
+                [1, 1, 1, 0.147]
+              ],
+              [
+                0.7,
+                [1, 1, 1, 0.05]
+              ],
+              [
+                1,
+                [1, 1, 1, 0.0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "flash",
+      "max_particles": 20,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.035, 0.06]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.004
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 15,
+          "speed_mps": {
+            "random": [0.6, 5.0]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.05, 0.1]
           }
         },
         {
@@ -28,20 +154,28 @@
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
-        "emissive_nits": 150000.0,
-        "texture": "engine://particles/textures/muzzle_flash"
+        "emissive_nits": 40000.0,
+        "texture": "engine://particles/textures/explosion_4x4",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4
+        }
       },
       "spawn": {
-        "burst_count": 1
+        "burst_count": 5
       },
       "update": [
+        {
+          "type": "Drag",
+          "per_sec": 9.0
+        },
         {
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0.0, 0.7],
-              [0.3, 1.0],
-              [1.0, 1.15]
+              [0, 0.55],
+              [0.35, 1],
+              [1, 1.35]
             ]
           }
         },
@@ -50,12 +184,20 @@
           "color": {
             "gradient": [
               [
-                0.0,
-                [1.0, 0.85, 0.55, 1.0]
+                0,
+                [1, 0.74, 0.42, 0.9]
               ],
               [
-                1.0,
-                [1.0, 0.5, 0.15, 0.0]
+                0.3,
+                [0.45, 0.24, 0.09, 0.8]
+              ],
+              [
+                0.6,
+                [0.05, 0.020000000000000004, 0.006, 0.6]
+              ],
+              [
+                1,
+                [0.015, 0.004, 0.001, 0]
               ]
             ]
           }
@@ -64,39 +206,41 @@
     },
     {
       "name": "sparks",
-      "max_particles": 64,
+      "max_particles": 16,
       "init": [
         {
           "type": "Lifetime",
           "sec": {
-            "random": [0.06, 0.12]
+            "random": [0.05, 0.13]
           }
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.006
+          "radius_m": 0.004
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 16.0,
+          "angle_deg": 20,
           "speed_mps": {
-            "random": [5.0, 9.0]
+            "random": [6.0, 16.0]
           }
         },
         {
           "type": "Size",
-          "m": 0.018
+          "m": {
+            "random": [0.0015, 0.003]
+          }
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
-        "emissive_nits": 120000.0,
+        "emissive_nits": 12000.0,
         "texture": "engine://particles/textures/spark_streak",
-        "velocity_stretch_sec": 0.025
+        "velocity_stretch_sec": 0.012
       },
       "spawn": {
-        "burst_count": 9
+        "burst_count": 2
       },
       "update": [
         {
@@ -108,12 +252,16 @@
           "color": {
             "gradient": [
               [
-                0.0,
-                [1.0, 0.8, 0.45, 1.0]
+                0,
+                [1, 0.8, 0.5, 1]
               ],
               [
-                1.0,
-                [1.0, 0.4, 0.08, 0.0]
+                0.5,
+                [1, 0.45, 0.12, 1]
+              ],
+              [
+                1,
+                [0.4, 0.08, 0.01, 0]
               ]
             ]
           }
