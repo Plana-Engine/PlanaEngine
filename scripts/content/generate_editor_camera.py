@@ -2,7 +2,7 @@
 """Generates the editor camera preview model (CC0, fully procedural, standard library only).
 
 Output (deterministic, re-runnable):
-  content/models/editor_camera/editor_camera.gltf + .bin
+  content/editor/models/editor_camera/editor_camera.gltf + .bin
 
 A lightweight multi-material cinema camera used to visualize scene camera entities in the Editor viewport.
 Written facing +Z (standard glTF convention); plana_cooker turns it 180 degrees about +Y so the flared matte box
@@ -17,7 +17,7 @@ import os
 import struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "editor_camera")
+MODEL_DIRECTORY = os.path.join(ROOT, "content", "editor", "models", "editor_camera")
 
 
 def pbr(base, metallic, roughness):

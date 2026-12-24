@@ -477,8 +477,8 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
         ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
         : 1.0f;
     using platform::KeyCode;
-    Self->PointerPresent = !Window.IsMouseLocked();
-    Self->PointerPixels = core::Vec2{Input.PointerPosition.x * ScaleX, Input.PointerPosition.y * ScaleY};
+    Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
+    Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * core::Vec2{ScaleX, ScaleY};
     const bool Pressed = Input.WasKeyPressed(KeyCode::MouseLeft);
     ui::UiInput Frame{
         .PointerPresent = Self->PointerPresent,
@@ -568,8 +568,7 @@ std::optional<std::pair<f32, f32>> FindScroll(const world::World& Shell, std::st
     if (Placed == nullptr || Scroll == nullptr) {
         return std::nullopt;
     }
-    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
-    return std::pair{std::max(Placed->ContentSizePixels.y - Visible, 0.0f), Scroll->OffsetPixels.y};
+    return std::pair{Placed->ScrollReachPixels().y, Scroll->OffsetPixels.y};
 }
 
 }  // namespace

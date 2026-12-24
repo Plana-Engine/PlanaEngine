@@ -6,8 +6,10 @@
 #include <format>
 #include <initializer_list>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -213,21 +215,27 @@ private:
     std::optional<core::Error> Failure;
 };
 
+// Whether Count entries from First on lie inside a table of TableSize entries.
+[[nodiscard]] constexpr bool Fits(u64 First, u64 Count, u64 TableSize) noexcept {
+    return First + Count <= TableSize;
+}
+
+[[nodiscard]] constexpr bool IsFromOneTo(u32 Value, u32 Max) noexcept {
+    return Value != 0u && Value <= Max;
+}
+
 core::Result<void> CheckSubmeshes(const MeshAssetData& Mesh) {
     for (const SubmeshBinaryDescription& Sub : Mesh.Submeshes) {
-        if (Sub.LodCount == 0 || Sub.LodCount > MaxMeshLods ||
-            static_cast<u64>(Sub.BaseVertex) + Sub.VertexCount > Mesh.Header.TotalVertexCount ||
-            !AllFinite(Sub.BoundingSphere)) {
+        if (!IsFromOneTo(Sub.LodCount, MaxMeshLods) ||
+            !Fits(Sub.BaseVertex, Sub.VertexCount, Mesh.Header.TotalVertexCount) || !AllFinite(Sub.BoundingSphere)) {
             return Malformed("a submesh has a bad LOD count, vertex range or bounds");
         }
-        for (u32 LodIndex = 0; LodIndex < Sub.LodCount; ++LodIndex) {
-            const MeshLodSliceBinary& Slice = Sub.Lods[LodIndex];
-            if ((Slice.IndexCount % 3u) != 0u ||
-                static_cast<u64>(Slice.FirstIndex) + Slice.IndexCount > Mesh.Header.TotalIndexCount) {
+        for (const auto& [LodIndex, Slice] : std::views::enumerate(std::span(Sub.Lods).first(Sub.LodCount))) {
+            if ((Slice.IndexCount % 3u) != 0u || !Fits(Slice.FirstIndex, Slice.IndexCount, Mesh.Indices.size())) {
                 return Malformed(std::format("submesh LOD {} has a bad index range", LodIndex));
             }
-            for (u32 Offset = 0; Offset < Slice.IndexCount; ++Offset) {
-                if (const u32 Index = Mesh.Indices[Slice.FirstIndex + Offset]; Index >= Sub.VertexCount) {
+            for (const u32 Index : std::span(Mesh.Indices).subspan(Slice.FirstIndex, Slice.IndexCount)) {
+                if (Index >= Sub.VertexCount) {
                     return Malformed(std::format("index {} is past its submesh's {} vertices", Index, Sub.VertexCount));
                 }
             }
@@ -236,9 +244,14 @@ core::Result<void> CheckSubmeshes(const MeshAssetData& Mesh) {
     return {};
 }
 
+[[nodiscard]] std::string_view NameAt(std::span<const u8> NameBytes, u32 Offset, u32 Length) {
+    return Fits(Offset, Length, NameBytes.size()) ? core::AsText(NameBytes.subspan(Offset, Length))
+                                                  : std::string_view{};
+}
+
 core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData& Mesh) {
     const MeshHeaderBinaryDescription& MeshHdr = Mesh.Header;
-    Reader.Check(MeshHdr.MorphTargetCount > 0 && MeshHdr.MorphTargetCount <= 512u, "morph target count is not 1..512");
+    Reader.Check(IsFromOneTo(MeshHdr.MorphTargetCount, 512u), "morph target count is not 1..512");
     const std::vector<MorphTargetBinaryDescription> RawTargets =
         Reader.Array<MorphTargetBinaryDescription>(ChunkMorphTargetTable, MeshHdr.MorphTargetCount);
     Mesh.MorphDeltas = Reader.Array<MorphDeltaVertexBinary>(
@@ -250,16 +263,9 @@ core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData&
         return Read;
     }
 
-    Mesh.MorphTargetNames.resize(MeshHdr.MorphTargetCount);
-    Mesh.DefaultMorphWeights.resize(MeshHdr.MorphTargetCount, 0.0f);
-    for (u32 TIndex = 0; TIndex < MeshHdr.MorphTargetCount; ++TIndex) {
-        const MorphTargetBinaryDescription& Description = RawTargets[TIndex];
-        Mesh.DefaultMorphWeights[TIndex] = Description.DefaultWeight;
-        if (Description.NameLength > 0 &&
-            static_cast<u64>(Description.NameOffset) + Description.NameLength <= NameBytes.size()) {
-            Mesh.MorphTargetNames[TIndex] =
-                core::AsText(NameBytes.subspan(Description.NameOffset, Description.NameLength));
-        }
+    for (const MorphTargetBinaryDescription& Target : RawTargets) {
+        Mesh.DefaultMorphWeights.push_back(Target.DefaultWeight);
+        Mesh.MorphTargetNames.emplace_back(NameAt(NameBytes, Target.NameOffset, Target.NameLength));
     }
     const bool DeltasFinite = std::ranges::all_of(Mesh.MorphDeltas, [](const MorphDeltaVertexBinary& Delta) {
         return AllFinite(Delta.DeltaPosition) && AllFinite(Delta.DeltaNormal);
@@ -286,19 +292,17 @@ core::Result<SkeletonJointDescription> ReadSkeletonJoint(
     }
     SkeletonJointDescription Destination{};
     Destination.ParentIndex = Source.ParentIndex;
-    if (Source.NameLength > 0 && static_cast<u64>(Source.NameOffset) + Source.NameLength <= NameBytes.size()) {
-        Destination.Name = core::AsText(NameBytes.subspan(Source.NameOffset, Source.NameLength));
-    }
+    Destination.Name = NameAt(NameBytes, Source.NameOffset, Source.NameLength);
     Destination.BindTranslation =
         core::Vec3{Source.BindTranslation[0], Source.BindTranslation[1], Source.BindTranslation[2]};
-    const core::Quat RawQ{
-        Source.BindRotationXyzw[3],
-        Source.BindRotationXyzw[0],
-        Source.BindRotationXyzw[1],
-        Source.BindRotationXyzw[2]
-    };
-    const f32 QLengthSquared = glm::dot(RawQ, RawQ);
-    Destination.BindRotation = (QLengthSquared > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    Destination.BindRotation = core::SafeNormalizeQuat(
+        core::Quat{
+            Source.BindRotationXyzw[3],
+            Source.BindRotationXyzw[0],
+            Source.BindRotationXyzw[1],
+            Source.BindRotationXyzw[2]
+        }
+    );
     Destination.BindScale = core::Vec3{Source.BindScale[0], Source.BindScale[1], Source.BindScale[2]};
     for (usize Column = 0; Column < 4u; ++Column) {
         for (usize Row = 0; Row < 4u; ++Row) {
@@ -333,12 +337,10 @@ u32 AnimationChannelStride(const AnimationChannelBinaryDescription& Ch) {
 }
 
 core::Result<void> CheckAnimationChannels(const AnimationAssetData& Animation) {
-    for (usize ChannelIndex = 0; ChannelIndex < Animation.Channels.size(); ++ChannelIndex) {
-        const AnimationChannelBinaryDescription& Ch = Animation.Channels[ChannelIndex];
+    for (const auto& [ChannelIndex, Ch] : std::views::enumerate(Animation.Channels)) {
         const u32 Stride = AnimationChannelStride(Ch);
-        if (Stride == 0u || static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > Animation.KeyframeTimes.size() ||
-            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
-                Animation.KeyframeValues.size()) {
+        if (Stride == 0u || !Fits(Ch.FirstTimeIndex, Ch.SampleCount, Animation.KeyframeTimes.size()) ||
+            !Fits(Ch.FirstValueIndex, static_cast<u64>(Ch.SampleCount) * Stride, Animation.KeyframeValues.size())) {
             return Malformed(std::format("channel {} has a bad target, arity or key range", ChannelIndex));
         }
         const std::span<const f32> Times(Animation.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
@@ -387,9 +389,7 @@ core::Result<MeshAssetData> ReadCookedMesh(
     }
 
     for (SkinnedVertexBinary& Sv : Mesh.SkinVertices) {
-        const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
-            static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
-        if (WeightSum == 0u) {
+        if (Sv.WeightsUnorm16 == std::array<u16, 4>{}) {
             Sv.JointIndices = {0u, 0u, 0u, 0u};
             Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
         }
@@ -426,9 +426,9 @@ core::Result<TextureAssetData> ReadCookedTexture(
     ContainerChunkReader Reader(*Container);
     const auto TextureHdr = Reader.Header<TextureHeaderBinaryDescription>(ChunkTextureHeader);
     Reader.Check(
-        TextureHdr.Width > 0 && TextureHdr.Width <= 65535u && TextureHdr.Height > 0 && TextureHdr.Height <= 65535u &&
-            TextureHdr.MipLevels > 0 && TextureHdr.MipLevels <= 32u && TextureHdr.ArrayLayers > 0 &&
-            TextureHdr.ArrayLayers <= 2048u && GetCookedMipBytes(TextureHdr.PixelFormat, 1, 1) > 0,
+        IsFromOneTo(TextureHdr.Width, 65535u) && IsFromOneTo(TextureHdr.Height, 65535u) &&
+            IsFromOneTo(TextureHdr.MipLevels, 32u) && IsFromOneTo(TextureHdr.ArrayLayers, 2048u) &&
+            GetCookedMipBytes(TextureHdr.PixelFormat, 1, 1) > 0,
         "the texture size, mip count, layer count or pixel format is out of range"
     );
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -551,10 +551,7 @@ core::Result<SkeletonAssetData> ReadCookedSkeleton(
 
     ContainerChunkReader Reader(*Container);
     const auto SkeletonHdr = Reader.Header<SkeletonHeaderBinaryDescription>(ChunkSkeletonHeader);
-    Reader.Check(
-        SkeletonHdr.JointCount > 0 && SkeletonHdr.JointCount <= MaxSkeletonJoints,
-        "the joint count is out of range"
-    );
+    Reader.Check(IsFromOneTo(SkeletonHdr.JointCount, MaxSkeletonJoints), "the joint count is out of range");
     const std::vector<SkeletonJointBinaryDescription> RawJoints =
         Reader.Array<SkeletonJointBinaryDescription>(ChunkSkeletonJoints, SkeletonHdr.JointCount);
     const std::span<const u8> NameBytes = Reader.OptionalBytes(ChunkSkeletonNames);

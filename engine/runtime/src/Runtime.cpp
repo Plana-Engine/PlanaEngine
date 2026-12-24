@@ -23,6 +23,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/water/Water.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -48,6 +49,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     navigation::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
     ai::RegisterBehaviorTypes(TargetWorld);
+    water::RegisterWaterTypes(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -104,6 +106,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+    Self->TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {

@@ -43,6 +43,7 @@ flowchart TD
         Navigation["navigation"]
         Physics["physics"]
         Anim["anim"]
+        Water["water"]
     end
     subgraph Presentation
         Render["render"]
@@ -66,9 +67,10 @@ flowchart TD
     Cooker --> Asset
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
-    Gameplay --> AI & Anim & Physics
+    Gameplay --> AI & Anim & Water
     RenderExtract --> Render & Physics & Anim & Particles
     AI --> Navigation --> Physics
+    Water --> Physics
     Physics & Anim --> World & Asset
     UI --> World
     Audio & Video --> Asset
@@ -102,9 +104,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai` |
+| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
 | `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
-| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` |
+| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
@@ -237,6 +240,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
   동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
+  게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
 
@@ -252,9 +256,18 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `render_extract`에는 그리기만을 위한 변환(보간, 거르기, GPU 형식)만 둡니다.
 - **게임 흐름과 일시정지**: 게임 상태는 enum 하나이고 `StateTransition` 단계에서만 바뀝니다.
   게임 흐름은 `GameStart`가 있는 씬에서만 저절로 시작하므로, 새 레벨에 그 게임의 타이틀이 뜨지 않습니다.
-  멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지 상태)은 따로 걸립니다.
-  멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 상태에 딸린 시스템(메뉴)만 돕니다.
+  일시정지는 게임 상태 옆의 별도 enum(`RegisterPauseState`)이고 게임 상태 안에서만 있습니다(Bevy의 `SubStates`와 같음): 멈춰도 게임은 그 상태에 그대로 있어 멈춤과 재개에는 일시정지의 `OnEnter`·`OnExit`만 돌고, 게임 상태가 바뀌면 일시정지도 끝납니다.
+  한 틱에 둘 다 바뀌면 일시정지에서 먼저 나오고 게임 상태에 먼저 들어가며, 이 순서는 엔진이 정합니다.
+  `GameStateChangeRequest`는 같은 상태로 가도 나갔다 다시 들어갑니다(다시 하기).
+  세이브를 불러오거나 `NextState`를 적어 씬을 부를 때도 같은 길이라 `OnEnter`가 돕니다: 화면을 다시 열어야 하기 때문입니다.
+  새 게임에만 할 일은 새 게임을 시작하는 동작에 두거나, `OnEnter`에서 `SaveSlotResultMessage`로 불러온 게임인지 봅니다.
+  멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지)은 따로 걸립니다.
+  멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 일시정지에 딸린 시스템(메뉴)만 돕니다.
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `InPause`로 밝힙니다.
+- **세이브 슬롯** (`plana/gameplay/SaveGame.h`): 게임은 요청으로 저장·불러오기·삭제하고 다음 틱에 `SaveSlotResultMessage`로 결과를, `SaveSlotsResource`로 지금 있는 슬롯을 읽습니다.
+  세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
+- **씬보다 오래 사는 데이터**: 게임 리소스는 씬마다 기본값에서 시작하고, 타입에 `KeepsAcrossScenes`를 적은 것만 게임이 씬을 불러도 남습니다.
+  Stop, 도구로 연 씬, 새로 켠 게임은 그것도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
 - **플레이어**: 씬은 플레이어가 아니라 `PlayerStart`만 담고, 게임이 `AddOnPlayerJoined` 시스템에서 프리팹으로 캐릭터를 만듭니다.
   혼자, 다시 하기, 나중 접속이 모두 이 길입니다.
   플레이어는 `Player` 엔티티(입력 슬롯 + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
@@ -266,6 +279,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   Editor 키의 처음 값은 `Shortcuts.h` 표 하나이고, 사람이 바꾼 키는 `EditorKeymap`이 들고 있어 코드와 화면은 늘 거기서 읽습니다.
   게임패드는 연결된 것을 모두 열어 두고 읽으며, 트리거와 왼쪽 스틱 방향도 키라서 버튼처럼 액션에 묶습니다.
   혼자 하는 게임과 모든 메뉴는 마지막에 쓴 하나를 따릅니다.
+  걷기·운전처럼 키 묶음이 바뀌면 게임이 `Player.InputContext`에 컨텍스트 이름을 적고, 그 플레이어의 다음 틱부터 적용됩니다.
+- **마우스 조준** (`ResolvedInputActions::Pointer`): 게임은 0번 플레이어의 입력에서 화면 픽셀, 월드 광선, UI 위인지를 함께 받고, 카메라로 광선을 다시 만들지 않습니다.
+  광선은 플레이어가 마지막으로 본 카메라로 한 번 만들어 입력 기록에 남으므로, 창 없는 리플레이도 같은 곳을 가리킵니다.
+  마우스를 잠글지는 컨텍스트의 `mouse_mode`가 정하고, 정하지 않으면 1·3인칭 카메라일 때 잠급니다.
 - **한 PC의 여러 플레이어**: 게임이 `LocalPlayersRequest`로 인원을 정하면 늘어난 플레이어가 첫 플레이어와 같은 길(`AddOnPlayerJoined`)로 들어오고, 저마다 자기 게임패드의 입력을 `PlayerInputs`의 자기 슬롯에서 받습니다.
   키보드와 마우스는 0번 플레이어의 것이라, 게임패드가 모자라면 뒤 번호부터 가집니다.
   입력 기록과 되감기도 모든 플레이어의 입력을 되풀이합니다.
@@ -297,6 +314,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `agent::EditorCommandRegistry`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
   종류는 query(읽기), edit(변경 세트에 기록), control(실행을 움직이고 저장되지 않음)이고 프레임 경계에서 트랜잭션으로 실행됩니다.
+- **엔티티 참조의 표기**: 엔진은 이름이 바뀌거나 겹쳐도 되도록 참조를 uuid로 잡고, 사람과 에이전트에게는 이름을 함께 보입니다.
+  명령은 이름을 받아 uuid로 바꾸며, 이름이 하나로 정해지지 않으면 고르지 않고 거부합니다.
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
   응답과 도구 목록은 AI의 컨텍스트를 쓰므로 기본은 짧게 두고, 자세한 것은 이름으로 골라 요청하게 합니다(`world_query`의 `components`·`schemas`, `engine_state`의 부분 이름).
@@ -336,7 +355,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **엔진 도움말**: 내용은 [help.md](../content/ui/editor/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **엔진 도움말**: 내용은 [help.md](../content/editor/ui/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   AI가 일하는 중에 생긴 경고·에러는 MCP 도구 응답에 함께 싣고, 쉬는 중에는 바뀐 파일(에셋, 셰이더, JSON)이 반영되지 못했을 때만 엔진이 먼저 말을 겁니다.
   에이전트 세션은 중계 `scripts/dev/plana_mcp.py`로 붙고, 세션 하나가 엔진 하나를 점유합니다.
@@ -349,12 +368,17 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   사용자가 고친 파일은 덮어쓰지 않고 `kept_changes/`로 옮깁니다.
   엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`rhi::CanRunEngine`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
+  FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
   빌드는 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
+  Editor만 쓰는 콘텐츠는 `content/editor/`에 두고, 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
+  씬에는 지형과 같은 자리에 `RiverComponent`를, 흐르지 않는 물에는 `StillWaterComponent`를 놓고, 어느 자리의 수면·깊이·유속은 `water::FindWater`로 묻습니다.
+  물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
+  래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.

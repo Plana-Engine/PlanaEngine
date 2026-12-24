@@ -161,6 +161,15 @@ struct NodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct NodeArea {
+    core::Vec2 MinPixels{0.0f, 0.0f};
+    core::Vec2 SizePixels{0.0f, 0.0f};
+
+    [[nodiscard]] core::Vec2 MaxPixels() const noexcept {
+        return MinPixels + SizePixels;
+    }
+};
+
 struct NodeRuntimeComponent {
     using RuntimeOf = NodeComponent;
     using WriteKey = UiWriteKey;
@@ -180,6 +189,13 @@ struct NodeRuntimeComponent {
     core::Radians DrawRotation{};
     f32 DrawOpacity = 1.0f;
     u32 StackIndex = 0;
+
+    // Where children show: the node without its border.
+    [[nodiscard]] NodeArea InsideBorder() const noexcept;
+    // Where the node's own content goes: without its border and padding.
+    [[nodiscard]] NodeArea InsidePadding() const noexcept;
+    // How far the content can scroll.
+    [[nodiscard]] core::Vec2 ScrollReachPixels() const noexcept;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -296,6 +312,8 @@ struct UiClipKey {
 struct UiClipComponent {
     std::vector<UiClipKey> Keys;
     bool Loop = false;
+    bool Autoplay = true;
+    u32 PlayCount = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -306,6 +324,7 @@ struct UiClipRuntimeComponent {
 
     f64 StartSec = 0.0;
     bool Started = false;
+    u32 PlayCount = 0;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};
     core::Degrees Rotation{};
@@ -528,6 +547,7 @@ enum class UiLineBreak : u8 {
 struct TextLayoutComponent {
     UiJustifyText Justify = UiJustifyText::Left;
     UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
+    f32 VisibleRatio = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -584,6 +604,12 @@ enum class UiBindTarget : u8 {
     DragPayload,
     Texture,
     Drawing,
+    TransformTranslation,
+    TransformScale,
+    TransformRotation,
+    Opacity,
+    ClipPlayCount,
+    TextVisibleRatio,
 };
 
 struct UiBinding {

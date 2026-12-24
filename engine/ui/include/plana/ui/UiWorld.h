@@ -169,6 +169,8 @@ struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
 
     bool PointerUsed = false;
+    // A click here would go to the UI.
+    bool PointerOverUi = false;
     bool WheelUsed = false;
     bool NavigationUsed = false;
     bool AllInputUsed = false;
@@ -288,6 +290,8 @@ enum class UiPurpose : u8 {
     Runtime,
     Editor,
 };
+
+inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
 
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;

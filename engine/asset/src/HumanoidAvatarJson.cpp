@@ -27,9 +27,7 @@ void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Qu
     std::optional<core::Vec4> Wxyz;
     Reader.Read(Key, Wxyz);
     if (Wxyz) {
-        const core::Quat Raw{Wxyz->x, Wxyz->y, Wxyz->z, Wxyz->w};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        OutQuat = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        OutQuat = core::SafeNormalizeQuat(core::Quat{Wxyz->x, Wxyz->y, Wxyz->z, Wxyz->w});
     }
 }
 

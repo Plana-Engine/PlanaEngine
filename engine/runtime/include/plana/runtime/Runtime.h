@@ -60,7 +60,10 @@ namespace plana::gameplay {
 class IGameModule;
 struct PlayerInputs;
 struct SaveGameContents;
+struct SaveSlotItem;
+struct SaveSlotResultMessage;
 struct UiActionRequest;
+enum class SaveSlotOperation : u8;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -249,6 +252,12 @@ struct ViewerCameraInfo {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// Where the game's view is drawn, in fractions of the window.
+struct GameViewArea {
+    core::Vec2 Min{0.0f, 0.0f};
+    core::Vec2 Size{1.0f, 1.0f};
+};
+
 // A scene file (empty path: none) and the edits it does not have yet.
 struct UnsavedScene {
     std::string Path;
@@ -284,6 +293,13 @@ public:
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    // The input_bindings context the first player's input is read in.
+    [[nodiscard]] core::StringId GetInputContext() const;
+
+    // For a tool that draws the game in part of its window; empty while it shows no game view.
+    void SetGameViewArea(const std::optional<GameViewArea>& Area) noexcept;
+    // The InputFrame::PointerPosition over this pixel of the game's view.
+    [[nodiscard]] core::Vec2 GameViewToWindow(core::Vec2 ViewPixels) const noexcept;
 
     [[nodiscard]] bool SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions);
 
@@ -499,7 +515,7 @@ private:
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
-    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void SendUiAction(const gameplay::UiActionRequest& Request);
@@ -582,6 +598,16 @@ private:
     void WritePlayerSettingsIfChanged();
     [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
+    [[nodiscard]] core::Result<void> DeleteSaveSlot(core::StringId Slot);
+    [[nodiscard]] std::vector<gameplay::SaveSlotItem> ListSaveSlots() const;
+    void NoteSaveSlotResult(
+        core::StringId Slot,
+        gameplay::SaveSlotOperation Operation,
+        const core::Result<void>& Outcome
+    );
+    void AnswerSaveSlotRequests();
+    void SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result);
+    void RepeatSaveSlotAnswers();
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
     void ApplyPendingGameQuit();
@@ -609,6 +635,10 @@ private:
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
+    // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
+    [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
+    [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
 
     [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(
         std::string_view LogicalOrPhysicalPath,
@@ -618,15 +648,15 @@ private:
         std::string_view LogicalPath,
         const core::Json& Root,
         std::string Text,
-        const gameplay::SaveGameContents* Save = nullptr,
-        const core::Json& InstanceEdits = core::Json::MakeObject()
+        const gameplay::SaveGameContents* Save,
+        const world::SceneEditSet& InstanceEdits
     );
     struct SceneFileForEdits;
     [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
         std::string_view LogicalPath,
         const gameplay::SaveGameContents* Save
     );
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> PutEditsOnLoadedScene(
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReplaceWorldFromEditedScene(
         std::string_view LogicalPath,
         SceneFileForEdits File,
         world::SceneEditSet Edits,

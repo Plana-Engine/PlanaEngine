@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -26,6 +27,7 @@ using StackWorld = world::SystemWorld<
         GlobalZIndexComponent,
         TextComponent,
         TextRuntimeComponent,
+        TextLayoutComponent,
         ImageNodeComponent,
         TextureNodeComponent,
         UiTextures,
@@ -40,6 +42,8 @@ using StackWorld = world::SystemWorld<
         SliderComponent,
         ScrollPositionComponent,
         UiScrollBarDrag,
+        UiDrag,
+        UiInput,
         TextInputComponent,
         TextInputRuntimeComponent,
         UiTime,
@@ -283,7 +287,7 @@ void DrawWidgetParts(
         if (const UiCheckboxStyle* Style = Styles.FindCheckbox(Checkbox->Style); Style != nullptr) {
             const f32 BoxSize = Style->BoxSizePixels * Scale;
             const core::Vec2 BoxMin{
-                Placed.PositionPixels.x + Placed.BorderPixels.x,
+                Placed.InsideBorder().MinPixels.x,
                 Placed.PositionPixels.y + ((Placed.SizePixels.y - BoxSize) * 0.5f),
             };
             const f32 Radius = Style->CornerRadiusPixels * Scale;
@@ -384,8 +388,7 @@ void DrawEditMarks(
     core::UiDrawList& Out
 ) {
     const f32 Scale = World.GetResource<UiScale>().Factor;
-    const core::Vec2 Origin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
+    const core::Vec2 Origin = Placed.InsidePadding().MinPixels;
     const f32 Thickness = Marks.Style->CaretWidthPixels * Scale;
     if (!OverText) {
         const WidgetPart Selection{
@@ -577,6 +580,7 @@ void DrawText(
         return;
     }
     const std::optional<EditMarks> Marks = FindEditMarks(World, Entity, *Text);
+    const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
     }
@@ -584,15 +588,12 @@ void DrawText(
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,
-                .Offset = Placed.PositionPixels +
-                    core::Vec2{
-                        Placed.BorderPixels.x + Placed.PaddingPixels.x,
-                        Placed.BorderPixels.y + Placed.PaddingPixels.y,
-                    },
+                .Offset = Placed.InsidePadding().MinPixels,
                 .ColorRgba8 = core::PackUiColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
                 .Transform = Place.Transform(),
                 .Scissor = Scissor,
+                .VisibleRatio = Layout != nullptr ? Layout->VisibleRatio : 1.0f,
             }
         );
     }
@@ -667,6 +668,9 @@ struct StackWalk {
 
     StackWorld& World;
     core::UiDrawList& Out;
+    // The node being dragged (invalid for none) follows the pointer over everything else.
+    world::EntityId Dragged{};
+    core::Vec2 DragPixels{0.0f, 0.0f};
     std::vector<DeferredNode> Deferred;
     u32 NextIndex = 0;
 
@@ -687,6 +691,14 @@ struct StackWalk {
             if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Node->Entity);
                 Global != nullptr && !(RootDeferred && Item.Node == Root)) {
                 Deferred.push_back(DeferredNode{.Node = Item.Node, .Parent = Item.Parent, .Value = Global->Value});
+                continue;
+            }
+            if (Dragged.IsValid() && Item.Node->Entity == Dragged && !(RootDeferred && Item.Node == Root)) {
+                DrawPlace Parent = Item.Parent;
+                Parent.DrawCenter += DragPixels;
+                Deferred.push_back(
+                    DeferredNode{.Node = Item.Node, .Parent = Parent, .Value = std::numeric_limits<i32>::max()}
+                );
                 continue;
             }
             const DrawPlace Place = DrawOne(Item.Node->Entity, Item.Parent);
@@ -741,6 +753,10 @@ void StackSystem(StackWorld& World) {
     auto& Layout = World.GetResource<UiLayoutService>();
     const auto RootLayers = OrderForDrawing(World, Layout);
     StackWalk Walk{.World = World, .Out = Out};
+    if (const UiDrag& Drag = World.GetResource<UiDrag>(); Drag.Dragging) {
+        Walk.Dragged = World.Resolve(Drag.Source);
+        Walk.DragPixels = World.GetResource<UiInput>().PointerPixels - Drag.StartPixels;
+    }
     for (usize First = 0; First < Layout.Roots.size();) {
         usize End = First;
         while (End < Layout.Roots.size() && RootLayers[End] == RootLayers[First]) {
@@ -760,16 +776,7 @@ void StackSystem(StackWorld& World) {
 }  // namespace
 
 SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale) {
-    const core::Vec2 ContentMin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
-    const core::Vec2 ContentSize = glm::max(
-        Placed.SizePixels -
-            core::Vec2{
-                Placed.BorderPixels.x + Placed.BorderPixels.z + Placed.PaddingPixels.x + Placed.PaddingPixels.z,
-                Placed.BorderPixels.y + Placed.BorderPixels.w + Placed.PaddingPixels.y + Placed.PaddingPixels.w,
-            },
-        core::Vec2(0.0f)
-    );
+    const auto [ContentMin, ContentSize] = Placed.InsidePadding();
     const f32 MiddleY = ContentMin.y + (ContentSize.y * 0.5f);
     const f32 Thickness = Style.TrackThicknessPixels * Scale;
     const core::Vec2 ThumbSize = Style.ThumbSizePixels * Scale;
@@ -787,8 +794,9 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
     const UiScrollBarStyle& Style,
     f32 Scale
 ) {
-    const f32 Visible = Placed.SizePixels.y - Placed.BorderPixels.y - Placed.BorderPixels.w;
-    const f32 Reach = Placed.ContentSizePixels.y - Visible;
+    const NodeArea View = Placed.InsideBorder();
+    const f32 Visible = View.SizePixels.y;
+    const f32 Reach = Placed.ScrollReachPixels().y;
     if (!(Visible > 0.0f) || Reach <= 0.5f) {
         return std::nullopt;
     }
@@ -797,10 +805,7 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
         std::min(std::max(Visible * Visible / Placed.ContentSizePixels.y, Style.MinThumbPixels * Scale), Visible);
     const f32 Travel = Visible - Thumb;
     const f32 Fraction = std::clamp(Placed.ScrollOffsetPixels.y / Reach, 0.0f, 1.0f);
-    const core::Vec2 TrackMin{
-        Placed.PositionPixels.x + Placed.SizePixels.x - Placed.BorderPixels.z - Width,
-        Placed.PositionPixels.y + Placed.BorderPixels.y,
-    };
+    const core::Vec2 TrackMin{View.MaxPixels().x - Width, View.MinPixels.y};
     return ScrollBarPlace{
         .TrackMin = TrackMin,
         .TrackSize = core::Vec2{Width, Visible},

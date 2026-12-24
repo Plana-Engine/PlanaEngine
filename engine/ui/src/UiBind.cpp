@@ -54,7 +54,7 @@ const core::Json* UiBindingFrame::ReadGameValue(const UiBindSource& Source) {
 namespace {
 
 using BindWorld = world::SystemWorld<
-    world::Reads<UiBindComponent, world::ChildOfComponent, TextInputRuntimeComponent, UiPreviewItem>,
+    world::Reads<UiBindComponent, world::ChildOfComponent, TextInputRuntimeComponent>,
     world::Writes<
         UiBindingFrame,
         TextComponent,
@@ -70,7 +70,11 @@ using BindWorld = world::SystemWorld<
         ButtonComponent,
         DragSourceComponent,
         TextureNodeComponent,
-        DrawingNodeComponent>>;
+        DrawingNodeComponent,
+        UiTransformComponent,
+        UiOpacityComponent,
+        UiClipComponent,
+        TextLayoutComponent>>;
 
 bool IsText(core::FieldKind Kind) {
     return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
@@ -87,6 +91,10 @@ bool IsWholeNumber(core::FieldKind Kind) {
 
 bool IsNumber(core::FieldKind Kind) {
     return IsWholeNumber(Kind) || Kind == core::FieldKind::Float32 || Kind == core::FieldKind::Float64;
+}
+
+bool IsVector2(core::FieldKind Kind) {
+    return Kind == core::FieldKind::Vector2;
 }
 
 bool IsPosition(core::FieldKind Kind) {
@@ -241,6 +249,18 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<TextureNodeComponent, &TextureNodeComponent::Texture>(&IsText);
         case UiBindTarget::Drawing:
             return FieldRule<DrawingNodeComponent, &DrawingNodeComponent::Drawing>(&IsText);
+        case UiBindTarget::TransformTranslation:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::TranslationPixels>(&IsVector2);
+        case UiBindTarget::TransformScale:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::Scale>(&IsVector2);
+        case UiBindTarget::TransformRotation:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::Rotation>(&IsNumber);
+        case UiBindTarget::Opacity:
+            return FieldRule<UiOpacityComponent, &UiOpacityComponent::Value>(&IsNumber);
+        case UiBindTarget::ClipPlayCount:
+            return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
+        case UiBindTarget::TextVisibleRatio:
+            return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
     }
     std::unreachable();
 }
@@ -248,17 +268,6 @@ TargetRule RuleOf(UiBindTarget Target) {
 // A list item that is an object can hold any kind, which is known only when it is read.
 bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
     return Kind == core::FieldKind::Object || RuleOf(Target).Accepts(Kind);
-}
-
-const core::Json* FindItem(BindWorld& World, const UiBindingFrame& Frame, world::EntityId Entity) {
-    const world::EntityId Row = FindUp(World, Entity, [&Frame](world::EntityId At) {
-        return Frame.Rows.contains(At.Pack64());
-    });
-    if (Row.IsValid()) {
-        return Frame.Rows.at(Row.Pack64());
-    }
-    const std::optional<core::Json>& Preview = World.GetResource<UiPreviewItem>().Value;
-    return Preview.has_value() ? &*Preview : nullptr;
 }
 
 const core::Json* ReadSource(

@@ -21,7 +21,12 @@ add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
+    src/FbxAnimations.cpp
+    src/FbxMaterials.cpp
+    src/FbxMeshes.cpp
+    src/FbxToGltf.cpp
     src/GamePackager.cpp
+    src/GlbWriter.cpp
     src/MmdRigCooker.cpp
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
@@ -61,6 +66,7 @@ target_link_libraries(plana_cooker_lib
         plana::platform
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
+        ufbx::ufbx
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus
@@ -137,7 +143,6 @@ foreach(_plana_model IN ITEMS
     lookdev_kit/lookdev_kit.gltf
     pbr_material_kit/pbr_material_kit.gltf
     particle_showcase_glass/particle_showcase_glass.gltf
-    editor_camera/editor_camera.gltf
     campfire/campfire.gltf
 )
     get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
@@ -145,6 +150,14 @@ foreach(_plana_model IN ITEMS
         "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
     _plana_cook_engine_asset("models/${_plana_model}" "models/${_plana_model_name}" ${_plana_model_files})
 endforeach()
+
+# A packaged game has no Editor content.
+if(NOT PLANA_SHIPPING)
+    file(GLOB _plana_editor_camera_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/*")
+    _plana_cook_engine_asset(
+        "editor/models/editor_camera/editor_camera.gltf" "editor/models/editor_camera" ${_plana_editor_camera_files}
+    )
+endif()
 
 # Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py) and IES
 # light profiles: the key is the path in content/ without the extension.

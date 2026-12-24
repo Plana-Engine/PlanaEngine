@@ -22,11 +22,19 @@ void EditorSession::ImplState::PlaceViewport() {
     if (!Image.has_value() || TargetRenderer == nullptr) {
         ViewportRect.reset();
         ViewportFocused = false;
+        RuntimePtr->SetGameViewArea(std::nullopt);
     } else {
         ViewportRect = Image;
         const u32 Width = static_cast<u32>(std::max(64.0f, Image->SizePixels.x));
         const u32 Height = static_cast<u32>(std::max(64.0f, Image->SizePixels.y));
         TargetRenderer->SetViewportSize(Width, Height);
+        const core::Vec2 TargetPixels{
+            static_cast<f32>(TargetRenderer->GetTargetWidth()),
+            static_cast<f32>(TargetRenderer->GetTargetHeight())
+        };
+        RuntimePtr->SetGameViewArea(
+            runtime::GameViewArea{.Min = Image->MinPixels / TargetPixels, .Size = Image->SizePixels / TargetPixels}
+        );
         Shell.SetTexture(
             "viewport"_id,
             ui::UiImageInfo{

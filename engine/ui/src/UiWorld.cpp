@@ -12,6 +12,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "UiWriteKey.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
@@ -31,18 +32,33 @@ namespace {
 
 bool IsLanguageCode(std::string_view Code) {
     return !Code.empty() && Code.size() <= 16 && std::ranges::all_of(Code, [](char Character) {
-        return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-';
+        return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '-';
     });
 }
 
-core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::string_view Language) {
+std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
+    if (Purpose == UiPurpose::Editor) {
+        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
+    }
+    return {
+        std::format("engine://localization/engine_{}.json", Language),
+        std::format("game://localization/{}.json", Language)
+    };
+}
+
+core::Result<UiStrings> LoadLanguageStrings(
+    const UiFileReader& ReadFile,
+    UiPurpose Purpose,
+    std::string_view Language
+) {
     UiStrings Strings;
     bool AnyTable = false;
-    for (const std::string_view PathFormat : {"engine://localization/engine_{}.json", "game://localization/{}.json"}) {
-        const std::string Path = std::vformat(PathFormat, std::make_format_args(Language));
+    std::string Missing;
+    for (const std::string& Path : ListStringTables(Purpose, Language)) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
             if (Bytes.error().Code == core::ErrorCode::NotFound) {
+                Missing += std::format("{}{}", Missing.empty() ? "" : ", ", Path);
                 continue;
             }
             return core::Fail(Bytes.error().Code, std::format("string table '{}': {}", Path, Bytes.error().Message));
@@ -63,11 +79,7 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     if (!AnyTable) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format(
-                "language '{0}' has no string table: neither engine://localization/engine_{0}.json nor "
-                "game://localization/{0}.json exists",
-                Language
-            )
+            std::format("language '{}' has no string table (looked for {})", Language, Missing)
         );
     }
     return Strings;
@@ -114,6 +126,7 @@ struct UiWorld::Impl {
     std::vector<ScreenFile> Screens;
     core::Json StackScene;
     const world::World* Game = nullptr;
+    std::optional<core::Json> PreviewItem;
     UiListTemplates Templates;
     std::vector<core::StringId> ActionNames;
 
@@ -123,13 +136,13 @@ struct UiWorld::Impl {
 
 namespace {
 
-core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
+core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Purpose) {
     std::vector<core::Json> Files;
     core::Result<UiStyles> Styles = UiStyles{};
-    for (const std::string_view Path : UiStyleFiles) {
+    for (const std::string_view Path : Purpose == UiPurpose::Editor ? EditorUiStyleFiles : UiStyleFiles) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
-            if (Bytes.error().Code == core::ErrorCode::NotFound && Path != UiStyleFiles.front()) {
+            if (Bytes.error().Code == core::ErrorCode::NotFound && Path.starts_with("game://")) {
                 continue;
             }
             return core::Fail(Bytes.error().Code, std::format("style file '{}': {}", Path, Bytes.error().Message));
@@ -215,7 +228,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     }
 
     if (auto* Frame = Entities.TryGetResource<UiBindingFrame>(); Frame != nullptr) {
-        Frame->Begin(Self->Game);
+        Frame->Begin(Self->Game, Self->PreviewItem);
         if (Self->Game != nullptr) {
             SyncListItems(Entities, Self->Templates, *Frame);
         }
@@ -392,13 +405,13 @@ void MoveFocusToTop(const UiScreens& Before, std::vector<UiScreenLayer>& After, 
 }  // namespace
 
 core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
-    std::optional<core::Json> PreviewItem;
+    std::optional<core::Json> NextPreview;
     for (const ScreenFile& Open : Next) {
-        if (Open.PreviewItem.has_value() && PreviewItem.has_value()) {
+        if (Open.PreviewItem.has_value() && NextPreview.has_value()) {
             return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a preview_item");
         }
         if (Open.PreviewItem.has_value()) {
-            PreviewItem = Open.PreviewItem;
+            NextPreview = Open.PreviewItem;
         }
     }
     core::Json Scene = MergeScenes(Next);
@@ -420,7 +433,7 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
     auto& Shown = *Entities.TryGetResource<UiScreens>();
     MoveFocusToTop(Shown, Layers, *Entities.TryGetResource<InputFocus>());
     Shown.Layers = std::move(Layers);
-    Entities.TryGetResource<UiPreviewItem>()->Value = std::move(PreviewItem);
+    PreviewItem = std::move(NextPreview);
     *Entities.TryGetResource<UiFileOrder>() = ReadFileOrder(Entities, Scene);
     Screens = std::move(Next);
     StackScene = std::move(Scene);
@@ -441,7 +454,7 @@ core::Result<void> UiWorld::CheckStyles() const {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile); !Read) {
+    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile, Self->Purpose); !Read) {
         return core::Fail(std::move(Read).error());
     }
     return {};
@@ -455,7 +468,7 @@ core::Result<void> UiWorld::LoadStyles() {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile);
+    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile, Self->Purpose);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
@@ -515,13 +528,13 @@ core::Result<void> UiWorld::SetLanguage(std::string_view Language) {
             std::format(R"('{}' is not a language code: lowercase letters, digits and '-', such as "ko")", Language)
         );
     }
-    auto Shown = LoadLanguageStrings(Self->ReadFile, Language);
+    auto Shown = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Language);
     if (!Shown) {
         return core::Fail(Shown.error().Code, Shown.error().Message);
     }
     UiStringTable Loaded;
     if (Language != Self->DefaultLanguage) {
-        auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->DefaultLanguage);
+        auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Self->DefaultLanguage);
         if (!Fallback) {
             return core::Fail(Fallback.error().Code, std::format("default language: {}", Fallback.error().Message));
         }
@@ -732,7 +745,6 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiStringTable{});
     Entities.SetResource(UiStyles{});
     Entities.SetResource(UiBindingFrame{});
-    Entities.SetResource(UiPreviewItem{});
     Entities.SetResource(UiFileOrder{});
     Entities.SetResource(UiTextures{});
     Entities.SetResource(UiDrawings{});

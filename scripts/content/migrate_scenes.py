@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite old scene and prefab files to the current format, after saving a backup.
+"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup.
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
 scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
 from format_json import to_canonical_text  # noqa: E402
 
+INPUT_BINDINGS_NAME = "input_bindings.json"
 ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -230,6 +231,17 @@ def migrate_collider_layers(scene: dict) -> None:
                 collider.pop("layer", None)
 
 
+def migrate_input_bindings(bindings: dict) -> None:
+    """Axis 'use_*' switches became the 'sources' list; the context a player's input is read in left the file for the
+    Player component."""
+    bindings.pop("active_context", None)
+    for context in bindings.get("contexts", {}).values():
+        for axis in context.get("axes", {}).values():
+            for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
+                if axis.pop(f"use_{name}", False):
+                    axis.setdefault("sources", []).append(name.title().replace("_", ""))
+
+
 STEPS = [
     check_schema_version,
     rename_fields,
@@ -299,9 +311,10 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    for step in STEPS:
+    is_input_bindings = path.name == INPUT_BINDINGS_NAME
+    for step in [migrate_input_bindings] if is_input_bindings else STEPS:
         step(scene)
-    sequences = timeline_sequences(scene, path)
+    sequences = {} if is_input_bindings else timeline_sequences(scene, path)
     if json.dumps(scene, sort_keys=True) == before:
         return False
     for sequence_path, sequence in sequences.items():
@@ -328,7 +341,8 @@ def main(argv: list[str]) -> int:
     changed = 0
     for arg in argv:
         root = Path(arg)
-        files = sorted([*root.rglob("*.scene.json"), *root.rglob("*.prefab.json")]) if root.is_dir() else [root]
+        patterns = ("*.scene.json", "*.prefab.json", INPUT_BINDINGS_NAME)
+        files = sorted(path for pattern in patterns for path in root.rglob(pattern)) if root.is_dir() else [root]
         for path in files:
             try:
                 migrated = migrate(path, backup_directory)
