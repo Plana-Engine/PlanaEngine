@@ -162,6 +162,9 @@ struct GraphicsPipelineArrays {
     for (Format ColorFormat : Description.ColorAttachmentFormats) {
         Arrays.ColorFormats.push_back(ToVkFormat(ColorFormat));
         Arrays.BlendAttachments.push_back(MakeBlendAttachment(Description));
+        if (FragmentShader == nullptr) {
+            Arrays.BlendAttachments.back().colorWriteMask = 0u;
+        }
     }
     return Arrays;
 }
