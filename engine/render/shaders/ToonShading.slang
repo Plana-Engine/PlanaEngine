@@ -196,13 +196,13 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         Split = Globals.GetHairSpecularStrandSplit();
         // The normal bends the pattern along each modeled lock.
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward)) +
-                             dot(N - SphereNormal, FaceRight) * 0.35;
+                             dot(N - SphereNormal, FaceRight) * 0.18;
         const float Lock = StrandNoise(Around * 5.0 + 64.0);
         const float Tooth = 1.0 - abs(frac(Around * 12.0 + StrandNoise(Around * 6.0 + 256.0) * 0.9) * 2.0 - 1.0);
         StrandShift = (Lock - 0.5) * 0.04 * Split;
-        CrownEdge = lerp(-0.055, 0.02, StrandNoise(Around * 7.0 + 32.0));
+        CrownEdge = lerp(-0.08, 0.03, StrandNoise(Around * 7.0 + 32.0));
         OnCrown = smoothstep(0.0, 0.12, dot(SphereNormal, HeadUp)) *
-                  smoothstep(0.22, 0.34, StrandNoise(Around * 4.0 + 512.0));
+                  smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0));
         ToothLength = 0.015 + 0.19 * Tooth * lerp(0.15, 1.0, StrandNoise(Around * 13.0 + 128.0));
     }
 
