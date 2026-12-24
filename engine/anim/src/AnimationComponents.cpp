@@ -50,7 +50,9 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             .Field("TransitionHalfLifeSec", &AnimatorComponent::TransitionHalfLifeSec)
             .Describe("State change: seconds for the offset to the old pose to halve (0 = cut)")
             .Field("UpperBodyAction", &AnimatorComponent::UpperBodyAction)
-            .Describe("Upper-body masked/additive layer: a clip path, or a layer of the graph player's profile")
+            .Describe(
+                "Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph"
+            )
             .Field("UpperBodyWeight", &AnimatorComponent::UpperBodyWeight)
             .Describe("Upper-body layer blend weight [0..1]")
             .Field("EnableRootMotion", &AnimatorComponent::EnableRootMotion)
@@ -181,7 +183,7 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
         core::TypeBuilder<LocomotionInputRuntimeComponent>(
             "Posture and movement the character's physics leaves it in, for its animation (runtime only)"
         )
-            .EnumField("Posture", &LocomotionInputRuntimeComponent::Posture)
+            .Field("Posture", &LocomotionInputRuntimeComponent::Posture)
             .Describe("Posture")
             .Field("OnGround", &LocomotionInputRuntimeComponent::OnGround)
             .Describe("The feet stand on the ground")
@@ -299,7 +301,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             "motion"
         )
             .Field("ActionStateName", &AnimatorRuntimeComponent::ActionStateName)
-            .EnumField("TargetState", &AnimatorRuntimeComponent::TargetState)
+            .Field("TargetState", &AnimatorRuntimeComponent::TargetState)
             .Field("TargetCustomStateName", &AnimatorRuntimeComponent::TargetCustomStateName)
             .Field("UpperBodyActionName", &AnimatorRuntimeComponent::UpperBodyActionName)
             .Field("UpperBodyActionWeight", &AnimatorRuntimeComponent::UpperBodyActionWeight)
@@ -314,7 +316,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("ExternalClipPath", &AnimatorRuntimeComponent::ExternalClipPath)
             .Field("ExternalTimeSec", &AnimatorRuntimeComponent::ExternalTimeSec)
             .Field("StateInitialized", &AnimatorRuntimeComponent::StateInitialized)
-            .EnumField("ActiveState", &AnimatorRuntimeComponent::ActiveState)
+            .Field("ActiveState", &AnimatorRuntimeComponent::ActiveState)
             .Field("ActiveCustomStateName", &AnimatorRuntimeComponent::ActiveCustomStateName)
             .Field("StateLocalTimeSec", &AnimatorRuntimeComponent::StateLocalTimeSec)
             .Field("StateMovingClip", &AnimatorRuntimeComponent::StateMovingClip)

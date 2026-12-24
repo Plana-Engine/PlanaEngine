@@ -19,8 +19,6 @@ namespace plana::runtime {
 
 inline constexpr std::string_view GameAssetManifestPath = "game://cooked/asset_manifest.json";
 
-[[nodiscard]] bool IsModelSource(std::string_view ContentPath);
-
 // The key a file of a game's content folder cooks to, the same one the build gives it (cmake/PlanaGameProject.cmake).
 [[nodiscard]] std::optional<std::string> FindGameCookKey(std::string_view ContentPath);
 

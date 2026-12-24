@@ -1,5 +1,6 @@
 #include "UiVideoPlayers.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
@@ -55,90 +56,101 @@ void UiVideoPlayers::Stop(Player& Stopped) {
     }
 }
 
-std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Shown) {
-    auto [Found, Started] = Players.try_emplace(Shown.NodeKey);
-    Player& Playing = Found->second;
-    Playing.ShownThisFrame = true;
-    if (!Started && Playing.Video != Shown.Video) {
-        Stop(Playing);
-        Playing = Player{};
-        Started = true;
+core::Result<void> UiVideoPlayers::Start(Player& Playing, bool Loop) {
+    core::Result<std::vector<u8>> Bytes = ReadVideo(Playing.Video);
+    if (!Bytes) {
+        return core::Fail(std::move(Bytes).error());
     }
-    const auto Fail = [&](const core::Error& Error) -> std::optional<ui::UiVideoFrame> {
-        PLANA_LOG_WARN("Video '{}' does not play: {}", Playing.Video, Error.Message);
-        Stop(Playing);
-        Playing.Failed = true;
-        return std::nullopt;
+    core::Result<video::VideoClip> Clip = video::VideoClip::Read(*std::move(Bytes));
+    if (!Clip) {
+        return core::Fail(std::move(Clip).error());
+    }
+    Playing.Clip = std::make_unique<video::VideoClip>(*std::move(Clip));
+    Playing.Decoder = std::make_unique<video::VideoDecoder>();
+    if (core::Result<void> Opened = Playing.Decoder->Open(*Playing.Clip); !Opened) {
+        return Opened;
+    }
+    const std::span<const u8> SoundBytes = Playing.Clip->GetSoundBytes();
+    const core::Result<audio::AudioStreamHandle> Sound = Audio.OpenStreamFromMemory(
+        std::vector<u8>(SoundBytes.begin(), SoundBytes.end()),
+        audio::SoundCategory::Effects,
+        Playing.Video
+    );
+    if (!Sound) {
+        return core::Fail(Sound.error());
+    }
+    Playing.Sound = *Sound;
+    Audio.SetStreamLooping(Playing.Sound, Loop);
+    Audio.Play(Playing.Sound);
+    const u32 Width = Playing.Clip->GetHeader().Width;
+    const u32 Height = Playing.Clip->GetHeader().Height;
+    Playing.Planes = {
+        Textures.Create(Width, Height),
+        Textures.Create(Width / 2u, Height / 2u),
+        Textures.Create(Width / 2u, Height / 2u),
     };
-    if (Started) {
-        Playing.Video = Shown.Video;
-        core::Result<std::vector<u8>> Bytes = ReadVideo(Shown.Video);
-        if (!Bytes) {
-            return Fail(Bytes.error());
-        }
-        core::Result<video::VideoClip> Clip = video::VideoClip::Read(std::move(*Bytes));
-        if (!Clip) {
-            return Fail(Clip.error());
-        }
-        Playing.Clip = std::make_unique<video::VideoClip>(std::move(*Clip));
-        Playing.Decoder = std::make_unique<video::VideoDecoder>();
-        if (core::Result<void> Opened = Playing.Decoder->Open(*Playing.Clip); !Opened) {
-            return Fail(Opened.error());
-        }
-        const std::span<const u8> SoundBytes = Playing.Clip->GetSoundBytes();
-        core::Result<audio::AudioStreamHandle> Sound =
-            Audio.OpenStreamFromMemory(std::vector<u8>(SoundBytes.begin(), SoundBytes.end()), Playing.Video);
-        if (!Sound) {
-            return Fail(Sound.error());
-        }
-        Playing.Sound = *Sound;
-        Audio.SetStreamLooping(Playing.Sound, Shown.Loop);
-        Audio.Play(Playing.Sound);
-        const u32 Width = Playing.Clip->GetHeader().Width;
-        const u32 Height = Playing.Clip->GetHeader().Height;
-        Playing.Planes = {
-            Textures.Create(Width, Height),
-            Textures.Create(Width / 2u, Height / 2u),
-            Textures.Create(Width / 2u, Height / 2u),
-        };
-        for (const u32 Plane : Playing.Planes) {
-            if (Plane == core::UiNoTexture) {
-                return Fail(core::Error{.Code = core::ErrorCode::Refused, .Message = "the GPU gave no texture"});
-            }
-        }
+    if (std::ranges::contains(Playing.Planes, core::UiNoTexture)) {
+        return core::Fail(core::ErrorCode::Refused, "the GPU gave no texture");
     }
-    if (Playing.Failed) {
-        return std::nullopt;
-    }
+    return {};
+}
 
+// The sound is the clock of the picture.
+u64 UiVideoPlayers::AdvanceClock(Player& Playing, const ui::UiVideoShow& Shown) {
     const u64 Cursor = Audio.GetStreamCursorFrames(Playing.Sound);
     if (Cursor < Playing.LastCursorFrames) {
         Playing.Decoder->Restart();
     }
     Playing.LastCursorFrames = Cursor;
-    u64 TimeMicroseconds = Cursor * MicrosecondsPerSecond / Audio.GetSampleRate();
     if (!Shown.Loop && !Playing.Ended && Audio.IsAtEnd(Playing.Sound)) {
         Playing.Ended = true;
         if (!Shown.FinishedAction.IsEmpty()) {
             FinishedActions.push_back(Shown.FinishedAction);
         }
     }
-    if (Playing.Ended) {
-        TimeMicroseconds = Playing.Clip->GetHeader().DurationMicroseconds;
-    }
+    return Playing.Ended ? Playing.Clip->GetHeader().DurationMicroseconds
+                         : Cursor * MicrosecondsPerSecond / Audio.GetSampleRate();
+}
+
+core::Result<void> UiVideoPlayers::ShowPictureAt(Player& Playing, u64 TimeMicroseconds) {
     const core::Result<bool> Changed = Playing.Decoder->AdvanceTo(TimeMicroseconds);
     if (!Changed) {
-        return Fail(Changed.error());
+        return core::Fail(Changed.error());
     }
-    if (*Changed) {
-        const video::VideoPicture Picture = Playing.Decoder->GetPicture();
-        const bool Uploaded = Textures.Upload(Playing.Planes[0], Picture.Luma) &&
-            Textures.Upload(Playing.Planes[1], Picture.ChromaBlue) &&
-            Textures.Upload(Playing.Planes[2], Picture.ChromaRed);
-        if (!Uploaded) {
-            PLANA_LOG_WARN("Video '{}': a picture upload failed; the last one stays", Playing.Video);
-        }
-        Playing.HasUploaded = Playing.HasUploaded || Uploaded;
+    if (!*Changed) {
+        return {};
+    }
+    const video::VideoPicture Picture = Playing.Decoder->GetPicture();
+    const bool Uploaded = Textures.Upload(Playing.Planes[0], Picture.Luma) &&
+        Textures.Upload(Playing.Planes[1], Picture.ChromaBlue) && Textures.Upload(Playing.Planes[2], Picture.ChromaRed);
+    if (!Uploaded) {
+        PLANA_LOG_WARN("Video '{}': a picture upload failed; the last one stays", Playing.Video);
+    }
+    Playing.HasUploaded = Playing.HasUploaded || Uploaded;
+    return {};
+}
+
+std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Shown) {
+    const auto [Found, IsNew] = Players.try_emplace(Shown.NodeKey);
+    Player& Playing = Found->second;
+    const bool Starts = IsNew || Playing.Video != Shown.Video;
+    if (Starts) {
+        Stop(Playing);
+        Playing = Player{.Video = std::string(Shown.Video)};
+    }
+    Playing.ShownThisFrame = true;
+    if (Playing.Failed) {
+        return std::nullopt;
+    }
+    core::Result<void> Played = Starts ? Start(Playing, Shown.Loop) : core::Result<void>{};
+    if (Played) {
+        Played = ShowPictureAt(Playing, AdvanceClock(Playing, Shown));
+    }
+    if (!Played) {
+        PLANA_LOG_WARN("Video '{}' does not play: {}", Playing.Video, Played.error().Message);
+        Stop(Playing);
+        Playing.Failed = true;
+        return std::nullopt;
     }
     if (!Playing.HasUploaded) {
         return std::nullopt;

@@ -183,8 +183,8 @@ void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
 }
 
 template <AnimationStage Stage>
-[[nodiscard]] core::Result<void> AddStage(world::SystemScheduler& Systems) {
-    return Systems.AddSystem(world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite));
+[[nodiscard]] world::SystemDescription MakeStageSystem() {
+    return world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite);
 }
 
 }  // namespace
@@ -195,40 +195,21 @@ core::Result<void> AddAnimationSystems(
     AnimationEngine& Animation
 ) {
     TargetWorld.SetService(Animation);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::Physics},
-                &ApplyRagdollPoses,
-                AnimationWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added =
-            Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite));
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::State>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::Trajectory>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::MotionMatching>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::Pose>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::Adjust>(Systems); !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = AddStage<AnimationStage::SpringBone>(Systems); !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::Physics},
+            &ApplyRagdollPoses,
+            AnimationWrite
+        ),
+        world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite),
+        MakeStageSystem<AnimationStage::State>(),
+        MakeStageSystem<AnimationStage::Trajectory>(),
+        MakeStageSystem<AnimationStage::MotionMatching>(),
+        MakeStageSystem<AnimationStage::Pose>(),
+        MakeStageSystem<AnimationStage::Adjust>(),
+        MakeStageSystem<AnimationStage::SpringBone>(),
+        world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite),
+    });
 }
 
 }  // namespace plana::anim

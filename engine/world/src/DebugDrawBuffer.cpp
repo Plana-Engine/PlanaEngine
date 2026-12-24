@@ -21,7 +21,6 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
             .Describe("Jolt collision contact points and normals")
             .Field("PhysicsVelocities", &Self::PhysicsVelocities)
             .Describe("Linear velocity vectors of dynamic bodies and characters")
-            .Describe("Physics constraint wireframes")
             .Field("HumanoidSkeleton", &Self::HumanoidSkeleton)
             .Describe("Humanoid skeleton joints, bone sockets and foot IK probes")
             .Field("Locomotion", &Self::Locomotion)
@@ -244,23 +243,14 @@ void DebugDrawBuffer::AddWorldAxes(
 }
 
 void DebugDrawBuffer::EndFrame() {
-    usize WriteIndex = 0;
-    for (usize ReadIndex = 0; ReadIndex < Lines.size(); ++ReadIndex) {
-        DebugLineCommand& Command = Lines[ReadIndex];
-        if (Command.RemainingFrames == 0) {
-            if (WriteIndex != ReadIndex) {
-                Lines[WriteIndex] = Command;
-            }
-            ++WriteIndex;
-        } else if (Command.RemainingFrames > 1) {
-            --Command.RemainingFrames;
-            if (WriteIndex != ReadIndex) {
-                Lines[WriteIndex] = Command;
-            }
-            ++WriteIndex;
+    std::erase_if(Lines, [](const DebugLineCommand& Line) {
+        return Line.RemainingFrames == 1u;
+    });
+    for (DebugLineCommand& Line : Lines) {
+        if (Line.RemainingFrames != DebugLineCommand::UntilCleared) {
+            --Line.RemainingFrames;
         }
     }
-    Lines.resize(WriteIndex);
 }
 
 void DebugDrawBuffer::Clear() noexcept {

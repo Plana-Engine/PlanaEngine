@@ -283,6 +283,13 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::GizmoScale:
             Handles.Mode = GizmoMode::Scale;
             return;
+        case ShortcutCommand::CaptureViewport:
+            // The capture draws a frame of its own, so it waits until this one is done.
+            CaptureAsked = true;
+            return;
+        case ShortcutCommand::ToggleRecording:
+            ToggleRecording();
+            return;
         case ShortcutCommand::SearchCommands:
             OpenDialog(EditorDialog::SearchCommands);
             return;
@@ -425,12 +432,11 @@ void EditorSession::ImplState::FocusSelection() {
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {
-    world::PrefabInstanceInfo Instance;
-    if (ContentBrowser == nullptr ||
-        !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
+    const auto Instance = world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive());
+    if (ContentBrowser == nullptr || !Instance.has_value()) {
         return;
     }
-    ContentBrowser->OpenFileWindow(Instance.Prefab.GetPath());
+    ContentBrowser->OpenFileWindow(Instance->Prefab.GetPath());
     StatusBanner = ContentBrowser->GetStatus();
 }
 

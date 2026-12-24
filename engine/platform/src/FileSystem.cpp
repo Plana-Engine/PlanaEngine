@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -11,6 +10,7 @@
 #include <optional>
 #include <shared_mutex>
 #include <unordered_set>
+#include <variant>
 
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -18,15 +18,18 @@
 #include "plana/platform/PakFile.h"
 #include "plana/platform/Process.h"
 
-#if defined(_WIN32)
-#include <Windows.h>
-#elif defined(__linux__)
-#include <unistd.h>
-#endif
-
 namespace plana::platform {
 
 namespace {
+
+// Where several folders hold the same path, the highest priority wins.
+enum MountPriority : i32 {
+    AboveExecutable = 20,
+    BesideExecutable = 50,
+    Package = 55,
+    SourceTree = 60,
+    ChosenByConfig = 100,
+};
 
 struct MountEntry {
     std::string Alias;
@@ -101,42 +104,35 @@ std::string NormalizeSlashes(std::string_view Raw) {
     return Out;
 }
 
-bool TrySplitExplicitScheme(std::string_view Clean, std::string& OutAlias, std::string& OutSubpath) {
-    const usize SchemePosition = Clean.find("://");
-    if (SchemePosition == std::string::npos) {
-        OutAlias.clear();
-        OutSubpath.clear();
+[[nodiscard]] bool StaysBelowMount(std::string_view Subpath) {
+    if (Subpath.empty() || Subpath.contains(':')) {
         return false;
     }
-    OutAlias.assign(Clean.substr(0, SchemePosition));
-    OutSubpath.assign(Clean.substr(SchemePosition + 3));
-    while (!OutSubpath.empty() && OutSubpath.front() == '/') {
-        OutSubpath.erase(OutSubpath.begin());
-    }
-    return true;
-}
-
-bool IsUnsafeMountSubpath(std::string_view PathText) {
-    if (PathText.empty()) {
-        return true;
-    }
-    if (PathText.find(':') != std::string_view::npos) {
-        return true;
-    }
-    const std::filesystem::path Candidate = Utf8ToPath(PathText);
-    if (Candidate.is_absolute() || Candidate.has_root_name() || Candidate.has_root_directory()) {
-        return true;
-    }
-    for (const auto& Part : Candidate) {
-        if (Part == "..") {
-            return true;
-        }
-    }
-    return false;
+    const std::filesystem::path Candidate = Utf8ToPath(Subpath);
+    return !Candidate.has_root_path() && std::ranges::none_of(Candidate, [](const std::filesystem::path& Part) {
+        return Part == "..";
+    });
 }
 
 [[nodiscard]] bool IsContentRootAlias(std::string_view Alias) noexcept {
     return Alias == "engine" || Alias == "game";
+}
+
+struct MountedPath {
+    std::string Alias;
+    std::string Subpath;
+};
+struct PhysicalPath {
+    std::filesystem::path Path;
+};
+struct RefusedPath {};
+using ParsedPath = std::variant<MountedPath, PhysicalPath, RefusedPath>;
+
+[[nodiscard]] ParsedPath MountedOrRefused(std::string_view Alias, std::string_view Subpath) {
+    if (Alias.empty() || !StaysBelowMount(Subpath)) {
+        return RefusedPath{};
+    }
+    return MountedPath{.Alias = std::string(Alias), .Subpath = std::string(Subpath)};
 }
 
 }  // namespace
@@ -154,24 +150,36 @@ struct VirtualFileSystem::ImplState {
     mutable std::mutex WarnMutex;
     mutable std::unordered_set<std::string> WarnedBarePaths;
 
-    [[nodiscard]] bool IsBareRelativePath(std::string_view RawPath) const {
+    // "alias://a/b", "alias/a/b" and "/alias/a/b" name a mount; content roots are named only by "engine://" and
+    // "game://". Everything else is a path of the operating system.
+    [[nodiscard]] ParsedPath Parse(std::string_view RawPath) const {
         const std::string Clean = NormalizeSlashes(RawPath);
-        std::string Alias;
-        std::string Subpath;
-        if (Clean.empty() || TrySplitExplicitScheme(Clean, Alias, Subpath) || Clean.front() == '/') {
-            return false;
+        const std::string_view Text(Clean);
+        if (const usize Scheme = Text.find("://"); Scheme != std::string_view::npos) {
+            std::string_view Subpath = Text.substr(Scheme + 3);
+            Subpath.remove_prefix(std::min(Subpath.find_first_not_of('/'), Subpath.size()));
+            return MountedOrRefused(Text.substr(0, Scheme), Subpath);
         }
-        const std::filesystem::path Direct = Utf8ToPath(Clean);
-        if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
-            return false;
+
+        const bool Rooted = Text.starts_with('/');
+        const std::string_view Names = Rooted ? Text.substr(1) : Text;
+        const usize Slash = Names.find('/');
+        const std::string_view Leading = Names.substr(0, Slash);
+        if (Slash != std::string_view::npos && IsMounted(Leading)) {
+            if (!IsContentRootAlias(Leading)) {
+                return MountedOrRefused(Leading, Names.substr(Slash + 1));
+            }
+            if (Rooted) {
+                return RefusedPath{};
+            }
         }
-        const usize FirstSlash = Clean.find('/');
-        if (FirstSlash == std::string::npos) {
-            return true;
-        }
-        const std::string_view Leading(Clean.data(), FirstSlash);
-        std::shared_lock Lock(MountMutex);
-        return IsContentRootAlias(Leading) || !HasMountAliasUnlocked(Leading);
+        return RawPath.empty() ? ParsedPath(RefusedPath{}) : PhysicalPath{Utf8ToPath(RawPath)};
+    }
+
+    [[nodiscard]] bool IsBareRelativePath(std::string_view RawPath) const {
+        const ParsedPath Parsed = Parse(RawPath);
+        const auto* Physical = std::get_if<PhysicalPath>(&Parsed);
+        return Physical != nullptr && !Physical->Path.has_root_path();
     }
 
     void WarnIfBareReadPath(std::string_view Path) const {
@@ -191,94 +199,53 @@ struct VirtualFileSystem::ImplState {
         );
     }
 
-    [[nodiscard]] bool HasMountAliasUnlocked(std::string_view Alias) const noexcept {
-        for (const MountEntry& Entry : Mounts) {
-            if (Entry.Alias == Alias) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    [[nodiscard]] std::optional<FileLocation> FindInAliasUnlocked(
-        std::string_view Alias,
-        std::string_view Subpath
-    ) const {
-        for (const MountEntry& Entry : Mounts) {
-            if (Entry.Alias == Alias) {
-                if (std::optional<FileLocation> Found = FindInMount(Entry, Subpath)) {
-                    return Found;
-                }
-            }
-        }
-        return std::nullopt;
-    }
-
-    [[nodiscard]] std::optional<FileLocation> Locate(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
-        if (LogicalOrPhysicalPath.empty()) {
-            return std::nullopt;
-        }
-
+    [[nodiscard]] bool IsMounted(std::string_view Alias) const {
         std::shared_lock Lock(MountMutex);
-        const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
+        return std::ranges::contains(Mounts, Alias, &MountEntry::Alias);
+    }
 
-        std::string Alias;
-        std::string Subpath;
-        if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
-            if (Alias.empty() || IsUnsafeMountSubpath(Subpath)) {
-                return std::nullopt;
-            }
-            return FindInAliasUnlocked(Alias, Subpath);
-        }
-
-        if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
-            const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
-            const usize SlashPosition = Trimmed.find('/');
-            if (SlashPosition != std::string_view::npos) {
-                const std::string_view Leading = Trimmed.substr(0, SlashPosition);
-                const std::string_view Remainder = Trimmed.substr(SlashPosition + 1);
-                if (HasMountAliasUnlocked(Leading)) {
-                    if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
-                        return std::nullopt;
-                    }
-                    return FindInAliasUnlocked(Leading, Remainder);
-                }
-            }
-        }
-
-        const std::filesystem::path Direct = Utf8ToPath(LogicalOrPhysicalPath);
-        if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
-            return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
-        }
-
-        if (!IsUnsafeMountSubpath(Clean)) {
-            const usize FirstSlash = Clean.find('/');
-            if (FirstSlash != std::string::npos) {
-                const std::string_view Leading(Clean.data(), FirstSlash);
-                const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
-                if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
-                    if (std::optional<FileLocation> Found = FindInAliasUnlocked(Leading, Remainder)) {
+    [[nodiscard]] std::optional<FileLocation> Locate(std::string_view Path, bool AllowPhysical) const {
+        const ParsedPath Parsed = Parse(Path);
+        if (const auto* Mounted = std::get_if<MountedPath>(&Parsed)) {
+            std::shared_lock Lock(MountMutex);
+            for (const MountEntry& Entry : Mounts) {
+                if (Entry.Alias == Mounted->Alias) {
+                    if (std::optional<FileLocation> Found = FindInMount(Entry, Mounted->Subpath)) {
                         return Found;
                     }
-                    if (HasMountAliasUnlocked(Leading)) {
-                        return std::nullopt;
-                    }
                 }
             }
+            return std::nullopt;
         }
-
-        return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
+        const auto* Physical = std::get_if<PhysicalPath>(&Parsed);
+        return Physical != nullptr && AllowPhysical ? FindLooseFile(Physical->Path) : std::nullopt;
     }
 
-    [[nodiscard]] std::optional<FileLocation> LocateForRead(std::string_view Path) const {
-        std::optional<FileLocation> Location = Locate(Path, Config.AllowPhysicalPathFallback);
+    [[nodiscard]] std::string PathForWriting(std::string_view Path, bool AllowPhysical) const {
+        const ParsedPath Parsed = Parse(Path);
+        if (const auto* Mounted = std::get_if<MountedPath>(&Parsed)) {
+            std::shared_lock Lock(MountMutex);
+            const auto Target = std::ranges::find_if(Mounts, [Mounted](const MountEntry& Entry) {
+                return Entry.Alias == Mounted->Alias && Entry.Writable;
+            });
+            return Target != Mounts.end() ? PathToUtf8(Target->PhysicalRoot / Utf8ToPath(Mounted->Subpath))
+                                          : std::string{};
+        }
+        const auto* Physical = std::get_if<PhysicalPath>(&Parsed);
+        const bool Allowed = Physical != nullptr && AllowPhysical && Physical->Path.has_root_path();
+        return Allowed ? PathToUtf8(Physical->Path) : std::string{};
+    }
+
+    [[nodiscard]] core::Result<FileLocation> LocateForRead(std::string_view Path) const {
+        const std::optional<FileLocation> Location = Locate(Path, Config.AllowPhysicalPathFallback);
         if (!Location) {
             WarnIfBareReadPath(Path);
+            return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", Path));
         }
-        return Location;
+        return *Location;
     }
 
-    [[nodiscard]] std::string LocatedPhysicalPath(std::string_view Path, bool AllowPhysical) const {
+    [[nodiscard]] std::string LooseFilePath(std::string_view Path, bool AllowPhysical) const {
         const std::optional<FileLocation> Location = Locate(Path, AllowPhysical);
         return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
     }
@@ -330,7 +297,7 @@ struct VirtualFileSystem::ImplState {
         }
         std::ranges::sort(PakFiles);
         for (const std::filesystem::path& PakFile : PakFiles) {
-            if (core::Result<void> Mounted = MountPakUnlocked(PathToUtf8(PakFile), 55); !Mounted) {
+            if (core::Result<void> Mounted = MountPakUnlocked(PathToUtf8(PakFile), MountPriority::Package); !Mounted) {
                 PLANA_LOG_ERROR("{}", Mounted.error().Message);
             }
         }
@@ -344,7 +311,7 @@ struct VirtualFileSystem::ImplState {
         std::filesystem::path Folder = ExecutableDirectory;
         for (i32 Level = 0; Level < SearchedLevels && !Folder.empty(); ++Level) {
             const bool IsRepoRoot = std::filesystem::exists(Folder / "CMakeLists.txt", Ec);
-            const i32 Priority = IsRepoRoot ? 60 : 20;
+            const i32 Priority = IsRepoRoot ? MountPriority::SourceTree : MountPriority::AboveExecutable;
             if (std::filesystem::exists(Folder / "content", Ec)) {
                 MountContentOfUnlocked(Folder, Priority);
                 if (IsRepoRoot && RepoRoot.empty()) {
@@ -388,11 +355,7 @@ struct VirtualFileSystem::ImplState {
         });
     }
 
-    bool MountUnlocked(std::string_view Alias, std::string_view PhysicalDirectory, i32 Priority, bool Writable) {
-        if (Alias.empty() || PhysicalDirectory.empty()) {
-            return false;
-        }
-
+    void MountUnlocked(std::string_view Alias, std::string_view PhysicalDirectory, i32 Priority, bool Writable) {
         std::error_code Ec;
         const std::filesystem::path RawRoot = Utf8ToPath(PhysicalDirectory);
         std::filesystem::path NormalizedRoot = std::filesystem::weakly_canonical(RawRoot, Ec);
@@ -405,7 +368,7 @@ struct VirtualFileSystem::ImplState {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
                 SortMountsUnlocked();
-                return true;
+                return;
             }
         }
 
@@ -418,7 +381,6 @@ struct VirtualFileSystem::ImplState {
             }
         );
         SortMountsUnlocked();
-        return true;
     }
 };
 
@@ -444,28 +406,12 @@ std::string VirtualFileSystem::GetUserDataDirectory(std::string_view AppFolderNa
 }
 
 std::string VirtualFileSystem::GetExecutableDirectory() {
+    const std::filesystem::path Executable = Utf8ToPath(GetCurrentExecutablePath());
     std::error_code Ec;
-#if defined(_WIN32)
-    std::wstring Buffer(2048, L'\0');
-    const DWORD Length = GetModuleFileNameW(nullptr, Buffer.data(), static_cast<DWORD>(Buffer.size()));
-    if (Length > 0 && Length < Buffer.size()) {
-        Buffer.resize(Length);
-        const std::filesystem::path ExePath(Buffer);
-        return PathToUtf8(ExePath.parent_path());
-    }
-#elif defined(__linux__)
-    std::string Buffer(2048, '\0');
-    const ssize_t Length = readlink("/proc/self/exe", Buffer.data(), Buffer.size() - 1);
-    if (Length > 0) {
-        Buffer.resize(static_cast<usize>(Length));
-        const std::filesystem::path ExePath = Utf8ToPath(Buffer);
-        return PathToUtf8(ExePath.parent_path());
-    }
-#endif
-    return PathToUtf8(std::filesystem::current_path(Ec));
+    return PathToUtf8(Executable.empty() ? std::filesystem::current_path(Ec) : Executable.parent_path());
 }
 
-bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
+void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     std::unique_lock Lock(Impl->MountMutex);
     Impl->Mounts.clear();
     Impl->Config = Config;
@@ -474,60 +420,54 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     Impl->RangeBytesRead.store(0, std::memory_order_relaxed);
     Impl->WriteCount.store(0, std::memory_order_relaxed);
 
-    std::error_code Ec;
     Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
-    if (Impl->ExecutableDirectory.empty()) {
-        Impl->ExecutableDirectory = std::filesystem::current_path(Ec);
-    }
 
-    Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, 50);
-    Impl->MountUnlocked("shader", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
+    Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, MountPriority::BesideExecutable);
+    Impl->MountUnlocked(
+        "shader",
+        PathToUtf8(Impl->ExecutableDirectory / "shaders"),
+        MountPriority::BesideExecutable,
+        false
+    );
     Impl->MountPackagesUnlocked();
     const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
-        Impl->MountUnlocked("engine", PathToUtf8(Custom), 100, true);
-        Impl->MountUnlocked("cooked", PathToUtf8(Custom / "cooked"), 100, true);
+        Impl->MountUnlocked("engine", PathToUtf8(Custom), MountPriority::ChosenByConfig, true);
+        Impl->MountUnlocked("cooked", PathToUtf8(Custom / "cooked"), MountPriority::ChosenByConfig, true);
     }
     if (!Config.GameContentRoot.empty()) {
-        Impl->MountUnlocked("game", Config.GameContentRoot, 100, true);
+        Impl->MountUnlocked("game", Config.GameContentRoot, MountPriority::ChosenByConfig, true);
     }
-    Impl->MountUnlocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), 100, true);
-    Impl->MountUnlocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), 100, true);
+    Impl->MountUnlocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
+    Impl->MountUnlocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
     if (!RepoRoot.empty()) {
-        Impl->MountUnlocked("golden", PathToUtf8(RepoRoot / "tests" / "golden"), 60, false);
+        Impl->MountUnlocked("golden", PathToUtf8(RepoRoot / "tests" / "golden"), MountPriority::SourceTree, false);
     }
 
     Impl->Initialized = true;
-    return true;
 }
 
 void VirtualFileSystem::Shutdown() {
-    if (!Impl) {
-        return;
-    }
     std::unique_lock Lock(Impl->MountMutex);
     Impl->Mounts.clear();
     Impl->Initialized = false;
 }
 
 bool VirtualFileSystem::IsInitialized() const noexcept {
-    if (!Impl) {
-        return false;
-    }
     std::shared_lock Lock(Impl->MountMutex);
     return Impl->Initialized;
 }
 
-bool VirtualFileSystem::MountDirectory(
+void VirtualFileSystem::MountDirectory(
     std::string_view Alias,
     std::string_view PhysicalDirectory,
     i32 Priority,
     bool Writable
 ) {
     std::unique_lock Lock(Impl->MountMutex);
-    return Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
+    Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
 }
 
 core::Result<void> VirtualFileSystem::MountPak(std::string_view PakFilePath, i32 Priority) {
@@ -535,105 +475,30 @@ core::Result<void> VirtualFileSystem::MountPak(std::string_view PakFilePath, i32
     return Impl->MountPakUnlocked(PakFilePath, Priority);
 }
 
-std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysicalPath) const {
-    return Impl->LocatedPhysicalPath(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+std::string VirtualFileSystem::LooseFilePath(std::string_view LogicalOrPhysicalPath) const {
+    return Impl->LooseFilePath(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
 }
 
-std::string VirtualFileSystem::ResolveMountedReadPath(std::string_view LogicalPath) const {
-    return Impl->LocatedPhysicalPath(LogicalPath, false);
+std::string VirtualFileSystem::MountedLooseFilePath(std::string_view LogicalPath) const {
+    return Impl->LooseFilePath(LogicalPath, false);
 }
 
 std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysicalPath) const {
-    return ResolveWritePathImpl(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+    return Impl->PathForWriting(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
 }
 
 std::string VirtualFileSystem::ResolveMountedWritePath(std::string_view LogicalPath) const {
-    return ResolveWritePathImpl(LogicalPath, false);
-}
-
-std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
-    if (LogicalOrPhysicalPath.empty()) {
-        return {};
-    }
-
-    std::shared_lock Lock(Impl->MountMutex);
-    const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
-
-    std::string Alias;
-    std::string Subpath;
-    if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
-        if (Alias.empty() || IsUnsafeMountSubpath(Subpath)) {
-            return {};
-        }
-        const std::filesystem::path RelativeSubpath = Utf8ToPath(Subpath);
-        for (const MountEntry& Entry : Impl->Mounts) {
-            if (Entry.Alias == Alias && Entry.Writable) {
-                return PathToUtf8(Entry.PhysicalRoot / RelativeSubpath);
-            }
-        }
-        return {};
-    }
-
-    if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
-        const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
-        const usize SlashPosition = Trimmed.find('/');
-        if (SlashPosition != std::string_view::npos) {
-            const std::string_view Leading = Trimmed.substr(0, SlashPosition);
-            const std::string_view Remainder = Trimmed.substr(SlashPosition + 1);
-            if (Impl->HasMountAliasUnlocked(Leading)) {
-                if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
-                    return {};
-                }
-                const std::filesystem::path RelativeRemainder = Utf8ToPath(Remainder);
-                for (const MountEntry& Entry : Impl->Mounts) {
-                    if (Entry.Alias == Leading && Entry.Writable) {
-                        return PathToUtf8(Entry.PhysicalRoot / RelativeRemainder);
-                    }
-                }
-                return {};
-            }
-        }
-    }
-
-    const std::filesystem::path RawPath = Utf8ToPath(LogicalOrPhysicalPath);
-    if (RawPath.is_absolute() || RawPath.has_root_name() || RawPath.has_root_directory()) {
-        if (AllowPhysical) {
-            return PathToUtf8(RawPath);
-        }
-        return {};
-    }
-
-    if (!IsUnsafeMountSubpath(Clean)) {
-        const usize FirstSlash = Clean.find('/');
-        if (FirstSlash != std::string::npos) {
-            const std::string_view Leading(Clean.data(), FirstSlash);
-            const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
-            if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
-                const std::filesystem::path RelativeRemainder = Utf8ToPath(Remainder);
-                for (const MountEntry& Entry : Impl->Mounts) {
-                    if (Entry.Alias == Leading && Entry.Writable) {
-                        return PathToUtf8(Entry.PhysicalRoot / RelativeRemainder);
-                    }
-                }
-                if (Impl->HasMountAliasUnlocked(Leading)) {
-                    return {};
-                }
-            }
-        }
-    }
-
-    return {};
+    return Impl->PathForWriting(LogicalPath, false);
 }
 
 bool VirtualFileSystem::Exists(std::string_view LogicalOrPhysicalPath) const {
     return Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback).has_value();
 }
 
-bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const {
+std::optional<u64> VirtualFileSystem::FindFileSizeBytes(std::string_view LogicalOrPhysicalPath) const {
     const std::optional<FileLocation> Location =
         Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
-    OutSizeBytes = Location ? Location->SizeBytes : 0;
-    return Location.has_value();
+    return Location ? std::optional(Location->SizeBytes) : std::nullopt;
 }
 
 std::vector<std::string> VirtualFileSystem::ListFiles(
@@ -647,32 +512,28 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
     }
 
     const std::string Clean = NormalizeSlashes(LogicalDirectory);
-    std::string Alias;
-    std::string SubDirectory;
-    if (!TrySplitExplicitScheme(Clean, Alias, SubDirectory) || Alias.empty()) {
+    const usize Scheme = Clean.find("://");
+    if (Scheme == std::string::npos || Scheme == 0) {
         PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
         return Results;
     }
-    const std::string ResultPrefix = Alias + "://";
-
-    std::shared_lock Lock(Impl->MountMutex);
-    while (!SubDirectory.empty() && SubDirectory.back() == '/') {
-        SubDirectory.pop_back();
-    }
-    if (!SubDirectory.empty() && IsUnsafeMountSubpath(SubDirectory)) {
+    const std::string Alias = Clean.substr(0, Scheme);
+    std::string_view SubDirectory = std::string_view(Clean).substr(Scheme + 3);
+    SubDirectory.remove_prefix(std::min(SubDirectory.find_first_not_of('/'), SubDirectory.size()));
+    SubDirectory = SubDirectory.substr(0, SubDirectory.find_last_not_of('/') + 1);
+    if (!SubDirectory.empty() && !StaysBelowMount(SubDirectory)) {
         return Results;
     }
+    const std::string Prefix = std::format("{}://{}{}", Alias, SubDirectory, SubDirectory.empty() ? "" : "/");
 
+    std::shared_lock Lock(Impl->MountMutex);
     std::unordered_set<std::string> Seen;
     std::error_code Ec;
-    const std::filesystem::path RelativeSubDirectory =
-        SubDirectory.empty() ? std::filesystem::path{} : Utf8ToPath(SubDirectory);
     for (const MountEntry& Entry : Impl->Mounts) {
         if (Entry.Alias != Alias) {
             continue;
         }
         if (Entry.Pak != nullptr) {
-            const std::string Prefix = SubDirectory.empty() ? ResultPrefix : ResultPrefix + SubDirectory + "/";
             for (auto It = Entry.Pak->Files.lower_bound(Prefix);
                  It != Entry.Pak->Files.end() && It->first.starts_with(Prefix);
                  ++It) {
@@ -685,8 +546,8 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
             continue;
         }
         const std::filesystem::path DirectoryPath =
-            SubDirectory.empty() ? Entry.PhysicalRoot : (Entry.PhysicalRoot / RelativeSubDirectory);
-        if (!std::filesystem::exists(DirectoryPath, Ec) || !std::filesystem::is_directory(DirectoryPath, Ec)) {
+            SubDirectory.empty() ? Entry.PhysicalRoot : Entry.PhysicalRoot / Utf8ToPath(SubDirectory);
+        if (!std::filesystem::is_directory(DirectoryPath, Ec)) {
             continue;
         }
         const auto AddEntry = [&](const std::filesystem::directory_entry& DirectoryEntry) {
@@ -695,19 +556,9 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
             if (!DirectoryEntry.is_regular_file(EntryError)) {
                 return;
             }
-            const std::string FileName = PathToUtf8(DirectoryEntry.path().filename());
-            if (!SuffixFilter.empty() && !FileName.ends_with(SuffixFilter)) {
+            std::string LogicalPath = Prefix + PathToUtf8(DirectoryEntry.path().lexically_relative(DirectoryPath));
+            if (!LogicalPath.ends_with(SuffixFilter)) {
                 return;
-            }
-            const std::string RelativePath = PathToUtf8(DirectoryEntry.path().lexically_relative(DirectoryPath));
-            std::string LogicalPath = ResultPrefix;
-            if (SubDirectory.empty()) {
-                LogicalPath.append(RelativePath);
-            } else {
-                LogicalPath.reserve(ResultPrefix.size() + SubDirectory.size() + 1u + RelativePath.size());
-                LogicalPath.append(SubDirectory);
-                LogicalPath.push_back('/');
-                LogicalPath.append(RelativePath);
             }
             if (Seen.insert(LogicalPath).second) {
                 Results.push_back(std::move(LogicalPath));
@@ -734,9 +585,9 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
 }
 
 core::Result<std::string> VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath) const {
-    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    const core::Result<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
     if (!Location) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
+        return core::Fail(Location.error());
     }
     std::string Text(static_cast<usize>(Location->SizeBytes), '\0');
     if (core::Result<void> Read =
@@ -748,10 +599,24 @@ core::Result<std::string> VirtualFileSystem::ReadText(std::string_view LogicalOr
     return Text;
 }
 
+core::Result<core::Json> VirtualFileSystem::ReadJson(std::string_view LogicalOrPhysicalPath) const {
+    const core::Result<std::string> Text = ReadText(LogicalOrPhysicalPath);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
+        return core::Fail(
+            std::move(Root).error().WithContext(std::format("'{}' is not valid JSON", LogicalOrPhysicalPath))
+        );
+    }
+    return Root;
+}
+
 core::Result<std::vector<u8>> VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath) const {
-    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    const core::Result<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
     if (!Location) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
+        return core::Fail(Location.error());
     }
     std::vector<u8> Bytes(static_cast<usize>(Location->SizeBytes));
     if (core::Result<void> Read = ReadLocatedBytes(*Location, 0, Bytes); !Read) {
@@ -778,9 +643,9 @@ core::Result<usize> VirtualFileSystem::ReadRange(
             )
         );
     }
-    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    const core::Result<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
     if (!Location) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalOrPhysicalPath));
+        return core::Fail(Location.error());
     }
     if (OffsetBytes > Location->SizeBytes) {
         return core::Fail(

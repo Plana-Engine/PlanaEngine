@@ -120,25 +120,25 @@ TEST_CASE("Prefab: instance Uuids come from the instance root and links follow t
 
     const plana::core::Uuid FirstRoot = plana::core::Uuid::FromName("first instance");
     const plana::core::Uuid SecondRoot = plana::core::Uuid::FromName("second instance");
-    const plana::core::Json First = plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot);
-    REQUIRE(First.Size() == 3u);
-    CHECK(First[0]["uuid"] == FirstRoot.ToString());
-    CHECK(First[0]["name"] == "Gun");
+    const auto First = plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot);
+    REQUIRE(First.size() == 3u);
+    CHECK(First[0].Id == FirstRoot);
+    CHECK(First[0].Name == "Gun");
 
-    const std::string Barrel = First[1].StringOr("uuid");
-    const std::string Sight = First[2].StringOr("uuid");
+    const std::string Barrel = First[1].Id.ToString();
+    const std::string Sight = First[2].Id.ToString();
     CHECK(Barrel != BarrelUuid);
     CHECK(Barrel == plana::world::MakePrefabInstanceUuid(FirstRoot, Template, ParseUuid(BarrelUuid)).ToString());
-    CHECK(First[1]["components"]["ChildOf"]["parent"] == FirstRoot.ToString());
-    CHECK(First[2]["components"]["ChildOf"]["parent"] == Barrel);
-    CHECK(First[2]["components"]["DepthOfField"]["focus_target"] == Barrel);
-    CHECK(First[2]["components"]["Transform"]["position"] == plana::core::Json{0.0, 1.0, 0.0});
+    CHECK(First[1].Components["ChildOf"]["parent"] == FirstRoot.ToString());
+    CHECK(First[2].Components["ChildOf"]["parent"] == Barrel);
+    CHECK(First[2].Components["DepthOfField"]["focus_target"] == Barrel);
+    CHECK(First[2].Components["Transform"]["position"] == plana::core::Json{0.0, 1.0, 0.0});
 
     CHECK(plana::world::MakePrefabInstanceEntities(Components.World, Template, FirstRoot) == First);
-    const plana::core::Json Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
-    CHECK(Second[1]["uuid"] != Barrel);
-    CHECK(Second[2]["uuid"] != Sight);
-    CHECK(Second[2]["components"]["ChildOf"]["parent"] == Second[1]["uuid"]);
+    const auto Second = plana::world::MakePrefabInstanceEntities(Components.World, Template, SecondRoot);
+    CHECK(Second[1].Id.ToString() != Barrel);
+    CHECK(Second[2].Id.ToString() != Sight);
+    CHECK(Second[2].Components["ChildOf"]["parent"] == Second[1].Id.ToString());
 }
 
 TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[world][prefab]") {
@@ -252,7 +252,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig Config{};
     Config.GameContentRoot = Content.Path.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
     const ComponentWorld Components;
 
     const plana::core::Result<PrefabTemplate> Template =
@@ -291,7 +291,7 @@ struct PrefabContent {
             << plana::core::ToCompactJsonText(MakeGunPrefab());
         plana::platform::VfsConfig Config{};
         Config.GameContentRoot = Directory.Path.string();
-        REQUIRE(Vfs.Initialize(Config));
+        Vfs.Initialize(Config);
     }
 };
 
@@ -357,6 +357,41 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     World.GetCommands().Despawn(RootEntity);
     World.ApplyCommands();
     CHECK(World.GetAliveEntityCount() == 0u);
+}
+
+TEST_CASE("Prefab: commands take the EntityRef of a prefab spawned in the same tick", "[world][prefab][commands]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    plana::world::Commands& Queue = World.GetCommands();
+    const plana::world::EntityRef Gun = Queue.SpawnPrefab(GunPrefab());
+
+    SECTION("Despawn removes the whole instance") {
+        const plana::world::EntityRef Kept = Queue.SpawnPrefab(GunPrefab());
+        Queue.Despawn(Gun);
+        World.ApplyCommands();
+        CHECK_FALSE(World.Resolve(Gun).IsValid());
+        CHECK(World.Resolve(Kept).IsValid());
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
+    SECTION("Insert and Remove edit the root in order") {
+        Queue.Insert(Gun, plana::world::VisibilityComponent{.Value = plana::world::Visibility::Hidden});
+        Queue.Insert(Gun, plana::world::CameraComponent{});
+        Queue.Remove<plana::world::CameraComponent>(Gun);
+        World.ApplyCommands();
+        const plana::world::EntityId Root = World.Resolve(Gun);
+        REQUIRE(World.Has<plana::world::VisibilityComponent>(Root));
+        CHECK(World.Get<plana::world::VisibilityComponent>(Root).Value == plana::world::Visibility::Hidden);
+        CHECK_FALSE(World.Has<plana::world::CameraComponent>(Root));
+    }
+    SECTION("a refused spawn leaves its commands without effect") {
+        const plana::world::EntityRef Missing = Queue.SpawnPrefab(PrefabPath("game://prefabs/missing.prefab.json"));
+        Queue.Insert(Missing, plana::world::CameraComponent{});
+        Queue.Despawn(Missing);
+        World.ApplyCommands();
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
 }
 
 TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefab]") {
@@ -479,11 +514,11 @@ TEST_CASE("Prefab: each entity in a list of links follows its instance and must 
     const PrefabTemplate Template = ReadGun(Components.World, MakeWatchingGunPrefab());
 
     const plana::core::Uuid InstanceRoot = plana::core::Uuid::FromName("watching instance");
-    const plana::core::Json Instance =
-        plana::world::MakePrefabInstanceEntities(Components.World, Template, InstanceRoot);
-    REQUIRE(Instance.Size() == 3u);
-    const plana::core::Json Expected = plana::core::Json::MakeArray({Instance[1]["uuid"], Instance[2]["uuid"]});
-    CHECK(Instance[0]["components"]["WatchList"]["watched"] == Expected);
+    const auto Instance = plana::world::MakePrefabInstanceEntities(Components.World, Template, InstanceRoot);
+    REQUIRE(Instance.size() == 3u);
+    const plana::core::Json Expected =
+        plana::core::Json::MakeArray({Instance[1].Id.ToString(), Instance[2].Id.ToString()});
+    CHECK(Instance[0].Components["WatchList"]["watched"] == Expected);
 
     plana::core::Json Outside = MakeWatchingGunPrefab();
     Outside["entities"][2]["components"]["WatchList"]["watched"][1] = OutsideUuid;

@@ -1,6 +1,7 @@
 #include "plana/runtime/Runtime.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -9,12 +10,14 @@
 #include <utility>
 #include <vector>
 
+#include "AudioSystems.h"
 #include "RuntimeImpl.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
@@ -30,9 +33,11 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
+    RegisterSoundSettingsTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
+    gameplay::RegisterCameraShakeTypes(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
@@ -109,7 +114,7 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
     if (Slot == 0u || Slot >= gameplay::MaxPlayerSlots) {
         return false;
     }
-    Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    Self->SubmittedPlayerInputs[Slot] = Actions;
     Self->PlayerInputSubmitted = true;
     return true;
 }
@@ -118,7 +123,7 @@ core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const cor
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -235,7 +240,7 @@ bool Runtime::IsSceneGameModuleMismatched() const noexcept {
 }
 
 const platform::InputActionMap& Runtime::GetInputActionMap() const noexcept {
-    return Self->InputActions;
+    return Self->InputActions[0];
 }
 
 physics::PhysicsWorld& Runtime::GetPhysicsWorld() noexcept {
@@ -363,7 +368,11 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
-bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {
+bool Runtime::RenderAndCaptureOffscreen(
+    render::ImageRgba8& OutImage,
+    bool WaitForAssets,
+    render::CaptureSource Source
+) {
     if (!IsGraphicsActive() || !RunAnimationWithoutTick(WaitForAssets)) {
         return false;
     }
@@ -373,7 +382,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
     RunCaptureHooksAndUi();
-    return Self->RendererLayer->RenderFrame(true) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
+    return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
 }
 
 void Runtime::RunCaptureHooksAndUi() {
@@ -456,6 +465,7 @@ void Runtime::StartFrameRecording(
     StopFrameRecording();
     FrameRecordingState& Recording = Self->FrameRecording.emplace();
     Recording.FrameSec = FrameSec;
+    Recording.NextFrame = std::chrono::steady_clock::now();
     Recording.OnImage = std::move(OnImage);
     if (View.has_value()) {
         render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;

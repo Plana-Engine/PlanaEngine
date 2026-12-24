@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -61,22 +62,33 @@ public:
     UiTextService(const UiTextService&) = delete;
     UiTextService& operator=(const UiTextService&) = delete;
 
+    // What the size of a text depends on.
+    struct Measure {
+        u64 ShapeRevision = 0;
+        f32 EmPixels = 0.0f;
+        f32 LineHeightPixels = 0.0f;
+        UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
+
+        bool operator==(const Measure&) const = default;
+    };
+
+    // What the glyph quads of a text depend on.
+    struct Placement {
+        Measure Measured;
+        u64 AtlasGeneration = 0;
+        f32 WidthPixels = 0.0f;
+        UiJustifyText Justify = UiJustifyText::Left;
+
+        bool operator==(const Placement&) const = default;
+    };
+
     struct Entry {
         std::string String;
         std::string Font;
         UiShapedText Shaped;
         u64 ShapeRevision = 0;
-        f32 EmPixels = 0.0f;
-        f32 LineHeightPixels = 0.0f;
-        UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
-        u64 MeasuredShapeRevision = 0;
-        u64 PlacedShapeRevision = 0;
-        u64 PlacedAtlasGeneration = 0;
-        f32 PlacedWidthPixels = -1.0f;
-        f32 PlacedEmPixels = 0.0f;
-        f32 PlacedLineHeightPixels = 0.0f;
-        UiJustifyText PlacedJustify = UiJustifyText::Left;
-        UiLineBreak PlacedLineBreak = UiLineBreak::WordOrCharacter;
+        Measure Measured;
+        std::optional<Placement> Placed;
         u64 SeenFrame = 0;
     };
 

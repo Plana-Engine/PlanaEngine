@@ -51,13 +51,13 @@ struct MotionVariant {
     Parsed.Id = std::move(Id);
     core::JsonObjectReader Reader(Root, Parsed.Id);
     Reader.ReadRequired("title", Parsed.Title);
-    Reader.ReadRaw("player_components", Parsed.PlayerComponents);
+    Reader.Read("player_components", Parsed.PlayerComponents);
     Reader.Read("flat_only", Parsed.FlatOnly);
     Reader.ReadArray("tuning_patches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
         Item.ReadRequired("domain", Out.Domain);
-        Item.ReadRaw("fields", Out.Fields);
+        Item.Read("fields", Out.Fields);
     });
-    Reader.ReadRaw("graph_patch", Parsed.GraphPatch);
+    Reader.Read("graph_patch", Parsed.GraphPatch);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         OutError = std::move(Read).error().Message;
         return false;
@@ -95,7 +95,7 @@ struct MotionVariant {
         return std::nullopt;
     }
     const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
     if (!Root) {
         OutError = std::format("{} is not valid JSON", Path.string());
         return std::nullopt;

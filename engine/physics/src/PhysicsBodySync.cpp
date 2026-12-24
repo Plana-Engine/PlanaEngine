@@ -2,12 +2,8 @@
 // back.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 #include <format>
-#include <limits>
 #include <map>
 #include <mutex>
 #include <string>
@@ -18,14 +14,11 @@
 #include "PhysicsWriteKey.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
-#include "plana/core/EnumNames.h"
-#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/Components.h"
-#include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::physics {
 
@@ -70,38 +63,36 @@ struct ColliderShape {
     asset::MeshLease Mesh;
 };
 
-[[nodiscard]] bool LoadColliderMeshGeometry(
+// Without positions when the mesh could not be loaded.
+[[nodiscard]] ColliderMeshGeometry LoadColliderMeshGeometry(
     JoltSimulationState& Sim,
-    const std::string& MeshAssetPath,
-    ColliderMeshGeometry& OutGeometry
+    const std::string& MeshAssetPath
 ) {
+    ColliderMeshGeometry Geometry;
     if (MeshAssetPath.empty()) {
-        return false;
+        return Geometry;
     }
     if (asset::IsBuiltinPrimitiveMeshPath(MeshAssetPath)) {
         asset::BuiltinPrimitiveMesh Primitive = asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
-        OutGeometry.Positions.reserve(Primitive.Vertices.size());
+        Geometry.Positions.reserve(Primitive.Vertices.size());
         for (const asset::BuiltinPrimitiveVertex& Vertex : Primitive.Vertices) {
-            OutGeometry.Positions.push_back(Vertex.Position);
+            Geometry.Positions.push_back(Vertex.Position);
         }
-        OutGeometry.Indices = std::move(Primitive.Indices);
-        return !OutGeometry.Positions.empty();
+        Geometry.Indices = std::move(Primitive.Indices);
+        return Geometry;
     }
     if (Sim.Assets == nullptr) {
-        return false;
+        return Geometry;
     }
-    OutGeometry.Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
-    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(OutGeometry.Lease.Get());
-    bool Loaded = false;
-    if (MeshData != nullptr && !MeshData->Vertices.empty()) {
-        Loaded = true;
-        OutGeometry.Positions.reserve(MeshData->Vertices.size());
+    Geometry.Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
+    if (const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Geometry.Lease.Get()); MeshData != nullptr) {
+        Geometry.Positions.reserve(MeshData->Vertices.size());
         for (const asset::PbrStaticVertex& Vertex : MeshData->Vertices) {
-            OutGeometry.Positions.emplace_back(Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]);
+            Geometry.Positions.emplace_back(Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]);
         }
-        OutGeometry.Indices = MeshData->Indices;
+        Geometry.Indices = MeshData->Indices;
     }
-    return Loaded;
+    return Geometry;
 }
 
 void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::string_view Problem) {
@@ -110,6 +101,49 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
 }
 
+[[nodiscard]] JPH::ShapeSettings::ShapeResult CreateTriangleMeshShape(
+    JoltSimulationState& Sim,
+    std::string_view MeshPath,
+    const ColliderMeshGeometry& Geometry,
+    const core::Vec3& AbsoluteScale,
+    const SurfacePhysicsMaterial* MaterialPtr
+) {
+    const auto Corner = [&](u32 Index) {
+        const core::Vec3 Position = Geometry.Positions[Index] * AbsoluteScale;
+        return JPH::Float3(Position.x, Position.y, Position.z);
+    };
+    const usize TriangleCount = Geometry.Indices.size() / 3u;
+    JPH::TriangleList Triangles;
+    Triangles.reserve(TriangleCount);
+    for (usize Triangle = 0; Triangle < TriangleCount; ++Triangle) {
+        const std::span<const u32, 3> Indices{&Geometry.Indices[Triangle * 3u], 3u};
+        if (std::ranges::max(Indices) < Geometry.Positions.size()) {
+            Triangles.emplace_back(Corner(Indices[0]), Corner(Indices[1]), Corner(Indices[2]), 0u);
+        }
+    }
+    if (const usize Skipped = TriangleCount - Triangles.size(); Skipped > 0u) {
+        WarnColliderOnce(Sim, MeshPath, std::format("has {} triangles with out-of-range indices (skipped)", Skipped));
+    }
+    JPH::PhysicsMaterialList MaterialList;
+    MaterialList.push_back(MaterialPtr);
+    return JPH::MeshShapeSettings(Triangles, std::move(MaterialList)).Create();
+}
+
+[[nodiscard]] JPH::ShapeSettings::ShapeResult CreateHullShape(
+    const ColliderMeshGeometry& Geometry,
+    const core::Vec3& AbsoluteScale,
+    const SurfacePhysicsMaterial* MaterialPtr
+) {
+    constexpr f32 ConvexRadiusM = 0.02f;
+    JPH::Array<JPH::Vec3> HullPoints;
+    HullPoints.reserve(Geometry.Positions.size());
+    for (const core::Vec3& Position : Geometry.Positions) {
+        HullPoints.push_back(ToJoltVec3(Position * AbsoluteScale));
+    }
+    return JPH::ConvexHullShapeSettings(HullPoints, ConvexRadiusM, MaterialPtr).Create();
+}
+
+// Without a shape when the mesh cannot be used; the reason is in the log.
 [[nodiscard]] ColliderShape BuildMeshColliderShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
@@ -117,81 +151,41 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     BodyMotionKind MotionKind,
     const SurfacePhysicsMaterial* MaterialPtr
 ) {
-    ColliderMeshGeometry Geometry;
-    if (!LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath.GetPath(), Geometry)) {
-        WarnColliderOnce(Sim, Collider.MeshAssetPath.GetPath(), "could not be loaded; using a box collider");
+    const std::string& MeshPath = Collider.MeshAssetPath.GetPath();
+    ColliderMeshGeometry Geometry = LoadColliderMeshGeometry(Sim, MeshPath);
+    if (Geometry.Positions.empty()) {
+        WarnColliderOnce(Sim, MeshPath, "could not be loaded; using a box collider");
         return ColliderShape{.Mesh = std::move(Geometry.Lease)};
     }
     const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
     if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
-        WarnColliderOnce(
-            Sim,
-            Collider.MeshAssetPath.GetPath(),
-            "is a StaticTriangleMesh on a moving body; using its convex hull"
-        );
+        WarnColliderOnce(Sim, MeshPath, "is a StaticTriangleMesh on a moving body; using its convex hull");
     }
-    if (WantsTriangleMesh && MotionKind == BodyMotionKind::Static && Geometry.Indices.size() >= 3) {
-        JPH::TriangleList Triangles;
-        const usize TriangleCount = Geometry.Indices.size() / 3u;
-        Triangles.reserve(TriangleCount);
-        usize SkippedTriangles = 0;
-        for (usize TriangleIndex = 0; TriangleIndex < TriangleCount; ++TriangleIndex) {
-            const u32 Index0 = Geometry.Indices[TriangleIndex * 3u + 0u];
-            const u32 Index1 = Geometry.Indices[TriangleIndex * 3u + 1u];
-            const u32 Index2 = Geometry.Indices[TriangleIndex * 3u + 2u];
-            if (Index0 >= Geometry.Positions.size() || Index1 >= Geometry.Positions.size() ||
-                Index2 >= Geometry.Positions.size()) {
-                ++SkippedTriangles;
-                continue;
-            }
-            const core::Vec3 V0 = Geometry.Positions[Index0] * AbsoluteScale;
-            const core::Vec3 V1 = Geometry.Positions[Index1] * AbsoluteScale;
-            const core::Vec3 V2 = Geometry.Positions[Index2] * AbsoluteScale;
-            Triangles.emplace_back(
-                JPH::Float3(V0.x, V0.y, V0.z),
-                JPH::Float3(V1.x, V1.y, V1.z),
-                JPH::Float3(V2.x, V2.y, V2.z),
-                0u
-            );
-        }
-        if (SkippedTriangles > 0u) {
-            WarnColliderOnce(
-                Sim,
-                Collider.MeshAssetPath.GetPath(),
-                std::format("has {} triangles with out-of-range indices (skipped)", SkippedTriangles)
-            );
-        }
-        JPH::PhysicsMaterialList MaterialList;
-        MaterialList.push_back(MaterialPtr);
-        JPH::MeshShapeSettings MeshSettings(Triangles, std::move(MaterialList));
-        auto Result = MeshSettings.Create();
-        if (!Result.IsValid()) {
-            WarnColliderOnce(
-                Sim,
-                Collider.MeshAssetPath.GetPath(),
-                std::format("failed as a triangle mesh ({}); using a box collider", Result.GetError().c_str())
-            );
-            return ColliderShape{.Mesh = std::move(Geometry.Lease)};
-        }
-        return ColliderShape{.Shape = Result.Get(), .Mesh = std::move(Geometry.Lease)};
-    }
-
-    JPH::Array<JPH::Vec3> HullPoints;
-    HullPoints.reserve(Geometry.Positions.size());
-    for (const core::Vec3& Position : Geometry.Positions) {
-        HullPoints.push_back(ToJoltVec3(Position * AbsoluteScale));
-    }
-    JPH::ConvexHullShapeSettings HullSettings(HullPoints, 0.02f, MaterialPtr);
-    auto Result = HullSettings.Create();
+    const bool AsTriangleMesh =
+        WantsTriangleMesh && MotionKind == BodyMotionKind::Static && Geometry.Indices.size() >= 3;
+    const JPH::ShapeSettings::ShapeResult Result = AsTriangleMesh
+        ? CreateTriangleMeshShape(Sim, MeshPath, Geometry, AbsoluteScale, MaterialPtr)
+        : CreateHullShape(Geometry, AbsoluteScale, MaterialPtr);
     if (!Result.IsValid()) {
         WarnColliderOnce(
             Sim,
-            Collider.MeshAssetPath.GetPath(),
-            std::format("failed as a convex hull ({}); using a box collider", Result.GetError().c_str())
+            MeshPath,
+            std::format(
+                "failed as a {} ({}); using a box collider",
+                AsTriangleMesh ? "triangle mesh" : "convex hull",
+                Result.GetError().c_str()
+            )
         );
         return ColliderShape{.Mesh = std::move(Geometry.Lease)};
     }
     return ColliderShape{.Shape = Result.Get(), .Mesh = std::move(Geometry.Lease)};
+}
+
+// The settings passed in are clamped to sizes that Jolt accepts, so a refusal is a defect of this file.
+[[nodiscard]] JPH::RefConst<JPH::Shape> CreateShape(const JPH::ShapeSettings& Settings) {
+    const JPH::ShapeSettings::ShapeResult Result = Settings.Create();
+    PLANA_VERIFY(Result.IsValid(), "Jolt refused a collider shape: {}", Result.GetError().c_str());
+    return Result.Get();
 }
 
 [[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
@@ -220,42 +214,27 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     };
     const f32 MaxScale = std::max({AbsoluteScale.x, AbsoluteScale.y, AbsoluteScale.z});
     const f32 MaxXzScale = std::max(AbsoluteScale.x, AbsoluteScale.z);
-    const auto RawSurfIndex = static_cast<usize>(Collider.Surface);
-    const usize SurfIndex =
-        (RawSurfIndex < Sim.JoltMaterials.size()) ? RawSurfIndex : static_cast<usize>(SurfaceType::Default);
-    const SurfacePhysicsMaterial* MaterialPtr = Sim.JoltMaterials[SurfIndex].GetPtr();
+    const SurfacePhysicsMaterial* MaterialPtr = Sim.JoltMaterials.at(static_cast<usize>(Collider.Surface)).GetPtr();
 
     ColliderShape Built;
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
             const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxScale);
-            JPH::SphereShapeSettings Settings(Radius, MaterialPtr);
-            auto Result = Settings.Create();
-            if (Result.IsValid()) {
-                Built.Shape = Result.Get();
-            }
+            Built.Shape = CreateShape(JPH::SphereShapeSettings(Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Capsule: {
             const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
             const f32 HalfHeight = std::max(0.005f, Collider.HalfHeightM * AbsoluteScale.y);
-            JPH::CapsuleShapeSettings Settings(HalfHeight, Radius, MaterialPtr);
-            auto Result = Settings.Create();
-            if (Result.IsValid()) {
-                Built.Shape = Result.Get();
-            }
+            Built.Shape = CreateShape(JPH::CapsuleShapeSettings(HalfHeight, Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Cylinder: {
             const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
             const f32 HalfHeight = std::max(0.01f, Collider.HalfHeightM * AbsoluteScale.y);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
-            JPH::CylinderShapeSettings Settings(HalfHeight, Radius, ConvexRadius, MaterialPtr);
-            auto Result = Settings.Create();
-            if (Result.IsValid()) {
-                Built.Shape = Result.Get();
-            }
+            Built.Shape = CreateShape(JPH::CylinderShapeSettings(HalfHeight, Radius, ConvexRadius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::ConvexHull:
@@ -271,23 +250,17 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
-        JPH::BoxShapeSettings BoxSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr);
-        auto Result = BoxSettings.Create();
-        PLANA_VERIFY(Result.IsValid(), "Failed to create fallback Jolt BoxShape");
-        Built.Shape = Result.Get();
+        Built.Shape = CreateShape(JPH::BoxShapeSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr));
     }
 
     if (Collider.LocalOffsetM != core::Vec3{0.0f} || Collider.LocalRotation != core::Quat{1.0f, 0.0f, 0.0f, 0.0f}) {
-        const core::Vec3 ScaledOffset = Collider.LocalOffsetM * AbsoluteScale;
-        JPH::RotatedTranslatedShapeSettings OffsetSettings(
-            ToJoltVec3(ScaledOffset),
-            ToJoltQuat(Collider.LocalRotation),
-            Built.Shape
+        Built.Shape = CreateShape(
+            JPH::RotatedTranslatedShapeSettings(
+                ToJoltVec3(Collider.LocalOffsetM * AbsoluteScale),
+                ToJoltQuat(Collider.LocalRotation),
+                Built.Shape
+            )
         );
-        auto OffsetResult = OffsetSettings.Create();
-        if (OffsetResult.IsValid()) {
-            Built.Shape = OffsetResult.Get();
-        }
     }
     return Built;
 }
@@ -351,23 +324,21 @@ bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
         Collider != nullptr && Collider->Enabled;
 }
 
-void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld, bool Paused) {
-    std::map<world::EntityId, TeleportRequest> Teleports;
-    for (TeleportRequest& Request : TargetWorld.TakeRequests<TeleportRequest>()) {
+// Several requests for one entity: the last one counts.
+template <typename RequestType>
+[[nodiscard]] std::map<world::EntityId, RequestType> TakeLastRequestPerEntity(PhysicsSourceWorld& TargetWorld) {
+    std::map<world::EntityId, RequestType> Requests;
+    for (const RequestType& Request : TargetWorld.TakeRequests<RequestType>()) {
         if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
-            Teleports.insert_or_assign(Entity, Request);
+            Requests.insert_or_assign(Entity, Request);
         }
     }
-    std::map<world::EntityId, SetBodyVelocityRequest> Velocities;
-    if (!Paused) {
-        for (SetBodyVelocityRequest& Request : TargetWorld.TakeRequests<SetBodyVelocityRequest>()) {
-            if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
-                Velocities.insert_or_assign(Entity, Request);
-            }
-        }
-    }
+    return Requests;
+}
+
+void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    for (const auto& [Entity, Request] : Teleports) {
+    for (const auto& [Entity, Request] : TakeLastRequestPerEntity<TeleportRequest>(TargetWorld)) {
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         if (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
             PLANA_LOG_WARN(
@@ -402,16 +373,18 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
             TargetWorld.Set(Entity, Transform);
         }
     }
-    for (const auto& [Entity, Request] : Velocities) {
+}
+
+void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    for (const auto& [Entity, Request] : TakeLastRequestPerEntity<SetBodyVelocityRequest>(TargetWorld)) {
         const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
         const auto Body = Sim.BodiesByEntity.find(Entity);
         if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
             Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
             PLANA_LOG_WARN(
                 "SetBodyVelocityRequest: entity {} has no dynamic rigid body (a kinematic body's velocity comes from "
-                "how "
-                "it "
-                "moves; a character's from its CharacterController)",
+                "how it moves; a character's from its CharacterController)",
                 Entity.Pack64()
             );
             continue;
@@ -436,65 +409,103 @@ void WakeBodiesTouching(JoltSimulationState& Sim, JPH::BodyID BodyId) {
     BodyInterface.ActivateBodiesInAABox(Bounds, JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{});
 }
 
-void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entity) {
-    JoltSimulationState& Sim = *State.Sim;
+void DestroyStandaloneBody(JoltSimulationState& Sim, world::EntityId Entity) {
     const auto Found = Sim.BodiesByEntity.find(Entity);
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     WakeBodiesTouching(Sim, Found->second.BodyId);
-    BodyInterface.RemoveBody(Found->second.BodyId);
-    BodyInterface.DestroyBody(Found->second.BodyId);
+    RemoveBody(Sim, Found->second);
     Sim.BodiesByEntity.erase(Found);
 }
 
+struct WantedBody {
+    AppliedBodySettings Settings;
+    core::StringId Layer;
+    u8 LayerIndex = CompiledPhysicsLayers::DefaultIndex;
+    bool IsSensor = false;
+};
+
+[[nodiscard]] WantedBody ReadWantedBody(
+    const PhysicsWorld::ImplState& State,
+    const PhysicsSourceWorld& TargetWorld,
+    world::EntityId Entity,
+    const ColliderComponent& Collider
+) {
+    const SurfaceMaterialParams& Surface = State.Surfaces.Get(Collider.Surface);
+    WantedBody Wanted;
+    Wanted.Settings.Body.MotionKind = BodyMotionKind::Static;
+    Wanted.Settings.Friction = Collider.OverrideFriction >= 0.0f ? Collider.OverrideFriction : Surface.Friction;
+    Wanted.Settings.Restitution =
+        Collider.OverrideRestitution >= 0.0f ? Collider.OverrideRestitution : Surface.Restitution;
+    Wanted.Layer = Collider.Layer.IsEmpty() ? DefaultPhysicsLayer : Collider.Layer;
+    Wanted.LayerIndex = State.ResolveLayerIndex(Wanted.Layer);
+    Wanted.IsSensor = TargetWorld.TryGet<SensorComponent>(Entity) != nullptr;
+    if (const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity)) {
+        Wanted.Settings.Body = *RigidBody;
+        if (const auto* Locked = TargetWorld.TryGet<LockedAxesComponent>(Entity)) {
+            Wanted.Settings.Locked = *Locked;
+        }
+        if (BuildAllowedDofs(Wanted.Settings.Locked) == JPH::EAllowedDOFs::None) {
+            Wanted.Settings.Body.MotionKind = BodyMotionKind::Static;
+        }
+    }
+    return Wanted;
+}
+
 [[nodiscard]] bool CreateStandaloneBody(
-    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
     world::EntityId Entity,
     const world::TransformComponent& Transform,
     const ColliderComponent& Collider,
-    const AppliedBodySettings& Applied,
-    core::StringId Layer,
-    u8 LayerIndex,
-    bool IsSensor,
-    const core::Vec3& StartLinearVelocityMps,
-    const core::Vec3& StartAngularVelocityRadPerSec
+    const WantedBody& Wanted,
+    RigidBodyRuntimeComponent* BodyRun
 ) {
-    JoltSimulationState& Sim = *State.Sim;
-    const auto& RigidBody = Applied.Body;
+    const RigidBodyComponent& RigidBody = Wanted.Settings.Body;
     ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind);
     JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
         Built.Shape,
         Entity,
         Transform.Position,
         Transform.Rotation,
-        Applied,
-        LayerIndex,
-        IsSensor
+        Wanted.Settings,
+        Wanted.LayerIndex,
+        Wanted.IsSensor
     );
     if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
-        Settings.mLinearVelocity = ToJoltVec3(StartLinearVelocityMps);
-        Settings.mAngularVelocity = ToJoltVec3(StartAngularVelocityRadPerSec);
+        const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
+        Settings.mLinearVelocity =
+            ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps);
+        Settings.mAngularVelocity =
+            ToJoltVec3(Resumes ? BodyRun->AngularVelocityRadPerSec : RigidBody.InitialAngularVelocityRadPerSec);
     }
 
     const JPH::EActivation Activation =
         (RigidBody.MotionKind == BodyMotionKind::Static) ? JPH::EActivation::DontActivate : JPH::EActivation::Activate;
     const JPH::BodyID CreatedId = Sim.JoltSystem.GetBodyInterface().CreateAndAddBody(Settings, Activation);
     if (CreatedId.IsInvalid()) {
+        if (!Sim.WarnedOutOfBodies) {
+            Sim.WarnedOutOfBodies = true;
+            PLANA_LOG_ERROR(
+                "Entity {} gets no physics body: all {} are in use; raise max_physics_bodies in plana_project.json",
+                Entity.Pack64(),
+                Sim.JoltSystem.GetMaxBodies()
+            );
+        }
         return false;
+    }
+    if (BodyRun != nullptr) {
+        BodyRun->HasBody = true;
     }
     Sim.BodiesByEntity.emplace(
         Entity,
         TrackedBodyRecord{
             .Entity = Entity,
             .BodyId = CreatedId,
-            .MotionKind = RigidBody.MotionKind,
-            .Layer = Layer,
-            .LayerIndex = LayerIndex,
-            .Surface = Collider.Surface,
-            .IsSensor = IsSensor,
+            .Layer = Wanted.Layer,
+            .LayerIndex = Wanted.LayerIndex,
+            .IsSensor = Wanted.IsSensor,
             .Owner = BodyOwnerKind::StandaloneCollider,
             .ShapeMesh = std::move(Built.Mesh),
             .LastCollider = Collider,
-            .LastSettings = Applied,
+            .LastSettings = Wanted.Settings,
             .LastPosition = Transform.Position,
             .LastRotation = SafeNormalizeQuat(Transform.Rotation),
             .LastScale = Transform.Scale,
@@ -528,14 +539,14 @@ namespace {
 
 void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
-        if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
+        if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
             RagdollRun->ActiveTimerSec = 0.0f;
             RagdollRun->SettledTimerSec = 0.0f;
             RagdollRun->RecoveryTimerSec = 0.0f;
             RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
         }
-        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
+        if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->State = CharacterMovementState::Ragdoll;
             CharacterRun->StateTimerSec = 0.0f;
             CharacterRun->IsGrounded = false;
@@ -546,20 +557,17 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
 }
 
 void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
-    JoltSimulationState& Sim = *State.Sim;
-    const u64 IncomingLayersRevision = TargetWorld.GetResourceRevision<PhysicsLayersTuningParams>();
-    if (State.LayersRevision != IncomingLayersRevision || Sim.AppliedLayersRevision != IncomingLayersRevision) {
+    const u64 IncomingLayersRevision = TargetWorld.GetTuningRevision<PhysicsLayersTuningParams>();
+    if (State.LayersRevision != IncomingLayersRevision) {
         State.LayerTuning = TargetWorld.GetResource<PhysicsLayersTuningParams>();
         State.CompiledLayers = CompiledPhysicsLayers::Compile(State.LayerTuning);
         State.LayersRevision = IncomingLayersRevision;
-        Sim.AppliedLayersRevision = IncomingLayersRevision;
         std::scoped_lock Lock(State.WarnedLayersMutex);
         State.WarnedUnknownLayers.clear();
     }
 }
 
-void DestroyStaleStandaloneBodies(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
-    JoltSimulationState& Sim = *State.Sim;
+void DestroyStaleStandaloneBodies(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     std::vector<world::EntityId> Stale;
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
         if (Record.Owner != BodyOwnerKind::StandaloneCollider) {
@@ -575,7 +583,7 @@ void DestroyStaleStandaloneBodies(PhysicsWorld::ImplState& State, PhysicsSourceW
         }
     }
     for (const world::EntityId Entity : Stale) {
-        DestroyStandaloneBody(State, Entity);
+        DestroyStandaloneBody(Sim, Entity);
     }
 }
 
@@ -591,7 +599,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete
     );
-    if (Record.MotionKind == BodyMotionKind::Dynamic) {
+    if (Record.MotionKind() == BodyMotionKind::Dynamic) {
         JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
         if (Lock.Succeeded()) {
             JPH::Body& JoltBody = Lock.GetBody();
@@ -609,10 +617,10 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
 void FollowTransform(
     JoltSimulationState& Sim,
     TrackedBodyRecord& Record,
-    BodyMotionKind MotionKind,
     const world::TransformComponent& Transform,
     f32 FixedDeltaSec
 ) {
+    const BodyMotionKind MotionKind = Record.MotionKind();
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const core::Quat Rotation = SafeNormalizeQuat(Transform.Rotation);
     if (MotionKind != BodyMotionKind::Dynamic &&
@@ -641,7 +649,35 @@ void FollowTransform(
     }
 }
 
-bool SyncStandaloneCollider(
+void UpdateStandaloneBody(
+    JoltSimulationState& Sim,
+    TrackedBodyRecord& Record,
+    const world::TransformComponent& Transform,
+    const ColliderComponent& Collider,
+    const AppliedBodySettings& Settings,
+    f32 FixedDeltaSec
+) {
+    const bool MeshSwapped =
+        Record.ShapeMesh.IsValid() && Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+    const bool ShapeChanged =
+        MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
+    if (ShapeChanged) {
+        ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, Settings.Body.MotionKind);
+        WakeBodiesTouching(Sim, Record.BodyId);
+        Sim.JoltSystem.GetBodyInterface().SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
+        WakeBodiesTouching(Sim, Record.BodyId);
+        Record.ShapeMesh = std::move(Built.Mesh);
+        Record.LastCollider = Collider;
+        Record.LastScale = Transform.Scale;
+    }
+    if (ShapeChanged || Record.LastSettings != Settings) {
+        UpdateBodySettings(Sim, Record, Settings);
+    }
+    FollowTransform(Sim, Record, Transform, FixedDeltaSec);
+}
+
+// Returns true when it added a body to Jolt.
+[[nodiscard]] bool SyncStandaloneCollider(
     PhysicsWorld::ImplState& State,
     PhysicsSourceWorld TargetWorld,
     world::EntityId Entity,
@@ -650,91 +686,27 @@ bool SyncStandaloneCollider(
     f32 FixedDeltaSec
 ) {
     JoltSimulationState& Sim = *State.Sim;
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    if (!Collider.Enabled) {
+    const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
+    if (!Collider.Enabled || (RigidBody != nullptr && !RigidBody->Enabled)) {
         return false;
     }
-    const auto* RigidBodyPtr = TargetWorld.TryGet<RigidBodyComponent>(Entity);
-    if (RigidBodyPtr != nullptr && !RigidBodyPtr->Enabled) {
+    const auto Existing = Sim.BodiesByEntity.find(Entity);
+    TrackedBodyRecord* Record = Existing != Sim.BodiesByEntity.end() ? &Existing->second : nullptr;
+    if (Record != nullptr && Record->Owner != BodyOwnerKind::StandaloneCollider) {
         return false;
     }
-
-    const bool IsSensor = TargetWorld.TryGet<SensorComponent>(Entity) != nullptr;
-    auto ExistingIt = Sim.BodiesByEntity.find(Entity);
-    if (ExistingIt != Sim.BodiesByEntity.end() && ExistingIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
-        return false;
+    const WantedBody Wanted = ReadWantedBody(State, TargetWorld, Entity, Collider);
+    if (Record != nullptr &&
+        (Record->MotionKind() != Wanted.Settings.Body.MotionKind || Record->IsSensor != Wanted.IsSensor ||
+         Record->Layer != Wanted.Layer || Record->LayerIndex != Wanted.LayerIndex)) {
+        DestroyStandaloneBody(Sim, Entity);
+        Record = nullptr;
     }
-
-    AppliedBodySettings Applied;
-    if (RigidBodyPtr != nullptr) {
-        Applied.Body = *RigidBodyPtr;
-        if (const auto* Locked = TargetWorld.TryGet<LockedAxesComponent>(Entity)) {
-            Applied.Locked = *Locked;
-        }
-        if (BuildAllowedDofs(Applied.Locked) == JPH::EAllowedDOFs::None) {
-            Applied.Body.MotionKind = BodyMotionKind::Static;
-        }
-    } else {
-        Applied.Body.MotionKind = BodyMotionKind::Static;
-    }
-    const core::StringId EffectiveLayer = Collider.Layer.IsEmpty() ? DefaultPhysicsLayer : Collider.Layer;
-    const u8 EffectiveLayerIndex = State.ResolveLayerIndex(EffectiveLayer);
-
-    const SurfaceMaterialParams& SurfParams = State.Surfaces.Get(Collider.Surface);
-    Applied.Friction = Collider.OverrideFriction >= 0.0f ? Collider.OverrideFriction : SurfParams.Friction;
-    Applied.Restitution = Collider.OverrideRestitution >= 0.0f ? Collider.OverrideRestitution : SurfParams.Restitution;
-
-    if (ExistingIt != Sim.BodiesByEntity.end() &&
-        (ExistingIt->second.MotionKind != Applied.Body.MotionKind || ExistingIt->second.IsSensor != IsSensor ||
-         ExistingIt->second.Layer != EffectiveLayer || ExistingIt->second.LayerIndex != EffectiveLayerIndex)) {
-        DestroyStandaloneBody(State, Entity);
-        ExistingIt = Sim.BodiesByEntity.end();
-    }
-    if (ExistingIt == Sim.BodiesByEntity.end()) {
+    if (Record == nullptr) {
         auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
-        const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
-        const core::Vec3 StartLinearVelocityMps =
-            Resumes ? BodyRun->LinearVelocityMps : Applied.Body.InitialLinearVelocityMps;
-        const core::Vec3 StartAngularVelocityRadPerSec =
-            Resumes ? BodyRun->AngularVelocityRadPerSec : Applied.Body.InitialAngularVelocityRadPerSec;
-        if (BodyRun != nullptr) {
-            BodyRun->HasBody = true;
-        }
-        return CreateStandaloneBody(
-            State,
-            Entity,
-            Transform,
-            Collider,
-            Applied,
-            EffectiveLayer,
-            EffectiveLayerIndex,
-            IsSensor,
-            StartLinearVelocityMps,
-            StartAngularVelocityRadPerSec
-        );
+        return CreateStandaloneBody(Sim, Entity, Transform, Collider, Wanted, BodyRun);
     }
-
-    TrackedBodyRecord& Record = ExistingIt->second;
-
-    const bool MeshSwapped = Record.ShapeMesh.IsValid() &&
-        Sim.Assets->GetMeshState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
-    const bool ShapeChanged =
-        MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
-    if (ShapeChanged) {
-        ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, Applied.Body.MotionKind);
-        WakeBodiesTouching(Sim, Record.BodyId);
-        BodyInterface.SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
-        WakeBodiesTouching(Sim, Record.BodyId);
-        Record.ShapeMesh = std::move(Built.Mesh);
-        Record.LastCollider = Collider;
-        Record.LastScale = Transform.Scale;
-        Record.Surface = Collider.Surface;
-    }
-
-    if (ShapeChanged || Record.LastSettings != Applied) {
-        UpdateBodySettings(Sim, Record, Applied);
-    }
-    FollowTransform(Sim, Record, Applied.Body.MotionKind, Transform, FixedDeltaSec);
+    UpdateStandaloneBody(Sim, *Record, Transform, Collider, Wanted.Settings, FixedDeltaSec);
     return false;
 }
 
@@ -747,6 +719,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
     }
     JoltSimulationState& Sim = *Impl->Sim;
     Sim.TickDeltaSec = FixedDeltaSec;
+    Sim.Synced.emplace(TargetWorld);
 
     ApplyStartedRagdolls(Sim, TargetWorld);
     RefreshPhysicsLayers(*Impl, TargetWorld);
@@ -754,9 +727,9 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
     SyncRagdollsFromWorld(*this, Sim, TargetWorld, FixedDeltaSec);
 
     Impl->Surfaces = TargetWorld.GetResource<SurfaceMaterialsTuningParams>();
-    Impl->SurfacesRevision = TargetWorld.GetResourceRevision<SurfaceMaterialsTuningParams>();
+    Impl->SurfacesRevision = TargetWorld.GetTuningRevision<SurfaceMaterialsTuningParams>();
 
-    DestroyStaleStandaloneBodies(*Impl, TargetWorld);
+    DestroyStaleStandaloneBodies(Sim, TargetWorld);
     bool AddedNewBodies = false;
     TargetWorld.Each<world::TransformComponent, ColliderComponent>(
         [&](world::EntityId Entity, const world::TransformComponent& Transform, const ColliderComponent& Collider) {
@@ -770,7 +743,10 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
         Sim.JoltSystem.OptimizeBroadPhase();
     }
 
-    ApplyTeleportAndVelocityRequests(Sim, TargetWorld, !(FixedDeltaSec > 0.0f));
+    ApplyTeleportRequests(Sim, TargetWorld);
+    if (FixedDeltaSec > 0.0f) {
+        ApplyVelocityRequests(Sim, TargetWorld);
+    }
 }
 
 namespace {
@@ -783,10 +759,6 @@ i32 JoltCollisionSteps(f32 StepSec) noexcept {
         static_cast<i32>(std::ceil((static_cast<f64>(StepSec) * MaxStableCollisionStepHz) - RoundingSlack))
     );
 }
-
-}  // namespace
-
-namespace {
 
 void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config, JPH::EPhysicsUpdateError Error) {
     constexpr u32 WarnPercent = 80;
@@ -835,7 +807,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
         .MotionMask = KinematicBodyMotionMask | DynamicBodyMotionMask,
         .IgnoreSensors = true,
     };
-    const QueryBodyExclusionFilter BodyFilter(Filter, SensorBody);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter, SensorBody);
     Sim.JoltSystem.GetNarrowPhaseQuery().CollideShape(
         Shape,
         JPH::Vec3::sReplicate(1.0f),
@@ -943,26 +915,12 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
 
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
-    std::vector<world::EntityId> SortedKeys;
-    SortedKeys.reserve(Sim.BodiesByEntity.size());
-    for (const auto& [Key, Record] : Sim.BodiesByEntity) {
-        if (Record.Owner == BodyOwnerKind::StandaloneCollider && Record.MotionKind != BodyMotionKind::Static) {
-            SortedKeys.push_back(Key);
-        }
-    }
-
-    for (const world::EntityId Key : SortedKeys) {
-        auto Found = Sim.BodiesByEntity.find(Key);
-        if (Found == Sim.BodiesByEntity.end()) {
+    for (auto& [Entity, Record] : Sim.BodiesByEntity) {
+        if (Record.Owner != BodyOwnerKind::StandaloneCollider || Record.MotionKind() == BodyMotionKind::Static ||
+            !TargetWorld.IsAlive(Entity)) {
             continue;
         }
-        TrackedBodyRecord& Record = Found->second;
-        const world::EntityId Entity = Record.Entity;
-        if (!TargetWorld.IsAlive(Entity)) {
-            continue;
-        }
-
-        if (Record.MotionKind == BodyMotionKind::Dynamic) {
+        if (Record.MotionKind() == BodyMotionKind::Dynamic) {
             JPH::RVec3 JoltPosition{};
             JPH::Quat JoltRotation{};
             BodyInterface.GetPositionAndRotation(Record.BodyId, JoltPosition, JoltRotation);
@@ -978,14 +936,10 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
             Record.LastRotation = NewRotation;
         }
 
-        const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
-        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
         if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
-            BodyRun->LinearVelocityMps = LinearVelocity;
-            BodyRun->AngularVelocityRadPerSec = AngularVelocity;
+            BodyRun->LinearVelocityMps = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
+            BodyRun->AngularVelocityRadPerSec = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
         }
-        Record.LastLinearVelocity = LinearVelocity;
-        Record.LastAngularVelocity = AngularVelocity;
     }
 }
 

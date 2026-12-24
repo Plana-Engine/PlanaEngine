@@ -73,9 +73,11 @@ core::Json AgentDispatcher::ExecuteRequest(const core::Json& Request) {
 }
 
 std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
-    std::optional<core::Json> ParsedText = core::Json::Parse(RawJsonText);
-    if (!ParsedText.has_value()) {
-        return core::ToCompactJsonText(MakeErrorResponse(nullptr, RpcParseError, "Invalid JSON payload"));
+    const core::Result<core::Json> ParsedText = core::Json::Parse(RawJsonText);
+    if (!ParsedText) {
+        return core::ToCompactJsonText(
+            MakeErrorResponse(nullptr, RpcParseError, "Invalid JSON payload: " + ParsedText.error().Message)
+        );
     }
     const core::Json& Parsed = *ParsedText;
 

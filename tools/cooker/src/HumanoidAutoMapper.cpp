@@ -73,15 +73,14 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
 namespace {
 
 core::Result<core::Json> ParseGltfJsonObject(std::string_view Text) {
-    std::string ParseError;
-    std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     if (!Parsed) {
-        return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON does not parse: " + ParseError);
+        return core::Fail(std::move(Parsed).error().WithContext("the glTF JSON does not parse"));
     }
     if (!Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON is not an object");
     }
-    return std::move(*Parsed);
+    return Parsed;
 }
 
 }  // namespace
@@ -419,8 +418,53 @@ core::Result<VrmExtractedMetadata> ExtractVrmAndMorphMetadata(const core::Json& 
     return Meta;
 }
 
+namespace {
+
+[[nodiscard]] core::Result<void> ApplyBoneOverrides(
+    std::span<const HumanoidBoneOverride> BoneOverrides,
+    const asset::SkeletonAssetData& Skeleton,
+    std::span<const core::Mat4> BindModelMatrices,
+    asset::HumanoidAvatarData& Avatar
+) {
+    for (const HumanoidBoneOverride& Override : BoneOverrides) {
+        asset::HumanoidBoneMapping& Slot = Avatar.Bones[static_cast<usize>(Override.Bone)];
+        Slot = asset::HumanoidBoneMapping{};
+        if (Override.JointName.empty()) {
+            continue;
+        }
+        const i32 Joint = Skeleton.FindJointIndexByName(Override.JointName);
+        if (Joint < 0) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "humanoid_bones.{} names '{}', which is not a bone of the model",
+                    asset::HumanoidBoneIdToVrmName(Override.Bone),
+                    Override.JointName
+                )
+            );
+        }
+        for (asset::HumanoidBoneMapping& Other : Avatar.Bones) {
+            if (Other.JointIndex == Joint) {
+                Other = asset::HumanoidBoneMapping{};
+            }
+        }
+        Slot.JointIndex = Joint;
+        Slot.JointName = Override.JointName;
+        Slot.BindModelRotation = core::ExtractRotation(BindModelMatrices[static_cast<usize>(Joint)]);
+    }
+    if (!BoneOverrides.empty()) {
+        for (asset::HumanoidBoneMapping& Slot : Avatar.Bones) {
+            Slot.TPoseModelRotation = Slot.BindModelRotation;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
 bool HumanoidFacesNegativeZ(
     const VrmExtractedMetadata& VrmMeta,
+    std::span<const HumanoidBoneOverride> BoneOverrides,
     std::span<const std::string> NodeNames,
     std::span<const core::Mat4> NodeGlobalBindMatrices
 ) {
@@ -439,7 +483,10 @@ bool HumanoidFacesNegativeZ(
     for (usize Index = 0; Index < NodeNames.size(); ++Index) {
         Probe.Joints[Index].Name = NodeNames[Index];
     }
-    const asset::HumanoidAvatarData Heuristic = asset::BuildHeuristicAvatarFromSkeleton(Probe);
+    asset::HumanoidAvatarData Heuristic = asset::BuildHeuristicAvatarFromSkeleton(Probe);
+    if (!ApplyBoneOverrides(BoneOverrides, Probe, NodeGlobalBindMatrices, Heuristic)) {
+        return false;  // BuildCookedHumanoidAvatar reports the wrong name.
+    }
 
     auto CheckLeftRightPair = [&](asset::HumanoidBoneId LeftBone, asset::HumanoidBoneId RightBone) -> i32 {
         const i32 LIndex = Heuristic.FindJointIndex(LeftBone);
@@ -651,31 +698,9 @@ void BindExpressionsByMorphName(
     SynthesizeCombinedBlink(Avatar);
 }
 
-[[nodiscard]] std::optional<asset::HumanoidAvatarData> ReadSidecarAvatar(
-    const std::filesystem::path& SidecarFile,
-    const asset::SkeletonAssetData& Skeleton
-) {
-    std::error_code Ec;
-    if (SidecarFile.empty() || !std::filesystem::exists(SidecarFile, Ec)) {
-        return std::nullopt;
-    }
-    std::ifstream Input(SidecarFile);
-    if (!Input.is_open()) {
-        return std::nullopt;
-    }
-    const std::string Text((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
-    core::Result<asset::HumanoidAvatarData> Avatar = asset::HumanoidAvatarFromJsonText(Text, &Skeleton);
-    if (!Avatar) {
-        PLANA_LOG_WARN("Sidecar avatar '{}' ignored: {}", SidecarFile.string(), Avatar.error().Message);
-        return std::nullopt;
-    }
-    Avatar->SkeletonLogicalPath = Skeleton.LogicalPath;
-    return std::move(Avatar).value();
-}
-
 }  // namespace
 
-asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
+core::Result<asset::HumanoidAvatarData> BuildCookedHumanoidAvatar(
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
@@ -683,13 +708,8 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     std::span<const i32> NodeToMeshIndex,
     std::span<const std::vector<std::string>> CookedMeshMorphNames,
     bool TurnedToEngineForward,
-    const std::filesystem::path& OptionalSidecarAvatarJson
+    std::span<const HumanoidBoneOverride> BoneOverrides
 ) {
-    if (std::optional<asset::HumanoidAvatarData> Sidecar =
-            ReadSidecarAvatar(OptionalSidecarAvatarJson, UnifiedSkeleton)) {
-        return std::move(*Sidecar);
-    }
-
     asset::HumanoidAvatarData Avatar = asset::BuildHeuristicAvatarFromSkeleton(UnifiedSkeleton);
     Avatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
     Avatar.TurnedToEngineForward = TurnedToEngineForward;
@@ -697,6 +717,10 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     std::vector<core::Mat4> BindModelMatrices;
     asset::ComputeSkeletonBindModelMatrices(UnifiedSkeleton, BindModelMatrices);
     MapExplicitVrmBones(UnifiedSkeleton, VrmMeta, NodeToUnifiedJointIndex, BindModelMatrices, Avatar);
+    if (core::Result<void> Applied = ApplyBoneOverrides(BoneOverrides, UnifiedSkeleton, BindModelMatrices, Avatar);
+        !Applied) {
+        return core::Fail(std::move(Applied).error());
+    }
     MeasureBodyHeights(BindModelMatrices, Avatar);
 
     const bool BindPoseIsTPose = VrmMeta.IsVrm0 || VrmMeta.IsVrm1;

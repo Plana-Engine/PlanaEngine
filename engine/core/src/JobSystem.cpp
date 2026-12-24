@@ -99,50 +99,40 @@ void JobSystem::Shutdown() {
 
 bool JobSystem::TryReserveInFlight(u32 JobCount, std::string_view Caller) {
     InFlightJobs.fetch_add(JobCount, std::memory_order_seq_cst);
-    const bool Accepting = AcceptingJobs.load(std::memory_order_seq_cst);
+    // A running job may still start others during Shutdown(), which waits for them too.
+    const bool Accepting = AcceptingJobs.load(std::memory_order_seq_cst) || RunningJobs.Owner == this;
     if (Accepting) {
         return true;
     }
     InFlightJobs.fetch_sub(JobCount, std::memory_order_seq_cst);
-    {
-        std::scoped_lock WakeLock(WakeMutex);
-    }
+    LetWaitersSeeNewState();
     CompletionCondition.notify_all();
     PLANA_VERIFY(Accepting, "{} called before Initialize() or during Shutdown()", Caller);
     return false;
+}
+
+// Call after changing an atomic that a condition variable's predicate reads, and before notifying. Taking the lock
+// keeps a thread from missing the notification between checking its predicate and going to sleep.
+void JobSystem::LetWaitersSeeNewState() {
+    const std::scoped_lock Lock(WakeMutex);
+}
+
+u32 JobSystem::CallingWorkerIndex() const noexcept {
+    return WorkerThreadLocal.Owner == this ? WorkerThreadLocal.Index : ExternalThreadIndex;
 }
 
 JobHandle JobSystem::Dispatch(std::function<void()> Job) {
     if (!Job || !TryReserveInFlight(1, "JobSystem::Dispatch")) {
         return JobHandle{};
     }
-    const u32 Count = WorkerCount.load(std::memory_order_acquire);
-
     auto Counter = std::make_shared<JobCounter>();
     Counter->Remaining.store(1, std::memory_order_relaxed);
     TotalDispatched.fetch_add(1, std::memory_order_relaxed);
 
-    const u32 TargetQueue = (WorkerThreadLocal.Owner == this && WorkerThreadLocal.Index < Count)
-        ? WorkerThreadLocal.Index
-        : (NextSubmitQueue.fetch_add(1, std::memory_order_relaxed) % Count);
-
-    {
-        std::scoped_lock QueueLock(Queues[TargetQueue]->Mutex);
-        Queues[TargetQueue]->Deque.push_back(
-            JobItem{
-                .Task = std::move(Job),
-                .Counter = Counter,
-            }
-        );
-        QueuedJobs.fetch_add(1, std::memory_order_release);
-    }
-
-    {
-        std::scoped_lock WakeLock(WakeMutex);
-    }
+    Enqueue(QueueForNextJobs(1), JobItem{.Task = std::move(Job), .Counter = Counter});
+    LetWaitersSeeNewState();
     WorkerWakeCondition.notify_one();
     CompletionCondition.notify_all();
-
     return JobHandle{std::move(Counter)};
 }
 
@@ -150,60 +140,43 @@ JobHandle JobSystem::DispatchBatch(u32 JobCount, std::function<void(u32 JobIndex
     if (JobCount == 0 || !JobBody || !TryReserveInFlight(JobCount, "JobSystem::DispatchBatch")) {
         return JobHandle{};
     }
-    const u32 Count = WorkerCount.load(std::memory_order_acquire);
-
     auto Counter = std::make_shared<JobCounter>();
     Counter->Remaining.store(JobCount, std::memory_order_relaxed);
-
-    auto SharedFunction = std::make_shared<std::function<void(u32)>>(std::move(JobBody));
     TotalDispatched.fetch_add(JobCount, std::memory_order_relaxed);
 
-    const bool FromWorker = (WorkerThreadLocal.Owner == this && WorkerThreadLocal.Index < Count);
-    const u32 BaseQueue =
-        FromWorker ? WorkerThreadLocal.Index : NextSubmitQueue.fetch_add(JobCount, std::memory_order_relaxed);
-
-    if (FromWorker) {
-        std::scoped_lock QueueLock(Queues[BaseQueue]->Mutex);
-        for (u32 Index = 0; Index < JobCount; ++Index) {
-            Queues[BaseQueue]->Deque.push_back(
-                JobItem{
-                    .Task =
-                        [SharedFunction, Index]() {
-                            (*SharedFunction)(Index);
-                        },
-                    .Counter = Counter,
-                }
-            );
-        }
-        QueuedJobs.fetch_add(JobCount, std::memory_order_release);
-    } else {
-        for (u32 Index = 0; Index < JobCount; ++Index) {
-            const u32 QueueIndex = (BaseQueue + Index) % Count;
-            std::scoped_lock QueueLock(Queues[QueueIndex]->Mutex);
-            Queues[QueueIndex]->Deque.push_back(
-                JobItem{
-                    .Task =
-                        [SharedFunction, Index]() {
-                            (*SharedFunction)(Index);
-                        },
-                    .Counter = Counter,
-                }
-            );
-            QueuedJobs.fetch_add(1, std::memory_order_release);
-        }
+    // A worker keeps the whole batch in its own queue, where the others steal from; another thread spreads it out.
+    const bool SpreadOverQueues = CallingWorkerIndex() == ExternalThreadIndex;
+    const u32 FirstQueue = QueueForNextJobs(JobCount);
+    const auto SharedBody = std::make_shared<std::function<void(u32)>>(std::move(JobBody));
+    for (u32 Index = 0; Index < JobCount; ++Index) {
+        Enqueue(
+            SpreadOverQueues ? FirstQueue + Index : FirstQueue,
+            JobItem{
+                .Task =
+                    [SharedBody, Index]() {
+                        (*SharedBody)(Index);
+                    },
+                .Counter = Counter,
+            }
+        );
     }
-
-    {
-        std::scoped_lock WakeLock(WakeMutex);
-    }
-    if (JobCount == 1) {
-        WorkerWakeCondition.notify_one();
-    } else {
-        WorkerWakeCondition.notify_all();
-    }
+    LetWaitersSeeNewState();
+    WorkerWakeCondition.notify_all();
     CompletionCondition.notify_all();
-
     return JobHandle{std::move(Counter)};
+}
+
+u32 JobSystem::QueueForNextJobs(u32 JobCount) {
+    const u32 WorkerIndex = CallingWorkerIndex();
+    return WorkerIndex != ExternalThreadIndex ? WorkerIndex
+                                              : NextSubmitQueue.fetch_add(JobCount, std::memory_order_relaxed);
+}
+
+void JobSystem::Enqueue(u32 QueueNumber, JobItem Job) {
+    WorkerQueue& Queue = *Queues[QueueNumber % Queues.size()];
+    const std::scoped_lock Lock(Queue.Mutex);
+    Queue.Deque.push_back(std::move(Job));
+    QueuedJobs.fetch_add(1, std::memory_order_release);
 }
 
 JobHandle JobSystem::ParallelForRange(
@@ -231,7 +204,7 @@ void JobSystem::Wait(const JobHandle& Handle) {
         return;
     }
 
-    const u32 CallerIndex = (WorkerThreadLocal.Owner == this) ? WorkerThreadLocal.Index : ExternalThreadIndex;
+    const u32 CallerIndex = CallingWorkerIndex();
 
     while (!Handle.IsComplete()) {
         if (TryExecuteOneJob(CallerIndex)) {
@@ -254,7 +227,7 @@ void JobSystem::WaitIdle() {
         return;
     }
 
-    const u32 CallerIndex = (WorkerThreadLocal.Owner == this) ? WorkerThreadLocal.Index : ExternalThreadIndex;
+    const u32 CallerIndex = CallingWorkerIndex();
     const u64 TargetInFlight = (RunningJobs.Owner == this) ? RunningJobs.Depth : 0ULL;
 
     IdleWaiters.fetch_add(1, std::memory_order_seq_cst);
@@ -383,9 +356,7 @@ void JobSystem::ExecuteJob(JobItem& Job) {
         const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
 
         if (PreviousCounter == 1 || HasIdleWaiters) {
-            {
-                std::scoped_lock Lock(WakeMutex);
-            }
+            LetWaitersSeeNewState();
             CompletionCondition.notify_all();
         }
     });

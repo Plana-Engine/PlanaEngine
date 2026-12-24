@@ -173,22 +173,20 @@ struct SceneFile {
     if (!Text) {
         return core::Fail(std::move(Text).error().WithContext("scene"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
-    if (!Parsed.has_value()) {
+    core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
         return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
+            std::move(Root).error().WithContext(std::format("scene: '{}' is not valid JSON", LogicalOrPhysicalPath))
         );
     }
-    core::Json Root = *std::move(Parsed);
     if (IsParticleEffectFile(LogicalOrPhysicalPath)) {
         return SceneFile{
             .Root = MakeEmptyScene(ParticleEffectName(LogicalOrPhysicalPath), {}),
             .Text = *std::move(Text),
-            .Effect = std::move(Root),
+            .Effect = *std::move(Root),
         };
     }
-    return SceneFile{.Root = std::move(Root), .Text = *std::move(Text)};
+    return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
 }
 
 template <typename RequestType, typename DescribeFunction>
@@ -397,12 +395,14 @@ core::Result<void> Runtime::LoadSceneJson(
         }
     }
     if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath);
+        const std::string Physical = Self->Vfs.LooseFilePath(LogicalPath);
         if (!Physical.empty()) {
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    JoinPlayer(Self->ActiveWorld, 0);
+    for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
+        JoinPlayer(Self->ActiveWorld, Slot);
+    }
     CheckSceneGameModuleRequirement();
     return Edited;
 }
@@ -466,14 +466,13 @@ core::Result<std::vector<core::Uuid>> Runtime::PutEditsOnLoadedScene(
     world::SceneEditSet Edits,
     const gameplay::SaveGameContents* Save
 ) {
-    std::vector<core::Uuid> Skipped;
     if (Edits.IsEmpty()) {
-        return Skipped;
+        return std::vector<core::Uuid>{};
     }
     // Which edits belong to a prefab instance is known only once the scene is in the world.
     world::SceneEditSet SceneFileEdits = Edits;
     const core::Json InstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, SceneFileEdits);
-    SceneFileEdits.ApplyTo(File.Root, Skipped);
+    std::vector<core::Uuid> Skipped = SceneFileEdits.ApplyTo(File.Root);
     core::Result<void> Loaded = LoadSceneJson(LogicalPath, File.Root, std::move(File.Text), Save, InstanceEdits);
     Self->SceneEdits = std::move(Edits);
     if (!Loaded) {
@@ -528,6 +527,19 @@ void Runtime::TakeTickEndRequests() {
             })) {
         Self->SceneLoad.Request = std::move(Load);
     }
+    if (!Source.TakeRequests<gameplay::GameQuitRequest>().empty()) {
+        if (Self->Replay.IsRunning()) {
+            PLANA_LOG_INFO("GameQuitRequest ignored: a replay is watched past the point where the player quit");
+        } else {
+            Self->GameQuitPending = true;
+        }
+    }
+    if (const std::optional<gameplay::LocalPlayersRequest> Players =
+            TakeLastRequest<gameplay::LocalPlayersRequest>(Source, [](const gameplay::LocalPlayersRequest& Request) {
+                return std::format("{} players", Request.Count);
+            })) {
+        SetLocalPlayers(Players->Count);
+    }
     for (gameplay::CloseScreenRequest& Request : Source.TakeRequests<gameplay::CloseScreenRequest>()) {
         Self->UiScreenChanges.Closes.push_back(std::move(Request));
     }
@@ -563,15 +575,9 @@ void Runtime::LoadPlayerSettings() {
     if (!Self->Vfs.Exists(PlayerSettingsPath)) {
         return;
     }
-    const core::Result<std::string> Text = Self->Vfs.ReadText(PlayerSettingsPath);
-    if (!Text) {
-        PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Text.error().Message);
-        return;
-    }
-    std::string ParseError;
-    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
-    if (!Root.has_value()) {
-        PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, ParseError);
+    core::Result<core::Json> Root = Self->Vfs.ReadJson(PlayerSettingsPath);
+    if (!Root) {
+        PLANA_LOG_WARN("player settings: {}; using the defaults", Root.error().Message);
         return;
     }
     core::Result<world::PlayerSettings> Settings = world::PlayerSettingsFromJson(std::move(*Root));
@@ -579,22 +585,29 @@ void Runtime::LoadPlayerSettings() {
         PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
         return;
     }
-    Self->SettingsFileQuality = Settings->Graphics.Quality;
+    Self->SettingsInFile = *Settings;
     Self->ActiveWorld.SetResource(Settings->Graphics);
+    Self->ActiveWorld.SetResource(Settings->Sound);
 }
 
 void Runtime::WritePlayerSettingsIfChanged() {
     const auto* Graphics = std::as_const(Self->ActiveWorld).TryGetResource<world::GraphicsSettingsResource>();
-    if (Graphics == nullptr || Graphics->Quality == Self->SettingsFileQuality) {
+    const auto* Sound = std::as_const(Self->ActiveWorld).TryGetResource<world::SoundSettingsResource>();
+    if (Graphics == nullptr || Sound == nullptr) {
         return;
     }
-    // The quality is the player's choice, not part of the play a replay or rewind repeats.
+    const world::PlayerSettings Chosen{.Graphics = *Graphics, .Sound = *Sound};
+    if (Chosen == Self->SettingsInFile) {
+        return;
+    }
+    // The settings are the player's choice, not part of the play a replay or rewind repeats.
     if (Self->Replay.IsRunning()) {
-        Self->ActiveWorld.TryGetResource<world::GraphicsSettingsResource>()->Quality = Self->SettingsFileQuality;
+        Self->ActiveWorld.SetResource(Self->SettingsInFile.Graphics);
+        Self->ActiveWorld.SetResource(Self->SettingsInFile.Sound);
         return;
     }
-    Self->SettingsFileQuality = Graphics->Quality;
-    const core::Json Root = world::PlayerSettingsToJson({.Graphics = *Graphics});
+    Self->SettingsInFile = Chosen;
+    const core::Json Root = world::PlayerSettingsToJson(Chosen);
     if (const core::Result<void> Written =
             Self->Vfs.WriteTextAtomic(PlayerSettingsPath, core::ToCanonicalJsonText(Root));
         !Written) {
@@ -622,14 +635,9 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (!Path) {
         return core::Fail(std::move(Path).error());
     }
-    const core::Result<std::string> Text = Self->Vfs.ReadText(*Path);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("save"));
-    }
-    std::string ParseError;
-    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
-    if (!Root.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
+    const core::Result<core::Json> Root = Self->Vfs.ReadJson(*Path);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("save"));
     }
     core::Result<gameplay::SaveGameContents> Contents =
         gameplay::SaveGameFromJson(*Root, Self->ActiveWorld, gameplay::SaveScope::Game);
@@ -682,17 +690,9 @@ core::Result<void> Runtime::WriteFastRestart(std::string_view LogicalOrPhysicalP
 }
 
 core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view LogicalOrPhysicalPath) {
-    const core::Result<std::string> Text = Self->Vfs.ReadText(LogicalOrPhysicalPath);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("Fast Restart"));
-    }
-    std::string ParseError;
-    std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
-    if (!Root.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("'{}': not valid JSON: {}", LogicalOrPhysicalPath, ParseError)
-        );
+    core::Result<core::Json> Root = Self->Vfs.ReadJson(LogicalOrPhysicalPath);
+    if (!Root) {
+        return core::Fail(std::move(Root).error().WithContext("Fast Restart"));
     }
     return RestoreFastRestart(*std::move(Root), LogicalOrPhysicalPath);
 }
@@ -810,6 +810,42 @@ void Runtime::ApplyPendingSceneLoad() {
     }
 }
 
+void Runtime::ApplyPendingGameQuit() {
+    if (!std::exchange(Self->GameQuitPending, false)) {
+        return;
+    }
+    switch (Self->Config.GameQuit) {
+        case GameQuitMode::EndProgram:
+            Self->PlatformLayer.RequestQuit();
+            break;
+        case GameQuitMode::StopPlay:
+            if (const core::Result<core::Json> Stopped = StopPlay(); !Stopped) {
+                PLANA_LOG_ERROR("GameQuitRequest failed: {}", Stopped.error().Message);
+            }
+            break;
+    }
+}
+
+void Runtime::SetLocalPlayers(u32 Count) {
+    static_assert(gameplay::MaxPlayerSlots == platform::MaxLocalPlayers);
+    PLANA_VERIFY(
+        Count >= 1u && Count <= gameplay::MaxPlayerSlots,
+        "{} local players: 1 to {}",
+        Count,
+        gameplay::MaxPlayerSlots
+    );
+    const u32 Players = std::clamp(Count, 1u, gameplay::MaxPlayerSlots);
+    const u32 Before = std::exchange(Self->LocalPlayers, Players);
+    Self->PlatformLayer.SetLocalPlayers(Players);
+    // Player 0 joined when the scene loaded.
+    for (u32 Slot = 1; Slot < Players; ++Slot) {
+        JoinPlayer(Self->ActiveWorld, Slot);
+    }
+    for (u32 Slot = Players; Slot < Before; ++Slot) {
+        RemovePlayer(Self->ActiveWorld, Slot);
+    }
+}
+
 void Runtime::CheckSceneGameModuleRequirement() {
     const std::string& Required = Self->ActiveWorld.GetRequiredGameModule();
     const std::string_view Active =
@@ -832,11 +868,18 @@ core::Result<core::Json> Runtime::Impl::SceneRootForEdits(std::string_view Scene
     if (ScenePath.empty() || IsParticleEffectFile(ScenePath)) {
         return MakeEmptyScene(ActiveWorld.GetSceneName(), ActiveWorld.GetRequiredGameModule());
     }
-    std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value() || !Root->IsObject()) {
+    core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(
+            std::move(Root).error().WithContext(
+                std::format("scene file '{}' is no longer valid JSON; fix or reload it first", ScenePath)
+            )
+        );
+    }
+    if (!Root->IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("scene file '{}' is no longer valid JSON; fix or reload it first", ScenePath)
+            std::format("scene file '{}' is no longer a JSON object; fix or reload it first", ScenePath)
         );
     }
     if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(ActiveWorld, *Root); !Resolved) {
@@ -966,8 +1009,7 @@ core::Result<void> Runtime::SaveScene(
         }
     }
 
-    std::vector<core::Uuid> Skipped;
-    SceneOnlyEdits.ApplyTo(Root, Skipped);
+    std::vector<core::Uuid> Skipped = SceneOnlyEdits.ApplyTo(Root);
     world::SceneSerializer::ToFileForm(Self->ActiveWorld, Root);
     if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, LogicalOrPhysicalPath, Root); !Valid) {
         return Valid;
@@ -1071,7 +1113,7 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
         return;
     }
     Self->LastLoadedSceneText = Self->Vfs.ReadText(LogicalOrPhysicalPath).value_or(std::string{});
-    const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    const std::string Physical = Self->Vfs.LooseFilePath(LogicalOrPhysicalPath);
     if (Self->Config.EnableHotReload && !Physical.empty()) {
         WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
     }
@@ -1091,6 +1133,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 void Runtime::ResetRuntimeSession() {
+    SetLocalPlayers(1);
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
     SetUiTextInput({});
@@ -1190,7 +1233,7 @@ core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
         Self->WatchedManifestLogicalPaths.emplace_back(LogicalPath);
     }
     if (Self->Config.EnableHotReload) {
-        if (const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath); !Physical.empty()) {
+        if (const std::string Physical = Self->Vfs.LooseFilePath(LogicalPath); !Physical.empty()) {
             WatchForHotReload(Self->Watcher, LogicalPath, Physical);
         }
     }
@@ -1241,18 +1284,14 @@ core::Result<core::Json> Runtime::ReadAndWatchUiScreenFile(std::string_view Path
     if (Self->Ui == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }
-    const core::Result<std::string> Text = Self->Vfs.ReadText(Path);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("UI screen"));
-    }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON syntax in screen file '{}'", Path));
+    core::Result<core::Json> Parsed = Self->Vfs.ReadJson(Path);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error().WithContext("UI screen"));
     }
     if (Self->Config.EnableHotReload &&
         std::ranges::find(Self->WatchedUiScreenPaths, Path) == Self->WatchedUiScreenPaths.end()) {
         Self->WatchedUiScreenPaths.emplace_back(Path);
-        if (const std::string Physical = Self->Vfs.ResolveReadPath(Path); !Physical.empty()) {
+        if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty()) {
             WatchForHotReload(Self->Watcher, Path, Physical);
         }
     }
@@ -1347,7 +1386,7 @@ u32 Runtime::PollHotReload() {
     };
     for (const HotReloadLibrary& Library : Libraries) {
         for (const std::string& FirstReadPath : Library.TakeNewlyReadPaths()) {
-            const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
+            const std::string Physical = Self->Vfs.LooseFilePath(FirstReadPath);
             if (!Physical.empty()) {
                 WatchForHotReload(Self->Watcher, FirstReadPath, Physical);
             }
@@ -1365,9 +1404,9 @@ u32 Runtime::PollHotReload() {
         }
     };
     for (const platform::WatchedFileEvent& Event : Events) {
-        std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
-        if (!ParsedText.has_value()) {
-            Report("JSON", Event.LogicalPath, core::Fail(core::ErrorCode::InvalidData, "malformed JSON"));
+        const core::Result<core::Json> ParsedText = core::Json::Parse(Event.Content);
+        if (!ParsedText) {
+            Report("JSON", Event.LogicalPath, core::Fail(ParsedText.error()));
             continue;
         }
         const core::Json& Parsed = *ParsedText;
@@ -1376,7 +1415,7 @@ u32 Runtime::PollHotReload() {
             core::Json PreviousSceneJson;
             const core::Json* PreviousPtr = nullptr;
             if (!Self->LastLoadedSceneText.empty()) {
-                if (std::optional<core::Json> Previous = core::Json::Parse(Self->LastLoadedSceneText)) {
+                if (core::Result<core::Json> Previous = core::Json::Parse(Self->LastLoadedSceneText)) {
                     PreviousSceneJson = std::move(*Previous);
                     PreviousPtr = &PreviousSceneJson;
                 }

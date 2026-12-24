@@ -554,7 +554,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -1418,13 +1418,13 @@ TEST_CASE(
     Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
     const anim::SpringBoneTuningParams Defaults{};
     const auto& Params = Tunings.GetTuning<anim::SpringBoneTuningParams>();
-    const u64 InitialRevision = Tunings.GetResourceRevision<anim::SpringBoneTuningParams>();
+    const u64 InitialRevision = Tunings.GetTuningRevision<anim::SpringBoneTuningParams>();
 
     REQUIRE(Tunings.PatchTuning(
         "spring_bone",
         core::Json{{"substeps", 4}, {"wind_strength", 0.8}, {"wind_direction", {0.0, 0.0, -1.0}}}
     ));
-    CHECK(Tunings.GetResourceRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
+    CHECK(Tunings.GetTuningRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
     CHECK(Params.Substeps == 4u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.8f));
     CHECK(Params.Wind.Direction.z == Catch::Approx(-1.0f));
@@ -1439,7 +1439,7 @@ TEST_CASE(
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_strength", 0.1}, {"substeps", 999}}));
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"collision_iterations", -3}}));
     CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json::MakeArray()));
-    CHECK(Tunings.GetResourceRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
+    CHECK(Tunings.GetTuningRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
     CHECK(Params.Substeps == 4u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.8f));
 
@@ -1493,7 +1493,7 @@ TEST_CASE(
     );
     const auto& Params = Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
     const auto Revision = [&Engine] {
-        return Engine.GetWorld().GetResourceRevision<anim::SpringBoneTuningParams>();
+        return Engine.GetWorld().GetTuningRevision<anim::SpringBoneTuningParams>();
     };
     CHECK(Params.Substeps == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.33f));

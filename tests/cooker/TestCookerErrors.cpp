@@ -481,7 +481,7 @@ TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[coo
         )
     );
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;

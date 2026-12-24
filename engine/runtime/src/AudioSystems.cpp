@@ -5,7 +5,11 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <tuple>
+#include <utility>
 
+#include "RuntimeWriteKey.h"
+#include "SoundFile.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
@@ -13,11 +17,11 @@
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/platform/FileSystem.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/Sound.h"
+#include "plana/world/SoundSettings.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -27,14 +31,29 @@ namespace plana::runtime {
 
 namespace {
 
-using AudioUpdateWorld =
-    world::SystemWorld<world::Reads<world::FixedTime>, world::Writes<world::AudioClock, audio::AudioEngine>>;
+using AudioUpdateWorld = world::SystemWorld<
+    world::Reads<world::FixedTime, world::SoundSettingsResource>,
+    world::Writes<world::AudioClock, audio::AudioEngine>>;
+
+// A slider's position to a gain: loudness is heard closer to the square, so half way sounds about half as loud.
+[[nodiscard]] f32 VolumeToGain(f32 Volume) {
+    return Volume * Volume;
+}
+
+void ApplySoundSettings(const world::SoundSettingsResource& Settings, audio::AudioEngine& Audio) {
+    Audio.SetMasterGain(VolumeToGain(Settings.MasterVolume));
+    Audio.SetCategoryGain(audio::SoundCategory::Effects, VolumeToGain(Settings.EffectsVolume));
+    Audio.SetCategoryGain(audio::SoundCategory::Music, VolumeToGain(Settings.MusicVolume));
+    Audio.SetCategoryGain(audio::SoundCategory::Ambience, VolumeToGain(Settings.AmbienceVolume));
+    Audio.SetCategoryGain(audio::SoundCategory::Ui, VolumeToGain(Settings.UiVolume));
+}
 
 void UpdateAudio(AudioUpdateWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     if (!Audio.IsInitialized()) {
         return;
     }
+    ApplySoundSettings(World.GetResource<world::SoundSettingsResource>(), Audio);
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     if (Audio.IsDeviceRunning()) {
         Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
@@ -46,6 +65,23 @@ void UpdateAudio(AudioUpdateWorld& World) {
         Audio.ReadFrames(Chunk, {});
         Clock.Frames += Chunk;
         Frames -= Chunk;
+    }
+}
+
+using SoundSettingsWorld = world::SystemWorld<
+    world::Reads<>,
+    world::Writes<world::SoundSettingsResource>,
+    world::Sends<>,
+    world::Takes<world::SoundSettingsRequest>>;
+
+void TakeSoundSettings(SoundSettingsWorld& World) {
+    world::SoundSettingsResource& Settings = World.GetResource<world::SoundSettingsResource>();
+    for (const world::SoundSettingsRequest& Request : World.TakeRequests<world::SoundSettingsRequest>()) {
+        Settings.MasterVolume = Request.MasterVolume.value_or(Settings.MasterVolume);
+        Settings.MusicVolume = Request.MusicVolume.value_or(Settings.MusicVolume);
+        Settings.EffectsVolume = Request.EffectsVolume.value_or(Settings.EffectsVolume);
+        Settings.AmbienceVolume = Request.AmbienceVolume.value_or(Settings.AmbienceVolume);
+        Settings.UiVolume = Request.UiVolume.value_or(Settings.UiVolume);
     }
 }
 
@@ -62,6 +98,10 @@ void PlayFootsteps(FootstepsWorld& World) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
     }
+}
+
+[[nodiscard]] f32 StepToward(f32 Value, f32 Target, f32 Step) {
+    return Value + std::clamp(Target - Value, -Step, Step);
 }
 
 constexpr f32 OcclusionChangeSec = 0.15f;
@@ -91,6 +131,32 @@ bool IsBehindWall(
         }
     );
     return Hit.Hit;
+}
+
+[[nodiscard]] audio::SpatialMix MixAtListener(
+    const world::GlobalTransformComponent* Listener,
+    const core::WorldPosition64& Position,
+    const audio::SpatialAttenuation& Attenuation
+) {
+    if (Listener == nullptr) {
+        return {};
+    }
+    const core::Vec3 Offset{Position.OffsetFrom(Listener->Position)};
+    return audio::ComputeSpatialMix(glm::inverse(Listener->Rotation) * Offset, Attenuation);
+}
+
+// A playing sound gives way only to a clearly louder one, so that sounds of equal loudness do not cut each other off.
+constexpr f32 LouderToReplace = 1.25f;
+
+[[nodiscard]] bool GivesWayTo(const SoundRank& Playing, const SoundRank& Starting) {
+    if (Playing.Priority != Starting.Priority) {
+        return Playing.Priority < Starting.Priority;
+    }
+    return Playing.Loudness * LouderToReplace < Starting.Loudness;
+}
+
+[[nodiscard]] bool RanksBelow(const SoundRank& Left, const SoundRank& Right) {
+    return std::tie(Left.Priority, Left.Loudness) < std::tie(Right.Priority, Right.Loudness);
 }
 
 constexpr f32 ReverbChangeSec = 0.3f;
@@ -127,80 +193,157 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     if (!Audio.IsInitialized()) {
         return;
     }
-    for (const world::SoundPlayRequest& Request : Requests) {
-        StartSound(World, Request, false);
-    }
+    CloseEndedVoices(Audio);
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
-    UpdateAmbientSounds(World, Listener, DeltaSec);
+    std::vector<SoundStart> Starts;
+    for (const world::SoundPlayRequest& Request : Requests) {
+        AddStart(World, Request, false, Listener, Starts);
+    }
+    StopUnheardLoops(World, Listener);
+    UpdateAmbientSounds(World, Listener, DeltaSec, Starts);
+    StartLoudestFirst(World, std::move(Starts));
     const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
     UpdateReverb(Audio, Zone, DeltaSec);
     UpdateVoices(World, Listener, DeltaSec);
 }
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
-    const std::string& Path = Sound.GetPath();
-    const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (const auto Found = Files.find(Cooked); Found != Files.end()) {
-        return Found->second;
+    // A sound cooked again has a new cooked path, so its old bytes are not found.
+    const std::string Cooked = Assets.ResolveCookedPath(Sound.GetPath());
+    const auto [Found, IsNew] = Files.try_emplace(Cooked.empty() ? Sound.GetPath() : Cooked);
+    if (IsNew) {
+        if (core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Sound)) {
+            Found->second = *std::move(Bytes);
+        } else {
+            PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
+        }
     }
-    core::Result<std::vector<u8>> Bytes = Cooked.empty() ? Vfs.ReadBytes(Path) : Vfs.ReadBytes(Cooked);
-    if (!Bytes && !Cooked.empty()) {
-        Bytes = Vfs.ReadBytes(Path);
-    }
-    if (!Bytes) {
-        PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
-        return Files.emplace(Cooked, std::vector<u8>{}).first->second;
-    }
-    return Files.emplace(Cooked, std::move(*Bytes)).first->second;
+    return Found->second;
 }
 
-std::optional<audio::AudioStreamHandle> SoundPlayer::StartSound(
+void SoundPlayer::CloseEndedVoices(audio::AudioEngine& Audio) {
+    std::erase_if(Voices, [&](const SoundVoice& Voice) {
+        if (!Audio.IsAtEnd(Voice.Stream)) {
+            return false;
+        }
+        Audio.CloseStream(Voice.Stream);
+        return true;
+    });
+}
+
+void SoundPlayer::AddStart(
     PlaySoundsWorld& World,
     const world::SoundPlayRequest& Request,
-    bool Looping
+    bool Looping,
+    const world::GlobalTransformComponent* Listener,
+    std::vector<SoundStart>& Starts
 ) {
-    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const auto* Emitter = Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(Request.Emitter) : nullptr;
     if (Request.Spatial && Emitter == nullptr) {
         PLANA_LOG_WARN("Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
-        return std::nullopt;
+        return;
     }
-    const std::shared_ptr<const audio::SoundCueDescription> Cue = Cues.GetOrLoad(Request.Cue.GetPath());
+    std::shared_ptr<const audio::SoundCueDescription> Cue = Cues.GetOrLoad(Request.Cue.GetPath());
     if (Cue == nullptr) {
-        return std::nullopt;
+        return;
     }
-    const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(*Cue, NextDraw());
-    const core::SoundPath& Sound = Cue->Sounds[Choice.SoundIndex];
+    const core::WorldPosition64 Position = Request.Spatial ? Emitter->Position : core::WorldPosition64{};
+    const f32 DistanceGain = Request.Spatial ? MixAtListener(Listener, Position, Cue->Attenuation).Gain : 1.0f;
+    if (DistanceGain <= 0.0f) {
+        return;
+    }
+    const SoundRank Rank{
+        .Priority = Cue->Priority,
+        .Loudness = DistanceGain * audio::DecibelsToGain(Cue->VolumeDb + Request.VolumeDb),
+    };
+    Starts.push_back(
+        SoundStart{
+            .Request = Request,
+            .Looping = Looping,
+            .Cue = std::move(Cue),
+            .Position = Position,
+            .Rank = Rank,
+        }
+    );
+}
+
+bool SoundPlayer::MakeRoomFor(const SoundStart& Start, audio::AudioEngine& Audio) {
+    const auto IsSameCue = [&](const SoundVoice& Voice) {
+        return Voice.Cue == Start.Request.Cue;
+    };
+    const bool CueIsFull =
+        std::ranges::count_if(Voices, IsSameCue) >= static_cast<std::ptrdiff_t>(Start.Cue->MaxVoices);
+    if (!CueIsFull && Voices.size() < MaxVoices) {
+        return true;
+    }
+    auto Weakest = Voices.end();
+    for (auto Voice = Voices.begin(); Voice != Voices.end(); ++Voice) {
+        if ((!CueIsFull || IsSameCue(*Voice)) && (Weakest == Voices.end() || RanksBelow(Voice->Rank, Weakest->Rank))) {
+            Weakest = Voice;
+        }
+    }
+    if (Weakest == Voices.end() || !GivesWayTo(Weakest->Rank, Start.Rank)) {
+        return false;
+    }
+    Audio.CloseStream(Weakest->Stream);
+    Voices.erase(Weakest);
+    return true;
+}
+
+void SoundPlayer::StartLoudestFirst(PlaySoundsWorld& World, std::vector<SoundStart> Starts) {
+    std::ranges::stable_sort(Starts, [](const SoundStart& Left, const SoundStart& Right) {
+        return RanksBelow(Right.Rank, Left.Rank);
+    });
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    for (const SoundStart& Start : Starts) {
+        if (MakeRoomFor(Start, Audio)) {
+            StartSound(World, Start);
+        } else if (!Start.Looping) {
+            ++LimitedCount;
+        }
+    }
+}
+
+void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    const world::SoundPlayRequest& Request = Start.Request;
+    const audio::SoundCueDescription& Cue = *Start.Cue;
+    const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(Cue, NextDraw());
+    const core::SoundPath& Sound = Cue.Sounds[Choice.SoundIndex];
     const std::vector<u8>& Bytes = GetOrLoadFile(World.GetResource<asset::AssetManager>(), Sound);
     if (Bytes.empty()) {
-        return std::nullopt;
+        return;
     }
-    core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Sound.GetPath());
+    const core::Result<audio::AudioStreamHandle> Opened =
+        Audio.OpenStreamFromMemory(Bytes, Cue.Category, Sound.GetPath());
     if (!Opened) {
         PLANA_LOG_WARN("Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
-        return std::nullopt;
+        return;
     }
     if (Request.Spatial) {
         Audio.SetStreamThroughEffects(*Opened);
     }
-    Audio.SetStreamLooping(*Opened, Looping);
+    Audio.SetStreamLooping(*Opened, Start.Looping);
     Audio.Play(*Opened);
     Voices.push_back(
         SoundVoice{
             .Stream = *Opened,
+            .Cue = Request.Cue,
+            .Rank = Start.Rank,
+            .Looping = Start.Looping,
             .Emitter = Request.Spatial ? Request.Emitter : world::EntityRef{},
             .Spatial = Request.Spatial,
-            .Position = Request.Spatial ? Emitter->Position : core::WorldPosition64{},
-            .VolumeGain = audio::DecibelsToGain(Choice.VolumeDb),
-            .Attenuation = Cue->Attenuation,
-            .OccludedGain = audio::DecibelsToGain(Cue->OccludedVolumeDb),
-            .OccludedLowPassHz = Cue->OccludedLowPassHz,
+            .Position = Start.Position,
+            .VolumeGain = audio::DecibelsToGain(Choice.VolumeDb + Request.VolumeDb),
+            .RankGain = audio::DecibelsToGain(Cue.VolumeDb + Request.VolumeDb),
+            .Attenuation = Cue.Attenuation,
+            .OccludedGain = audio::DecibelsToGain(Cue.OccludedVolumeDb),
+            .OccludedLowPassHz = Cue.OccludedLowPassHz,
         }
     );
-    return *Opened;
 }
 
 f32 SoundPlayer::DrawAmbientWait(const world::AmbientSoundComponent& Ambient) {
@@ -209,73 +352,57 @@ f32 SoundPlayer::DrawAmbientWait(const world::AmbientSoundComponent& Ambient) {
     return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
 }
 
-bool SoundPlayer::IsAmbientInRange(
-    PlaySoundsWorld& World,
-    world::EntityId Entity,
-    const world::AmbientSoundComponent& Ambient,
-    const world::GlobalTransformComponent* Listener
-) {
-    if (Listener == nullptr) {
-        return true;
-    }
-    const auto* Place = World.TryGet<world::GlobalTransformComponent>(Entity);
-    const std::shared_ptr<const audio::SoundCueDescription> Cue = Cues.GetOrLoad(Ambient.Cue.GetPath());
-    if (Place == nullptr || Cue == nullptr) {
-        return false;
-    }
-    return glm::length(core::Vec3{Place->Position.OffsetFrom(Listener->Position)}) < Cue->Attenuation.MaxDistanceM;
-}
-
-void SoundPlayer::StopAmbientLoop(audio::AudioEngine& Audio, AmbientEmitter& Emitter) {
-    if (!Emitter.Loop.IsValid()) {
-        return;
-    }
-    Audio.CloseStream(Emitter.Loop);
+void SoundPlayer::StopUnheardLoops(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener) {
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     std::erase_if(Voices, [&](const SoundVoice& Voice) {
-        return Voice.Stream == Emitter.Loop;
+        if (!Voice.Looping) {
+            return false;
+        }
+        const world::EntityId Entity = World.Resolve(Voice.Emitter);
+        const auto* Ambient = World.TryGet<world::AmbientSoundComponent>(Entity);
+        const auto* Place = World.TryGet<world::GlobalTransformComponent>(Entity);
+        if (Ambient != nullptr && Ambient->Looping && Ambient->Cue.IsSet() && Place != nullptr &&
+            MixAtListener(Listener, Place->Position, Voice.Attenuation).Gain > 0.0f) {
+            return false;
+        }
+        Audio.CloseStream(Voice.Stream);
+        return true;
     });
-    Emitter.Loop = audio::AudioStreamHandle{};
 }
 
 void SoundPlayer::UpdateAmbientSounds(
     PlaySoundsWorld& World,
     const world::GlobalTransformComponent* Listener,
-    f32 DeltaSec
+    f32 DeltaSec,
+    std::vector<SoundStart>& Starts
 ) {
-    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    std::erase_if(AmbientEmitters, [&](auto& Entry) {
-        if (World.TryGet<world::AmbientSoundComponent>(Entry.first) != nullptr) {
-            return false;
-        }
-        StopAmbientLoop(Audio, Entry.second);
-        return true;
+    std::erase_if(AmbientWaitsSec, [&](const auto& Entry) {
+        const auto* Ambient = World.TryGet<world::AmbientSoundComponent>(Entry.first);
+        return Ambient == nullptr || Ambient->Looping;
     });
     World.Each<world::AmbientSoundComponent>([&](world::EntityId Entity, const world::AmbientSoundComponent& Ambient) {
         if (!Ambient.Cue.IsSet()) {
             return;
         }
         const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
-        const auto [Found, Added] = AmbientEmitters.try_emplace(Entity);
-        AmbientEmitter& Emitter = Found->second;
-        const bool InRange = IsAmbientInRange(World, Entity, Ambient, Listener);
         if (Ambient.Looping) {
-            if (!InRange) {
-                StopAmbientLoop(Audio, Emitter);
-            } else if (!Emitter.Loop.IsValid()) {
-                Emitter.Loop = StartSound(World, Request, true).value_or(audio::AudioStreamHandle{});
+            const bool Playing = std::ranges::any_of(Voices, [&](const SoundVoice& Voice) {
+                return Voice.Looping && Voice.Emitter.Id == Request.Emitter.Id;
+            });
+            if (!Playing) {
+                AddStart(World, Request, true, Listener, Starts);
             }
             return;
         }
-        StopAmbientLoop(Audio, Emitter);
+        const auto [Found, Added] = AmbientWaitsSec.try_emplace(Entity);
+        f32& WaitSec = Found->second;
         if (Added) {
-            Emitter.WaitSec = DrawAmbientWait(Ambient);
+            WaitSec = DrawAmbientWait(Ambient);
         }
-        Emitter.WaitSec -= DeltaSec;
-        if (Emitter.WaitSec <= 0.0f) {
-            if (InRange) {
-                StartSound(World, Request, false);
-            }
-            Emitter.WaitSec += DrawAmbientWait(Ambient);
+        WaitSec -= DeltaSec;
+        if (WaitSec <= 0.0f) {
+            AddStart(World, Request, false, Listener, Starts);
+            WaitSec += DrawAmbientWait(Ambient);
         }
     });
 }
@@ -284,29 +411,22 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
-    std::erase_if(Voices, [&](SoundVoice& Voice) {
-        if (Audio.IsAtEnd(Voice.Stream)) {
-            Audio.CloseStream(Voice.Stream);
-            return true;
-        }
+    for (SoundVoice& Voice : Voices) {
         if (!Voice.Spatial) {
             Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
-            return false;
+            continue;
         }
         const world::EntityId EmitterEntity = World.Resolve(Voice.Emitter);
         if (const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(EmitterEntity)) {
             Voice.Position = Emitter->Position;
         }
-        audio::SpatialMix Mix{};
-        if (Listener != nullptr) {
-            const core::Vec3 Offset{Voice.Position.OffsetFrom(Listener->Position)};
-            Mix = audio::ComputeSpatialMix(glm::inverse(Listener->Rotation) * Offset, Voice.Attenuation);
+        const audio::SpatialMix Mix = MixAtListener(Listener, Voice.Position, Voice.Attenuation);
+        Voice.Rank.Loudness = Mix.Gain * Voice.RankGain;
+        if (Listener != nullptr && Mix.Gain > 0.0f) {
             const bool Behind =
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
-            const f32 Target = Behind ? 1.0f : 0.0f;
             const f32 Before = Voice.Occlusion;
-            Voice.Occlusion =
-                Target > Before ? std::min(Target, Before + OcclusionStep) : std::max(Target, Before - OcclusionStep);
+            Voice.Occlusion = StepToward(Before, Behind ? 1.0f : 0.0f, OcclusionStep);
             if (Voice.Occlusion > 0.0f || Before > 0.0f) {
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
                 Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
@@ -314,8 +434,15 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
         }
         const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
         Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
-        return false;
-    });
+    }
+}
+
+core::Json SoundPlayer::Inspect() const {
+    return core::Json{
+        {"playing", Voices.size()},
+        {"max", MaxVoices},
+        {"requests_over_limit", LimitedCount},
+    };
 }
 
 u32 SoundPlayer::NextDraw() noexcept {
@@ -334,9 +461,7 @@ void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZon
         TargetWetGain = audio::DecibelsToGain(Zone->WetDb);
         ReverbDecaySec = Zone->DecaySec;
     }
-    const f32 Step = DeltaSec / ReverbChangeSec;
-    ReverbWetGain = TargetWetGain > ReverbWetGain ? std::min(TargetWetGain, ReverbWetGain + Step)
-                                                  : std::max(TargetWetGain, ReverbWetGain - Step);
+    ReverbWetGain = StepToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
     Audio.SetEffectsReverb(ReverbDecaySec, ReverbWetGain);
 }
 
@@ -356,10 +481,15 @@ void SoundPlayer::ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D) {
         Audio.CloseStream(Voice.Stream);
         return true;
     });
-    AmbientEmitters.clear();
+    AmbientWaitsSec.clear();
     ReverbDecaySec = DryReverbDecaySec;
     ReverbWetGain = 0.0f;
     Files.clear();
+}
+
+void RegisterSoundSettingsTypes(world::World& TargetWorld) {
+    TargetWorld.SetResource(world::SoundSettingsResource{});
+    TargetWorld.RegisterRequest<world::SoundSettingsRequest>();
 }
 
 core::Result<void> AddAudioSystems(
@@ -370,31 +500,26 @@ core::Result<void> AddAudioSystems(
 ) {
     TargetWorld.SetService(Audio);
     TargetWorld.SetService(Sounds);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "audio.update",
-                 .Stage = world::SystemStage::Input,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &UpdateAudio
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps)
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "audio.update", .Stage = world::SystemStage::Input, .InPause = world::WhilePaused::RunsInAnyPause},
+            &UpdateAudio
+        ),
+        world::MakeSystem(
+            {.Name = "audio.sound_settings",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &TakeSoundSettings,
+            RuntimeWrite
+        ),
+        world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps),
         world::MakeSystem(
             {.Name = "audio.play_sounds",
              .Stage = world::SystemStage::Animation,
              .InPause = world::WhilePaused::RunsInAnyPause},
             &PlaySounds
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::runtime

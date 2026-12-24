@@ -34,8 +34,7 @@ struct FileHeader {
     if (Bytes.size() - JsonOffset < Header->JsonBytes) {
         return std::nullopt;
     }
-    const std::optional<core::Json> Root =
-        core::Json::Parse(core::AsText(Bytes.subspan(JsonOffset, Header->JsonBytes)));
+    const core::Result<core::Json> Root = core::Json::Parse(core::AsText(Bytes.subspan(JsonOffset, Header->JsonBytes)));
     if (!Root) {
         return std::nullopt;
     }
@@ -53,7 +52,7 @@ struct FileHeader {
         Item.ReadRequired("path", Out.Path);
         Item.ReadRequired("hash", Out.ContentHash);
     });
-    Reader.ReadRaw("reflection", ReflectionJson);
+    Reader.Read("reflection", ReflectionJson);
     if (!Reader.Finish()) {
         return std::nullopt;
     }

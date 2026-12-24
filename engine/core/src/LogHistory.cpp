@@ -98,13 +98,13 @@ LogHistoryReadResult LogHistory::Read(u64 AfterSequence, LogLevel MinLevel, usiz
     return Result;
 }
 
-u64 LogHistory::CountAfter(u64 AfterSequence, LogLevel Level) const {
+u64 LogHistory::CountOfLevelAfter(u64 AfterSequence, LogLevel ExactLevel) const {
     std::scoped_lock Lock(State->Mutex);
     const std::deque<LogHistoryEntry>& Entries = State->Entries;
     u64 Count = 0;
     for (auto Iterator = Entries.rbegin(); Iterator != Entries.rend() && Iterator->Sequence > AfterSequence;
          ++Iterator) {
-        if (Iterator->Level == Level) {
+        if (Iterator->Level == ExactLevel) {
             ++Count;
         }
     }

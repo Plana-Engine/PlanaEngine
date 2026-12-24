@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <ranges>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -105,25 +106,18 @@ std::string FindExecutableOnPath(std::string_view Name) {
     constexpr char PathSeparator = ':';
     const std::vector<std::string> Extensions{""};
 #endif
-    const std::string PathValue = ReadEnvironmentVariable("PATH");
-    const std::string_view PathList(PathValue);
-    std::size_t Start = 0;
-    while (Start <= PathList.size()) {
-        std::size_t End = PathList.find(PathSeparator, Start);
-        if (End == std::string_view::npos) {
-            End = PathList.size();
+    const std::string PathList = ReadEnvironmentVariable("PATH");
+    for (const auto DirectoryRange : std::views::split(PathList, PathSeparator)) {
+        const std::filesystem::path Directory{std::string_view(DirectoryRange)};
+        if (Directory.empty()) {
+            continue;
         }
-        const std::string_view Directory = PathList.substr(Start, End - Start);
-        if (!Directory.empty()) {
-            for (const std::string& Extension : Extensions) {
-                const std::filesystem::path Candidate =
-                    std::filesystem::path(Directory) / (std::string(Name) + Extension);
-                if (std::filesystem::is_regular_file(Candidate, Error)) {
-                    return Candidate.string();
-                }
+        for (const std::string& Extension : Extensions) {
+            const std::filesystem::path Candidate = Directory / (std::string(Name) + Extension);
+            if (std::filesystem::is_regular_file(Candidate, Error)) {
+                return Candidate.string();
             }
         }
-        Start = End + 1u;
     }
     return {};
 }
@@ -139,8 +133,11 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     Handle = nullptr;
 }
 
+// Images go through it, and the default size would pass them on in pieces of 4 KiB.
+constexpr DWORD PipeBytes = 1u << 20u;
+
 [[nodiscard]] bool CreatePrivatePipe(HANDLE& OutRead, HANDLE& OutWrite) {
-    return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
+    return CreatePipe(&OutRead, &OutWrite, nullptr, PipeBytes) != FALSE;
 }
 
 }  // namespace
@@ -241,13 +238,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite == nullptr) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         std::size_t Offset = 0;
         while (Offset < Data.size()) {
             DWORD Written = 0;
@@ -414,13 +409,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite < 0) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         sigset_t PipeSignal{};
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);
@@ -526,8 +519,14 @@ core::Result<void> ChildProcess::Start(const ProcessLaunchRequest& Request, std:
     return Impl->Launch(Request, WorkingDirectory);
 }
 
+bool ChildProcess::Write(std::string_view Data) {
+    return Impl->Started && Impl->Write(Data);
+}
+
 bool ChildProcess::WriteLine(std::string_view Line) {
-    return Impl->Started && Impl->Write(Line);
+    std::string Data(Line);
+    Data.push_back('\n');
+    return Write(Data);
 }
 
 void ChildProcess::CloseInput() {

@@ -111,21 +111,20 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
-    const std::optional<core::Json> Parsed =
+    const core::Result<core::Json> Parsed =
         core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()});
     if (!Parsed) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
+        return core::Fail(Parsed.error().WithContext(
             std::format("'{}' is not valid JSON; delete its folder and cook again", PathToUtf8(ManifestFile))
-        );
+        ));
     }
     core::JsonObjectReader Reader(*Parsed, "asset manifest");
     u32 SchemaVersion = 0;
     core::Json Assets = core::Json::MakeObject();
     core::Json Models = core::Json::MakeObject();
     Reader.Read("schema_version", SchemaVersion);
-    Reader.ReadRaw("assets", Assets);
-    Reader.ReadRaw("models", Models);
+    Reader.Read("assets", Assets);
+    Reader.Read("models", Models);
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }
@@ -204,6 +203,34 @@ core::Result<CookedFile> WriteCookedAsset(
         return core::Fail(Updated.error());
     }
     return Result;
+}
+
+std::optional<std::string> FindCookedPathMadeFrom(
+    const std::filesystem::path& OutputDirectory,
+    std::string_view Key,
+    asset::AssetKind Kind,
+    const core::Uuid& SourceHash
+) {
+    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
+    if (!Manifest) {
+        return std::nullopt;
+    }
+    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
+    if (CookedPath == nullptr) {
+        return std::nullopt;
+    }
+    std::ifstream In(OutputDirectory / Utf8ToPath(*CookedPath).filename(), std::ios::binary);
+    std::array<char, sizeof(asset::AssetContainerHeader)> HeaderText{};
+    if (!In.read(HeaderText.data(), HeaderText.size())) {
+        return std::nullopt;
+    }
+    const auto HeaderBytes = std::bit_cast<std::array<u8, sizeof(asset::AssetContainerHeader)>>(HeaderText);
+    const std::optional<asset::AssetContainerHeader> Header = core::ReadPod<asset::AssetContainerHeader>(HeaderBytes);
+    if (!Header || Header->Kind != Kind || Header->SourceHashHigh != SourceHash.High ||
+        Header->SourceHashLow != SourceHash.Low) {
+        return std::nullopt;
+    }
+    return *CookedPath;
 }
 
 }  // namespace plana::cooker

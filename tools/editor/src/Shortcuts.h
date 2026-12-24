@@ -70,6 +70,8 @@ enum class ShortcutCommand : u8 {
     GizmoMove,
     GizmoRotate,
     GizmoScale,
+    CaptureViewport,
+    ToggleRecording,
     SearchCommands,
     OpenPreferences,
     OpenProjectSettings,
@@ -108,7 +110,7 @@ struct EditorShortcut {
 // lists it. Add an Editor key here, never as a bare key check. Only rows marked InTextInput work while a text box has
 // focus, and only rows marked WhileGameHasInput while the game plays with the input: every other key, function keys
 // included, is then the game's.
-inline constexpr std::array<EditorShortcut, 36> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 38> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowHelp,
      .Name = "show_help",
      .Group = ShortcutGroup::General,
@@ -272,6 +274,18 @@ inline constexpr std::array<EditorShortcut, 36> EditorShortcuts = {{
      .WhileGameHasInput = true,
      .Required = true,
      .Action = "Immersive: game view only, full screen (again: Editor back)"},
+    {.Command = ShortcutCommand::CaptureViewport,
+     .Name = "capture_viewport",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::F11, .Shift = true},
+     .WhileGameHasInput = true,
+     .Action = "Capture the viewport: save a picture and copy it"},
+    {.Command = ShortcutCommand::ToggleRecording,
+     .Name = "record_viewport",
+     .Group = ShortcutGroup::View,
+     .Chord = {.Key = platform::KeyCode::F12, .Shift = true},
+     .WhileGameHasInput = true,
+     .Action = "Record the viewport: start / stop"},
     {.Command = ShortcutCommand::ViewWireframe,
      .Name = "view_wireframe",
      .Group = ShortcutGroup::View,

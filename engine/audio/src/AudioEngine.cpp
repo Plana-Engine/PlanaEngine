@@ -18,6 +18,7 @@
 #include "Reverb.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
@@ -47,6 +48,8 @@ enum class StreamSource : u8 {
 
 struct StreamState {
     std::string Name;
+    SoundCategory Category = SoundCategory::Effects;
+    f32 MixGain = 1.0f;
     StreamSource Source = StreamSource::Pcm;
     std::vector<u8> EncodedBytes;
     std::vector<f32> PcmSamples;
@@ -97,6 +100,12 @@ struct StreamState {
     }
 };
 
+constexpr auto OpenCategoryGains = [] {
+    std::array<f32, core::EnumValues<SoundCategory>.size()> Gains{};
+    Gains.fill(1.0f);
+    return Gains;
+}();
+
 struct EffectsNode {
     ma_node_base Base{};
     Reverb* Room = nullptr;
@@ -127,6 +136,7 @@ struct AudioEngine::Impl {
     bool Initialized = false;
     u32 NextStreamId = 1;
     std::map<u32, std::unique_ptr<StreamState>> Streams;
+    std::array<f32, core::EnumValues<SoundCategory>.size()> CategoryGains = OpenCategoryGains;
     std::vector<f32> DiscardBuffer;
     std::unique_ptr<Reverb> Room;
     EffectsNode Effects{};
@@ -146,6 +156,10 @@ struct AudioEngine::Impl {
 
     [[nodiscard]] ma_node* OutputOf(const StreamState& Stream) {
         return Stream.ToEffects ? static_cast<ma_node*>(&Effects) : ma_engine_get_endpoint(&Engine);
+    }
+
+    void ApplyGain(StreamState& Stream) const {
+        ma_sound_set_volume(&Stream.Sound, Stream.MixGain * CategoryGains[static_cast<usize>(Stream.Category)]);
     }
 
     [[nodiscard]] StreamState* Find(AudioStreamHandle Handle) const {
@@ -180,6 +194,7 @@ struct AudioEngine::Impl {
             );
         }
         NewStream->SoundReady = true;
+        ApplyGain(*NewStream);
         const AudioStreamHandle Handle{.Value = NextStreamId++};
         Streams.emplace(Handle.Value, std::move(NewStream));
         return Handle;
@@ -260,6 +275,7 @@ u32 AudioEngine::GetSampleRate() const noexcept {
 
 core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
     std::vector<u8> EncodedBytes,
+    SoundCategory Category,
     std::string_view DebugName
 ) {
     if (!Self->Initialized) {
@@ -270,6 +286,7 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
     }
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
+    NewStream->Category = Category;
     if (IsAssetContainer(EncodedBytes)) {
         if (Self->Config.SampleRate != core::AudioSampleRateHz) {
             return core::Fail(
@@ -314,6 +331,7 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
 core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromPcm(
     std::vector<f32> InterleavedSamples,
     u32 Channels,
+    SoundCategory Category,
     std::string_view DebugName
 ) {
     if (!Self->Initialized) {
@@ -333,6 +351,7 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromPcm(
     }
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
+    NewStream->Category = Category;
     NewStream->Source = StreamSource::Pcm;
     NewStream->PcmSamples = std::move(InterleavedSamples);
     const ma_audio_buffer_config BufferConfig = ma_audio_buffer_config_init(
@@ -394,8 +413,26 @@ bool AudioEngine::IsAtEnd(AudioStreamHandle Stream) const {
 
 void AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
     if (StreamState* const Found = Self->FindForCommand(Stream, "set the mix of")) {
-        ma_sound_set_volume(&Found->Sound, Gain);
+        Found->MixGain = Gain;
+        Self->ApplyGain(*Found);
         ma_sound_set_pan(&Found->Sound, Pan);
+    }
+}
+
+void AudioEngine::SetCategoryGain(SoundCategory Category, f32 Gain) {
+    f32& Current = Self->CategoryGains[static_cast<usize>(Category)];
+    if (Current == Gain) {
+        return;
+    }
+    Current = Gain;
+    for (const auto& [Id, Stream] : Self->Streams) {
+        Self->ApplyGain(*Stream);
+    }
+}
+
+void AudioEngine::SetMasterGain(f32 Gain) {
+    if (Self->Initialized) {
+        LogIfFailed(ma_engine_set_volume(&Self->Engine, Gain), "set the master volume of");
     }
 }
 
@@ -654,6 +691,7 @@ core::Json AudioEngine::Inspect() const {
         Streams.PushBack({
             {"handle", Id},
             {"name", Entry->Name},
+            {"category", core::EnumName(Entry->Category)},
             {"source",
              Entry->Source == StreamSource::Paudio ? "paudio"
                                                    : (Entry->Source == StreamSource::Decoder ? "decoder" : "pcm")},

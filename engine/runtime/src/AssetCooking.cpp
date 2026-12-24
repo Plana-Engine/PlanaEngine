@@ -48,10 +48,6 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 
 }  // namespace
 
-bool IsModelSource(std::string_view ContentPath) {
-    return std::ranges::contains(ModelExtensions, LowerExtension(ContentPath));
-}
-
 std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return std::nullopt;
@@ -75,10 +71,12 @@ core::Result<std::vector<std::string>> ListGltfFiles(const std::filesystem::path
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
-    std::string ParseError;
-    const std::optional<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes), &ParseError);
-    if (!Parsed.has_value() || !Parsed->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("the .gltf is not JSON: {}", ParseError));
+    const core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
+    if (!Parsed) {
+        return core::Fail(Parsed.error().WithContext("the .gltf is not JSON"));
+    }
+    if (!Parsed->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "the .gltf is not a JSON object");
     }
     std::vector<std::string> Files;
     for (const std::string_view List : {std::string_view("buffers"), std::string_view("images")}) {
@@ -180,7 +178,11 @@ std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
             )
         );
     }
-    return core::Json::Parse(Output).value_or(core::Json::MakeObject());
+    core::Result<core::Json> Report = core::Json::Parse(Output);
+    if (!Report) {
+        return core::Fail(std::move(Report).error().WithContext("plana_cooker's report is not JSON"));
+    }
+    return Report;
 }
 
 }  // namespace plana::runtime

@@ -2,58 +2,19 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <format>
-#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::asset {
 
 namespace {
-
-constexpr std::array<std::pair<std::string_view, MaterialPartRole>, 8> PartRoleNames = {{
-    {"None", MaterialPartRole::None},
-    {"Face", MaterialPartRole::Face},
-    {"Skin", MaterialPartRole::Skin},
-    {"Hair", MaterialPartRole::Hair},
-    {"Eye", MaterialPartRole::Eye},
-    {"Brow", MaterialPartRole::Brow},
-    {"Cloth", MaterialPartRole::Cloth},
-    {"Metal", MaterialPartRole::Metal},
-}};
-
-constexpr std::array<std::pair<std::string_view, ShadingModelId>, 3> ShadingModelNames = {{
-    {"LitPbr", ShadingModelId::LitPbr},
-    {"Unlit", ShadingModelId::Unlit},
-    {"Toon", ShadingModelId::Toon},
-}};
-
-[[nodiscard]] bool EqualsIgnoreCase(std::string_view A, std::string_view B) noexcept {
-    if (A.size() != B.size()) {
-        return false;
-    }
-    for (usize Index = 0; Index < A.size(); ++Index) {
-        const auto Lower = [](char C) {
-            return (C >= 'A' && C <= 'Z') ? static_cast<char>(C - 'A' + 'a') : C;
-        };
-        if (Lower(A[Index]) != Lower(B[Index])) {
-            return false;
-        }
-    }
-    return true;
-}
-
-constexpr std::array<std::pair<std::string_view, MaterialAlphaMode>, 3> AlphaModeNames = {{
-    {"Opaque", MaterialAlphaMode::Opaque},
-    {"Mask", MaterialAlphaMode::Mask},
-    {"Blend", MaterialAlphaMode::Blend},
-}};
 
 std::vector<std::string_view> CollectRuleFieldKeys() {
     std::vector<std::string_view> Keys;
@@ -63,64 +24,99 @@ std::vector<std::string_view> CollectRuleFieldKeys() {
     return Keys;
 }
 
-void ReadColor(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out, usize MinCount) {
-    std::optional<std::vector<f32>> Values;
-    Reader.Read(Key, Values);
-    if (!Values) {
-        return;
+// Rule files may write a name in any case ("toon").
+void ReadLookEnum(
+    core::JsonObjectReader& Reader,
+    const core::FieldDescriptor& Field,
+    const core::Json& Value,
+    MaterialLook& Look
+) {
+    const std::string* const Text = Value.AsString();
+    std::string KnownNames;
+    for (usize Index = 0; Index < Field.EnumOptions.size(); ++Index) {
+        const std::string& KnownName = Field.EnumOptions[Index].Name;
+        if (Text != nullptr && core::ToLowerAscii(*Text) == core::ToLowerAscii(KnownName)) {
+            if (const core::Result<void> Written = Field.WriteJson(&Look, core::Json(KnownName)); !Written) {
+                Reader.Fail(Field.JsonKey, Written.error().Message);
+            }
+            return;
+        }
+        const std::string_view Separator = Index == 0u ? "" : Index + 1u < Field.EnumOptions.size() ? ", " : " or ";
+        KnownNames += std::format("{}{}", Separator, KnownName);
     }
-    if (Values->size() < MinCount || Values->size() > Out.size()) {
-        Reader.Fail(Key, std::format("must have {} to {} numbers", MinCount, Out.size()));
-        return;
-    }
-    if (!std::ranges::all_of(*Values, [](f32 Value) {
-            return std::isfinite(Value);
-        })) {
-        Reader.Fail(Key, "must contain finite numbers");
-        return;
-    }
-    std::ranges::copy(*Values, Out.begin());
+    Reader.Fail(Field.JsonKey, "must be " + KnownNames);
 }
 
-void ReadPbrFields(core::JsonObjectReader& Reader, MaterialBinaryDescription& Next) {
-    ReadColor(Reader, "base_color", Next.BaseColorFactor, 3u);
-    ReadColor(Reader, "emissive", Next.EmissiveFactor, 3u);
-    Reader.Read("metallic", Next.MetallicFactor);
-    Reader.Read("roughness", Next.RoughnessFactor);
-    Reader.Read("normal_scale", Next.NormalScale);
-    Reader.Read("occlusion_strength", Next.OcclusionStrength);
-    Reader.Read("alpha_cutoff", Next.AlphaCutoff);
-    std::optional<bool> DoubleSided;
-    Reader.Read("double_sided", DoubleSided);
-    if (DoubleSided) {
-        Next.DoubleSided = *DoubleSided ? 1u : 0u;
+// A shorter list changes only its first numbers. A base or emissive color is always written whole.
+void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& Field, MaterialLook& Look) {
+    const core::Json* const Value = Reader.Find(Field.JsonKey);
+    if (Value == nullptr) {
+        return;
     }
-    std::optional<std::string> AlphaModeName;
-    Reader.Read("alpha_mode", AlphaModeName);
-    if (AlphaModeName) {
-        const auto Mode = std::ranges::find_if(AlphaModeNames, [&AlphaModeName](const auto& Entry) {
-            return EqualsIgnoreCase(*AlphaModeName, Entry.first);
-        });
-        if (Mode == AlphaModeNames.end()) {
-            Reader.Fail("alpha_mode", "must be Opaque, Mask or Blend");
-        } else {
-            Next.AlphaMode = Mode->second;
+    if (!Field.EnumOptions.empty()) {
+        ReadLookEnum(Reader, Field, *Value, Look);
+        return;
+    }
+    core::Json Whole = *Value;
+    if (Whole.IsArray()) {
+        const core::Json Current = Field.ReadJson(&Look, core::FieldFilter::All);
+        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive" ? 3u : 1u;
+        if (Whole.Size() < MinCount || Whole.Size() > Current.Size()) {
+            Reader.Fail(Field.JsonKey, std::format("must have {} to {} numbers", MinCount, Current.Size()));
+            return;
+        }
+        for (usize Index = Whole.Size(); Index < Current.Size(); ++Index) {
+            Whole.PushBack(Current[Index]);
         }
     }
+    if (const core::Result<void> Written = Field.WriteJson(&Look, Whole); !Written) {
+        Reader.Fail(Field.JsonKey, Written.error().Message);
+    }
 }
 
-bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out) {
-    std::optional<std::vector<f32>> Numbers;
-    Reader.Read(Key, Numbers);
-    if (!Numbers) {
-        return false;
+void CheckLook(core::JsonObjectReader& Reader, const MaterialLook& Look) {
+    if (Reader.Has("ior") && Look.Ior != 0.0f && !(Look.Ior >= 1.0f)) {
+        Reader.Fail("ior", "must be 0 or at least 1");
     }
-    if (Numbers->empty() || Numbers->size() > Out.size()) {
-        Reader.Fail(Key, std::format("must be an array of 1..{} numbers", Out.size()));
-        return false;
+    if (Reader.Has("detail_uv_scale") && !(Look.DetailUvScale > 0.0f)) {
+        Reader.Fail("detail_uv_scale", "must be greater than 0");
     }
-    std::ranges::copy(*Numbers, Out.begin());
-    return true;
+}
+
+void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out) {
+    const auto ToArray4 = [](const core::Vec4& Value) {
+        return std::array<f32, 4>{Value.x, Value.y, Value.z, Value.w};
+    };
+    const auto SetFlag = [&Out](u32 Flag, bool Enabled) {
+        Out.ToonFlags = Enabled ? (Out.ToonFlags | Flag) : (Out.ToonFlags & ~Flag);
+    };
+    Out.ShadingModel = Look.ShadingModel;
+    Out.PartRole = Look.Role;
+    Out.BaseColorFactor = ToArray4(Look.BaseColor);
+    Out.EmissiveFactor = {Look.Emissive.x, Look.Emissive.y, Look.Emissive.z};
+    Out.MetallicFactor = Look.Metallic;
+    Out.RoughnessFactor = Look.Roughness;
+    Out.NormalScale = Look.NormalScale;
+    Out.OcclusionStrength = Look.OcclusionStrength;
+    Out.AlphaMode = Look.AlphaMode;
+    Out.AlphaCutoff = Look.AlphaCutoff;
+    Out.DoubleSided = Look.DoubleSided ? 1u : 0u;
+    SetFlag(MaterialToonFlags::DisableOutline, !Look.Outline);
+    SetFlag(MaterialToonFlags::DisableSeeThrough, !Look.SeeThrough);
+    SetFlag(MaterialToonFlags::EyeParallax, Look.EyeParallax);
+    SetFlag(MaterialToonFlags::FabricSheen, Look.FabricSheen);
+    SetFlag(MaterialToonFlags::FaceFeatureMap, Look.FaceFeatureMap);
+    Out.CustomParams = ToArray4(Look.CustomParams);
+    Out.ToonParams = ToArray4(Look.ToonParams);
+    Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
+    Out.OutlineColor = ToArray4(Look.OutlineColor);
+    Out.Ior = Look.Ior;
+    Out.SpecularFactor = Look.SpecularFactor;
+    Out.SpecularColorFactor = {Look.SpecularColor.x, Look.SpecularColor.y, Look.SpecularColor.z};
+    Out.ClearcoatFactor = Look.Clearcoat.x;
+    Out.ClearcoatRoughnessFactor = Look.Clearcoat.y;
+    Out.DetailUvScale = Look.DetailUvScale;
+    Out.DetailNormalScale = Look.DetailNormalScale;
 }
 
 }  // namespace
@@ -128,8 +124,8 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
 const core::TypeDescriptor& MaterialLook::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MaterialLook>("A material's look in the cook.json / .material.json rule vocabulary")
-            .EnumField("ShadingModel", &MaterialLook::ShadingModel)
-            .EnumField("Role", &MaterialLook::Role)
+            .Field("ShadingModel", &MaterialLook::ShadingModel)
+            .Field("Role", &MaterialLook::Role)
             .Field("BaseColor", &MaterialLook::BaseColor)
             .LinearColor()
             .Describe("Base color rgb and alpha, multiplied with the albedo texture")
@@ -142,7 +138,7 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("NormalScale", &MaterialLook::NormalScale)
             .Field("OcclusionStrength", &MaterialLook::OcclusionStrength)
             .Range(0.0, 1.0)
-            .EnumField("AlphaMode", &MaterialLook::AlphaMode)
+            .Field("AlphaMode", &MaterialLook::AlphaMode)
             .Field("AlphaCutoff", &MaterialLook::AlphaCutoff)
             .Range(0.0, 1.0)
             .Field("DoubleSided", &MaterialLook::DoubleSided)
@@ -225,102 +221,26 @@ bool IsMaterialRuleField(std::string_view Key) {
     return std::ranges::contains(MaterialRuleFieldKeys(), Key);
 }
 
-bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept {
-    for (const auto& [RoleName, Role] : PartRoleNames) {
-        if (EqualsIgnoreCase(Name, RoleName)) {
-            OutRole = Role;
-            return true;
-        }
-    }
-    return false;
-}
-
-const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
-    for (const auto& [RoleName, Value] : PartRoleNames) {
-        if (Value == Role) {
-            return RoleName.data();
-        }
-    }
-    return "None";
-}
-
 core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,
     const MaterialBinaryDescription& Description,
     std::string_view ErrorPath
 ) {
     core::JsonObjectReader Reader(Rule, std::string(ErrorPath), core::JsonObjectReader::UnknownKeys::Allow);
-    MaterialBinaryDescription Next = Description;
-
-    ReadPbrFields(Reader, Next);
-    std::optional<std::string> ShadingModelName;
-    Reader.Read("shading_model", ShadingModelName);
-    if (ShadingModelName) {
-        const std::string_view Name = EqualsIgnoreCase(*ShadingModelName, "pbr") ? std::string_view{"LitPbr"}
-                                                                                 : std::string_view{*ShadingModelName};
-        const auto Model = std::ranges::find_if(ShadingModelNames, [Name](const auto& Entry) {
-            return EqualsIgnoreCase(Name, Entry.first);
-        });
-        if (Model == ShadingModelNames.end()) {
-            Reader.Fail("shading_model", "must be LitPbr, Unlit or Toon");
-        } else {
-            Next.ShadingModel = Model->second;
-        }
+    MaterialLook Look = ReadMaterialLook(Description);
+    for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
+        ReadLookField(Reader, Field, Look);
     }
-    std::optional<std::string> RoleName;
-    Reader.Read("role", RoleName);
-    if (RoleName && !ParseMaterialPartRole(*RoleName, Next.PartRole)) {
-        Reader.Fail("role", "must be one of None, Face, Skin, Hair, Eye, Brow, Cloth, Metal");
-    }
-
-    const auto ReadFlag = [&Reader, &Next](std::string_view Key, u32 Flag, bool FlagWhenTrue) {
-        std::optional<bool> Enabled;
-        Reader.Read(Key, Enabled);
-        if (Enabled) {
-            Next.ToonFlags = (*Enabled == FlagWhenTrue) ? (Next.ToonFlags | Flag) : (Next.ToonFlags & ~Flag);
-        }
-    };
-    ReadFlag("outline", MaterialToonFlags::DisableOutline, false);
-    ReadFlag("see_through", MaterialToonFlags::DisableSeeThrough, false);
-    ReadFlag("eye_parallax", MaterialToonFlags::EyeParallax, true);
-    ReadFlag("fabric_sheen", MaterialToonFlags::FabricSheen, true);
-    ReadFlag("face_feature_map", MaterialToonFlags::FaceFeatureMap, true);
-
-    ReadNumbers(Reader, "custom_params", Next.CustomParams);
-    ReadNumbers(Reader, "toon_params", Next.ToonParams);
-    if (ReadNumbers(Reader, "shade_color", std::span<f32>(Next.ShadeColorFactor.data(), 3u))) {
-        Next.ToonFlags |= MaterialToonFlags::HasShadeColor;
-    }
-    ReadNumbers(Reader, "outline_color", Next.OutlineColor);
-    std::optional<f32> Ior;
-    Reader.Read("ior", Ior);
-    if (Ior) {
-        if (*Ior != 0.0f && !(*Ior >= 1.0f)) {
-            Reader.Fail("ior", "must be 0 or at least 1");
-        } else {
-            Next.Ior = *Ior;
-        }
-    }
-    Reader.Read("specular_factor", Next.SpecularFactor);
-    ReadNumbers(Reader, "specular_color", Next.SpecularColorFactor);
-    std::array<f32, 2> Clearcoat{Next.ClearcoatFactor, Next.ClearcoatRoughnessFactor};
-    if (ReadNumbers(Reader, "clearcoat", Clearcoat)) {
-        Next.ClearcoatFactor = Clearcoat[0];
-        Next.ClearcoatRoughnessFactor = Clearcoat[1];
-    }
-    std::optional<f32> DetailUvScale;
-    Reader.Read("detail_uv_scale", DetailUvScale);
-    if (DetailUvScale) {
-        if (!(*DetailUvScale > 0.0f)) {
-            Reader.Fail("detail_uv_scale", "must be greater than 0");
-        } else {
-            Next.DetailUvScale = *DetailUvScale;
-        }
-    }
-    Reader.Read("detail_normal_scale", Next.DetailNormalScale);
-
+    CheckLook(Reader, Look);
+    const bool SetsShadeColor = Reader.Has("shade_color");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
+    }
+
+    MaterialBinaryDescription Next = Description;
+    WriteMaterialLook(Look, Next);
+    if (SetsShadeColor) {
+        Next.ToonFlags |= MaterialToonFlags::HasShadeColor;
     }
     return Next;
 }

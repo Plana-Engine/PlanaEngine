@@ -2,10 +2,14 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Gameplay)
 add_library(plana_gameplay STATIC
     src/CameraRig.cpp
     src/CameraRigSystems.cpp
+    src/CameraRigTypes.cpp
+    src/CameraShake.cpp
     src/CharacterSystems.cpp
     src/GameModule.cpp
     src/GameState.cpp
     src/Interaction.cpp
+    src/InteractionCandidates.cpp
+    src/InteractionTarget.cpp
     src/LocomotionDebugDraw.cpp
     src/UiAction.cpp
     src/UiScreen.cpp

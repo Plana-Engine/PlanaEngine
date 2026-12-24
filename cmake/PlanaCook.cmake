@@ -18,6 +18,11 @@ function(plana_cook_asset OUT_STAMPS)
     if(PLANA_SHIPPING)
         set(_compression --compress-textures)
     endif()
+    # The cook of a model or an image also reads <name>.cook.json beside it.
+    string(REGEX REPLACE "\\.[^./]+$" ".cook.json" _sidecar "${_cook_SOURCE}")
+    if(EXISTS "${_sidecar}")
+        list(APPEND _cook_DEPENDS "${_sidecar}")
+    endif()
     add_custom_command(
         OUTPUT "${_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cook_COOKED_DIR}" "${_cook_STAMP_DIR}"

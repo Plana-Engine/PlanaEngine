@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <map>
+#include <ranges>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -108,6 +111,17 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType De
             std::format("system '{}' has no Run function", Description.Name)
         );
     }
+    if (!IsFixedTickStage(Description.Stage) && Description.InPause != WhilePaused::Stops) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "system '{}' sets InPause, but it is in the per-frame stage {}, which runs in every pause: leave "
+                "InPause out",
+                Description.Name,
+                core::EnumName(Description.Stage)
+            )
+        );
+    }
     if (FindEntry(Description.Name) != nullptr) {
         return core::Fail(core::ErrorCode::Refused, std::format("system '{}' is already registered", Description.Name));
     }
@@ -117,6 +131,16 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType De
     Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
+    return {};
+}
+
+template <typename StageType>
+core::Result<void> BasicSystemScheduler<StageType>::AddSystems(std::vector<DescriptionType> Descriptions) {
+    for (DescriptionType& Description : Descriptions) {
+        if (core::Result<void> Added = AddSystem(std::move(Description)); !Added) {
+            return Added;
+        }
+    }
     return {};
 }
 
@@ -135,7 +159,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
     DescriptionType Description{
         .Name = std::move(Name),
         .Stage = Stage,
-        .InPause = WhilePaused::RunsInAnyPause,
+        .InPause = IsFixedTickStage(Stage) ? WhilePaused::RunsInAnyPause : WhilePaused::Stops,
         .Run = [](ContextType& Context) {
             Context.TargetWorld->ApplyCommands();
         },
@@ -148,25 +172,16 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
 }
 
 template <typename StageType>
-void BasicSystemScheduler<StageType>::RunFrameStartSyncPoint(World& TargetWorld) {
-    TargetWorld.ApplyCommands();
-}
-
-template <typename StageType>
 bool BasicSystemScheduler<StageType>::RemoveSystem(std::string_view Name) {
     if (Running) {
         PLANA_LOG_IN_CATEGORY(Error, World, "Cannot remove system '{}' while a stage is running", Name);
         return false;
     }
-    const auto Found = std::ranges::find_if(Systems, [&](const SystemEntry& Entry) {
+    const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
         return Entry.Description.Name == Name;
     });
-    if (Found == Systems.end()) {
-        return false;
-    }
-    Systems.erase(Found);
-    Dirty = true;
-    return true;
+    Dirty = Dirty || Removed > 0;
+    return Removed > 0;
 }
 
 template <typename StageType>
@@ -178,9 +193,7 @@ usize BasicSystemScheduler<StageType>::RemoveSystemsWithPrefix(std::string_view 
     const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
         return Entry.Description.Name.starts_with(Prefix);
     });
-    if (Removed > 0) {
-        Dirty = true;
-    }
+    Dirty = Dirty || Removed > 0;
     return Removed;
 }
 
@@ -212,36 +225,41 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
     }
 
     std::vector<OrderEdge> NewEdges;
-    std::vector<std::vector<usize>> NewOrder;
-    const auto BuildAll = [&]() -> core::Result<void> {
+    const auto OrderSystems = [&]() -> core::Result<StageOrders> {
         if (core::Result<void> Added = AddDeclaredEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
         if (core::Result<void> Added = AddMessageEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
         if (core::Result<void> Added = AddRequestEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
-        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
-            return Sorted;
+        core::Result<StageOrders> ByDeclaration = SortStages(NewEdges);
+        if (!ByDeclaration) {
+            return ByDeclaration;
         }
-        AddAccessEdges(NewOrder, NewEdges);
-        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
-            return Sorted;
+        AddAccessEdges(*ByDeclaration, NewEdges);
+        core::Result<StageOrders> ByAccess = SortStages(NewEdges);
+        if (!ByAccess) {
+            return ByAccess;
         }
-        return CheckSharersAreOrdered(NewOrder, NewEdges);
+        if (core::Result<void> Checked = CheckSharersAreOrdered(*ByAccess, NewEdges); !Checked) {
+            return core::Fail(std::move(Checked).error());
+        }
+        return ByAccess;
     };
-    if (core::Result<void> Built = BuildAll(); !Built) {
-        LastBuildError = Built.error().Message;
+    core::Result<StageOrders> Ordered = OrderSystems();
+    if (!Ordered) {
+        LastBuildError = Ordered.error().Message;
         StageOrder.clear();
         Edges.clear();
         Dirty = true;
         PLANA_LOG_IN_CATEGORY(Error, World, "System schedule build failed: {}", LastBuildError);
-        return Built;
+        return core::Fail(std::move(Ordered).error());
     }
 
-    StageOrder = std::move(NewOrder);
+    StageOrder = *std::move(Ordered);
     Edges = std::move(NewEdges);
     LastBuildError.clear();
     Dirty = false;
@@ -344,28 +362,33 @@ core::Result<void> BasicSystemScheduler<StageType>::AddMessageEdges(std::vector<
 
 template <typename StageType>
 core::Result<void> BasicSystemScheduler<StageType>::AddRequestEdges(std::vector<OrderEdge>& OutEdges) const {
-    const usize Count = Systems.size();
-    for (usize Taker = 0; Taker < Count; ++Taker) {
-        const DescriptionType& TakerDescription = Systems[Taker].Description;
-        for (const std::string& Request : TakerDescription.Takes.Names()) {
-            for (usize Other = Taker + 1; Other < Count; ++Other) {
-                if (Systems[Other].Description.Takes.Contains(Request)) {
-                    return core::Fail(
-                        core::ErrorCode::InvalidData,
-                        std::format(
-                            "request {} is taken by both '{}' and '{}'; one system takes each request type",
-                            Request,
-                            TakerDescription.Name,
-                            Systems[Other].Description.Name
-                        )
-                    );
-                }
+    std::map<std::string, usize> Takers;
+    for (const auto& [Index, System] : std::views::enumerate(Systems)) {
+        for (const std::string& Request : System.Description.Takes.Names()) {
+            const auto [Taker, IsFirst] = Takers.try_emplace(Request, static_cast<usize>(Index));
+            if (!IsFirst) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "request {} is taken by both '{}' and '{}'; one system takes each request type",
+                        Request,
+                        Systems[Taker->second].Description.Name,
+                        System.Description.Name
+                    )
+                );
             }
-            for (usize Sender = 0; Sender < Count; ++Sender) {
-                if (Sender != Taker && Systems[Sender].Description.Stage == TakerDescription.Stage &&
-                    Systems[Sender].Description.Sends.Contains(Request)) {
-                    OutEdges.push_back({.From = Sender, .To = Taker, .Reason = std::format("takes {}", Request)});
-                }
+        }
+    }
+    for (const auto& [Index, Sender] : std::views::enumerate(Systems)) {
+        for (const std::string& Request : Sender.Description.Sends.Names()) {
+            const auto Taker = Takers.find(Request);
+            if (Taker != Takers.end() && Taker->second != static_cast<usize>(Index) &&
+                Systems[Taker->second].Description.Stage == Sender.Description.Stage) {
+                OutEdges.push_back({
+                    .From = static_cast<usize>(Index),
+                    .To = Taker->second,
+                    .Reason = std::format("takes {}", Request),
+                });
             }
         }
     }
@@ -373,45 +396,38 @@ core::Result<void> BasicSystemScheduler<StageType>::AddRequestEdges(std::vector<
 }
 
 template <typename StageType>
-void BasicSystemScheduler<StageType>::AddAccessEdges(
-    const std::vector<std::vector<usize>>& Order,
-    std::vector<OrderEdge>& OutEdges
-) const {
-    const std::vector<std::vector<bool>> RunsBefore = FindRunsBefore(Order, OutEdges);
-    for (const std::vector<usize>& Stage : Order) {
-        for (usize Position = 0; Position < Stage.size(); ++Position) {
-            for (usize OtherPosition = Position + 1; OtherPosition < Stage.size(); ++OtherPosition) {
-                const usize First = Stage[Position];
-                const usize Second = Stage[OtherPosition];
-                const DescriptionType& FirstDescription = Systems[First].Description;
-                const DescriptionType& SecondDescription = Systems[Second].Description;
-                if (RunsBefore[First][Second] || FirstDescription.OnlyIn.Excludes(SecondDescription.OnlyIn)) {
-                    continue;
-                }
-                const auto Shared = detail::SharedAccess::Between(FirstDescription, SecondDescription);
-                if (Shared.OrdersFirstBeforeSecond()) {
-                    OutEdges.push_back({
-                        .From = First,
-                        .To = Second,
-                        .Reason = std::format("reads {}", detail::JoinNames(Shared.SecondReadsFromFirst)),
-                    });
-                } else if (Shared.OrdersSecondBeforeFirst()) {
-                    OutEdges.push_back({
-                        .From = Second,
-                        .To = First,
-                        .Reason = std::format("reads {}", detail::JoinNames(Shared.FirstReadsFromSecond)),
-                    });
-                }
-            }
+void BasicSystemScheduler<StageType>::AddAccessEdges(const StageOrders& Order, std::vector<OrderEdge>& OutEdges) const {
+    for (const UnorderedPair& Pair : ListUnorderedPairs(Order, OutEdges)) {
+        if (Pair.Shared.OrdersFirstBeforeSecond()) {
+            OutEdges.push_back({
+                .From = Pair.First,
+                .To = Pair.Second,
+                .Reason = std::format("reads {}", detail::JoinNames(Pair.Shared.SecondReadsFromFirst)),
+            });
+        } else if (Pair.Shared.OrdersSecondBeforeFirst()) {
+            OutEdges.push_back({
+                .From = Pair.Second,
+                .To = Pair.First,
+                .Reason = std::format("reads {}", detail::JoinNames(Pair.Shared.FirstReadsFromSecond)),
+            });
         }
     }
 }
 
 template <typename StageType>
-core::Result<void> BasicSystemScheduler<StageType>::SortStages(
-    const std::vector<OrderEdge>& UsedEdges,
-    std::vector<std::vector<usize>>& OutOrder
-) const {
+std::vector<usize> BasicSystemScheduler<StageType>::ListSystemsIn(StageType Stage) const {
+    std::vector<usize> Found;
+    for (const auto& [Index, System] : std::views::enumerate(Systems)) {
+        if (System.Description.Stage == Stage) {
+            Found.push_back(static_cast<usize>(Index));
+        }
+    }
+    return Found;
+}
+
+template <typename StageType>
+auto BasicSystemScheduler<StageType>::SortStages(const std::vector<OrderEdge>& UsedEdges) const
+    -> core::Result<StageOrders> {
     const usize Count = Systems.size();
     std::vector<std::vector<usize>> Successors(Count);
     std::vector<usize> InDegree(Count, 0);
@@ -419,58 +435,45 @@ core::Result<void> BasicSystemScheduler<StageType>::SortStages(
         Successors[Edge.From].push_back(Edge.To);
         ++InDegree[Edge.To];
     }
-    std::vector<u64> TiePriority(Count);
-    for (usize Index = 0; Index < Count; ++Index) {
-        TiePriority[Index] = TieOrderSeed.has_value()
+    const auto TiePriority = [this](usize Index) {
+        return TieOrderSeed.has_value()
             ? core::RandomStream::FromKeys({*TieOrderSeed, static_cast<u64>(Index)}).NextU64()
             : static_cast<u64>(Index);
-    }
-    OutOrder.assign(StageCount<StageType>, {});
-    std::vector<bool> Placed(Count, false);
-    for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {
-        const auto Stage = StagesOf<StageType>[StageIndex];
-        while (true) {
-            usize Chosen = Count;
-            usize Waiting = Count;
-            for (usize Index = 0; Index < Count; ++Index) {
-                if (Placed[Index] || Systems[Index].Description.Stage != Stage) {
-                    continue;
-                }
-                if (InDegree[Index] != 0) {
-                    Waiting = Index;
-                } else if (Chosen == Count || TiePriority[Index] < TiePriority[Chosen]) {
-                    Chosen = Index;
-                }
+    };
+    StageOrders Order;
+    for (const StageType Stage : StagesOf<StageType>) {
+        std::vector<usize> Waiting = ListSystemsIn(Stage);
+        std::ranges::stable_sort(Waiting, {}, TiePriority);
+        std::vector<usize>& Placed = Order.emplace_back();
+        while (!Waiting.empty()) {
+            const auto Ready = std::ranges::find(Waiting, 0u, [&InDegree](usize Index) {
+                return InDegree[Index];
+            });
+            if (Ready == Waiting.end()) {
+                return core::Fail(core::ErrorCode::InvalidData, DescribeCycle(Waiting, UsedEdges));
             }
-            if (Chosen == Count) {
-                if (Waiting != Count) {
-                    return core::Fail(core::ErrorCode::InvalidData, DescribeCycle(Waiting, Placed, UsedEdges));
-                }
-                break;
-            }
-            Placed[Chosen] = true;
-            OutOrder[StageIndex].push_back(Chosen);
-            for (const usize Next : Successors[Chosen]) {
+            Placed.push_back(*Ready);
+            Waiting.erase(Ready);
+            for (const usize Next : Successors[Placed.back()]) {
                 --InDegree[Next];
             }
         }
     }
-    return {};
+    return Order;
 }
 
 template <typename StageType>
 std::string BasicSystemScheduler<StageType>::DescribeCycle(
-    usize Waiting,
-    const std::vector<bool>& Placed,
+    const std::vector<usize>& Waiting,
     const std::vector<OrderEdge>& UsedEdges
 ) const {
     std::vector<const OrderEdge*> Path;
     std::vector<usize> Visited;
-    usize Current = Waiting;
+    usize Current = Waiting.back();
     while (std::ranges::find(Visited, Current) == Visited.end()) {
         Visited.push_back(Current);
         const auto Incoming = std::ranges::find_if(UsedEdges, [&](const OrderEdge& Edge) {
-            return Edge.To == Current && !Placed[Edge.From];
+            return Edge.To == Current && std::ranges::contains(Waiting, Edge.From);
         });
         Path.push_back(&*Incoming);
         Current = Incoming->From;
@@ -490,7 +493,7 @@ std::string BasicSystemScheduler<StageType>::DescribeCycle(
 
 template <typename StageType>
 std::vector<std::vector<bool>> BasicSystemScheduler<StageType>::FindRunsBefore(
-    const std::vector<std::vector<usize>>& Order,
+    const StageOrders& Order,
     const std::vector<OrderEdge>& UsedEdges
 ) const {
     std::vector<std::vector<usize>> Successors(Systems.size());
@@ -499,8 +502,7 @@ std::vector<std::vector<bool>> BasicSystemScheduler<StageType>::FindRunsBefore(
     }
     std::vector<std::vector<bool>> RunsBefore(Systems.size(), std::vector<bool>(Systems.size(), false));
     for (const std::vector<usize>& Stage : Order) {
-        for (usize Position = Stage.size(); Position-- > 0;) {
-            const usize Earlier = Stage[Position];
+        for (const usize Earlier : std::views::reverse(Stage)) {
             for (const usize Next : Successors[Earlier]) {
                 RunsBefore[Earlier][Next] = true;
                 for (const usize Later : Stage) {
@@ -513,41 +515,64 @@ std::vector<std::vector<bool>> BasicSystemScheduler<StageType>::FindRunsBefore(
 }
 
 template <typename StageType>
+struct BasicSystemScheduler<StageType>::UnorderedPair {
+    usize First = 0;
+    usize Second = 0;
+    detail::SharedAccess Shared;
+};
+
+template <typename StageType>
+auto BasicSystemScheduler<StageType>::ListUnorderedPairs(
+    const StageOrders& Order,
+    const std::vector<OrderEdge>& UsedEdges
+) const -> std::vector<UnorderedPair> {
+    const std::vector<std::vector<bool>> RunsBefore = FindRunsBefore(Order, UsedEdges);
+    std::vector<UnorderedPair> Pairs;
+    for (const std::vector<usize>& Stage : Order) {
+        std::span<const usize> Later = Stage;
+        while (!Later.empty()) {
+            const usize First = Later.front();
+            Later = Later.subspan(1);
+            for (const usize Second : Later) {
+                const DescriptionType& FirstDescription = Systems[First].Description;
+                const DescriptionType& SecondDescription = Systems[Second].Description;
+                if (RunsBefore[First][Second] || FirstDescription.OnlyIn.Excludes(SecondDescription.OnlyIn)) {
+                    continue;
+                }
+                auto Shared = detail::SharedAccess::Between(FirstDescription, SecondDescription);
+                if (!Shared.IsEmpty()) {
+                    Pairs.push_back({.First = First, .Second = Second, .Shared = std::move(Shared)});
+                }
+            }
+        }
+    }
+    return Pairs;
+}
+
+template <typename StageType>
 core::Result<void> BasicSystemScheduler<StageType>::CheckSharersAreOrdered(
-    const std::vector<std::vector<usize>>& Order,
+    const StageOrders& Order,
     const std::vector<OrderEdge>& UsedEdges
 ) const {
     std::string Unordered;
-    const std::vector<std::vector<bool>> RunsBefore = FindRunsBefore(Order, UsedEdges);
-    for (const std::vector<usize>& Stage : Order) {
-        for (usize Position = 0; Position < Stage.size(); ++Position) {
-            const DescriptionType& First = Systems[Stage[Position]].Description;
-            for (usize LaterPosition = Position + 1; LaterPosition < Stage.size(); ++LaterPosition) {
-                const DescriptionType& Second = Systems[Stage[LaterPosition]].Description;
-                if (RunsBefore[Stage[Position]][Stage[LaterPosition]] || First.OnlyIn.Excludes(Second.OnlyIn)) {
-                    continue;
-                }
-                const auto Shared = detail::SharedAccess::Between(First, Second);
-                if (Shared.IsEmpty()) {
-                    continue;
-                }
-                const std::string Conflict = Shared.WrittenByBoth.empty()
-                    ? std::format(
-                          "each reads what the other writes ({}, {})",
-                          detail::JoinNames(Shared.FirstReadsFromSecond),
-                          detail::JoinNames(Shared.SecondReadsFromFirst)
-                      )
-                    : std::format("both write {}", detail::JoinNames(Shared.WrittenByBoth));
-                Unordered += std::format(
-                    "{}systems '{}' and '{}' ({}) have no order, but {}: add After or Before to one of them",
-                    Unordered.empty() ? "" : "; ",
-                    First.Name,
-                    Second.Name,
-                    core::EnumName(First.Stage),
-                    Conflict
-                );
-            }
-        }
+    for (const UnorderedPair& Pair : ListUnorderedPairs(Order, UsedEdges)) {
+        const DescriptionType& First = Systems[Pair.First].Description;
+        const detail::SharedAccess& Shared = Pair.Shared;
+        const std::string Conflict = Shared.WrittenByBoth.empty()
+            ? std::format(
+                  "each reads what the other writes ({}, {})",
+                  detail::JoinNames(Shared.FirstReadsFromSecond),
+                  detail::JoinNames(Shared.SecondReadsFromFirst)
+              )
+            : std::format("both write {}", detail::JoinNames(Shared.WrittenByBoth));
+        Unordered += std::format(
+            "{}systems '{}' and '{}' ({}) have no order, but {}: add After or Before to one of them",
+            Unordered.empty() ? "" : "; ",
+            First.Name,
+            Systems[Pair.Second].Description.Name,
+            core::EnumName(First.Stage),
+            Conflict
+        );
     }
     if (!Unordered.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Unordered));
@@ -672,21 +697,9 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
     const std::vector<std::vector<bool>> RunsBefore =
         Dirty ? std::vector<std::vector<bool>>{} : FindRunsBefore(StageOrder, Edges);
     core::Json Stages = core::Json::MakeObject();
-    for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {
-        const auto Stage = StagesOf<StageType>[StageIndex];
-        std::vector<usize> Indices;
-        if (!Dirty) {
-            Indices = StageOrder[StageIndex];
-        } else {
-            for (usize Index = 0; Index < Systems.size(); ++Index) {
-                if (Systems[Index].Description.Stage == Stage) {
-                    Indices.push_back(Index);
-                }
-            }
-        }
-
+    for (const StageType Stage : StagesOf<StageType>) {
         core::Json StageSystems = core::Json::MakeArray();
-        for (const usize Index : Indices) {
+        for (const usize Index : Dirty ? ListSystemsIn(Stage) : StageOrder[static_cast<usize>(Stage)]) {
             const SystemEntry& Entry = Systems[Index];
             core::Json Described{
                 {"name", Entry.Description.Name},
@@ -711,8 +724,7 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
 
     core::Json SyncPoints = core::Json::MakeArray();
     SyncPoints.PushBack("frame_start");
-    for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {
-        const auto Stage = StagesOf<StageType>[StageIndex];
+    for (const StageType Stage : StagesOf<StageType>) {
         if (!DescribeStage(Stage).ChangesStructure) {
             continue;
         }
@@ -741,30 +753,6 @@ void BasicSystemScheduler<StageType>::SetTieOrderSeed(std::optional<u64> Seed) n
         TieOrderSeed = Seed;
         Dirty = true;
     }
-}
-
-template <typename StageType>
-typename BasicSystemScheduler<StageType>::SystemEntry* BasicSystemScheduler<StageType>::FindEntry(
-    std::string_view Name
-) noexcept {
-    for (SystemEntry& Entry : Systems) {
-        if (Entry.Description.Name == Name) {
-            return &Entry;
-        }
-    }
-    return nullptr;
-}
-
-template <typename StageType>
-const typename BasicSystemScheduler<StageType>::SystemEntry* BasicSystemScheduler<StageType>::FindEntry(
-    std::string_view Name
-) const noexcept {
-    for (const SystemEntry& Entry : Systems) {
-        if (Entry.Description.Name == Name) {
-            return &Entry;
-        }
-    }
-    return nullptr;
 }
 
 }  // namespace plana::world

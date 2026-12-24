@@ -18,6 +18,7 @@
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
+#include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -27,7 +28,7 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, Texture, Audio, Video & VMD Motion Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
@@ -36,6 +37,7 @@ std::string GetCookerUsageText() {
            "panorama\n"
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
+           "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -320,6 +322,47 @@ i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path
     return 0;
 }
 
+i32 RunWaterFlowCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    const core::Result<WaterFlowCookSummary> Cooked = CookWaterFlowFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        WaterFlowCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const WaterFlowCookSummary& Water = *Cooked;
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"ok", true},
+            {"water_flow_key", Water.LogicalKey},
+            {"surface_mesh_key", Water.SurfaceMeshKey},
+            {"cooked_path", Water.CookedRelativePath},
+            {"skipped_up_to_date", Water.SkippedUpToDate},
+            {"manifest_path", Water.ManifestPath},
+        };
+        if (!Water.SkippedUpToDate) {
+            Report["cell_count_x"] = Water.CellCountX;
+            Report["cell_count_z"] = Water.CellCountZ;
+            Report["simulated_sec"] = Water.SimulatedSec;
+        }
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else if (Water.SkippedUpToDate) {
+        PLANA_LOG_INFO("Water flow '{}' is already cooked from this source", Water.LogicalKey);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked water flow '{}' -> {} ({} x {} cells, settled within {:.0f} s)",
+            Water.LogicalKey,
+            Water.CookedRelativePath,
+            Water.CellCountX,
+            Water.CellCountZ,
+            Water.SimulatedSec
+        );
+    }
+    return 0;
+}
+
 i32 RunPackage(const CookerCliOptions& Options) {
     const core::Result<GamePackageSummary> Packaged =
         PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
@@ -328,12 +371,11 @@ i32 RunPackage(const CookerCliOptions& Options) {
         return 1;
     }
     PLANA_LOG_INFO(
-        "Packaged '{}' into {} ({} files in {}, {} files copied)",
+        "Packaged '{}' into {} ({} files in {})",
         Options.PackageGame,
         Options.OutputCookedDirectory,
         Packaged->PackedFileCount,
-        Packaged->PakPath,
-        Packaged->CopiedFileCount
+        Packaged->PakPath
     );
     return 0;
 }
@@ -378,6 +420,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         return 1;
     }
     GltfCookSummary Total{};
+    core::Json Humanoids = core::Json::MakeArray();
     for (const GltfSource& Source : Sources) {
         GltfCookOptions GltfOptions{};
         GltfOptions.GenerateLods = Options.GenerateLods;
@@ -398,6 +441,13 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         Total.AnimationsCooked += Cooked->AnimationsCooked;
         Total.SkippedUpToDateCount += Cooked->SkippedUpToDateCount;
         Total.ManifestPath = Cooked->ManifestPath;
+        if (Cooked->Humanoid.has_value()) {
+            Humanoids.PushBack({
+                {"model", Cooked->Humanoid->Model},
+                {"mapped_bones", Cooked->Humanoid->MappedBones},
+                {"missing_required_bones", Cooked->Humanoid->MissingRequiredBones},
+            });
+        }
     }
     if (Options.PrintJson) {
         const core::Json Report{
@@ -408,6 +458,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
             {"materials_cooked", Total.MaterialsCooked},
             {"skeletons_cooked", Total.SkeletonsCooked},
             {"animations_cooked", Total.AnimationsCooked},
+            {"humanoids", std::move(Humanoids)},
             {"skipped_up_to_date", Total.SkippedUpToDateCount},
             {"manifest_path", Total.ManifestPath},
         };
@@ -443,6 +494,9 @@ i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& Fi
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
         return RunMaterialCook(Options, File);
+    }
+    if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
+        return RunWaterFlowCook(Options, File);
     }
     return RunGltfCook(Options, {GltfSource{.File = File, .LogicalPrefix = Options.LogicalPrefix}});
 }

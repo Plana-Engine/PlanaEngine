@@ -240,13 +240,23 @@ public:
     }
 };
 
+// The World the bodies were last synced from; empty while there are none.
+using SyncedWorld = std::optional<world::SystemWorld<world::Reads<>, world::Writes<>>>;
+
+// A despawned entity keeps its body until the next physics.sync_from_world, but nothing finds it anymore.
+[[nodiscard]] inline bool IsBodyEntityAlive(const SyncedWorld& Synced, world::EntityId Entity) noexcept {
+    return !Synced || Synced->IsAlive(Entity);
+}
+
 class QueryBodyExclusionFilter final : public JPH::BodyFilter {
 public:
     explicit QueryBodyExclusionFilter(
+        const SyncedWorld& InSynced,
         const PhysicsQueryFilter& InFilter,
         JPH::BodyID InIgnoreBody = JPH::BodyID{}
     ) noexcept
-        : IgnoreBody(InIgnoreBody)
+        : Synced(InSynced)
+        , IgnoreBody(InIgnoreBody)
         , IgnoreEntities(InFilter.IgnoreEntities)
         , MotionMask(InFilter.MotionMask)
         , IgnoreSensors(InFilter.IgnoreSensors) {}
@@ -265,18 +275,12 @@ public:
         if ((MotionMask & MotionBit(FromJoltMotionType(Body.GetMotionType()))) == 0u) {
             return false;
         }
-        if (!IgnoreEntities.empty()) {
-            const world::EntityId BodyEntity = world::EntityId::Unpack64(Body.GetUserData());
-            for (const world::EntityId Ignored : IgnoreEntities) {
-                if (Ignored.IsValid() && Ignored == BodyEntity) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        const world::EntityId BodyEntity = world::EntityId::Unpack64(Body.GetUserData());
+        return IsBodyEntityAlive(Synced, BodyEntity) && !std::ranges::contains(IgnoreEntities, BodyEntity);
     }
 
 private:
+    const SyncedWorld& Synced;
     JPH::BodyID IgnoreBody{};
     std::span<const world::EntityId> IgnoreEntities{};
     u8 MotionMask = AllBodyMotionsMask;
@@ -300,10 +304,8 @@ struct AppliedBodySettings {
 struct TrackedBodyRecord {
     world::EntityId Entity{};
     JPH::BodyID BodyId{};
-    BodyMotionKind MotionKind = BodyMotionKind::Static;
     core::StringId Layer = DefaultPhysicsLayer;
     u8 LayerIndex = CompiledPhysicsLayers::DefaultIndex;
-    SurfaceType Surface = SurfaceType::Default;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
     asset::MeshLease ShapeMesh{};
@@ -312,9 +314,11 @@ struct TrackedBodyRecord {
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
-    core::Vec3 LastLinearVelocity{0.0f, 0.0f, 0.0f};
-    core::Vec3 LastAngularVelocity{0.0f, 0.0f, 0.0f};
     bool KinematicMoving = false;
+
+    [[nodiscard]] BodyMotionKind MotionKind() const noexcept {
+        return LastSettings.Body.MotionKind;
+    }
 };
 
 [[nodiscard]] bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept;
@@ -370,26 +374,25 @@ struct TrackedCharacterRecord {
 
     bool AppliedCrouchShape = false;
     bool RegisteredInVsCharacter = false;
-    CharacterMovementState CachedState = CharacterMovementState::Grounded;
-    bool CachedGrounded = false;
 };
 
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
     RagdollComponent ActiveTuning{};
-    f32 ReferenceHipsHeightM = 0.92f;
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    std::array<core::Quat, RagdollLimbCount> LimbTPoseModelRotations{};
-    JPH::Ref<JPH::RagdollSettings> Settings;
     JPH::Ref<JPH::Ragdoll> RagdollInstance;
     std::array<RagdollLimbPose, RagdollLimbCount> LimbPoses{};
+
+    [[nodiscard]] const RagdollLimbPose& HipsPose() const noexcept {
+        return LimbPoses.front();
+    }
 };
 
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
-    u64 AppliedLayersRevision = 0;
+    SyncedWorld Synced;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
@@ -422,6 +425,7 @@ struct JoltSimulationState {
     f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     u64 StepsExecuted = 0;
     bool WarnedBodyCapacity = false;
+    bool WarnedOutOfBodies = false;
     u32 WarnedUpdateErrors = 0;
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
@@ -439,9 +443,15 @@ struct PhysicsWorld::ImplState {
     mutable std::unordered_set<core::StringId, core::StringIdHasher> WarnedUnknownLayers;
     std::unique_ptr<JoltSimulationState> Sim;
 
+    // An unknown layer is the default one for a body and no layer for a query mask; each name is logged once.
     [[nodiscard]] u8 ResolveLayerIndex(core::StringId Layer) const;
     [[nodiscard]] u32 ResolveLayerBit(core::StringId Layer) const;
+
+private:
+    [[nodiscard]] std::optional<u8> FindLayerOrWarn(core::StringId Layer, std::string_view Consequence) const;
 };
+
+void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 
 [[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;
 
@@ -493,7 +503,7 @@ void EmitCharacterDebugDraw(
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
-[[nodiscard]] core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld = nullptr);
+[[nodiscard]] core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World& TargetWorld);
 
 void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entity, bool ActiveInWorld);
 void TeleportTrackedCharacter(
@@ -529,6 +539,6 @@ void EmitRagdollDebugDraw(
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
 );
-[[nodiscard]] core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* OptionalWorld = nullptr);
+[[nodiscard]] core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World& TargetWorld);
 
 }  // namespace plana::physics

@@ -140,6 +140,11 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
+            .Field("CaptureKeys", &EditorShellResource::CaptureKeys)
+            .Field("RecordKeys", &EditorShellResource::RecordKeys)
+            .Field("RecordIcon", &EditorShellResource::RecordIcon)
+            .Field("RecordIconStyle", &EditorShellResource::RecordIconStyle)
+            .Field("RecordTip", &EditorShellResource::RecordTip)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
@@ -286,6 +291,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.capture"_id,
+        "editor.record"_id,
         "editor.timeline_scrub"_id,
         "editor.timeline_scroll"_id,
         "editor.timeline_to_start"_id,
@@ -427,15 +434,11 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
-    core::Result<std::string> Screen = Engine.GetVfs().ReadText(EditorShellScreen);
+    const core::Result<core::Json> Screen = Engine.GetVfs().ReadJson(EditorShellScreen);
     if (!Screen) {
-        return core::Fail(std::move(Screen).error().WithContext(EditorShellScreen));
+        return core::Fail(Screen.error().WithContext("Editor shell"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Screen);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not JSON", EditorShellScreen));
-    }
-    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Parsed); !Opened) {
+    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
     const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();

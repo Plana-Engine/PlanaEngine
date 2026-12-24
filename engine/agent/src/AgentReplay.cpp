@@ -17,6 +17,10 @@ namespace plana::agent {
 
 namespace {
 
+[[nodiscard]] bool IsRecordingFile(std::string_view Path) {
+    return Path.ends_with(".mp4") || Path.ends_with(".png");
+}
+
 constexpr std::string_view ReplayFileSuffix = ".replay.json";
 
 std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
@@ -121,6 +125,32 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplaySave(const ReplaySav
     };
 }
 
+core::Result<core::Json> EditorCommandRegistry::ReadReplay(const std::string& Path) {
+    if (IsRecordingFile(Path)) {
+        core::Result<core::Json> Metadata = ReadCaptureMetadata(Path);
+        if (!Metadata) {
+            return Metadata;
+        }
+        const core::Json& Recording = (*Metadata)["recording"];
+        if (!Recording.Contains("replay")) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format(
+                    "'{}' holds no play to repeat: {}",
+                    Path,
+                    Recording.StringOr("no_replay", "it is a capture of one moment")
+                )
+            );
+        }
+        return Recording["replay"];
+    }
+    core::Result<core::Json> Read = TargetRuntime.GetVfs().ReadJson(Path);
+    if (!Read) {
+        return core::Fail(std::move(Read).error().WithContext("replay"));
+    }
+    return Read;
+}
+
 core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPlayParams& Params) {
     const std::string& Path = Params.Path;
     const bool RunToEnd = Params.RunToEnd;
@@ -130,7 +160,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPla
             "use either run_to_end (no watching) or watch_last_sec, not both"
         );
     }
-    if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty()) {
+    if (TargetRuntime.GetVfs().MountedLooseFilePath(Path).empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -140,15 +170,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPla
             )
         );
     }
-    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(Path);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("replay"));
+    const core::Result<core::Json> Read = ReadReplay(Path);
+    if (!Read) {
+        return core::Fail(Read.error());
     }
-    std::optional<core::Json> ParsedRecording = core::Json::Parse(*Text);
-    if (!ParsedRecording.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
-    }
-    const core::Json& Recording = *ParsedRecording;
+    const core::Json& Recording = *Read;
     const f64 WatchLastSec = RunToEnd ? 0.0 : Params.WatchLastSec.value_or(-1.0);
     core::Result<core::Json> Started = TargetRuntime.StartReplay(Recording, WatchLastSec);
     if (!Started) {

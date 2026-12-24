@@ -40,6 +40,9 @@ add_library(plana_cooker_lib STATIC
     src/TextureCooker.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
+    src/WaterFlowCooker.cpp
+    src/WaterFlowSimulation.cpp
+    src/WaterSurface.cpp
 )
 add_library(plana::cooker_lib ALIAS plana_cooker_lib)
 
@@ -135,9 +138,10 @@ foreach(_plana_model IN ITEMS
     pbr_material_kit/pbr_material_kit.gltf
     particle_showcase_glass/particle_showcase_glass.gltf
     editor_camera/editor_camera.gltf
+    campfire/campfire.gltf
 )
     get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
-    file(GLOB _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
+    file(GLOB_RECURSE _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
         "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
     _plana_cook_engine_asset("models/${_plana_model}" "models/${_plana_model_name}" ${_plana_model_files})
 endforeach()
