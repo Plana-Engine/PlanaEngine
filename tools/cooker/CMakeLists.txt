@@ -42,6 +42,7 @@ add_library(plana_cooker_lib STATIC
     src/VmdCooker.cpp
     src/WaterFlowCooker.cpp
     src/WaterFlowSimulation.cpp
+    src/WaterSurface.cpp
 )
 add_library(plana::cooker_lib ALIAS plana_cooker_lib)
 
