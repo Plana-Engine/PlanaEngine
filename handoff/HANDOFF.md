@@ -7,21 +7,17 @@ All work sits in local commits that are not in main; the commit that holds this 
 
 ## Branches
 
-Main line, one commit per change, in order.
-Everything is on `claude/next-rough-rays` (15cd593ed).
-It starts on an early
-copy of #1095 (merge base of the copy: e1a6f7328), so take the changes over with cherry-pick after #1095 is in main:
-`git cherry-pick 9343cbe78^..15cd593ed` holds them all; the bundles below pick from it.
+#1095 is in main. The three bundles are ported onto main (ed4af1aee), each on top of the one before, one commit per change.
+Each becomes its own pull request; none may be opened, and none of these branches pushed, before the coordinator says so.
 
-| Bundle | Commits, in order |
+| Branch | What it holds |
 |---|---|
-| A lighting | 9343cbe78 traced sun shadows, 2835dd08a its golden (approved), a0ab4923a mesh particles in the ray scene, 50ec6091c "Adapt" (squash into 9343cbe78), 997f0fb4c area lights and emission in nits, 021ff9f42 panel shadows and probe pass, 7ecb6265c its test, 02614d8cf glass, 581d85253 custom surface prepass and F0, 72ba8808e toon clothes ambient, c0afcf77d probe relight, 549d402dc rough reflections |
-| B image quality and speed | 4d1442ee8 bump shadowing (white specks), 873882de5 same shader variant for custom surfaces, 3d4a0cb5f depth from the prepass, b9a3c1502 masked surfaces, cd636ce20 and 99756811f walking sharpness, d578d6400 and d4ca5a712 wires, eb624aa3b and 487a9f022 arm spread, de8364b96 hair rim, b176717fe + 7d087d4eb + 9661ad72f lamp shadows, d4d917667 + 2e5e94b1c + 3bfbe5e14 (squash) + 67b288c01 line memory, 2a161f51d mip bias (drop 85fdb48dd and its revert ba5d4c831), 3c876d16e + 4532b1261 sun shadow kernel, 49c0171a2 approved test values, 15cd593ed far side of toon characters with its test (after 72ba8808e of A) |
-| C alley content | 8ad319ef0 window rooms, and the wall dirt that is only in `dirt/` (not yet moved into `scripts/content/fetch_city_alley.py`) |
+| `claude/next-bundle-a` | Lighting: traced sun shadows with their golden, area lights and emission in nits, panel shadows, glass and rough reflections, custom surface prepass, probe relight, campfire glow in nits |
+| `claude/next-bundle-b` | Image quality and speed: white specks, prepass depth, wires, arms, hair rim, lamp and sun shadow filters, mip bias, far side of toon characters |
+| `claude/next-bundle-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 
-The sun shadow kernel (3c876d16e) builds on the lamp kernel (7d087d4eb), and rough reflections on the probe relight.
-Put a commit's own test and docs with it.
-Expect conflicts where #1095 split the renderer files.
+Newer rounds sit on top of `claude/next-bundle-c`.
+`claude/next-rough-ray-noise` is the main line before the port, for lookup only.
 
 15cd593ed "Shade the side of toon characters away from the light": the owner picked option 2 (strong shade) on a card,
 2026-12-24 04:26 UTC.
@@ -60,7 +56,14 @@ sun shadow filter scale 1.0; new goldens lookdev_day_medium, lookdev_day_medium_
 lookdev_night_face, cli_point_shadow; three test values (done in 49c0171a2).
 Approved 04:26 UTC: the strong far side shade in four of these goldens (not
 cli_point_shadow).
-The five are recorded once, on bundle B's final commit after main is merged; if any other golden moves,
+The five are recorded once, on bundle B's final commit, after a main that holds the pull request about eyes and brows
+behind hair is merged (it re-records lookdev_night_face and moves the lookdev_day_medium images around the eyes).
+Before recording, compare with main's goldens: only the approved changes outside the eyes, that pull request's look at the
+eyes.
+Expect a conflict in ToonShading.slang; keep both sides.
+If it is not in main yet, tell the coordinator first.
+Bundle A alone may move only lookdev_day_medium_taa.
+Else: if any other golden moves,
 stop and prepare before/after pictures.
 Tolerances stay.
 Nothing else is approved:
@@ -88,11 +91,12 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 
 ## Gaps still open, roughly by how much a player notices
 
-1. Rough reflections (High only) leave faint dots on plaster and broken thin edges, against every pixel traced.
-   In work on `next-rough-ray-noise`.
-   
+1. A bright line, one pixel wide, at the shore of puddles while the camera walks (reflections High).
+   Cause found: the
+   smooth water takes in the reflection history of the rough road beside it.
+   Next in work, on `claude/next-bundle-c`.
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
-3. A thin bright line at the shore of puddles; it is there with every pixel traced, so look at the material.
+3. (Done: thin bars and pipes reflect the right light since "Trace a ray for thin parts", in bundle A.)
 4. The mesh of air conditioners sparkles in motion.
 5. Far reflections of rough maps would need a roughness mip bake and a recook.
 
@@ -117,7 +121,9 @@ Scripts expect the worktree root as the current folder, and many hold the path `
 3. `EXE=plana.exe python -B scratch/roundcap3.py <tag> [views]` makes the still views into `scratch/rounds/<tag>/`.
    Copy the tools to `scratch/` first; they import each other from there.
 4. `mvcap.sh <name> <exe> [scene]` keeps 24 frames of a walk as the game draws them, `flickm.py` scores flicker.
-   `render_capture` over MCP draws a settled frame, so it cannot show flicker.
+   `render_capture` over MCP is a camera cut and only 8 frames: noise and broken edges look far worse than in the game, and
+   it cannot show flicker.
+   Judge everything that builds up over frames with `mvcap.sh`.
    A plain run ignores
    `content/config/render.json`: to film with reflections, build once with the default quality set to High.
 5. `allq_gap.py day|night` lists the GPU time of each pass.

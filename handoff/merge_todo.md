@@ -13,3 +13,9 @@
 - The auto-exposure worktree and the push branch were cleaned up after #1092; make both anew from origin/main.
 - Coordinator 02:29Z: once #1095 is in main and bundle A is rebased and tested, push bundle A to claude/project-thread-jz0gra WITHOUT a PR
   (first check that a push alone starts no CI run) and send the coordinator the commit id (another job needs the custom surface prepass fix).
+- Coordinator 04:43Z: the eye/brow-behind-hair PR has to be in main before bundle B's goldens are recorded (it re-records lookdev_night_face
+  and moves lookdev_day_medium* around the eyes). Compare first: outside eyes and brows only approved changes; at the eyes that PR's look.
+  Expect a conflict in ToonShading.slang, keep both. Not in main when B is ready: tell the coordinator before recording.
+- Coordinator 05:11Z (replaces 02:29Z): bundles are ported locally (next-bundle-a, -b, -c); do not push them as branches, no PR (about 12-26).
+  Record no goldens yet. Tell the coordinator the commit of bundle A inside the keep-alive history once it passes.
+- Done in the port: campfire nits (116, 145), wall stains in scripts/content/city_alley_stains.py.
