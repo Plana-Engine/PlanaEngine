@@ -243,6 +243,55 @@ TEST_CASE("Every point inside a light's sphere finds the light in its cluster", 
     CHECK(Result.Stats.AverageLightsPerNonEmptyCluster >= 1.0f);
 }
 
+TEST_CASE("Every point inside a flat turned box finds the box in its cluster", "[render][decals]") {
+    const render::LightClusterGrid Grid{.MaxLightsPerCluster = 256};
+    const render::LightClusterView View = PerspectiveView(0.47f, 4.0f / 3.0f, 0.1f, 300.0f);
+    std::mt19937 RandomEngine(0x4D37u);  // NOLINT(bugprone-random-generator-seed)
+    std::uniform_real_distribution<f32> Unit(-1.0f, 1.0f);
+    std::vector<render::LightClusterBox> Boxes;
+    std::vector<render::LightClusterSphere> Spheres;
+    for (u32 Index = 0; Index < 120u; ++Index) {
+        const f32 Depth = 0.5f + ((Unit(RandomEngine) + 1.0f) * 30.0f);
+        const core::Mat3 Turn(
+            core::Quat(core::Vec3{Unit(RandomEngine), Unit(RandomEngine), Unit(RandomEngine)} * 3.0f)
+        );
+        const core::Vec3 HalfExtents{1.5f, 0.8f, 0.08f};
+        const core::Vec3 Center{Unit(RandomEngine) * Depth * 0.6f, Unit(RandomEngine) * Depth * 0.45f, -Depth};
+        Boxes.push_back(
+            render::LightClusterBox{
+                .ViewCenter = Center,
+                .ViewHalfAxes = {Turn[0] * HalfExtents.x, Turn[1] * HalfExtents.y, Turn[2] * HalfExtents.z},
+            }
+        );
+        Spheres.push_back(render::LightClusterSphere{.ViewCenter = Center, .Radius = glm::length(HalfExtents)});
+    }
+    render::LightClusterResult Result;
+    render::BuildBoxClusters(Grid, View, Boxes, Result);
+    REQUIRE(Result.Stats.DroppedIndices == 0u);
+
+    u32 Checked = 0;
+    for (u32 Index = 0; Index < static_cast<u32>(Boxes.size()); ++Index) {
+        const render::LightClusterBox& Box = Boxes[Index];
+        for (u32 Sample = 0; Sample < 64u; ++Sample) {
+            const core::Vec3 Point = Box.ViewCenter + (Box.ViewHalfAxes[0] * Unit(RandomEngine)) +
+                (Box.ViewHalfAxes[1] * Unit(RandomEngine)) + (Box.ViewHalfAxes[2] * Unit(RandomEngine));
+            u32 Cluster = 0;
+            if (!ClusterOfViewPoint(Grid, View, Result, Point, Cluster)) {
+                continue;
+            }
+            ++Checked;
+            INFO("box " << Index << " point " << Point.x << "," << Point.y << "," << Point.z);
+            REQUIRE(ClusterHasLight(Result, Cluster, Index));
+        }
+    }
+    CHECK(Checked > 1000u);
+
+    render::LightClusterResult OfSpheres;
+    render::BuildLightClusters(Grid, View, Spheres, OfSpheres);
+    INFO("boxes " << Result.Stats.TotalIndices << ", spheres around them " << OfSpheres.Stats.TotalIndices);
+    CHECK(Result.Stats.TotalIndices * 2u < OfSpheres.Stats.TotalIndices);
+}
+
 TEST_CASE("Light clusters match a full tile scan exactly and reuse their storage", "[render][lights]") {
     const render::LightClusterGrid Grid{};
     const render::LightClusterView View = PerspectiveView(0.55f, 16.0f / 9.0f, 0.1f, 250.0f);

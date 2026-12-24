@@ -17,12 +17,13 @@ core::Vec4 ScaledAxis(const core::Vec3& Axis, f32 HalfExtent) {
 bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
     const std::vector<RenderDecal>& SceneDecals = ActiveScene.Decals;
     Decals.CpuDecals.clear();
-    Decals.CpuSpheres.clear();
+    Decals.CpuBoxes.clear();
     Globals.DecalCount = 0;
     if (SceneDecals.empty()) {
         return true;
     }
     const core::Mat4 View = Camera.ComputeCameraRelativeView();
+    const core::Mat3 ViewRotation(View);
     const std::vector<u32> Order =
         PlanDecalDrawOrder(SceneDecals, Camera.WorldOrigin, ActiveScene.DecalSettings.MaxDecals);
     for (const u32 Index : Order) {
@@ -40,15 +41,19 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
                 .Params = core::Vec4{Decal.Roughness, Decal.RoughnessBlend, Decal.CosFadeStart, Decal.CosFadeEnd},
             }
         );
-        Decals.CpuSpheres.push_back(
-            LightClusterSphere{
+        Decals.CpuBoxes.push_back(
+            LightClusterBox{
                 .ViewCenter = core::Vec3(View * core::Vec4{Center, 1.0f}),
-                .Radius = glm::length(Decal.HalfExtentsM),
+                .ViewHalfAxes = {
+                    ViewRotation * (Decal.Right * Decal.HalfExtentsM.x),
+                    ViewRotation * (Decal.Up * Decal.HalfExtentsM.y),
+                    ViewRotation * (Decal.Forward * Decal.HalfExtentsM.z),
+                },
             }
         );
     }
 
-    BuildLightClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuSpheres, Decals.ClusterScratch);
+    BuildBoxClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuBoxes, Decals.ClusterScratch);
     if (!Decals.DecalRing.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Decals.CpuDecals))) ||
         !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterScratch)) {
         return false;
