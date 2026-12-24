@@ -142,22 +142,6 @@ def write_model(asset, directory):
     return path
 
 
-def draw_road_wetness(path, after_rain):
-    """The road seen from above, far end first: white, with the wetness in alpha."""
-    from PIL import Image  # noqa: PLC0415
-
-    width, height = 512, 3072
-    image = Image.new("RGBA", (width, height))
-    pixels = image.load()
-    for row in range(height):
-        z = kit.ALLEY_FAR_Z + (row + 0.5) / height * (kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z)
-        for column in range(width):
-            x = ((column + 0.5) / width * 2 - 1) * kit.HALF_ROAD_M
-            pixels[column, row] = (255, 255, 255, round(255 * kit.road_wetness(x, z, after_rain)))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
-
-
 def rotation_matrix(pitch, yaw, roll):
     """Columns are the turned axes; the engine applies yaw, then pitch, then roll."""
     p, y, r = (math.radians(angle) for angle in (pitch, yaw, roll))
@@ -494,7 +478,10 @@ def build_props(level):
     level.place("potted_plant_02", [right - 0.42, curb, 1.75], 200.0, scale=0.9)
 
     # Street.
-    level.place("water_manhole_cover", [0.55, -0.045, 3.4], 15.0)
+    level.kit("leaves")
+    manhole_x, manhole_z = kit.MANHOLE
+    # The model reaches 0.039 m up: its rim ends a few millimeters above the road.
+    level.place("water_manhole_cover", [manhole_x, kit.road_height(*kit.MANHOLE) - 0.034, manhole_z], 15.0)
     level.place("covered_car", [3.6, 0.0, -18.2], 90.0)
     level.place("covered_car", [-4.4, 0.0, 17.4], 90.0)
 
@@ -519,21 +506,25 @@ def build_props(level):
 
 
 def build_decals(level):
-    level.add(
-        "RoadWetness",
-        {
-            "Decal": {
-                "base_color_texture_path": f"{TEXTURES_KEY}/{ROAD_WETNESS[level.night]}",
-                "opacity": 0.0,
-                "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
-                "wetness_ratio": 1.0,
+    def cover_road(name, image, **fields):
+        level.add(
+            name,
+            {
+                "Decal": {
+                    "base_color_texture_path": f"{TEXTURES_KEY}/{image}",
+                    "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
+                    **fields,
+                },
+                "Transform": {
+                    "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
+                    "rotation": [-90.0, 0.0, 0.0],
+                },
             },
-            "Transform": {
-                "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
-                "rotation": [-90.0, 0.0, 0.0],
-            },
-        },
-    )
+        )
+
+    cover_road("RoadMarks", "road_marks", roughness=0.55, roughness_blend=0.7)
+    cover_road("RoadSand", "road_sand", roughness=0.95, roughness_blend=1.0, sort_order=1)
+    cover_road("RoadWetness", ROAD_WETNESS[level.night], opacity=0.0, wetness_ratio=1.0)
     import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
 
     city_alley_stains.place_stains(level, APARTMENTS, gltf_path, TEXTURES_KEY)
@@ -742,7 +733,8 @@ def write_plaster(directory):
 
 
 def cook_content(cooker):
-    import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
+    import city_alley_road  # noqa: PLC0415  (only building the level needs numpy)
+    import city_alley_stains  # noqa: PLC0415
     from material_library_maps import write_layer_noise  # noqa: PLC0415
 
     for asset, model in MODELS.items():
@@ -759,9 +751,7 @@ def cook_content(cooker):
         orm_file = write_maps(source, DOWNLOADS, directory / name)
         texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
     cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
-    for night, name in ROAD_WETNESS.items():
-        path = TEXTURES_DIRECTORY / f"{name}.png"
-        draw_road_wetness(path, after_rain=night)
+    for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY).items():
         cook(cooker, path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
     for name, path in city_alley_stains.write_images(TEXTURES_DIRECTORY).items():
         cook(cooker, path, f"{TEXTURES_KEY}/{name}")
