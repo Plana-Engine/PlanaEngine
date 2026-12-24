@@ -25,6 +25,17 @@
       }
     },
     {
+      "name": "Rings",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/rings.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.1, -10.0]
+        }
+      }
+    },
+    {
       "name": "Sun",
       "components": {
         "Prefab": {
