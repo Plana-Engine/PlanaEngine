@@ -126,7 +126,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     if (!Camera.IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json"
+            "the scene has no camera to frame the prefab; load engine://editor/scenes/prefab_thumbnail.scene.json"
         );
     }
     core::Result<std::string> ResolvedOutput = ResolveAgentCapturePngPath(TargetRuntime, OutputPath);

@@ -370,6 +370,7 @@ void EditorSession::Shutdown() {
         Impl->RuntimePtr->SetFreeCameraEnabled(true);
         Impl->RuntimePtr->SetViewerCameraEnabled(false);
         Impl->RuntimePtr->SetSimulationInputSuppressed(false);
+        Impl->RuntimePtr->SetGameViewArea(runtime::GameViewArea{});
         Impl->RuntimePtr->SetSimulationPaused(false);
         if (Impl->RuntimePtr->TryGetRenderer() != nullptr && Impl->RuntimePtr->TryGetRenderer()->IsInitialized()) {
             Impl->RuntimePtr->TryGetRenderer()->SetSelectedEntityIds({});

@@ -266,7 +266,7 @@
         },
         "UiList": {
           "from": "item.options",
-          "template": "engine://ui/editor/field_rows/enum_option.ui.json"
+          "template": "engine://editor/ui/field_rows/enum_option.ui.json"
         }
       }
     }

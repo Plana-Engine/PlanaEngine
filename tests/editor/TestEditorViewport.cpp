@@ -340,3 +340,20 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
     CHECK(glm::length(LeftNow.Position.OffsetFrom(RightNow.Position) - Expected) < 2e-3);
 }
 #endif
+
+TEST_CASE(
+    "plana::editor the game's pointer pixels start at the 3D view's corner, not the window's",
+    "[editor][viewport]"
+) {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport pointer test");
+    }
+    const std::optional<ui::UiNodeRect> Image = Test.Session.FindShellNode("viewport_image");
+    REQUIRE(Image.has_value());
+    const ui::UiNodeRect View = Image.value_or(ui::UiNodeRect{});
+    REQUIRE(View.MinPixels.y > 0.0f);
+    CHECK(glm::distance(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}), View.MinPixels) < 0.01f);
+    Test.Session.Shutdown();
+    CHECK(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}) == core::Vec2{0.0f, 0.0f});
+}

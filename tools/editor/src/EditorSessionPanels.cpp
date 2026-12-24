@@ -342,7 +342,7 @@ void EditorSession::ImplState::ScrollToNewSelection() {
         return Item.Target.Entity == Active;
     });
     if (Row != Rows.end()) {
-        // The row file's height (engine://ui/editor/entity_row.ui.json).
+        // The row file's height (engine://editor/ui/entity_row.ui.json).
         constexpr f32 RowPixels = 22.0f;
         const f32 Top = static_cast<f32>(Row - Rows.begin()) * RowPixels;
         Shell.ScrollIntoView("outliner_rows", Top, Top + RowPixels);
@@ -831,7 +831,7 @@ void EditorSession::ImplState::UpdateOpenValue() {
         );
         OpenValue.SetValue(Shown);
         if (RevealOpenValue && Shell.FindNode("value_editor").has_value()) {
-            // The height of the row files (engine://ui/editor/field_rows/).
+            // The height of the row files (engine://editor/ui/field_rows/).
             constexpr f32 RowPixels = 24.0f;
             const ShownFieldRows Rows = GetShownFieldRows();
             const f32 Top = static_cast<f32>(Row - Rows.Sources.data()) * RowPixels;

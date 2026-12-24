@@ -19,9 +19,9 @@ namespace plana::editor {
 namespace {
 
 constexpr u32 ListedSystemCount = 10;
-constexpr std::string_view MeterRow = "engine://ui/editor/report_rows/meter.ui.json";
-constexpr std::string_view ColumnsRow = "engine://ui/editor/report_rows/columns.ui.json";
-constexpr std::string_view ButtonRow = "engine://ui/editor/report_rows/button.ui.json";
+constexpr std::string_view MeterRow = "engine://editor/ui/report_rows/meter.ui.json";
+constexpr std::string_view ColumnsRow = "engine://editor/ui/report_rows/columns.ui.json";
+constexpr std::string_view ButtonRow = "engine://editor/ui/report_rows/button.ui.json";
 
 const runtime::FrameSample* FindFrame(const runtime::FrameHistory& Frames, u64 FrameIndex) {
     for (usize Index = 0; Index < Frames.GetCount(); ++Index) {

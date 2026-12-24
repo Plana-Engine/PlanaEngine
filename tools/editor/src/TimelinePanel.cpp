@@ -14,9 +14,9 @@
 namespace plana::editor {
 namespace {
 
-constexpr std::string_view MomentItem = "engine://ui/editor/timeline_rows/moment.ui.json";
+constexpr std::string_view MomentItem = "engine://editor/ui/timeline_rows/moment.ui.json";
 constexpr f64 WantedMarkCount = 8.0;
-// A track row's height and gap in engine://ui/editor/timeline_rows/track.ui.json, and how far a block sits below the
+// A track row's height and gap in engine://editor/ui/timeline_rows/track.ui.json, and how far a block sits below the
 // row's top edge.
 constexpr f64 TrackPitchPixels = 23.0;
 constexpr f64 BlockInsetPixels = 3.0;
