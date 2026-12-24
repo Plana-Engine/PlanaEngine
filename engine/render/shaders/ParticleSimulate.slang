@@ -586,23 +586,31 @@ float3 PuffCorner(float3 P, float Size, SpriteSides Sides, uint Corner) {
     return P + (Sides.Axis[0] * Side.x + Sides.Axis[1] * Side.y) * (Size * 0.5 * PuffCornerReach);
 }
 
+// Deep inside the glow of a light the smoke passes the light on from puff to puff.
+float PassedOnShare(float ScatteredShare) {
+    return smoothstep(0.25, 0.5, ScatteredShare);
+}
+
 // Smoke around a light scatters it far past one puff, so the glow is wide instead of burning one spot, a spot cone
 // has no sharp edge in it, and close to the light it comes from all sides. ScatteredShare is that part.
 float3 LocalLightAtPuffCorner(GpuSceneGlobals Globals, GpuLocalLight LocalLight, float3 Corner, float PuffRadius,
                               out float ScatteredShare) {
-    static const float GlowRadiusOfPuffRadius = 2.0;
+    static const float GlowRadiusOfPuffRadius = 3.0;
+    static const float ConeEdgeOfPuffRadius = 2.0;
     float GlowRadius = PuffRadius * GlowRadiusOfPuffRadius;
     float3 ToLight = LocalLight.PositionAndRange.xyz - Corner;
     float DistanceSquared = dot(ToLight, ToLight);
     ScatteredShare = 0.0;
     float3 L;
     float3 Irradiance;
-    float ConeSpread = atan(GlowRadius * rsqrt(max(DistanceSquared, 1e-8)));
+    float ConeSpread = atan(PuffRadius * ConeEdgeOfPuffRadius * rsqrt(max(DistanceSquared, 1e-8)));
     if (!EvaluateLocalLight(LocalLight, Corner, L, Irradiance, ConeSpread)) {
         return float3(0.0, 0.0, 0.0);
     }
     float Spread = DistanceSquared / (DistanceSquared + GlowRadius * GlowRadius);
     ScatteredShare = 1.0 - Spread;
+    // Light passed on by the smoke fades with the distance and not with its square.
+    Irradiance *= lerp(1.0, rsqrt(max(ScatteredShare, 1e-4)), PassedOnShare(ScatteredShare));
     return Irradiance * (Spread * SampleLocalShadowAtPoint(Globals, LocalLight, Corner));
 }
 
@@ -678,7 +686,8 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
             float ScatteredShare;
             float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w,
                                                      ScatteredShare) / Pi;
-            Radiance *= lerp(BeamTransmittance(Open), Open, ScatteredShare);
+            // Light passed on finds its way around thick smoke, so it sees only half of the depth.
+            Radiance *= lerp(BeamTransmittance(Open), sqrt(Open), PassedOnShare(ScatteredShare));
             Direct += Radiance * (1.0 - ScatteredShare);
             Scattered += Radiance * ScatteredShare;
             CornerLuminance[Corner] += Luminance(Radiance);
