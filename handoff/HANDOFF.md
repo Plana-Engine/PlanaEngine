@@ -26,6 +26,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. **In no bundle**, see round 34. |
 | `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
 | `claude/next-main2-m` | Bundle M, on L: `08b07d686` fog slices over the distance. Pull request B. |
+| `claude/next-ao-history-kept` | Dropped in round 37: keeps the ambient occlusion of the last frames. In no bundle; its test was never built. |
 | `claude/next-fog-depth-kept` | Dropped: skips fog froxels behind walls, 0.04 ms for 100 lines. In no bundle. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
@@ -465,3 +466,31 @@ Dropped; blue noise was not tried.
 Lavapipe on `c3a16ed64`: 1654 of 1661 pass; the 6 golden failures of F and the static audit (leftover folder).
 Four runs before it died: once WSL ran out of memory beside another build, three times it went down for an unknown reason.
 `gold8.sh` with `JOBS=8` and nothing else running went through; `wslwatch.sh` keeps a log.
+
+## Round 36: fog slices over the distance
+
+`08b07d686` on `claude/next-main2-m`, on top of `-l`; it goes into pull request B.
+48 slices instead of 64, spread evenly over the first metre and then by the logarithm of the distance.
+Fog by night 0.44 to 0.33 ms; the difference to 256 slices went from 0.88 to 0.84 (thick haze 1.66 to 1.59).
+40 slices were worse.
+Lavapipe on `08b07d686`: 1655 of 1662 pass; the same 6 golden failures of F and the static audit (leftover folder).
+
+## Round 37: blotches in the ambient occlusion, dropped
+
+Nothing goes into a bundle.
+Stair-shaped blotches on smooth walls near a corner (`lookdev_materials`, box 0,400,400,725) come from the ambient
+occlusion: 2 slices of 4 steps, with random numbers that repeat every 4 by 4 pixels.
+24 slices of 24 steps are smooth.
+Measured against those on the same frames of the walk by day (rmse of 255, all of the frame / the character / flicker
+of the frame), old 3.43 / 3.54 / 1.67:
+
+- History of the last frames on the same surface, 16 frames: 3.69 / 4.39 / 1.77; 8 frames: 3.59 / 4.04 / 1.73.
+  A still view gets smooth. Parked on `claude/next-ao-history-kept`.
+- Random numbers that do not repeat, tiles of 4 by 4 shifted by noise: 3.47 / 3.47 / 1.77; a hash per pixel:
+  3.46 / 3.48 / 1.74.
+  The blotches turn into a fine grid or into grain, as visible as before.
+
+In a still view the history showed only after about 60 frames: a capture steps few frames of its own.
+Tools: `ao37.py` (still views of the occlusion), `r37films.py` and `r37cmp.py` (the walk, by region).
+They need the shader of the parked branch (`so_new.slang`).
+What is left to try: more samples (cost), or a wider filter that follows the surface.
