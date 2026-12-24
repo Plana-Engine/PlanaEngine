@@ -116,6 +116,47 @@ bool IsThinSurface(int2 Texel) {
     return false;
 }
 
+float ToneLuminance(float3 Color) {
+    const float Luminance = max(dot(Color, float3(0.2126, 0.7152, 0.0722)), 0.0);
+    return Luminance / (1.0 + Luminance);
+}
+
+// Whether this frame's pixel is a line or dot about a pixel wide: brighter than what lies on both sides of it.
+bool IsThinHighlight(int2 Pixel) {
+    static const int2 Across[4] = {int2(1, 0), int2(0, 1), int2(1, 1), int2(1, -1)};
+    static const float BrighterRatio = 1.25;
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    Sampler2D Current = BindlessTextures[NonUniformResourceIndex(Push.CurrentHdrBindless)];
+    const float Center = ToneLuminance(Current.Load(int3(Pixel, 0)).rgb);
+    for (int Direction = 0; Direction < 4; ++Direction) {
+        const float FirstSide =
+            ToneLuminance(Current.Load(int3(clamp(Pixel + Across[Direction], int2(0, 0), LastTexel), 0)).rgb);
+        const float SecondSide =
+            ToneLuminance(Current.Load(int3(clamp(Pixel - Across[Direction], int2(0, 0), LastTexel), 0)).rgb);
+        if (Center > max(FirstSide, SecondSide) * BrighterRatio) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether everything around the pixel moves with it, so its history belongs to the same surface.
+bool MovesTogether(int2 Pixel, float2 Velocity) {
+    static const float LargestDifferencePixels = 0.5;
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    for (int Dy = -2; Dy <= 2; Dy += 2) {
+        for (int Dx = -2; Dx <= 2; Dx += 2) {
+            const float2 Other = BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)]
+                                     .Load(int3(clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel), 0))
+                                     .xy;
+            if (length((Other - Velocity) / Push.InverseResolution) > LargestDifferencePixels) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float4 CurrentRaw =
@@ -126,19 +167,19 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     if (Push.ResetHistory != 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
-        return float4(CurrentRgb, 1.0);
+        return float4(CurrentRgb, 0.0);
     }
 
     const int2 NearestSurface = FindNearestSurface(int2(Input.Position.xy));
     float2 Velocity =
         BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestSurface, 0)).xy;
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
-        return float4(CurrentRgb, 1.0);
+        return float4(CurrentRgb, 0.0);
     }
 
     float2 PreviousUv = Input.Uv - Velocity;
     if (PreviousUv.x < 0.0 || PreviousUv.x > 1.0 || PreviousUv.y < 0.0 || PreviousUv.y > 1.0) {
-        return float4(CurrentRgb, 1.0);
+        return float4(CurrentRgb, 0.0);
     }
 
     float3 M1 = float3(0.0, 0.0, 0.0);
@@ -172,9 +213,20 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
 
     float3 HistoryRgb = SampleHistoryLanczos(PreviousUv);
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
-        return float4(CurrentRgb, 1.0);
+        return float4(CurrentRgb, 0.0);
     }
-    float3 ClampedHistory = YCoCgToRgb(clamp(RgbToYCoCg(HistoryRgb), BoxMin, BoxMax));
+    // The clamp drops a line that this frame happened to miss, so a line keeps its history for as many frames as the
+    // jitter needs to hit it again.
+    static const float LineMemoryFrames = 16.0;
+    float LineMemory = 0.0;
+    if (MovesTogether(int2(Input.Position.xy), Velocity)) {
+        const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
+                                     .SampleLevel(PreviousUv, 0.0)
+                                     .a;
+        LineMemory = IsThinHighlight(int2(Input.Position.xy)) ? 1.0 : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
+    }
+    float3 ClampedHistory =
+        lerp(YCoCgToRgb(clamp(RgbToYCoCg(HistoryRgb), BoxMin, BoxMax)), HistoryRgb, saturate(LineMemory * 2.0));
 
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
@@ -190,5 +242,5 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     }
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
-    return float4(Resolved, 1.0);
+    return float4(Resolved, LineMemory);
 }
