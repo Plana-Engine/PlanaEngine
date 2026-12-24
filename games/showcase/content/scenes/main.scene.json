@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "main",
+  "entities": [
+    {
+      "name": "LevelMenu",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/level_menu.prefab.json"
+        }
+      }
+    }
+  ]
+}

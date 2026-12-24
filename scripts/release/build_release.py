@@ -48,11 +48,6 @@ def find_local_only_content(root: Path) -> list[Path]:
     return [path for path in [root / "content" / "local", *root.glob("games/*/content/local")] if path.exists()]
 
 
-def is_source_only(path: str) -> bool:
-    """Files that only scripts/content reads, to make the models again."""
-    return path.startswith("content/models/mpfb2_human/clips/")
-
-
 def tracked_files(root: Path, folder: str) -> list[Path]:
     listing = subprocess.run(
         ["git", "ls-files", "-z", "--", folder], cwd=root, check=True, capture_output=True, encoding="utf-8"
@@ -96,7 +91,6 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
             packs["libraries"][f"licenses/third_party/{port}.txt"] = notice
 
     packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
-    packs["content"] = {name: path for name, path in packs["content"].items() if not is_source_only(name)}
     packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
     for game in games:
         folder = f"games/{game['name']}/content"
