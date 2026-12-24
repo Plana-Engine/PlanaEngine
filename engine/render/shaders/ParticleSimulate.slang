@@ -659,10 +659,13 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         float3 ToLight = LocalLight.PositionAndRange.xyz - P;
         float Distance = max(length(ToLight), 1e-4);
         float3 L = ToLight / Distance;
-        float Open = PuffTransmittance(Emitter, Local, P, L, Distance);
         float3 Direct = float3(0.0, 0.0, 0.0);
         float3 Scattered = float3(0.0, 0.0, 0.0);
         for (uint Corner = 0u; Corner < 4u; ++Corner) {
+            float3 CornerToLight = LocalLight.PositionAndRange.xyz - Corners[Corner];
+            float CornerDistance = max(length(CornerToLight), 1e-4);
+            float Open = PuffTransmittance(Emitter, Local, Corners[Corner], CornerToLight / CornerDistance,
+                                           CornerDistance);
             float ScatteredShare;
             float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w,
                                                      ScatteredShare) * (Open / Pi);
