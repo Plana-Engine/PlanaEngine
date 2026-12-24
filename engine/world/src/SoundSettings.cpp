@@ -38,19 +38,19 @@ const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
             .Field("MusicVolume", &SoundSettingsResource::MusicVolume)
             .Describe("Music")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("EffectsVolume", &SoundSettingsResource::EffectsVolume)
             .Describe("Sound effects")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("AmbienceVolume", &SoundSettingsResource::AmbienceVolume)
             .Describe("Sounds of places")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("UiVolume", &SoundSettingsResource::UiVolume)
             .Describe("Menu sounds")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
