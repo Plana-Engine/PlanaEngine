@@ -76,12 +76,14 @@ core::Json PlayRecording::ToJson() const {
         {"start_game_state", Start.GameState.GetText()},
         {"fixed_timestep_sec", FixedTimestepSec},
         {"start_tick", Start.SimTick},
+        {"start_local_players", Start.LocalPlayers},
         {"tick_count", Ticks.GetTickCount()},
         {"game_module", GameModule},
         {"end_state_hash", EndStateHash},
         {"unrepeated_changes", UnrepeatedChangesToJson(UnrepeatedChanges)},
         {"repeated_changes", std::move(Repeated)},
         {"ticks", Ticks.ToJson(FixedTimestepSec)},
+        {"other_player_ticks", OtherPlayerTicks.ToJson(FixedTimestepSec)},
         {"prefabs", PrefabHashes},
     };
     if (Ticks.IsFull()) {
@@ -118,6 +120,10 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     Reader.ReadRequired("world_seed", Start.WorldSeed);
     Reader.Read("start_game_state", Start.GameState);
     Reader.ReadRequired("start_tick", Start.SimTick);
+    Reader.Read("start_local_players", Start.LocalPlayers);
+    if (!Reader.HasError() && (Start.LocalPlayers < 1u || Start.LocalPlayers > gameplay::MaxPlayerSlots)) {
+        Reader.Fail("start_local_players", std::format("must be 1 to {}", gameplay::MaxPlayerSlots));
+    }
     Reader.ReadRequired("fixed_timestep_sec", Recording.FixedTimestepSec);
     Reader.Read("game_module", Recording.GameModule);
     Reader.Read("end_state_hash", Recording.EndStateHash);
@@ -133,11 +139,19 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     Reader.Read("prefabs", Recording.PrefabHashes);
     core::Json Ticks;
     Reader.ReadRequired("ticks", Ticks);
+    core::Json OtherPlayerTicks;
+    Reader.Read("other_player_ticks", OtherPlayerTicks);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
     if (core::Result<void> Read = Recording.Ticks.FromJson(Ticks, Recording.FixedTimestepSec); !Read) {
         return core::Fail(std::move(Read).error().WithContext("replay file"));
+    }
+    if (!OtherPlayerTicks.IsNull()) {
+        if (core::Result<void> Read = Recording.OtherPlayerTicks.FromJson(OtherPlayerTicks, Recording.FixedTimestepSec);
+            !Read) {
+            return core::Fail(std::move(Read).error().WithContext("replay file"));
+        }
     }
     if (Recording.Ticks.GetTickCount() == 0) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: no ticks");

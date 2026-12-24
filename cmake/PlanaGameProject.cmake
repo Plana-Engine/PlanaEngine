@@ -11,7 +11,7 @@
 
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
-set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
+set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src content)
 set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
@@ -162,7 +162,7 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,jpg,jpeg,tga,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
@@ -288,8 +288,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
-    # A model's <model>.cook.json (its material and humanoid bone overrides) is read by the model's cook, so a change
-    # to it alone must cook again.
+    # A model's or an image's <name>.cook.json is read by its cook, so a change to it alone must cook again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
@@ -474,10 +473,10 @@ function(plana_add_game_project)
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
 endfunction()
 
-# Links every discovered game module library to TARGET and generates plana/games/AllGameModules.h so tests
-# (e.g. the static content audit) reach every game without a hand-kept list.
-function(plana_link_all_game_modules TARGET)
-    get_property(_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
+# Links the module libraries of the games named after TARGET and generates plana/games/AllGameModules.h of them, so tests
+# (e.g. the static content audit) reach every linked game without a hand-kept list.
+function(plana_link_game_modules TARGET)
+    set(_projects ${ARGN})
     list(LENGTH _projects _count)
     set(_module_targets "")
     set(_includes "")
@@ -491,7 +490,7 @@ function(plana_link_all_game_modules TARGET)
         string(APPEND _entries "    Modules.push_back(std::make_unique<${_module_class}>());\n")
     endforeach()
 
-    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/${TARGET}/include")
     set(_header "${_include_dir}/plana/games/AllGameModules.h")
     string(CONCAT _text
         "#pragma once\n\n"

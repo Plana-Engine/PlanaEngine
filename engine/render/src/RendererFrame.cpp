@@ -25,14 +25,16 @@ void Renderer::ImplState::ResizeViewportTargetsIfNeeded() {
 }
 
 void Renderer::ImplState::SetUpFrameView(FrameState& F) {
-    F.RingSlot = RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
     F.ViewW = ViewportCompositionMode ? ViewportWidth : TargetWidth;
     F.ViewH = ViewportCompositionMode ? ViewportHeight : TargetHeight;
+    F.ViewSize = core::Vec2{static_cast<f32>(F.ViewW), static_cast<f32>(F.ViewH)};
+    F.InverseViewSize = 1.0f / F.ViewSize;
     F.Camera = ActiveScene.Camera;
-    if (F.ViewH > 0) {
-        F.Camera.AspectRatio = static_cast<f32>(F.ViewW) / static_cast<f32>(F.ViewH);
-    }
+    F.Camera.AspectRatio = F.ViewSize.x / F.ViewSize.y;
     F.UnjitteredViewProj = F.Camera.ComputeCameraRelativeViewProj();
+    F.CameraPlanes = ExtractFrustumPlanesZo(F.UnjitteredViewProj);
+    F.PreviousCameraOrigin =
+        CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : F.Camera.WorldOrigin;
 }
 
 void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
@@ -46,7 +48,16 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
     F.ViewportColor = ViewportCompositionMode ? &Targets.ViewportColor : &Targets.SceneColor;
     F.ViewportDepth = ViewportCompositionMode ? &Targets.ViewportDepth : &Targets.SceneDepth;
     F.ResolvedHdr = &Targets.HdrSceneColor;
-    F.HasSelectionOutline = !F.SelectedDraws.empty();
+
+    F.PostConfig = ActiveScene.PostProcess;
+    F.RawVisualizationMode = IsRawVisualizationMode(F.PostConfig.VisualizationMode);
+    if (F.RawVisualizationMode) {
+        F.PostConfig.DepthOfField.Enabled = false;
+        F.PostConfig.MotionBlur.Enabled = false;
+        F.PostConfig.Bloom.Enabled = false;
+        F.PostConfig.ColorGrading.Enabled = false;
+        F.PostConfig.ToneMapper = ToneMapOperator::Neutral;
+    }
 
     LastStats.InstancesSubmitted = F.PbrInstanceCount;
     LastStats.TrianglesSubmitted = F.TotalPbrTriangles;
@@ -67,23 +78,33 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddPrepassAndOcclusionPasses(F);
     AddScreenReflectionPasses(F);
     AddOpaquePass(F);
-    AddOutlineAndSeeThroughPasses(F);
+    AddCharacterOutlinePass(F);
+    AddToonSeeThroughPass(F);
     AddVolumetricFogPasses(F);
     AddTransparentAndParticlePasses(F);
-    AddTaaAndDofPasses(F);
+    AddTaaPass(F);
+    AddDepthOfFieldPass(F);
     AddMotionBlurPass(F);
-    AddExposureAndBloomPasses(F);
+    AddExposurePasses(F);
+    AddLocalExposurePasses(F);
+    AddBloomPasses(F);
     AddToneMapPasses(F);
 
-    if (F.HasSelectionOutline) {
+    if (!F.SelectedDraws.empty()) {
         AddSelectionOutlinePass(F);
     }
-    if (F.HasDebugLines) {
+    if (F.LineVertices > 0u) {
         AddDebugLinePass(F);
     }
-    if (ViewportCompositionMode || F.HasOverlay) {
-        AddOverlayCompositionPass(F);
-    }
+    AddUiPasses(F);
+    AddOutputPasses(F);
+
+    CameraHistory.PreviousCameraOrigin = F.Camera.WorldOrigin;
+    CameraHistory.PreviousUnjitteredViewProj = F.UnjitteredViewProj;
+    CameraHistory.HasPreviousCamera = true;
+}
+
+void Renderer::ImplState::AddOutputPasses(const FrameState& F) {
     if (F.DoCapture) {
         GraphTexture* const Captured = F.CaptureViewport ? &Targets.ViewportColor : &Targets.SceneColor;
         Graph.AddPass(
@@ -108,6 +129,17 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
             [this](rhi::CommandList& PassCommand) {
                 PassCommand.BlitToSwapchain(Targets.SceneColor.GetHandle());
             }
+        );
+    }
+    if (!F.DoCapture && !RhiDevice.HasSwapchain()) {
+        // Nothing reads the image, so without this the graph would drop every pass that draws it.
+        Graph.AddPass(
+            "KeepSceneColorPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadTexture(Targets.SceneColor);
+                Builder.MarkSideEffect();
+            },
+            [](rhi::CommandList&) {}
         );
     }
 }

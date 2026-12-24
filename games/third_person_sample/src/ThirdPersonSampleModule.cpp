@@ -111,11 +111,11 @@ const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
         )
             .Field("Enabled", &CourseRunnerComponent::Enabled)
             .Field("Finished", &CourseRunnerComponent::Finished)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("FinishedSimTick", &CourseRunnerComponent::FinishedSimTick)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("FinishedGoal", &CourseRunnerComponent::FinishedGoal)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

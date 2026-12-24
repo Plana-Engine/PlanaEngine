@@ -26,6 +26,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -35,18 +36,78 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks, & notifies", "[anim][retarget]") {
+namespace {
+
+// Two characters with their own skeletons that play the same animation graph.
+struct TwoRigs {
+    plana::core::JobSystem Jobs;
+    plana::platform::VirtualFileSystem Vfs;
+    plana::asset::AssetManager Assets;
+    plana::anim::AnimationEngine AnimationEngine;
+    plana::world::World World;
+    plana::world::EntityId Mpfb;
+    plana::world::EntityId Vroid;
+
+    TwoRigs() {
+        using namespace plana;
+        Jobs.Initialize(2);
+        Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
+        REQUIRE(Assets.Initialize(Vfs, Jobs));
+        AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
+        anim::AnimationEngine::RegisterComponents(World);
+        Mpfb = SpawnCharacter("MpfbRef", "engine://models/mpfb2_human");
+        Vroid = SpawnCharacter("VroidHeroineRetargeted", "engine://models/vroid_sample_a");
+        World.Get<world::MeshComponent>(Vroid).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
+        Tick(1.0f / 60.0f);
+        REQUIRE_FALSE(anim::FindModelSpaceMatrices(World, Mpfb).empty());
+        REQUIRE_FALSE(anim::FindModelSpaceMatrices(World, Vroid).empty());
+        REQUIRE(anim::FindEntityAvatar(World, Mpfb) != nullptr);
+        REQUIRE(anim::FindEntityAvatar(World, Vroid) != nullptr);
+    }
+    TwoRigs(const TwoRigs&) = delete;
+    TwoRigs& operator=(const TwoRigs&) = delete;
+    ~TwoRigs() {
+        Assets.Shutdown();
+        Jobs.Shutdown();
+    }
+
+    plana::world::EntityId SpawnCharacter(const std::string& Name, const std::string& ModelFolder) {
+        using namespace plana;
+        const world::EntityId Entity = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+        Mesh.SkeletonAssetPath = core::SkeletonPath(ModelFolder + "/skeleton");
+        Mesh.AvatarAssetPath = core::AvatarPath(ModelFolder + "/avatar");
+        World.AddOrReplace<anim::AnimatorComponent>(Entity);
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
+        return Entity;
+    }
+
+    void Tick(plana::f32 DeltaSec) {
+        plana::test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, DeltaSec);
+    }
+
+    void WalkVroidForward() {
+        using namespace plana;
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Vroid);
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
+        Motion.LocomotionSpeedMps = 2.5f;
+        auto& Animator = World.Get<anim::AnimatorComponent>(Vroid);
+        Animator.UpperBodyAction = {};
+        Animator.UpperBodyWeight = 0.0f;
+        Tick(0.10f);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("2D blend space weights are 1 at a sample and always add up to 1", "[anim]") {
     using namespace plana;
-
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    core::JobSystem Jobs;
-    Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
-    asset::AssetManager Assets;
-    REQUIRE(Assets.Initialize(Vfs, Jobs));
-
     anim::AnimationEngine AnimationEngine;
     AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
     const std::shared_ptr<const anim::AnimationGraph> Graph =
@@ -78,44 +139,17 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
             CHECK(Sum == Catch::Approx(1.0f).margin(1e-4f));
         }
     }
+}
 
-    world::World World;
-    anim::AnimationEngine::RegisterComponents(World);
-
-    const world::EntityId MpfbEntity = World.Spawn("MpfbRef");
-    {
-        World.AddOrReplace<world::TransformComponent>(MpfbEntity);
-        World.AddOrReplace<world::MeshComponent>(MpfbEntity);
-        auto& MpfbMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(MpfbEntity);
-        MpfbMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
-        MpfbMesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
-        World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
-        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(MpfbEntity).Graph =
-            core::AnimationGraphPath(test::BlendSpaceGraph);
-    }
-
-    const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
-    {
-        World.AddOrReplace<world::TransformComponent>(VroidEntity);
-        World.AddOrReplace<world::MeshComponent>(VroidEntity).MeshAssetPath =
-            core::MeshPath("engine://models/vroid_sample_a");
-        auto& VroidMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(VroidEntity);
-        VroidMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-        VroidMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
-        World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
-        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(VroidEntity).Graph =
-            core::AnimationGraphPath(test::BlendSpaceGraph);
-    }
-
-    auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(VroidEntity);
-    REQUIRE(VroidAnimation != nullptr);
-
-    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
-
-    const auto MpfbPalette = plana::anim::FindSkinningPalette(World, MpfbEntity);
-    const auto VroidPalette = plana::anim::FindSkinningPalette(World, VroidEntity);
-    const auto MpfbModel = plana::anim::FindModelSpaceMatrices(World, MpfbEntity);
-    const auto VroidModel = plana::anim::FindModelSpaceMatrices(World, VroidEntity);
+TEST_CASE("Two rigs with different rest poses take the same pose from one graph", "[anim][retarget]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    TwoRigs Rigs;
+    world::World& World = Rigs.World;
+    const auto MpfbPalette = plana::anim::FindSkinningPalette(World, Rigs.Mpfb);
+    const auto VroidPalette = plana::anim::FindSkinningPalette(World, Rigs.Vroid);
+    const auto MpfbModel = plana::anim::FindModelSpaceMatrices(World, Rigs.Mpfb);
+    const auto VroidModel = plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid);
     REQUIRE_FALSE(MpfbPalette.empty());
     REQUIRE_FALSE(VroidPalette.empty());
     REQUIRE_FALSE(MpfbModel.empty());
@@ -129,8 +163,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         }
     }
 
-    const asset::HumanoidAvatarData* MpfbAvatar = plana::anim::FindEntityAvatar(World, MpfbEntity);
-    const asset::HumanoidAvatarData* VroidAvatar = plana::anim::FindEntityAvatar(World, VroidEntity);
+    const asset::HumanoidAvatarData* MpfbAvatar = plana::anim::FindEntityAvatar(World, Rigs.Mpfb);
+    const asset::HumanoidAvatarData* VroidAvatar = plana::anim::FindEntityAvatar(World, Rigs.Vroid);
     REQUIRE(MpfbAvatar != nullptr);
     REQUIRE(VroidAvatar != nullptr);
 
@@ -155,60 +189,61 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const f32 VroidArmDirectionY = ComputeArmSlope(*VroidAvatar, VroidModel);
     CHECK(std::abs(MpfbArmDirectionY - VroidArmDirectionY) < 0.18f);
 
-    {
-        const i32 VroidElbow = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);
-        const i32 VroidHand = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
-        const i32 VroidIndex1 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexProximal);
-        const i32 VroidIndex3 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexDistal);
-        REQUIRE(VroidElbow >= 0);
-        REQUIRE(VroidHand >= 0);
-        REQUIRE(VroidIndex1 >= 0);
-        REQUIRE(VroidIndex3 >= 0);
-        const core::Vec3 ForearmDirection = glm::normalize(
-            core::Vec3{VroidModel[static_cast<usize>(VroidHand)][3]} -
-            core::Vec3{VroidModel[static_cast<usize>(VroidElbow)][3]}
-        );
-        const core::Vec3 FingerDirection = glm::normalize(
-            core::Vec3{VroidModel[static_cast<usize>(VroidIndex3)][3]} -
-            core::Vec3{VroidModel[static_cast<usize>(VroidIndex1)][3]}
-        );
-        CHECK(glm::dot(ForearmDirection, FingerDirection) > 0.55f);
-    }
+    const i32 VroidElbow = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftLowerArm);
+    const i32 VroidHand = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);
+    const i32 VroidIndex1 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexProximal);
+    const i32 VroidIndex3 = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftIndexDistal);
+    REQUIRE(VroidElbow >= 0);
+    REQUIRE(VroidHand >= 0);
+    REQUIRE(VroidIndex1 >= 0);
+    REQUIRE(VroidIndex3 >= 0);
+    const core::Vec3 ForearmDirection = glm::normalize(
+        core::Vec3{VroidModel[static_cast<usize>(VroidHand)][3]} -
+        core::Vec3{VroidModel[static_cast<usize>(VroidElbow)][3]}
+    );
+    const core::Vec3 FingerDirection = glm::normalize(
+        core::Vec3{VroidModel[static_cast<usize>(VroidIndex3)][3]} -
+        core::Vec3{VroidModel[static_cast<usize>(VroidIndex1)][3]}
+    );
+    CHECK(glm::dot(ForearmDirection, FingerDirection) > 0.55f);
+}
 
-    {
-        asset::SkeletonAssetData OneJointSkeleton{};
-        OneJointSkeleton.Joints.push_back(
-            asset::SkeletonJointDescription{
-                .Name = "RotatedJoint",
-                .ParentIndex = -1,
-                .BindRotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{1.0f, 0.0f, 0.0f}),
-            }
-        );
-        const core::Quat NonIdentityRef =
-            glm::normalize(glm::angleAxis(0.85f, glm::normalize(core::Vec3{0.6f, 0.8f, 0.0f})));
-        const core::Quat ExpectedLayer =
-            glm::normalize(glm::angleAxis(0.42f, glm::normalize(core::Vec3{-0.3f, 0.4f, 0.86f})));
-        std::vector<anim::JointLocalTransform> BasePose = {
-            anim::JointLocalTransform{.Rotation = NonIdentityRef},
-        };
-        const std::array<anim::JointLocalTransform, 1> RefPose = {
-            anim::JointLocalTransform{.Rotation = NonIdentityRef},
-        };
-        const std::array<anim::JointLocalTransform, 1> LayerPose = {
-            anim::JointLocalTransform{.Rotation = ExpectedLayer},
-        };
-        const std::array<f32, 1> FullMask = {1.0f};
-        anim::ApplyUpperBodyLayerBlend(OneJointSkeleton, LayerPose, FullMask, 1.0f, true, BasePose, RefPose);
-        CHECK(std::abs(glm::dot(BasePose[0].Rotation, ExpectedLayer)) == Catch::Approx(1.0f).margin(1e-5f));
-    }
+TEST_CASE("An upper body layer at full weight replaces the pose of a joint, not adds to it", "[anim]") {
+    using namespace plana;
+    asset::SkeletonAssetData OneJointSkeleton{};
+    OneJointSkeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "RotatedJoint",
+            .ParentIndex = -1,
+            .BindRotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{1.0f, 0.0f, 0.0f}),
+        }
+    );
+    const core::Quat NonIdentityRef =
+        glm::normalize(glm::angleAxis(0.85f, glm::normalize(core::Vec3{0.6f, 0.8f, 0.0f})));
+    const core::Quat ExpectedLayer =
+        glm::normalize(glm::angleAxis(0.42f, glm::normalize(core::Vec3{-0.3f, 0.4f, 0.86f})));
+    std::vector<anim::JointLocalTransform> BasePose = {
+        anim::JointLocalTransform{.Rotation = NonIdentityRef},
+    };
+    const std::array<anim::JointLocalTransform, 1> RefPose = {
+        anim::JointLocalTransform{.Rotation = NonIdentityRef},
+    };
+    const std::array<anim::JointLocalTransform, 1> LayerPose = {
+        anim::JointLocalTransform{.Rotation = ExpectedLayer},
+    };
+    const std::array<f32, 1> FullMask = {1.0f};
+    anim::ApplyUpperBodyLayerBlend(OneJointSkeleton, LayerPose, FullMask, 1.0f, true, BasePose, RefPose);
+    CHECK(std::abs(glm::dot(BasePose[0].Rotation, ExpectedLayer)) == Catch::Approx(1.0f).margin(1e-5f));
+}
 
-    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, VroidEntity);
-    VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
-    VroidMotion.LocomotionSpeedMps = 2.5f;
-    VroidAnimation->UpperBodyAction = {};
-    VroidAnimation->UpperBodyWeight = 0.0f;
-    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.10f);
-
+TEST_CASE("Upper body actions move the arms and chest and leave the feet", "[anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    TwoRigs Rigs;
+    world::World& World = Rigs.World;
+    const asset::HumanoidAvatarData* VroidAvatar = plana::anim::FindEntityAvatar(World, Rigs.Vroid);
+    auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(Rigs.Vroid);
+    Rigs.WalkVroidForward();
     const i32 RightFootIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
     const i32 RightHandIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
     const i32 ChestIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::Chest);
@@ -217,43 +252,51 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(ChestIndex >= 0);
 
     const core::Vec3 BaseFootPosition{
-        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 BaseHandPosition{
-        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(RightHandIndex)][3]
     };
     const core::Quat BaseChestRotation =
-        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(ChestIndex)]);
 
     VroidAnimation->UpperBodyAction = "Wave"_id;
     VroidAnimation->UpperBodyWeight = 1.0f;
-    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.25f;
-    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
+    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Rigs.Vroid).UpperBodyTimeSec = 0.25f;
+    Rigs.Tick(0.0f);
 
     const core::Vec3 MaskedFootPosition{
-        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Vec3 MaskedHandPosition{
-        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightHandIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(RightHandIndex)][3]
     };
     CHECK(glm::distance(BaseFootPosition, MaskedFootPosition) < 1e-4f);
     CHECK(glm::distance(BaseHandPosition, MaskedHandPosition) > 0.15f);
 
     VroidAnimation->UpperBodyAction = "HitRecoil"_id;
     VroidAnimation->UpperBodyWeight = 1.0f;
-    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
-    CHECK(World.Get<anim::AnimatorRuntimeComponent>(VroidEntity).UpperBodyTimeSec == 0.0f);
-    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.12f;
-    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
+    Rigs.Tick(0.0f);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Rigs.Vroid).UpperBodyTimeSec == 0.0f);
+    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Rigs.Vroid).UpperBodyTimeSec = 0.12f;
+    Rigs.Tick(0.0f);
 
     const core::Vec3 AdditiveFootPosition{
-        plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
+        plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(RightFootIndex)][3]
     };
     const core::Quat AdditiveChestRotation =
-        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(ChestIndex)]);
+        glm::quat_cast(plana::anim::FindModelSpaceMatrices(World, Rigs.Vroid)[static_cast<usize>(ChestIndex)]);
     CHECK(glm::distance(BaseFootPosition, AdditiveFootPosition) < 1e-4f);
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
+}
 
+TEST_CASE("A walking character sends footsteps and carries what is attached to its sockets and joints", "[anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    TwoRigs Rigs;
+    world::World& World = Rigs.World;
+    const asset::HumanoidAvatarData* VroidAvatar = plana::anim::FindEntityAvatar(World, Rigs.Vroid);
+    Rigs.WalkVroidForward();
     const world::EntityId Baton = World.Spawn("TestBaton");
     World.AddOrReplace<world::TransformComponent>(
         Baton,
@@ -278,7 +321,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     World.AddOrReplace<world::TransformComponent>(JointFallback);
     World.AddOrReplace<world::ChildOfComponent>(
         JointFallback,
-        world::ChildOfComponent{.Parent = World.MakeRef(VroidEntity)}
+        world::ChildOfComponent{.Parent = World.MakeRef(Rigs.Vroid)}
     );
     World.AddOrReplace<world::BoneSocketComponent>(JointFallback).SocketName = core::StringId::FromText(HipsJointName);
 
@@ -286,12 +329,12 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         World.ClearMessages();
-        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
+        Rigs.Tick(1.0f / 60.0f);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft"_id) {
+            if (World.Resolve(Ev.Source) == Rigs.Vroid && Ev.EventName == "FootstepLeft"_id) {
                 SawLeftFootstep = true;
             }
-            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepRight"_id) {
+            if (World.Resolve(Ev.Source) == Rigs.Vroid && Ev.EventName == "FootstepRight"_id) {
                 SawRightFootstep = true;
             }
         }
@@ -310,9 +353,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(
         glm::distance(TipOffset, BatonGlobal->Rotation * (BatonGlobal->Scale * core::Vec3{0.0f, 0.20f, 0.0f})) < 1e-4f
     );
-
-    Assets.Shutdown();
-    Jobs.Shutdown();
 }
 
 TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleton", "[anim][retarget]") {
@@ -525,28 +565,38 @@ TEST_CASE("A state plays clips that were loaded before it; an action the graph d
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).UpperBodyActionName.IsEmpty());
 }
 
-TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning", "[anim][agent][tuning]") {
+namespace {
+
+struct HumanoidShowcase {
+    plana::runtime::Runtime Engine;
+    plana::world::EntityId Hero;
+
+    HumanoidShowcase() {
+        using namespace plana;
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-humanoid-showcase";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
+        REQUIRE(Hero.IsValid());
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A roll with root motion moves the entity and leaves the hips above it", "[anim]") {
     using namespace plana;
-
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-rootmotion-agent";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    Config.DeterministicClock = true;
-    Config.WorkerThreads = 2;
-
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
-    REQUIRE(Engine.StepFrames(4) == 4ULL);
-
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
     world::World& WorldRef = Engine.GetWorld();
-    const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
-    REQUIRE(Hero.IsValid());
-
+    const world::EntityId Hero = Showcase.Hero;
     const f64 StartZ = WorldRef.Get<world::TransformComponent>(Hero).Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
@@ -573,7 +623,17 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(HeroRun->ActionStateName.IsEmpty());
     REQUIRE(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero) != nullptr);
     CHECK(WorldRef.Get<anim::AnimationGraphPlayerComponent>(Hero).CustomStateName.IsEmpty());
+}
 
+TEST_CASE("An upper body action runs once and can be asked for again", "[anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    world::World& WorldRef = Engine.GetWorld();
+    const world::EntityId Hero = Showcase.Hero;
+    const auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
+    REQUIRE(HeroAnimation != nullptr);
     const auto HeroUpperBody = [&WorldRef, Hero]() {
         return WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero);
     };
@@ -596,7 +656,15 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(HeroUpperBody().UpperBodyTimeSec > 0.02f);
     REQUIRE(Engine.StepFrames(60) == 60ULL);
     CHECK(HeroUpperBody().UpperBodyActionName.IsEmpty());
+}
 
+TEST_CASE("A saved humanoid holds its settings, an inspected one also its runtime values", "[anim][agent]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    world::World& WorldRef = Engine.GetWorld();
+    const world::EntityId Hero = Showcase.Hero;
     const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
     REQUIRE(SavedHero.Contains("components"));
     REQUIRE(SavedHero["components"].Contains("FootPlacement"));
@@ -628,7 +696,20 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(AnimationEntityInspect.Contains("retarget_bindings"));
     CHECK(AnimationEntityInspect.Contains("active_morphs"));
     CHECK(AnimationEntityInspect.Contains("ik_state"));
+}
 
+TEST_CASE(
+    "A ragdoll keeps the face expression, and the agent changes its mass within limits",
+    "[anim][agent][tuning]"
+) {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    world::World& WorldRef = Engine.GetWorld();
+    const world::EntityId Hero = Showcase.Hero;
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(Hero);
     const auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroExpression != nullptr);
@@ -647,240 +728,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK_FALSE(RagdollMorphs.empty());
     CHECK_FALSE(plana::anim::FindPreviousMorphWeights(Engine.GetWorld(), Hero).empty());
 
-    {
-        asset::SkeletonAssetData ScaledRootSkeleton{};
-        ScaledRootSkeleton.RootJointIndex = 0u;
-        ScaledRootSkeleton.Joints.push_back(
-            asset::SkeletonJointDescription{
-                .Name = "ArmatureRoot",
-                .ParentIndex = -1,
-                .BindRotation = glm::angleAxis(glm::radians(-90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
-                .BindScale = core::Vec3{0.01f, 0.01f, 0.01f},
-            }
-        );
-        ScaledRootSkeleton.Joints.push_back(
-            asset::SkeletonJointDescription{
-                .Name = "Pelvis",
-                .ParentIndex = 0,
-                .BindTranslation = core::Vec3{0.0f, 0.0f, 94.0f},
-                .BindRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
-            }
-        );
-        Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_scaled_rig/skeleton", ScaledRootSkeleton);
-
-        asset::HumanoidAvatarData ScaledAvatar{};
-        ScaledAvatar.SkeletonLogicalPath = "engine://test_scaled_rig/skeleton";
-        ScaledAvatar.ReferenceHipsHeightM = 0.94f;
-        {
-            asset::HumanoidBoneMapping HipsMap{};
-            HipsMap.JointName = "Pelvis";
-            HipsMap.JointIndex = 1;
-            HipsMap.BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            ScaledAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
-        }
-        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_scaled_rig/avatar", ScaledAvatar);
-
-        asset::AnimationAssetData TurnClip{};
-        TurnClip.ClipName = "Turn90";
-        TurnClip.DurationSec = 1.0f;
-        TurnClip.KeyframeTimes = {0.0f, 1.0f};
-        const core::Quat StartLocalRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f});
-        const core::Quat EndLocalRotation =
-            glm::normalize(StartLocalRotation * glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}));
-        TurnClip.KeyframeValues = {
-            StartLocalRotation.x,
-            StartLocalRotation.y,
-            StartLocalRotation.z,
-            StartLocalRotation.w,
-            EndLocalRotation.x,
-            EndLocalRotation.y,
-            EndLocalRotation.z,
-            EndLocalRotation.w,
-        };
-        {
-            asset::AnimationChannelBinaryDescription RotationChannel{};
-            RotationChannel.TargetJointIndex = 1u;
-            RotationChannel.TargetProperty = asset::AnimationTargetProperty::Rotation;
-            RotationChannel.Interpolation = asset::AnimationInterpolation::Linear;
-            RotationChannel.FirstTimeIndex = 0u;
-            RotationChannel.FirstValueIndex = 0u;
-            RotationChannel.SampleCount = 2u;
-            TurnClip.Channels.push_back(RotationChannel);
-        }
-        Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
-
-        const world::EntityId TurnEntity = WorldRef.Spawn("ScaledRootTurnEntity");
-        WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
-        WorldRef.AddOrReplace<world::MeshComponent>(TurnEntity);
-        auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(TurnEntity);
-        TurnSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_scaled_rig/skeleton");
-        TurnSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_scaled_rig/avatar");
-        WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
-        WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
-            TurnEntity,
-            anim::AnimationClipPlayerComponent{
-                .ClipAssetPath = core::AnimationClipPath("engine://test_scaled_rig/anim_Turn90"),
-                .Looping = false
-            }
-        );
-        WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
-        {
-            const test::ScopedTestSystem PinPelvis(
-                Engine,
-                {
-                    .Name = "test.pin_pelvis",
-                    .Stage = world::SystemStage::PostPhysics,
-                    .After = {"gameplay.humanoid_post_physics"},
-                    .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
-                    .Run = [&](world::SystemContext&) {
-                        if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(
-                                gameplay::GameplayWrite,
-                                TurnEntity
-                            )) {
-                            TurnFoot->PelvisHeightOffsetM = -0.20f;
-                        }
-                    },
-                }
-            );
-            REQUIRE(Engine.StepFrames(62) == 62ULL);
-        }
-        const core::Vec3 TurnForward =
-            WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
-        CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
-        CHECK(std::abs(TurnForward.z) < 0.08f);
-        const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
-        REQUIRE(TurnModelMatrices.size() == 2u);
-        CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
-        // The entity turned, so the hips no longer turn inside it.
-        const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
-        const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
-        CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
-        REQUIRE(WorldRef.IsAlive(TurnEntity));
-        WorldRef.Despawn(TurnEntity);
-    }
-
-    {
-        asset::SkeletonAssetData TurnWalkSkeleton{};
-        TurnWalkSkeleton.RootJointIndex = 0u;
-        TurnWalkSkeleton.Joints.push_back(
-            asset::SkeletonJointDescription{
-                .Name = "Hips",
-                .ParentIndex = -1,
-                .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
-            }
-        );
-        Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_turn_walk_rig/skeleton", TurnWalkSkeleton);
-
-        asset::HumanoidAvatarData TurnWalkAvatar{};
-        TurnWalkAvatar.SkeletonLogicalPath = "engine://test_turn_walk_rig/skeleton";
-        TurnWalkAvatar.ReferenceHipsHeightM = 0.94f;
-        {
-            asset::HumanoidBoneMapping HipsMap{};
-            HipsMap.JointName = "Hips";
-            HipsMap.JointIndex = 0;
-            HipsMap.BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            TurnWalkAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
-        }
-        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar", TurnWalkAvatar);
-
-        const core::Quat Yaw0{1.0f, 0.0f, 0.0f, 0.0f};
-        const core::Quat Yaw90 = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
-        asset::AnimationAssetData TurnWalkClip{};
-        TurnWalkClip.ClipName = "TurnThenWalk";
-        TurnWalkClip.DurationSec = 1.0f;
-        TurnWalkClip.KeyframeTimes = {0.0f, 0.5f, 1.0f};
-        TurnWalkClip.KeyframeValues = {
-            Yaw0.x,  Yaw0.y, Yaw0.z, Yaw0.w, Yaw90.x, Yaw90.y, Yaw90.z, Yaw90.w, Yaw90.x, Yaw90.y, Yaw90.z,
-            Yaw90.w, 0.0f,   0.94f,  0.0f,   0.0f,    0.94f,   0.0f,    -1.0f,   0.94f,   0.0f,
-        };
-        {
-            asset::AnimationChannelBinaryDescription RotationChannel{};
-            RotationChannel.TargetJointIndex = 0u;
-            RotationChannel.TargetProperty = asset::AnimationTargetProperty::Rotation;
-            RotationChannel.Interpolation = asset::AnimationInterpolation::Linear;
-            RotationChannel.FirstTimeIndex = 0u;
-            RotationChannel.FirstValueIndex = 0u;
-            RotationChannel.SampleCount = 3u;
-            TurnWalkClip.Channels.push_back(RotationChannel);
-
-            asset::AnimationChannelBinaryDescription PositionChannel{};
-            PositionChannel.TargetJointIndex = 0u;
-            PositionChannel.TargetProperty = asset::AnimationTargetProperty::Translation;
-            PositionChannel.Interpolation = asset::AnimationInterpolation::Linear;
-            PositionChannel.FirstTimeIndex = 0u;
-            PositionChannel.FirstValueIndex = 12u;
-            PositionChannel.SampleCount = 3u;
-            TurnWalkClip.Channels.push_back(PositionChannel);
-        }
-        Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
-
-        const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
-        const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
-        WorldRef.AddOrReplace<world::TransformComponent>(
-            WalkEntity,
-            world::TransformComponent{.Position = StartPosition}
-        );
-        WorldRef.AddOrReplace<world::MeshComponent>(WalkEntity);
-        auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
-        WalkSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_turn_walk_rig/skeleton");
-        WalkSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar");
-        WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
-        WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
-            WalkEntity,
-            anim::AnimationClipPlayerComponent{
-                .ClipAssetPath = core::AnimationClipPath("engine://test_turn_walk_rig/anim_TurnThenWalk"),
-                .Looping = false
-            }
-        );
-
-        REQUIRE(Engine.StepFrames(75) == 75ULL);
-        const auto* WalkTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
-        REQUIRE(WalkTransform != nullptr);
-        const core::Vec3 WalkForward = WalkTransform->Rotation * core::Axis::Forward;
-        CHECK(WalkForward.x == Catch::Approx(-1.0f).margin(0.05f));
-        const core::DVec3 Moved = WalkTransform->Position.OffsetFrom(StartPosition);
-        CHECK(Moved.x == Catch::Approx(-1.0).margin(0.06));
-        CHECK(std::abs(Moved.z) < 0.06);
-
-        asset::HumanoidAvatarData TurnedAvatar = TurnWalkAvatar;
-        {
-            auto& HipsMap = TurnedAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
-            HipsMap.BindModelRotation = Yaw90;
-            HipsMap.TPoseModelRotation = Yaw90;
-        }
-        Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar_turned", TurnedAvatar);
-
-        auto* SwapSkeleton = WorldRef.TryGet<anim::SkinnedMeshComponent>(WalkEntity);
-        auto* SwapAnimation = WorldRef.TryGet<anim::AnimatorComponent>(WalkEntity);
-        REQUIRE(SwapSkeleton != nullptr);
-        REQUIRE(SwapAnimation != nullptr);
-        SwapSkeleton->AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar_turned");
-        WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, WalkEntity).CurrentTimeSec = 0.0f;
-        const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
-
-        REQUIRE(Engine.StepFrames(75) == 75ULL);
-        const auto* SwapTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
-        REQUIRE(SwapTransform != nullptr);
-        const core::Vec3 SwapForward = SwapTransform->Rotation * core::Axis::Forward;
-        CHECK(SwapForward.z == Catch::Approx(1.0f).margin(0.05f));
-        const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPosition);
-        CHECK(SwapMoved.z == Catch::Approx(1.0).margin(0.06));
-        CHECK(std::abs(SwapMoved.x) < 0.06);
-        REQUIRE(WorldRef.IsAlive(WalkEntity));
-        WorldRef.Despawn(WalkEntity);
-    }
-    const core::Json AllResponse = Dispatcher.ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 1},
-        {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"limit", 0}}},
-    });
-    REQUIRE(AllResponse.Contains("result"));
-    CHECK_FALSE(AllResponse["result"]["resources"].Contains("ragdoll"));
-    CHECK_FALSE(AllResponse["result"]["resources"].Contains("animation_graph"));
-
     const auto PatchHeroRagdoll = [&](f32 TotalMassKg) {
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
@@ -894,7 +741,260 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(PatchHeroRagdoll(-20.0f).Contains("error"));
     REQUIRE(PatchHeroRagdoll(84.0f).Contains("result"));
     CHECK(WorldRef.Get<physics::RagdollComponent>(Hero).TotalMassKg == Catch::Approx(84.0f));
+}
 
+TEST_CASE("A clip that turns the hips turns the entity instead, also under a scaled armature root", "[anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    world::World& WorldRef = Engine.GetWorld();
+    asset::SkeletonAssetData ScaledRootSkeleton{};
+    ScaledRootSkeleton.RootJointIndex = 0u;
+    ScaledRootSkeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "ArmatureRoot",
+            .ParentIndex = -1,
+            .BindRotation = glm::angleAxis(glm::radians(-90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
+            .BindScale = core::Vec3{0.01f, 0.01f, 0.01f},
+        }
+    );
+    ScaledRootSkeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "Pelvis",
+            .ParentIndex = 0,
+            .BindTranslation = core::Vec3{0.0f, 0.0f, 94.0f},
+            .BindRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
+        }
+    );
+    Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_scaled_rig/skeleton", ScaledRootSkeleton);
+
+    asset::HumanoidAvatarData ScaledAvatar{};
+    ScaledAvatar.SkeletonLogicalPath = "engine://test_scaled_rig/skeleton";
+    ScaledAvatar.ReferenceHipsHeightM = 0.94f;
+    {
+        asset::HumanoidBoneMapping HipsMap{};
+        HipsMap.JointName = "Pelvis";
+        HipsMap.JointIndex = 1;
+        HipsMap.BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        ScaledAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
+    }
+    Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_scaled_rig/avatar", ScaledAvatar);
+
+    asset::AnimationAssetData TurnClip{};
+    TurnClip.ClipName = "Turn90";
+    TurnClip.DurationSec = 1.0f;
+    TurnClip.KeyframeTimes = {0.0f, 1.0f};
+    const core::Quat StartLocalRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f});
+    const core::Quat EndLocalRotation =
+        glm::normalize(StartLocalRotation * glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}));
+    TurnClip.KeyframeValues = {
+        StartLocalRotation.x,
+        StartLocalRotation.y,
+        StartLocalRotation.z,
+        StartLocalRotation.w,
+        EndLocalRotation.x,
+        EndLocalRotation.y,
+        EndLocalRotation.z,
+        EndLocalRotation.w,
+    };
+    {
+        asset::AnimationChannelBinaryDescription RotationChannel{};
+        RotationChannel.TargetJointIndex = 1u;
+        RotationChannel.TargetProperty = asset::AnimationTargetProperty::Rotation;
+        RotationChannel.Interpolation = asset::AnimationInterpolation::Linear;
+        RotationChannel.FirstTimeIndex = 0u;
+        RotationChannel.FirstValueIndex = 0u;
+        RotationChannel.SampleCount = 2u;
+        TurnClip.Channels.push_back(RotationChannel);
+    }
+    Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
+
+    const world::EntityId TurnEntity = WorldRef.Spawn("ScaledRootTurnEntity");
+    WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
+    WorldRef.AddOrReplace<world::MeshComponent>(TurnEntity);
+    auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(TurnEntity);
+    TurnSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_scaled_rig/skeleton");
+    TurnSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_scaled_rig/avatar");
+    WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
+    WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
+        TurnEntity,
+        anim::AnimationClipPlayerComponent{
+            .ClipAssetPath = core::AnimationClipPath("engine://test_scaled_rig/anim_Turn90"),
+            .Looping = false
+        }
+    );
+    WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
+    {
+        const test::ScopedTestSystem PinPelvis(
+            Engine,
+            {
+                .Name = "test.pin_pelvis",
+                .Stage = world::SystemStage::PostPhysics,
+                .After = {"gameplay.humanoid_post_physics"},
+                .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
+                .Run = [&](world::SystemContext&) {
+                    if (auto* TurnFoot =
+                            WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(gameplay::GameplayWrite, TurnEntity)) {
+                        TurnFoot->PelvisHeightOffsetM = -0.20f;
+                    }
+                },
+            }
+        );
+        REQUIRE(Engine.StepFrames(62) == 62ULL);
+    }
+    const core::Vec3 TurnForward = WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
+    CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
+    CHECK(std::abs(TurnForward.z) < 0.08f);
+    const auto TurnModelMatrices = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), TurnEntity);
+    REQUIRE(TurnModelMatrices.size() == 2u);
+    CHECK(TurnModelMatrices[1][3].y == Catch::Approx(0.74f).margin(0.02f));
+    // The entity turned, so the hips no longer turn inside it.
+    const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
+    const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
+    CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
+    REQUIRE(WorldRef.IsAlive(TurnEntity));
+    WorldRef.Despawn(TurnEntity);
+}
+
+TEST_CASE("Root motion walks in the direction the clip turned to, and starts over for a new avatar", "[anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    world::World& WorldRef = Engine.GetWorld();
+    asset::SkeletonAssetData TurnWalkSkeleton{};
+    TurnWalkSkeleton.RootJointIndex = 0u;
+    TurnWalkSkeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "Hips",
+            .ParentIndex = -1,
+            .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
+        }
+    );
+    Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_turn_walk_rig/skeleton", TurnWalkSkeleton);
+
+    asset::HumanoidAvatarData TurnWalkAvatar{};
+    TurnWalkAvatar.SkeletonLogicalPath = "engine://test_turn_walk_rig/skeleton";
+    TurnWalkAvatar.ReferenceHipsHeightM = 0.94f;
+    {
+        asset::HumanoidBoneMapping HipsMap{};
+        HipsMap.JointName = "Hips";
+        HipsMap.JointIndex = 0;
+        HipsMap.BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        HipsMap.TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        TurnWalkAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = std::move(HipsMap);
+    }
+    Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar", TurnWalkAvatar);
+
+    const core::Quat Yaw0{1.0f, 0.0f, 0.0f, 0.0f};
+    const core::Quat Yaw90 = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
+    asset::AnimationAssetData TurnWalkClip{};
+    TurnWalkClip.ClipName = "TurnThenWalk";
+    TurnWalkClip.DurationSec = 1.0f;
+    TurnWalkClip.KeyframeTimes = {0.0f, 0.5f, 1.0f};
+    TurnWalkClip.KeyframeValues = {
+        Yaw0.x,  Yaw0.y, Yaw0.z, Yaw0.w, Yaw90.x, Yaw90.y, Yaw90.z, Yaw90.w, Yaw90.x, Yaw90.y, Yaw90.z,
+        Yaw90.w, 0.0f,   0.94f,  0.0f,   0.0f,    0.94f,   0.0f,    -1.0f,   0.94f,   0.0f,
+    };
+    {
+        asset::AnimationChannelBinaryDescription RotationChannel{};
+        RotationChannel.TargetJointIndex = 0u;
+        RotationChannel.TargetProperty = asset::AnimationTargetProperty::Rotation;
+        RotationChannel.Interpolation = asset::AnimationInterpolation::Linear;
+        RotationChannel.FirstTimeIndex = 0u;
+        RotationChannel.FirstValueIndex = 0u;
+        RotationChannel.SampleCount = 3u;
+        TurnWalkClip.Channels.push_back(RotationChannel);
+
+        asset::AnimationChannelBinaryDescription PositionChannel{};
+        PositionChannel.TargetJointIndex = 0u;
+        PositionChannel.TargetProperty = asset::AnimationTargetProperty::Translation;
+        PositionChannel.Interpolation = asset::AnimationInterpolation::Linear;
+        PositionChannel.FirstTimeIndex = 0u;
+        PositionChannel.FirstValueIndex = 12u;
+        PositionChannel.SampleCount = 3u;
+        TurnWalkClip.Channels.push_back(PositionChannel);
+    }
+    Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
+
+    const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
+    const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
+    WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity, world::TransformComponent{.Position = StartPosition});
+    WorldRef.AddOrReplace<world::MeshComponent>(WalkEntity);
+    auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
+    WalkSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_turn_walk_rig/skeleton");
+    WalkSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar");
+    WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
+    WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
+        WalkEntity,
+        anim::AnimationClipPlayerComponent{
+            .ClipAssetPath = core::AnimationClipPath("engine://test_turn_walk_rig/anim_TurnThenWalk"),
+            .Looping = false
+        }
+    );
+
+    REQUIRE(Engine.StepFrames(75) == 75ULL);
+    const auto* WalkTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
+    REQUIRE(WalkTransform != nullptr);
+    const core::Vec3 WalkForward = WalkTransform->Rotation * core::Axis::Forward;
+    CHECK(WalkForward.x == Catch::Approx(-1.0f).margin(0.05f));
+    const core::DVec3 Moved = WalkTransform->Position.OffsetFrom(StartPosition);
+    CHECK(Moved.x == Catch::Approx(-1.0).margin(0.06));
+    CHECK(std::abs(Moved.z) < 0.06);
+
+    asset::HumanoidAvatarData TurnedAvatar = TurnWalkAvatar;
+    {
+        auto& HipsMap = TurnedAvatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
+        HipsMap.BindModelRotation = Yaw90;
+        HipsMap.TPoseModelRotation = Yaw90;
+    }
+    Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_turn_walk_rig/avatar_turned", TurnedAvatar);
+
+    auto* SwapSkeleton = WorldRef.TryGet<anim::SkinnedMeshComponent>(WalkEntity);
+    auto* SwapAnimation = WorldRef.TryGet<anim::AnimatorComponent>(WalkEntity);
+    REQUIRE(SwapSkeleton != nullptr);
+    REQUIRE(SwapAnimation != nullptr);
+    SwapSkeleton->AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar_turned");
+    WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, WalkEntity).CurrentTimeSec = 0.0f;
+    const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
+
+    REQUIRE(Engine.StepFrames(75) == 75ULL);
+    const auto* SwapTransform = WorldRef.TryGet<world::TransformComponent>(WalkEntity);
+    REQUIRE(SwapTransform != nullptr);
+    const core::Vec3 SwapForward = SwapTransform->Rotation * core::Axis::Forward;
+    CHECK(SwapForward.z == Catch::Approx(1.0f).margin(0.05f));
+    const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPosition);
+    CHECK(SwapMoved.z == Catch::Approx(1.0).margin(0.06));
+    CHECK(std::abs(SwapMoved.x) < 0.06);
+    REQUIRE(WorldRef.IsAlive(WalkEntity));
+    WorldRef.Despawn(WalkEntity);
+}
+
+TEST_CASE("World resources list no ragdoll or animation graph", "[anim][agent]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const core::Json AllResponse = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
+    });
+    REQUIRE(AllResponse.Contains("result"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("ragdoll"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("animation_graph"));
+}
+
+TEST_CASE("A loaded animation graph can be patched while it plays", "[anim][tuning]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    HumanoidShowcase Showcase;
+    runtime::Runtime& Engine = Showcase.Engine;
     const anim::AnimationGraphLibrary& LoadedGraphs = Engine.GetAnimationEngine().GetAnimationGraphs();
     CHECK(LoadedGraphs.Contains(test::BlendSpaceGraph));
     REQUIRE(
@@ -913,8 +1013,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
             .ChestFeatherWeight == Catch::Approx(0.95f)
     );
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-
-    Engine.Shutdown();
 }
 
 TEST_CASE(
@@ -1139,4 +1237,67 @@ TEST_CASE(
 
     Assets.Shutdown();
     Jobs.Shutdown();
+}
+
+TEST_CASE("An action asked for in the air plays there; one begun on the ground ends with the ground", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-air-action");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    const auto Run = [&World, Hero]() -> const anim::AnimatorRuntimeComponent& {
+        return World.Get<anim::AnimatorRuntimeComponent>(Hero);
+    };
+    const auto SendRoll = [&World, Hero] {
+        World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Rolling"_id});
+    };
+
+    SendRoll();
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(Run().ActionStateName == "Rolling"_id);
+    core::WorldPosition64 Above = World.Get<world::TransformComponent>(Hero).Position;
+    Above.Y += 40.0;
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Hero), .Position = Above});
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    CHECK(Run().ActiveState == anim::LocomotionAnimationState::Jumping);
+    CHECK(Run().ActionStateName.IsEmpty());
+
+    SendRoll();
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    CHECK(Run().ActionStateName == "Rolling"_id);
+    CHECK(Run().ActionInAir);
+}
+
+TEST_CASE("A BoneSocket whose name the parent's skeleton lacks says so once", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-bone-socket-name");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    const world::EntityId Sword = World.Spawn("Sword");
+    World.AddOrReplace<world::TransformComponent>(Sword);
+    World.AddOrReplace<world::ChildOfComponent>(Sword, world::ChildOfComponent{.Parent = World.MakeRef(Hero)});
+    World.AddOrReplace<world::BoneSocketComponent>(Sword).SocketName = "RigthHandSocket"_id;
+    REQUIRE(Engine.StepFrames(6) == 6ULL);
+
+    const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(0, core::LogLevel::Warn, 256);
+    CHECK(std::ranges::count_if(Logs.Entries, [](const core::LogHistoryEntry& Entry) {
+              return Entry.Message.contains("RigthHandSocket");
+          }) == 1);
+    CHECK_FALSE(World.Get<world::BoneSocketRuntimeComponent>(Sword).Found);
 }

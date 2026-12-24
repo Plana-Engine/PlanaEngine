@@ -5,6 +5,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestSystem.h"
 #include "plana/ai/Perception.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -170,5 +171,32 @@ TEST_CASE("Sight includes range boundaries and resolves equal distances in entit
     Senses.SightRangeM = 0.0f;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(Perception(World, Observer).Seen.IsSet());
+    Engine.Shutdown();
+}
+
+TEST_CASE("A crowd hides nobody, and a noise made inside a wall is behind no wall", "[ai][perception][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-perception-crowd")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Observer = SpawnObserver(World);
+    const world::EntityId Target = SpawnTarget(World, "Target", {0.0, 0.0, -8.0});
+    const world::EntityId Bystander = World.Spawn("Bystander");
+    World.AddOrReplace<world::TransformComponent>(Bystander, world::TransformComponent{.Position = {0.0, 0.0, -4.0}});
+    World.AddOrReplace<physics::CharacterControllerComponent>(Bystander);
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(World.Resolve(Perception(World, Observer).Seen) == Target);
+
+    const world::EntityId Maker = World.Spawn("NoiseMaker");
+    World.AddOrReplace<world::TransformComponent>(Maker);
+    const test::ScopedTestSystem Noises(
+        Engine,
+        world::MakeSystem({.Name = "test.noise", .Stage = world::SystemStage::PrePhysics}, &SendTestNoise)
+    );
+    SpawnWall(World, 4.0);
+    TestNoise = {.Source = World.MakeRef(Maker), .Position = {0.0, 1.6, 4.0}, .RangeM = 10.0f};
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.6f));
+    TestNoise = {.RangeM = 0.0f};
     Engine.Shutdown();
 }

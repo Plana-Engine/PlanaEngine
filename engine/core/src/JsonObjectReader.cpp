@@ -6,6 +6,8 @@
 #include <optional>
 #include <utility>
 
+#include "plana/core/UnknownName.h"
+
 namespace plana::core {
 
 namespace {
@@ -122,11 +124,7 @@ void JsonObjectReader::FailUnknownName(
     std::string_view Name,
     std::span<const std::string_view> Known
 ) {
-    std::string KnownText;
-    for (const std::string_view KnownName : Known) {
-        KnownText += KnownText.empty() ? std::string(KnownName) : std::format(", {}", KnownName);
-    }
-    Fail(Key, std::format("unknown value '{}' (known: {})", Name, KnownText));
+    Fail(Key, DescribeUnknownName("value", Name, Known));
 }
 
 std::string JsonObjectReader::ElementPath(std::string_view Key, usize Index) const {
@@ -329,11 +327,8 @@ Result<void> JsonObjectReader::Finish() {
     if (Error.empty() && Object.IsObject() && Unknown == UnknownKeys::Reject) {
         for (const auto& [Key, Unused] : Object.Members()) {
             if (std::ranges::find(ReadKeys, Key) == ReadKeys.end()) {
-                std::string Known;
-                for (const std::string& ReadKey : ReadKeys) {
-                    Known += Known.empty() ? ReadKey : ", " + ReadKey;
-                }
-                Error = std::format("{}: unknown key '{}' (known: {})", Path, Key, Known.empty() ? "none" : Known);
+                const std::vector<std::string_view> Known(ReadKeys.begin(), ReadKeys.end());
+                Error = std::format("{}: {}", Path, DescribeUnknownName("key", Key, Known));
                 break;
             }
         }

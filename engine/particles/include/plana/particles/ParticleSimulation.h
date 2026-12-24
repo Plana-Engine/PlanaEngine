@@ -130,6 +130,7 @@ public:
     [[nodiscard]] core::Json Inspect(const ParticleInstances& Instances) const;
 
 private:
+    void FollowSource(ParticleEffectInstance& Instance, ParticleSourceState& Source);
     [[nodiscard]] bool RefreshInstance(ParticleEffectInstance& Instance);
 
     ParticleEffectLibrary Effects;

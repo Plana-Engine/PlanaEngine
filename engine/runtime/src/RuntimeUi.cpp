@@ -83,16 +83,13 @@ void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
         return;
     }
     const core::TypeDescriptor& Type = gameplay::UiActionRequest::DescribeType();
-    if (const core::Result<void> Sent = SendRequestJson(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
+    if (const core::Result<void> Sent = SendRecordedRequest(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
         !Sent) {
         PLANA_LOG_ERROR("UI action '{}' was not sent: {}", Request.Action.GetText(), Sent.error().Message);
     }
 }
 
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
-    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
-        return;
-    }
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
@@ -105,7 +102,8 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
     ui::UiInput UiFrameInput{
-        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
+        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() &&
+            (Self->RendererLayer == nullptr || !Self->RendererLayer->IsViewportCompositionMode()),
         .PointerPixels = Input.PointerPosition,
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
@@ -162,54 +160,56 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
 }
 
 void Runtime::RunUiFrame(f64 DeltaSec) {
-    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
-        return;
-    }
-    render::Renderer& Target = *Self->RendererLayer;
+    render::Renderer* const Target = Self->RendererLayer.get();
     if (Self->ViewerCamera.Enabled) {
-        if (Self->UiVideos != nullptr) {
-            Self->UiVideos->EndFrame();
+        Self->UiVideos->EndFrame();
+        if (Target != nullptr) {
+            Target->SetUiDrawList(render::UiDrawLayer::Game, {});
         }
-        Target.SetUiDrawList(render::UiDrawLayer::Game, {});
         return;
     }
-    const bool OnViewport = Target.IsViewportCompositionMode();
-    const platform::WindowSafeArea Safe =
-        OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
-    const render::CameraData& Camera = Target.GetRenderCamera();
-    const ui::UiFrameOptions Options{
+    ui::UiFrameOptions Options{
         .DeltaSec = DeltaSec,
-        .DisplayWidthPixels = OnViewport ? Target.GetViewportWidth() : Target.GetTargetWidth(),
-        .DisplayHeightPixels = OnViewport ? Target.GetViewportHeight() : Target.GetTargetHeight(),
-        .SafeArea =
-            ui::UiSafeArea{
-                .LeftPixels = static_cast<f32>(Safe.LeftPixels),
-                .TopPixels = static_cast<f32>(Safe.TopPixels),
-                .RightPixels = static_cast<f32>(Safe.RightPixels),
-                .BottomPixels = static_cast<f32>(Safe.BottomPixels),
-            },
-        .WorldView =
-            ui::UiWorldView{
-                .Present = true,
-                .CameraPosition = Camera.WorldOrigin,
-                .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
-            },
+        .DisplayWidthPixels = Self->PlatformLayer.GetWindowWidth(),
+        .DisplayHeightPixels = Self->PlatformLayer.GetWindowHeight(),
         .ImageRevision = Self->Assets.GetManifestRevision(),
     };
+    if (Target != nullptr) {
+        const bool OnViewport = Target->IsViewportCompositionMode();
+        const platform::WindowSafeArea Safe =
+            OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
+        const render::CameraData& Camera = Target->GetRenderCamera();
+        Options.DisplayWidthPixels = OnViewport ? Target->GetViewportWidth() : Target->GetTargetWidth();
+        Options.DisplayHeightPixels = OnViewport ? Target->GetViewportHeight() : Target->GetTargetHeight();
+        Options.SafeArea = ui::UiSafeArea{
+            .LeftPixels = static_cast<f32>(Safe.LeftPixels),
+            .TopPixels = static_cast<f32>(Safe.TopPixels),
+            .RightPixels = static_cast<f32>(Safe.RightPixels),
+            .BottomPixels = static_cast<f32>(Safe.BottomPixels),
+        };
+        Options.WorldView = ui::UiWorldView{
+            .Present = true,
+            .CameraPosition = Camera.WorldOrigin,
+            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
+        };
+    }
     if (!Self->Ui->Update(Options)) {
         return;
     }
     for (const core::StringId Action : Self->UiVideos->EndFrame()) {
         SendUiAction(gameplay::UiActionRequest{.Action = Action});
     }
+    if (Target == nullptr) {
+        return;
+    }
     if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
         Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
-        if (!Target.UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+        if (!Target->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
             PLANA_LOG_WARN("UI glyph atlas upload failed: new glyphs draw blank this frame");
         }
         Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     }
-    Target.SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
+    Target->SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
 }
 
 }  // namespace plana::runtime

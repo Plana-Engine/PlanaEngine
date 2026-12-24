@@ -5,16 +5,6 @@
 namespace plana::render {
 
 struct Renderer::ImplState {
-    [[nodiscard]] static SkyCubeSizes GradientSkyCubes(u32 Resolution) {
-        const u32 SkyDimension = std::clamp(Resolution, 64u, 1024u);
-        return {.SkyDimension = SkyDimension, .SkyMips = 4, .PrefilterDimension = SkyDimension / 2u};
-    }
-    [[nodiscard]] static SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
-        const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
-        const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
-        return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
-    }
-
     RendererConfig Config{};
     asset::AssetManager* Assets = nullptr;
     rhi::Device RhiDevice;
@@ -120,11 +110,9 @@ struct Renderer::ImplState {
 
     void CreateBloomChain(BloomChainTargets& Chain, std::string_view DebugPrefix, u32 ViewWidth, u32 ViewHeight);
 
-    [[nodiscard]] bool ReplaceLutTexture(
-        rhi::TextureHandle& Texture,
-        u32& BindlessSlot,
-        u32 Width,
-        u32 Height,
+    [[nodiscard]] bool ReplaceLookTexture(
+        SampledTexture& Texture,
+        core::UVec2 Size,
         const std::vector<u8>& PixelsRgba8,
         const char* DebugName
     );
@@ -134,23 +122,22 @@ struct Renderer::ImplState {
     void EnsureToonMatCap();
 
     void EnsureTonyLut();
+    [[nodiscard]] core::Result<SampledTexture> LoadTonyLut();
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
-    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view CustomShaderPath);
+    [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view ShaderPath);
+    [[nodiscard]] CustomSurfacePipelineSet CreateCustomSurfacePipelines(
+        std::string_view ShaderPath,
+        bool HasDebugViews
+    );
+    [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
+    [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
-    [[nodiscard]] bool EnsureDebugLineBufferCapacity(usize NeededVertices);
-
-    [[nodiscard]] bool EnsureOverlayBufferCapacity(usize NeededVertices, usize NeededIndices);
-
     [[nodiscard]] bool EnsureInstanceAndIndirectCapacity(usize NeededInstances);
-
-    [[nodiscard]] bool EnsureBonePaletteCapacity(usize NeededMatrices);
-
-    [[nodiscard]] bool EnsureActiveMorphCapacity(usize NeededChannels);
 
     [[nodiscard]] bool EnsureLocalShadowAtlas(u32 Resolution);
 
@@ -184,6 +171,8 @@ struct Renderer::ImplState {
         const LocalShadowTile& Tile
     );
 
+    void AppendLocalLight(const RenderLocalLight& Light, const CameraData& Camera, const core::Mat4& View);
+    [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
@@ -196,7 +185,8 @@ struct Renderer::ImplState {
     void BuildParticleSteps(bool Simulate);
     [[nodiscard]] u32 ResolveParticleTexture(const std::string& TexturePath);
     [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
-    [[nodiscard]] f32 ResolveLightTextureSlot(const std::string& TexturePath);
+    // One more than the bindless index, and 0 for no texture.
+    [[nodiscard]] f32 ResolveTextureSlot(const std::string& TexturePath);
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
@@ -204,7 +194,13 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool RecreateRenderTargets(u32 NewWidth, u32 NewHeight);
 
-    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection, const RenderEnvironmentSettings& Environment);
+    [[nodiscard]] bool RecreateBakedTexture(SampledTexture& Texture, const rhi::TextureDescription& Description);
+    [[nodiscard]] IblBakeInputs GatherIblBakeInputs(const core::Vec3& SafeSunDirection);
+    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection);
+    void BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    void BakeSkyLighting(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    void BakeBrdfLut(rhi::CommandList& Command);
+
     void DestroyReflectionProbeTextures();
     [[nodiscard]] bool EnsureReflectionProbeTargets(u32 Resolution);
 
@@ -221,7 +217,7 @@ struct Renderer::ImplState {
 
     void PlanReflectionProbeCapture(const CameraData& Camera, u32 SlotIndex, const core::Vec3& Center);
 
-    void UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);
+    [[nodiscard]] bool UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);
 
     // Loses the contents when the buffer is too small.
     [[nodiscard]] bool EnsureStorageBuffer(
@@ -233,14 +229,22 @@ struct Renderer::ImplState {
     // For counters the GPU writes and the CPU reads a few frames later.
     [[nodiscard]] bool ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name);
 
-    void AppendObjectInstances(
+    struct PreparedObject;
+    void AppendObjectInstances(FrameState& F, usize ObjectIndex);
+    void AppendSliceInstance(
         FrameState& F,
-        usize ObjectIndex,
-        const core::WorldPosition64& EffectivePreviousCameraOrigin,
-        const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
-        std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
+        PreparedObject& Prepared,
+        const GpuSubmeshDrawSlice& Slice,
+        usize SliceIndex
     );
-    [[nodiscard]] bool ResolveObjectSlices(const RenderObject& Object, std::vector<GpuSubmeshDrawSlice>& SubmeshSlices);
+    void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw, bool ShowThroughHair) const;
+    [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
+        RenderMeshKind Mesh,
+        bool Checker,
+        const std::string& MaterialPath,
+        bool WaitForAssetLoad
+    );
+    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object);
     void AppendDeformJob(
         FrameState& F,
         const RenderObject& Object,
@@ -255,21 +259,11 @@ struct Renderer::ImplState {
         const RenderObject& Object,
         u32 MeshMorphTargetCount
     );
-    void AppendSliceDrawItems(
-        FrameState& F,
-        const RenderObject& Object,
-        const GpuSubmeshDrawSlice& Slice,
-        const GpuInstanceData& Instance,
-        u32 InstanceIndex,
-        u64 TieKey,
-        bool DrawSeeThrough,
-        const std::array<core::Vec4, 6>& PreparedFrustumPlanes
-    );
     void CreateSharedSamplers();
     [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy);
     [[nodiscard]] bool CreateIblTextures();
-    [[nodiscard]] bool CreateSkyCubes(const SkyCubeSizes& Sizes);
-    [[nodiscard]] bool CreateFrameRingBuffers();
+    [[nodiscard]] bool CreateInitialGpuResources(core::UVec2 TargetSize);
+    [[nodiscard]] bool CreateDrawCountBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
     [[nodiscard]] bool NeedsLocalCasterMap() const;
@@ -282,30 +276,52 @@ struct Renderer::ImplState {
     void AddFramePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
-    [[nodiscard]] bool PrepareDebugLinesAndOverlay(FrameState& F);
-    void UploadDebugLinesAndOverlay(FrameState& F);
-    void UploadInstanceBuffers(const FrameState& F);
-    void PopulateToonSceneGlobals(const FrameState& F, f32 PixelScale, GpuSceneGlobals& Globals) const;
+    void ChooseDepthPasses(FrameState& F) const;
+    [[nodiscard]] bool UploadDebugLines(FrameState& F);
+    [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
+    [[nodiscard]] bool UploadInstances(const FrameState& F);
+    [[nodiscard]] bool UploadBonePalettes(u32 RingSlot);
+    [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
+    void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
+    void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
+    void FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals);
+    void FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
+    void FillToonGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     void AddCullPasses(FrameState& F);
+    void RecordViewCulling(rhi::CommandList& PassCommand, const FrameState& F, CullPushConstants Push);
     void AddShadowPasses(FrameState& F);
 
     void AddReflectionProbeCapturePasses(FrameState& F);
 
     void AddReflectionProbeFilterPasses();
 
-    void PrepareOcclusionCulling(FrameState& F);
+    void LayOutDepthPyramid(core::UVec2 ViewSize);
+    [[nodiscard]] bool PrepareOcclusionCulling(const FrameState& F);
 
     void AddOcclusionCullEarlyPass(FrameState& F);
 
     void AddOcclusionCullLatePasses(FrameState& F);
     void AddToonHairDepthPass(FrameState& F);
+    [[nodiscard]] PbrPushConstants ReadDepthOnlyGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    void DrawPrepassViews(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const PbrPushConstants& Push,
+        u32 FirstView
+    );
+    void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void AddDepthPrepass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
+    [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
+    void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
     void AddScreenReflectionPasses(FrameState& F);
-    [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
+    [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
+    void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(
         const std::vector<RayMeshSlice>& Slices,
@@ -313,7 +329,10 @@ struct Renderer::ImplState {
     );
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
-    [[nodiscard]] bool WantsProbeGi(const FrameState& F) const;
+    [[nodiscard]] bool WantsProbeGi() const;
+    [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
+    [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
+    [[nodiscard]] bool IsProbeGiMemoryNew() const;
     [[nodiscard]] bool PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool EnsureProbeGiAtlas(
         ProbeGiAtlas& Atlas,
@@ -324,18 +343,22 @@ struct Renderer::ImplState {
     );
     void AddProbeGiPasses(FrameState& F);
     void AddOpaquePass(FrameState& F);
-    void DrawIndirectView(
+    void DrawOpaqueViews(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void DrawExplicitInstance(
         rhi::CommandList& PassCommand,
-        const IndirectViewDraws& Draws,
+        const FrameState& F,
         rhi::GraphicsPipelineHandle Pipeline,
-        const PbrPushConstants& Push,
-        u32 ViewSlot
+        PbrPushConstants Push,
+        u32 InstanceIndex
     );
-    void AddOutlineAndSeeThroughPasses(FrameState& F);
+    void AddCharacterOutlinePass(FrameState& F);
+    void AddToonSeeThroughPass(FrameState& F);
     void AddVolumetricFogPasses(FrameState& F);
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);
+    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter);
+    [[nodiscard]] GpuInstanceData MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const;
     void AppendParticleMeshInstances(FrameState& F);
     void HideIdleParticleMeshInstances(FrameState& F);
     void AddParticleStepPasses(FrameState& F);
@@ -352,27 +375,97 @@ struct Renderer::ImplState {
         ParticleSimulatePushConstants Push,
         rhi::ComputePipelineHandle UpdatePipeline
     ) const;
-    void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
+    void RecordParticleSort(rhi::CommandList& PassCommand, ParticleSimulatePushConstants Push) const;
+    void AddTransparentSurfacePass(FrameState& F, std::vector<ExplicitDraw> Draws);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
-    void AddTaaAndDofPasses(FrameState& F);
+    void AddTaaPass(FrameState& F);
+    void AddDepthOfFieldPass(FrameState& F);
     void AddMotionBlurPass(FrameState& F);
     void AddLocalExposurePasses(FrameState& F);
-    void AddExposureAndBloomPasses(FrameState& F);
+    void AddExposurePasses(FrameState& F);
+    void AddBloomPasses(FrameState& F);
     void AddBloomChainPasses(FrameState& F, BloomChainTargets& Chain, BloomChainFrame& Frame, const BloomChainRun& Run);
     void AddToneMapPasses(FrameState& F);
     void AddSelectionOutlinePass(FrameState& F);
     void AddDebugLinePass(FrameState& F);
-    void MergeUiDrawLayers();
-    void AddOverlayCompositionPass(FrameState& F);
-    void DrawUiCommands(
-        rhi::CommandList& PassCommand,
-        std::span<const core::UiDrawCommand> Commands,
-        core::Vec2 DisplaySize,
-        u32 OutW,
-        u32 OutH,
-        u64 UploadedIndexCount
+    [[nodiscard]] std::optional<u32> AddUiTexture(
+        core::UVec2 Size,
+        rhi::Format Format,
+        std::span<const std::byte> Pixels,
+        std::string DebugName
     );
+    [[nodiscard]] const UiTexture* FindUiTexture(u32 BindlessIndex) const;
+    [[nodiscard]] core::Result<UiImageTextureInfo> LoadUiImage(const std::string& CookedTextureKey, UiImage& Image);
+    void AddUiPasses(FrameState& F);
+    void DrawUiLayer(rhi::CommandList& PassCommand, const FrameState& F, const UiLayerDraws& Layer, u32 OutW, u32 OutH);
+    void AddOutputPasses(const FrameState& F);
+
+    // DeclareInputs names what the pass reads and writes, and returns the push constants.
+    template <typename DeclareType>
+    void AddFullscreenPass(
+        std::string Name,
+        rhi::GraphicsPipelineHandle Pipeline,
+        u32 Width,
+        u32 Height,
+        DeclareType DeclareInputs
+    ) {
+        Graph.AddPass(
+            std::move(Name),
+            DeclareInputs,
+            [this, Pipeline, Width, Height](rhi::CommandList& PassCommand, const auto& Push) {
+                DrawFullscreen(PassCommand, Pipeline, Width, Height, Push);
+                ++LastStats.DrawCalls;
+            }
+        );
+    }
+    template <typename DeclareType>
+    void AddComputePass(
+        std::string Name,
+        rhi::ComputePipelineHandle Pipeline,
+        core::UVec3 Groups,
+        DeclareType DeclareInputs
+    ) {
+        Graph.AddPass(
+            std::move(Name),
+            DeclareInputs,
+            [Pipeline, Groups](rhi::CommandList& PassCommand, const auto& Push) {
+                DispatchCompute(PassCommand, Pipeline, Groups, Push);
+            }
+        );
+    }
+
+    void BindMeshBuffers(rhi::CommandList& PassCommand) {
+        PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+        PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
+    }
+    // Draws the instances that the GPU culling left in one view.
+    template <typename PushType>
+    void DrawIndirectView(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        rhi::GraphicsPipelineHandle Pipeline,
+        const PushType& Push,
+        u32 ViewSlot
+    ) {
+        if (F.PbrInstanceCount == 0u) {
+            return;
+        }
+        BindMeshBuffers(PassCommand);
+        PassCommand.BindGraphicsPipeline(Pipeline);
+        PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+        PassCommand.DrawIndexedIndirectCount(
+            FrameBuffers.IndirectBuffers[F.RingSlot].GetHandle(),
+            static_cast<u64>(ViewSlot) * F.PbrInstanceCount * sizeof(rhi::DrawIndexedIndirectCommand),
+            FrameBuffers.DrawCountBuffers[F.RingSlot].GetHandle(),
+            ViewSlot * sizeof(u32),
+            F.PbrInstanceCount
+        );
+        ++LastStats.DrawCalls;
+        LastStats.IndirectDrawMaxCount += F.PbrInstanceCount;
+    }
+
+    void ReadShadowMaps(const FrameState& F, RenderGraph::PassBuilder& Builder);
     // Declares everything a pass that draws or shades the scene's meshes reads.
     PbrPushConstants ReadPbrGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
     [[nodiscard]] ShadowPushConstants ReadShadowGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);

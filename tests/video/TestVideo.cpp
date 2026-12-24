@@ -45,8 +45,11 @@ constexpr u64 FrameMicroseconds = 125'000;
     audio::AudioEngine Audio;
     REQUIRE(Audio.Initialize(audio::AudioEngineConfig{}));
     const std::span<const u8> Bytes = Clip.GetSoundBytes();
-    const core::Result<audio::AudioStreamHandle> Sound =
-        Audio.OpenStreamFromMemory(std::vector<u8>(Bytes.begin(), Bytes.end()), "video sound");
+    const core::Result<audio::AudioStreamHandle> Sound = Audio.OpenStreamFromMemory(
+        std::vector<u8>(Bytes.begin(), Bytes.end()),
+        audio::SoundCategory::Effects,
+        "video sound"
+    );
     REQUIRE(Sound);
     return Audio.GetStreamLengthFrames(*Sound);
 }
@@ -218,8 +221,11 @@ TEST_CASE("Sound that starts after the picture stays late in the cooked video", 
     audio::AudioEngine Audio;
     REQUIRE(Audio.Initialize(audio::AudioEngineConfig{}));
     const std::span<const u8> Sound = Clip->GetSoundBytes();
-    const core::Result<audio::AudioStreamHandle> Stream =
-        Audio.OpenStreamFromMemory(std::vector<u8>(Sound.begin(), Sound.end()), "late sound");
+    const core::Result<audio::AudioStreamHandle> Stream = Audio.OpenStreamFromMemory(
+        std::vector<u8>(Sound.begin(), Sound.end()),
+        audio::SoundCategory::Effects,
+        "late sound"
+    );
     REQUIRE(Stream);
     Audio.Play(*Stream);
     const u32 FifthSecondFrames = Audio.GetSampleRate() / 5u;

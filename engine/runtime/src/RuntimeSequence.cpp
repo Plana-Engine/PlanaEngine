@@ -58,7 +58,7 @@ struct PlayerTick {
         return nullptr;
     }
     const asset::AssetLoadState State =
-        Lease.IsValid() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
     } else if (SyncAssets && State == asset::AssetLoadState::Loading) {
@@ -120,7 +120,11 @@ void OpenTrackMusic(
     }
     core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Track.Sound);
     core::Result<audio::AudioStreamHandle> Opened = Bytes
-        ? Audio.OpenStreamFromMemory(*std::move(Bytes), Track.Sound.GetPath())
+        ? Audio.OpenStreamFromMemory(
+              *std::move(Bytes),
+              Track.SoundCategory.value_or(audio::SoundCategory::Music),
+              Track.Sound.GetPath()
+          )
         : core::Result<audio::AudioStreamHandle>(core::Fail(std::move(Bytes).error()));
     if (Opened) {
         TrackCache.Stream = *Opened;

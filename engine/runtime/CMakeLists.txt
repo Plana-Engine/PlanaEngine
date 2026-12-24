@@ -15,7 +15,9 @@ add_library(plana_runtime STATIC
     src/Runtime.cpp
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
+    src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
+    src/OtherPlayersTickLog.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
@@ -43,6 +45,7 @@ target_link_libraries(plana_runtime
     PUBLIC
         plana::core
         plana::platform
+        plana::audio
         plana::render
         plana::render_extract
         plana::world
@@ -52,7 +55,6 @@ target_link_libraries(plana_runtime
         plana::physics
         plana::anim
         plana::particles
-        plana::audio
         plana::ui
         plana::video
         plana::gameplay

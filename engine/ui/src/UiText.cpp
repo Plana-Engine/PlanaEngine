@@ -74,11 +74,10 @@ bool IsSpace(u32 CodePoint) {
     return CodePoint == 0x20u || CodePoint == 0x09u || CodePoint == 0x3000u;
 }
 
+// Japanese and Chinese write no spaces; Korean does, so its lines break there.
 bool BreaksBetweenCharacters(u32 CodePoint) {
-    return (CodePoint >= 0x1100u && CodePoint <= 0x11FFu) || (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) ||
-        (CodePoint >= 0x3130u && CodePoint <= 0x318Fu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
-        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xAC00u && CodePoint <= 0xD7A3u) ||
-        (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
+    return (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
+        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
 }
 
 bool ClosesLine(u32 CodePoint) {

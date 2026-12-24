@@ -152,7 +152,7 @@ TEST_CASE(
         plana::test::InvokeTool(
             Dispatcher,
             "render_capture",
-            {{"output_path", "capture/wireframe.png"}, {"visualization_mode", "Wireframe"}},
+            {{"path", "capture/wireframe.png"}, {"visualization_mode", "Wireframe"}},
             Result,
             ErrorCode,
             Error
@@ -163,7 +163,7 @@ TEST_CASE(
         Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().VisualizationMode ==
         render::VisualizationMode::Lit
     );
-    const core::Result<std::string> MetadataText = render::ReadPngCaptureMetadata(*Result["output_path"].AsString());
+    const core::Result<std::string> MetadataText = render::ReadPngCaptureMetadata(*Result["path"].AsString());
     REQUIRE(MetadataText);
     CHECK(plana::test::ParseJsonText(*MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
 

@@ -29,65 +29,82 @@ using SearchWorld = gameplay::GameWorld<
     world::Writes<HidingSpotComponent, ChaserComponent>,
     world::Sends<gameplay::InteractRequest>>;
 
+[[nodiscard]] bool HoldsPlayer(SearchWorld& World, const physics::SensorRuntimeComponent& Sensor) {
+    return std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
+        return World.Has<ai::PerceivableComponent>(World.Resolve(Inside));
+    });
+}
+
+// The controller of a chaser that sees something in the sensor right now, or an invalid id.
+[[nodiscard]] world::EntityId FindChaserSeeingInto(SearchWorld& World, const physics::SensorRuntimeComponent& Sensor) {
+    world::EntityId Seeing{};
+    World.Each<ai::AiControllerComponent, ChaserComponent>(
+        [&](world::EntityId Controller, const ai::AiControllerComponent& Steers, const ChaserComponent& /*Chaser*/) {
+            const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Steers.Controlled);
+            const bool SeesInto =
+                Senses != nullptr && std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
+                    return World.Resolve(Inside) == World.Resolve(Senses->Seen);
+                });
+            if (SeesInto) {
+                Seeing = Controller;
+            }
+        }
+    );
+    return Seeing;
+}
+
+// Sends the chaser that saw the player get in to the spot, and has it open the door when near.
+void SearchSpot(
+    SearchWorld& World,
+    const HidingSpotComponent& Spot,
+    const world::TransformComponent& Place,
+    bool InSight
+) {
+    const world::EntityId Controller = World.Resolve(Spot.SeenInsideBy);
+    auto* Chaser = World.TryGet<ChaserComponent>(Controller);
+    const auto* Behavior = World.TryGet<ai::BehaviorRuntimeComponent>(Controller);
+    const auto* Steers = World.TryGet<ai::AiControllerComponent>(Controller);
+    const auto* Door = World.TryGet<DoorComponent>(World.Resolve(Spot.Door));
+    if (Chaser == nullptr || Behavior == nullptr || Steers == nullptr || Door == nullptr) {
+        return;
+    }
+    const world::EntityId Body = World.Resolve(Steers->Controlled);
+    const auto* ChaserPlace = World.TryGet<world::TransformComponent>(Body);
+    if (ChaserPlace == nullptr) {
+        return;
+    }
+    if (!InSight) {
+        Chaser->LastKnownPosition =
+            Door->Open ? Place.Position : Place.Position.Translated(core::DVec3{Place.GetForward() * Spot.FrontM});
+    }
+    const f64 DistanceM =
+        std::hypot(ChaserPlace->Position.X - Place.Position.X, ChaserPlace->Position.Z - Place.Position.Z);
+    if (!Door->Open && OpensHidingSpot(Spot, ChaserStateOf(Behavior->State), DistanceM)) {
+        World.SendRequest(
+            gameplay::InteractRequest{
+                .Interactor = World.MakeRef(Body),
+                .Target = Spot.Door,
+                .Action = OpenDoorAction,
+            }
+        );
+    }
+}
+
 void SearchHidingSpots(SearchWorld& World) {
     World.Each<HidingSpotComponent, physics::SensorRuntimeComponent, world::TransformComponent>(
         [&](world::EntityId /*Entity*/,
             HidingSpotComponent& Spot,
             const physics::SensorRuntimeComponent& Sensor,
             const world::TransformComponent& Place) {
-            const auto IsInside = [&](world::EntityId Entity) {
-                return std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                    return World.Resolve(Inside) == Entity;
-                });
-            };
-            const bool Occupied = std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                return World.Has<ai::PerceivableComponent>(World.Resolve(Inside));
-            });
-            if (!Occupied) {
+            if (!HoldsPlayer(World, Sensor)) {
                 Spot.SeenInsideBy = {};
                 return;
             }
-            bool InSight = false;
-            World.Each<ai::AiControllerComponent, ChaserComponent>([&](world::EntityId Controller,
-                                                                       const ai::AiControllerComponent& Steers,
-                                                                       const ChaserComponent& /*Chaser*/) {
-                const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Steers.Controlled);
-                if (Senses != nullptr && IsInside(World.Resolve(Senses->Seen))) {
-                    Spot.SeenInsideBy = World.MakeRef(Controller);
-                    InSight = true;
-                }
-            });
-
-            const world::EntityId Chaser = World.Resolve(Spot.SeenInsideBy);
-            const auto* Steers = World.TryGet<ai::AiControllerComponent>(Chaser);
-            const world::EntityId Body = Steers != nullptr ? World.Resolve(Steers->Controlled) : world::EntityId{};
-            const world::EntityId Door = World.Resolve(Spot.Door);
-            auto* Hunter = World.TryGet<ChaserComponent>(Chaser);
-            const auto* ChaserPlace = World.TryGet<world::TransformComponent>(Body);
-            const auto* Behavior = World.TryGet<ai::BehaviorRuntimeComponent>(Chaser);
-            const auto* DoorState = World.TryGet<DoorComponent>(Door);
-            if (Hunter == nullptr || ChaserPlace == nullptr || Behavior == nullptr || DoorState == nullptr) {
-                return;
+            const world::EntityId Seeing = FindChaserSeeingInto(World, Sensor);
+            if (Seeing.IsValid()) {
+                Spot.SeenInsideBy = World.MakeRef(Seeing);
             }
-            if (!InSight) {
-                Hunter->LastKnownPosition = DoorState->Open
-                    ? Place.Position
-                    : Place.Position.Translated(core::DVec3{Place.GetForward() * Spot.FrontM});
-            }
-            if (DoorState->Open) {
-                return;
-            }
-            const f64 DistanceM =
-                std::hypot(ChaserPlace->Position.X - Place.Position.X, ChaserPlace->Position.Z - Place.Position.Z);
-            if (OpensHidingSpot(Spot, ChaserStateOf(Behavior->State), DistanceM)) {
-                World.SendRequest(
-                    gameplay::InteractRequest{
-                        .Interactor = World.MakeRef(Body),
-                        .Target = Spot.Door,
-                        .Action = OpenDoorAction,
-                    }
-                );
-            }
+            SearchSpot(World, Spot, Place, Seeing.IsValid());
         }
     );
 }
@@ -105,7 +122,7 @@ const core::TypeDescriptor& HidingSpotComponent::DescribeType() {
             .Field("FrontM", &HidingSpotComponent::FrontM)
             .AtLeast(0.0)
             .Field("SeenInsideBy", &HidingSpotComponent::SeenInsideBy)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

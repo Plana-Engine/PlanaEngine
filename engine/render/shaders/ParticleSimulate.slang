@@ -51,6 +51,46 @@ float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
     return Axis * CosTheta + Tangent * (SinTheta * cos(Phi)) + Bitangent * (SinTheta * sin(Phi));
 }
 
+float3 LatticeGradient(int3 Cell, uint Salt) {
+    uint3 Wrapped = asuint(Cell);
+    uint Random = HashUint(Wrapped.x ^ HashUint(Wrapped.y ^ HashUint(Wrapped.z ^ HashUint(Salt))));
+    return float3(float(Random & 1023u), float((Random >> 10u) & 1023u), float((Random >> 20u) & 1023u)) *
+        (2.0 / 1023.0) -
+        1.0;
+}
+
+// The slope of a smooth random field at P.
+float3 NoiseSlope(float3 P, uint Salt) {
+    float3 Floor = floor(P);
+    float3 F = P - Floor;
+    float3 Smooth = F * F * F * (F * (F * 6.0 - 15.0) + 10.0);
+    float3 SmoothSlope = 30.0 * F * F * (F * (F - 2.0) + 1.0);
+    float3 Slope = float3(0.0, 0.0, 0.0);
+    for (uint Corner = 0u; Corner < 8u; ++Corner) {
+        float3 Side = float3(float(Corner & 1u), float((Corner >> 1u) & 1u), float(Corner >> 2u));
+        float3 Gradient = LatticeGradient(int3(Floor + Side), Salt);
+        float3 Weight = lerp(1.0 - Smooth, Smooth, Side);
+        float3 WeightSlope = SmoothSlope * (Side * 2.0 - 1.0);
+        float Height = dot(Gradient, F - Side);
+        Slope += Gradient * (Weight.x * Weight.y * Weight.z) +
+            WeightSlope * float3(Weight.y * Weight.z, Weight.x * Weight.z, Weight.x * Weight.y) * Height;
+    }
+    return Slope;
+}
+
+// The cross product of two slopes has no divergence: particles swirl and never bunch up. The field drifts upward and
+// changes in place, so particles passing one spot at different times take different ways.
+float3 TurbulencePush(GpuParticleEmitter Emitter, float3 Offset) {
+    float Strength = Emitter.AccelerationAndTurbulence.w;
+    if (Strength <= 0.0) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float3 P = Offset / max(Emitter.TurbulenceScaleM, 0.01);
+    float3 First = NoiseSlope(P + float3(0.0, -0.9, 0.3) * Push.TimeSec, 1u);
+    float3 Second = NoiseSlope(P + float3(0.4, -0.7, 0.0) * Push.TimeSec, 2u);
+    return cross(First, Second) * Strength;
+}
+
 float EvaluateSizeCurve(GpuParticleEmitter Emitter, float LifeFraction) {
     return EvaluatePairCurve(Emitter.SizeKeys, Emitter.SizeKeyCount, 1.0, LifeFraction);
 }
@@ -298,7 +338,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     float DeltaSec = Push.DeltaSec;
     State.OffsetAndAge.w += DeltaSec;
-    float3 Velocity = State.VelocityAndLifetime.xyz + Emitter.Acceleration.xyz * DeltaSec;
+    float3 Velocity = State.VelocityAndLifetime.xyz +
+        (Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz)) * DeltaSec;
     Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
     State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
@@ -338,7 +379,12 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     GpuParticle Particle;
     Particle.PositionAndSize = float4(Position, Size);
     Particle.RadianceAndOpacity = float4(Radiance, Color.a);
-    Particle.StretchAndRotation = float4(Velocity * Emitter.SizeAndEmissive.w, State.SizeBlendAndRotation.z);
+    float3 Stretch = Velocity * Emitter.SizeAndEmissive.w;
+    if ((Flags & ParticleFlagStanding) != 0u) {
+        float Speed = length(Velocity);
+        Stretch = (Speed > 1e-4 ? Velocity / Speed : float3(0.0, 1.0, 0.0)) * (Size * Emitter.StandingHeightRatio);
+    }
+    Particle.StretchAndRotation = float4(Stretch, State.SizeBlendAndRotation.z);
     Particle.Sprite = uint4(Emitter.TextureBindless,
                             Emitter.FlipbookColumns | (Emitter.FlipbookRows << 16u),
                             asuint(FlipbookFrame(Emitter, State, LifeFraction)),
@@ -390,7 +436,8 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Alive) {
         State.OffsetAndAge.w += DeltaSec;
-        Velocity += Emitter.Acceleration.xyz * DeltaSec;
+        Velocity += (Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz)) *
+            DeltaSec;
         Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
         State.VelocityAndLifetime.xyz = Velocity;
         State.OffsetAndAge.xyz += Velocity * DeltaSec;

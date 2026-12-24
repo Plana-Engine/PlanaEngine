@@ -32,10 +32,10 @@ using SaveWorld = gameplay::GameWorld<
 
 void RestoreCheckpoint(RestoreWorld& World) {
     CheckpointResource& Checkpoint = World.GetResource<CheckpointResource>();
-    if (Checkpoint.Restored) {
+    if (Checkpoint.RestoredSinceLoad) {
         return;
     }
-    Checkpoint.Restored = true;
+    Checkpoint.RestoredSinceLoad = true;
     World.Each<DoorComponent>([&](world::EntityId Entity, DoorComponent& Door) {
         const world::EntityRef Ref = World.MakeRef(Entity);
         Door.Unlocked = Holds(Checkpoint.UnlockedDoors, Ref);
@@ -50,7 +50,7 @@ void RestoreCheckpoint(RestoreWorld& World) {
     World.Each<DrawerComponent, world::TransformComponent>(
         [&](world::EntityId Entity, DrawerComponent& Drawer, const world::TransformComponent& Rest) {
             const world::EntityRef Ref = World.MakeRef(Entity);
-            Drawer.Emptied = Holds(Checkpoint.EmptiedDrawers, Ref);
+            Drawer.OpenedBefore = Holds(Checkpoint.DrawersOpenedBefore, Ref);
             Drawer.Open = Holds(Checkpoint.OpenDrawers, Ref);
             if (auto* Interactable = World.TryGet<gameplay::InteractableComponent>(Entity)) {
                 SyncDrawerAffordances(*Interactable, Drawer);
@@ -67,7 +67,7 @@ void SaveCheckpoint(SaveWorld& World) {
         return;
     }
     CheckpointResource& Checkpoint = World.GetResource<CheckpointResource>();
-    Checkpoint = CheckpointResource{.Reached = true, .Restored = true};
+    Checkpoint = CheckpointResource{.Reached = true, .RestoredSinceLoad = true};
     World.Each<DoorComponent>([&](world::EntityId Entity, const DoorComponent& Door) {
         if (Door.Unlocked) {
             Checkpoint.UnlockedDoors.push_back(World.MakeRef(Entity));
@@ -80,8 +80,8 @@ void SaveCheckpoint(SaveWorld& World) {
         if (Drawer.Open) {
             Checkpoint.OpenDrawers.push_back(World.MakeRef(Entity));
         }
-        if (Drawer.Emptied) {
-            Checkpoint.EmptiedDrawers.push_back(World.MakeRef(Entity));
+        if (Drawer.OpenedBefore) {
+            Checkpoint.DrawersOpenedBefore.push_back(World.MakeRef(Entity));
         }
     });
     World.SendRequest(gameplay::SaveGameRequest{.Slot = CheckpointSlot});
@@ -99,9 +99,9 @@ const core::TypeDescriptor& CheckpointResource::DescribeType() {
             .Field("UnlockedDoors", &CheckpointResource::UnlockedDoors)
             .Field("OpenDoors", &CheckpointResource::OpenDoors)
             .Field("OpenDrawers", &CheckpointResource::OpenDrawers)
-            .Field("EmptiedDrawers", &CheckpointResource::EmptiedDrawers)
-            .Field("Restored", &CheckpointResource::Restored)
-            .ReadOnly()
+            .Field("DrawersOpenedBefore", &CheckpointResource::DrawersOpenedBefore)
+            .Field("RestoredSinceLoad", &CheckpointResource::RestoredSinceLoad)
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
