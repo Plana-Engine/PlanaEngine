@@ -2,7 +2,8 @@ name: Release
 
 # Builds the engine people without the source get, and the installer (tools/launcher) that fetches it. Started by hand
 # only, and publishes nothing: the run's `release-preview` artifact holds the installer and contents.txt, the list of
-# every file a release would hand out. scripts/release/publish_release.ps1 signs and publishes the newest run on main.
+# every file a release would hand out. The key holder signs that preview with sign_release.ps1
+# (scripts/release), and publish_release.yml publishes the run with that signature.
 on:
   workflow_dispatch:
     inputs:
@@ -106,7 +107,8 @@ jobs:
             --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe `
             --libraries build/windows-release/vcpkg_installed/x64-windows --runtime $runtime `
             --output $release @arguments
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content "$release/contents.txt" -Encoding utf8
 
       # What a new user has: only the packs, outside the checkout.
       - name: Run the released engine
@@ -143,7 +145,7 @@ jobs:
             ${{ runner.temp }}/release/PlanaEngineSetup.exe
             ${{ runner.temp }}/release/manifest.json
             ${{ runner.temp }}/release/contents.txt
-          retention-days: 7
+          retention-days: 30
 
       # What publish_release.yml hands out once it is signed.
       - name: Upload the release
@@ -151,5 +153,5 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
-          retention-days: 7
+          retention-days: 30
           compression-level: 0

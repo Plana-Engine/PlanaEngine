@@ -46,49 +46,92 @@ std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
     return EngineStateNames;
 }
 
+core::Json Runtime::InspectSelf() const {
+    return core::Json{
+        {"subsystem", "plana::runtime::Runtime"},
+        {"instance_name", Self->Config.InstanceName},
+        {"initialized", Self->Initialized},
+        {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
+        {"graphics_active", IsGraphicsActive()},
+        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
+        {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
+        {"simulation_paused", Self->SimulationPaused},
+        {"play_started", Self->PlayStart.Started},
+        {"game_paused", IsGamePaused()},
+        {"play_speed", Self->PlaySpeed},
+        {"rewind",
+         {
+             {"length_sec", GetRewindTimeline().LengthSec},
+             {"time_sec", GetRewindTimeline().CurrentSec},
+             {"seeking", GetRewindTimeline().Seeking},
+         }},
+        {"viewer_camera",
+         {
+             {"enabled", Self->ViewerCamera.Enabled},
+             {"placed", Self->ViewerCamera.Placed},
+             {"position",
+              core::Json::MakeArray(
+                  {Self->ViewerCamera.Pose.Position.X,
+                   Self->ViewerCamera.Pose.Position.Y,
+                   Self->ViewerCamera.Pose.Position.Z}
+              )},
+         }},
+        {"random_seed", Self->Config.RandomSeed},
+        {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
+        {"stats",
+         {
+             {"frames_executed", Self->Stats.FramesExecuted},
+             {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
+             {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
+             {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
+             {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
+             {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
+         }},
+    };
+}
+
+core::Json Runtime::Impl::InspectHotReload() const {
+    core::Json Failed = core::Json::MakeArray();
+    for (const auto& [Path, Message] : ReloadFailures) {
+        Failed.PushBack({{"path", Path}, {"error", Message}});
+    }
+    return core::Json{
+        {"failed", std::move(Failed)},
+        {"asset_cooking", Recooker != nullptr ? Recooker->Inspect() : core::Json()},
+    };
+}
+
+core::Json Runtime::Impl::InspectGame() const {
+    gameplay::IGameModule* const Module = Config.GameModule;
+    core::Json Game{
+        {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
+        {"scene_required", ActiveWorld.GetRequiredGameModule()},
+        {"scene_mismatch", SceneGameModuleMismatch},
+        {"game_state", core::Json{}},
+    };
+    if (const auto* States = ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
+        Game["game_state"] = std::string(States->Current.GetText());
+        Game["initial_game_state"] = std::string(States->Initial.GetText());
+    }
+    return Game;
+}
+
+core::Json Runtime::Impl::InspectAudio() const {
+    core::Json State = Audio.Inspect();
+    State["sound_voices"] = Sounds.Inspect();
+    if (const auto* Clock = ActiveWorld.TryGetResource<world::AudioClock>()) {
+        State["clock"] = {
+            {"frames", Clock->Frames},
+            {"sample_rate", Clock->SampleRate},
+            {"seconds", Clock->GetSec()},
+        };
+    }
+    return State;
+}
+
 std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) const {
     if (Name == "runtime") {
-        return core::Json{
-            {"subsystem", "plana::runtime::Runtime"},
-            {"instance_name", Self->Config.InstanceName},
-            {"initialized", Self->Initialized},
-            {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
-            {"graphics_active", IsGraphicsActive()},
-            {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
-            {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
-            {"simulation_paused", Self->SimulationPaused},
-            {"play_started", Self->PlayStart.Started},
-            {"game_paused", IsGamePaused()},
-            {"play_speed", Self->PlaySpeed},
-            {"rewind",
-             {
-                 {"length_sec", GetRewindTimeline().LengthSec},
-                 {"time_sec", GetRewindTimeline().CurrentSec},
-                 {"seeking", GetRewindTimeline().Seeking},
-             }},
-            {"viewer_camera",
-             {
-                 {"enabled", Self->ViewerCamera.Enabled},
-                 {"placed", Self->ViewerCamera.Placed},
-                 {"position",
-                  core::Json::MakeArray(
-                      {Self->ViewerCamera.Pose.Position.X,
-                       Self->ViewerCamera.Pose.Position.Y,
-                       Self->ViewerCamera.Pose.Position.Z}
-                  )},
-             }},
-            {"random_seed", Self->Config.RandomSeed},
-            {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
-            {"stats",
-             {
-                 {"frames_executed", Self->Stats.FramesExecuted},
-                 {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
-                 {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
-                 {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
-                 {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
-                 {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
-             }},
-        };
+        return InspectSelf();
     }
     if (Name == "world") {
         return Self->ActiveWorld.Inspect();
@@ -118,14 +161,7 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
         return Self->Assets.Inspect();
     }
     if (Name == "hot_reload") {
-        core::Json Failed = core::Json::MakeArray();
-        for (const auto& [Path, Message] : Self->ReloadFailures) {
-            Failed.PushBack({{"path", Path}, {"error", Message}});
-        }
-        return core::Json{
-            {"failed", std::move(Failed)},
-            {"asset_cooking", Self->Recooker != nullptr ? Self->Recooker->Inspect() : core::Json()},
-        };
+        return Self->InspectHotReload();
     }
     if (Name == "physics") {
         return Self->Physics.Inspect(Self->ActiveWorld);
@@ -143,33 +179,14 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
         return gameplay::InspectCameraRigs(Self->ActiveWorld);
     }
     if (Name == "game") {
-        gameplay::IGameModule* const Module = Self->Config.GameModule;
-        core::Json Game{
-            {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
-            {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
-            {"scene_mismatch", Self->SceneGameModuleMismatch},
-            {"game_state", core::Json{}},
-        };
-        if (const auto* States = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
-            Game["game_state"] = std::string(States->Current.GetText());
-            Game["initial_game_state"] = std::string(States->Initial.GetText());
-        }
-        return Game;
+        return Self->InspectGame();
     }
     if (Name == "ui") {
         return Self->Ui != nullptr ? Self->Ui->Inspect()
                                    : core::Json{{"subsystem", "plana::ui::UiWorld"}, {"initialized", false}};
     }
     if (Name == "audio") {
-        core::Json Audio = Self->Audio.Inspect();
-        if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
-            Audio["clock"] = {
-                {"frames", Clock->Frames},
-                {"sample_rate", Clock->SampleRate},
-                {"seconds", Clock->GetSec()},
-            };
-        }
-        return Audio;
+        return Self->InspectAudio();
     }
     return std::nullopt;
 }

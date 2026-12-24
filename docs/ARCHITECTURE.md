@@ -170,7 +170,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
   되감기 키프레임만은 다시 만들 수 없는 SDK 상태(Jolt 바디·캐릭터, 내비 메시, 애니메이션 캐시)를 각 모듈의 `CaptureSnapshot`으로 함께 저장합니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
-  `.ReadOnly()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -179,6 +179,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `Tag`는 찾기용 라벨이고 게임 규칙은 읽을 수 없습니다.
 - **값 변경 감지**: `WriteByValue` 컴포넌트는 `Set`으로만 바뀌고, 입력이 그대로면 동기화 시스템이 순회를 건너뜁니다.
 - **생명주기**: 시스템의 구조 변경은 `world::Commands`에 쌓여 동기화 지점에서 반영되고, `World::Spawn`/`Despawn`을 바로 부르는 것은 틱 밖의 저작 변경뿐입니다.
+  명령의 대상은 반영할 때 찾으므로 같은 틱에 스폰한 프리팹도 `EntityRef`로 가리킬 수 있고, 디스폰이 반영된 엔티티는 물리 쿼리에도 바로 걸리지 않습니다.
   게임은 엔티티를 프리팹으로만 만들고, 디스폰은 `ChildOf` 자손을 함께 지웁니다.
   엔진 상태 컴포넌트(`*RuntimeComponent`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없습니다: 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아채야 호출 순서가 숨지 않고 리플레이가 맞습니다.
@@ -230,6 +231,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
 - **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
+  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
 
@@ -389,7 +392,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
 | 배포본 만들기 | GitHub Actions의 `Release`를 수동 실행 (공개하지 않고 인스톨러와 파일 목록만 만듦, `scripts/release/build_release.py`) |
-| 배포본 공개 | 키를 가진 사람이 자기 PC에서 `scripts/release/publish_release.ps1` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
+| 배포본 공개 | 키를 가진 사람이 `release-preview.zip`을 받아 `scripts/release/sign_release.ps1`로 서명하고, 그 서명으로 GitHub Actions의 `Publish release` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
 | 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |

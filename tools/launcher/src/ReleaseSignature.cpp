@@ -6,6 +6,7 @@
 
 #include <array>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "plana/core/Types.h"
@@ -24,8 +25,8 @@ struct KeyDestroyer {
 using KeyHandle = std::unique_ptr<void, KeyDestroyer>;
 
 // Empty when Text is not base64.
-std::vector<UCHAR> DecodeBase64(std::string_view Text) {
-    const DWORD TextSize = static_cast<DWORD>(Text.size());
+std::vector<UCHAR> DecodeBase64(const std::string& Text) {
+    const auto TextSize = static_cast<DWORD>(Text.size());
     DWORD Size = 0;
     if (Text.empty() ||
         CryptStringToBinaryA(Text.data(), TextSize, CRYPT_STRING_BASE64, nullptr, &Size, nullptr, nullptr) == FALSE) {
@@ -42,8 +43,8 @@ std::vector<UCHAR> DecodeBase64(std::string_view Text) {
 }  // namespace
 
 bool IsSignatureValid(std::string_view Text, std::string_view Signature, std::string_view PublicKey) {
-    std::vector<UCHAR> KeyBlob = DecodeBase64(PublicKey);
-    std::vector<UCHAR> SignatureBytes = DecodeBase64(Signature);
+    std::vector<UCHAR> KeyBlob = DecodeBase64(std::string(PublicKey));
+    std::vector<UCHAR> SignatureBytes = DecodeBase64(std::string(Signature));
     std::vector<UCHAR> Signed(Text.begin(), Text.end());
     if (KeyBlob.empty() || SignatureBytes.empty() || Signed.empty()) {
         return false;
