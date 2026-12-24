@@ -136,13 +136,15 @@ struct LampContent {
 };
 
 [[nodiscard]] core::Json& EntryOf(core::Json& Whole, std::string_view Name) {
+    core::Json* Found = nullptr;
     for (core::Json& Entry : Whole["entities"].Elements()) {
         if (Entry.StringOr("name") == Name) {
-            return Entry;
+            Found = &Entry;
         }
     }
-    FAIL("no entity " << Name);
-    return Whole;
+    INFO(Name);
+    REQUIRE(Found != nullptr);
+    return *Found;
 }
 
 }  // namespace
