@@ -279,6 +279,7 @@ struct ToonShadingParams {
     f32 RimLightFacingBlend = 1.0f;
     f32 RimFresnelExponent = 2.0f;
     f32 RimDarkStrength = 0.12f;
+    f32 RimBlackSurfaceScale = 1.0f;
 
     f32 FaceSdfSoftnessRatio = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;
@@ -298,6 +299,8 @@ struct ToonShadingParams {
     f32 HairSecondaryExponent = 40.0f;
     f32 HairSecondaryShiftRatio = -0.18f;
     f32 HairViewLockBlend = 0.30f;
+    // How far the highlight ring splits along the strands instead of running round the head as one band.
+    f32 HairSpecularStrandSplit = 0.0f;
     // How far the shade of hair near the head follows the round of the head instead of each strand.
     f32 HairSphericalNormalBlend = 0.0f;
 

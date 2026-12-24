@@ -162,6 +162,12 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
     return FacingFade * DepthGate;
 }
 
+float StrandNoise(float Strand) {
+    const float Cell = floor(Strand);
+    const float2 Ends = frac(sin((Cell + float2(0.0, 1.0)) * 78.233) * 43758.5453);
+    return lerp(Ends.x, Ends.y, smoothstep(0.0, 1.0, Strand - Cell));
+}
+
 float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instance, ToonSurface S, float3 N, float3 H,
                                 float NdotL, float RampLit, ToonControlSample Control, bool HasFaceFrame,
                                 float3 FaceForward, float3 FaceRight) {
@@ -169,6 +175,8 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float3 LocalStrand = HeadUp - N * N.y;
     LocalStrand = (dot(LocalStrand, LocalStrand) > 1e-4) ? normalize(LocalStrand) : normalize(S.B);
     float3 Strand = LocalStrand;
+    float StrandShift = 0.0;
+    float StrandShine = 1.0;
 
     if (HasFaceFrame) {
         HeadUp = normalize(cross(FaceRight, FaceForward));
@@ -181,16 +189,23 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         float3 Meridian = HeadUp - SphereNormal * dot(HeadUp, SphereNormal);
         float3 SphericalStrand = (dot(Meridian, Meridian) > 1e-4) ? normalize(Meridian) : LocalStrand;
         Strand = normalize(lerp(LocalStrand, SphericalStrand, saturate(Globals.ToonHairSpecularParams.w)));
+
+        const float Split = Globals.GetHairSpecularStrandSplit();
+        const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward));
+        const float Lock = StrandNoise(Around * 14.0 + 64.0);
+        const float Fiber = StrandNoise(Around * 55.0 + 256.0);
+        StrandShift = (Lock - 0.5 + (Fiber - 0.5) * 0.6) * 0.22 * Split;
+        StrandShine = lerp(1.0, smoothstep(0.15, 0.75, Lock * 0.5 + Fiber * 0.5) * 1.35, Split);
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
     float3 HairHalf = normalize(lerp(H, S.V, saturate(Globals.ToonHairSpecularParams2.w)));
-    float3 T1 = normalize(Strand + N * (Globals.ToonHairSpecularParams.z + ControlShift));
+    float3 T1 = normalize(Strand + N * (Globals.ToonHairSpecularParams.z + ControlShift + StrandShift));
     float3 T2 = normalize(Strand + N * (Globals.ToonHairSpecularParams2.z + ControlShift * 0.5));
     float TdotH1 = dot(T1, HairHalf);
     float TdotH2 = dot(T2, HairHalf);
     float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecularParams.y, 1.0)) *
-                  smoothstep(-1.0, 0.0, TdotH1);
+                  smoothstep(-1.0, 0.0, TdotH1) * StrandShine;
     float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
     float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
@@ -464,6 +479,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Rim = Globals.ToonRimColorAndStrength.rgb *
                   lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
                   (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
+            const float SurfacePeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
+            Rim *= lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
 
             float DarkRim =
                 saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *

@@ -286,13 +286,13 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
         Toon.EyeParallaxDepthUv,
         Toon.EyeHighlightStrength,
         Toon.EyeHighlightExponent,
-        0.0f,
+        Toon.HairSpecularStrandSplit,
     };
     Globals.ToonSpecularParams = core::Vec4{
         Toon.SpecularStrength,
         Toon.MatCapStrength,
         Toon.MatCapShadowScale,
-        0.0f,
+        Toon.RimBlackSurfaceScale,
     };
     Globals.ToonOutlineParams = core::Vec4{
         Toon.OutlineWidthPixels * PixelScale,

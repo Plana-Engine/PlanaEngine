@@ -727,6 +727,8 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 1.0)
         .Field("Shading.RimFresnelExponent", &Self::Shading, &render::ToonShadingParams::RimFresnelExponent)
         .Range(0.25, 16.0)
+        .Field("Shading.RimBlackSurfaceScale", &Self::Shading, &render::ToonShadingParams::RimBlackSurfaceScale)
+        .Range(0.0, 1.0)
         .Field("Shading.RimDarkStrength", &Self::Shading, &render::ToonShadingParams::RimDarkStrength)
         .Range(0.0, 1.0)
         .Field(
@@ -761,6 +763,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
         .AtLeast(1.0)
+        .Field("Shading.HairSpecularStrandSplit", &Self::Shading, &render::ToonShadingParams::HairSpecularStrandSplit)
+        .Range(0.0, 1.0)
         .Field("Shading.HairSpecularShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSpecularShiftRatio)
         .Field("Shading.HairSphericalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalBlend)
         .Range(0.0, 1.0)
