@@ -2,7 +2,7 @@
 """Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them:
 the scene for judging the renderer on a picture close to a real game.
 
-    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker and Pillow (pip install pillow)
+    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker, Pillow and numpy
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
         --scene-dir engine://local/scenes/city_alley
@@ -17,7 +17,7 @@ Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused
   content/local/models/<asset>/      README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
   content/local/skies/<name>/        README.md of the sky
-  content/local/textures/city_alley/ how wet the road is, by day and by night
+  content/local/textures/city_alley/ how wet the road is, by day and by night, and the stains of city_alley_stains.py
   content/cooked/                    keys engine://models/<asset>, engine://skies/<name> and engine://textures/city_alley/<name>
   content/local/scenes/city_alley/   lookdev_day.scene.json, lookdev_night.scene.json
 
@@ -54,7 +54,11 @@ DOWNLOADS = downloads_directory() / "city_alley"
 MODELS_DIRECTORY = LOCAL_CONTENT / "models"
 SCENES_DIRECTORY = LOCAL_CONTENT / "scenes" / "city_alley"
 TEXTURES_DIRECTORY = LOCAL_CONTENT / "textures" / "city_alley"
+TEXTURES_KEY = "engine://textures/city_alley"
 ROAD_WETNESS = {False: "road_puddles", True: "road_after_rain"}  # by whether it is night
+
+APARTMENTS = "modular_urban_apartments_facade"
+PLASTER_DIRT = 0.12  # The "dirt" of LayeredSurface.slang: hides that the scan repeats every three meters.
 
 MODELS = {
     asset: PolyHavenModel(asset, files)
@@ -256,20 +260,6 @@ class Level:
                     "position": [round((a + b) / 2, 4) for a, b in zip(low, high, strict=True)],
                     "scale": [round(b - a, 4) for a, b in zip(low, high, strict=True)],
                 },
-            },
-        )
-
-    def decal(self, texture, position, rotation, size, color, opacity):
-        self.add(
-            "Decal",
-            {
-                "Decal": {
-                    "base_color_texture_path": texture,
-                    "color": color,
-                    "opacity": opacity,
-                    "size_m": size,
-                },
-                "Transform": {"position": position, "rotation": rotation},
             },
         )
 
@@ -529,12 +519,11 @@ def build_props(level):
 
 
 def build_decals(level):
-    grime = "engine://decals/grime_stain"
     level.add(
         "RoadWetness",
         {
             "Decal": {
-                "base_color_texture_path": f"engine://textures/city_alley/{ROAD_WETNESS[level.night]}",
+                "base_color_texture_path": f"{TEXTURES_KEY}/{ROAD_WETNESS[level.night]}",
                 "opacity": 0.0,
                 "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
                 "wetness_ratio": 1.0,
@@ -545,19 +534,9 @@ def build_decals(level):
             },
         },
     )
-    left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
-    for x, yaw, y, z, width, height, opacity in (
-        (left, 90.0, 1.0, 4.0, 1.0, 2.2, 0.75),
-        (left, 90.0, 0.8, 0.6, 2.4, 1.6, 0.7),
-        (left, 90.0, 0.8, -3.4, 2.0, 1.6, 0.7),
-        (left, 90.0, 5.4, -8.0, 0.9, 3.0, 0.6),
-        (left, 90.0, 6.0, 5.4, 1.2, 2.0, 0.5),
-        (right, -90.0, 0.8, -1.4, 2.0, 1.5, 0.7),
-        (right, -90.0, 2.9, 0.7, 1.8, 2.0, 0.6),
-        (right, -90.0, 0.9, 4.9, 2.2, 1.7, 0.6),
-        (right, -90.0, 0.8, -4.9, 2.0, 1.6, 0.7),
-    ):  # A decal shines along -Z: into the wall.
-        level.decal(grime, [x, y, z], [0.0, yaw, 0.0], [width, height, 0.3], [0.12, 0.1, 0.08], opacity)
+    import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
+
+    city_alley_stains.place_stains(level, APARTMENTS, gltf_path, TEXTURES_KEY)
 
 
 def light(level, name, kind, position, components, target=None):
@@ -731,7 +710,36 @@ def build_scene(night):
     }
 
 
+def write_plaster(directory):
+    """The plaster of the houses with LayeredSurface.slang over the scan's textures. Returns the file and its key."""
+    gltf = json.loads(gltf_path(APARTMENTS).read_text(encoding="utf-8"))
+    model_key = f"engine://models/{APARTMENTS}"
+    index = next(i for i, material in enumerate(gltf["materials"]) if material["name"] == f"{APARTMENTS}_plaster")
+    material = gltf["materials"][index]
+    path = directory / "plaster.material.json"
+    write_canonical(
+        path,
+        {
+            "schema_version": 1,
+            "albedo_texture": f"{model_key}/tex_{material['pbrMetallicRoughness']['baseColorTexture']['index']}_albedo",
+            "base_color": [1.0, 1.0, 1.0, 1.0],
+            "custom_params": [0.0, PLASTER_DIRT, 0.0, 0.0],
+            "custom_shader": "engine://shaders/LayeredSurface.slang",
+            "custom_texture": f"{TEXTURES_KEY}/layer_noise",
+            "double_sided": True,
+            "metallic": 0.0,
+            "normal_texture": f"{model_key}/tex_{material['normalTexture']['index']}_normal",
+            "orm_texture": f"{model_key}/orm_mat_{index}",
+            "roughness": 1.0,
+        },
+    )
+    return path, f"{model_key}/mat_{index}"
+
+
 def cook_content(cooker):
+    import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
+    from material_library_maps import write_layer_noise  # noqa: PLC0415
+
     for asset, model in MODELS.items():
         print(f"[fetch_city_alley] building {asset}")
         directory = MODELS_DIRECTORY / asset
@@ -749,7 +757,13 @@ def cook_content(cooker):
     for night, name in ROAD_WETNESS.items():
         path = TEXTURES_DIRECTORY / f"{name}.png"
         draw_road_wetness(path, after_rain=night)
-        cook(cooker, path, f"engine://textures/city_alley/{name}", "--compress-textures")
+        cook(cooker, path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
+    for name, path in city_alley_stains.write_images(TEXTURES_DIRECTORY).items():
+        cook(cooker, path, f"{TEXTURES_KEY}/{name}")
+    noise = TEXTURES_DIRECTORY / "layer_noise.png"
+    write_layer_noise(noise)
+    cook(cooker, noise, f"{TEXTURES_KEY}/layer_noise")
+    cook(cooker, *write_plaster(MODELS_DIRECTORY / APARTMENTS))  # Takes the place of the model's own material.
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
     cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
