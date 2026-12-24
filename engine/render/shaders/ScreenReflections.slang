@@ -170,7 +170,17 @@ float TracedShare(float Roughness, bool Glass) {
     return Glass ? 1.0 : 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
 }
 
-ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
+// Where the GPU traces rays, one pixel of each two by two traces for a surface rougher than this, another one each
+// frame. So rough a reflection changes little from pixel to pixel.
+static const float SparseTraceRoughness = 0.4;
+
+uint2 SparselyTracedPixel(uint2 Pixel) {
+    const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
+    return (Pixel & ~1u) + Order[Push.NoiseFrame & 3u];
+}
+
+// `Sparse` leaves out the pixels of a rough surface whose neighbour traces for them.
+ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Sparse) {
     ReflectionRay Ray;
     Ray.Valid = false;
     Ray.Start = float3(0.0, 0.0, 0.0);
@@ -188,7 +198,9 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     float4 NormalRoughness = SampleNormalRoughness(Uv);
     float Roughness = NormalRoughness.a;
     const float Share = TracedShare(Roughness, IsGlassAt(Uv));
-    if (Share <= 0.0) {
+    const bool NeighbourTraces =
+        Sparse && Roughness > SparseTraceRoughness && any(SparselyTracedPixel(Pixel) != Pixel);
+    if (Share <= 0.0 || NeighbourTraces) {
         return Ray;
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
@@ -277,12 +289,13 @@ ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
 [shader("fragment")]
 ReflectionOutput TraceMain(FullscreenOutput Input) {
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
-    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy));
+    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), false);
     if (!Ray.Valid) {
         return NoReflection();
     }
     ReflectionOutput Reflection = SampleScreenHit(Globals, Ray);
     Reflection.Color.a *= Ray.RoughnessFade;
+    Reflection.Color.rgb *= Reflection.Color.a;
     return Reflection;
 }
 
@@ -327,6 +340,7 @@ float LobeRadiusPixels(float Roughness, float ViewZ, float HitDistance) {
     return Roughness * Roughness * PixelsPerRadian * DistanceShare;
 }
 
+// The colour is the mean of the pixels with an alpha, so a pixel without a ray takes no part in it.
 float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterNormalRoughness, float Spread) {
     // Half a pixel off the grid the sampler blends two pixels, so the taps leave no gaps.
     const float Radius = 1.0 + 0.5 * Spread;
@@ -347,13 +361,13 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
             WeightSum += Weight;
         }
     }
-    return Sum / WeightSum;
+    return float4(Sum.rgb / max(Sum.a, 1e-4), Sum.a / WeightSum);
 }
 
 // Filters the noisy trace over its neighbours and over the frames. The long history is held to the range of the last
 // few frames around the pixel, so light that is gone fades fast and light that few rays reach is kept.
-[shader("fragment")]
-AccumulatedReflection ResolveMain(FullscreenOutput Input) {
+// `Sparse` tells that rays traced the reflection, see SparseTraceRoughness.
+AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
     const float2 CenterUv = DepthPixelUv(Uv);
     const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(CenterUv));
@@ -364,7 +378,13 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const float3 P = ViewPositionFromUv(CenterUv, CenterZ);
     const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
-    const float4 Current = FilterTrace(Uv, P, ViewNormal, CenterNormalRoughness, Spread);
+    const float ReflectedShare = TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv));
+    float4 Current = FilterTrace(Uv, P, ViewNormal, CenterNormalRoughness, Spread);
+    const bool HasRay = Current.a > 0.0;
+    // Every ray finds a colour, so the alpha of the trace only tells which pixels have a ray.
+    if (Sparse) {
+        Current.a = HasRay ? ReflectedShare : 0.0;
+    }
     AccumulatedReflection Out;
     Out.Color = Current;
     Out.RecentAndDepth = float4(Current.rgb, CenterZ);
@@ -372,7 +392,11 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
         return Out;
     }
 
-    const float HitDistance = LoadReflection(Push.HitDistanceBindless, Uv).r;
+    const uint2 Pixel = uint2(Input.Position.xy);
+    const uint2 RayPixel =
+        (Sparse && CenterNormalRoughness.a > SparseTraceRoughness) ? SparselyTracedPixel(Pixel) : Pixel;
+    const float HitDistance =
+        LoadReflection(Push.HitDistanceBindless, (float2(RayPixel) + 0.5) * Push.OutputInverseResolution).r;
     float2 PreviousUv;
     if (!FindPreviousUv(Globals, P - TowardEye(P) * HitDistance, PreviousUv)) {
         return Out;
@@ -417,9 +441,21 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     History.rgb = lerp(History.rgb, Mean, BlurShare);
     // The new frame spreads the same way, or a bright ray would show as a dot in the frame it arrives.
     const float3 SpreadCurrent = lerp(Current.rgb, Mean, BlurShare * HistoryShare);
-    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, AccumulatedShare * HistoryShare);
-    Out.Color.a = min(Out.Color.a, TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv)));
+    // A thin rough part has no ray of its own in some frames and keeps what it had.
+    const bool KeepsHistory = Sparse && !HasRay;
+    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, KeepsHistory ? 1.0 : AccumulatedShare * HistoryShare);
+    Out.Color.a = min(Out.Color.a, ReflectedShare);
     Out.RecentAndDepth.rgb =
-        lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), RecentShare * HistoryShare);
+        lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), KeepsHistory ? 1.0 : RecentShare * HistoryShare);
     return Out;
+}
+
+[shader("fragment")]
+AccumulatedReflection ResolveMain(FullscreenOutput Input) {
+    return ResolveReflection(Input, false);
+}
+
+[shader("fragment")]
+AccumulatedReflection ResolveRaysMain(FullscreenOutput Input) {
+    return ResolveReflection(Input, true);
 }

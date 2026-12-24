@@ -79,7 +79,8 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
     Shared.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Shared.StepCount = Shape.StepCount;
     Shared.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
-    Shared.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
+    Shared.MaxRoughness =
+        Shape.RaysTraceRoughSurfaces && RayScene.Active ? 1.0f : std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
     SetViewShape(Shared, F);
     Shared.OutputInverseResolution =
         1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
@@ -173,7 +174,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     );
     AddFullscreenPass(
         "ScreenReflectionResolvePass",
-        Pipelines.ScreenReflectionResolvePipeline,
+        RayScene.Active ? Pipelines.ScreenReflectionResolveRaysPipeline : Pipelines.ScreenReflectionResolvePipeline,
         OutputW,
         OutputH,
         [&](RenderGraph::PassBuilder& Builder) {
