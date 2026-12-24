@@ -16,10 +16,10 @@ Each becomes its own pull request; none may be opened, and none of these branche
 | `claude/next-bundle-b` | Image quality and speed: white specks, prepass depth, wires, arms, hair rim, lamp and sun shadow filters, mip bias, far side of toon characters |
 | `claude/next-bundle-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 
-Newer rounds sit on top of `claude/next-bundle-c`, newest tip `claude/next-decal-clusters`:
-
-- `claude/next-puddle-rim`: no bright line at the shore of puddles (belongs with the reflections of bundle A).
-- `claude/next-decal-clusters`: a decal is listed only in the clusters its box reaches (belongs in bundle B).
+Rounds 13 to 16 are folded in: puddle shores in A, box clusters, wires in the anti-aliasing history and the depth
+prepass changes in B.
+C still sits on the B of before the last commit, 094074f00 "Always draw the depth prepass".
+It changes scripts only, so put its commits on the newest B before the pull requests.
 
 Golden images, measured on Lavapipe against those in main:
 
@@ -90,11 +90,14 @@ A custom shader's load time was not measured.
 
 ## GPU time (RTX 5080, 1920x1080, reflections High, alley wide view)
 
-Night limit 5.7 ms. Night wide view on the newest tip: 5.69 to 5.74.
-The stains of bundle C cost 0.12 (0.07 of it in the depth prepass) and its window rooms 0.1; box clusters win back 0.05.
-Reading the noise of LayeredSurface.slang for one axis only won nothing.
-Largest night passes: main surface pass 1.6 (0.95 of it local lights, 0.33 of that shadow filtering), reflection trace
-0.74, depth prepass 0.36, lamp shadow atlas 0.27, ray scene update 0.22.
+Working limit at night 5.7 ms.
+With rooms and stains, wide view: night 5.08 to 5.16, day 3.31 to 3.34 (before round 16: 5.73 and 3.61).
+Low settings (no reflections, traced shadows, GI or AO), night: 3.50 before, 2.96 now.
+Round 16: the lit pass wrote the depth of the prepass again, which cost a third of it (1.65 to 1.13).
+The prepass now always runs, so nothing else has to write depth; only reflection probe faces do.
+Structures that are refitted are built with FAST_BUILD: ray scene 0.226 to 0.148, trace cost unchanged.
+The stains of bundle C cost 0.12 and its window rooms 0.1.
+Next options: shadow maps without a fragment shader for opaque casters (about 0.07), the parked shadow cache.
 
 Tried in the saving rounds without a gain: skipping lights whose shadow is 0 (5.21 against 5.21); tracing whole 2x2 quads
 for rough reflections (0.73 against 0.73, `tools/captured_shaders/`).
@@ -108,8 +111,11 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 1. (Done: the bright line at the shore of puddles.)
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
 3. (Done: thin bars and pipes reflect the right light since "Trace a ray for thin parts", in bundle A.)
-4. The mesh of air conditioners sparkles in motion.
-5. Far reflections of rough maps would need a roughness mip bake and a recook.
+4. (Mostly done: the mesh of air conditioners has the right brightness; it is still grainier than a 3x render, and its left
+   edge is dotted.)
+   ReconstructViewNormal is wrong on wires one pixel wide, which darkens their sun rays and AO a little.
+5. Rough reflections show worm-like noise in motion.
+6. Far reflections of rough maps would need a roughness mip bake and a recook.
 
 The polishing rounds cover the scene only (agreed 2026-12-24 04:27 UTC): lighting, shadows, reflections, materials, image
 quality, GPU time.
