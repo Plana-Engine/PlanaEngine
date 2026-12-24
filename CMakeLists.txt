@@ -56,8 +56,8 @@ if(PLANA_SHIPPING AND CMAKE_HOST_WIN32)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static")
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 endif()
-# Shipping builds install only the libraries a game or the cooker links: their notices are the package's
-# licenses/third_party.
+# Shipping builds install only the libraries a game or the cooker links; the game's own go into the package's
+# ThirdPartyNotices.txt.
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
 endif()
@@ -465,20 +465,24 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_vvl_libs)
     endif()
 
-    # Shipping builds stage the copyright notice of every library they install (what a game or the cooker links: see
-    # VCPKG_MANIFEST_FEATURES above; vcpkg-* ports are build helpers) in <bin>/licenses/third_party/ for the game
-    # package (plana_cooker --package), and no shader compiler: they read cooked SPIR-V.
+    # Shipping builds stage the copyright notice of every library a game links in <bin>/licenses/ (plana_cooker --package
+    # joins them into the package's ThirdPartyNotices.txt), and no shader compiler: games read cooked SPIR-V. A library
+    # counts as part of the game unless it is listed here, so a new one is never left out silently. Not in a game:
+    # vcpkg-* build helpers and the libraries only plana_cooker links (the "cooker" feature of vcpkg.json and what
+    # those need).
     if(PLANA_SHIPPING)
-        set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/third_party")
+        set(_plana_cooker_ports directx-headers directxmath directxtex fastgltf meshoptimizer simdjson simdutf stb)
+        set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses")
         file(REMOVE_RECURSE "${_plana_notice_dir}")
         file(GLOB _plana_notices "${_plana_vcpkg_prefix}/share/*/copyright")
         foreach(_plana_notice IN LISTS _plana_notices)
             get_filename_component(_plana_port_dir "${_plana_notice}" DIRECTORY)
             get_filename_component(_plana_port "${_plana_port_dir}" NAME)
-            if(NOT _plana_port MATCHES "^vcpkg-")
+            if(NOT _plana_port MATCHES "^vcpkg-" AND NOT _plana_port IN_LIST _plana_cooker_ports)
                 configure_file("${_plana_notice}" "${_plana_notice_dir}/${_plana_port}.txt" COPYONLY)
             endif()
         endforeach()
+        unset(_plana_cooker_ports)
         unset(_plana_notice_dir)
         unset(_plana_notices)
         unset(_plana_port_dir)
@@ -494,10 +498,13 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
 endif()
 unset(_plana_vcpkg_prefix)
 
-# Stage the engine shader folder (Slang sources and shader data files; shipping builds, which compile no Slang: the
-# data files only, packed whole into the game's .pak) next to binaries for CWD-independent execution
+# Stage the engine shader folder (Slang sources, shader data files and their licenses; shipping builds, which compile
+# no Slang, leave out the sources and pack the rest whole into the game's .pak) next to binaries for CWD-independent
+# execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
-file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
+file(GLOB _plana_engine_shaders
+     "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds"
+     "${CMAKE_SOURCE_DIR}/engine/render/shaders/LICENSE.txt")
 if(NOT PLANA_SHIPPING)
     file(GLOB _plana_engine_slang "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang")
     list(APPEND _plana_engine_shaders ${_plana_engine_slang})

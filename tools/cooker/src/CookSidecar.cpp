@@ -90,4 +90,18 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     return Parsed;
 }
 
+core::Result<ImageCookSidecar> ParseImageCookSidecar(std::string_view Text) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("not valid JSON"));
+    }
+    core::JsonObjectReader Reader(*Root, "image cook sidecar");
+    ImageCookSidecar Parsed;
+    Reader.Read("unrelated_channels", Parsed.UnrelatedChannels);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    return Parsed;
+}
+
 }  // namespace plana::cooker

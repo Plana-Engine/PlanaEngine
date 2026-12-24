@@ -73,8 +73,8 @@ if(PLANA_SHIPPING)
     # Windows takes DLLs from System32 only, not from the folder the program runs in: the flag (0x800 =
     # LOAD_LIBRARY_SEARCH_SYSTEM32) covers those the program names. Some system DLLs load others by name as they start,
     # so all that Windows does not hold ready itself (KnownDLLs) start after SetDefaultDllDirectories in Main.cpp.
-    target_link_options(plana_launcher PRIVATE "/DEPENDENTLOADFLAG:0x800" "/IGNORE:4199")
-    foreach(_plana_library IN ITEMS bcrypt crypt32 dbghelp dinput8 dwmapi dxgi setupapi version winhttp winmm)
+    target_link_options(plana_launcher PRIVATE "/DEPENDENTLOADFLAG:0x800")
+    foreach(_plana_library IN ITEMS bcrypt crypt32 dwmapi dxgi winhttp)
         target_link_options(plana_launcher PRIVATE "/DELAYLOAD:${_plana_library}.dll")
     endforeach()
     target_link_libraries(plana_launcher PRIVATE delayimp)
