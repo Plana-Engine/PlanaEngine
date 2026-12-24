@@ -14,7 +14,7 @@ namespace {
 using namespace plana;
 
 void AskForPlayers(runtime::Runtime& Engine, u32 Count) {
-    REQUIRE(Engine.SendRequestJson("LocalPlayersRequest", core::Json{{"count", Count}}));
+    REQUIRE(Engine.SendRecordedRequest("LocalPlayersRequest", core::Json{{"count", Count}}));
 }
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig(const char* Name) {

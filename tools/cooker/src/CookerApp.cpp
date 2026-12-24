@@ -1,6 +1,7 @@
 #include "plana/cooker/CookerApp.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <format>
@@ -58,58 +59,63 @@ std::string GetCookerUsageText() {
            "  -h, --help                 Show this help message\n";
 }
 
+namespace {
+
+struct ValueArgument {
+    std::string_view Name;
+    std::string CookerCliOptions::* Target = nullptr;
+};
+
+constexpr std::array<ValueArgument, 8> ValueArguments{{
+    {.Name = "--input", .Target = &CookerCliOptions::InputPath},
+    {.Name = "-i", .Target = &CookerCliOptions::InputPath},
+    {.Name = "--output", .Target = &CookerCliOptions::OutputCookedDirectory},
+    {.Name = "-o", .Target = &CookerCliOptions::OutputCookedDirectory},
+    {.Name = "--prefix", .Target = &CookerCliOptions::LogicalPrefix},
+    {.Name = "--model", .Target = &CookerCliOptions::ModelPath},
+    {.Name = "--model-prefix", .Target = &CookerCliOptions::ModelPrefix},
+    {.Name = "--package", .Target = &CookerCliOptions::PackageGame},
+}};
+
+struct SwitchArgument {
+    std::string_view Name;
+    bool CookerCliOptions::* Target = nullptr;
+    bool Value = true;
+};
+
+constexpr std::array<SwitchArgument, 7> SwitchArguments{{
+    {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
+    {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
+    {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
+    {.Name = "--no-mips", .Target = &CookerCliOptions::GenerateMipmaps, .Value = false},
+    {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
+    {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
+    {.Name = "--json", .Target = &CookerCliOptions::PrintJson},
+}};
+
+}  // namespace
+
 core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view> Args) {
     CookerCliOptions Options{};
-
-    for (std::size_t Index = 0; Index < Args.size(); ++Index) {
+    for (usize Index = 0; Index < Args.size() && !Options.ShowHelp; ++Index) {
         const std::string_view Arg = Args[Index];
-        const auto TakeValue = [&]() -> std::optional<std::string> {
-            if (Index + 1 >= Args.size()) {
-                return std::nullopt;
-            }
-            return std::string(Args[++Index]);
-        };
-        const auto MissingValue = [Arg]() {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("Missing value for '{}'", Arg));
-        };
-
-        if (Arg == "-h" || Arg == "--help") {
-            Options.ShowHelp = true;
-            return Options;
+        if (const auto Switch = std::ranges::find(SwitchArguments, Arg, &SwitchArgument::Name);
+            Switch != SwitchArguments.end()) {
+            Options.*(Switch->Target) = Switch->Value;
+            continue;
         }
-        std::string* ValueTarget = nullptr;
-        if (Arg == "--input" || Arg == "-i") {
-            ValueTarget = &Options.InputPath;
-        } else if (Arg == "--output" || Arg == "-o") {
-            ValueTarget = &Options.OutputCookedDirectory;
-        } else if (Arg == "--prefix") {
-            ValueTarget = &Options.LogicalPrefix;
-        } else if (Arg == "--model") {
-            ValueTarget = &Options.ModelPath;
-        } else if (Arg == "--model-prefix") {
-            ValueTarget = &Options.ModelPrefix;
-        } else if (Arg == "--package") {
-            ValueTarget = &Options.PackageGame;
-        } else if (Arg == "--no-lods") {
-            Options.GenerateLods = false;
-        } else if (Arg == "--no-mips") {
-            Options.GenerateMipmaps = false;
-        } else if (Arg == "--force") {
-            Options.ForceRecook = true;
-        } else if (Arg == "--compress-textures") {
-            Options.CompressTextures = true;
-        } else if (Arg == "--json") {
-            Options.PrintJson = true;
-        } else {
+        const auto Option = std::ranges::find(ValueArguments, Arg, &ValueArgument::Name);
+        if (Option == ValueArguments.end()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("Unknown option: '{}'", Arg));
         }
-        if (ValueTarget != nullptr) {
-            std::optional<std::string> Value = TakeValue();
-            if (!Value) {
-                return MissingValue();
-            }
-            *ValueTarget = std::move(*Value);
+        if (Index + 1 == Args.size()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("Missing value for '{}'", Arg));
         }
+        ++Index;
+        Options.*(Option->Target) = Args[Index];
+    }
+    if (Options.ShowHelp) {
+        return Options;
     }
 
     if (Options.InputPath.empty()) {
@@ -337,6 +343,7 @@ i32 RunWaterFlowCook(const CookerCliOptions& Options, const std::filesystem::pat
         core::Json Report{
             {"ok", true},
             {"water_flow_key", Water.LogicalKey},
+            {"surface_mesh_key", Water.SurfaceMeshKey},
             {"cooked_path", Water.CookedRelativePath},
             {"skipped_up_to_date", Water.SkippedUpToDate},
             {"manifest_path", Water.ManifestPath},

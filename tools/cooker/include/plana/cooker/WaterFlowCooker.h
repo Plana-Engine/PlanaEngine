@@ -2,7 +2,8 @@
 
 // Bakes where a river runs, ahead of time like a navigation mesh. A <name>.water.json names an already cooked terrain
 // model and the places where water rises; the cook runs WaterFlowSimulation on it until the flow settles and stores
-// height, depth and velocity per cell (plana/asset/WaterFlowMap.h):
+// height, depth, velocity and foam per cell (plana/asset/WaterFlowMap.h), and the mesh of the water surface under
+// <key>/surface:
 //   {"terrain": "game://models/stream", "cell_size_m": 0.1,
 //    "sources": [{"position_xz_m": [1.8, 2.2], "radius_m": 1.2, "flow_cubic_m_per_sec": 1.4}]}
 // Only the highest ground at each spot counts, so a bridge or an overhang in the terrain model blocks the water.
@@ -51,6 +52,7 @@ struct WaterFlowCookOptions {
 struct WaterFlowCookSummary {
     std::string LogicalKey;
     std::string CookedRelativePath;
+    std::string SurfaceMeshKey;
     bool SkippedUpToDate = false;
     u32 CellCountX = 0;
     u32 CellCountZ = 0;

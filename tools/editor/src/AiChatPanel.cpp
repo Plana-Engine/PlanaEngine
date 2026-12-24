@@ -268,7 +268,8 @@ AiChatPanel::AiChatPanel(
     , StateDirectory(std::move(ChatState.Directory))
     , StateLock(std::move(ChatState.Lock))
     , AgentPort(RestartAgentPort)
-    , AutoConnect(ConnectAtStart)
+    // What the launcher installed is no checkout: there the agent starts only when the user asks for the chat.
+    , AutoConnect(ConnectAtStart && !FindRepositoryRoot(GetExecutableDirectory()).empty())
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());

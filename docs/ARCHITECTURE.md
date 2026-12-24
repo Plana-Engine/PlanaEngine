@@ -31,6 +31,7 @@ flowchart TD
         Agent["agent"]
         Launch["launch"]
         Cooker["cooker"]
+        Launcher["launcher"]
     end
     subgraph Composition
         Runtime["runtime"]
@@ -63,6 +64,7 @@ flowchart TD
     Editor --> Agent --> Runtime
     Launch --> Runtime
     Cooker --> Asset
+    Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
     Gameplay --> AI & Anim & Physics
     RenderExtract --> Render & Physics & Anim & Particles
@@ -106,6 +108,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
+| `plana::launcher_lib` | Installs and updates released engines | `core`, `platform` |
 | `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
 
@@ -167,7 +170,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
   되감기 키프레임만은 다시 만들 수 없는 SDK 상태(Jolt 바디·캐릭터, 내비 메시, 애니메이션 캐시)를 각 모듈의 `CaptureSnapshot`으로 함께 저장합니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
-  `.ReadOnly()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
   골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
@@ -339,10 +342,15 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
   출시 게임(`PLANA_SHIPPING`)은 `launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
+- **배포와 런처**: 소스를 받지 않는 사람에게는 `PlanaEngineSetup.exe` 하나만 주고, 이 프로그램이 설치 화면이자 설치된 뒤의 런처입니다.
+  설치된 런처는 이 저장소의 최신 GitHub 릴리스에서 `manifest.json`을 읽고, 바뀐 묶음(pack)만 받습니다.
+  사용자가 고친 파일은 덮어쓰지 않고 `kept_changes/`로 옮깁니다.
+  엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`rhi::CanRunEngine`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
-- **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도를 저장합니다.
+- **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
+  수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
@@ -386,6 +394,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
+| 배포본 만들기 | GitHub Actions의 `Release`를 수동 실행 (공개하지 않고 인스톨러와 파일 목록만 만듦, `scripts/release/build_release.py`) |
+| 배포본 공개 | 키를 가진 사람이 `release-preview.zip`을 받아 `scripts/release/sign_release.ps1`로 서명하고, 그 서명으로 GitHub Actions의 `Publish release` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
+| 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
 | 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
@@ -400,6 +411,6 @@ PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images`�
 
 ## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`(cli, cooker, editor), `games/<이름>/`, `tests/`(모듈별 테스트, 테스트 씬, 골든)
+- `engine/<모듈>/`, `tools/`(cli, cooker, editor, launcher), `games/<이름>/`, `tests/`(모듈별 테스트, 테스트 씬, 골든)
 - `content/`: `engine://` 원본, `cmake/`: 빌드 도우미와 구조 검사, `docs/research/`: 참고용 조사
-- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `cloud/`
+- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `cloud/`, `release/`(배포본)

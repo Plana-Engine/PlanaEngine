@@ -1,12 +1,12 @@
 #include "plana/rhi/Device.h"
 
 #include <algorithm>
-#include <cstdio>
+#include <array>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "DeviceInternal.h"
@@ -55,66 +55,27 @@ void ConfigureValidationLayerSearchPath() {
     constexpr char PathSeparator = ':';
 #endif
 
-    std::string CurrentLayerPath = platform::ReadEnvironmentVariable("VK_ADD_LAYER_PATH");
-    bool Modified = false;
-
+    std::string LayerPath = platform::ReadEnvironmentVariable("VK_ADD_LAYER_PATH");
     for (const std::filesystem::path& Directory : CandidateDirs) {
-        if (Directory.empty()) {
+        const std::string DirectoryString = Directory.string();
+        if (!std::filesystem::exists(Directory / "VkLayer_khronos_validation.json", Ec) ||
+            LayerPath.contains(DirectoryString)) {
             continue;
         }
-        const std::filesystem::path Manifest = Directory / "VkLayer_khronos_validation.json";
-        if (std::filesystem::exists(Manifest, Ec) && !Ec) {
-            const std::string DirectoryString = Directory.string();
-            if (CurrentLayerPath.find(DirectoryString) == std::string::npos) {
-                if (!CurrentLayerPath.empty()) {
-                    CurrentLayerPath.push_back(PathSeparator);
-                }
-                CurrentLayerPath.append(DirectoryString);
-                Modified = true;
-            }
+        if (!LayerPath.empty()) {
+            LayerPath.push_back(PathSeparator);
         }
+        LayerPath.append(DirectoryString);
     }
-
-    if (Modified) {
-        SetEnvironmentVar("VK_ADD_LAYER_PATH", CurrentLayerPath);
+    if (!LayerPath.empty()) {
+        SetEnvironmentVar("VK_ADD_LAYER_PATH", LayerPath);
     }
 }
 
 bool HasLayer(const std::vector<VkLayerProperties>& Layers, const char* Name) {
     return std::ranges::any_of(Layers, [Name](const VkLayerProperties& Prop) {
-        return std::strcmp(Prop.layerName, Name) == 0;
+        return std::string_view(Prop.layerName) == Name;
     });
-}
-
-bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const char* Name) {
-    return std::ranges::any_of(Extensions, [Name](const VkExtensionProperties& Prop) {
-        return std::strcmp(Prop.extensionName, Name) == 0;
-    });
-}
-
-bool FindRayQuerySupport(VkPhysicalDevice PhysicalDevice) {
-    u32 ExtensionCount = 0;
-    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &ExtensionCount, nullptr);
-    std::vector<VkExtensionProperties> Extensions(ExtensionCount);
-    if (ExtensionCount > 0) {
-        vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &ExtensionCount, Extensions.data());
-    }
-    if (!HasExtension(Extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) ||
-        !HasExtension(Extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME) ||
-        !HasExtension(Extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME)) {
-        return false;
-    }
-    VkPhysicalDeviceAccelerationStructureFeaturesKHR AccelerationStructure{};
-    AccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
-    VkPhysicalDeviceRayQueryFeaturesKHR RayQuery{};
-    RayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
-    RayQuery.pNext = &AccelerationStructure;
-    VkPhysicalDeviceFeatures2 Features{};
-    Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    Features.pNext = &RayQuery;
-    vkGetPhysicalDeviceFeatures2(PhysicalDevice, &Features);
-    return AccelerationStructure.accelerationStructure == VK_TRUE && RayQuery.rayQuery == VK_TRUE &&
-        AccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind == VK_TRUE;
 }
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
@@ -123,54 +84,40 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     const VkDebugUtilsMessengerCallbackDataEXT* CallbackData,
     void* UserData
 ) {
-    if ((MessageType == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT) &&
-        ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) == 0) && CallbackData->pMessageIdName != nullptr &&
-        std::strcmp(CallbackData->pMessageIdName, "Loader Message") == 0) {
-        return VK_FALSE;
-    }
     if (UserData == nullptr || CallbackData == nullptr || CallbackData->pMessage == nullptr) {
         return VK_FALSE;
     }
-
-    auto* State = static_cast<DeviceImplState*>(UserData);
-    const std::string Message(CallbackData->pMessage);
-
-    {
-        std::scoped_lock Lock(State->ValidationMutex);
-        if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
-            ++State->Validation.ErrorCount;
-            if (State->Validation.Messages.size() < 64) {
-                State->Validation.Messages.push_back("[ERROR] " + Message);
-            }
-        } else if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
-            ++State->Validation.WarningCount;
-            if (State->Validation.Messages.size() < 64) {
-                State->Validation.Messages.push_back("[WARN] " + Message);
-            }
-        } else {
-            ++State->Validation.InfoCount;
-        }
+    // The messenger is created for errors and warnings only.
+    const bool IsError = (Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
+    const bool FromLoader = MessageType == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT &&
+        CallbackData->pMessageIdName != nullptr && std::string_view(CallbackData->pMessageIdName) == "Loader Message";
+    if (FromLoader && !IsError) {
+        return VK_FALSE;
     }
 
-    if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
+    const std::string Message(CallbackData->pMessage);
+    if (IsError) {
         PLANA_LOG_ERROR("{}", Message);
-    } else if ((Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
+    } else {
         PLANA_LOG_WARN("{}", Message);
+    }
+
+    auto* State = static_cast<DeviceImplState*>(UserData);
+    std::scoped_lock Lock(State->ValidationMutex);
+    ValidationStats& Stats = State->Validation;
+    (IsError ? Stats.ErrorCount : Stats.WarningCount) += 1;
+    constexpr usize MaxKeptMessages = 64;
+    if (Stats.Messages.size() < MaxKeptMessages) {
+        Stats.Messages.push_back((IsError ? "[ERROR] " : "[WARN] ") + Message);
     }
     return VK_FALSE;
 }
-
-}  // namespace
-
-namespace {
 
 [[nodiscard]] std::vector<VkLayerProperties> EnumerateInstanceLayers() {
     u32 LayerCount = 0;
     vkEnumerateInstanceLayerProperties(&LayerCount, nullptr);
     std::vector<VkLayerProperties> AvailableLayers(LayerCount);
-    if (LayerCount > 0) {
-        vkEnumerateInstanceLayerProperties(&LayerCount, AvailableLayers.data());
-    }
+    vkEnumerateInstanceLayerProperties(&LayerCount, AvailableLayers.data());
     return AvailableLayers;
 }
 
@@ -178,29 +125,15 @@ namespace {
     u32 ExtensionCount = 0;
     vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, nullptr);
     std::vector<VkExtensionProperties> AvailableExtensions(ExtensionCount);
-    if (ExtensionCount > 0) {
-        vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, AvailableExtensions.data());
-    }
+    vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, AvailableExtensions.data());
     return AvailableExtensions;
-}
-
-[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice) {
-    u32 DeviceExtensionCount = 0;
-    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, nullptr);
-    std::vector<VkExtensionProperties> DeviceExtensions(DeviceExtensionCount);
-    if (DeviceExtensionCount > 0) {
-        vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, DeviceExtensions.data());
-    }
-    return DeviceExtensions;
 }
 
 [[nodiscard]] std::vector<VkQueueFamilyProperties> EnumerateQueueFamilies(VkPhysicalDevice PhysicalDevice) {
     u32 QueueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(PhysicalDevice, &QueueFamilyCount, nullptr);
     std::vector<VkQueueFamilyProperties> QueueProps(QueueFamilyCount);
-    if (QueueFamilyCount > 0) {
-        vkGetPhysicalDeviceQueueFamilyProperties(PhysicalDevice, &QueueFamilyCount, QueueProps.data());
-    }
+    vkGetPhysicalDeviceQueueFamilyProperties(PhysicalDevice, &QueueFamilyCount, QueueProps.data());
     return QueueProps;
 }
 
@@ -280,10 +213,9 @@ namespace {
     InstanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     InstanceInfo.pApplicationInfo = &AppInfo;
     InstanceInfo.enabledLayerCount = static_cast<u32>(EnabledLayers.size());
-    InstanceInfo.ppEnabledLayerNames = EnabledLayers.empty() ? nullptr : EnabledLayers.data();
+    InstanceInfo.ppEnabledLayerNames = EnabledLayers.data();
     InstanceInfo.enabledExtensionCount = static_cast<u32>(EnabledInstanceExtensions.size());
-    InstanceInfo.ppEnabledExtensionNames =
-        EnabledInstanceExtensions.empty() ? nullptr : EnabledInstanceExtensions.data();
+    InstanceInfo.ppEnabledExtensionNames = EnabledInstanceExtensions.data();
     if (UseDebugMessenger) {
         InstanceInfo.pNext = &DebugCreateInfo;
     }
@@ -299,24 +231,31 @@ namespace {
     return {};
 }
 
-[[nodiscard]] bool HasRequiredFeatures(VkPhysicalDevice Candidate) {
-    VkPhysicalDeviceVulkan13Features Features13{};
-    Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-    VkPhysicalDeviceVulkan12Features Features12{};
-    Features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
-    Features12.pNext = &Features13;
-    VkPhysicalDeviceVulkan11Features Features11{};
-    Features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-    Features11.pNext = &Features12;
-    VkPhysicalDeviceFeatures2 Features2{};
-    Features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    Features2.pNext = &Features11;
-    vkGetPhysicalDeviceFeatures2(Candidate, &Features2);
+constexpr std::array<const char*, 3> RayQueryExtensions = {
+    VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
+    VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+    VK_KHR_RAY_QUERY_EXTENSION_NAME,
+};
 
-    return Features13.dynamicRendering == VK_TRUE && Features13.synchronization2 == VK_TRUE &&
-        Features12.timelineSemaphore == VK_TRUE && Features12.descriptorIndexing == VK_TRUE &&
-        Features12.bufferDeviceAddress == VK_TRUE && Features12.scalarBlockLayout == VK_TRUE &&
-        Features11.shaderDrawParameters == VK_TRUE && Features2.features.drawIndirectFirstInstance == VK_TRUE;
+[[nodiscard]] bool SupportsRayQuery(VkPhysicalDevice PhysicalDevice) {
+    const std::vector<VkExtensionProperties> Extensions = EnumerateDeviceExtensions(PhysicalDevice);
+    const bool HasExtensions = std::ranges::all_of(RayQueryExtensions, [&](const char* Name) {
+        return HasExtension(Extensions, Name);
+    });
+    if (!HasExtensions) {
+        return false;
+    }
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR AccelerationStructure{};
+    AccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    VkPhysicalDeviceRayQueryFeaturesKHR RayQuery{};
+    RayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+    RayQuery.pNext = &AccelerationStructure;
+    VkPhysicalDeviceFeatures2 Features{};
+    Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    Features.pNext = &RayQuery;
+    vkGetPhysicalDeviceFeatures2(PhysicalDevice, &Features);
+    return AccelerationStructure.accelerationStructure == VK_TRUE && RayQuery.rayQuery == VK_TRUE &&
+        AccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind == VK_TRUE;
 }
 
 [[nodiscard]] std::optional<u32> FindGraphicsQueueFamily(
@@ -342,6 +281,16 @@ namespace {
     return std::nullopt;
 }
 
+[[nodiscard]] i32 ScoreAdapter(VkPhysicalDeviceType Type, bool PreferSoftware) noexcept {
+    if (PreferSoftware && Type == VK_PHYSICAL_DEVICE_TYPE_CPU) {
+        return 3;
+    }
+    if (Type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+        return 2;
+    }
+    return Type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
+}
+
 [[nodiscard]] core::Result<void> PickPhysicalDevice(DeviceImplState& State, const DeviceConfig& Config) {
     u32 PhysicalCount = 0;
     vkEnumeratePhysicalDevices(State.Instance, &PhysicalCount, nullptr);
@@ -355,11 +304,7 @@ namespace {
     for (VkPhysicalDevice Candidate : PhysicalDevices) {
         VkPhysicalDeviceProperties Props{};
         vkGetPhysicalDeviceProperties(Candidate, &Props);
-        if (Props.apiVersion < VK_API_VERSION_1_3 || !HasRequiredFeatures(Candidate)) {
-            continue;
-        }
-        if (Config.EnableSwapchain &&
-            !HasExtension(EnumerateDeviceExtensions(Candidate), VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        if (!MeetsRequirements(Candidate, Config.EnableSwapchain)) {
             continue;
         }
         const std::optional<u32> QueueFamily =
@@ -368,14 +313,7 @@ namespace {
             continue;
         }
 
-        i32 Score = 100;
-        if (Config.PreferSoftwareAdapter && Props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
-            Score += 10000;
-        } else if (Props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-            Score += 1000;
-        } else if (Props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) {
-            Score += 500;
-        }
+        const i32 Score = ScoreAdapter(Props.deviceType, Config.PreferSoftwareAdapter);
         if (Score > BestScore) {
             BestScore = Score;
             State.PhysicalDevice = Candidate;
@@ -431,40 +369,42 @@ struct AdapterLimits {
     };
 }
 
-void EnableOptionalCoreFeatures(
-    const VkPhysicalDeviceFeatures& Supported10,
+// Turns on what the adapter has of the optional features, and records it in Properties.
+[[nodiscard]] VkPhysicalDeviceFeatures EnableCoreFeatures(
+    const VkPhysicalDeviceFeatures& Supported,
     const AdapterLimits& Limits,
-    VkPhysicalDeviceFeatures& Enable10,
     DeviceProperties& Properties
 ) {
-    if (Supported10.fillModeNonSolid == VK_TRUE) {
-        Enable10.fillModeNonSolid = VK_TRUE;
-        Properties.SupportsWireframe = true;
-    }
-    if (Supported10.multiDrawIndirect == VK_TRUE) {
-        Enable10.multiDrawIndirect = VK_TRUE;
-        Properties.SupportsMultiDrawIndirect = true;
-    }
-    if (Supported10.drawIndirectFirstInstance == VK_TRUE) {
-        Enable10.drawIndirectFirstInstance = VK_TRUE;
-    }
-    if (Supported10.samplerAnisotropy == VK_TRUE) {
-        Enable10.samplerAnisotropy = VK_TRUE;
-        Properties.SupportsSamplerAnisotropy = true;
-        Properties.MaxSamplerAnisotropy = Limits.MaxSamplerAnisotropy;
-    }
-    if (Supported10.depthClamp == VK_TRUE) {
-        Enable10.depthClamp = VK_TRUE;
-        Properties.SupportsDepthClamp = true;
-    }
-    if (Supported10.imageCubeArray == VK_TRUE) {
-        Enable10.imageCubeArray = VK_TRUE;
-    }
-    if (Supported10.textureCompressionBC == VK_TRUE) {
-        Enable10.textureCompressionBC = VK_TRUE;
-    } else {
+    if (Supported.textureCompressionBC != VK_TRUE) {
         PLANA_LOG_WARN("The GPU has no BC texture compression: cooked textures draw as the fallback texture");
     }
+    Properties.SupportsWireframe = Supported.fillModeNonSolid == VK_TRUE;
+    Properties.SupportsMultiDrawIndirect = Supported.multiDrawIndirect == VK_TRUE;
+    Properties.SupportsDepthClamp = Supported.depthClamp == VK_TRUE;
+    Properties.SupportsSamplerAnisotropy = Supported.samplerAnisotropy == VK_TRUE;
+    if (Properties.SupportsSamplerAnisotropy) {
+        Properties.MaxSamplerAnisotropy = Limits.MaxSamplerAnisotropy;
+    }
+
+    VkPhysicalDeviceFeatures Enabled{};
+    Enabled.drawIndirectFirstInstance = VK_TRUE;
+    Enabled.fillModeNonSolid = Supported.fillModeNonSolid;
+    Enabled.multiDrawIndirect = Supported.multiDrawIndirect;
+    Enabled.depthClamp = Supported.depthClamp;
+    Enabled.samplerAnisotropy = Supported.samplerAnisotropy;
+    Enabled.imageCubeArray = Supported.imageCubeArray;
+    Enabled.textureCompressionBC = Supported.textureCompressionBC;
+    return Enabled;
+}
+
+[[nodiscard]] u32 ReadScratchAlignment(VkPhysicalDevice PhysicalDevice) {
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR AccelerationStructure{};
+    AccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+    VkPhysicalDeviceProperties2 Properties{};
+    Properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    Properties.pNext = &AccelerationStructure;
+    vkGetPhysicalDeviceProperties2(PhysicalDevice, &Properties);
+    return std::max(1u, AccelerationStructure.minAccelerationStructureScratchOffsetAlignment);
 }
 
 [[nodiscard]] core::Result<void> CreateLogicalDevice(
@@ -479,17 +419,11 @@ void EnableOptionalCoreFeatures(
     QueueInfo.queueCount = 1;
     QueueInfo.pQueuePriorities = &QueuePriority;
 
-    VkPhysicalDeviceVulkan13Features Supported13{};
-    Supported13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     VkPhysicalDeviceVulkan12Features Supported12{};
     Supported12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
-    Supported12.pNext = &Supported13;
-    VkPhysicalDeviceVulkan11Features Supported11{};
-    Supported11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-    Supported11.pNext = &Supported12;
     VkPhysicalDeviceFeatures2 Supported2{};
     Supported2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    Supported2.pNext = &Supported11;
+    Supported2.pNext = &Supported12;
     vkGetPhysicalDeviceFeatures2(State.PhysicalDevice, &Supported2);
 
     VkPhysicalDeviceVulkan13Features Enable13{};
@@ -500,6 +434,7 @@ void EnableOptionalCoreFeatures(
     VkPhysicalDeviceVulkan12Features Enable12{};
     Enable12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
     Enable12.pNext = &Enable13;
+    Enable12.drawIndirectCount = Supported12.drawIndirectCount;
     Enable12.descriptorIndexing = VK_TRUE;
     Enable12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
     Enable12.shaderStorageBufferArrayNonUniformIndexing = VK_TRUE;
@@ -510,20 +445,14 @@ void EnableOptionalCoreFeatures(
     Enable12.timelineSemaphore = VK_TRUE;
     Enable12.bufferDeviceAddress = VK_TRUE;
     Enable12.scalarBlockLayout = VK_TRUE;
-    if (Supported12.drawIndirectCount == VK_TRUE) {
-        Enable12.drawIndirectCount = VK_TRUE;
-        State.Properties.SupportsDrawIndirectCount = true;
-    }
+    State.Properties.SupportsDrawIndirectCount = Supported12.drawIndirectCount == VK_TRUE;
 
     VkPhysicalDeviceVulkan11Features Enable11{};
     Enable11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
     Enable11.pNext = &Enable12;
-    if (Supported11.shaderDrawParameters == VK_TRUE) {
-        Enable11.shaderDrawParameters = VK_TRUE;
-    }
+    Enable11.shaderDrawParameters = VK_TRUE;
 
-    VkPhysicalDeviceFeatures Enable10{};
-    EnableOptionalCoreFeatures(Supported2.features, Limits, Enable10, State.Properties);
+    const VkPhysicalDeviceFeatures Enable10 = EnableCoreFeatures(Supported2.features, Limits, State.Properties);
 
     std::vector<const char*> EnabledDeviceExtensions;
     if (Config.EnableSwapchain) {
@@ -532,39 +461,31 @@ void EnableOptionalCoreFeatures(
 
     VkPhysicalDeviceAccelerationStructureFeaturesKHR EnableAccelerationStructure{};
     EnableAccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    EnableAccelerationStructure.pNext = &Enable11;
+    EnableAccelerationStructure.accelerationStructure = VK_TRUE;
+    EnableAccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind = VK_TRUE;
     VkPhysicalDeviceRayQueryFeaturesKHR EnableRayQuery{};
     EnableRayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
-    void* DeviceFeatureChain = &Enable11;
-    if (FindRayQuerySupport(State.PhysicalDevice)) {
-        EnabledDeviceExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
-        EnabledDeviceExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
-        EnabledDeviceExtensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
-        EnableAccelerationStructure.accelerationStructure = VK_TRUE;
-        EnableAccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind = VK_TRUE;
-        EnableAccelerationStructure.pNext = &Enable11;
-        EnableRayQuery.rayQuery = VK_TRUE;
-        EnableRayQuery.pNext = &EnableAccelerationStructure;
-        DeviceFeatureChain = &EnableRayQuery;
-        State.Properties.SupportsRayQuery = true;
+    EnableRayQuery.pNext = &EnableAccelerationStructure;
+    EnableRayQuery.rayQuery = VK_TRUE;
 
-        VkPhysicalDeviceAccelerationStructurePropertiesKHR AccelerationStructureProperties{};
-        AccelerationStructureProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
-        VkPhysicalDeviceProperties2 RayProperties2{};
-        RayProperties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-        RayProperties2.pNext = &AccelerationStructureProperties;
-        vkGetPhysicalDeviceProperties2(State.PhysicalDevice, &RayProperties2);
-        State.ScratchAlignmentBytes =
-            std::max<u32>(AccelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment, 1u);
+    State.Properties.SupportsRayQuery = SupportsRayQuery(State.PhysicalDevice);
+    void* FeatureChain = &Enable11;
+    if (State.Properties.SupportsRayQuery) {
+        FeatureChain = &EnableRayQuery;
+        EnabledDeviceExtensions
+            .insert(EnabledDeviceExtensions.end(), RayQueryExtensions.begin(), RayQueryExtensions.end());
+        State.ScratchAlignmentBytes = ReadScratchAlignment(State.PhysicalDevice);
     }
 
     VkDeviceCreateInfo DeviceInfo{};
     DeviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    DeviceInfo.pNext = DeviceFeatureChain;
+    DeviceInfo.pNext = FeatureChain;
     DeviceInfo.queueCreateInfoCount = 1;
     DeviceInfo.pQueueCreateInfos = &QueueInfo;
     DeviceInfo.pEnabledFeatures = &Enable10;
     DeviceInfo.enabledExtensionCount = static_cast<u32>(EnabledDeviceExtensions.size());
-    DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExtensions.empty() ? nullptr : EnabledDeviceExtensions.data();
+    DeviceInfo.ppEnabledExtensionNames = EnabledDeviceExtensions.data();
 
     if (vkCreateDevice(State.PhysicalDevice, &DeviceInfo, nullptr, &State.LogicalDevice) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDevice failed");
@@ -593,202 +514,171 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-[[nodiscard]] core::Result<void> CreateFrameSyncSlot(
-    DeviceImplState& State,
-    const VkCommandPoolCreateInfo& PoolInfo,
-    const VkCommandBufferAllocateInfo& CommandAllocateInfo,
-    FrameSyncSlot& Frame
+// A pool with the one command buffer that is recorded from it.
+[[nodiscard]] core::Result<void> CreateCommands(
+    const DeviceImplState& State,
+    VkCommandPool& OutPool,
+    VkCommandBuffer& OutCommand
 ) {
-    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &Frame.CommandPool) != VK_SUCCESS) {
+    const VkCommandPoolCreateInfo PoolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = State.GraphicsQueueFamily,
+    };
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &OutPool) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
     }
-    VkCommandBufferAllocateInfo FrameCommandAllocateInfo = CommandAllocateInfo;
-    FrameCommandAllocateInfo.commandPool = Frame.CommandPool;
-    if (vkAllocateCommandBuffers(State.LogicalDevice, &FrameCommandAllocateInfo, &Frame.CommandBuffer) != VK_SUCCESS) {
+    const VkCommandBufferAllocateInfo CommandInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = OutPool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandInfo, &OutCommand) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
     }
+    return {};
+}
 
-    VkFenceCreateInfo SignaledFenceInfo{};
-    SignaledFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    SignaledFenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-    if (vkCreateFence(State.LogicalDevice, &SignaledFenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
+[[nodiscard]] core::Result<void> CreateFence(
+    const DeviceImplState& State,
+    VkFenceCreateFlags Flags,
+    VkFence& OutFence
+) {
+    const VkFenceCreateInfo FenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = Flags};
+    if (vkCreateFence(State.LogicalDevice, &FenceInfo, nullptr, &OutFence) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
     }
+    return {};
+}
 
-    VkSemaphoreCreateInfo BinarySemaphoreInfo{};
-    BinarySemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    if (vkCreateSemaphore(State.LogicalDevice, &BinarySemaphoreInfo, nullptr, &Frame.ImageAvailableSemaphore) !=
-        VK_SUCCESS) {
+[[nodiscard]] core::Result<void> CreateFrameSyncSlot(DeviceImplState& State, FrameSyncSlot& Frame) {
+    if (core::Result<void> Created = CreateCommands(State, Frame.CommandPool, Frame.CommandBuffer); !Created) {
+        return Created;
+    }
+    // Signaled, because the first frame waits for it as if an earlier frame had used the slot.
+    if (core::Result<void> Created = CreateFence(State, VK_FENCE_CREATE_SIGNALED_BIT, Frame.InFlightFence); !Created) {
+        return Created;
+    }
+    Frame.ImageAvailableSemaphore = CreateBinarySemaphore(State);
+    if (Frame.ImageAvailableSemaphore == VK_NULL_HANDLE) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
     }
-
     if (State.Properties.SupportsTimestampQueries) {
-        VkQueryPoolCreateInfo QueryInfo{};
-        QueryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
-        QueryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-        QueryInfo.queryCount = FrameSyncSlot::MaxTimestampQueries;
-        if (vkCreateQueryPool(State.LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) != VK_SUCCESS) {
-            Frame.TimestampPool = VK_NULL_HANDLE;
-            State.Properties.SupportsTimestampQueries = false;
-        }
+        const VkQueryPoolCreateInfo QueryInfo{
+            .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+            .queryType = VK_QUERY_TYPE_TIMESTAMP,
+            .queryCount = FrameSyncSlot::MaxTimestampQueries,
+        };
+        State.Properties.SupportsTimestampQueries =
+            vkCreateQueryPool(State.LogicalDevice, &QueryInfo, nullptr, &Frame.TimestampPool) == VK_SUCCESS;
     }
     return {};
 }
 
 [[nodiscard]] core::Result<void> CreateCommandAndSyncObjects(DeviceImplState& State) {
-    VkCommandPoolCreateInfo PoolInfo{};
-    PoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    PoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    PoolInfo.queueFamilyIndex = State.GraphicsQueueFamily;
-
-    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &State.ImmediatePool) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
+    if (core::Result<void> Created = CreateCommands(State, State.ImmediatePool, State.ImmediateCommand); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = CreateFence(State, 0, State.ImmediateFence); !Created) {
+        return Created;
     }
 
-    VkCommandBufferAllocateInfo CommandAllocateInfo{};
-    CommandAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    CommandAllocateInfo.commandPool = State.ImmediatePool;
-    CommandAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    CommandAllocateInfo.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandAllocateInfo, &State.ImmediateCommand) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
-    }
-
-    VkFenceCreateInfo ImmediateFenceInfo{};
-    ImmediateFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(State.LogicalDevice, &ImmediateFenceInfo, nullptr, &State.ImmediateFence) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
-    }
-
-    VkSemaphoreTypeCreateInfo TimelineType{};
-    TimelineType.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
-    TimelineType.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-    TimelineType.initialValue = 0;
-
-    VkSemaphoreCreateInfo TimelineInfo{};
-    TimelineInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    TimelineInfo.pNext = &TimelineType;
+    const VkSemaphoreTypeCreateInfo TimelineType{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+        .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+        .initialValue = 0,
+    };
+    const VkSemaphoreCreateInfo TimelineInfo{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+        .pNext = &TimelineType,
+    };
     if (vkCreateSemaphore(State.LogicalDevice, &TimelineInfo, nullptr, &State.TimelineSemaphore) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateSemaphore failed");
     }
-
     for (FrameSyncSlot& Frame : State.Frames) {
-        if (core::Result<void> Created = CreateFrameSyncSlot(State, PoolInfo, CommandAllocateInfo, Frame); !Created) {
+        if (core::Result<void> Created = CreateFrameSyncSlot(State, Frame); !Created) {
             return Created;
         }
     }
     return {};
 }
 
-[[nodiscard]] core::Result<void> CreateBindlessDescriptors(DeviceImplState& State, const AdapterLimits& Limits) {
-    const u32 TotalSafeSamplers = std::max<u32>(64u, Limits.MaxUpdateAfterBindSamplers / 2u);
-    const u32 MaxSafeBuffers = std::max<u32>(64u, Limits.MaxUpdateAfterBindStorageBuffers / 2u);
+// Shares the descriptors that an adapter lets shaders index between the tables. Half of the limit stays free.
+void SetBindlessCapacities(DeviceImplState& State, const AdapterLimits& Limits) {
+    const u32 Samplers = std::max(64u, Limits.MaxUpdateAfterBindSamplers / 2u);
+    const u32 StorageBuffers = std::max(64u, Limits.MaxUpdateAfterBindStorageBuffers / 2u);
+    State.BindlessTextures.Capacity = std::min(4096u, (Samplers * 3u) / 4u);
+    const u32 RemainingSamplers = std::max(16u, Samplers - State.BindlessTextures.Capacity);
+    State.BindlessCubemaps.Capacity = std::clamp(RemainingSamplers / 2u, 8u, 256u);
+    State.BindlessShadowArrays.Capacity = std::clamp(RemainingSamplers / 4u, 4u, 128u);
+    State.BindlessBuffers.Capacity = std::min(2048u, StorageBuffers);
+}
 
-    State.MaxBindlessTextures = std::min<u32>(4096u, (TotalSafeSamplers * 3u) / 4u);
-    const u32 RemainingSamplers = std::max<u32>(16u, TotalSafeSamplers - State.MaxBindlessTextures);
-    State.MaxBindlessCubemaps = std::min<u32>(256u, std::max<u32>(8u, RemainingSamplers / 2u));
-    State.MaxBindlessShadowArrays = std::min<u32>(128u, std::max<u32>(4u, RemainingSamplers / 4u));
-    State.MaxBindlessBuffers = std::min<u32>(2048u, MaxSafeBuffers);
-
-    const VkShaderStageFlags AllBindlessStages = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
-
-    std::array<VkDescriptorSetLayoutBinding, 5> BindlessBindings{};
-    BindlessBindings[0] = {
-        .binding = 0,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = State.MaxBindlessTextures,
-        .stageFlags = AllBindlessStages,
+[[nodiscard]] core::Result<void> CreateBindlessDescriptors(DeviceImplState& State) {
+    std::vector<VkDescriptorSetLayoutBinding> Bindings;
+    std::vector<VkDescriptorPoolSize> PoolSizes;
+    const auto AddBinding = [&](u32 Binding, VkDescriptorType Type, u32 Count) {
+        Bindings.push_back(
+            VkDescriptorSetLayoutBinding{
+                .binding = Binding,
+                .descriptorType = Type,
+                .descriptorCount = Count,
+                .stageFlags = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT,
+            }
+        );
+        PoolSizes.push_back(VkDescriptorPoolSize{.type = Type, .descriptorCount = Count});
     };
-    BindlessBindings[1] = {
-        .binding = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-        .descriptorCount = State.MaxBindlessBuffers,
-        .stageFlags = AllBindlessStages,
-    };
-    BindlessBindings[2] = {
-        .binding = 2,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = State.MaxBindlessCubemaps,
-        .stageFlags = AllBindlessStages,
-    };
-    BindlessBindings[3] = {
-        .binding = 3,
-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = State.MaxBindlessShadowArrays,
-        .stageFlags = AllBindlessStages,
-    };
+    for (const BindlessTable* Table :
+         {&State.BindlessTextures, &State.BindlessBuffers, &State.BindlessCubemaps, &State.BindlessShadowArrays}) {
+        AddBinding(Table->Binding, Table->Type, Table->Capacity);
+    }
+    if (State.Properties.SupportsRayQuery) {
+        AddBinding(
+            DeviceImplState::SceneAccelerationStructureBinding,
+            VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+            1
+        );
+    }
 
-    BindlessBindings[4] = {
-        .binding = 4,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-        .descriptorCount = 1,
-        .stageFlags = AllBindlessStages,
+    const std::vector<VkDescriptorBindingFlags> BindingFlags(
+        Bindings.size(),
+        VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
+    );
+    const VkDescriptorSetLayoutBindingFlagsCreateInfo BindingFlagsInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+        .bindingCount = static_cast<u32>(BindingFlags.size()),
+        .pBindingFlags = BindingFlags.data(),
     };
-    const u32 BindlessBindingCount = State.Properties.SupportsRayQuery ? 5u : 4u;
-
-    const VkDescriptorBindingFlags BindlessFlags =
-        VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-    const std::array<VkDescriptorBindingFlags, 5> BindingFlagsArray = {
-        BindlessFlags,
-        BindlessFlags,
-        BindlessFlags,
-        BindlessFlags,
-        BindlessFlags,
+    const VkDescriptorSetLayoutCreateInfo LayoutInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .pNext = &BindingFlagsInfo,
+        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
+        .bindingCount = static_cast<u32>(Bindings.size()),
+        .pBindings = Bindings.data(),
     };
-
-    VkDescriptorSetLayoutBindingFlagsCreateInfo BindingFlagsInfo{};
-    BindingFlagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-    BindingFlagsInfo.bindingCount = BindlessBindingCount;
-    BindingFlagsInfo.pBindingFlags = BindingFlagsArray.data();
-
-    VkDescriptorSetLayoutCreateInfo SetLayoutInfo{};
-    SetLayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    SetLayoutInfo.pNext = &BindingFlagsInfo;
-    SetLayoutInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-    SetLayoutInfo.bindingCount = BindlessBindingCount;
-    SetLayoutInfo.pBindings = BindlessBindings.data();
-
-    if (vkCreateDescriptorSetLayout(State.LogicalDevice, &SetLayoutInfo, nullptr, &State.BindlessLayout) !=
-        VK_SUCCESS) {
+    if (vkCreateDescriptorSetLayout(State.LogicalDevice, &LayoutInfo, nullptr, &State.BindlessLayout) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorSetLayout failed");
     }
 
-    const u32 CombinedSamplerPoolTotal =
-        State.MaxBindlessTextures + State.MaxBindlessCubemaps + State.MaxBindlessShadowArrays;
-
-    const std::array<VkDescriptorPoolSize, 3> PoolSizes = {
-        VkDescriptorPoolSize{
-            .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .descriptorCount = CombinedSamplerPoolTotal,
-        },
-        VkDescriptorPoolSize{
-            .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-            .descriptorCount = State.MaxBindlessBuffers,
-        },
-        VkDescriptorPoolSize{
-            .type = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-            .descriptorCount = 1,
-        },
+    const VkDescriptorPoolCreateInfo PoolInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+        .maxSets = 1,
+        .poolSizeCount = static_cast<u32>(PoolSizes.size()),
+        .pPoolSizes = PoolSizes.data(),
     };
-
-    VkDescriptorPoolCreateInfo DescriptorPoolInfo{};
-    DescriptorPoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    DescriptorPoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
-    DescriptorPoolInfo.maxSets = 1;
-    DescriptorPoolInfo.poolSizeCount = State.Properties.SupportsRayQuery ? 3u : 2u;
-    DescriptorPoolInfo.pPoolSizes = PoolSizes.data();
-
-    if (vkCreateDescriptorPool(State.LogicalDevice, &DescriptorPoolInfo, nullptr, &State.BindlessPool) != VK_SUCCESS) {
+    if (vkCreateDescriptorPool(State.LogicalDevice, &PoolInfo, nullptr, &State.BindlessPool) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkCreateDescriptorPool failed");
     }
 
-    VkDescriptorSetAllocateInfo DescriptorAllocator{};
-    DescriptorAllocator.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    DescriptorAllocator.descriptorPool = State.BindlessPool;
-    DescriptorAllocator.descriptorSetCount = 1;
-    DescriptorAllocator.pSetLayouts = &State.BindlessLayout;
-
-    if (vkAllocateDescriptorSets(State.LogicalDevice, &DescriptorAllocator, &State.BindlessSet) != VK_SUCCESS) {
+    const VkDescriptorSetAllocateInfo SetInfo{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = State.BindlessPool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &State.BindlessLayout,
+    };
+    if (vkAllocateDescriptorSets(State.LogicalDevice, &SetInfo, &State.BindlessSet) != VK_SUCCESS) {
         return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateDescriptorSets failed");
     }
     return {};
@@ -810,6 +700,83 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
+// Leaves what it made in State also when a step fails.
+[[nodiscard]] core::Result<void> CreateAll(DeviceImplState& State) {
+    const DeviceConfig& Config = State.Config;
+    if (volkInitialize() != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::Unsupported, "volkInitialize failed (no Vulkan loader found on system)");
+    }
+    if (core::Result<void> Created = CreateInstance(State, Config); !Created) {
+        return Created;
+    }
+    if (Config.EnableSwapchain) {
+        if (core::Result<void> Created = CreateWindowSurface(State, Config); !Created) {
+            return Created;
+        }
+    }
+    if (core::Result<void> Picked = PickPhysicalDevice(State, Config); !Picked) {
+        return Picked;
+    }
+    const AdapterLimits Limits = ReadAdapterProperties(State);
+    if (core::Result<void> Created = CreateLogicalDevice(State, Config, Limits); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = CreateAllocator(State); !Created) {
+        return Created;
+    }
+    if (core::Result<void> Created = CreateCommandAndSyncObjects(State); !Created) {
+        return Created;
+    }
+    SetBindlessCapacities(State, Limits);
+    if (core::Result<void> Created = CreateBindlessDescriptors(State); !Created) {
+        return Created;
+    }
+    if (Config.EnableSwapchain &&
+        !CreateOrRecreateSwapchain(
+            State,
+            Config.TargetPlatform->GetWindowWidth(),
+            Config.TargetPlatform->GetWindowHeight()
+        )) {
+        return core::Fail(core::ErrorCode::DeviceLost, "CreateOrRecreateSwapchain failed");
+    }
+    return {};
+}
+
+// Vulkan ignores a destroy call for a null handle, so this also cleans up after a CreateAll that failed half way.
+void DestroyLogicalDevice(DeviceImplState& State) {
+    VkDevice LogicalDevice = State.LogicalDevice;
+    vkDeviceWaitIdle(LogicalDevice);
+
+    DestroyRetiredUpTo(State, UINT64_MAX);
+    const auto DestroyAll = [&State](auto& Table) {
+        for (auto& Object : Table.TakeAll()) {
+            DestroyObject(State, std::move(Object));
+        }
+    };
+    DestroyAll(State.AccelerationStructures);
+    DestroyAll(State.ComputePipelines);
+    DestroyAll(State.GraphicsPipelines);
+    DestroyAll(State.Shaders);
+    DestroyAll(State.Samplers);
+    DestroyAll(State.Textures);
+    DestroyAll(State.Buffers);
+
+    DestroySwapchain(State);
+    vkDestroyDescriptorPool(LogicalDevice, State.BindlessPool, nullptr);
+    vkDestroyDescriptorSetLayout(LogicalDevice, State.BindlessLayout, nullptr);
+    for (const FrameSyncSlot& Frame : State.Frames) {
+        vkDestroyQueryPool(LogicalDevice, Frame.TimestampPool, nullptr);
+        vkDestroySemaphore(LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
+        vkDestroyFence(LogicalDevice, Frame.InFlightFence, nullptr);
+        vkDestroyCommandPool(LogicalDevice, Frame.CommandPool, nullptr);
+    }
+    vkDestroySemaphore(LogicalDevice, State.TimelineSemaphore, nullptr);
+    vkDestroyFence(LogicalDevice, State.ImmediateFence, nullptr);
+    vkDestroyCommandPool(LogicalDevice, State.ImmediatePool, nullptr);
+    vmaDestroyAllocator(State.Allocator);
+    vkDestroyDevice(LogicalDevice, nullptr);
+}
+
 }  // namespace
 
 Device::Device()
@@ -823,56 +790,14 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     if (Impl->Initialized) {
         return {};
     }
-
     Impl->Config = Config;
-    Impl->Properties = DeviceProperties{};
     ResetValidationStats();
-
     if (Config.EnableValidation) {
         ConfigureValidationLayerSearchPath();
     }
-
-    if (volkInitialize() != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::Unsupported, "volkInitialize failed (no Vulkan loader found on system)");
-    }
-    if (core::Result<void> Created = CreateInstance(*Impl, Config); !Created) {
+    if (core::Result<void> Created = CreateAll(*Impl); !Created) {
+        Shutdown();
         return Created;
-    }
-
-    const auto ShutdownOnFailure = [this](core::Result<void> Step) {
-        if (!Step) {
-            Shutdown();
-        }
-        return Step;
-    };
-    if (Config.EnableSwapchain) {
-        if (core::Result<void> Created = ShutdownOnFailure(CreateWindowSurface(*Impl, Config)); !Created) {
-            return Created;
-        }
-    }
-    if (core::Result<void> Picked = ShutdownOnFailure(PickPhysicalDevice(*Impl, Config)); !Picked) {
-        return Picked;
-    }
-    const AdapterLimits Limits = ReadAdapterProperties(*Impl);
-    if (core::Result<void> Created = ShutdownOnFailure(CreateLogicalDevice(*Impl, Config, Limits)); !Created) {
-        return Created;
-    }
-    if (core::Result<void> Created = ShutdownOnFailure(CreateAllocator(*Impl)); !Created) {
-        return Created;
-    }
-    if (core::Result<void> Created = ShutdownOnFailure(CreateCommandAndSyncObjects(*Impl)); !Created) {
-        return Created;
-    }
-    if (core::Result<void> Created = ShutdownOnFailure(CreateBindlessDescriptors(*Impl, Limits)); !Created) {
-        return Created;
-    }
-    if (Config.EnableSwapchain) {
-        const u32 InitialWidth = Config.TargetPlatform->GetWindowWidth();
-        const u32 InitialHeight = Config.TargetPlatform->GetWindowHeight();
-        if (!CreateOrRecreateSwapchain(*Impl, InitialWidth, InitialHeight)) {
-            Shutdown();
-            return core::Fail(core::ErrorCode::DeviceLost, "CreateOrRecreateSwapchain failed");
-        }
     }
 
     Impl->Initialized = true;
@@ -889,207 +814,30 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
 }
 
 void Device::Shutdown() {
-    if (!Impl) {
-        return;
-    }
-
     if (Impl->LogicalDevice != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(Impl->LogicalDevice);
-        FlushDeferredGarbage(*Impl, UINT64_MAX, true);
+        DestroyLogicalDevice(*Impl);
     }
-
-    for (AccelerationStructureSlot& Slot : Impl->AccelerationStructures) {
-        if (Slot.Alive && Slot.Structure != VK_NULL_HANDLE) {
-            vkDestroyAccelerationStructureKHR(Impl->LogicalDevice, Slot.Structure, nullptr);
-        }
-        Slot.Alive = false;
-    }
-    Impl->AccelerationStructures.clear();
-    Impl->FreeAccelerationStructureIndices.clear();
-
-    for (ComputePipelineSlot& Slot : Impl->ComputePipelines) {
-        if (Slot.Alive) {
-            if (Slot.Pipeline != VK_NULL_HANDLE) {
-                vkDestroyPipeline(Impl->LogicalDevice, Slot.Pipeline, nullptr);
-            }
-            if (Slot.Layout != VK_NULL_HANDLE) {
-                vkDestroyPipelineLayout(Impl->LogicalDevice, Slot.Layout, nullptr);
-            }
-            Slot.Alive = false;
-        }
-    }
-    Impl->ComputePipelines.clear();
-    Impl->FreeComputePipelineIndices.clear();
-
-    for (PipelineSlot& Slot : Impl->Pipelines) {
-        if (Slot.Alive) {
-            if (Slot.Pipeline != VK_NULL_HANDLE) {
-                vkDestroyPipeline(Impl->LogicalDevice, Slot.Pipeline, nullptr);
-            }
-            if (Slot.Layout != VK_NULL_HANDLE) {
-                vkDestroyPipelineLayout(Impl->LogicalDevice, Slot.Layout, nullptr);
-            }
-            Slot.Alive = false;
-        }
-    }
-    Impl->Pipelines.clear();
-    Impl->FreePipelineIndices.clear();
-
-    for (ShaderSlot& Slot : Impl->Shaders) {
-        if (Slot.Alive && Slot.Module != VK_NULL_HANDLE) {
-            vkDestroyShaderModule(Impl->LogicalDevice, Slot.Module, nullptr);
-            Slot.Alive = false;
-        }
-    }
-    Impl->Shaders.clear();
-    Impl->FreeShaderIndices.clear();
-
-    for (SamplerSlot& Slot : Impl->Samplers) {
-        if (Slot.Alive && Slot.Sampler != VK_NULL_HANDLE) {
-            vkDestroySampler(Impl->LogicalDevice, Slot.Sampler, nullptr);
-            Slot.Alive = false;
-        }
-    }
-    Impl->Samplers.clear();
-    Impl->FreeSamplerIndices.clear();
-
-    for (TextureSlot& Slot : Impl->Textures) {
-        if (Slot.Alive) {
-            for (SubresourceImageView& Sub : Slot.SubViews) {
-                if (Sub.View != VK_NULL_HANDLE) {
-                    vkDestroyImageView(Impl->LogicalDevice, Sub.View, nullptr);
-                }
-            }
-            Slot.SubViews.clear();
-            if (Slot.DepthOnlySampleView != VK_NULL_HANDLE) {
-                vkDestroyImageView(Impl->LogicalDevice, Slot.DepthOnlySampleView, nullptr);
-                Slot.DepthOnlySampleView = VK_NULL_HANDLE;
-            }
-            if (Slot.View != VK_NULL_HANDLE) {
-                vkDestroyImageView(Impl->LogicalDevice, Slot.View, nullptr);
-            }
-            if (Slot.Image != VK_NULL_HANDLE && Impl->Allocator != VK_NULL_HANDLE) {
-                vmaDestroyImage(Impl->Allocator, Slot.Image, Slot.Allocation);
-            }
-            Slot.Alive = false;
-        }
-    }
-    Impl->Textures.clear();
-    Impl->FreeTextureIndices.clear();
-
-    for (BufferSlot& Slot : Impl->Buffers) {
-        if (Slot.Alive && Slot.Buffer != VK_NULL_HANDLE && Impl->Allocator != VK_NULL_HANDLE) {
-            vmaDestroyBuffer(Impl->Allocator, Slot.Buffer, Slot.Allocation);
-            Slot.Alive = false;
-        }
-    }
-    Impl->Buffers.clear();
-    Impl->FreeBufferIndices.clear();
-
-    DestroySwapchainResources(*Impl);
-
-    if (Impl->LogicalDevice != VK_NULL_HANDLE) {
-        if (Impl->BindlessPool != VK_NULL_HANDLE) {
-            vkDestroyDescriptorPool(Impl->LogicalDevice, Impl->BindlessPool, nullptr);
-            Impl->BindlessPool = VK_NULL_HANDLE;
-            Impl->BindlessSet = VK_NULL_HANDLE;
-        }
-        if (Impl->BindlessLayout != VK_NULL_HANDLE) {
-            vkDestroyDescriptorSetLayout(Impl->LogicalDevice, Impl->BindlessLayout, nullptr);
-            Impl->BindlessLayout = VK_NULL_HANDLE;
-        }
-
-        for (FrameSyncSlot& Frame : Impl->Frames) {
-            if (Frame.TimestampPool != VK_NULL_HANDLE) {
-                vkDestroyQueryPool(Impl->LogicalDevice, Frame.TimestampPool, nullptr);
-                Frame.TimestampPool = VK_NULL_HANDLE;
-            }
-            if (Frame.ImageAvailableSemaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(Impl->LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
-                Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
-            }
-            if (Frame.InFlightFence != VK_NULL_HANDLE) {
-                vkDestroyFence(Impl->LogicalDevice, Frame.InFlightFence, nullptr);
-                Frame.InFlightFence = VK_NULL_HANDLE;
-            }
-            if (Frame.CommandPool != VK_NULL_HANDLE) {
-                vkDestroyCommandPool(Impl->LogicalDevice, Frame.CommandPool, nullptr);
-                Frame.CommandPool = VK_NULL_HANDLE;
-                Frame.CommandBuffer = VK_NULL_HANDLE;
-            }
-        }
-
-        if (Impl->TimelineSemaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(Impl->LogicalDevice, Impl->TimelineSemaphore, nullptr);
-            Impl->TimelineSemaphore = VK_NULL_HANDLE;
-        }
-        if (Impl->ImmediateFence != VK_NULL_HANDLE) {
-            vkDestroyFence(Impl->LogicalDevice, Impl->ImmediateFence, nullptr);
-            Impl->ImmediateFence = VK_NULL_HANDLE;
-        }
-        if (Impl->ImmediatePool != VK_NULL_HANDLE) {
-            vkDestroyCommandPool(Impl->LogicalDevice, Impl->ImmediatePool, nullptr);
-            Impl->ImmediatePool = VK_NULL_HANDLE;
-            Impl->ImmediateCommand = VK_NULL_HANDLE;
-        }
-    }
-
-    if (Impl->Allocator != VK_NULL_HANDLE) {
-        vmaDestroyAllocator(Impl->Allocator);
-        Impl->Allocator = VK_NULL_HANDLE;
-    }
-
-    if (Impl->LogicalDevice != VK_NULL_HANDLE) {
-        vkDestroyDevice(Impl->LogicalDevice, nullptr);
-        Impl->LogicalDevice = VK_NULL_HANDLE;
-    }
-
-    if (Impl->Surface != VK_NULL_HANDLE && Impl->Instance != VK_NULL_HANDLE) {
+    if (Impl->Surface != VK_NULL_HANDLE) {
         vkDestroySurfaceKHR(Impl->Instance, Impl->Surface, nullptr);
-        Impl->Surface = VK_NULL_HANDLE;
     }
-
-    if (Impl->DebugMessenger != VK_NULL_HANDLE && Impl->Instance != VK_NULL_HANDLE &&
-        vkDestroyDebugUtilsMessengerEXT != nullptr) {
+    if (Impl->DebugMessenger != VK_NULL_HANDLE) {
         vkDestroyDebugUtilsMessengerEXT(Impl->Instance, Impl->DebugMessenger, nullptr);
-        Impl->DebugMessenger = VK_NULL_HANDLE;
     }
-
     if (Impl->Instance != VK_NULL_HANDLE) {
         vkDestroyInstance(Impl->Instance, nullptr);
-        Impl->Instance = VK_NULL_HANDLE;
     }
-
-    Impl->PhysicalDevice = VK_NULL_HANDLE;
-    Impl->GraphicsQueue = VK_NULL_HANDLE;
-    Impl->NextBindlessTextureSlot = 0;
-    Impl->FreeBindlessTextureSlots.clear();
-    Impl->BindlessTextureAlive.clear();
-    Impl->NextBindlessBufferSlot = 0;
-    Impl->FreeBindlessBufferSlots.clear();
-    Impl->BindlessBufferAlive.clear();
-    Impl->NextBindlessCubemapSlot = 0;
-    Impl->FreeBindlessCubemapSlots.clear();
-    Impl->BindlessCubemapAlive.clear();
-    Impl->NextBindlessShadowArraySlot = 0;
-    Impl->FreeBindlessShadowArraySlots.clear();
-    Impl->BindlessShadowArrayAlive.clear();
-    Impl->PendingDeletions.clear();
-    Impl->PendingBindlessFrees.clear();
-    Impl->NextTimelineValue = 0;
-    Impl->CurrentFrameSlot = 0;
-    Impl->FrameActive = false;
-    Impl->DeviceLost = false;
-    Impl->ValidationEnabled = false;
-    Impl->Initialized = false;
+    // What validation reported stays readable, also what it reported about this shutdown.
+    const ValidationStats Reported = GetValidationStats();
+    Impl = std::make_unique<ImplState>();
+    Impl->Validation = Reported;
 }
 
 bool Device::IsInitialized() const noexcept {
-    return Impl && Impl->Initialized;
+    return Impl->Initialized;
 }
 
 bool Device::IsValidationEnabled() const noexcept {
-    return Impl && Impl->ValidationEnabled;
+    return Impl->ValidationEnabled;
 }
 
 const DeviceProperties& Device::GetProperties() const noexcept {
@@ -1115,14 +863,14 @@ core::Json Device::Inspect() const {
         {"has_swapchain", Impl->Swapchain != VK_NULL_HANDLE},
         {"swapchain_width", Impl->SwapchainWidth},
         {"swapchain_height", Impl->SwapchainHeight},
-        {"swapchain_format", core::EnumName(Impl->SwapchainRhiFormat)},
+        {"swapchain_format", core::EnumName(Impl->SwapchainFormat)},
         {"completed_timeline_value", GetCompletedTimelineValue()},
-        {"bindless_registered_textures", Impl->NextBindlessTextureSlot},
-        {"bindless_free_texture_slots", Impl->FreeBindlessTextureSlots.size()},
-        {"bindless_registered_buffers", Impl->NextBindlessBufferSlot},
-        {"bindless_free_buffer_slots", Impl->FreeBindlessBufferSlots.size()},
-        {"bindless_registered_cubemaps", Impl->NextBindlessCubemapSlot},
-        {"bindless_registered_shadow_arrays", Impl->NextBindlessShadowArraySlot},
+        {"bindless_registered_textures", Impl->BindlessTextures.Registered.size()},
+        {"bindless_free_texture_slots", Impl->BindlessTextures.FreeIndices.size()},
+        {"bindless_registered_buffers", Impl->BindlessBuffers.Registered.size()},
+        {"bindless_free_buffer_slots", Impl->BindlessBuffers.FreeIndices.size()},
+        {"bindless_registered_cubemaps", Impl->BindlessCubemaps.Registered.size()},
+        {"bindless_registered_shadow_arrays", Impl->BindlessShadowArrays.Registered.size()},
         {"pending_deferred_deletions", GetPendingDeletionCount()},
         {"total_garbage_collected", Impl->TotalGarbageCollected},
         {"device",
@@ -1152,7 +900,6 @@ core::Json Device::Inspect() const {
          {
              {"error_count", Value.ErrorCount},
              {"warning_count", Value.WarningCount},
-             {"info_count", Value.InfoCount},
          }},
     };
 }

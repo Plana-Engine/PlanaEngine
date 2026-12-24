@@ -73,8 +73,8 @@ TEST_CASE(
         );
         REQUIRE(Engine.StepFrames(1) == 1u);
         World.SendRequest(world::SoundSettingsRequest{.EffectsVolume = 0.5f});
-        REQUIRE(Engine.SendRequestJson("SoundSettingsRequest", {{"music_volume", 0.75f}}));
-        CHECK_FALSE(Engine.SendRequestJson("SoundSettingsRequest", {{"music_volume", 2.0f}}));
+        REQUIRE(Engine.SendRecordedRequest("SoundSettingsRequest", {{"music_volume", 0.75f}}));
+        CHECK_FALSE(Engine.SendRecordedRequest("SoundSettingsRequest", {{"music_volume", 2.0f}}));
         REQUIRE(Engine.StepFrames(2) == 2u);
         CHECK(VolumesOf(Engine) == world::SoundSettingsResource{.MusicVolume = 0.75f, .EffectsVolume = 0.5f});
         const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];

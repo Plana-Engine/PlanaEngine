@@ -608,7 +608,7 @@ public:
         return *this;
     }
 
-    TypeBuilder& ReadOnly() {
+    TypeBuilder& ReadOnlyNotSaved() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;

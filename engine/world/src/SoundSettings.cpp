@@ -34,26 +34,26 @@ const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
             .Field("MasterVolume", &SoundSettingsResource::MasterVolume)
             .Describe("Everything")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MusicVolume", &SoundSettingsResource::MusicVolume)
             .Describe("Music")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("EffectsVolume", &SoundSettingsResource::EffectsVolume)
             .Describe("Sound effects")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("AmbienceVolume", &SoundSettingsResource::AmbienceVolume)
             .Describe("Sounds of places")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("UiVolume", &SoundSettingsResource::UiVolume)
             .Describe("Menu sounds")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Headphones", &SoundSettingsResource::Headphones)
             .Describe("Places sounds all around the head, for headphones; off, between the left and right speaker")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -62,8 +62,7 @@ const core::TypeDescriptor& SoundSettingsRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SoundSettingsRequest>(
             "Sets the player's sound settings it names, volumes 0 silent to 1 as authored, and keeps the others; the "
-            "runtime keeps "
-            "them in save://settings.json"
+            "runtime keeps them in save://settings.json"
         )
             .Field("MasterVolume", &SoundSettingsRequest::MasterVolume)
             .Describe("Everything")
