@@ -27,6 +27,7 @@ set(PLANA_MODULE_DEPENDENCIES
     "plana::launch|core runtime"
     "plana::agent|core platform render world render_extract runtime"
     "plana::cooker_lib|core platform asset"
+    "plana::launcher_lib|core platform"
     "plana::editor|core platform asset rhi render world physics ui gameplay render_extract runtime agent"
     "plana::cli_lib|core platform rhi render audio runtime launch agent editor"
 )

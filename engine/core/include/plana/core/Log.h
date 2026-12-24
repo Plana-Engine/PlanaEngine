@@ -40,6 +40,7 @@ enum class LogCategory : u8 {
     Launch,
     Cli,
     Cooker,
+    Launcher,
     Editor,
     Ui,
     Game,

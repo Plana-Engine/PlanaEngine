@@ -21,6 +21,10 @@
 
 ## 설치와 실행
 
+엔진을 써 보기만 할 사람은 `PlanaEngineSetup.exe`(인스톨러)를 실행하면 됩니다.
+에디터와 샘플 게임이 설치되고, 바탕 화면의 런처가 새 버전을 받아 줍니다 (인스톨러 만들기: [ARCHITECTURE.md](docs/ARCHITECTURE.md) 4.1).
+아래는 소스로 개발할 때입니다.
+
 1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
 2. `run_plana.bat` 실행 → 소스가 바뀌었으면 빌드한 뒤 에디터가 바로 열림 (처음 빌드는 vcpkg 의존성 받느라 오래 걸림).
    씬 고르기·테스트·전체 빌드 메뉴는 `run_plana.bat menu`.
