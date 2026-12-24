@@ -152,7 +152,7 @@ struct GpuSceneGlobals {
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
     u32 MaterialBufferBindless = InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
-    f32 ShadowPcfRadius = 1.0f / 1024.0f;
+    f32 SunShadowTexel = 1.0f / 1024.0f;
     u32 VisualizationMode = 0;
     u32 ScreenOcclusionBindless = InvalidBindlessIndex;
 
@@ -255,7 +255,7 @@ struct GpuSceneGlobals {
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
     // Added to the mip level of every material texture on a visible surface.
     f32 MaterialMipBias = 0.0f;
-    u32 ReservedB = 0;
+    f32 SunShadowFilterScale = 1.0f;
     u32 ReservedC = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};

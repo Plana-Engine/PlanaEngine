@@ -173,8 +173,8 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
         Globals.CascadeCasterMapBindless[Cascade] = Shadows.CascadeCasterMaps[Cascade].Texture.GetIndexForGpuTable();
     }
     Globals.ShadowNormalBias = Environment.ShadowNormalBiasM;
-    Globals.ShadowPcfRadius =
-        Advanced.SunShadowFilterScale / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    Globals.SunShadowTexel = 1.0f / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    Globals.SunShadowFilterScale = Advanced.SunShadowFilterScale;
     Globals.LocalShadowFilterScale = Advanced.LocalShadowFilterScale;
     Globals.GiSurfaceBias = Advanced.GiSurfaceBiasFraction;
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;

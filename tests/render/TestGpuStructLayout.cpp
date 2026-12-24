@@ -168,7 +168,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ExtraVertexBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, MaterialBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ShadowNormalBias),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ShadowPcfRadius),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SunShadowTexel),
             PLANA_CPP_FIELD(GpuSceneGlobals, VisualizationMode),
             PLANA_CPP_FIELD(GpuSceneGlobals, ScreenOcclusionBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, CameraRelativeView),
@@ -250,7 +250,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, PanelSpecularBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionDepthBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, MaterialMipBias),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ReservedB),
+            PLANA_CPP_FIELD(GpuSceneGlobals, SunShadowFilterScale),
             PLANA_CPP_FIELD(GpuSceneGlobals, ReservedC),
             PLANA_CPP_FIELD(GpuSceneGlobals, PatternOriginAndTime),
         }
