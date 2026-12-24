@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/ByteIo.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
@@ -52,8 +53,10 @@ std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return std::nullopt;
     }
-    if (ContentPath.ends_with(MaterialSuffix)) {
-        return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - MaterialSuffix.size()));
+    for (const std::string_view Suffix : {MaterialSuffix, core::WaterFlowFileSuffix}) {
+        if (ContentPath.ends_with(Suffix)) {
+            return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Suffix.size()));
+        }
     }
     const std::string Extension = LowerExtension(ContentPath);
     if (std::ranges::contains(SoundExtensions, Extension)) {

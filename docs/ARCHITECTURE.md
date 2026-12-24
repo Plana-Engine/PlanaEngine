@@ -409,7 +409,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 잘못 나간 배포본 되돌리기 | main에서 되돌린 뒤 `Release`를 수동 실행 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
-| 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
+| 물길 굽기 | 게임은 `content/water/<이름>.water.json`을 두면 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 

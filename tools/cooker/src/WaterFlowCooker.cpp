@@ -23,7 +23,6 @@ namespace plana::cooker {
 
 namespace {
 
-constexpr std::string_view WaterFlowSuffix = ".water.json";
 constexpr u32 BakeVersion = 2;  // raise it when the same file and terrain give another flow, so that they cook again
 constexpr u64 MaxCells = 16'000'000;
 constexpr usize MinCellsForCoarseStart = 10'000;
@@ -212,7 +211,7 @@ struct CookedTerrain {
 
 bool IsWaterFlowFileName(std::string_view FileName) {
     const std::string Lower = ToLowerAscii(FileName);
-    return Lower.size() > WaterFlowSuffix.size() && Lower.ends_with(WaterFlowSuffix);
+    return Lower.size() > core::WaterFlowFileSuffix.size() && Lower.ends_with(core::WaterFlowFileSuffix);
 }
 
 core::Result<WaterFlowDescription> ParseWaterFlowDescription(std::string_view JsonText) {
@@ -297,7 +296,7 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
     const std::string FileName = PathToUtf8(InPath.filename());
     WaterFlowCookSummary Summary{
         .LogicalKey = Options.LogicalKey.empty()
-            ? "engine://water/" + FileName.substr(0, FileName.size() - WaterFlowSuffix.size())
+            ? "engine://water/" + FileName.substr(0, FileName.size() - core::WaterFlowFileSuffix.size())
             : Options.LogicalKey,
     };
     Summary.SurfaceMeshKey = Summary.LogicalKey + "/surface";
