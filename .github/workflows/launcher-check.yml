@@ -75,7 +75,8 @@ jobs:
           cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=0.1.1"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset windows-launcher
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Output "::notice::imports: $((dumpbin /nologo /dependents build/windows-launcher/bin/plana_launcher.exe | Select-String '\.dll|delay' | ForEach-Object { $_.Line.Trim() }) -join ' ')"
       - uses: actions/upload-artifact@v7
         with:
           name: launcher-exe

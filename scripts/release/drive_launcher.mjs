@@ -95,6 +95,8 @@ async function run() {
   start(plant(path.join(first, "PlanaEngineSetup.exe"), trap));
   await connect(); await waitMain("설치", 60);
   const taken = modules("PlanaEngineSetup").filter((m) => m.toLowerCase().startsWith(trap.toLowerCase()) && !m.toLowerCase().endsWith(".exe"));
+  // Who asks for them: every module that names one of the taken files.
+  if (taken.length) for (const m of modules("PlanaEngineSetup")) { try { const b = fs.readFileSync(m).toString("latin1").toLowerCase(); const w = b.replaceAll("\0", ""); for (const t of taken) { const n = path.basename(t).toLowerCase(); if (m !== t && (b.includes(n) || w.includes(n))) note(`${path.basename(m)} names ${n}`); } } catch {} }
   must(taken.length === 0, `none of ${names.length} planted DLLs is loaded: ${taken}`);
   await page.click("#close-button");
   await until("closed", 20, () => !running("PlanaEngineSetup.exe"));
