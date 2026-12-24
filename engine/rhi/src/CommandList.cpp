@@ -1,7 +1,10 @@
 #include "plana/rhi/CommandList.h"
 
 #include <algorithm>
+#include <mutex>
 #include <optional>
+#include <set>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -12,6 +15,22 @@
 namespace plana::rhi {
 
 namespace {
+
+// Null for a handle nothing lives behind: the command is left out, and the log names it once.
+template <typename TableType, typename HandleType>
+[[nodiscard]] auto* FindOrReport(TableType& Table, HandleType Handle, std::string_view Command) {
+    auto* const Found = Table.Find(Handle);
+    PLANA_ASSERT(Found != nullptr, "{}: invalid handle", Command);
+    if (Found == nullptr) {
+        static std::mutex Mutex;
+        static std::set<std::string_view> Reported;
+        const std::scoped_lock Lock(Mutex);
+        if (Reported.insert(Command).second) {
+            PLANA_LOG_ERROR("{} is left out: invalid handle {}", Command, Handle.Index);
+        }
+    }
+    return Found;
+}
 
 [[nodiscard]] VkBufferMemoryBarrier2 MakeBufferBarrier(const BufferBarrier& Barrier, const BufferObject& Buffer) {
     const SyncAccessInfo Source = MapResourceState(Barrier.Before, false, true);
@@ -208,9 +227,6 @@ void CommandList::PipelineBarriers(
     std::span<const TextureBarrier> TextureBarriers
 ) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
-    if (!IsValid()) {
-        return;
-    }
     const DeviceImplState& State = *OwnerDevice->Impl;
 
     std::vector<VkBufferMemoryBarrier2> NativeBufferBarriers;
@@ -250,8 +266,7 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
 
     std::vector<VkRenderingAttachmentInfo> ColorAttachments;
     for (const RenderAttachment& Attachment : Info.ColorAttachments) {
-        TextureObject* Texture = State.Textures.Find(Attachment.Texture);
-        PLANA_ASSERT(Texture != nullptr, "Invalid color attachment TextureHandle");
+        TextureObject* Texture = FindOrReport(State.Textures, Attachment.Texture, "BeginRendering color attachment");
         if (Texture == nullptr) {
             continue;
         }
@@ -262,8 +277,9 @@ void CommandList::BeginRendering(const RenderingInfo& Info) {
         Native.clearValue.color = {.float32 = {Clear.x, Clear.y, Clear.z, Clear.w}};
     }
 
-    TextureObject* DepthTexture = Info.HasDepthAttachment ? State.Textures.Find(Info.DepthAttachment.Texture) : nullptr;
-    PLANA_ASSERT(!Info.HasDepthAttachment || DepthTexture != nullptr, "Invalid depth attachment TextureHandle");
+    TextureObject* DepthTexture = Info.HasDepthAttachment
+        ? FindOrReport(State.Textures, Info.DepthAttachment.Texture, "BeginRendering depth attachment")
+        : nullptr;
     const bool HasStencil = DepthTexture != nullptr && HasStencilAspect(DepthTexture->Description.PixelFormat);
     VkRenderingAttachmentInfo DepthAttachment{};
     if (DepthTexture != nullptr) {
@@ -350,8 +366,7 @@ void CommandList::BindGraphicsPipeline(GraphicsPipelineHandle Pipeline) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const PipelineObject* Found = State.GraphicsPipelines.Find(Pipeline);
-    PLANA_ASSERT(Found != nullptr, "Invalid GraphicsPipelineHandle");
+    const PipelineObject* Found = FindOrReport(State.GraphicsPipelines, Pipeline, "BindGraphicsPipeline");
     if (Found == nullptr) {
         return;
     }
@@ -373,8 +388,7 @@ void CommandList::BindComputePipeline(ComputePipelineHandle Pipeline) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const PipelineObject* Found = State.ComputePipelines.Find(Pipeline);
-    PLANA_ASSERT(Found != nullptr, "Invalid ComputePipelineHandle");
+    const PipelineObject* Found = FindOrReport(State.ComputePipelines, Pipeline, "BindComputePipeline");
     if (Found == nullptr) {
         return;
     }
@@ -395,8 +409,7 @@ void CommandList::BindComputePipeline(ComputePipelineHandle Pipeline) {
 void CommandList::BindVertexBuffer(BufferHandle Buffer, u64 OffsetBytes) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    const BufferObject* Found = OwnerDevice->Impl->Buffers.Find(Buffer);
-    PLANA_ASSERT(Found != nullptr, "Invalid vertex BufferHandle");
+    const BufferObject* Found = FindOrReport(OwnerDevice->Impl->Buffers, Buffer, "BindVertexBuffer");
     if (Found == nullptr) {
         return;
     }
@@ -408,8 +421,7 @@ void CommandList::BindVertexBuffer(BufferHandle Buffer, u64 OffsetBytes) {
 void CommandList::BindIndexBufferU32(BufferHandle Buffer, u64 OffsetBytes) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    const BufferObject* Found = OwnerDevice->Impl->Buffers.Find(Buffer);
-    PLANA_ASSERT(Found != nullptr, "Invalid index BufferHandle");
+    const BufferObject* Found = FindOrReport(OwnerDevice->Impl->Buffers, Buffer, "BindIndexBufferU32");
     if (Found == nullptr) {
         return;
     }
@@ -419,9 +431,8 @@ void CommandList::BindIndexBufferU32(BufferHandle Buffer, u64 OffsetBytes) {
 void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Data, u32 SizeBytes, u32 OffsetBytes) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    const PipelineObject* Found = OwnerDevice->Impl->GraphicsPipelines.Find(Pipeline);
-    PLANA_ASSERT(Found != nullptr, "Invalid GraphicsPipelineHandle");
-    if (Found == nullptr || Data == nullptr || SizeBytes == 0) {
+    const PipelineObject* Found = FindOrReport(OwnerDevice->Impl->GraphicsPipelines, Pipeline, "PushConstants");
+    if (Found == nullptr) {
         return;
     }
     PLANA_ASSERT(
@@ -446,9 +457,8 @@ void CommandList::PushComputeConstants(
 ) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    const PipelineObject* Found = OwnerDevice->Impl->ComputePipelines.Find(Pipeline);
-    PLANA_ASSERT(Found != nullptr, "Invalid ComputePipelineHandle");
-    if (Found == nullptr || Data == nullptr || SizeBytes == 0) {
+    const PipelineObject* Found = FindOrReport(OwnerDevice->Impl->ComputePipelines, Pipeline, "PushComputeConstants");
+    if (Found == nullptr) {
         return;
     }
     PLANA_ASSERT(
@@ -477,8 +487,7 @@ void CommandList::DrawIndexedIndirect(BufferHandle IndirectBuffer, u64 OffsetByt
     }
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const BufferObject* Indirect = State.Buffers.Find(IndirectBuffer);
-    PLANA_ASSERT(Indirect != nullptr, "Invalid IndirectBuffer in DrawIndexedIndirect");
+    const BufferObject* Indirect = FindOrReport(State.Buffers, IndirectBuffer, "DrawIndexedIndirect");
     if (Indirect == nullptr) {
         return;
     }
@@ -512,9 +521,8 @@ void CommandList::DrawIndexedIndirectCount(
     }
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const BufferObject* Indirect = State.Buffers.Find(IndirectBuffer);
-    const BufferObject* Count = State.Buffers.Find(CountBuffer);
-    PLANA_ASSERT(Indirect != nullptr && Count != nullptr, "Invalid buffer handle in DrawIndexedIndirectCount");
+    const BufferObject* Indirect = FindOrReport(State.Buffers, IndirectBuffer, "DrawIndexedIndirectCount");
+    const BufferObject* Count = FindOrReport(State.Buffers, CountBuffer, "DrawIndexedIndirectCount");
     if (Indirect == nullptr || Count == nullptr) {
         return;
     }
@@ -549,8 +557,7 @@ void CommandList::FillBufferU32(BufferHandle DestinationBuffer, u64 DestinationO
         return;
     }
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-    const BufferObject* Destination = OwnerDevice->Impl->Buffers.Find(DestinationBuffer);
-    PLANA_ASSERT(Destination != nullptr, "Invalid DestinationBuffer in FillBufferU32");
+    const BufferObject* Destination = FindOrReport(OwnerDevice->Impl->Buffers, DestinationBuffer, "FillBufferU32");
     if (Destination == nullptr) {
         return;
     }
@@ -567,9 +574,8 @@ void CommandList::CopyBuffer(
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const BufferObject* Source = State.Buffers.Find(SourceBuffer);
-    const BufferObject* Destination = State.Buffers.Find(DestinationBuffer);
-    PLANA_ASSERT(Source != nullptr && Destination != nullptr, "Invalid BufferHandle in CopyBuffer");
+    const BufferObject* Source = FindOrReport(State.Buffers, SourceBuffer, "CopyBuffer");
+    const BufferObject* Destination = FindOrReport(State.Buffers, DestinationBuffer, "CopyBuffer");
     if (Source == nullptr || Destination == nullptr || SizeBytes == 0) {
         return;
     }
@@ -600,9 +606,9 @@ void CommandList::CopyBufferToTextureSubresource(
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const BufferObject* Source = State.Buffers.Find(SourceBuffer);
-    const TextureObject* Destination = State.Textures.Find(DestinationTexture);
-    PLANA_ASSERT(Source != nullptr && Destination != nullptr, "Invalid handle in CopyBufferToTextureSubresource");
+    const BufferObject* Source = FindOrReport(State.Buffers, SourceBuffer, "CopyBufferToTextureSubresource");
+    const TextureObject* Destination =
+        FindOrReport(State.Textures, DestinationTexture, "CopyBufferToTextureSubresource");
     if (Source == nullptr || Destination == nullptr) {
         return;
     }
@@ -624,9 +630,8 @@ void CommandList::CopyTextureToBuffer(TextureHandle SourceTexture, BufferHandle 
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     const auto& State = *OwnerDevice->Impl;
-    const TextureObject* Source = State.Textures.Find(SourceTexture);
-    const BufferObject* Destination = State.Buffers.Find(DestinationBuffer);
-    PLANA_ASSERT(Source != nullptr && Destination != nullptr, "Invalid handle in CopyTextureToBuffer");
+    const TextureObject* Source = FindOrReport(State.Textures, SourceTexture, "CopyTextureToBuffer");
+    const BufferObject* Destination = FindOrReport(State.Buffers, DestinationBuffer, "CopyTextureToBuffer");
     if (Source == nullptr || Destination == nullptr) {
         return;
     }
@@ -652,8 +657,7 @@ void CommandList::BlitToSwapchain(TextureHandle SourceTexture) {
         return;
     }
 
-    const TextureObject* Source = State.Textures.Find(SourceTexture);
-    PLANA_ASSERT(Source != nullptr, "Invalid SourceTexture in BlitToSwapchain");
+    const TextureObject* Source = FindOrReport(State.Textures, SourceTexture, "BlitToSwapchain");
     if (Source == nullptr) {
         return;
     }

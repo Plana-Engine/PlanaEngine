@@ -25,6 +25,13 @@ namespace plana::core {
     return IsAsciiLower(Character) || IsAsciiUpper(Character) || IsAsciiDigit(Character);
 }
 
+[[nodiscard]] constexpr std::string_view TrimAscii(std::string_view Text) noexcept {
+    constexpr std::string_view Spaces = " \t\r\n";
+    const auto Start = Text.find_first_not_of(Spaces);
+    return Start == std::string_view::npos ? std::string_view{}
+                                           : Text.substr(Start, Text.find_last_not_of(Spaces) + 1u - Start);
+}
+
 [[nodiscard]] inline std::string ToLowerAscii(std::string_view Text) {
     std::string Lower;
     Lower.reserve(Text.size());

@@ -42,4 +42,16 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
+struct FinishedProcess {
+    i32 ExitCode = 0;
+    std::vector<std::string> OutputLines;
+    std::vector<std::string> ErrorLines;
+};
+
+// Starts the program without input and returns once it ended.
+[[nodiscard]] core::Result<FinishedProcess> RunProcess(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory
+);
+
 }  // namespace plana::platform

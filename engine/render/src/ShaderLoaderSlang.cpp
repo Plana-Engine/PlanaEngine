@@ -2,8 +2,6 @@
 #include <array>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -183,14 +181,10 @@ namespace {
     u32 Written = 0;
     constexpr std::array<std::string_view, 2> EntryPoints = {"FragmentMain", "FragmentMainTransparent"};
     for (const std::filesystem::path& File : Files) {
-        std::ifstream Input(File, std::ios::binary);
-        if (!Input.is_open()) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("Cannot open custom shader '{}'", platform::PathToUtf8(File))
-            );
+        const core::Result<std::string> UserSource = platform::ReadFileText(File);
+        if (!UserSource) {
+            return core::Fail(UserSource.error().WithContext("Cannot open custom shader"));
         }
-        const std::string UserSource((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
         const std::filesystem::path Relative = std::filesystem::relative(File, ShadersRoot, Ec);
         const std::string LogicalPath =
             std::format("{}{}", LogicalPrefix, platform::PathToUtf8(Relative.generic_string()));
@@ -201,7 +195,7 @@ namespace {
                 Compiler,
                 EngineShaderDirectory,
                 LogicalPath,
-                UserSource,
+                *UserSource,
                 EntryPoint,
                 Diagnostics
             );
@@ -297,8 +291,7 @@ std::vector<u32> ShaderLoader::LoadCustomSurface(
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
-    std::ifstream File(Impl->ShaderDirectory / platform::Utf8ToPath(FileName), std::ios::binary);
-    return {std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+    return platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName)).value_or(std::vector<u8>{});
 }
 
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {

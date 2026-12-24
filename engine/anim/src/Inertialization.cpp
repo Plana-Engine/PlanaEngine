@@ -94,7 +94,9 @@ core::Vec3 QuatToScaledAngleAxis(const core::Quat& Rotation) noexcept {
 core::Quat ScaledAngleAxisToQuat(const core::Vec3& ScaledAxis) noexcept {
     const f32 Angle = glm::length(ScaledAxis);
     if (Angle < 1e-8f) {
-        return core::SafeNormalizeQuat(core::Quat{1.0f, ScaledAxis.x * 0.5f, ScaledAxis.y * 0.5f, ScaledAxis.z * 0.5f});
+        return core::NormalizeOrIdentity(
+            core::Quat{1.0f, ScaledAxis.x * 0.5f, ScaledAxis.y * 0.5f, ScaledAxis.z * 0.5f}
+        );
     }
     const f32 HalfAngle = Angle * 0.5f;
     const core::Vec3 Axis = ScaledAxis / Angle;
@@ -142,14 +144,6 @@ void BeginPoseInertialization(
             State.RotationVelocities[Joint] = core::Vec3{0.0f};
             State.TranslationVelocities[Joint] = core::Vec3{0.0f};
         }
-        if (!core::IsFiniteVec3(State.RotationOffsets[Joint]) || !core::IsFiniteVec3(State.RotationVelocities[Joint]) ||
-            !core::IsFiniteVec3(State.TranslationOffsets[Joint]) ||
-            !core::IsFiniteVec3(State.TranslationVelocities[Joint])) {
-            State.RotationOffsets[Joint] = core::Vec3{0.0f};
-            State.RotationVelocities[Joint] = core::Vec3{0.0f};
-            State.TranslationOffsets[Joint] = core::Vec3{0.0f};
-            State.TranslationVelocities[Joint] = core::Vec3{0.0f};
-        }
     }
     State.Active = true;
 }
@@ -189,7 +183,7 @@ void ApplyPoseInertialization(const PoseInertializationState& State, std::span<J
     }
     for (usize Joint = 0; Joint < InOutPose.size(); ++Joint) {
         JointLocalTransform& Pose = InOutPose[Joint];
-        Pose.Rotation = core::SafeNormalizeQuat(ScaledAngleAxisToQuat(State.RotationOffsets[Joint]) * Pose.Rotation);
+        Pose.Rotation = core::NormalizeOrIdentity(ScaledAngleAxisToQuat(State.RotationOffsets[Joint]) * Pose.Rotation);
         Pose.Translation += State.TranslationOffsets[Joint];
     }
 }

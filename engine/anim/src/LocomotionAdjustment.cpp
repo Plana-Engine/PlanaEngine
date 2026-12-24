@@ -50,7 +50,7 @@ core::Quat ParentModelRotation(
         Rotation = Pose[static_cast<usize>(Parent)].Rotation * Rotation;
         Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
     }
-    return core::SafeNormalizeQuat(Rotation);
+    return core::NormalizeOrIdentity(Rotation);
 }
 
 void RotateJointInModelSpace(
@@ -64,7 +64,7 @@ void RotateJointInModelSpace(
     }
     const core::Quat Parent = ParentModelRotation(Skeleton, JointIndex, Pose);
     JointLocalTransform& Local = Pose[static_cast<usize>(JointIndex)];
-    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(Parent) * ModelDelta * Parent * Local.Rotation);
+    Local.Rotation = core::NormalizeOrIdentity(glm::inverse(Parent) * ModelDelta * Parent * Local.Rotation);
 }
 
 constexpr core::Vec3 LeftAxis{-core::Axis::Right.x, -core::Axis::Right.y, -core::Axis::Right.z};
@@ -544,7 +544,7 @@ void TrackLocomotionVelocity(
     OutVelocityMps = core::Vec3{0.0f};
     if (State.HasPreviousEntity) {
         OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.PreviousEntityWorld)} / Frame.DeltaSec;
-        if (!std::isfinite(OutVelocityMps.x) || glm::length(OutVelocityMps) > TeleportSpeedMps) {
+        if (glm::length(OutVelocityMps) > TeleportSpeedMps) {
             ResetLocomotionAdjustment(State);
             OutVelocityMps = core::Vec3{0.0f};
         } else if (State.HasPreviousVelocity) {

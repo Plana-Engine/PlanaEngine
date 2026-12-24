@@ -278,7 +278,7 @@ void Device::SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel)
 
 void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomLevelBuild> Builds) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
-    if (!IsValid() || Builds.empty()) {
+    if (Builds.empty()) {
         return;
     }
     const DeviceImplState& State = *OwnerDevice->Impl;
@@ -335,7 +335,7 @@ void CommandList::BuildTopLevelAccelerationStructure(
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     const DeviceImplState& State = *OwnerDevice->Impl;
     const AccelerationStructureObject* Structure = State.AccelerationStructures.Find(TopLevel);
-    if (!IsValid() || Structure == nullptr || !Structure->IsTopLevel) {
+    if (Structure == nullptr || !Structure->IsTopLevel) {
         return;
     }
     const BufferHandle InstanceBuffer =

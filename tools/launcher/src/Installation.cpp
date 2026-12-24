@@ -2,14 +2,12 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <format>
 #include <fstream>
 #include <set>
 #include <span>
 #include <string_view>
 #include <system_error>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -100,26 +98,16 @@ core::Result<void> Unpack(const fs::path& Archive, const fs::path& Folder) {
             std::format("cannot create {}: {}", platform::PathToUtf8(Folder), Error.message())
         );
     }
-    platform::ChildProcess Tar;
     const platform::ProcessLaunchRequest Request{
         .ExecutablePath = FindTar(),
         .Arguments = {"-xzf", platform::PathToUtf8(Archive), "-C", platform::PathToUtf8(Folder)},
     };
-    if (core::Result<void> Started = Tar.Start(Request, platform::PathToUtf8(Folder)); !Started) {
-        return Started;
+    const core::Result<platform::FinishedProcess> Tar = platform::RunProcess(Request, platform::PathToUtf8(Folder));
+    if (!Tar) {
+        return core::Fail(Tar.error());
     }
-    std::string LastError;
-    // Empty until tar has ended and all it wrote has arrived.
-    while (!Tar.GetExitCode().has_value()) {
-        for (std::string& Line : Tar.TakeErrorLines()) {
-            LastError = std::move(Line);
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    for (std::string& Line : Tar.TakeErrorLines()) {
-        LastError = std::move(Line);
-    }
-    if (Tar.GetExitCode() != 0) {
+    if (Tar->ExitCode != 0) {
+        const std::string LastError = Tar->ErrorLines.empty() ? std::string{} : Tar->ErrorLines.back();
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("cannot unpack {}: {}", platform::PathToUtf8(Archive.filename()), LastError)

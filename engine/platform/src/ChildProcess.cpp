@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <mutex>
 #include <ranges>
 #include <system_error>
@@ -555,6 +557,25 @@ void ChildProcess::Terminate() {
     }
     Impl->Kill();
     Impl->Release();
+}
+
+core::Result<FinishedProcess> RunProcess(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
+    ChildProcess Process;
+    if (core::Result<void> Started = Process.Start(Request, WorkingDirectory); !Started) {
+        return core::Fail(std::move(Started).error());
+    }
+    Process.CloseInput();
+    FinishedProcess Finished;
+    // The exit code comes only once the child ended and both pipes are read to the end; IsRunning turns false earlier.
+    std::optional<i32> ExitCode;
+    while (!ExitCode) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ExitCode = Process.GetExitCode();
+        std::ranges::move(Process.TakeOutputLines(), std::back_inserter(Finished.OutputLines));
+        std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Finished.ErrorLines));
+    }
+    Finished.ExitCode = *ExitCode;
+    return Finished;
 }
 
 }  // namespace plana::platform

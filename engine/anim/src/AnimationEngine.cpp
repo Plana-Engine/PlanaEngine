@@ -750,7 +750,7 @@ struct AnimationEngine::ImplState {
     }
 
     [[nodiscard]] bool IsAdvancing() const noexcept {
-        return std::isfinite(StepDeltaSec) && StepDeltaSec > 0.0f;
+        return StepDeltaSec > 0.0f;
     }
 
     // Returns false while the skeleton is not there to pose.
@@ -1100,7 +1100,7 @@ void AnimationEngine::Prepare(
     Impl->Step = {};
     Impl->StartAnimatorClocks(TargetWorld);
 
-    const bool Advancing = std::isfinite(DeltaSec) && DeltaSec > 0.0f;
+    const bool Advancing = DeltaSec > 0.0f;
     if (Advancing) {
         Impl->SpringSimTimeSec += static_cast<f64>(DeltaSec);
     }

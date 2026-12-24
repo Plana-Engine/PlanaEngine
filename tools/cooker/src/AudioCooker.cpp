@@ -7,8 +7,6 @@
 #include <cctype>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <span>
 
@@ -297,19 +295,15 @@ core::Result<AudioCookSummary> CookAudioFile(
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Options.LogicalKey));
     }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
-    std::vector<u8> Source;
-    {
-        std::ifstream In(InPath, std::ios::binary);
-        if (!In.is_open()) {
-            return core::Fail(core::ErrorCode::IoFailed, "cannot open audio source: " + PathToUtf8(InPath));
-        }
-        Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
+    const core::Result<std::vector<u8>> Source = platform::ReadFileBytes(InPath);
+    if (!Source) {
+        return core::Fail(Source.error().WithContext("cannot open audio source"));
     }
-    const core::Result<DecodedAudio> Audio = DecodeAudioSource(Source, PathToUtf8(InPath.extension()));
+    const core::Result<DecodedAudio> Audio = DecodeAudioSource(*Source, PathToUtf8(InPath.extension()));
     if (!Audio) {
         return core::Fail(Audio.error().WithContext(PathToUtf8(InPath)));
     }
-    const core::Result<CookedAudio> Cooked = CookAudioData(*Audio, asset::ComputeContentHash128(Source), Options);
+    const core::Result<CookedAudio> Cooked = CookAudioData(*Audio, asset::ComputeContentHash128(*Source), Options);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

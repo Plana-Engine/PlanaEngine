@@ -139,16 +139,14 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Direction / std::sqrt(LengthSquared);
 }
 
-[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
-    if (!std::isfinite(Rotation.w) || !std::isfinite(Rotation.x) || !std::isfinite(Rotation.y) ||
-        !std::isfinite(Rotation.z)) {
-        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
+// Identity for a zero rotation; a NaN stays a NaN.
+[[nodiscard]] inline Quat NormalizeOrIdentity(const Quat& Rotation) noexcept {
     const f32 LengthSquared = glm::dot(Rotation, Rotation);
-    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-8f) {
-        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    return Rotation / std::sqrt(LengthSquared);
+    return LengthSquared <= 1e-8f ? Quat{1.0f, 0.0f, 0.0f, 0.0f} : Rotation / std::sqrt(LengthSquared);
+}
+
+[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
+    return std::isfinite(glm::dot(Rotation, Rotation)) ? NormalizeOrIdentity(Rotation) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
 [[nodiscard]] inline Quat ShortestArcRotation(const Vec3& FromUnit, const Vec3& ToUnit) noexcept {

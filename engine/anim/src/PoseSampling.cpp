@@ -26,23 +26,11 @@ namespace {
         Values[BaseFloatIndex + 1u],
         Values[BaseFloatIndex + 2u],
     };
-    if (!std::isfinite(Raw.w) || !std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    const f32 LengthSquared = glm::dot(Raw, Raw);
-    return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    return core::NormalizeOrIdentity(Raw);
 }
 
 [[nodiscard]] core::Vec3 ReadVec3At(std::span<const f32> Values, u32 BaseFloatIndex) noexcept {
-    const core::Vec3 Raw{
-        Values[BaseFloatIndex + 0u],
-        Values[BaseFloatIndex + 1u],
-        Values[BaseFloatIndex + 2u],
-    };
-    if (!std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
-        return core::Vec3{0.0f, 0.0f, 0.0f};
-    }
-    return Raw;
+    return core::Vec3{Values[BaseFloatIndex + 0u], Values[BaseFloatIndex + 1u], Values[BaseFloatIndex + 2u]};
 }
 
 }  // namespace
@@ -76,7 +64,7 @@ void AccumulateMorphWeight(
     i32 MorphIndex,
     f32 Weight
 ) {
-    if (!std::isfinite(Weight) || std::abs(Weight) <= 1e-4f) {
+    if (std::abs(Weight) <= 1e-4f) {
         return;
     }
     for (ActiveMorphWeightEntry& Existing : List) {
@@ -130,7 +118,7 @@ core::Quat CatmullRom(core::Quat P0, const core::Quat& P1, core::Quat P2, core::
     const core::Vec4 R = 0.5f *
         ((2.0f * B) + ((C - A) * T) + ((2.0f * A - 5.0f * B + 4.0f * C - D) * T2) +
          ((-A + 3.0f * B - 3.0f * C + D) * T3));
-    return core::SafeNormalizeQuat(core::Quat{R.w, R.x, R.y, R.z});
+    return core::NormalizeOrIdentity(core::Quat{R.w, R.x, R.y, R.z});
 }
 
 // The keys around a time: it lies between From and To, Alpha of the way.

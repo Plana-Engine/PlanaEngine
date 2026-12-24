@@ -1,17 +1,23 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/TwoBoneIk.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -126,21 +132,40 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         );
         const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
         CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
+    }
 
-        const core::Quat Before = Poses[0].Rotation;
-        anim::SolveLookAtIk(
-            LookSkeleton,
-            Poses,
-            ModelMatrices,
-            SkinMatrices,
-            anim::LookAtIkTarget{
-                .Enabled = true,
-                .HeadJointIndex = 0,
-                .TargetModelPosition = core::Vec3{std::numeric_limits<f32>::quiet_NaN(), 1.5f, -2.0f},
-                .Weight = 1.0f,
+    {
+        std::vector<std::string> Errors;
+        const u64 Sink = core::Logger::AddSink([&Errors](const core::LogRecord& Record) {
+            if (Record.Level == core::LogLevel::Error) {
+                Errors.emplace_back(Record.Message);
             }
+        });
+        const core::ScopeExit RemoveSink([Sink] {
+            core::Logger::RemoveSink(Sink);
+        });
+        HeroLookAt->TargetWorld = core::WorldPosition64{std::numeric_limits<f64>::quiet_NaN(), 1.50, -2.0};
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        asset::AssetManager& Assets = Engine.GetAssetManager();
+        const asset::SkeletonLease SkeletonLease =
+            Assets.LoadSkeletonSync(WorldRef.Get<anim::SkinnedMeshComponent>(Hero).SkeletonAssetPath.GetPath());
+        const asset::SkeletonAssetPtr HeroSkeleton = Assets.GetSkeleton(SkeletonLease.Get());
+        REQUIRE(HeroSkeleton != nullptr);
+        const auto& HeroPoses = WorldRef.Get<anim::SkinnedMeshRuntimeComponent>(Hero).LocalPoses;
+        CHECK(
+            HeroPoses[static_cast<usize>(HeadIndex)].Rotation ==
+            HeroSkeleton->Joints[static_cast<usize>(HeadIndex)].BindRotation
         );
-        CHECK(Poses[0].Rotation == Before);
+        CHECK(std::ranges::all_of(plana::anim::FindModelSpaceMatrices(WorldRef, Hero), [](const core::Mat4& Matrix) {
+            return core::IsFiniteVec3(core::Vec3{Matrix[0]}) && core::IsFiniteVec3(core::Vec3{Matrix[3]});
+        }));
+        REQUIRE(Errors.size() == 1u);
+        CHECK(Errors[0].contains("shows the rest pose"));
+        CHECK(Errors[0].contains(HeroSkeleton->LogicalPath));
+
+        HeroLookAt->TargetWorld = core::WorldPosition64{-2.5, 1.50, -2.0};
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        CHECK(EvaluateHeadGazeDirection().x < -0.15f);
     }
 
     const i32 LeftHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);

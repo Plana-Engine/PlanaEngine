@@ -6,8 +6,6 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <utility>
 
 #include "ShaderCache.h"
@@ -366,15 +364,13 @@ namespace {
     std::vector<std::string>& SearchPaths,
     std::string& Diagnostics
 ) {
-    std::ifstream File(Request.SourcePath, std::ios::binary);
-    if (!File.is_open()) {
-        Diagnostics = "Failed to open shader source file: " + Request.SourcePath;
+    core::Result<std::string> Text = platform::ReadFileText(Request.SourcePath);
+    if (!Text) {
+        Diagnostics = "Failed to open shader source file: " + Text.error().Message;
         PLANA_LOG_ERROR("{}", Diagnostics);
         return false;
     }
-    std::ostringstream Stream;
-    Stream << File.rdbuf();
-    SourceText = Stream.str();
+    SourceText = *std::move(Text);
 
     const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
     if (!ParentDirectory.empty()) {
