@@ -44,6 +44,10 @@ float2 ReflectionNoise(uint2 Pixel) {
     return frac(Offset + float(Push.NoiseFrame) * float2(0.7548776662, 0.5698402910));
 }
 
+// The outermost directions of the lobe hold little light, but a ray that finds a bright window there shows as a dot
+// (T. Stachowiak, "Stochastic Screen-Space Reflections", SIGGRAPH 2015).
+static const float SampledLobeShare = 0.9;
+
 float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
     float Alpha = Roughness * Roughness;
     float3 Up = (abs(N.y) < 0.999) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
@@ -55,7 +59,7 @@ float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
     float LengthSquared = Vh.x * Vh.x + Vh.y * Vh.y;
     float3 B1 = (LengthSquared > 0.0) ? float3(-Vh.y, Vh.x, 0.0) * rsqrt(LengthSquared) : float3(1.0, 0.0, 0.0);
     float3 B2 = cross(Vh, B1);
-    float R = sqrt(Xi.x);
+    float R = sqrt(Xi.x * SampledLobeShare);
     float Phi = 2.0 * Pi * Xi.y;
     float P1 = R * cos(Phi);
     float P2 = R * sin(Phi);
