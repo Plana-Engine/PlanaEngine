@@ -72,6 +72,7 @@ struct ScreenReflectionTraceShape {
 
 inline constexpr u32 FogFlagXyJitter = 1u << 2u;
 inline constexpr f32 FogLightResetThreshold = 0.1f;
+inline constexpr f32 FogEvenDepthM = 1.0f;
 
 [[nodiscard]] inline f32 BloomDiffusionGlowScale(f32 ScatterFraction, u32 LevelCount) noexcept {
     f32 WeightSum = 0.0f;
