@@ -215,6 +215,17 @@ float ToonLightMax(GpuSceneGlobals Globals) {
     return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
 }
 
+// The shadow color of a body part's ramp: just past the edge of the light at 0.5, and darkest at 0.
+float3 SampleToonShadowTint(GpuSceneGlobals Globals, uint Role, float RampU) {
+    if (Globals.ToonRampAtlasBindless == 0xFFFFFFFFu) {
+        return lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), smoothstep(0.10, 0.26, RampU));
+    }
+    const float RowV = (float(min(Role, 7u)) + 8.5) / 16.0;
+    return BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
+        .SampleLevel(float2(RampU, RowV), 0.0)
+        .rgb;
+}
+
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
                            ToonSurface S, float CastShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
@@ -249,6 +260,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DebugColor = float3(0.0, 0.0, BaseRampU);
     }
 
+    // How far the surface faces the light, without the shade settings that move a material's ramp.
+    float FacesLight = NdotL;
+    if (IsFaceLike && HasFaceFrame) {
+        // A face turns dark from one side to the other and never from the chin up, so the light's height is left out.
+        const float3 FaceUp = normalize(cross(FaceRight, FaceForward));
+        const float3 LevelL = S.L - FaceUp * dot(S.L, FaceUp);
+        const float LevelLength = length(LevelL);
+        FacesLight = lerp(1.0, dot(N, LevelL / max(LevelLength, 1e-3)), saturate(LevelLength * 1.5));
+    }
+
     float NoseLineMask = 0.0;
     float CheekBlushMask = 0.0;
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
@@ -268,6 +289,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
+            FacesLight = lerp(FacesLight, 1.0, saturate(LhLength * 1.5));
             if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf) {
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
@@ -333,22 +355,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float RampLit = smoothstep(0.45, 0.55, PrimaryRampU);
-    float DeepLit = smoothstep(0.10, 0.26, SecondaryRampU);
-    float3 FallbackShadow = lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), DeepLit);
-    float3 RampTint = lerp(FallbackShadow, float3(1.0, 1.0, 1.0), RampLit);
     if (Globals.ToonRampAtlasBindless != 0xFFFFFFFFu) {
-        float RowIndex = float(min(Role, 7u));
-        float PrimaryRowV = (RowIndex + 0.5) / 16.0;
-        float SecondaryRowV = (RowIndex + 8.5) / 16.0;
-        float4 PrimaryBand =
-            BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
-                .SampleLevel(float2(PrimaryRampU, PrimaryRowV), 0.0);
-        float4 SecondaryBand =
-            BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
-                .SampleLevel(float2(SecondaryRampU, SecondaryRowV), 0.0);
-        RampLit = PrimaryBand.a;
-        RampTint = lerp(SecondaryBand.rgb, float3(1.0, 1.0, 1.0), RampLit);
+        const float PrimaryRowV = (float(min(Role, 7u)) + 0.5) / 16.0;
+        RampLit = BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
+                      .SampleLevel(float2(PrimaryRampU, PrimaryRowV), 0.0)
+                      .a;
     }
+    float3 RampTint = lerp(SampleToonShadowTint(Globals, Role, SecondaryRampU), float3(1.0, 1.0, 1.0), RampLit);
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
         float3 CustomPrimary =
             BindlessTextures[NonUniformResourceIndex(Material.RampBindlessIndex)]
@@ -364,6 +377,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float EyeKeep = saturate(Globals.GetEyeAlwaysLitRatio());
         RampLit = lerp(RampLit, 1.0, EyeKeep);
         RampTint = lerp(RampTint, float3(1.0, 1.0, 1.0), EyeKeep);
+        FacesLight = lerp(FacesLight, 1.0, EyeKeep);
     }
 
     bool HasShadeColor = (Material.ToonFlags & ToonFlagHasShadeColor) != 0u;
@@ -371,6 +385,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 SurfaceColor = lerp(S.BaseColor, ShadeColor * 0.72, NoseLineMask);
     float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;
     float3 Diffuse = lerp(ShadeColor, SurfaceColor, RampLit) * Tint;
+    // A material may ask its ramp never to darken. The side away from the light is still in the character's own
+    // shadow, which the shadow maps leave out for toon.
+    const float3 FarSide = SurfaceColor * SampleToonShadowTint(Globals, Role, saturate(FacesLight * 0.5 + 0.5)) *
+                           Globals.GetFarSideShadowRatio();
+    Diffuse = lerp(min(Diffuse, FarSide), Diffuse, smoothstep(-0.1, 0.1, FacesLight));
 
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         float Terminator = RampLit * (1.0 - RampLit) * 4.0;

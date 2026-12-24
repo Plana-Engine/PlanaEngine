@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 #include <utility>
 
 #include "TestConsoleSilence.h"
@@ -14,7 +15,10 @@
 
 using namespace plana;
 
-TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes it evenly", "[render][toon]") {
+TEST_CASE(
+    "Toon clothes and skin show where light comes from, and toon hair takes ambient light evenly",
+    "[render][toon]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Temporary("plana_toon_ambient_test");
     platform::VirtualFileSystem Files;
@@ -36,18 +40,22 @@ TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping toon ambient light test");
     }
 
-    const auto RegisterToon = [&](const char* Key, asset::MaterialPartRole Role) {
+    const auto RegisterToon = [&](const char* Key, asset::MaterialPartRole Role, f32 ShadingShift = 0.0f) {
         asset::MaterialAssetData Material{};
         Material.Description.ShadingModel = asset::ShadingModelId::Toon;
         Material.Description.PartRole = Role;
+        Material.Description.CustomParams[0] = ShadingShift;
         return Assets.RegisterMemoryMaterial(Key, std::move(Material));
     };
     const asset::MaterialLease Cloth = RegisterToon("engine://test/cloth", asset::MaterialPartRole::Cloth);
     const asset::MaterialLease Skin = RegisterToon("engine://test/skin", asset::MaterialPartRole::Skin);
     const asset::MaterialLease Hair = RegisterToon("engine://test/hair", asset::MaterialPartRole::Hair);
 
-    // How much brighter the top of a ball is than its bottom under a bright sky, with no sun.
-    const auto TopOverBottom = [&](const char* MaterialPath) {
+    // A ramp that never darkens, as VRoid characters have it.
+    const asset::MaterialLease AlwaysLit =
+        RegisterToon("engine://test/always_lit", asset::MaterialPartRole::Cloth, 1.0f);
+
+    const auto RenderBall = [&](const char* MaterialPath, std::optional<core::Vec3> SunDirection) {
         render::RenderScene Scene{};
         Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 3.0};
         Scene.Camera.Forward = core::Axis::Forward;
@@ -58,6 +66,10 @@ TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes
         Scene.Toon.Shading.RimEnabled = false;
         Scene.Toon.Shading.HairSpecularStrength = 0.0f;
         Scene.Toon.Shading.HairSecondaryStrength = 0.0f;
+        if (SunDirection) {
+            Scene.SunDirection = *SunDirection;
+            Scene.Environment.SunIntensity = 3.0f;
+        }
         render::RenderObject Ball{};
         Ball.MeshKind = render::RenderMeshKind::Sphere;
         Ball.MaterialOverridePath = MaterialPath;
@@ -72,6 +84,12 @@ TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes
         render::ImageRgba8 Image{};
         REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         test::SaveTestImage("toon_ambient_ball", Image);
+        return Image;
+    };
+
+    // How much brighter the top of a ball is than its bottom under a bright sky, with no sun.
+    const auto TopOverBottom = [&](const char* MaterialPath) {
+        const render::ImageRgba8 Image = RenderBall(MaterialPath, std::nullopt);
         return test::MeanLuma(Image, 76u, 45u, 84u, 49u) / test::MeanLuma(Image, 76u, 71u, 84u, 75u);
     };
     const double ClothContrast = TopOverBottom("engine://test/cloth");
@@ -81,6 +99,15 @@ TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes
     CHECK(ClothContrast > 1.1);
     CHECK(SkinContrast > 1.1);
     CHECK(HairContrast < 1.05);
+
+    // The side of a character away from the sun is in its own shadow, whatever its material's shade settings say.
+    const auto CenterWithSun = [&](const core::Vec3& SunDirection) {
+        return test::MeanLuma(RenderBall("engine://test/always_lit", SunDirection), 76u, 56u, 84u, 64u);
+    };
+    const double FrontSun = CenterWithSun(core::Vec3{0.0f, 0.0f, 1.0f});
+    const double BackSun = CenterWithSun(core::Vec3{0.0f, 0.0f, -1.0f});
+    CAPTURE(FrontSun, BackSun);
+    CHECK(BackSun < FrontSun * 0.7);
 
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     TargetRenderer.Shutdown();

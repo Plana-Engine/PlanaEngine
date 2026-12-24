@@ -244,7 +244,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonIndirectRangeAndOutline = core::Vec4{
         Toon.IndirectMinValueRatio,
         Toon.IndirectMaxValueRatio,
-        0.0f,
+        Toon.FarSideShadowRatio,
         Toon.OutlineFlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{

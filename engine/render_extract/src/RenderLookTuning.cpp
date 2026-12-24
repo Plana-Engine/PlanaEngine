@@ -724,6 +724,8 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 1.0)
         .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
         .AtLeast(1.0)
+        .Field("Shading.FarSideShadowRatio", &Self::Shading, &render::ToonShadingParams::FarSideShadowRatio)
+        .Range(0.0, 1.0)
         .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
         .LinearColor()
         .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
