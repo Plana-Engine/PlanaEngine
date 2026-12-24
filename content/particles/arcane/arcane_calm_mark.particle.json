@@ -2,136 +2,6 @@
   "schema_version": 1,
   "emitters": [
     {
-      "name": "heart",
-      "max_particles": 1,
-      "spawn": {
-        "burst_count": 1
-      },
-      "init": [
-        {
-          "type": "Lifetime",
-          "sec": 0.42
-        },
-        {
-          "type": "Size",
-          "m": 5.2
-        },
-        {
-          "type": "Rotation",
-          "angle_deg": 0,
-          "speed_deg_per_sec": 60
-        }
-      ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "sort_priority": 4,
-        "emissive_nits": 40,
-        "texture": "engine://particles/textures/arcane_seal_heart",
-        "facing": "Effect"
-      },
-      "update": [
-        {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
-              [
-                0,
-                0.55
-              ],
-              [
-                0.14,
-                1
-              ],
-              [
-                0.6,
-                1.03
-              ],
-              [
-                1,
-                1.22
-              ]
-            ]
-          }
-        },
-        {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
-              [
-                0,
-                [
-                  0.92,
-                  0.96,
-                  1,
-                  1.6
-                ]
-              ],
-              [
-                0.18,
-                [
-                  0.92,
-                  0.96,
-                  1,
-                  0.9
-                ]
-              ],
-              [
-                0.5,
-                [
-                  0.92,
-                  0.96,
-                  1,
-                  0.7
-                ]
-              ],
-              [
-                1,
-                [
-                  0.13,
-                  0.28,
-                  1,
-                  0
-                ]
-              ]
-            ]
-          }
-        },
-        {
-          "type": "Dissolve",
-          "texture": "engine://particles/textures/arcane_seal_sweep",
-          "amount": {
-            "over_life": [
-              [
-                0,
-                0.9
-              ],
-              [
-                0.16,
-                0
-              ],
-              [
-                0.4,
-                0
-              ],
-              [
-                0.92,
-                0.97
-              ]
-            ]
-          },
-          "edge_width": 0.03,
-          "edge_color": [
-            1.0,
-            0.78,
-            0.45
-          ],
-          "edge_nits": 200,
-          "aligned": true
-        }
-      ]
-    },
-    {
       "name": "lattice",
       "max_particles": 1,
       "spawn": {
@@ -140,7 +10,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.5
+          "sec": 0.56
         },
         {
           "type": "Size",
@@ -156,7 +26,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 26,
+        "emissive_nits": 17,
         "texture": "engine://particles/textures/arcane_seal_lattice",
         "facing": "Effect"
       },
