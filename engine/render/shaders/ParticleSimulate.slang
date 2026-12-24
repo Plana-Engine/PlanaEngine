@@ -583,10 +583,12 @@ float3 LocalLightAtPuffCorner(GpuSceneGlobals Globals, GpuLocalLight LocalLight,
     if (!EvaluateLocalLight(LocalLight, Corner, L, Irradiance)) {
         return float3(0.0, 0.0, 0.0);
     }
-    // A light near or inside the puff spreads over all of its smoke instead of burning one spot.
+    // Smoke around a light scatters it far past one puff, so the glow is wide instead of burning one spot.
+    static const float GlowRadiusOfPuffRadius = 2.0;
+    float GlowRadius = PuffRadius * GlowRadiusOfPuffRadius;
     float3 ToLight = LocalLight.PositionAndRange.xyz - Corner;
     float DistanceSquared = dot(ToLight, ToLight);
-    float Spread = DistanceSquared / (DistanceSquared + PuffRadius * PuffRadius);
+    float Spread = DistanceSquared / (DistanceSquared + GlowRadius * GlowRadius);
     return Irradiance * (Spread * SampleLocalShadowAtPoint(Globals, LocalLight, Corner));
 }
 
