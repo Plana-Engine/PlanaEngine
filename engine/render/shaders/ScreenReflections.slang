@@ -374,6 +374,32 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
     return float4(Sum.rgb / max(Sum.a, 1e-4), Sum.a / WeightSum);
 }
 
+bool IsSameSurfaceDepth(float PreviousZ, float ViewZ) {
+    return abs(PreviousZ - ViewZ) <= ViewZ * SameSurfaceDepthShare;
+}
+
+// A pixel on a thin bar shows the bar in one frame and the wall behind it in the next, so the surface may have been
+// seen by a neighbour in the last frame. Returns where, or `HistoryUv` where the surface was not seen at all.
+float2 FindSurfaceInHistory(float2 HistoryUv, float ViewZ) {
+    if (IsSameSurfaceDepth(LoadReflection(Push.RecentBindless, HistoryUv).a, ViewZ)) {
+        return HistoryUv;
+    }
+    const float2 Middle = (floor(HistoryUv / Push.OutputInverseResolution) + 0.5) * Push.OutputInverseResolution;
+    float2 Closest = HistoryUv;
+    float ClosestGap = ViewZ * SameSurfaceDepthShare;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const float2 TapUv = Middle + float2(float(Dx), float(Dy)) * Push.OutputInverseResolution;
+            const float Gap = abs(LoadReflection(Push.RecentBindless, TapUv).a - ViewZ);
+            if (Gap < ClosestGap) {
+                Closest = TapUv;
+                ClosestGap = Gap;
+            }
+        }
+    }
+    return Closest;
+}
+
 // Filters the noisy trace over its neighbours and over the frames. The long history is held to the range of the last
 // few frames around the pixel, so light that is gone fades fast and light that few rays reach is kept.
 // `Sparse` tells that rays traced the reflection, see SharedRayRoughness.
@@ -411,9 +437,10 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
         return Out;
     }
     // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
-    const float2 HistoryUv = PreviousUv + Uv - CenterUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+    const float2 SeenUv = PreviousUv + Uv - CenterUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+    const float2 HistoryUv = FindSurfaceInHistory(SeenUv, CenterZ);
     const float4 PreviousRecent = LoadReflection(Push.RecentBindless, HistoryUv);
-    if (abs(PreviousRecent.a - CenterZ) > CenterZ * SameSurfaceDepthShare) {
+    if (!IsSameSurfaceDepth(PreviousRecent.a, CenterZ)) {
         return Out;
     }
 
