@@ -412,6 +412,19 @@ struct RedRange {
     return Difference / Light;
 }
 
+// How much the light changes from pixel to pixel along bars that run up the picture, as a share of that light.
+[[nodiscard]] double GrainAlongBars(const render::ImageRgba8& Image) {
+    double Difference = 0.0;
+    double Light = 0.0;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            Difference += std::abs(2 * RedAt(Image, X, Y) - RedAt(Image, X, Y - 1u) - RedAt(Image, X, Y + 1u)) * 0.5;
+            Light += RedAt(Image, X, Y);
+        }
+    }
+    return Difference / Light;
+}
+
 }  // namespace
 
 TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[render][reflections][cooker]") {
@@ -598,6 +611,35 @@ TEST_CASE("Thin rough bars reflect as much light as a rough floor", "[render][re
     const double BarLight = MeanFloorRed(Bars->Image) / MeanFloorRed(Floor->Image);
     INFO("bars show " << BarLight << " of the light of the floor");
     CHECK(BarLight > 0.22);
+}
+
+TEST_CASE("A small light reflects without grain in thin rough bars", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // As the camera walks, a pixel shows a bar in one frame and the floor far below it in the next.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = 0.7f,
+         .CameraPitchDegrees = -45.0f,
+         .WallHeightM = 80.0f,
+         .WallWidthM = 6.0f,
+         .Quality = "High",
+         .RoughLeftOfM = 20.0f,
+         .CameraStepM = 0.003f,
+         .BarWidthM = 0.006f}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping thin bar grain test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    test::SaveTestImage("screen_reflections_thin_bars_grain", Result->Image);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Grain = GrainAlongBars(Result->Image);
+    INFO("grain " << Grain << ", mean red " << MeanFloorRed(Result->Image));
+    CHECK(MeanFloorRed(Result->Image) > 5.0);
+    CHECK(Grain < 0.16);
 }
 #endif
 
