@@ -14,14 +14,14 @@
         },
         {
           "type": "Size",
-          "m": 1.7
+          "m": 2.6
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 0,
-        "emissive_nits": 20,
+        "emissive_nits": 26,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [
@@ -35,7 +35,7 @@
                   0.13,
                   0.28,
                   1,
-                  0.4
+                  0.45
                 ]
               ],
               [
@@ -43,6 +43,68 @@
                 [
                   0.13,
                   0.28,
+                  1,
+                  0.45
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "moves_with_effect": true
+    },
+    {
+      "name": "corona",
+      "max_particles": 8,
+      "spawn": {
+        "rate_per_sec": 60
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.06
+        },
+        {
+          "type": "Size",
+          "m": 1.15
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": 0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 95,
+        "texture": "engine://particles/textures/arcane_burst_rays"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.5
+                ]
+              ],
+              [
+                1,
+                [
+                  0.38,
+                  0.72,
                   1,
                   0.4
                 ]
@@ -66,14 +128,14 @@
         },
         {
           "type": "Size",
-          "m": 0.55
+          "m": 0.74
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 420,
+        "emissive_nits": 460,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [
@@ -114,18 +176,18 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.62
+          "sec": 0.5
         },
         {
           "type": "Size",
-          "m": 0.42
+          "m": 0.55
         }
       ],
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
         "sort_priority": 2,
-        "emissive_nits": 150,
+        "emissive_nits": 160,
         "texture": "engine://particles/textures/arcane_bolt_filament"
       },
       "update": [
@@ -135,15 +197,15 @@
             "over_life": [
               [
                 0,
-                0.35
+                1.0
               ],
               [
-                0.08,
-                0.8
+                0.12,
+                0.85
               ],
               [
                 0.5,
-                1
+                0.7
               ],
               [
                 1,
@@ -166,7 +228,7 @@
                 ]
               ],
               [
-                0.25,
+                0.2,
                 [
                   0.38,
                   0.72,
@@ -175,12 +237,12 @@
                 ]
               ],
               [
-                0.65,
+                0.5,
                 [
                   0.13,
                   0.28,
                   1,
-                  0.8
+                  0.75
                 ]
               ],
               [
@@ -206,18 +268,18 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.4
+          "sec": 0.34
         },
         {
           "type": "Size",
-          "m": 0.9
+          "m": 1.0
         }
       ],
       "render": {
         "type": "Ribbon",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 7,
+        "emissive_nits": 9,
         "texture": "engine://particles/textures/arcane_trail"
       },
       "update": [
@@ -227,15 +289,15 @@
             "over_life": [
               [
                 0,
-                0.4
-              ],
-              [
-                0.2,
                 1
               ],
               [
-                1,
+                0.4,
                 0.7
+              ],
+              [
+                1,
+                0.3
               ]
             ]
           }
@@ -247,14 +309,14 @@
               [
                 0,
                 [
-                  0.13,
-                  0.28,
+                  0.38,
+                  0.72,
                   1,
-                  0.8
+                  0.9
                 ]
               ],
               [
-                0.5,
+                0.4,
                 [
                   0.13,
                   0.28,
@@ -277,28 +339,32 @@
       ]
     },
     {
-      "name": "mist",
-      "max_particles": 120,
+      "name": "wake",
+      "max_particles": 110,
       "spawn": {
-        "rate_per_sec": 80
+        "rate_per_sec": 120
       },
       "init": [
         {
           "type": "Lifetime",
           "sec": {
             "random": [
-              0.6,
-              1.2
+              0.35,
+              0.8
             ]
           }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.1
         },
         {
           "type": "ConeVelocity",
           "angle_deg": 180,
           "speed_mps": {
             "random": [
-              0.1,
-              0.6
+              0.2,
+              1.1
             ]
           }
         },
@@ -306,8 +372,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.25,
-              0.5
+              0.35,
+              0.75
             ]
           }
         },
@@ -321,8 +387,8 @@
           },
           "speed_deg_per_sec": {
             "random": [
-              -60,
-              60
+              -90,
+              90
             ]
           }
         }
@@ -330,9 +396,9 @@
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
-        "sort_priority": 0,
-        "emissive_nits": 12,
-        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "sort_priority": 1,
+        "emissive_nits": 26,
+        "texture": "engine://particles/textures/arcane_wisp_8x8",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -341,12 +407,12 @@
       "update": [
         {
           "type": "Drag",
-          "per_sec": 1.6
+          "per_sec": 1.8
         },
         {
           "type": "Turbulence",
-          "strength_mps2": 2,
-          "scale_m": 1
+          "strength_mps2": 5,
+          "scale_m": 0.8
         },
         {
           "type": "SizeOverLife",
@@ -354,11 +420,11 @@
             "over_life": [
               [
                 0,
-                0.6
+                0.5
               ],
               [
                 1,
-                2.2
+                1.9
               ]
             ]
           }
@@ -373,16 +439,114 @@
                   0.38,
                   0.72,
                   1,
-                  0
+                  0.0
                 ]
               ],
               [
-                0.15,
+                0.1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.55
+                ]
+              ],
+              [
+                0.5,
                 [
                   0.13,
                   0.28,
                   1,
-                  0.3
+                  0.35
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lashes",
+      "max_particles": 70,
+      "spawn": {
+        "rate_per_sec": 150
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.1,
+              0.24
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.12
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              2.5,
+              7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.11
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 210,
+        "texture": "engine://particles/textures/arcane_glow",
+        "velocity_stretch_sec": 0.07
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.8
                 ]
               ],
               [
@@ -403,7 +567,7 @@
       "name": "sparks",
       "max_particles": 300,
       "spawn": {
-        "rate_per_sec": 200
+        "rate_per_sec": 210
       },
       "init": [
         {
@@ -417,15 +581,15 @@
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.08
+          "radius_m": 0.1
         },
         {
           "type": "ConeVelocity",
           "angle_deg": 180,
           "speed_mps": {
             "random": [
-              0.2,
-              1.8
+              0.3,
+              2.6
             ]
           }
         },
@@ -434,7 +598,7 @@
           "m": {
             "random": [
               0.004,
-              0.01
+              0.011
             ]
           }
         }
@@ -444,7 +608,7 @@
         "blend_mode": "Additive",
         "sort_priority": 2,
         "emissive_nits": 360,
-        "velocity_stretch_sec": 0.02
+        "velocity_stretch_sec": 0.035
       },
       "update": [
         {

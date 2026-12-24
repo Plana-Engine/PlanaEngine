@@ -10,7 +10,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.95
+          "sec": 0.42
         },
         {
           "type": "Size",
@@ -26,7 +26,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 44,
+        "emissive_nits": 40,
         "texture": "engine://particles/textures/arcane_seal_heart",
         "facing": "Effect"
       },
@@ -140,7 +140,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 1.1
+          "sec": 0.5
         },
         {
           "type": "Size",
@@ -156,7 +156,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 30,
+        "emissive_nits": 26,
         "texture": "engine://particles/textures/arcane_seal_lattice",
         "facing": "Effect"
       },

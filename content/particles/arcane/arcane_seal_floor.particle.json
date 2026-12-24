@@ -14,7 +14,7 @@
         },
         {
           "type": "Size",
-          "m": 4.7
+          "m": 5.0
         },
         {
           "type": "Rotation",
@@ -26,8 +26,8 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 30,
-        "texture": "engine://particles/textures/arcane_grand_ring",
+        "emissive_nits": 24,
+        "texture": "engine://particles/textures/arcane_seal_orbit",
         "facing": "Effect"
       },
       "update": [
@@ -163,33 +163,33 @@
       ]
     },
     {
-      "name": "floor_star",
+      "name": "floor_band",
       "max_particles": 1,
       "spawn": {
         "burst_count": 1,
-        "delay_sec": 0.4
+        "delay_sec": 0.25
       },
       "init": [
         {
           "type": "Lifetime",
-          "sec": 4.15
+          "sec": 4.3500000000000005
         },
         {
           "type": "Size",
-          "m": 2.9
+          "m": 3.5
         },
         {
           "type": "Rotation",
           "angle_deg": 0,
-          "speed_deg_per_sec": -9
+          "speed_deg_per_sec": -8
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 26,
-        "texture": "engine://particles/textures/arcane_seal_lattice",
+        "emissive_nits": 20,
+        "texture": "engine://particles/textures/arcane_seal_band",
         "facing": "Effect"
       },
       "update": [
@@ -206,11 +206,11 @@
                 1
               ],
               [
-                0.7110843373493976,
+                0.7101149425287356,
                 1
               ],
               [
-                0.7610843373493975,
+                0.7601149425287356,
                 0.965
               ],
               [
@@ -261,7 +261,7 @@
                 ]
               ],
               [
-                0.7210843373493975,
+                0.7201149425287355,
                 [
                   0.92,
                   0.96,
@@ -270,7 +270,7 @@
                 ]
               ],
               [
-                0.7710843373493975,
+                0.7701149425287356,
                 [
                   0.92,
                   0.96,
@@ -304,7 +304,169 @@
                 0
               ],
               [
-                0.7710843373493975,
+                0.7701149425287356,
+                0
+              ],
+              [
+                1,
+                0.55
+              ]
+            ]
+          },
+          "edge_width": 0.025,
+          "edge_color": [
+            1.0,
+            0.78,
+            0.45
+          ],
+          "edge_nits": 260,
+          "aligned": true
+        }
+      ]
+    },
+    {
+      "name": "floor_star",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.5
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 4.15
+        },
+        {
+          "type": "Size",
+          "m": 2.0
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 12
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 1,
+        "emissive_nits": 20,
+        "texture": "engine://particles/textures/arcane_seal_lattice",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.94
+              ],
+              [
+                0.3,
+                1
+              ],
+              [
+                0.6869879518072288,
+                1
+              ],
+              [
+                0.7369879518072289,
+                0.965
+              ],
+              [
+                1,
+                1.08
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0.85
+                ]
+              ],
+              [
+                0.27,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0.85
+                ]
+              ],
+              [
+                0.35,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  1.25
+                ]
+              ],
+              [
+                0.48,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0.62
+                ]
+              ],
+              [
+                0.6969879518072288,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0.95
+                ]
+              ],
+              [
+                0.7469879518072289,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  1.7
+                ]
+              ],
+              [
+                1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_seal_sweep",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.97
+              ],
+              [
+                0.3,
+                0
+              ],
+              [
+                0.7469879518072289,
                 0
               ],
               [
@@ -344,7 +506,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 0,
-        "emissive_nits": 2.0,
+        "emissive_nits": 3.2,
         "texture": "engine://particles/textures/arcane_glow",
         "facing": "Effect"
       },
@@ -422,8 +584,8 @@
           "angle_deg": 10,
           "speed_mps": {
             "random": [
-              0.12,
-              0.5
+              0.18,
+              0.7
             ]
           }
         },

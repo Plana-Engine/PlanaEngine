@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "max_instances": 60,
+  "emitters": [
+    {
+      "name": "dust",
+      "max_particles": 70,
+      "spawn": {
+        "rate_per_sec": 46,
+        "duration_sec": 0.75
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.6,
+              1.3
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.18
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              0.05,
+              0.5
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.22,
+              0.48
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.46,
+                0.47,
+                0.5,
+                0.2
+              ],
+              [
+                0.62,
+                0.62,
+                0.64,
+                0.38
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -40,
+              40
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 0,
+        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -0.3,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.6
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                2.8
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  1,
+                  1,
+                  1,
+                  0.5
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "grit",
+      "max_particles": 40,
+      "spawn": {
+        "rate_per_sec": 30,
+        "duration_sec": 0.6
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.5,
+              1.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.2
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              0.2,
+              1.4
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.012,
+              0.045
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -400,
+              400
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_3"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
