@@ -468,7 +468,11 @@ void ApplyChangedTuning(
         FLT_MAX,
         JPH::BroadPhaseLayerFilter{},
         MaskedObjectLayerFilter(1u << CompiledPhysicsLayers::DefaultIndex),
-        QueryBodyExclusionFilter(PhysicsQueryFilter{.IgnoreSensors = true}, Record.Character->GetInnerBodyID()),
+        QueryBodyExclusionFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        ),
         JPH::ShapeFilter{},
         *Sim.TempAllocator
     );
@@ -880,6 +884,7 @@ void MoveCharacter(
     const CharacterControllerComponent& Tuning = Record.ActiveTuning;
     SyncCharacterPresence(Sim, Record, true);
     const QueryBodyExclusionFilter BodyFilter(
+        Sim.Synced,
         PhysicsQueryFilter{.IgnoreSensors = true},
         Record.Character->GetInnerBodyID()
     );

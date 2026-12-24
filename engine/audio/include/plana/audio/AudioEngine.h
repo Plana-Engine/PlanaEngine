@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/audio/SoundCategory.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -47,11 +48,13 @@ public:
 
     [[nodiscard]] core::Result<AudioStreamHandle> OpenStreamFromMemory(
         std::vector<u8> EncodedBytes,
+        SoundCategory Category,
         std::string_view DebugName
     );
     [[nodiscard]] core::Result<AudioStreamHandle> OpenStreamFromPcm(
         std::vector<f32> InterleavedSamples,
         u32 Channels,
+        SoundCategory Category,
         std::string_view DebugName
     );
     void CloseStream(AudioStreamHandle Stream);
@@ -62,6 +65,8 @@ public:
     [[nodiscard]] bool IsPlaying(AudioStreamHandle Stream) const;
     [[nodiscard]] bool IsAtEnd(AudioStreamHandle Stream) const;
     void SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan);
+    void SetCategoryGain(SoundCategory Category, f32 Gain);
+    void SetMasterGain(f32 Gain);
     void SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz);
     void SetStreamThroughEffects(AudioStreamHandle Stream);
     void SetStreamLooping(AudioStreamHandle Stream, bool Looping);

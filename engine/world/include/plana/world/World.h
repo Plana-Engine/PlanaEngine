@@ -16,6 +16,7 @@
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "plana/core/Assert.h"
@@ -43,48 +44,46 @@ namespace plana::world {
 class World;
 class TransformSyncCache;
 
+// What a queued command acts on, looked up when the commands apply: the EntityRef of a prefab spawned in this tick
+// works before the prefab has an EntityId. A target gone by then is skipped.
+using CommandTarget = std::variant<EntityId, EntityRef>;
+
 class Commands {
 public:
     explicit Commands(World& InOwner) noexcept
         : Owner(&InOwner) {}
 
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {});
-    void Despawn(EntityId Entity) {
-        if (Entity.IsValid()) {
-            PendingDespawns.push_back(Entity);
-        }
+    void Despawn(const CommandTarget& Target) {
+        PendingDespawns.push_back(CheckTarget(Target));
     }
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
-    void Insert(EntityId Entity, ComponentType Value) {
-        if (Entity.IsValid()) {
-            PendingComponentEdits.push_back(
-                PendingComponentEdit{
-                    .Entity = Entity,
-                    .Type = &ComponentType::DescribeType(),
-                    .Adds = true,
-                    .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
-                        Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
-                    },
-                }
-            );
-        }
+    void Insert(const CommandTarget& Target, ComponentType Value) {
+        PendingComponentEdits.push_back(
+            PendingComponentEdit{
+                .Target = CheckTarget(Target),
+                .Type = &ComponentType::DescribeType(),
+                .Adds = true,
+                .Apply = [Stored = std::move(Value)](auto& Edited, EntityId Entity) {
+                    Edited.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                },
+            }
+        );
     }
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
-    void Remove(EntityId Entity) {
-        if (Entity.IsValid()) {
-            PendingComponentEdits.push_back(
-                PendingComponentEdit{
-                    .Entity = Entity,
-                    .Type = &ComponentType::DescribeType(),
-                    .Adds = false,
-                    .Apply = [Entity](auto& Target) {
-                        Target.template RemoveComponent<ComponentType>(Entity);
-                    },
-                }
-            );
-        }
+    void Remove(const CommandTarget& Target) {
+        PendingComponentEdits.push_back(
+            PendingComponentEdit{
+                .Target = CheckTarget(Target),
+                .Type = &ComponentType::DescribeType(),
+                .Adds = false,
+                .Apply = [](auto& Edited, EntityId Entity) {
+                    Edited.template RemoveComponent<ComponentType>(Entity);
+                },
+            }
+        );
     }
 
     [[nodiscard]] bool IsEmpty() const noexcept {
@@ -100,16 +99,19 @@ private:
     friend class World;
 
     struct PendingComponentEdit {
-        EntityId Entity{};
+        CommandTarget Target;
         const core::TypeDescriptor* Type = nullptr;
         bool Adds = true;
-        std::function<void(World&)> Apply;
+        std::function<void(World&, EntityId)> Apply;
     };
+
+    // Logs an invalid EntityId, such as World::Resolve gives for a prefab that has not spawned yet.
+    [[nodiscard]] static CommandTarget CheckTarget(CommandTarget Target);
 
     World* Owner = nullptr;
     std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
     std::vector<PendingComponentEdit> PendingComponentEdits;
-    std::vector<EntityId> PendingDespawns;
+    std::vector<CommandTarget> PendingDespawns;
 };
 
 class World {
@@ -167,6 +169,11 @@ public:
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept;
     [[nodiscard]] usize GetAliveEntityCount() const noexcept {
         return AliveCount;
+    }
+    // Entities looked at so far by Each, Find and the searches by name or parent: work that tests can count, because it
+    // does not depend on the machine's speed (tests/runtime/TestWorkCounts.cpp).
+    [[nodiscard]] u64 GetVisitedEntityCount() const noexcept {
+        return VisitedEntityCount;
     }
 
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
@@ -619,6 +626,8 @@ public:
     void SyncTransforms();
     static constexpr u32 MaxTransformParentDepth = 8u;
     [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
+    // The same for an entity still to be made, with SubtreeHeight levels of descendants.
+    [[nodiscard]] core::Result<void> ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const;
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
     [[nodiscard]] std::string FindComponentRuleErrors(
         EntityId Entity,
@@ -768,12 +777,14 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
     void SpawnPendingPrefabs();
+    [[nodiscard]] EntityId FindTarget(const CommandTarget& Target) const noexcept;
     void ApplyComponentEdits();
     void DespawnPending();
     void MatchGlobalTransform(EntityId Entity);
     void MatchRuntimeFollowers(usize InputPool, EntityId Entity);
     void AddRuntimeFollower(usize InputPool, usize RuntimePool);
     [[nodiscard]] core::Result<u32> CountAncestors(EntityId Entity, const core::Uuid& ParentUuid) const;
+    [[nodiscard]] static core::Result<void> CheckDepth(u32 Ancestors, u32 SubtreeHeight);
     [[nodiscard]] u32 MeasureSubtreeHeight(EntityId Entity) const;
     [[nodiscard]] std::set<std::string> GetComponentNames(EntityId Entity) const;
     [[nodiscard]] std::string CheckComponentRules(const std::set<std::string>& Held) const;
@@ -799,6 +810,7 @@ private:
                 }
                 const IterationGuard Guard(Owner, AllPools);
                 for (const EntityId Entity : Candidates) {
+                    ++Owner.VisitedEntityCount;
                     if (Owner.IsAlive(Entity) && Matches(Predicate, Entity, Pool->TryGet(Entity)...)) {
                         return Entity;
                     }
@@ -1013,6 +1025,7 @@ private:
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
     mutable u32 IterationLockDepth = 0;
+    mutable u64 VisitedEntityCount = 0;
 
     DebugDrawBuffer DebugDraws;
 };

@@ -263,6 +263,7 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CHECK(Parsed->Tracks[1].Clip.GetPath() == "game://animations/roar");
     CHECK(Parsed->Tracks[3].Sound.GetPath() == "engine://audio/test_tone.wav");
     CHECK(Parsed->Tracks[3].OffsetSec == 0.5f);
+    CHECK_FALSE(Parsed->Tracks[3].SoundCategory.has_value());
 
     CheckRefused(R"({"name": "C", "type": "Camera"})", "either clip or keys");
     CheckRefused(
@@ -273,6 +274,10 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CheckRefused(R"({"name": "A", "type": "Animation"})", "has a clip and no keys");
     CheckRefused(R"({"type": "Audio"})", "has a sound");
     CheckRefused(R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound": "engine://b"})", "only an Audio");
+    CheckRefused(
+        R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound_category": "Ui"})",
+        "only an Audio"
+    );
     CheckRefused(
         R"({"name": "A", "type": "Animation", "clip": "engine://a"}, {"name": "A", "type": "Light", "clip": "engine://a"})",
         "names another track too"

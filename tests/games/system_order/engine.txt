@@ -65,6 +65,7 @@ Animation render_extract.particles_step
     <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)
+StateTransition audio.sound_settings
 StateTransition gameplay.apply_pause_exit
 StateTransition gameplay.apply_state_enter
 StateTransition gameplay.apply_state_exit

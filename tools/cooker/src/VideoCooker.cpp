@@ -226,33 +226,6 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
     return DecodeAudioSource(*Bytes, ".wav");
 }
 
-[[nodiscard]] std::optional<std::string> FindCookedPathMadeFrom(
-    const std::filesystem::path& OutputDirectory,
-    std::string_view Key,
-    const core::Uuid& SourceHash
-) {
-    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
-    if (!Manifest) {
-        return std::nullopt;
-    }
-    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
-    if (CookedPath == nullptr) {
-        return std::nullopt;
-    }
-    std::ifstream In(OutputDirectory / Utf8ToPath(*CookedPath).filename(), std::ios::binary);
-    std::array<char, sizeof(asset::AssetContainerHeader)> HeaderText{};
-    if (!In.read(HeaderText.data(), HeaderText.size())) {
-        return std::nullopt;
-    }
-    const auto HeaderBytes = std::bit_cast<std::array<u8, sizeof(asset::AssetContainerHeader)>>(HeaderText);
-    const std::optional<asset::AssetContainerHeader> Header = core::ReadPod<asset::AssetContainerHeader>(HeaderBytes);
-    if (!Header || Header->Kind != asset::AssetKind::Video || Header->SourceHashHigh != SourceHash.High ||
-        Header->SourceHashLow != SourceHash.Low) {
-        return std::nullopt;
-    }
-    return *CookedPath;
-}
-
 }  // namespace
 
 bool IsVideoSourceExtension(std::string_view Extension) {
@@ -410,7 +383,7 @@ core::Result<VideoCookSummary> CookVideoFile(
     const core::Uuid SourceHash = asset::ComputeContentHash128(*Source);
     if (!Options.ForceRecook) {
         if (std::optional<std::string> CookedPath =
-                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, SourceHash)) {
+                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, asset::AssetKind::Video, SourceHash)) {
             Summary.SkippedUpToDate = true;
             Summary.CookedRelativePath = std::move(*CookedPath);
             Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));

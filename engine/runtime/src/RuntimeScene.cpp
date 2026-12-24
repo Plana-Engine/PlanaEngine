@@ -692,22 +692,29 @@ void Runtime::LoadPlayerSettings() {
         PLANA_LOG_WARN("'{}': {}; using the defaults", PlayerSettingsPath, Settings.error().Message);
         return;
     }
-    Self->SettingsFileQuality = Settings->Graphics.Quality;
+    Self->SettingsInFile = *Settings;
     Self->ActiveWorld.SetResource(Settings->Graphics);
+    Self->ActiveWorld.SetResource(Settings->Sound);
 }
 
 void Runtime::WritePlayerSettingsIfChanged() {
     const auto* Graphics = std::as_const(Self->ActiveWorld).TryGetResource<world::GraphicsSettingsResource>();
-    if (Graphics == nullptr || Graphics->Quality == Self->SettingsFileQuality) {
+    const auto* Sound = std::as_const(Self->ActiveWorld).TryGetResource<world::SoundSettingsResource>();
+    if (Graphics == nullptr || Sound == nullptr) {
         return;
     }
-    // The quality is the player's choice, not part of the play a replay or rewind repeats.
+    const world::PlayerSettings Chosen{.Graphics = *Graphics, .Sound = *Sound};
+    if (Chosen == Self->SettingsInFile) {
+        return;
+    }
+    // The settings are the player's choice, not part of the play a replay or rewind repeats.
     if (Self->Replay.IsRunning()) {
-        Self->ActiveWorld.TryGetResource<world::GraphicsSettingsResource>()->Quality = Self->SettingsFileQuality;
+        Self->ActiveWorld.SetResource(Self->SettingsInFile.Graphics);
+        Self->ActiveWorld.SetResource(Self->SettingsInFile.Sound);
         return;
     }
-    Self->SettingsFileQuality = Graphics->Quality;
-    const core::Json Root = world::PlayerSettingsToJson({.Graphics = *Graphics});
+    Self->SettingsInFile = Chosen;
+    const core::Json Root = world::PlayerSettingsToJson(Chosen);
     if (const core::Result<void> Written =
             Self->Vfs.WriteTextAtomic(PlayerSettingsPath, core::ToCanonicalJsonText(Root));
         !Written) {

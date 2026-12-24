@@ -121,7 +121,11 @@ void OpenTrackMusic(
     }
     core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Track.Sound);
     core::Result<audio::AudioStreamHandle> Opened = Bytes
-        ? Audio.OpenStreamFromMemory(*std::move(Bytes), Track.Sound.GetPath())
+        ? Audio.OpenStreamFromMemory(
+              *std::move(Bytes),
+              Track.SoundCategory.value_or(audio::SoundCategory::Music),
+              Track.Sound.GetPath()
+          )
         : core::Result<audio::AudioStreamHandle>(core::Fail(std::move(Bytes).error()));
     if (Opened) {
         TrackCache.Stream = *Opened;

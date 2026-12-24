@@ -728,6 +728,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::StateTransition) ==
         Names{
+            "audio.sound_settings",
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
             "gameplay.apply_pause_exit",
