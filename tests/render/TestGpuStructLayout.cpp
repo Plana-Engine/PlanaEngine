@@ -309,7 +309,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuMaterialData, MatCapBindlessIndex),
             PLANA_CPP_FIELD(GpuMaterialData, ToonFlags),
             PLANA_CPP_FIELD(GpuMaterialData, DielectricSpecular),
-            PLANA_CPP_FIELD(GpuMaterialData, ClearcoatParams),
+            PLANA_CPP_FIELD(GpuMaterialData, ClearcoatAndRelief),
             PLANA_CPP_FIELD(GpuMaterialData, DetailNormalBindlessIndex),
             PLANA_CPP_FIELD(GpuMaterialData, DetailUvScale),
             PLANA_CPP_FIELD(GpuMaterialData, DetailNormalScale),

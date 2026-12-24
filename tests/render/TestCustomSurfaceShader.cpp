@@ -4,6 +4,7 @@
 #include <format>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -24,6 +25,7 @@
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/TextureCooker.h"
 #endif
 
 namespace {
@@ -412,6 +414,109 @@ public struct CustomSurface : ISurfaceMaterial {
     INFO("smooth to dry " << SmoothToDry << ", smooth to wet " << SmoothToWet);
     CHECK(SmoothToDry > 0.01);
     CHECK(SmoothToWet < 0.001);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A sunken relief looks like the same surface that much lower", "[render][shader][cooker][relief]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr f32 DepthM = 0.1f;
+
+    plana::test::ScopedTemporaryDirectory Temporary("relief_surface");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+    const auto CookSurface = [&](const std::string& Name, u8 Height, f32 ReliefDepthM) {
+        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(256u * 256u * 4u)};
+        for (u32 Texel = 0; Texel < 256u * 256u; ++Texel) {
+            const bool IsWhite = ((Texel % 256u) / 16u + (Texel / 256u) / 16u) % 2u == 0u;
+            for (u32 Channel = 0; Channel < 3u; ++Channel) {
+                Stripes.Pixels[Texel * 4u + Channel] = IsWhite ? 230u : 25u;
+            }
+            Stripes.Pixels[Texel * 4u + 3u] = Height;
+        }
+        const std::filesystem::path TextureFile = GameContentRoot / "textures" / (Name + ".png");
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(
+            MaterialFile,
+            std::format(
+                R"({{"schema_version": 1, "albedo_texture": "game://textures/{}", "relief_depth_m": {}}})",
+                Name,
+                ReliefDepthM
+            )
+        );
+        std::filesystem::create_directories(TextureFile.parent_path());
+        REQUIRE(render::SavePng(TextureFile, Stripes));
+        REQUIRE(
+            cooker::CookImageFile(
+                platform::PathToUtf8(TextureFile),
+                CookedDirectory,
+                "game://textures/" + Name,
+                true,
+                true
+            )
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                CookedDirectory,
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookSurface("flat", 0u, 0.0f);
+    CookSurface("low", 0u, DepthM);
+    CookSurface("high", 255u, DepthM);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-relief-surface", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping relief surface test");
+    }
+    REQUIRE(
+        Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"visualization_mode", "BaseColor"}})
+    );
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    // The camera looks down at 45 degrees and sees nothing but the top of the box.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 3.0, 2.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-45.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    World.Get<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{20.0f};
+
+    const auto Capture = [&](const std::string& Name, f32 TopM) {
+        auto BoxTransform = World.Get<world::TransformComponent>(Box);
+        BoxTransform.Position = core::WorldPosition64{0.0, static_cast<f64>(TopM) - 1.0, 0.0};
+        BoxTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{});
+        BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+        World.Set(Box, BoxTransform);
+        World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+            core::MaterialPath("game://materials/" + Name);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        plana::test::SaveTestImage("relief_" + Name + (TopM < 1.0f ? "_lower" : ""), Image);
+        return Image;
+    };
+    const render::ImageRgba8 Flat = Capture("flat", 1.0f);
+    const render::ImageRgba8 FlatLower = Capture("flat", 1.0f - DepthM);
+    const render::ImageRgba8 Low = Capture("low", 1.0f);
+    const render::ImageRgba8 High = Capture("high", 1.0f);
+
+    const f64 FlatToFlatLower = plana::test::MeanAbsoluteDifference(Flat, FlatLower);
+    const f64 LowToFlatLower = plana::test::MeanAbsoluteDifference(Low, FlatLower);
+    const f64 HighToFlat = plana::test::MeanAbsoluteDifference(High, Flat);
+    CAPTURE(FlatToFlatLower, LowToFlatLower, HighToFlat);
+    CHECK(FlatToFlatLower > 0.1);
+    CHECK(LowToFlatLower < 0.01);
+    CHECK(HighToFlat < 0.0001);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
