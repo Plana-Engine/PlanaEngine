@@ -42,7 +42,7 @@ A, up to `ac8d8deff`:
 - `ba1988d6b` List the entry points of custom surface shaders in one place
 - `ac8d8deff` Keep the light of a rough road out of the puddle beside it
 
-B, after A, up to `094074f00`.
+B, after A, up to `7b8e9926b`.
 Never stop at `d0bc86324`: without the commit after it, the scene has no depth at low settings.
 
 - `9b6cbf11b` Let the bumps of a normal map shade each other from a light level with the surface
@@ -73,6 +73,7 @@ Never stop at `d0bc86324`: without the commit after it, the scene has no depth a
 - `1304b45e7` Refit the ray structures of characters the fast way
 - `d0bc86324` Leave the depth of the prepass alone in the lit pass
 - `094074f00` Always draw the depth prepass
+- `7b8e9926b` Keep the reflection history of thin bars
 
 C, after B, these commits only (its branch still sits on `d0bc86324`, which does not matter for cherry-picking):
 
@@ -172,7 +173,11 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 4. (Mostly done: the mesh of air conditioners has the right brightness; it is still grainier than a 3x render, and its left
    edge is dotted.)
    ReconstructViewNormal is wrong on wires one pixel wide, which darkens their sun rays and AO a little.
-5. Rough reflections show worm-like noise in motion.
+5. Noise of rough reflections in motion, measured as the difference of two films with other random sequences
+   (`tools/r17noise.py`, rms of 255): road 0.7, plaster 1.0, balcony 2.9 (was 4.4), night window in a wet spot 4.3, mesh of
+   the air conditioner 7.8.
+   Tried without a gain: shifting the history less for rough surfaces, reading the reflection by surface, no history clamp
+   where no neighbour shares the surface.
 6. Far reflections of rough maps would need a roughness mip bake and a recook.
 
 The polishing rounds cover the scene only (agreed 2026-12-24 04:27 UTC): lighting, shadows, reflections, materials, image
