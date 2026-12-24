@@ -10,9 +10,10 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
-#include "AgentToolParams.h"
+#include "EditorCommandGroups.h"
 #include "plana/agent/AssetImport.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
@@ -21,9 +22,13 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
+#include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/AssetCooking.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
@@ -228,106 +233,6 @@ private:
     bool Kept = false;
 };
 
-}  // namespace
-
-std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
-    const std::string Lower = core::ToLowerAscii(Extension);
-    if (std::ranges::contains(runtime::ModelExtensions, Lower)) {
-        return AssetImportKind::Model;
-    }
-    if (std::ranges::find(ImageExtensions, Lower) != ImageExtensions.end()) {
-        return AssetImportKind::Image;
-    }
-    if (std::ranges::find(SoundExtensions, Lower) != SoundExtensions.end()) {
-        return AssetImportKind::Sound;
-    }
-    return std::nullopt;
-}
-
-std::string ExplainRefusedImport(std::string_view Extension) {
-    const std::string Lower = core::ToLowerAscii(Extension);
-    std::string Hint;
-    if (Lower == ".obj" || Lower == ".blend" || Lower == ".dae") {
-        Hint = " Export it from Blender (or your DCC tool) as glTF Binary (.glb).";
-    } else if (Lower == ".ogg") {
-        Hint = " The runtime does not play OGG files; convert it to WAV, MP3 or FLAC.";
-    } else if (Lower == ".pmx" || Lower == ".vmd") {
-        Hint = " Convert PMX models with scripts/content/convert_pmx_to_gltf.py first.";
-    }
-    return std::format(
-        "'{}' files are not imported: models are .gltf/.glb/.vrm/.fbx, images .png/.jpg/.jpeg/.tga and sounds "
-        ".wav/.mp3/.flac.{}",
-        Extension.empty() ? std::string_view("(no extension)") : Extension,
-        Hint
-    );
-}
-
-std::string_view ListAssetImportExtensions() noexcept {
-    return "gltf;glb;vrm;fbx;png;jpg;jpeg;tga;wav;mp3;flac";
-}
-
-std::span<const std::string_view> ListAssetImportFolders(AssetImportKind Kind) noexcept {
-    switch (Kind) {
-        case AssetImportKind::Model:
-            return ModelFolders;
-        case AssetImportKind::Image:
-            return ImageFolders;
-        case AssetImportKind::Sound:
-            return SoundFolders;
-    }
-    return ModelFolders;
-}
-
-std::string_view AssetImportKindName(AssetImportKind Kind) noexcept {
-    switch (Kind) {
-        case AssetImportKind::Model:
-            return "model";
-        case AssetImportKind::Image:
-            return "image";
-        case AssetImportKind::Sound:
-            return "sound";
-    }
-    return "model";
-}
-
-std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind Kind) {
-    const std::string Stem = platform::PathToUtf8(platform::Utf8ToPath(SourcePath).stem());
-    std::string Name;
-    for (const char Character : core::ToLowerAscii(Stem)) {
-        const char Kept = IsNameCharacter(Character) ? Character : '_';
-        if (Kept != '_' || (!Name.empty() && Name.back() != '_')) {
-            Name.push_back(Kept);
-        }
-    }
-    while (!Name.empty() && Name.back() == '_') {
-        Name.pop_back();
-    }
-    if (Name.empty()) {
-        Name = "imported";
-    }
-    return std::format("{}{}/{}", GamePrefix, ListAssetImportFolders(Kind).front(), Name);
-}
-
-const core::TypeDescriptor& AssetImportParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<AssetImportParams>()
-            .Field("SourcePath", &AssetImportParams::SourcePath)
-            .Required()
-            .Describe(
-                "Absolute path of the file on this computer (.gltf/.glb/.vrm/.fbx, .png/.jpg/.jpeg/.tga, "
-                ".wav/.mp3/.flac)"
-            )
-            .Field("Target", &AssetImportParams::Target)
-            .Describe(
-                "game://<folder>/<name> without an extension (folders: models; materials, ui or particles for images; "
-                "audio or music for sounds); default: the first folder and the file name"
-            )
-            .Build();
-    return Descriptor;
-}
-
-namespace {
-
 struct AssetImportJob {
     std::string SourcePath;
     std::string Extension;
@@ -340,6 +245,44 @@ struct AssetImportJob {
     std::string PrefabPath;
     std::string PrefabPhysical;
     std::vector<std::pair<std::filesystem::path, std::filesystem::path>> Copies;
+};
+
+struct AssetImportParams {
+    std::string SourcePath;
+    std::string Target;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<AssetImportParams>()
+                .Field("SourcePath", &AssetImportParams::SourcePath)
+                .Required()
+                .Describe(
+                    "Absolute path of the file on this computer (.gltf/.glb/.vrm/.fbx, .png/.jpg/.jpeg/.tga, "
+                    ".wav/.mp3/.flac)"
+                )
+                .Field("Target", &AssetImportParams::Target)
+                .Describe(
+                    "game://<folder>/<name> without an extension (folders: models; materials, ui or particles for "
+                    "images; "
+                    "audio or music for sounds); default: the first folder and the file name"
+                )
+                .Build();
+        return Descriptor;
+    }
+};
+
+struct ContentCheckParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentCheckParams>().Build();
+        return Descriptor;
+    }
+};
+
+struct ContentReloadParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentReloadParams>().Build();
+        return Descriptor;
+    }
 };
 
 core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, const AssetImportParams& Params) {
@@ -521,9 +464,8 @@ core::Result<void> WriteModelPrefab(
     return {};
 }
 
-}  // namespace
-
-core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImportParams& Params) {
+core::Result<core::Json> HandleAssetImport(EditorCommandRegistry& Commands, const AssetImportParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     core::Result<AssetImportJob> Planned = PlanAssetImport(TargetRuntime.GetVfs(), Params);
     if (!Planned) {
         return core::Fail(std::move(Planned).error());
@@ -570,6 +512,126 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
     Written.Keep();
     PLANA_LOG_INFO("Imported '{}' as {}", Params.SourcePath, Job.Key);
     return Result;
+}
+
+core::Result<core::Json> HandleContentCheck(EditorCommandRegistry& Commands, const ContentCheckParams&) {
+    const runtime::ContentCheck Check = Commands.CheckContent();
+    core::Json Problems = core::Json::MakeArray();
+    for (const runtime::ContentProblem& Problem : Check.Problems) {
+        Problems.PushBack(core::Json{{"path", Problem.Path}, {"error", Problem.Message}});
+    }
+    return core::Json{{"checked_files", Check.CheckedFiles}, {"problems", std::move(Problems)}};
+}
+
+core::Result<core::Json> HandleContentReload(EditorCommandRegistry& Commands, const ContentReloadParams&) {
+    Commands.GetRuntime().RequestFullReload();
+    return core::Json{{"requested", true}};
+}
+
+}  // namespace
+
+std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
+    const std::string Lower = core::ToLowerAscii(Extension);
+    if (std::ranges::contains(runtime::ModelExtensions, Lower)) {
+        return AssetImportKind::Model;
+    }
+    if (std::ranges::find(ImageExtensions, Lower) != ImageExtensions.end()) {
+        return AssetImportKind::Image;
+    }
+    if (std::ranges::find(SoundExtensions, Lower) != SoundExtensions.end()) {
+        return AssetImportKind::Sound;
+    }
+    return std::nullopt;
+}
+
+std::string ExplainRefusedImport(std::string_view Extension) {
+    const std::string Lower = core::ToLowerAscii(Extension);
+    std::string Hint;
+    if (Lower == ".obj" || Lower == ".blend" || Lower == ".dae") {
+        Hint = " Export it from Blender (or your DCC tool) as glTF Binary (.glb).";
+    } else if (Lower == ".ogg") {
+        Hint = " The runtime does not play OGG files; convert it to WAV, MP3 or FLAC.";
+    } else if (Lower == ".pmx" || Lower == ".vmd") {
+        Hint = " Convert PMX models with scripts/content/convert_pmx_to_gltf.py first.";
+    }
+    return std::format(
+        "'{}' files are not imported: models are .gltf/.glb/.vrm/.fbx, images .png/.jpg/.jpeg/.tga and sounds "
+        ".wav/.mp3/.flac.{}",
+        Extension.empty() ? std::string_view("(no extension)") : Extension,
+        Hint
+    );
+}
+
+std::string_view ListAssetImportExtensions() noexcept {
+    return "gltf;glb;vrm;fbx;png;jpg;jpeg;tga;wav;mp3;flac";
+}
+
+std::span<const std::string_view> ListAssetImportFolders(AssetImportKind Kind) noexcept {
+    switch (Kind) {
+        case AssetImportKind::Model:
+            return ModelFolders;
+        case AssetImportKind::Image:
+            return ImageFolders;
+        case AssetImportKind::Sound:
+            return SoundFolders;
+    }
+    return ModelFolders;
+}
+
+std::string_view AssetImportKindName(AssetImportKind Kind) noexcept {
+    switch (Kind) {
+        case AssetImportKind::Model:
+            return "model";
+        case AssetImportKind::Image:
+            return "image";
+        case AssetImportKind::Sound:
+            return "sound";
+    }
+    return "model";
+}
+
+std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind Kind) {
+    const std::string Stem = platform::PathToUtf8(platform::Utf8ToPath(SourcePath).stem());
+    std::string Name;
+    for (const char Character : core::ToLowerAscii(Stem)) {
+        const char Kept = IsNameCharacter(Character) ? Character : '_';
+        if (Kept != '_' || (!Name.empty() && Name.back() != '_')) {
+            Name.push_back(Kept);
+        }
+    }
+    while (!Name.empty() && Name.back() == '_') {
+        Name.pop_back();
+    }
+    if (Name.empty()) {
+        Name = "imported";
+    }
+    return std::format("{}{}/{}", GamePrefix, ListAssetImportFolders(Kind).front(), Name);
+}
+
+std::vector<EditorCommand> ListAssetCommands(const world::World&) {
+    return {
+        MakeCommand<EditorCommandKind::Control, &HandleAssetImport>(
+            "asset_import",
+            "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
+            "<name>), cooks models (.gltf/.glb/.vrm/.fbx) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
+            "asset key the game's build gives them, and copies sounds (.wav/.mp3/.flac) as they are. A model also "
+            "gets game://prefabs/<name>.prefab.json (one entity showing it) to place with prefab_spawn. Existing "
+            "files are refused, nothing is left behind on failure, and the new assets load at once. Returns the "
+            "asset key, the files written, the cook report and the prefab"
+        ),
+        MakeCommand<EditorCommandKind::Query, &HandleContentCheck>(
+            "content_check",
+            "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, "
+            "behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and "
+            "return the wrong ones: the file, the field and the names it may have. Run it after writing such files; "
+            "the running scene does not change"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleContentReload>(
+            "content_reload",
+            "Re-read every watched file and the asset manifest on the next frame, for a change hot reload "
+            "missed. The scene keeps running; scene_reload restarts it"
+        ),
+    };
 }
 
 }  // namespace plana::agent

@@ -3,15 +3,23 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <format>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "CommandTargets.h"
+#include "Mp4Metadata.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Reflection.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/render/GoldenImage.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -229,6 +237,42 @@ void ShortenRecording(core::Json& Metadata) {
             {"unrepeated_changes", (*Replay)["unrepeated_changes"]},
         };
     }
+}
+
+core::Result<core::Json> ReadCaptureMetadata(
+    const runtime::Runtime& Engine,
+    const std::string& Path,
+    std::optional<f64> AtSec
+) {
+    const core::Result<std::string> Physical = ResolveAgentReadPath(Engine, Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
+    }
+    const std::filesystem::path File = platform::Utf8ToPath(*Physical);
+    const bool Video = core::ToLowerAscii(File.extension().string()) == ".mp4";
+    const core::Result<std::string> Text = Video ? ReadMp4CaptureMetadata(File) : render::ReadPngCaptureMetadata(File);
+    if (!Text) {
+        return core::Fail(
+            Text.error().Code,
+            std::format(
+                "'{}' has no '{}' capture metadata ({}); only images and videos the engine saved carry it",
+                Path,
+                render::CaptureMetadataPngKey,
+                Text.error().Message
+            )
+        );
+    }
+    core::Json Metadata = core::Json::Parse(*Text).value_or(core::Json());
+    if (!Metadata.IsObject()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' capture metadata is not a JSON object", Path)
+        );
+    }
+    if (AtSec.has_value()) {
+        return SelectRecordedMoment(std::move(Metadata), *AtSec);
+    }
+    return Metadata;
 }
 
 }  // namespace plana::agent

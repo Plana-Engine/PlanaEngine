@@ -10,7 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
+#include "EditorCommandGroups.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Angle.h"
 #include "plana/core/AssetPath.h"
@@ -19,10 +20,13 @@
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace plana::agent {
 
@@ -844,6 +848,56 @@ private:
     std::vector<PlaytestCheck> FailIf;
 };
 
+struct PlaytestRunParams {
+    std::string Path;
+    u32 Runs = 1;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<PlaytestRunParams>()
+                .Field("Path", &PlaytestRunParams::Path)
+                .Describe("Logical path to a .playtest.json scenario, such as game://playtests/escape.playtest.json")
+                .Required()
+                .Field("Runs", &PlaytestRunParams::Runs)
+                .Describe("Consecutive runs in the same process for soak testing (reloads the scene on each run)")
+                .Range(1.0, 10000.0)
+                .Build();
+        return Descriptor;
+    }
+};
+
+core::Result<core::Json> HandlePlaytestRun(EditorCommandRegistry& Commands, const PlaytestRunParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    const std::string& Path = Params.Path;
+    if (!Path.ends_with(core::PlaytestFileSuffix)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'path' must end in {} (got '{}')", core::PlaytestFileSuffix, Path)
+        );
+    }
+    core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
+    if (!Physical) {
+        return core::Fail(std::move(Physical).error());
+    }
+    const core::Result<core::Json> Root = TargetRuntime.GetVfs().ReadJson(*Physical);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("playtest"));
+    }
+    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, Commands.ListCommands());
+    if (!Scenario) {
+        return core::Fail(std::move(Scenario).error());
+    }
+    if (Params.Runs > 1u && Scenario->Scene.empty() && TargetRuntime.GetLoadedScenePath().empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs"
+        );
+    }
+    core::Json Report = PlaytestRun(Commands, Commands.GetRunningSource()).Play(*Scenario, Params.Runs);
+    Report["scenario"] = Path;
+    return Report;
+}
+
 }  // namespace
 
 runtime::ContentCheck EditorCommandRegistry::CheckContent() {
@@ -865,48 +919,19 @@ runtime::ContentCheck EditorCommandRegistry::CheckContent() {
     return Check;
 }
 
-const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PlaytestRunParams>()
-            .Field("Path", &PlaytestRunParams::Path)
-            .Describe("Logical path to a .playtest.json scenario, such as game://playtests/escape.playtest.json")
-            .Required()
-            .Field("Runs", &PlaytestRunParams::Runs)
-            .Describe("Consecutive runs in the same process for soak testing (reloads the scene on each run)")
-            .Range(1.0, 10000.0)
-            .Build();
-    return Descriptor;
-}
-
-core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const PlaytestRunParams& Params) {
-    const std::string& Path = Params.Path;
-    if (!Path.ends_with(core::PlaytestFileSuffix)) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("'path' must end in {} (got '{}')", core::PlaytestFileSuffix, Path)
-        );
-    }
-    core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
-    if (!Physical) {
-        return core::Fail(std::move(Physical).error());
-    }
-    const core::Result<core::Json> Root = TargetRuntime.GetVfs().ReadJson(*Physical);
-    if (!Root) {
-        return core::Fail(Root.error().WithContext("playtest"));
-    }
-    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, ListCommands());
-    if (!Scenario) {
-        return core::Fail(std::move(Scenario).error());
-    }
-    if (Params.Runs > 1u && Scenario->Scene.empty() && TargetRuntime.GetLoadedScenePath().empty()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            "playtest_run with runs > 1 needs a loaded scene or a scenario 'scene' to reload between runs"
-        );
-    }
-    core::Json Report = PlaytestRun(*this, *RunningSource).Play(*Scenario, Params.Runs);
-    Report["scenario"] = Path;
-    return Report;
+std::vector<EditorCommand> ListPlaytestCommands(const world::World&) {
+    return {
+        MakeCommand<EditorCommandKind::Control, &HandlePlaytestRun>(
+            "playtest_run",
+            "Play a .playtest.json scenario inside this call and return its report: the steps "
+            "(Step, MoveTo, LookAt, WaitUntil, Check, Call) play through sim_step input and the "
+            "other agent tools as an agent would, fail_if checks end the run early, and 'passed' says "
+            "whether every goal check held at the end. The report also has each step's result, the "
+            "simulated and wall seconds (sim_sec, wall_sec), frame_budget and perf_inspect. Pass 'runs' > 1 to "
+            "soak-test consecutive runs in one process (reloads the scene on each run and checks alive_entities "
+            "stability). 'path' is a logical path such as 'game://playtests/<name>.playtest.json'"
+        ),
+    };
 }
 
 }  // namespace plana::agent

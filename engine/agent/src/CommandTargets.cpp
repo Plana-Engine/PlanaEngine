@@ -1,4 +1,4 @@
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
 
 #include <filesystem>
 #include <format>
@@ -15,6 +15,15 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
+
+const core::TypeDescriptor& EntityTargetParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityTargetParams>()
+                                                       .Field("Uuid", &EntityTargetParams::Uuid)
+                                                       .Required()
+                                                       .Describe("The entity's uuid; world_query finds it by name")
+                                                       .Build();
+    return Descriptor;
+}
 
 core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid) {
     const std::optional<core::Uuid> ParsedUuid = core::Uuid::Parse(Uuid);
