@@ -732,7 +732,7 @@ private:
     usize AddPool(std::unique_ptr<IComponentPool> Pool);
     static constexpr usize NoPool = std::numeric_limits<usize>::max();
     struct PoolOfType {
-        std::type_index Type = typeid(void);
+        std::type_index Type = typeid(IComponentPool);
         usize Index = NoPool;
     };
     [[nodiscard]] usize PoolIndexOf(usize NameNumber, std::type_index Type) const noexcept {
