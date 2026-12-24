@@ -75,6 +75,7 @@ public:
         ClaimedAiChatDirectory ChatState,
         u16 RestartAgentPort,
         bool ConnectAtStart,
+        std::shared_ptr<agent::AiAgentInstaller> AiAgents,
         runtime::GameLibrary* GameLibrary,
         std::optional<u32> CrashedProcess
     );
@@ -177,7 +178,7 @@ private:
     bool AutoConnectDone = false;
     u64 SessionClaimId = 0;
     bool HoldsSessionClaim = false;
-    agent::AiAgentInstaller Installer;
+    std::shared_ptr<agent::AiAgentInstaller> Installer;
     // Chat entries: the open question which agent to use, and the progress of the wanted download.
     std::optional<std::size_t> AgentQuestion;
     std::optional<std::size_t> DownloadNote;

@@ -252,6 +252,7 @@ AiChatPanel::AiChatPanel(
     ClaimedAiChatDirectory ChatState,
     u16 RestartAgentPort,
     bool ConnectAtStart,
+    std::shared_ptr<agent::AiAgentInstaller> AiAgents,
     runtime::GameLibrary* GameLibrary,
     std::optional<u32> CrashedProcess
 )
@@ -262,7 +263,13 @@ AiChatPanel::AiChatPanel(
     , AgentPort(RestartAgentPort)
     , AutoConnect(ConnectAtStart)
     , SessionClaimId(InCommands.GetAgentSessionClaim().MakeConnectionId())
-    , Installer(GetExecutableDirectory() / "ai_agents", agent::MakeInternetAiAgentSource())
+    , Installer(
+          AiAgents != nullptr ? std::move(AiAgents)
+                              : std::make_shared<agent::AiAgentInstaller>(
+                                    GetExecutableDirectory() / "ai_agents",
+                                    agent::MakeInternetAiAgentSource()
+                                )
+      )
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
@@ -317,7 +324,7 @@ bool AiChatPanel::IsConnected() const noexcept {
 void AiChatPanel::Shutdown() {
     Commands.GetRebuildRestartSwitch().SetAvailable(false);
     Commands.GetUndoStack().EndGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
-    Installer.Cancel();
+    Installer->Cancel();
     Chat.Stop();
     Commands.GetAgentSessionClaim().Release(SessionClaimId);
     if (IpcServer != nullptr) {
@@ -401,7 +408,7 @@ void AiChatPanel::StartChat() {
 std::optional<platform::ProcessLaunchRequest> AiChatPanel::FindProgram(const agent::AiChatAgentConfig& Agent) const {
     std::optional<platform::ProcessLaunchRequest> OnPath = agent::FindAiChatAgentOnPath(Agent);
     return OnPath.has_value() || Agent.RegistryId.empty() ? std::move(OnPath)
-                                                          : Installer.FindInstalled(Agent.RegistryId);
+                                                          : Installer->FindInstalled(Agent.RegistryId);
 }
 
 void AiChatPanel::AskWhichAgent() {
@@ -440,17 +447,17 @@ void AiChatPanel::ConnectOrDownload() {
 void AiChatPanel::StopDownload(std::string_view Why) {
     if (const std::optional<std::size_t> Note = std::exchange(DownloadNote, std::nullopt)) {
         Chat.ChangeNote(*Note, std::string(Why));
-        Installer.Cancel();
+        Installer->Cancel();
     }
 }
 
 void AiChatPanel::UpdateDownload() {
-    const std::optional<core::Result<void>> Result = Installer.TakeResult();
+    const std::optional<core::Result<void>> Result = Installer->TakeResult();
     if (!DownloadNote.has_value()) {
         return;
     }
     const std::size_t Note = *DownloadNote;
-    if (Installer.IsRunning()) {
+    if (Installer->IsRunning()) {
         ShowDownloadProgress(Note);
         return;
     }
@@ -458,7 +465,7 @@ void AiChatPanel::UpdateDownload() {
     // One that was stopped ends a little later than its note, and the next one starts after it.
     const bool Stopped = Result.has_value() && !*Result && Result->error().Code == core::ErrorCode::Cancelled;
     if (!Result.has_value() || Stopped) {
-        Installer.Start(Agent.RegistryId, Agent.DisplayName);
+        Installer->Start(Agent.RegistryId, Agent.DisplayName);
         return;
     }
     DownloadNote.reset();
@@ -475,7 +482,7 @@ void AiChatPanel::UpdateDownload() {
 }
 
 void AiChatPanel::ShowDownloadProgress(std::size_t Note) {
-    const agent::AiAgentInstallProgress Progress = Installer.GetProgress();
+    const agent::AiAgentInstallProgress Progress = Installer->GetProgress();
     if (Progress.TotalBytes == 0u) {
         Chat.ChangeNote(
             Note,
