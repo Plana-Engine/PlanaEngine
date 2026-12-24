@@ -197,20 +197,20 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
         Stage("Fxaa", "Fxaa.slang", "FragmentMain", ShaderStage::Fragment, "FxaaFS", &Shaders::FxaaFs),
         Stage(
-            "MotionSharpen",
-            "MotionSharpen.slang",
+            "DisplayOutput",
+            "DisplayOutput.slang",
             "VertexMain",
             ShaderStage::Vertex,
-            "MotionSharpenVS",
-            &Shaders::MotionSharpenVs
+            "DisplayOutputVS",
+            &Shaders::DisplayOutputVs
         ),
         Stage(
-            "MotionSharpen",
-            "MotionSharpen.slang",
+            "DisplayOutput",
+            "DisplayOutput.slang",
             "FragmentMain",
             ShaderStage::Fragment,
-            "MotionSharpenFS",
-            &Shaders::MotionSharpenFs
+            "DisplayOutputFS",
+            &Shaders::DisplayOutputFs
         ),
     };
 }
@@ -442,7 +442,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         return FullscreenDescription(
             S.ToneMapVs,
             S.ToneMapFs,
-            rhi::Format::RGBA8Unorm,
+            rhi::Format::RGBA16Float,
             sizeof(ToneMapPushConstants),
             "ToneMapPipeline"
         );
@@ -456,13 +456,13 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             "FxaaPipeline"
         );
     }));
-    Out.push_back(Graphics("MotionSharpenPipeline", &Pipes::MotionSharpenPipeline, [](const Shaders& S) {
+    Out.push_back(Graphics("DisplayOutputPipeline", &Pipes::DisplayOutputPipeline, [](const Shaders& S) {
         return FullscreenDescription(
-            S.MotionSharpenVs,
-            S.MotionSharpenFs,
+            S.DisplayOutputVs,
+            S.DisplayOutputFs,
             rhi::Format::RGBA8Unorm,
-            sizeof(MotionSharpenPushConstants),
-            "MotionSharpenPipeline"
+            sizeof(DisplayOutputPushConstants),
+            "DisplayOutputPipeline"
         );
     }));
     return Out;
