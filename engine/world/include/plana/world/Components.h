@@ -171,7 +171,7 @@ struct GlobalTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct GlobalTransformRuntimeComponent {
+struct PreviousGlobalTransformRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
 

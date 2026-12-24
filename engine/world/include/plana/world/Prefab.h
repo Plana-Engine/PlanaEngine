@@ -38,6 +38,8 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // Levels of descendants below the root.
+    u32 Height = 0;
     u64 ContentHash = 0;
 };
 
@@ -126,6 +128,10 @@ public:
     [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const core::PrefabPath& Path) const {
         const auto Found = Templates.find(Path.GetPath());
         return Found != Templates.end() ? Found->second : nullptr;
+    }
+    // The next GetOrLoad of it reads the file again.
+    void Forget(const core::PrefabPath& Path) {
+        Templates.erase(Path.GetPath());
     }
     void Clear() noexcept {
         Templates.clear();

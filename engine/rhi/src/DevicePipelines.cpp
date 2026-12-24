@@ -97,10 +97,158 @@ namespace {
         BlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         BlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         BlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-    } else {
-        BlendAttachment.blendEnable = VK_FALSE;
     }
     return BlendAttachment;
+}
+
+[[nodiscard]] VkPipelineShaderStageCreateInfo MakeShaderStage(const ShaderObject& Shader) {
+    const std::array<VkShaderStageFlagBits, 3> NativeStages = {
+        VK_SHADER_STAGE_VERTEX_BIT,
+        VK_SHADER_STAGE_FRAGMENT_BIT,
+        VK_SHADER_STAGE_COMPUTE_BIT,
+    };
+    return VkPipelineShaderStageCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+        .stage = NativeStages[static_cast<usize>(Shader.Stage)],
+        .module = Shader.Module,
+        .pName = Shader.EntryPoint.c_str(),
+    };
+}
+
+// The Vulkan create info points at these arrays, so they live until the pipeline is made.
+struct GraphicsPipelineArrays {
+    std::vector<VkPipelineShaderStageCreateInfo> Stages;
+    std::vector<VkSpecializationMapEntry> FragmentConstantEntries;
+    VkVertexInputBindingDescription VertexBinding{};
+    std::vector<VkVertexInputAttributeDescription> VertexAttributes;
+    std::vector<VkFormat> ColorFormats;
+    std::vector<VkPipelineColorBlendAttachmentState> BlendAttachments;
+};
+
+[[nodiscard]] GraphicsPipelineArrays MakePipelineArrays(
+    const GraphicsPipelineDescription& Description,
+    const ShaderObject& VertexShader,
+    const ShaderObject* FragmentShader
+) {
+    GraphicsPipelineArrays Arrays;
+    Arrays.Stages.push_back(MakeShaderStage(VertexShader));
+    if (FragmentShader != nullptr) {
+        Arrays.Stages.push_back(MakeShaderStage(*FragmentShader));
+        for (u32 Id = 0; Id < Description.FragmentConstants.size(); ++Id) {
+            Arrays.FragmentConstantEntries.push_back(
+                VkSpecializationMapEntry{
+                    .constantID = Id,
+                    .offset = Id * static_cast<u32>(sizeof(u32)),
+                    .size = sizeof(u32),
+                }
+            );
+        }
+    }
+    Arrays.VertexBinding = {
+        .binding = 0,
+        .stride = Description.VertexStrideBytes,
+        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+    };
+    for (const VertexAttribute& Attribute : Description.VertexAttributes) {
+        Arrays.VertexAttributes.push_back(
+            VkVertexInputAttributeDescription{
+                .location = Attribute.Location,
+                .binding = 0,
+                .format = ToVkFormat(Attribute.AttributeFormat),
+                .offset = Attribute.OffsetBytes,
+            }
+        );
+    }
+    for (Format ColorFormat : Description.ColorAttachmentFormats) {
+        Arrays.ColorFormats.push_back(ToVkFormat(ColorFormat));
+        Arrays.BlendAttachments.push_back(MakeBlendAttachment(Description));
+    }
+    return Arrays;
+}
+
+[[nodiscard]] VkPipeline CreateNativeGraphicsPipeline(
+    const DeviceImplState& State,
+    const GraphicsPipelineDescription& Description,
+    GraphicsPipelineArrays Arrays,
+    VkPipelineLayout Layout
+) {
+    const VkSpecializationInfo FragmentConstants{
+        .mapEntryCount = static_cast<u32>(Arrays.FragmentConstantEntries.size()),
+        .pMapEntries = Arrays.FragmentConstantEntries.data(),
+        .dataSize = Description.FragmentConstants.size() * sizeof(u32),
+        .pData = Description.FragmentConstants.data(),
+    };
+    if (!Arrays.FragmentConstantEntries.empty()) {
+        Arrays.Stages.back().pSpecializationInfo = &FragmentConstants;
+    }
+    const bool ReadsVertexBuffer = !Arrays.VertexAttributes.empty() && Description.VertexStrideBytes > 0;
+    const VkPipelineVertexInputStateCreateInfo VertexInput{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+        .vertexBindingDescriptionCount = ReadsVertexBuffer ? 1u : 0u,
+        .pVertexBindingDescriptions = &Arrays.VertexBinding,
+        .vertexAttributeDescriptionCount = ReadsVertexBuffer ? static_cast<u32>(Arrays.VertexAttributes.size()) : 0u,
+        .pVertexAttributeDescriptions = Arrays.VertexAttributes.data(),
+    };
+    const VkPipelineInputAssemblyStateCreateInfo InputAssembly{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .topology = ToVkTopology(Description.Topology),
+    };
+    const VkPipelineViewportStateCreateInfo ViewportState{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .viewportCount = 1,
+        .scissorCount = 1,
+    };
+    const VkPipelineRasterizationStateCreateInfo Raster =
+        MakeRasterizationState(Description, State.Properties.SupportsDepthClamp);
+    const VkPipelineMultisampleStateCreateInfo Multisample{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+    };
+    const VkPipelineDepthStencilStateCreateInfo DepthStencil = MakeDepthStencilState(Description);
+    const VkPipelineColorBlendStateCreateInfo ColorBlend{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .attachmentCount = static_cast<u32>(Arrays.BlendAttachments.size()),
+        .pAttachments = Arrays.BlendAttachments.data(),
+    };
+    const std::array<VkDynamicState, 2> DynamicStates = {
+        VK_DYNAMIC_STATE_VIEWPORT,
+        VK_DYNAMIC_STATE_SCISSOR,
+    };
+    const VkPipelineDynamicStateCreateInfo DynamicInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = static_cast<u32>(DynamicStates.size()),
+        .pDynamicStates = DynamicStates.data(),
+    };
+    const VkFormat DepthFormat = ToVkFormat(Description.DepthAttachmentFormat);
+    const VkPipelineRenderingCreateInfo AttachmentFormats{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .colorAttachmentCount = static_cast<u32>(Arrays.ColorFormats.size()),
+        .pColorAttachmentFormats = Arrays.ColorFormats.data(),
+        .depthAttachmentFormat = DepthFormat,
+        .stencilAttachmentFormat =
+            HasStencilAspect(Description.DepthAttachmentFormat) ? DepthFormat : VK_FORMAT_UNDEFINED,
+    };
+    const VkGraphicsPipelineCreateInfo PipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .pNext = &AttachmentFormats,
+        .stageCount = static_cast<u32>(Arrays.Stages.size()),
+        .pStages = Arrays.Stages.data(),
+        .pVertexInputState = &VertexInput,
+        .pInputAssemblyState = &InputAssembly,
+        .pViewportState = &ViewportState,
+        .pRasterizationState = &Raster,
+        .pMultisampleState = &Multisample,
+        .pDepthStencilState = &DepthStencil,
+        .pColorBlendState = &ColorBlend,
+        .pDynamicState = &DynamicInfo,
+        .layout = Layout,
+    };
+    VkPipeline Pipeline = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(State.LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline) !=
+        VK_SUCCESS) {
+        return VK_NULL_HANDLE;
+    }
+    return Pipeline;
 }
 
 }  // namespace
@@ -114,209 +262,38 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         return {};
     }
 
-    const ShaderSlot* Vs = Impl->FindShader(Description.VertexShader);
-    const ShaderSlot* Fs =
-        Description.FragmentShader.IsValid() ? Impl->FindShader(Description.FragmentShader) : nullptr;
-    if (Vs == nullptr || (Description.FragmentShader.IsValid() && Fs == nullptr)) {
-        PLANA_LOG_ERROR("CreateGraphicsPipeline requires valid shader handles");
+    const ShaderObject* VertexShader = Impl->Shaders.Find(Description.VertexShader);
+    const ShaderObject* FragmentShader = Impl->Shaders.Find(Description.FragmentShader);
+    if (VertexShader == nullptr || (Description.FragmentShader.IsValid() && FragmentShader == nullptr)) {
+        PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
 
-    VkPipelineLayout Layout = CreateBindlessPipelineLayout(
-        *Impl,
-        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-        Description.PushConstantBytes
-    );
-    if (Layout == VK_NULL_HANDLE) {
+    PipelineObject Pipeline{
+        .Layout = CreateBindlessPipelineLayout(
+            *Impl,
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+            Description.PushConstantBytes
+        ),
+        .PushConstantBytes = Description.PushConstantBytes,
+    };
+    if (Pipeline.Layout == VK_NULL_HANDLE) {
+        PLANA_LOG_ERROR("vkCreatePipelineLayout failed for '{}'", Description.DebugName);
         return {};
     }
-
-    std::vector<VkSpecializationMapEntry> ConstantEntries;
-    ConstantEntries.reserve(Description.FragmentConstants.size());
-    for (u32 Id = 0; Id < Description.FragmentConstants.size(); ++Id) {
-        ConstantEntries.push_back(
-            VkSpecializationMapEntry{
-                .constantID = Id,
-                .offset = Id * static_cast<u32>(sizeof(u32)),
-                .size = sizeof(u32),
-            }
-        );
-    }
-    const VkSpecializationInfo FragmentSpecialization{
-        .mapEntryCount = static_cast<u32>(ConstantEntries.size()),
-        .pMapEntries = ConstantEntries.data(),
-        .dataSize = Description.FragmentConstants.size() * sizeof(u32),
-        .pData = Description.FragmentConstants.data(),
-    };
-
-    std::vector<VkPipelineShaderStageCreateInfo> Stages;
-    Stages.reserve(2);
-    Stages.push_back(
-        VkPipelineShaderStageCreateInfo{
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = Vs->Module,
-            .pName = Vs->EntryPoint.c_str(),
-        }
-    );
-    if (Fs != nullptr) {
-        Stages.push_back(
-            VkPipelineShaderStageCreateInfo{
-                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-                .module = Fs->Module,
-                .pName = Fs->EntryPoint.c_str(),
-                .pSpecializationInfo = ConstantEntries.empty() ? nullptr : &FragmentSpecialization,
-            }
-        );
-    }
-
-    VkVertexInputBindingDescription BindingDescription{};
-    BindingDescription.binding = 0;
-    BindingDescription.stride = Description.VertexStrideBytes;
-    BindingDescription.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-
-    std::vector<VkVertexInputAttributeDescription> Attributes;
-    Attributes.reserve(Description.VertexAttributes.size());
-    for (const VertexAttribute& Attribute : Description.VertexAttributes) {
-        VkVertexInputAttributeDescription NativeAttribute{};
-        NativeAttribute.location = Attribute.Location;
-        NativeAttribute.binding = 0;
-        NativeAttribute.format = ToVkFormat(Attribute.AttributeFormat);
-        NativeAttribute.offset = Attribute.OffsetBytes;
-        Attributes.push_back(NativeAttribute);
-    }
-
-    VkPipelineVertexInputStateCreateInfo VertexInput{};
-    VertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    if (!Attributes.empty() && Description.VertexStrideBytes > 0) {
-        VertexInput.vertexBindingDescriptionCount = 1;
-        VertexInput.pVertexBindingDescriptions = &BindingDescription;
-        VertexInput.vertexAttributeDescriptionCount = static_cast<u32>(Attributes.size());
-        VertexInput.pVertexAttributeDescriptions = Attributes.data();
-    }
-
-    VkPipelineInputAssemblyStateCreateInfo InputAssembly{};
-    InputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    InputAssembly.topology = ToVkTopology(Description.Topology);
-    InputAssembly.primitiveRestartEnable = VK_FALSE;
-
-    VkPipelineViewportStateCreateInfo ViewportState{};
-    ViewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    ViewportState.viewportCount = 1;
-    ViewportState.scissorCount = 1;
-
-    const VkPipelineRasterizationStateCreateInfo Raster =
-        MakeRasterizationState(Description, Impl->Properties.SupportsDepthClamp);
-
-    VkPipelineMultisampleStateCreateInfo Multisample{
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
-    };
-
-    const VkPipelineDepthStencilStateCreateInfo DepthStencil = MakeDepthStencilState(Description);
-
-    std::vector<VkFormat> ColorFormats;
-    std::vector<VkPipelineColorBlendAttachmentState> BlendAttachments;
-    ColorFormats.reserve(Description.ColorAttachmentFormats.size());
-    BlendAttachments.reserve(Description.ColorAttachmentFormats.size());
-    for (Format ColorFormat : Description.ColorAttachmentFormats) {
-        ColorFormats.push_back(ToVkFormat(ColorFormat));
-        BlendAttachments.push_back(MakeBlendAttachment(Description));
-    }
-
-    VkPipelineColorBlendStateCreateInfo ColorBlend{};
-    ColorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    ColorBlend.attachmentCount = static_cast<u32>(BlendAttachments.size());
-    ColorBlend.pAttachments = BlendAttachments.empty() ? nullptr : BlendAttachments.data();
-
-    const std::array<VkDynamicState, 2> DynamicStates = {
-        VK_DYNAMIC_STATE_VIEWPORT,
-        VK_DYNAMIC_STATE_SCISSOR,
-    };
-    VkPipelineDynamicStateCreateInfo DynamicInfo{};
-    DynamicInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    DynamicInfo.dynamicStateCount = static_cast<u32>(DynamicStates.size());
-    DynamicInfo.pDynamicStates = DynamicStates.data();
-
-    VkPipelineRenderingCreateInfo RenderingCreate{};
-    RenderingCreate.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    RenderingCreate.colorAttachmentCount = static_cast<u32>(ColorFormats.size());
-    RenderingCreate.pColorAttachmentFormats = ColorFormats.empty() ? nullptr : ColorFormats.data();
-    RenderingCreate.depthAttachmentFormat = ToVkFormat(Description.DepthAttachmentFormat);
-    if (HasStencilAspect(Description.DepthAttachmentFormat)) {
-        RenderingCreate.stencilAttachmentFormat = ToVkFormat(Description.DepthAttachmentFormat);
-    }
-
-    VkGraphicsPipelineCreateInfo PipeInfo{};
-    PipeInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    PipeInfo.pNext = &RenderingCreate;
-    PipeInfo.stageCount = static_cast<u32>(Stages.size());
-    PipeInfo.pStages = Stages.data();
-    PipeInfo.pVertexInputState = &VertexInput;
-    PipeInfo.pInputAssemblyState = &InputAssembly;
-    PipeInfo.pViewportState = &ViewportState;
-    PipeInfo.pRasterizationState = &Raster;
-    PipeInfo.pMultisampleState = &Multisample;
-    PipeInfo.pDepthStencilState = &DepthStencil;
-    PipeInfo.pColorBlendState = &ColorBlend;
-    PipeInfo.pDynamicState = &DynamicInfo;
-    PipeInfo.layout = Layout;
-
-    VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) !=
-        VK_SUCCESS) {
-        vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
+    GraphicsPipelineArrays Arrays = MakePipelineArrays(Description, *VertexShader, FragmentShader);
+    Pipeline.Pipeline = CreateNativeGraphicsPipeline(*Impl, Description, std::move(Arrays), Pipeline.Layout);
+    if (Pipeline.Pipeline == VK_NULL_HANDLE) {
         PLANA_LOG_ERROR("vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
+        DestroyObject(*Impl, Pipeline);
         return {};
     }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreePipelineIndices.empty()) {
-        SlotIndex = Impl->FreePipelineIndices.back();
-        Impl->FreePipelineIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->Pipelines.size());
-        Impl->Pipelines.emplace_back();
-    }
-
-    PipelineSlot& Slot = Impl->Pipelines[SlotIndex];
-    Slot.Pipeline = Pipeline;
-    Slot.Layout = Layout;
-    Slot.PushConstantBytes = Description.PushConstantBytes;
-    Slot.DebugName = Description.DebugName;
-    Slot.Alive = true;
-    return GraphicsPipelineHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return Impl->GraphicsPipelines.Add(Pipeline);
 }
 
 void Device::DestroyGraphicsPipeline(GraphicsPipelineHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Pipelines.size()) {
-        return;
-    }
-    PipelineSlot& Slot = Impl->Pipelines[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Pipeline;
-    Entry.Pipeline = Slot.Pipeline;
-    Entry.PipelineLayout = Slot.Layout;
-
-    Slot.Pipeline = VK_NULL_HANDLE;
-    Slot.Layout = VK_NULL_HANDLE;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreePipelineIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<PipelineObject> Pipeline = Impl->GraphicsPipelines.Take(Handle)) {
+        Retire(*Impl, *Pipeline);
     }
 }
 
@@ -325,83 +302,37 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
         return {};
     }
 
-    const ShaderSlot* Cs = Impl->FindShader(Description.ComputeShader);
-    if (Cs == nullptr) {
-        PLANA_LOG_ERROR("CreateComputePipeline requires a valid compute shader");
+    const ShaderObject* ComputeShader = Impl->Shaders.Find(Description.ComputeShader);
+    if (ComputeShader == nullptr) {
+        PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
 
-    VkPipelineLayout Layout =
-        CreateBindlessPipelineLayout(*Impl, VK_SHADER_STAGE_COMPUTE_BIT, Description.PushConstantBytes);
-    if (Layout == VK_NULL_HANDLE) {
-        return {};
-    }
-
-    VkComputePipelineCreateInfo PipeInfo{
-        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-        .stage =
-            {
-                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-                .module = Cs->Module,
-                .pName = Cs->EntryPoint.c_str(),
-            },
-        .layout = Layout,
+    PipelineObject Pipeline{
+        .Layout = CreateBindlessPipelineLayout(*Impl, VK_SHADER_STAGE_COMPUTE_BIT, Description.PushConstantBytes),
+        .PushConstantBytes = Description.PushConstantBytes,
     };
-
-    VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipeInfo, nullptr, &Pipeline) != VK_SUCCESS) {
-        vkDestroyPipelineLayout(Impl->LogicalDevice, Layout, nullptr);
-        PLANA_LOG_ERROR("vkCreateComputePipelines failed for '{}'", Description.DebugName);
+    if (Pipeline.Layout == VK_NULL_HANDLE) {
+        PLANA_LOG_ERROR("vkCreatePipelineLayout failed for '{}'", Description.DebugName);
         return {};
     }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeComputePipelineIndices.empty()) {
-        SlotIndex = Impl->FreeComputePipelineIndices.back();
-        Impl->FreeComputePipelineIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->ComputePipelines.size());
-        Impl->ComputePipelines.emplace_back();
+    const VkComputePipelineCreateInfo PipelineInfo{
+        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .stage = MakeShaderStage(*ComputeShader),
+        .layout = Pipeline.Layout,
+    };
+    if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline.Pipeline) !=
+        VK_SUCCESS) {
+        PLANA_LOG_ERROR("vkCreateComputePipelines failed for '{}'", Description.DebugName);
+        DestroyObject(*Impl, Pipeline);
+        return {};
     }
-
-    ComputePipelineSlot& Slot = Impl->ComputePipelines[SlotIndex];
-    Slot.Pipeline = Pipeline;
-    Slot.Layout = Layout;
-    Slot.PushConstantBytes = Description.PushConstantBytes;
-    Slot.DebugName = Description.DebugName;
-    Slot.Alive = true;
-    return ComputePipelineHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return Impl->ComputePipelines.Add(Pipeline);
 }
 
 void Device::DestroyComputePipeline(ComputePipelineHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->ComputePipelines.size()) {
-        return;
-    }
-    ComputePipelineSlot& Slot = Impl->ComputePipelines[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Pipeline;
-    Entry.Pipeline = Slot.Pipeline;
-    Entry.PipelineLayout = Slot.Layout;
-
-    Slot.Pipeline = VK_NULL_HANDLE;
-    Slot.Layout = VK_NULL_HANDLE;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreeComputePipelineIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<PipelineObject> Pipeline = Impl->ComputePipelines.Take(Handle)) {
+        Retire(*Impl, *Pipeline);
     }
 }
 

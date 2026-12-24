@@ -10,7 +10,7 @@ namespace {
 using namespace plana;
 
 void SendQuit(runtime::Runtime& Engine) {
-    REQUIRE(Engine.SendRequestJson("GameQuitRequest", core::Json::MakeObject()));
+    REQUIRE(Engine.SendRecordedRequest("GameQuitRequest", core::Json::MakeObject()));
 }
 
 }  // namespace
