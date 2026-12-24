@@ -150,21 +150,15 @@ public:
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void AddOnEnter(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
-        AddChecked<GameWorldType>(
-            ToStateTransition(std::move(Placement), RunWhen::OnEnter),
-            RunCondition{.When = RunWhen::OnEnter, .State = GameStateName(State)},
-            Run
-        );
+        const RunCondition Condition{.When = RunWhen::OnEnter, .State = GameStateName(State)};
+        AddChecked<GameWorldType>(ToStateTransition(std::move(Placement), Condition), Condition, Run);
     }
 
     template <typename GameWorldType, typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void AddOnExit(StateEnum State, EventSystemPlacement Placement, void (*Run)(GameWorldType&)) {
-        AddChecked<GameWorldType>(
-            ToStateTransition(std::move(Placement), RunWhen::OnExit),
-            RunCondition{.When = RunWhen::OnExit, .State = GameStateName(State)},
-            Run
-        );
+        const RunCondition Condition{.When = RunWhen::OnExit, .State = GameStateName(State)};
+        AddChecked<GameWorldType>(ToStateTransition(std::move(Placement), Condition), Condition, Run);
     }
 
     template <typename GameWorldType>
@@ -245,7 +239,10 @@ private:
         );
     }
 
-    [[nodiscard]] static world::SystemPlacement ToStateTransition(EventSystemPlacement Placement, RunWhen When);
+    [[nodiscard]] world::SystemPlacement ToStateTransition(
+        EventSystemPlacement Placement,
+        const RunCondition& Condition
+    ) const;
     [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
     static void ForEachJoiningPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
@@ -299,22 +296,30 @@ public:
     }
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    void RegisterGameState(StateEnum Initial, std::initializer_list<StateEnum> PausedStates = {}) {
+    void RegisterGameState(StateEnum Initial) {
+        const core::Result<void> Set = SetGameStates(Target, NamesOf<StateEnum>(), GameStateName(Initial));
+        PLANA_VERIFY(Set.has_value(), "RegisterGameState: {}", Set.has_value() ? "" : Set.error().Message);
+    }
+    // The game's pauses (menu, settings), an enum of their own: enter one with PauseGame, leave with ResumeGame. While
+    // one is on, only the systems added for it with AddInState run. Call after RegisterGameState.
+    template <typename PauseEnum>
+        requires std::is_enum_v<PauseEnum>
+    void RegisterPauseState() {
+        const core::Result<void> Set = SetPauseStates(Target, NamesOf<PauseEnum>());
+        PLANA_VERIFY(Set.has_value(), "RegisterPauseState: {}", Set.has_value() ? "" : Set.error().Message);
+    }
+
+private:
+    template <typename StateEnum>
+    [[nodiscard]] static std::vector<core::StringId> NamesOf() {
         std::vector<core::StringId> Names;
         Names.reserve(core::EnumValues<StateEnum>.size());
         for (const StateEnum Value : core::EnumValues<StateEnum>) {
             Names.push_back(GameStateName(Value));
         }
-        std::vector<core::StringId> PausedNames;
-        for (const StateEnum Paused : PausedStates) {
-            PausedNames.push_back(GameStateName(Paused));
-        }
-        const core::Result<void> Set =
-            SetGameStates(Target, std::move(Names), GameStateName(Initial), std::move(PausedNames));
-        PLANA_VERIFY(Set.has_value(), "RegisterGameState: {}", Set.has_value() ? "" : Set.error().Message);
+        return Names;
     }
 
-private:
     world::World& Target;
 };
 

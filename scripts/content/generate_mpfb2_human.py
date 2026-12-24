@@ -7,7 +7,7 @@ meshes: the mannequin you see is `ual_mannequin`, which plays these clips throug
   - Skeleton rig:    mpfb2/src/mpfb/data/rigs/standard/rig.game_engine.json (53 bones: Root, pelvis,
                      spine_01..03, neck_01, head, clavicle_l/r, upperarm_l/r, lowerarm_l/r, hand_l/r,
                      thigh_l/r, calf_l/r, foot_l/r, ball_l/r, thumb_01_l..pinky_03_r)
-  - Animations:      every clip in clips/*.json.gz (motion capture and authored clips, see
+  - Animations:      every clip in mpfb2_human_clips/*.json.gz (motion capture and authored clips, see
                      scripts/content/retarget_humanoid_clips.py) plus 5 procedural clips (WaveUpperBody,
                      HitAdditive, RollRootMotion, GetUpFront, GetUpBack)
 """
@@ -622,7 +622,7 @@ def read_data_clips(clips_directory: pathlib.Path) -> dict[str, dict]:
     }
     for name, *_ in PROCEDURAL_CLIPS:
         if name in clips:
-            raise SystemExit(f"[mpfb2] clips/{name}.json.gz has the name of a procedural clip")
+            raise SystemExit(f"[mpfb2] mpfb2_human_clips/{name}.json.gz has the name of a procedural clip")
     return clips
 
 
@@ -669,7 +669,7 @@ def main() -> None:
     ensure_raw_files(source_directory)
     rig = json.loads((source_directory / "rig.game_engine.json").read_text(encoding="utf-8"))
     skeleton = build_skeleton(rig, load_base_mesh(source_directory))
-    data_clips = read_data_clips(output_directory / "clips")
+    data_clips = read_data_clips(pathlib.Path(__file__).with_name("mpfb2_human_clips"))
 
     buffer = GlbBuffer()
     inverse_bind_matrices = [

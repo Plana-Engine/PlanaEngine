@@ -667,6 +667,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "gameplay.update_save_slots",
             "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
@@ -733,7 +734,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.sound_settings",
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
+            "gameplay.apply_pause_exit",
             "gameplay.apply_state_exit",
+            "gameplay.apply_state_enter",
             "render_extract.graphics_settings"
         }
     );
@@ -811,6 +814,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "gameplay.update_save_slots",
             "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",

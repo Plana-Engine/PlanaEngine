@@ -16,6 +16,26 @@ core::Json World::SerializeGameResources(core::FieldFilter Filter) const {
     return Result;
 }
 
+core::Json World::SerializeResourcesKeptAcrossScenes() const {
+    core::Json Result = core::Json::MakeObject();
+    for (const GameResourceSlot& Slot : GameResources) {
+        if (Slot.KeepsAcrossScenes) {
+            Result[Slot.Descriptor->Name] = Slot.Descriptor->ToJson(Slot.Find(*this), core::FieldFilter::All);
+        }
+    }
+    return Result;
+}
+
+std::vector<GameResourceSetter> World::CopyResourcesKeptAcrossScenes() const {
+    std::vector<GameResourceSetter> Copies;
+    for (const GameResourceSlot& Slot : GameResources) {
+        if (Slot.KeepsAcrossScenes) {
+            Copies.push_back(Slot.Copy(*this));
+        }
+    }
+    return Copies;
+}
+
 core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(
     const core::Json& Values,
     core::FieldFilter Filter
