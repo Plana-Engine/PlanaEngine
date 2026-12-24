@@ -85,6 +85,7 @@ C, after B, these commits only (its branch still sits on `d0bc86324`, which does
 - `2cb4fb0c6` Hang lamps where the alley's cross streets were lit from nowhere
 - `7e7b78ee4` Narrow the bright rim at the shore of the alley's puddles
 - `83ad9ff92` Give the alley's houses real walls toward the cross streets
+- `5f6f47be1` Mark the alley's brick walls with soot and rain
 
 Golden images, measured on Lavapipe against those in main:
 
@@ -185,16 +186,18 @@ Ranking of round 19, by eye, from 7 cameras by day and night with everything mer
 
 New ranking (round 22, by eye, seven cameras by day and night and the ends of the alley):
 
-1. The brick walls have no stains or soot; `city_alley_stains.py` marks only the plastered houses.
-   Next.
+1. (Done, `5f6f47be1`: brick without stains. LayeredSurface dirt 0.5 on the brick, 73 more decals, 169 of at most 256.
+   Total GPU time unchanged within noise.)
 2. A hard step from water, 0.45 of dry on screen, to soaked asphalt, 0.8.
    `LayeredSurface.slang` can break it with the
    scan's height in the base color's alpha.
    `asphalt_02_disp_2k.jpg` (Poly Haven, 1,131,595 bytes, pinned on main in
-   `material_library_pins.json`) is not on this PC, and no download is approved.
+   `material_library_pins.json`) is not on this PC, and the owner has been asked for the download.
    That shader places its puddles by noise,
    so it would also need a mask to keep ours where they are.
 3. Lamp shadows are equally sharp near and far from what casts them.
+   Next: pictures first, then the
+   owner's yes.
 4. The cross streets end after one house on each side.
 5. Surfaces look flat up close (postponed relief).
 
