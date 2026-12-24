@@ -99,9 +99,11 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
 
-    if (AssetCache.GetGeometryRevision() != RayScene.GeometryRevision) {
+    if (AssetCache.GetGeometryRevision() != RayScene.GeometryRevision ||
+        AssetCache.GetVertexBuffer().GetHandle() != RayScene.VertexBuffer) {
         ReleaseRayMeshes(std::numeric_limits<u64>::max());
         RayScene.GeometryRevision = AssetCache.GetGeometryRevision();
+        RayScene.VertexBuffer = AssetCache.GetVertexBuffer().GetHandle();
     }
     ReleaseRayMeshes(RenderedFrames - std::min<u64>(RenderedFrames, UnusedFramesBeforeRelease));
     RayScene.Builds.clear();

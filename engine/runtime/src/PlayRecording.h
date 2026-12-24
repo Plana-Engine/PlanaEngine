@@ -11,7 +11,6 @@
 #include "plana/core/Types.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/InputTickLog.h"
-#include "plana/world/SceneEditSet.h"
 
 namespace plana::runtime {
 
@@ -20,7 +19,7 @@ struct RecordedStart {
     u64 SimTick = 0;
     std::string ScenePath;
     core::Json Scene = core::Json::MakeObject();
-    world::SceneEditSet InstanceEdits;
+    core::Json InstanceEdits = core::Json::MakeObject();
     core::Json Save;  // null when no save was loaded
     std::vector<std::string> UiScreens;
     core::Json Tuning = core::Json::MakeObject();

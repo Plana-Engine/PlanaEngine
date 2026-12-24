@@ -179,12 +179,12 @@ public:
         AddErased(
             ToPlayerJoined(std::move(Placement)),
             RunCondition{.When = RunWhen::OnPlayerJoined},
-            GameWorldType::ReadAccess().With(world::SystemAccess::Of<PlayerRuntimeComponent>()),
+            GameWorldType::ReadAccess().With(world::SystemAccess::Of<JoinedPlayers>()),
             GameWorldType::WriteAccess(),
             GameWorldType::SendAccess(),
             [Run](world::World& Target) {
                 GameWorldType View(Target);
-                ForEachJoiningPlayer(Target, [&](PlayerComponent& Player) {
+                ForEachJoinedPlayer(Target, [&](PlayerComponent& Player) {
                     Run(View, Player);
                 });
             }
@@ -244,7 +244,7 @@ private:
         const RunCondition& Condition
     ) const;
     [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
-    static void ForEachJoiningPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
+    static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
 
     [[nodiscard]] core::Result<void> CheckPlacement(

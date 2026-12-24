@@ -17,7 +17,6 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/platform/Process.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
@@ -177,7 +176,7 @@ private:
     runtime::GameLibrary* Library = nullptr;
     std::optional<agent::RebuildRestartOptions> RestartRequested;
     // The build that runs now and what was asked for it.
-    agent::AiChatRebuild Rebuild{platform::Utf8ToPath(platform::GetCurrentExecutablePath())};
+    agent::AiChatRebuild Rebuild;
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string EngineNotice;

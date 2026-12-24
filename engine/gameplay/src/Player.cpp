@@ -1,6 +1,5 @@
 #include "plana/gameplay/Player.h"
 
-#include "GameplayWriteKey.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/world/World.h"
 
@@ -26,15 +25,6 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& PlayerRuntimeComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PlayerRuntimeComponent>("What the engine tracks about a player (runtime only)")
-            .Field("Joining", &PlayerRuntimeComponent::Joining)
-            .Describe("True from the join until the game's player-joined systems ran for this player")
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& LocalPlayersRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<LocalPlayersRequest>(
@@ -48,15 +38,8 @@ const core::TypeDescriptor& LocalPlayersRequest::DescribeType() {
     return Descriptor;
 }
 
-void BeginPlayerJoin(world::World& TargetWorld, world::EntityId Player) {
-    if (auto* const Runtime = TargetWorld.TryGetOrAddRuntime<PlayerRuntimeComponent>(GameplayWrite, Player)) {
-        Runtime->Joining = true;
-    }
-}
-
 void RegisterPlayerComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PlayerComponent>();
-    TargetWorld.RegisterComponent<PlayerRuntimeComponent>();
     TargetWorld.RegisterComponent<PlayerStartComponent>();
     TargetWorld.RegisterRequest<LocalPlayersRequest>();
 }

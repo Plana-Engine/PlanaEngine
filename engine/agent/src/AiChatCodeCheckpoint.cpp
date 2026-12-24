@@ -6,8 +6,9 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
+#include <map>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -110,71 +111,35 @@ constexpr std::chrono::seconds GitTimeout{30};
     return Out;
 }
 
-struct GitStatus {
-    // Files that differ from the last commit, and files git does not track.
-    std::set<std::string> Changed;
-    // A folder ends in '/' and stands for all it holds.
-    std::set<std::string> Ignored;
-};
-
-[[nodiscard]] core::Result<GitStatus> ReadStatus(std::string_view RepositoryRoot) {
-    core::Result<std::vector<std::string>> Lines = RunGit(
-        RepositoryRoot,
-        {"status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "--no-renames"}
-    );
-    if (!Lines) {
-        return core::Fail(std::move(Lines).error());
-    }
-    GitStatus Status;
-    for (const std::string& Line : *Lines) {
-        if (Line.size() >= 4u) {
-            (Line.starts_with("!!") ? Status.Ignored : Status.Changed)
-                .insert(UnquoteGitPath(std::string_view(Line).substr(3u)));
-        }
-    }
-    return Status;
-}
-
-[[nodiscard]] bool WasIgnored(const std::set<std::string>& Ignored, const std::string& Path) {
-    return std::ranges::any_of(Ignored, [&Path](const std::string& Entry) {
-        return Path == Entry || (Entry.ends_with('/') && Path.starts_with(Entry));
-    });
-}
-
-[[nodiscard]] core::Result<std::string> ReadHead(std::string_view RepositoryRoot) {
-    core::Result<std::vector<std::string>> Lines = RunGit(RepositoryRoot, {"rev-parse", "HEAD"});
-    if (!Lines) {
-        return core::Fail(std::move(Lines).error());
-    }
-    return Lines->empty() ? std::string{} : std::move(Lines->front());
-}
-
-[[nodiscard]] core::Result<std::set<std::string>> ListCommittedFiles(
-    std::string_view RepositoryRoot,
-    const std::string& Commit
-) {
+[[nodiscard]] core::Result<std::map<std::string, std::string>> ReadStatus(std::string_view RepositoryRoot) {
     core::Result<std::vector<std::string>> Lines =
-        RunGit(RepositoryRoot, {"ls-tree", "-r", "--full-tree", "--name-only", Commit});
+        RunGit(RepositoryRoot, {"status", "--porcelain=v1", "--untracked-files=all", "--no-renames"});
     if (!Lines) {
         return core::Fail(std::move(Lines).error());
     }
-    std::set<std::string> Files;
+    std::map<std::string, std::string> OutStatus;
     for (const std::string& Line : *Lines) {
-        Files.insert(UnquoteGitPath(Line));
+        if (Line.size() < 4u) {
+            continue;
+        }
+        OutStatus[UnquoteGitPath(std::string_view(Line).substr(3u))] = Line.substr(0u, 2u);
     }
-    return Files;
+    return OutStatus;
+}
+
+[[nodiscard]] std::string ReadHead(std::string_view RepositoryRoot) {
+    const core::Result<std::vector<std::string>> Lines = RunGit(RepositoryRoot, {"rev-parse", "HEAD"});
+    if (!Lines || Lines->empty()) {
+        return {};
+    }
+    return Lines->front();
 }
 
 [[nodiscard]] std::filesystem::path PhysicalPath(std::string_view RepositoryRoot, std::string_view RelativePath) {
     return platform::Utf8ToPath(RepositoryRoot) / platform::Utf8ToPath(RelativePath);
 }
 
-// Nothing for what is not a file: a missing path, a folder, a link to a folder.
 [[nodiscard]] std::string HashPath(const std::filesystem::path& Path) {
-    std::error_code FileError;
-    if (!std::filesystem::is_regular_file(Path, FileError)) {
-        return {};
-    }
     std::ifstream Stream(Path, std::ios::binary);
     if (!Stream.is_open()) {
         return {};
@@ -238,17 +203,12 @@ core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
     AiChatCodeCheckpoint OutCheckpoint{};
     OutCheckpoint.RepositoryRoot = std::string(RepositoryRoot);
     OutCheckpoint.StorageDirectory = std::string(StorageDirectory);
+    OutCheckpoint.HeadBefore = ReadHead(RepositoryRoot);
 
-    core::Result<GitStatus> Status = ReadStatus(RepositoryRoot);
+    core::Result<std::map<std::string, std::string>> Status = ReadStatus(RepositoryRoot);
     if (!Status) {
         return core::Fail(std::move(Status).error());
     }
-    core::Result<std::string> Head = ReadHead(RepositoryRoot);
-    if (!Head) {
-        return core::Fail(std::move(Head).error());
-    }
-    OutCheckpoint.HeadBefore = *std::move(Head);
-    OutCheckpoint.IgnoredBefore = std::move(Status->Ignored);
     std::error_code FileError;
     const std::filesystem::path Storage = platform::Utf8ToPath(OutCheckpoint.StorageDirectory);
     std::filesystem::remove_all(Storage, FileError);
@@ -259,7 +219,7 @@ core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
             std::format("cannot create '{}': {}", OutCheckpoint.StorageDirectory, FileError.message())
         );
     }
-    for (const std::string& Path : Status->Changed) {
+    for (const std::string& Path : *Status | std::views::keys) {
         const std::filesystem::path Physical = PhysicalPath(RepositoryRoot, Path);
         AiChatCodeCheckpoint::DirtyFile File{.Path = Path};
         File.Exists = std::filesystem::is_regular_file(Physical, FileError);
@@ -285,36 +245,23 @@ core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
 
 core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) {
     Checkpoint.Changed.clear();
-    const core::Result<std::string> Head = ReadHead(Checkpoint.RepositoryRoot);
-    if (!Head) {
-        return core::Fail(Head.error());
-    }
-    Checkpoint.HeadMoved = *Head != Checkpoint.HeadBefore;
+    Checkpoint.HeadMoved = ReadHead(Checkpoint.RepositoryRoot) != Checkpoint.HeadBefore;
     if (Checkpoint.HeadMoved) {
         return {};
     }
-    const core::Result<GitStatus> After = ReadStatus(Checkpoint.RepositoryRoot);
-    if (!After) {
-        return core::Fail(After.error());
+    core::Result<std::map<std::string, std::string>> ReadAfter = ReadStatus(Checkpoint.RepositoryRoot);
+    if (!ReadAfter) {
+        return core::Fail(std::move(ReadAfter).error());
     }
-    const core::Result<std::set<std::string>> Committed =
-        ListCommittedFiles(Checkpoint.RepositoryRoot, Checkpoint.HeadBefore);
-    if (!Committed) {
-        return core::Fail(Committed.error());
-    }
+    std::map<std::string, std::string>& StatusAfter = *ReadAfter;
 
     std::set<std::string> Candidates;
     for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
         Candidates.insert(File.Path);
     }
-    // A file that was ignored before may have been there already, and no copy of it was kept.
-    std::ranges::copy_if(
-        After->Changed,
-        std::inserter(Candidates, Candidates.end()),
-        [&Checkpoint](const std::string& Path) {
-            return !WasIgnored(Checkpoint.IgnoredBefore, Path);
-        }
-    );
+    for (const std::string& Path : StatusAfter | std::views::keys) {
+        Candidates.insert(Path);
+    }
     for (const std::string& Path : Candidates) {
         const std::string HashNow = HashPath(PhysicalPath(Checkpoint.RepositoryRoot, Path));
         const auto Before = std::ranges::find(Checkpoint.DirtyBefore, Path, &AiChatCodeCheckpoint::DirtyFile::Path);
@@ -325,7 +272,9 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
             }
             Changed.Origin = Before->Exists ? AiChatFileOrigin::Saved : AiChatFileOrigin::Missing;
         } else {
-            Changed.Origin = Committed->contains(Path) ? AiChatFileOrigin::Committed : AiChatFileOrigin::Missing;
+            const std::string& Code = StatusAfter[Path];
+            Changed.Origin =
+                (Code == "??" || Code.front() == 'A') ? AiChatFileOrigin::Missing : AiChatFileOrigin::Committed;
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
@@ -351,10 +300,8 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
         bool Done = false;
         switch (File.Origin) {
             case AiChatFileOrigin::Committed: {
-                const core::Result<std::vector<std::string>> Restored = RunGit(
-                    Checkpoint.RepositoryRoot,
-                    {"restore", "--source=" + Checkpoint.HeadBefore, "--worktree", "--", File.Path}
-                );
+                const core::Result<std::vector<std::string>> Restored =
+                    RunGit(Checkpoint.RepositoryRoot, {"restore", "--source=HEAD", "--worktree", "--", File.Path});
                 Done = Restored.has_value();
                 if (!Restored) {
                     Error = Restored.error().Message;

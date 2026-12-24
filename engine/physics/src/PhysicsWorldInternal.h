@@ -412,7 +412,7 @@ struct JoltSimulationState {
         : ObjectVsBroadPhaseLayerFilterInstance(InCompiledLayers)
         , ObjectPairFilter(InCompiledLayers) {}
 
-    std::unique_ptr<JPH::TempAllocator> TempAllocator;
+    std::unique_ptr<JPH::TempAllocatorImpl> TempAllocator;
     JoltJobSystemAdapter JobAdapter;
     JPH::PhysicsSystem JoltSystem;
 

@@ -502,7 +502,7 @@ private:
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
-    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void SendUiAction(const gameplay::UiActionRequest& Request);
@@ -631,15 +631,15 @@ private:
         std::string_view LogicalPath,
         const core::Json& Root,
         std::string Text,
-        const gameplay::SaveGameContents* Save,
-        const world::SceneEditSet& InstanceEdits
+        const gameplay::SaveGameContents* Save = nullptr,
+        const core::Json& InstanceEdits = core::Json::MakeObject()
     );
     struct SceneFileForEdits;
     [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
         std::string_view LogicalPath,
         const gameplay::SaveGameContents* Save
     );
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReplaceWorldFromEditedScene(
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> PutEditsOnLoadedScene(
         std::string_view LogicalPath,
         SceneFileForEdits File,
         world::SceneEditSet Edits,

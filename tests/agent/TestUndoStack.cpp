@@ -594,38 +594,3 @@ TEST_CASE("Undoing the spawn of a saved entity that the game removed takes it ou
     CHECK(World.FindEntityByName("Post").IsValid());
     CHECK_FALSE(World.FindEntityByName("Key").IsValid());
 }
-
-TEST_CASE("Undoing a reply that moved an entity under a new parent keeps that entity", "[agent][undo]") {
-    constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d5";
-    YardEditor Yard;
-    const core::Json Before = Yard.Capture();
-    Yard.Undo.BeginGroup(Yard.Chat);
-    Yard.Move(LampUuid, 5.0, Yard.Chat);
-    Yard.Run("entity_spawn", {{"uuid", FenceUuid}, {"name", "Fence"}}, Yard.Chat);
-    Yard.Run("entity_patch", {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}}, Yard.Chat);
-    Yard.Undo.EndGroup(Yard.Chat);
-
-    CHECK(Yard.Undo.Undo(Yard.Engine).Problems.empty());
-    CHECK(Yard.Capture() == Before);
-    CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
-}
-
-TEST_CASE("Taking back an older spawn tells about the newer children that go with it", "[agent][undo]") {
-    constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d5";
-    constexpr const char* SignUuid = "018f3a10-0000-4000-8000-0000000000d6";
-    YardEditor Yard;
-    Yard.Run("entity_spawn", {{"uuid", FenceUuid}, {"name", "Fence"}}, Yard.Person);
-    Yard.Run(
-        "entity_spawn",
-        {{"uuid", SignUuid}, {"name", "Sign"}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}},
-        Yard.Person
-    );
-    CHECK_FALSE(Yard.Run("edit_revert", {{"step", 0}}, Yard.Person)["problems"].IsEmpty());
-    CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
-
-    // A sign without its fence would make the saved scene unreadable.
-    Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
-    REQUIRE(Yard.Engine.LoadScene(ScenePath));
-    CHECK_FALSE(Yard.Capture()["entities"].Contains(SignUuid));
-    CHECK(Yard.Capture()["entities"].Contains(LampUuid));
-}

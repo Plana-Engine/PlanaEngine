@@ -74,7 +74,6 @@ public:
     void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
     void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
     void BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
-    void AfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
         return Source;
@@ -86,10 +85,8 @@ public:
     [[nodiscard]] bool IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept;
     [[nodiscard]] UndoSummary Summarize(const runtime::Runtime& TargetRuntime) const;
     [[nodiscard]] std::vector<UndoChange> ListChanges(runtime::Runtime& TargetRuntime) const;
-    // The files of prefabs are part of the scene: its saved form points to them.
-    void ForgetScene() noexcept {
+    void ForgetEntities() noexcept {
         Entities.clear();
-        PrefabFileEdits.clear();
     }
 
     [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningFieldsBefore() const noexcept {
@@ -121,15 +118,7 @@ private:
         core::Json Before;
         core::Json After;
     };
-    // The bytes of the file; nothing where there was no file.
-    struct PrefabFileEdit {
-        std::optional<std::vector<u8>> Before;
-        std::optional<std::vector<u8>> After;
-    };
 
-    [[nodiscard]] bool ChangesScene() const noexcept {
-        return !Entities.empty() || !PrefabFileEdits.empty();
-    }
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
     [[nodiscard]] static std::vector<UndoChange> ListEntityChanges(
         const world::World& SourceWorld,
@@ -139,20 +128,9 @@ private:
     // Remembers the present state of what restoring Before would change.
     void RecordPresentOf(const world::World& SourceWorld, const EntityBefore& Before);
     [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
-    [[nodiscard]] core::Result<void> RestorePrefabFile(
-        runtime::Runtime& TargetRuntime,
-        const std::string& Path,
-        const PrefabFileEdit& Edit
-    ) const;
-    void RestorePrefabFiles(
-        runtime::Runtime& TargetRuntime,
-        bool ExistedBefore,
-        UndoStep& Inverse,
-        UndoResult& Result
-    ) const;
-    void RemoveWithDescendants(runtime::Runtime& TargetRuntime, world::EntityId Root, UndoResult& Result) const;
+    void RestorePrefabFiles(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
+    void ReadRestoredPrefabs(world::World& TargetWorld, UndoResult& Result) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
-    static void SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
         runtime::Runtime& TargetRuntime,
@@ -167,11 +145,7 @@ private:
         const ParticleEffectEdit& Edit,
         UndoStep& Inverse
     );
-    void RecordRevivedAsSceneEdit(
-        const world::World& RestoredWorld,
-        world::EntityId Entity,
-        world::SceneEditSet& SceneEdits
-    ) const;
+    void RecordRemovalsAsSceneEdits(runtime::Runtime& TargetRuntime) const;
     void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
 
     EditSource Source;
@@ -182,7 +156,7 @@ private:
     std::map<std::string, core::Json, std::less<>> TuningFieldsBefore;  // by domain
     std::map<std::string, core::Json, std::less<>> LookFieldsBefore;  // by material path; null = the field was absent
     std::map<std::string, ParticleEffectEdit, std::less<>> ParticleEffectEdits;
-    std::map<std::string, PrefabFileEdit, std::less<>> PrefabFileEdits;  // by logical path
+    std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 
 class UndoStack {

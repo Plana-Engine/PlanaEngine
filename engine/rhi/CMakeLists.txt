@@ -10,6 +10,7 @@ add_library(plana_rhi STATIC
     src/DevicePipelines.cpp
     src/DeviceResources.cpp
     src/DeviceSwapchain.cpp
+    src/GraphicsSupport.cpp
     src/VmaUsage.cpp
 )
 add_library(plana::rhi ALIAS plana_rhi)

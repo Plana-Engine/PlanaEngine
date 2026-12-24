@@ -16,7 +16,6 @@
 #include "plana/core/JobSystem.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/render/GpuAssetCache.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -165,21 +164,6 @@ struct ColumnStage {
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        return Scene;
-    }
-
-    // A mirror wall in front of the camera, which shows what stands behind the camera.
-    [[nodiscard]] static render::RenderScene MakeMirrorScene() {
-        render::RenderScene Scene = MakeScene();
-        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
-        Scene.PostProcess.ScreenReflections.Quality = render::ScreenReflectionQuality::High;
-        render::RenderObject Wall{};
-        Wall.MeshKind = render::RenderMeshKind::Box;
-        Wall.UseBindlessChecker = false;
-        Wall.MaterialOverridePath = "engine://test/mirror";
-        Wall.WaitForAssetLoad = true;
-        Wall.Scale = core::Vec3{12.0f, 8.0f, 0.1f};
-        Scene.Objects.push_back(Wall);
         return Scene;
     }
 
@@ -364,25 +348,38 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
         Stage.TargetRenderer.Shutdown();
         SKIP("The device has no ray queries, so reflections show only what is on the screen");
     }
+    const auto MakeMirrorScene = [] {
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+        Scene.PostProcess.ScreenReflections.Quality = render::ScreenReflectionQuality::High;
+        render::RenderObject Wall{};
+        Wall.MeshKind = render::RenderMeshKind::Box;
+        Wall.UseBindlessChecker = false;
+        Wall.MaterialOverridePath = "engine://test/mirror";
+        Wall.WaitForAssetLoad = true;
+        Wall.Scale = core::Vec3{12.0f, 8.0f, 0.1f};
+        Scene.Objects.push_back(Wall);
+        return Scene;
+    };
     const core::WorldPosition64 BehindCamera{0.0, 0.0, 5.0};
     const Pose Standing = BentPose(0.0f, core::Vec3{-1.5f, 0.0f, 0.0f});
     const Pose Fallen = BentPose(1.5f, core::Vec3{1.0f, 0.0f, 0.0f});
-    render::RenderScene Both = ColumnStage::MakeMirrorScene();
+    render::RenderScene Both = MakeMirrorScene();
     ColumnStage::AddDeformed(Both, BehindCamera, Standing);
     ColumnStage::AddDeformed(Both, BehindCamera, Fallen);
     // The fallen one takes over the vertices, and so the ray structure, of the standing one.
-    render::RenderScene OnlyFallen = ColumnStage::MakeMirrorScene();
+    render::RenderScene OnlyFallen = MakeMirrorScene();
     ColumnStage::AddDeformed(OnlyFallen, BehindCamera, Fallen);
-    render::RenderScene ExpectedBoth = ColumnStage::MakeMirrorScene();
+    render::RenderScene ExpectedBoth = MakeMirrorScene();
     Stage.AddExpected(ExpectedBoth, BehindCamera, Standing);
     Stage.AddExpected(ExpectedBoth, BehindCamera, Fallen);
-    render::RenderScene ExpectedFallen = ColumnStage::MakeMirrorScene();
+    render::RenderScene ExpectedFallen = MakeMirrorScene();
     Stage.AddExpected(ExpectedFallen, BehindCamera, Fallen);
 
     constexpr u32 SettleFrames = 64;
     const render::ImageRgba8 BothImage = Stage.Draw(Both, SettleFrames);
     const render::ImageRgba8 FallenImage = Stage.Draw(OnlyFallen, SettleFrames);
-    const render::ImageRgba8 EmptyImage = Stage.Draw(ColumnStage::MakeMirrorScene(), SettleFrames);
+    const render::ImageRgba8 EmptyImage = Stage.Draw(MakeMirrorScene(), SettleFrames);
     const render::ImageRgba8 ExpectedBothImage = Stage.Draw(ExpectedBoth, SettleFrames);
     const render::ImageRgba8 ExpectedFallenImage = Stage.Draw(ExpectedFallen, SettleFrames);
     test::SaveTestImage("character_deform_mirror_both", BothImage);
@@ -392,40 +389,5 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
     CHECK(DifferentShare(FallenImage, ExpectedFallenImage) <= EdgePixelShare);
     CHECK(DifferentShare(FallenImage, EmptyImage) > VisibleShare);
     CHECK(DifferentShare(BothImage, FallenImage) > VisibleShare);
-    Stage.ShutdownCleanly();
-}
-
-TEST_CASE("A mirror keeps showing a character when a new mesh moves only the index buffer", "[render][reflections]") {
-    const test::ScopedConsoleSilence ConsoleSilence;
-    ColumnStage Stage;
-    if (!Stage.Initialize()) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character reflection test");
-    }
-    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
-        Stage.TargetRenderer.Shutdown();
-        SKIP("The device has no ray queries, so reflections show only what is on the screen");
-    }
-    const core::WorldPosition64 BehindCamera{0.0, 0.0, 5.0};
-    render::RenderScene Scene = ColumnStage::MakeMirrorScene();
-    ColumnStage::AddDeformed(Scene, BehindCamera, BentPose(0.3f));
-    Stage.TargetRenderer.SetRenderScene(Scene);
-    REQUIRE(Stage.TargetRenderer.RenderFrame(true));
-
-    render::GpuAssetCache& Cache = Stage.TargetRenderer.GetGpuAssetCache();
-    const u32 VertexCapacity = Cache.GetVertexCapacity();
-    const rhi::BufferHandle IndexBuffer = Cache.GetIndexBuffer().GetHandle();
-    asset::MeshAssetData ManyIndices = DeformOnCpu(Pose{});
-    ManyIndices.Indices.resize(1'100'000u, 0u);
-    ManyIndices.Header.TotalIndexCount = static_cast<u32>(ManyIndices.Indices.size());
-    Stage.Meshes.push_back(Stage.Assets.RegisterMemoryMesh("engine://test/many_indices", std::move(ManyIndices)));
-    Scene.Objects.push_back(
-        ColumnStage::MakeObject("engine://test/many_indices", core::WorldPosition64{3.0, 0.0, 9.0})
-    );
-    Stage.TargetRenderer.SetRenderScene(Scene);
-    for (u32 Frame = 0; Frame < 4u; ++Frame) {
-        REQUIRE(Stage.TargetRenderer.RenderFrame(true));
-    }
-    REQUIRE(Cache.GetVertexCapacity() == VertexCapacity);
-    REQUIRE(Cache.GetIndexBuffer().GetHandle() != IndexBuffer);
     Stage.ShutdownCleanly();
 }

@@ -1,8 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
+#include <utility>
 
 #include "PlayerJoin.h"
-#include "plana/core/Types.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -20,14 +21,13 @@ TEST_CASE("JoinPlayer makes the slot's Player once, controlling nothing", "[runt
     REQUIRE(Player != nullptr);
     CHECK(Player->Slot == 0u);
     CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
-    CHECK(World.Get<gameplay::PlayerRuntimeComponent>(Joined).Joining);
+    const auto* Joins = std::as_const(World).TryGetResource<gameplay::JoinedPlayers>();
+    REQUIRE(Joins != nullptr);
+    REQUIRE(Joins->Players.size() == 1u);
+    CHECK(World.Resolve(Joins->Players[0]) == Joined);
 
     CHECK(runtime::JoinPlayer(World, 0) == Joined);
-    usize PlayerCount = 0;
-    World.Each<gameplay::PlayerComponent>([&PlayerCount](world::EntityId, const gameplay::PlayerComponent&) {
-        ++PlayerCount;
-    });
-    CHECK(PlayerCount == 1u);
+    CHECK(Joins->Players.size() == 1u);
 
     world::World Replay;
     runtime::Runtime::RegisterEngineComponents(Replay);

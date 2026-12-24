@@ -24,22 +24,19 @@ struct AiChatRebuildResult {
 
 class AiChatRebuild {
 public:
-    // Made when the engine starts: a build that relinked the engine and then failed leaves a newer executable on disk,
-    // and every later build has to be compared with the one that runs.
-    explicit AiChatRebuild(std::filesystem::path InRunningExecutable);
-
     [[nodiscard]] core::Result<void> Start(
         const std::filesystem::path& RepositoryRoot,
         std::string_view BuildDirectory,
+        const std::filesystem::path& Executable,
         const std::filesystem::path& LogPath
     );
     [[nodiscard]] std::optional<AiChatRebuildResult> TakeResult();
 
 private:
     platform::ChildProcess Build;
-    std::filesystem::path RunningExecutable;
-    std::filesystem::file_time_type RunningExecutableTime;
+    std::filesystem::path Executable;
     std::filesystem::path LogPath;
+    std::filesystem::file_time_type ExecutableTime;
     std::chrono::steady_clock::time_point StartTime;
 };
 

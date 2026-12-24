@@ -105,24 +105,20 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 
 }  // namespace
 
-AiChatRebuild::AiChatRebuild(std::filesystem::path InRunningExecutable)
-    : RunningExecutable(std::move(InRunningExecutable)) {
-    std::error_code Error;
-    RunningExecutableTime = std::filesystem::last_write_time(RunningExecutable, Error);
-}
-
 core::Result<void> AiChatRebuild::Start(
     const std::filesystem::path& RepositoryRoot,
     std::string_view BuildDirectory,
+    const std::filesystem::path& InExecutable,
     const std::filesystem::path& InLogPath
 ) {
+    Executable = InExecutable;
     LogPath = InLogPath;
     StartTime = std::chrono::steady_clock::now();
     std::error_code Error;
     std::filesystem::create_directories(LogPath.parent_path(), Error);
     platform::ProcessLaunchRequest Request;
 #if defined(_WIN32)
-    if (core::Result<void> Aside = SetRunningExecutableAside(RunningExecutable); !Aside) {
+    if (core::Result<void> Aside = SetRunningExecutableAside(Executable); !Aside) {
         return Aside;
     }
     Request.ExecutablePath = platform::FindExecutableOnPath("powershell.exe");
@@ -146,9 +142,10 @@ core::Result<void> AiChatRebuild::Start(
         "--target",
     };
 #endif
-    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(RunningExecutable.stem()))) {
+    for (std::string& Target : RebuildTargetsForExecutable(platform::PathToUtf8(Executable.stem()))) {
         Request.Arguments.push_back(std::move(Target));
     }
+    ExecutableTime = std::filesystem::last_write_time(Executable, Error);
     return Build.Start(Request, platform::PathToUtf8(RepositoryRoot));
 }
 
@@ -164,7 +161,7 @@ std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
     return AiChatRebuildResult{
         .ExitCode = *ExitCode,
         .BuildSec = std::chrono::duration<f64>(std::chrono::steady_clock::now() - StartTime).count(),
-        .EngineChanged = std::filesystem::last_write_time(RunningExecutable, Error) != RunningExecutableTime,
+        .EngineChanged = std::filesystem::last_write_time(Executable, Error) != ExecutableTime,
         .LogTail = ReadLogTail(LogPath),
     };
 }

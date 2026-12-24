@@ -3,7 +3,6 @@
 #include <format>
 #include <functional>
 #include <utility>
-#include <vector>
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -97,20 +96,16 @@ world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement 
     return Result;
 }
 
-void GameSystemRegistrar::ForEachJoiningPlayer(
+void GameSystemRegistrar::ForEachJoinedPlayer(
     world::World& Target,
     const std::function<void(PlayerComponent&)>& Function
 ) {
-    std::vector<world::EntityId> Joining;
-    std::as_const(Target).Each<PlayerRuntimeComponent>(
-        [&Joining](world::EntityId Entity, const PlayerRuntimeComponent& Player) {
-            if (Player.Joining) {
-                Joining.push_back(Entity);
-            }
-        }
-    );
-    for (const world::EntityId Entity : Joining) {
-        if (auto* const Player = Target.TryGet<PlayerComponent>(Entity)) {
+    const auto* const Joined = std::as_const(Target).TryGetResource<JoinedPlayers>();
+    if (Joined == nullptr) {
+        return;
+    }
+    for (const world::EntityRef& PlayerRef : Joined->Players) {
+        if (auto* const Player = Target.TryGet<PlayerComponent>(PlayerRef)) {
             Function(*Player);
         }
     }

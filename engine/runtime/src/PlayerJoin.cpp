@@ -6,6 +6,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -39,7 +40,15 @@ world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
         return Existing;
     }
     const world::EntityId Entity = SpawnPlayer(TargetWorld, Slot);
-    gameplay::BeginPlayerJoin(TargetWorld, Entity);
+    if (!Entity.IsValid()) {
+        return Entity;
+    }
+    auto* Joined = TargetWorld.TryGetResource<gameplay::JoinedPlayers>();
+    if (Joined == nullptr) {
+        TargetWorld.SetResource(gameplay::JoinedPlayers{});
+        Joined = TargetWorld.TryGetResource<gameplay::JoinedPlayers>();
+    }
+    Joined->Players.push_back(TargetWorld.MakeRef(Entity));
     return Entity;
 }
 

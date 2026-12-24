@@ -23,8 +23,6 @@
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
-#include "plana/core/Result.h"
-#include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
@@ -328,17 +326,12 @@ TEST_CASE(
         RecordingText = *RecordingRead;
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
-        CHECK(Recording["schema_version"] == 4);
+        CHECK(Recording["schema_version"] == 3);
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
         const std::string CrateUuid = test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1");
-        const core::Result<world::SceneEditSet> InstanceEdits =
-            world::SceneEditSet::FromJson(Recording["start_instance_edits"]);
-        REQUIRE(InstanceEdits);
-        const auto* const CrateEdits = InstanceEdits->FindEntityEdits(test::ValueOf(core::Uuid::Parse(CrateUuid)));
-        REQUIRE(CrateEdits != nullptr);
-        CHECK(CrateEdits->ChangedFields.contains("MaterialOverride"));
+        CHECK(Recording["start_instance_edits"][CrateUuid]["components"].Contains("MaterialOverride"));
 
         PlayScript(Session.Engine, 30);
         CHECK(Session.Engine.ComputeSimulationStateHash() != RecordedHash);
@@ -640,9 +633,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken.Erase("start_instance_edits");
     CHECK(RefusalFor(Broken).find("start_instance_edits") != std::string::npos);
     Broken = Recording;
-    Broken["start_instance_edits"] = plana::test::ParseJsonText(
-        R"({"entities": [{"uuid": "00000000-0000-4000-8000-0000000000ff", "removed_components": ["Mesh"]}]})"
-    );
+    Broken["start_instance_edits"] = core::Json{{"00000000-0000-4000-8000-0000000000ff", core::Json::MakeObject()}};
     CHECK(RefusalFor(Broken).find("is not in the scene") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};

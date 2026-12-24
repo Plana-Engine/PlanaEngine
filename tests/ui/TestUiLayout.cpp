@@ -433,7 +433,7 @@ TEST_CASE("A runtime without graphics lays out its screens and takes their input
     REQUIRE(Screen);
     REQUIRE(Ui->LoadScreen("engine://ui/headless_box.ui.json", *Screen));
     REQUIRE(Engine.StepFrame());
-    CHECK(Ui->FindNodeRect("Box").value_or(ui::UiNodeRect{}).SizePixels.x > 0.0f);
+    CHECK(test::ValueOf(Ui->FindNodeRect("Box")).SizePixels.x > 0.0f);
     CHECK(Engine.Inspect().Contains("ui"));
     Engine.Shutdown();
 }

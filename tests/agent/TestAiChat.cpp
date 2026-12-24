@@ -724,19 +724,8 @@ struct RebuildRun {
     std::string StartError;
 };
 
-[[nodiscard]] std::filesystem::path MakeRunningExecutable(const std::filesystem::path& Directory) {
-    std::filesystem::path Executable = Directory / "engine_under_build.exe";
-    std::ofstream(Executable) << "old";
-    std::filesystem::last_write_time(Executable, std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
-    return Executable;
-}
-
 // Builds target `engine_under_build` of a small CMake project whose custom target runs Command.
-[[nodiscard]] RebuildRun RunRebuild(
-    plana::agent::AiChatRebuild& Rebuild,
-    const std::filesystem::path& Directory,
-    std::string_view Command
-) {
+[[nodiscard]] RebuildRun RunRebuild(const std::filesystem::path& Directory, std::string_view Command) {
     const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
     const std::filesystem::path Build = Directory / "build";
     std::filesystem::create_directories(Build);
@@ -765,8 +754,13 @@ struct RebuildRun {
     }
     REQUIRE(Configure.GetExitCode() == std::optional<plana::i32>(0));
 
+    const std::filesystem::path Executable = Directory / "engine_under_build.exe";
+    std::ofstream(Executable) << "old";
+    std::filesystem::last_write_time(Executable, std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+    plana::agent::AiChatRebuild Rebuild;
     RebuildRun Run;
-    if (const auto Started = Rebuild.Start(RepositoryRoot, Build.string(), Directory / "rebuild.log"); !Started) {
+    if (const auto Started = Rebuild.Start(RepositoryRoot, Build.string(), Executable, Directory / "rebuild.log");
+        !Started) {
         Run.StartError = Started.error().Message;
         return Run;
     }
@@ -782,9 +776,8 @@ struct RebuildRun {
 
 TEST_CASE("A build beside the running engine tells whether the engine itself changed", "[agent][ai_chat]") {
     const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild");
-    plana::agent::AiChatRebuild Rebuild(MakeRunningExecutable(Directory.Path));
 
-    const RebuildRun GameOnly = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
+    const RebuildRun GameOnly = RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
     CHECK(GameOnly.StartError.empty());
     REQUIRE(GameOnly.Result.has_value());
     const plana::agent::AiChatRebuildResult GameResult = plana::test::ValueOf(GameOnly.Result);
@@ -793,16 +786,13 @@ TEST_CASE("A build beside the running engine tells whether the engine itself cha
     CHECK(GameResult.BuildSec > 0.0);
     CHECK(GameResult.LogTail.find("game_code_built") != std::string::npos);
 
-    const RebuildRun Engine = RunRebuild(
-        Rebuild,
-        Directory.Path,
-        "COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_SOURCE_DIR}/engine_under_build.exe"
-    );
+    const RebuildRun Engine =
+        RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_SOURCE_DIR}/engine_under_build.exe");
     REQUIRE(Engine.Result.has_value());
     CHECK(plana::test::ValueOf(Engine.Result).ExitCode == 0);
     CHECK(plana::test::ValueOf(Engine.Result).EngineChanged);
 
-    const RebuildRun Broken = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E cat no_such_source.cpp");
+    const RebuildRun Broken = RunRebuild(Directory.Path, "COMMAND ${CMAKE_COMMAND} -E cat no_such_source.cpp");
     REQUIRE(Broken.Result.has_value());
     const plana::agent::AiChatRebuildResult BrokenResult = plana::test::ValueOf(Broken.Result);
     CHECK(BrokenResult.ExitCode != 0);
@@ -810,23 +800,6 @@ TEST_CASE("A build beside the running engine tells whether the engine itself cha
     CHECK(Message.find("FAILED") != std::string::npos);
     CHECK(Message.find("the game goes on with the code it had") != std::string::npos);
     CHECK(Message.find("no_such_source.cpp") != std::string::npos);
-}
-
-TEST_CASE("A build after a failed one still knows that the running engine is out of date", "[agent][ai_chat]") {
-    const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild_after_failure");
-    plana::agent::AiChatRebuild Rebuild(MakeRunningExecutable(Directory.Path));
-
-    const RebuildRun LinkedThenFailed = RunRebuild(
-        Rebuild,
-        Directory.Path,
-        "COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_SOURCE_DIR}/engine_under_build.exe "
-        "COMMAND ${CMAKE_COMMAND} -E cat no_such_source.cpp"
-    );
-    CHECK(plana::test::ValueOf(LinkedThenFailed.Result).ExitCode != 0);
-
-    const RebuildRun GameOnly = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
-    CHECK(plana::test::ValueOf(GameOnly.Result).ExitCode == 0);
-    CHECK(plana::test::ValueOf(GameOnly.Result).EngineChanged);
 }
 
 TEST_CASE("The AI reads what a swap of game code kept and lost", "[agent][ai_chat]") {

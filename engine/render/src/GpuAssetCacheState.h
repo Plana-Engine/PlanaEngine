@@ -142,6 +142,7 @@ struct GpuAssetCache::ImplState {
     std::vector<PendingArenaFree> PendingArenaFrees;
     ArenaRange DeformedVertices;
     // Changes when a vertex or index range is given back, because another mesh may get it next.
+    u64 GeometryRevision = 0;
 
     GraphBuffer MaterialBuffer;
 

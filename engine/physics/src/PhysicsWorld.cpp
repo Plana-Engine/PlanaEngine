@@ -306,9 +306,8 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     PLANA_VERIFY(EmptyResult.IsValid(), "Failed to create Jolt EmptyShape");
     NewSim->EmptyCharacterShape = EmptyResult.Get();
 
-    // How much a step needs follows from the bodies and contacts of that step. A busy step allocates the rest.
-    constexpr u32 PreallocatedStepBytes = 16u * 1024u * 1024u;
-    NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(PreallocatedStepBytes);
+    const u32 TemporaryBytes = std::max(Impl->Config.TemporaryAllocatorBytes, 2u * 1024u * 1024u);
+    NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImpl>(TemporaryBytes);
     NewSim->JobAdapter.Initialize(InJobSystem);
 
     NewSim->JoltSystem.Init(

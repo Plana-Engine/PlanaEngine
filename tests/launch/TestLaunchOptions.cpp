@@ -370,7 +370,7 @@ TEST_CASE("A window start draws a new random seed; a repeatable run keeps one", 
     CHECK(SeedOf({"--window", "--seed", "7"}) == 7u);
 }
 
-TEST_CASE("--check-content opens no window and no scene", "[launch]") {
+TEST_CASE("The --check-content option opens no window and no scene", "[launch]") {
     const ParseOutcome Parsed =
         Parse({"--window", "--check-content", "--scene", "game://scenes/broken.scene.json"}, LaunchBuild::Shipping);
     REQUIRE(Parsed.Ok);

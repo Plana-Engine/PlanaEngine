@@ -1270,35 +1270,3 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     Physics.Shutdown();
     Jobs.Shutdown();
 }
-
-TEST_CASE("A physics world steps with the largest contact limit a game can ask for", "[physics]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-    plana::core::JobSystem Jobs;
-    Jobs.Initialize(2);
-    plana::world::World SimWorld;
-    plana::physics::PhysicsWorld::RegisterComponents(SimWorld);
-    plana::physics::PhysicsWorld Physics;
-    Physics.Initialize(Jobs, nullptr, {.MaxContactConstraints = 1048576});
-
-    const plana::world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<plana::world::TransformComponent>(Floor);
-    SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Floor).HalfExtentsM = {0.5f, 0.5f, 0.5f};
-    const plana::world::EntityId Box = SimWorld.Spawn("Box");
-    SimWorld.AddOrReplace<plana::world::TransformComponent>(
-        Box,
-        plana::world::TransformComponent{.Position = {0.0, 1.2, 0.0}}
-    );
-    SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Box).HalfExtentsM = {0.5f, 0.5f, 0.5f};
-    SimWorld.AddOrReplace<plana::physics::RigidBodyComponent>(Box).MotionKind = plana::physics::BodyMotionKind::Dynamic;
-
-    constexpr plana::f64 DeltaSec = 1.0 / 60.0;
-    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
-        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
-        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
-        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
-    }
-    CHECK(SimWorld.Get<plana::world::TransformComponent>(Box).Position.Y == Catch::Approx(1.0).margin(0.02));
-
-    Physics.Shutdown();
-    Jobs.Shutdown();
-}
