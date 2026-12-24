@@ -55,7 +55,7 @@ const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>()
                                                        .Field("Prefab", &PrefabThumbnailParams::Prefab)
                                                        .Required()
-                                                       .Field("OutputPath", &PrefabThumbnailParams::OutputPath)
+                                                       .Field("Path", &PrefabThumbnailParams::Path)
                                                        .Required()
                                                        .Describe("Such as 'capture/thumbnails/<name>.png'")
                                                        .Build();
@@ -109,11 +109,11 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
 core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PrefabText = Params.Prefab;
-    const std::string& OutputPath = Params.OutputPath;
+    const std::string& OutputPath = Params.Path;
     if (PrefabText.empty() || OutputPath.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'prefab' (a prefab path) and 'output_path' (such as 'capture/thumbnails/<name>.png') are required"
+            "'prefab' (a prefab path) and 'path' (such as 'capture/thumbnails/<name>.png') are required"
         );
     }
     if (!TargetRuntime.IsGraphicsActive()) {
@@ -170,7 +170,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     }
     return core::Json{
         {"prefab", Spawn.Prefab.GetPath()},
-        {"output_path", *ResolvedOutput},
+        {"path", *ResolvedOutput},
         {"width", Image.Width},
         {"height", Image.Height},
         {"bounds_min", {Bounds.Min.x, Bounds.Min.y, Bounds.Min.z}},

@@ -447,7 +447,7 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
 const core::TypeDescriptor& RenderTurnaroundParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RenderTurnaroundParams>()
-            .Field("OutputPath", &RenderTurnaroundParams::OutputPath)
+            .Field("Path", &RenderTurnaroundParams::Path)
             .Required()
             .Describe("PNG to write, e.g. 'capture/<name>.png'")
             .Field("Uuid", &RenderTurnaroundParams::Uuid)
@@ -461,7 +461,7 @@ const core::TypeDescriptor& RenderTurnaroundParams::DescribeType() {
 const core::TypeDescriptor& RenderRecordParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RenderRecordParams>()
-            .Field("OutputPath", &RenderRecordParams::OutputPath)
+            .Field("Path", &RenderRecordParams::Path)
             .Required()
             .Describe(
                 "'capture/<name>.png' for the sheet of stills alone, 'capture/<name>.mp4' for a video too (its sheet "
@@ -495,7 +495,7 @@ const core::TypeDescriptor& CaptureViewParams::DescribeType() {
 const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RenderCaptureParams>()
-            .Field("OutputPath", &RenderCaptureParams::OutputPath)
+            .Field("Path", &RenderCaptureParams::Path)
             .Describe("PNG to write, e.g. 'capture/<name>.png'")
             .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
             .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
@@ -570,8 +570,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
     const std::string CaptureMetadataText = core::ToCanonicalJsonText(Metadata);
 
     std::string ResolvedOutputPath;
-    if (!Params.OutputPath.empty()) {
-        core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.OutputPath);
+    if (!Params.Path.empty()) {
+        core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.Path);
         if (!OutputPath) {
             return core::Fail(std::move(OutputPath).error());
         }
@@ -585,7 +585,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
     core::Json Response{
         {"width", Captured.Width},
         {"height", Captured.Height},
-        {"output_path", ResolvedOutputPath},
+        {"path", ResolvedOutputPath},
         {"non_background_pixels", Pixels.NonBackground},
         {"mean_luminance", Pixels.MeanLuminance},
         {"center_pixel_rgba", ReadCenterPixel(Captured)},
@@ -618,7 +618,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
     if (!Subject) {
         return core::Fail(Subject.error());
     }
-    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.OutputPath);
+    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.Path);
     if (!OutputPath) {
         return core::Fail(OutputPath.error());
     }
@@ -676,7 +676,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{
-        {"output_path", *OutputPath},
+        {"path", *OutputPath},
         {"width", Sheet.Width},
         {"height", Sheet.Height},
         {"cell_pixels", CellPixels},
@@ -695,7 +695,7 @@ core::Result<void> EditorCommandRegistry::StartRecording(const std::string& Outp
         Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
     );
     if (!SheetPath) {
-        return core::Fail(std::move(SheetPath).error().WithContext("output_path (.png or .mp4)"));
+        return core::Fail(std::move(SheetPath).error().WithContext("path (.png or .mp4)"));
     }
     Wanted.SheetPath = *SheetPath;
     if (Video) {
@@ -724,7 +724,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderR
         }
         Wanted.View = *Pose;
     }
-    if (core::Result<void> Started = StartRecording(Params.OutputPath, std::move(Wanted)); !Started) {
+    if (core::Result<void> Started = StartRecording(Params.Path, std::move(Wanted)); !Started) {
         return core::Fail(std::move(Started).error());
     }
     while (Recorder->GetPhase() == SceneRecorderPhase::Recording) {
