@@ -12,7 +12,7 @@
 
 namespace plana::launcher {
 
-// The releases of this repository (.github/workflows/publish_release.yml). Nobody signs in.
+// The releases of this repository (.github/workflows/release.yml). Nobody signs in.
 class GitHubReleaseSource final : public IReleaseSource {
 public:
     core::Result<std::string> FetchLatestManifest() override;

@@ -396,8 +396,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
-| 배포본 만들기 | GitHub Actions의 `Release`를 수동 실행 (공개하지 않고 인스톨러와 파일 목록만 만듦, `scripts/release/build_release.py`) |
-| 배포본 공개 | 키를 가진 사람이 `release-preview.zip`을 받아 `scripts/release/sign_release.ps1`로 서명하고, 그 서명으로 GitHub Actions의 `Publish release` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
+| 배포본 만들기·공개 | 사용자가 받는 파일이 main에서 바뀔 때마다 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
+| 잘못 나간 배포본 되돌리기 | main에서 되돌린 뒤 `Release`를 수동 실행 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
 | 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
