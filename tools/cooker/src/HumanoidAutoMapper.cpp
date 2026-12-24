@@ -1,10 +1,10 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
@@ -89,35 +90,19 @@ core::Result<core::Json> ParseGltfJsonObject(std::string_view Text) {
 
 }  // namespace
 
-core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath) {
-    std::ifstream In(FilePath, std::ios::binary | std::ios::ate);
-    if (!In.is_open()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' cannot be opened", FilePath.string()));
+core::Result<core::Json> ExtractRawGltfJson(std::span<const u8> GltfOrGlb) {
+    constexpr usize JsonChunkOffset = 20;
+    if (GltfOrGlb.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "the glTF file is empty");
     }
-    const std::streamsize FileLength = In.tellg();
-    if (FileLength <= 0) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is empty", FilePath.string()));
-    }
-    In.seekg(0, std::ios::beg);
-
-    if (FileLength >= 20) {
-        std::array<u32, 5> GlbHdr{};
-        In.read(reinterpret_cast<char*>(GlbHdr.data()), sizeof(GlbHdr));
-        if (In.good() && GlbHdr[0] == 0x46546C67u && GlbHdr[1] == 2u && GlbHdr[4] == 0x4E4F534Au) {
-            const u32 JsonChunkBytes = GlbHdr[3];
-            std::string JsonString(JsonChunkBytes, '\0');
-            if (static_cast<u64>(JsonChunkBytes) + 20u > static_cast<u64>(FileLength) ||
-                !In.read(JsonString.data(), static_cast<std::streamsize>(JsonChunkBytes))) {
-                return core::Fail(core::ErrorCode::InvalidData, "the GLB JSON chunk runs past the end of the file");
-            }
-            return ParseGltfJsonObject(JsonString);
+    const std::string_view Text = core::AsText(GltfOrGlb);
+    const auto Header = core::ReadPod<std::array<u32, 5>>(GltfOrGlb);
+    if (Header.has_value() && (*Header)[0] == 0x46546C67u && (*Header)[1] == 2u && (*Header)[4] == 0x4E4F534Au) {
+        const u32 JsonChunkBytes = (*Header)[3];
+        if (GltfOrGlb.size() - JsonChunkOffset < JsonChunkBytes) {
+            return core::Fail(core::ErrorCode::InvalidData, "the GLB JSON chunk runs past the end of the file");
         }
-        In.seekg(0, std::ios::beg);
-    }
-
-    std::string Text(static_cast<usize>(FileLength), '\0');
-    if (!In.read(Text.data(), FileLength)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", FilePath.string()));
+        return ParseGltfJsonObject(Text.substr(JsonChunkOffset, JsonChunkBytes));
     }
     return ParseGltfJsonObject(Text);
 }

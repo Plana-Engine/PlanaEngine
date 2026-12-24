@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "FbxToGltf.h"
 #include "GltfCookJob.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -248,9 +249,15 @@ core::Result<GltfCookSummary> CookGltfFile(
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
     std::filesystem::create_directories(OutputDirectory, Ec);
 
-    auto DataBuffer = fastgltf::GltfDataBuffer::FromPath(GltfPath);
+    const core::Result<std::vector<u8>> GltfBytes =
+        IsFbxFile(GltfPath) ? ConvertFbxToGlb(GltfPath) : platform::ReadFileBytes(GltfPath);
+    if (!GltfBytes) {
+        return core::Fail(GltfBytes.error());
+    }
+    const std::span<const std::byte> GltfView = std::as_bytes(std::span(*GltfBytes));
+    auto DataBuffer = fastgltf::GltfDataBuffer::FromBytes(GltfView.data(), GltfView.size());
     if (DataBuffer.error() != fastgltf::Error::None) {
-        return core::Fail(core::ErrorCode::IoFailed, "fastgltf GltfDataBuffer::FromPath failed");
+        return core::Fail(core::ErrorCode::IoFailed, "fastgltf GltfDataBuffer::FromBytes failed");
     }
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
@@ -275,7 +282,7 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
-    core::Result<core::Json> RawGltfJson = ExtractRawGltfJsonFromFile(GltfPath);
+    core::Result<core::Json> RawGltfJson = ExtractRawGltfJson(*GltfBytes);
     if (!RawGltfJson) {
         return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));
     }
