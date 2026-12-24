@@ -530,7 +530,7 @@ private:
     void WatchShaderSources();
     void WatchAssetSources();
     void UpdateAssetRecook();
-    [[nodiscard]] core::Result<void> ReloadLoadedScene(const std::string& Text, const core::Json& Root);
+    [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
     [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
     void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
