@@ -147,6 +147,7 @@ TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platfor
             CHECK(Result.ExitCode != 0);
             CHECK(Result.ErrorOutput.find("[FATAL][Crash] ") != std::string::npos);
             CHECK(Result.ErrorOutput.find(Case.Reason) != std::string::npos);
+            CHECK(Result.ErrorOutput.find("[FATAL][Crash] random seed: 42\n") != std::string::npos);
             CHECK(Result.ErrorOutput.find("callstack:") != std::string::npos);
             CHECK(Result.ErrorOutput.find(Case.Frame) != std::string::npos);
             CHECK(Result.ErrorOutput.find("crash probe: unknown mode") == std::string::npos);

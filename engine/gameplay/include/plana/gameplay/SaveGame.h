@@ -109,6 +109,7 @@ enum class SaveScope : u8 {
 struct FastRestartRun {
     u64 Tick = 0;
     u64 AudioClockFrames = 0;
+    u64 RandomSeed = 0;
     bool Paused = false;
     bool Played = false;
     core::Json SceneEdits;

@@ -363,6 +363,10 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
     State.ContentTiles.reserve(Files.size());
     for (const std::string& Path : Files) {
         EditorContentItem Tile{.Path = Path, .Label = TileLabel(Path), .Mark = "?"};
+        if (IsParticleEffect(Path)) {
+            Tile.Kind = "editor.asset.particle";
+            Tile.KindStyle = "editor_asset_particle";
+        }
         if (const auto Found = Thumbnails.find(Path); Found != Thumbnails.end()) {
             const Thumbnail& Entry = Found->second;
             if (Entry.State == ThumbnailState::Ready) {

@@ -7,9 +7,9 @@
 
 #include "ContentBrowser.h"
 #include "EditorSessionState.h"
-#include "FocusSelection.h"
 #include "ViewMenu.h"
 #include "plana/core/Uuid.h"
+#include "plana/runtime/EntityBounds.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
@@ -424,12 +424,22 @@ void EditorSession::ImplState::FocusSelection() {
         StatusBanner = "Focus: select an entity in the Outliner first";
         return;
     }
-    const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, Selection.GetAll());
+    std::optional<runtime::EntityBounds> Bounds;
+    for (const world::EntityId& Entity : Selection.GetAll()) {
+        const std::optional<runtime::EntityBounds> One =
+            runtime::MeasureEntityBounds(RuntimePtr->GetWorld(), RuntimePtr->GetAssetManager(), {&Entity, 1});
+        if (!One.has_value()) {
+            continue;
+        }
+        Bounds = Bounds.has_value()
+            ? runtime::EntityBounds{.Min = glm::min(Bounds->Min, One->Min), .Max = glm::max(Bounds->Max, One->Max)}
+            : *One;
+    }
     if (!Bounds.has_value()) {
         StatusBanner = "Focus: nothing selected has a position";
         return;
     }
-    RuntimePtr->FocusViewerCamera(Bounds->Center, Bounds->RadiusM);
+    RuntimePtr->FocusViewerCamera(core::WorldPosition64(Bounds->GetCenter()), static_cast<f32>(Bounds->GetRadiusM()));
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {

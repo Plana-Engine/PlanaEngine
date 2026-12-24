@@ -5,6 +5,7 @@
 
 // Needs what the two above define.
 #include <WebView2.h>
+#include <WebView2EnvironmentOptions.h>
 #include <dwmapi.h>
 #include <shlwapi.h>
 #include <wrl/client.h>
@@ -35,6 +36,12 @@ constexpr i32 PageWidth = 1280;
 constexpr i32 PageHeight = 720;
 constexpr UINT_PTR TickTimer = 1;
 constexpr UINT TickMs = 100;
+constexpr ULONGLONG PageDeadlineMs = 30'000;
+constexpr COLORREF BackgroundColor = RGB(23, 24, 28);
+constexpr COLORREF OpeningTextColor = RGB(217, 214, 224);
+// The page is one still picture with text: drawn by the CPU it looks the same on every PC, whatever its GPU driver
+// does.
+constexpr const wchar_t* BrowserArguments = L"--disable-gpu";
 constexpr WORD AppIconResource = 1;
 constexpr DWORD WindowStyle = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX;
 
@@ -128,6 +135,8 @@ struct LauncherWindow::ImplState {
     std::function<void(const core::Json&)> OnMessage;
     std::function<void()> OnTick;
     bool IsPageLoaded = false;
+    bool IsPageDrawn = false;
+    ULONGLONG OpenedAtMs = 0;
 
     static LRESULT CALLBACK HandleWindowMessage(HWND Window, UINT Message, WPARAM WideParameter, LPARAM LongParameter) {
         // NOLINTBEGIN(performance-no-int-to-ptr): window messages carry pointers in integers.
@@ -163,9 +172,15 @@ struct LauncherWindow::ImplState {
                 );
                 return 0;
             }
+            case WM_PAINT:
+                PaintOpeningText(Window);
+                return 0;
             case WM_TIMER:
-                if (Self != nullptr && Self->IsPageLoaded) {
+                if (Self->IsPageLoaded) {
                     Self->OnTick();
+                }
+                if (!Self->IsPageDrawn && GetTickCount64() - Self->OpenedAtMs > PageDeadlineMs) {
+                    Self->FailToOpen(L"draw", HRESULT_FROM_WIN32(ERROR_TIMEOUT));
                 }
                 return 0;
             case WM_DESTROY:
@@ -178,6 +193,37 @@ struct LauncherWindow::ImplState {
         return DefWindowProcW(Window, Message, WideParameter, LongParameter);
     }
 
+    // What the window shows until the page covers it.
+    static void PaintOpeningText(HWND Window) {
+        PAINTSTRUCT Paint{};
+        HDC Canvas = BeginPaint(Window, &Paint);
+        RECT Area{};
+        GetClientRect(Window, &Area);
+        HFONT Font = CreateFontW(
+            -Area.bottom / 36,
+            0,
+            0,
+            0,
+            FW_NORMAL,
+            FALSE,
+            FALSE,
+            FALSE,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            DEFAULT_PITCH,
+            L"Malgun Gothic"
+        );
+        HGDIOBJ Previous = SelectObject(Canvas, Font);
+        SetBkMode(Canvas, TRANSPARENT);
+        SetTextColor(Canvas, OpeningTextColor);
+        DrawTextW(Canvas, L"프라나 엔진을 여는 중입니다", -1, &Area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(Canvas, Previous);
+        DeleteObject(Font);
+        EndPaint(Window, &Paint);
+    }
+
     [[nodiscard]] bool CreateWindowOnScreen() {
         WNDCLASSEXW Class{};
         Class.cbSize = sizeof(Class);
@@ -185,6 +231,7 @@ struct LauncherWindow::ImplState {
         Class.hInstance = GetModuleHandleW(nullptr);
         Class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         Class.hIcon = LoadIconW(Class.hInstance, MAKEINTRESOURCEW(AppIconResource));
+        Class.hbrBackground = CreateSolidBrush(BackgroundColor);
         Class.lpszClassName = WindowClassName;
         RegisterClassExW(&Class);
 
@@ -219,6 +266,10 @@ struct LauncherWindow::ImplState {
         DwmSetWindowAttribute(Window, DWMWA_WINDOW_CORNER_PREFERENCE, &Corners, sizeof(Corners));
         const MARGINS Shadow{.cxLeftWidth = 0, .cxRightWidth = 0, .cyTopHeight = 0, .cyBottomHeight = 1};
         DwmExtendFrameIntoClientArea(Window, &Shadow);
+        // Before WebView2 starts: in a window that is hidden then, its page stays invisible for good.
+        ShowWindow(Window, SW_SHOW);
+        SetForegroundWindow(Window);
+        UpdateWindow(Window);
         return true;
     }
 
@@ -234,10 +285,18 @@ struct LauncherWindow::ImplState {
         Controller->put_ZoomFactor(Bounds.right / (PageWidth * WindowScale));
     }
 
-    void FailToOpen(HRESULT Status) {
+    void FailToOpen(std::wstring_view Step, HRESULT Status) {
+        // The message box runs the timer too.
+        KillTimer(Window, TickTimer);
         MessageBoxW(
             Window,
-            std::format(L"런처 화면을 열지 못했습니다. ({:#010x})", static_cast<u32>(Status)).c_str(),
+            std::format(
+                L"런처 화면을 열지 못했습니다. PC를 다시 시작한 뒤 실행해 주세요.\n"
+                L"그래도 같으면 이 창을 찍어 보내 주세요. ({} {:#010x})",
+                Step,
+                static_cast<u32>(Status)
+            )
+                .c_str(),
             L"프라나 엔진",
             MB_ICONERROR
         );
@@ -337,11 +396,26 @@ struct LauncherWindow::ImplState {
                 ICoreWebView2*,
                 ICoreWebView2NavigationCompletedEventArgs*>(
                 [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
-                    // The window appears with its page drawn, never empty.
                     IsPageLoaded = true;
                     OnTick();
-                    ShowWindow(Window, SW_SHOW);
-                    SetForegroundWindow(Window);
+                    if (GetFocus() == Window) {
+                        Controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    }
+                    return S_OK;
+                }
+            ).Get(),
+            &Token
+        );
+        WebView->add_ProcessFailed(
+            MakeCallback<ICoreWebView2ProcessFailedEventHandler, ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*>(
+                [this](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* Event) -> HRESULT {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND Kind{};
+                    Event->get_ProcessFailedKind(&Kind);
+                    // WebView2 restarts its other processes by itself.
+                    if (Kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED ||
+                        Kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
+                        FailToOpen(L"process", E_ABORT);
+                    }
                     return S_OK;
                 }
             ).Get(),
@@ -351,7 +425,7 @@ struct LauncherWindow::ImplState {
 
     HRESULT StartPage(HRESULT Status, ICoreWebView2Controller* Created) {
         if (FAILED(Status) || Created == nullptr) {
-            FailToOpen(Status);
+            FailToOpen(L"controller", Status);
             return S_OK;
         }
         Controller = Created;
@@ -365,7 +439,7 @@ struct LauncherWindow::ImplState {
 
     HRESULT CreateWebView(HRESULT Status, ICoreWebView2Environment* Created) {
         if (FAILED(Status) || Created == nullptr) {
-            FailToOpen(Status);
+            FailToOpen(L"environment", Status);
             return S_OK;
         }
         Environment = Created;
@@ -400,10 +474,12 @@ core::Result<void> LauncherWindow::Open(
     if (!Impl->CreateWindowOnScreen()) {
         return core::Fail(core::ErrorCode::Internal, std::format("CreateWindowEx failed (error {})", GetLastError()));
     }
+    const auto Options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    Options->put_AdditionalBrowserArguments(BrowserArguments);
     const HRESULT Started = CreateCoreWebView2EnvironmentWithOptions(
         nullptr,
         GetLauncherDataFolder().c_str(),
-        nullptr,
+        Options.Get(),
         MakeCallback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>(
             [this](HRESULT Result, ICoreWebView2Environment* Created) {
                 return Impl->CreateWebView(Result, Created);
@@ -413,6 +489,7 @@ core::Result<void> LauncherWindow::Open(
     if (FAILED(Started)) {
         return core::Fail(core::ErrorCode::Internal, "WebView2 did not start: " + DescribeStatus(Started));
     }
+    Impl->OpenedAtMs = GetTickCount64();
     SetTimer(Impl->Window, TickTimer, TickMs, nullptr);
     return {};
 }
@@ -421,6 +498,10 @@ void LauncherWindow::SendToPage(const core::Json& Message) {
     if (Impl->WebView != nullptr) {
         Impl->WebView->PostWebMessageAsJson(ToWide(core::ToCompactJsonText(Message)).c_str());
     }
+}
+
+void LauncherWindow::ConfirmPageDrawn() {
+    Impl->IsPageDrawn = true;
 }
 
 void LauncherWindow::Minimize() {

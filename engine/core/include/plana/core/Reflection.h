@@ -37,6 +37,8 @@ enum class FieldFlags : u32 {
     Required = 1u << 2,
     // A linear RGB or RGBA color, 1 being white; a channel may go above 1.
     LinearColor = 1u << 3,
+    // A person seldom changes it: the Editor lists it under a closed Advanced row.
+    Advanced = 1u << 4,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -471,6 +473,9 @@ struct FieldDescriptor {
     std::optional<f64> Minimum;
     std::optional<f64> Maximum;
     f64 Step = 0.0;
+    // The values people usually pick, which the Editor's slider spans; Minimum and Maximum still decide what is valid.
+    std::optional<f64> SliderMinimum;
+    std::optional<f64> SliderMaximum;
     std::function<Json()> ValueSchema;
     std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
@@ -614,6 +619,12 @@ public:
         return *this;
     }
 
+    TypeBuilder& Advanced() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::Advanced;
+        return *this;
+    }
+
     TypeBuilder& LinearColor() {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
@@ -663,6 +674,15 @@ public:
 
     TypeBuilder& AtMost(f64 Max) {
         return SetLimits(std::nullopt, Max);
+    }
+
+    TypeBuilder& SliderRange(f64 Min, f64 Max) {
+        FieldDescriptor& Last = LastField();
+        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.CppName, Min, Max);
+        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.CppName);
+        Last.SliderMinimum = Min;
+        Last.SliderMaximum = Max;
+        return *this;
     }
 
     TypeBuilder& Step(f64 DragStep) {

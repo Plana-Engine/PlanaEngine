@@ -64,6 +64,7 @@ int main(int Argc, char** Argv) {
         return 2;
     }
     plana::platform::InstallCrashHandler({.ReportDirectory = Argv[1]});
+    plana::platform::SetCrashReportNote("random seed: 42");
     const std::string_view Mode = Argv[2];
     if (Mode == "access-violation") {
         CrashProbeWriteThroughNull();

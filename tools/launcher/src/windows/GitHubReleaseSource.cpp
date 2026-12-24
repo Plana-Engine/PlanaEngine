@@ -20,6 +20,7 @@ namespace plana::launcher {
 namespace {
 
 constexpr const wchar_t* Host = L"github.com";
+constexpr i32 TimeoutMs = 15'000;
 constexpr std::string_view ReleasesPath = "/Plana-Engine/PlanaEngine/releases";
 
 struct InternetHandleCloser {
@@ -54,6 +55,8 @@ core::Result<Response> SendGet(const std::string& Path, u64 FirstByte) {
     if (Out.Session == nullptr) {
         return FailWithLastError("WinHttpOpen");
     }
+    // By default a broken network holds the launcher for minutes.
+    WinHttpSetTimeouts(Out.Session.get(), TimeoutMs, TimeoutMs, TimeoutMs, TimeoutMs);
     Out.Connection.reset(WinHttpConnect(Out.Session.get(), Host, INTERNET_DEFAULT_HTTPS_PORT, 0));
     if (Out.Connection == nullptr) {
         return FailWithLastError("WinHttpConnect");

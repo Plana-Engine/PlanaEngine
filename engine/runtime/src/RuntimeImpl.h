@@ -271,6 +271,9 @@ struct Runtime::Impl {
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
         core::Json Result = core::Json::MakeObject();
+        // While rewinding: the tuning as people set it, by domain. The replayed ticks run with the values of their
+        // time, and these come back after them.
+        core::Json LiveTuning = core::Json::MakeObject();
 
         [[nodiscard]] bool IsRunning() const noexcept {
             return Phase == ReplayPhase::Playing || Phase == ReplayPhase::Rewinding;
@@ -299,6 +302,8 @@ struct Runtime::Impl {
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
+    void SetRandomSeed(u64 Seed);
+    void ChooseRandomSeed();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;

@@ -15,6 +15,49 @@ namespace plana::asset {
 
 namespace {
 
+constexpr std::array<std::string_view, 5> FingerNames = {"thumb", "index", "middle", "ring", "pinky"};
+
+// Biped (3ds Max) names a finger bone "Finger<finger>" at the palm and "Finger<finger><1|2>" further out: "Finger12" is
+// the last index finger bone. Other rigs number fingers differently, so only Biped names are read this way.
+[[nodiscard]] std::string BipedNameOnSide(std::string_view Name) {
+    if (Name == "toe0") {
+        return "toe";
+    }
+    constexpr std::string_view FingerPrefix = "finger";
+    if (!Name.starts_with(FingerPrefix)) {
+        return std::string(Name);
+    }
+    const std::string_view Digits = Name.substr(FingerPrefix.size());
+    const bool IsFingerBone =
+        (Digits.size() == 1u || (Digits.size() == 2u && (Digits[1] == '1' || Digits[1] == '2'))) && Digits[0] >= '0' &&
+        Digits[0] <= '4';
+    if (!IsFingerBone) {
+        return std::string(Name);
+    }
+    const char BoneFromPalm = Digits.size() == 1u ? '1' : static_cast<char>(Digits[1] + 1);
+    return std::string(FingerNames[static_cast<usize>(Digits[0] - '0')]) + BoneFromPalm;
+}
+
+// "bip001 l upperarm", "bip01_l_upperarm" and "bip001-l-upperarm" become "leftupperarm"; nullopt when not a Biped name.
+[[nodiscard]] std::optional<std::string> CleanBipedName(std::string_view Lower) {
+    constexpr std::string_view BipedPrefix = "bip";
+    if (!Lower.starts_with(BipedPrefix)) {
+        return std::nullopt;
+    }
+    const usize NumberEnd = std::min(Lower.find_first_not_of("0123456789", BipedPrefix.size()), Lower.size());
+    if (NumberEnd == BipedPrefix.size()) {
+        return std::nullopt;
+    }
+    std::string Name = core::ToLowerAsciiLettersAndDigits(Lower.substr(NumberEnd));
+    constexpr std::string_view Separators = " _-";
+    const std::string_view Rest = Lower.substr(NumberEnd);
+    const bool HasSide = Rest.size() > 3u && Separators.contains(Rest[0]) && Separators.contains(Rest[2]);
+    if (HasSide && (Rest[1] == 'l' || Rest[1] == 'r')) {
+        Name = (Rest[1] == 'l' ? "left" : "right") + BipedNameOnSide(std::string_view(Name).substr(1u));
+    }
+    return Name;
+}
+
 [[nodiscard]] std::string NormalizeRigJointName(std::string_view RawName) {
     std::string Name(RawName);
     if (const usize Colon = Name.rfind(':'); Colon != std::string::npos) {
@@ -24,6 +67,9 @@ namespace {
         Name = Name.substr(Pipe + 1u);
     }
     std::string Lower = core::ToLowerAscii(Name);
+    if (std::optional<std::string> Biped = CleanBipedName(Lower)) {
+        return *std::move(Biped);
+    }
     if (Lower.starts_with("def-") || Lower.starts_with("org-") || Lower.starts_with("mch-")) {
         Lower = Lower.substr(4u);
     }
@@ -125,7 +171,6 @@ constexpr SideBones RightSide{
     .FirstFingerBone = HumanoidBoneId::RightThumbMetacarpal,
 };
 
-constexpr std::array<std::string_view, 5> FingerNames = {"thumb", "index", "middle", "ring", "pinky"};
 constexpr usize BonesPerFinger = 3;
 
 // "index2", "index02" and "handindex2" are all the second index finger bone from the palm.

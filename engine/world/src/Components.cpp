@@ -228,6 +228,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             )
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
+            .SliderRange(-180.0, 180.0)
             .Build();
     return Description;
 }
@@ -300,6 +301,7 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
             .Range(-10.0, 30.0)
+            .SliderRange(-6.0, 20.0)
             .Build();
     return Description;
 }
@@ -383,11 +385,14 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Describe("Maximum view distance covered by CSM cascades in meters")
             .AtLeast(0.0)
             .Step(1.0)
+            .SliderRange(0.0, 200.0)
             .Field("ShadowNormalBiasM", &DirectionalLightComponent::ShadowNormalBiasM)
             .Describe("World-space surface normal shadow bias in meters")
+            .Advanced()
             .Field("ShadowCascadeCount", &DirectionalLightComponent::ShadowCascadeCount)
             .Describe("Active CSM cascade count (1..4)")
             .Range(1.0, 4.0)
+            .Advanced()
             .Field("ContactShadowLengthM", &DirectionalLightComponent::ContactShadowLengthM)
             .Describe(
                 "Screen-space contact shadow ray length in meters toward the sun (0 = off, 0.1..0.2 typical for "
@@ -395,6 +400,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             )
             .AtLeast(0.0)
             .Step(0.01)
+            .Advanced()
             .Build();
     return Description;
 }
