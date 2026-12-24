@@ -1,6 +1,8 @@
-cd /c/PlanaEngine.worktrees/rays; F=engine/render/shaders/PbrLit.slang; mkdir -p scratch/pom/gpu
-for r in 1 2; do for c in base off on; do
- [ $c = base ] && cp scratch/pom/PbrLit_base.slang $F || cp scratch/pom/PbrLit_new.slang $F
- D=-1; [ $c = on ] && D=0.0326; python scratch/reliefcook.py $D > scratch/pom/cook.log 2>&1 || echo COOKFAIL
- for d in n23 d23; do EXE=plana_hi5.exe python scratch/reliefgpu.py $d > scratch/pom/gpu/${c}_${d}_$r.txt 2>&1; echo $c $d $r $?; grep "^ALL" scratch/pom/gpu/${c}_${d}_$r.txt; done; done; done
-cp scratch/pom/PbrLit_new.slang $F; echo DONE
+cd /c/PlanaEngine.worktrees/rays; mkdir -p scratch/pom/gpu
+for r in 1 2; do for c in off on; do
+ python - $c > scratch/pom/cook.log 2>&1 <<'P' || echo COOKFAIL
+import sys; sys.path.insert(0,"scripts/content"); import fetch_city_alley as f
+if sys.argv[1]=="off": f.WALL_RELIEF={}
+f.cook_wall(f.default_cooker(),f.FACTORY,"brick",.5 if sys.argv[1]=="off" else f.WALL_DIRT[f.FACTORY,"brick"])
+P
+ for d in n23 d23; do EXE=plana_d.exe python scratch/reliefgpu.py $d > scratch/pom/gpu/new_${c}_${d}_$r.txt 2>&1; echo $c $d $r $(grep "^ALL" scratch/pom/gpu/new_${c}_${d}_$r.txt); done; done; done

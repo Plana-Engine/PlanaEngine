@@ -16,6 +16,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-a` | Lighting: traced sun shadows with their golden, area lights and emission in nits, panel shadows, glass and rough reflections, custom surface prepass, probe relight, campfire glow in nits |
 | `claude/next-main2-b` | Image quality and speed: white specks, prepass depth, wires, arms, hair rim, lamp and sun shadow filters, mip bias, far side of toon characters |
 | `claude/next-main2-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
+| `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
 
 Rounds 13 to 16 are folded in: puddle shores in A, box clusters, wires in the anti-aliasing history and the depth
 prepass changes in B.
@@ -127,8 +128,8 @@ Other tips:
 | `next-round11`, `next-handoff` | older tip of the main line; the main line with this folder on top |
 | `next-lamp-penumbra-kept` | Parked: lamp shadows that widen with distance (PCSS, from the size of the source mesh). 0.06 to 0.18 ms at night for under 0.5% of the pixels; advised against and left out. |
 | `next-shadow-cache-kept` | Parked: cached layer for still casters in local lights. |
-| `next-relief-kept` | Prototype of round 26 on `next-main2-b`: relief (parallax occlusion) on bricks. At most 0.06 ms, no more flicker while walking. Recommended; the owner has not decided. Real change: a material field for the depth in meters (not `custom_params`), height in the base color's alpha made by the content script, dirt 0.5 to 0.35 so that brightness stays. |
-| `parked-relief-prototype` | The first try of the same, replaced by `next-relief-kept`. |
+| `next-relief-kept` | The prototype of bundle D. Can go once D is merged. |
+| `parked-relief-prototype` | The first try of the same. |
 | `parked-alpha-coverage` | Parked: minified alpha masks as coverage. No visible gain. |
 | `next-normal-variance-port`, `normal-variance` | Parked: wider cooked roughness from normal map mips. Needs a recook; not approved. |
 | `next-area-graph`, `next-glass-layer`, `tmp-everything`, `tmp-panel-color` | Earlier states of A before the port to the split renderer. For lookup only. |
@@ -213,7 +214,10 @@ New ranking (round 22, by eye, seven cameras by day and night and the ends of th
    Tried in round 25, see `next-lamp-penumbra-kept`: advised against.
 4. The cross streets end after one house on each side.
 5. Surfaces look flat up close.
-   Prototype in round 26, see `next-relief-kept`: recommended.
+   (Done in round 27, bundle D. Up to 0.07 ms. Edges that looked smeared from the side were the steep walls of missing
+   bricks: neither more steps, nor flat-surface derivatives, nor smoother heights helped, filling the holes did.
+   Lavapipe on `ee76c5b14`: 1656 of 1656.
+   Its second commit was amended afterwards: only the brick's dirt, 0.35 to 0.25.)
 
 End walls cost about 0.07 ms at night (shadows and geometry).
 
