@@ -1,0 +1,32 @@
+{
+  "outline_normals": true,
+  "materials": [
+    {
+      "match": "*",
+      "shading_model": "Toon"
+    },
+    {
+      "face_sdf": "face_sdf.png",
+      "match": "_Face_00_SKIN",
+      "role": "Face"
+    },
+    {
+      "match": "_Body_00_SKIN",
+      "role": "Skin"
+    },
+    {
+      "match": "Hair",
+      "role": "Hair"
+    },
+    {
+      "eye_parallax": true,
+      "match": "EyeIris",
+      "role": "Eye"
+    },
+    {
+      "match": "Onepice_01_CLOTH",
+      "role": "Cloth",
+      "toon_control": "dress_control.png"
+    }
+  ]
+}

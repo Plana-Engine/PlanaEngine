@@ -1,0 +1,227 @@
+#include "plana/games/showcase/toon_showcase/ToonStage.h"
+
+#include <cmath>
+#include <format>
+
+#include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/UiAction.h"
+#include "plana/gameplay/UiScreen.h"
+#include "plana/world/Components.h"
+#include "plana/world/Time.h"
+
+namespace plana::games::showcase {
+
+namespace {
+
+constexpr core::StringId ChooseLightAction = "toon_showcase.choose_light"_id;
+constexpr core::StringId ChooseViewAction = "toon_showcase.choose_view"_id;
+constexpr core::StringId TurnLightAction = "toon_showcase.turn_light"_id;
+
+using ChooseToonStageWorld = gameplay::GameWorld<
+    world::Reads<gameplay::UiActionMessage>,
+    world::Writes<ToonStageResource, ToonStageComponent>,
+    world::Sends<gameplay::OpenScreenRequest>>;
+using LightToonStageWorld = gameplay::GameWorld<
+    world::Reads<ToonStageResource, ToonStageComponent>,
+    world::Writes<
+        world::TransformComponent,
+        world::DirectionalLightComponent,
+        world::EnvironmentComponent,
+        world::ExposureComponent>>;
+using FilmToonStageWorld = gameplay::GameWorld<
+    world::Reads<ToonStageResource, world::FixedTime>,
+    world::Writes<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>>;
+
+template <typename ChoiceType>
+[[nodiscard]] std::vector<ToonChoiceItem> DescribeChoices(
+    const std::vector<ChoiceType>& Choices,
+    std::string_view KeyPrefix,
+    u32 Current
+) {
+    std::vector<ToonChoiceItem> Items;
+    for (const ChoiceType& Choice : Choices) {
+        Items.push_back(
+            ToonChoiceItem{
+                .NameKey = std::format("{}.{}", KeyPrefix, Choice.Name.GetText()),
+                .Current = Items.size() == Current,
+            }
+        );
+    }
+    return Items;
+}
+
+void ChooseToonStage(ChooseToonStageWorld& World) {
+    const world::EntityId Entity = World.Find<ToonStageComponent>();
+    if (!Entity.IsValid()) {
+        return;
+    }
+    const ToonStageComponent& Stage = World.Get<ToonStageComponent>(Entity);
+    ToonStageResource& Shown = World.GetResource<ToonStageResource>();
+    if (!Stage.Placed) {
+        World.SendRequest(gameplay::OpenScreenRequest{.Path = Stage.Screen});
+    }
+    for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
+        if (Message.Action == ChooseLightAction && Message.Item && *Message.Item < Stage.Lights.size()) {
+            Shown.Light = *Message.Item;
+            Shown.LightTurn = 0.0f;
+        } else if (Message.Action == ChooseViewAction && Message.Item && *Message.Item < Stage.Views.size()) {
+            Shown.View = *Message.Item;
+        } else if (Message.Action == TurnLightAction) {
+            Shown.LightTurn = Message.Input;
+        }
+    }
+    Shown.Lights = DescribeChoices(Stage.Lights, "toon_light", Shown.Light);
+    Shown.Views = DescribeChoices(Stage.Views, "toon_view", Shown.View);
+}
+
+void LightToonStage(LightToonStageWorld& World) {
+    const world::EntityId Camera = World.Find<ToonStageComponent, world::ExposureComponent>();
+    const world::EntityId Sun =
+        World.Find<world::DirectionalLightComponent, world::EnvironmentComponent, world::TransformComponent>();
+    const ToonStageResource& Shown = World.GetResource<ToonStageResource>();
+    if (!Camera.IsValid() || !Sun.IsValid() || Shown.Light >= World.Get<ToonStageComponent>(Camera).Lights.size()) {
+        return;
+    }
+    const ToonLight& Light = World.Get<ToonStageComponent>(Camera).Lights[Shown.Light];
+    world::TransformComponent Place = World.Get<world::TransformComponent>(Sun);
+    Place.Rotation =
+        glm::angleAxis(core::ToRadians(Light.Side + core::Degrees{Shown.LightTurn}).Value, core::Axis::Up) *
+        glm::angleAxis(-core::ToRadians(Light.Height).Value, core::Axis::Right);
+    World.Set(Sun, Place);
+    world::DirectionalLightComponent& Rays = World.Get<world::DirectionalLightComponent>(Sun);
+    Rays.Color = Light.Color;
+    Rays.IlluminanceLux = Light.IlluminanceLux;
+    world::EnvironmentComponent& Sky = World.Get<world::EnvironmentComponent>(Sun);
+    Sky.SkyTexturePath = Light.SkyTexturePath;
+    Sky.SkyLuminanceNits = Light.SkyLuminanceNits;
+    Sky.SkyYawDeg = Light.SkyYaw;
+    World.Get<world::ExposureComponent>(Camera).Ev100 = Light.Ev100;
+}
+
+void FilmToonStage(FilmToonStageWorld& World) {
+    const world::EntityId Camera =
+        World.Find<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>();
+    const u32 ViewIndex = World.GetResource<ToonStageResource>().View;
+    if (!Camera.IsValid() || ViewIndex >= World.Get<ToonStageComponent>(Camera).Views.size()) {
+        return;
+    }
+    ToonStageComponent& Stage = World.Get<ToonStageComponent>(Camera);
+    const ToonView& View = Stage.Views[ViewIndex];
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
+    const f32 Ratio = Stage.Placed ? 1.0f - std::exp(-Stage.FollowPerSec * DeltaSec) : 1.0f;
+    Stage.Placed = true;
+    Stage.Eye += (View.Eye - Stage.Eye) * Ratio;
+    Stage.LookAt += (View.LookAt - Stage.LookAt) * Ratio;
+    Stage.FovY = Stage.FovY + (View.FovY - Stage.FovY) * Ratio;
+    world::TransformComponent Place = World.Get<world::TransformComponent>(Camera);
+    Place.Position = core::WorldPosition64{}.Translated(Stage.Eye);
+    Place.Rotation = glm::quatLookAt(glm::normalize(Stage.LookAt - Stage.Eye), core::Axis::Up);
+    World.Set(Camera, Place);
+    World.Get<world::ProjectionComponent>(Camera).FovYDeg = Stage.FovY;
+}
+
+}  // namespace
+
+const core::TypeDescriptor& ToonLight::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonLight>("Toon showcase: a sun or moon with its sky")
+            .Field("Name", &ToonLight::Name)
+            .Describe("Its text is the key toon_light.<Name>")
+            .Field("Height", &ToonLight::Height)
+            .Describe("Above the horizon")
+            .Field("Side", &ToonLight::Side)
+            .Describe("0 lights the character from the front, 90 from the right of the picture, 180 from behind")
+            .Field("Color", &ToonLight::Color)
+            .LinearColor()
+            .Field("IlluminanceLux", &ToonLight::IlluminanceLux)
+            .Field("SkyTexturePath", &ToonLight::SkyTexturePath)
+            .Field("SkyLuminanceNits", &ToonLight::SkyLuminanceNits)
+            .Field("SkyYaw", &ToonLight::SkyYaw)
+            .Field("Ev100", &ToonLight::Ev100)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ToonView::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ToonView>("Toon showcase: where the camera stands")
+                                                       .Field("Name", &ToonView::Name)
+                                                       .Describe("Its text is the key toon_view.<Name>")
+                                                       .Field("Eye", &ToonView::Eye)
+                                                       .Field("LookAt", &ToonView::LookAt)
+                                                       .Field("FovY", &ToonView::FovY)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ToonStageComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonStageComponent>("Toon showcase: films the character and lights it as chosen")
+            .Requires<world::CameraComponent>()
+            .Field("Screen", &ToonStageComponent::Screen)
+            .Field("Lights", &ToonStageComponent::Lights)
+            .Field("Views", &ToonStageComponent::Views)
+            .Field("FollowPerSec", &ToonStageComponent::FollowPerSec)
+            .Field("Placed", &ToonStageComponent::Placed)
+            .Transient()
+            .Field("Eye", &ToonStageComponent::Eye)
+            .Transient()
+            .Field("LookAt", &ToonStageComponent::LookAt)
+            .Transient()
+            .Field("FovY", &ToonStageComponent::FovY)
+            .Transient()
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ToonChoiceItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light or a view to pick")
+            .Field("NameKey", &ToonChoiceItem::NameKey)
+            .Field("Current", &ToonChoiceItem::Current)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ToonStageResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonStageResource>("Toon showcase: the chosen light and view")
+            .Field("Light", &ToonStageResource::Light)
+            .ReadOnlyNotSaved()
+            .Field("View", &ToonStageResource::View)
+            .ReadOnlyNotSaved()
+            .Field("LightTurn", &ToonStageResource::LightTurn)
+            .Describe("Degrees the slider adds to the side of the light, -180 to 180")
+            .ReadOnlyNotSaved()
+            .Field("Lights", &ToonStageResource::Lights)
+            .ReadOnlyNotSaved()
+            .Field("Views", &ToonStageResource::Views)
+            .ReadOnlyNotSaved()
+            .Build();
+    return Descriptor;
+}
+
+void RegisterToonStageComponents(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterComponent<ToonStageComponent>();
+    Components.RegisterGameResource<ToonStageResource>();
+    Components.RegisterUiAction(ChooseLightAction.GetText());
+    Components.RegisterUiAction(ChooseViewAction.GetText());
+    Components.RegisterUiAction(TurnLightAction.GetText());
+}
+
+void RegisterToonStageSystems(gameplay::GameSystemRegistrar& Systems) {
+    Systems.Add({.Name = "showcase.choose_toon_stage", .Stage = world::SystemStage::Gameplay}, ChooseToonStage);
+    Systems.Add(
+        {.Name = "showcase.light_toon_stage",
+         .Stage = world::SystemStage::Gameplay,
+         .After = {"showcase.choose_toon_stage", "showcase.film_hero"}},
+        LightToonStage
+    );
+    Systems.Add(
+        {.Name = "showcase.film_toon_stage",
+         .Stage = world::SystemStage::Gameplay,
+         .After = {"gameplay.camera_rig", "showcase.light_toon_stage"}},
+        FilmToonStage
+    );
+}
+
+}  // namespace plana::games::showcase

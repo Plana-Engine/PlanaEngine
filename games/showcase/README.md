@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 첫 화면에서 레벨을 고르면 그 씬이 열립니다.
-지금 있는 레벨은 UI 하나이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI와 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -12,6 +12,15 @@
 2. `prefabs/level_menu.prefab.json`의 `LevelMenu.levels`에 이름과 씬을 한 줄 넣습니다.
 3. `ko.json`에 `level.<이름>`과 `level.<이름>.note`를 넣습니다.
 4. 게임 코드가 필요하면 `src/<레벨>/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
+
+## Toon Showcase
+
+캐릭터 한 명을 네 가지 빛(낮, 노을, 달밤, 역광)과 다섯 시점(전신, 상반신, 얼굴, 머리, 옷)으로 보여 줍니다.
+`빛 돌리기`는 빛을 캐릭터 둘레로 돌려 얼굴 그림자가 넘어가는 모습을 보여 줍니다.
+
+- 빛과 시점은 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
+  한 줄을 더하고 `ko.json`에 `toon_light.<이름>`이나 `toon_view.<이름>`을 넣으면 단추가 생깁니다.
+- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `toon_flora.cook.json`에 있습니다.
 
 ## UI Showcase
 
@@ -63,6 +72,7 @@
 ## 구성
 
 - `LevelMenu`가 첫 화면과 레벨 이동을 맡습니다.
+- `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
 - 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.

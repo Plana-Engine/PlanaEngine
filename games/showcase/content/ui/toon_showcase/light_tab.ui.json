@@ -1,0 +1,110 @@
+{
+  "schema_version": 5,
+  "screen": "light_tab",
+  "entities": [
+    {
+      "name": "light_tab",
+      "components": {
+        "Button": {
+          "style": "toon_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "52px",
+          "padding_left": "22px",
+          "padding_right": "22px"
+        },
+        "Panel": {
+          "style": "toon_none"
+        },
+        "UiAction": {
+          "name": "toon_showcase.choose_light"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "light_tab"
+        },
+        "Text": {
+          "key": "toon_light.day",
+          "style": "toon_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "current",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "light_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "toon_on"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label_on",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "current"
+        },
+        "Text": {
+          "key": "toon_light.day",
+          "style": "toon_tab_on"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": false,
+    "name_key": "toon_light.day"
+  }
+}

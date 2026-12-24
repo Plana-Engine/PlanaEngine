@@ -1,0 +1,224 @@
+{
+  "schema_version": 5,
+  "cancel_action": "showcase.open_level_menu",
+  "input_mode": "menu",
+  "screen": "toon_showcase",
+  "entities": [
+    {
+      "name": "toon_showcase",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "bar_row",
+      "components": {
+        "ChildOf": {
+          "parent": "toon_showcase"
+        },
+        "Node": {
+          "bottom": "40px",
+          "height": "64px",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "bar",
+      "components": {
+        "ChildOf": {
+          "parent": "bar_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "height": "64px",
+          "padding_left": "30px",
+          "padding_right": "30px"
+        },
+        "Panel": {
+          "style": "toon_bar"
+        }
+      }
+    },
+    {
+      "name": "light_head",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Text": {
+          "key": "toon_showcase.light_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "lights",
+      "components": {
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "4px",
+          "height": "52px"
+        },
+        "UiList": {
+          "from": "ToonStage.lights",
+          "template": "game://ui/toon_showcase/light_tab.ui.json"
+        }
+      }
+    },
+    {
+      "name": "view_head",
+      "components": {
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "margin_left": "24px"
+        },
+        "Text": {
+          "key": "toon_showcase.view_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "views",
+      "components": {
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "4px",
+          "height": "52px"
+        },
+        "UiList": {
+          "from": "ToonStage.views",
+          "template": "game://ui/toon_showcase/view_tab.ui.json"
+        }
+      }
+    },
+    {
+      "name": "turn_head",
+      "components": {
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "margin_left": "24px"
+        },
+        "Text": {
+          "key": "toon_showcase.turn_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "turn",
+      "components": {
+        "Button": {
+          "style": "toon_slider"
+        },
+        "ChildOf": {
+          "parent": "bar"
+        },
+        "Node": {
+          "height": "40px",
+          "width": "260px"
+        },
+        "Panel": {
+          "style": "toon_none"
+        },
+        "Slider": {
+          "max": 180.0,
+          "min": -180.0,
+          "step": 5.0,
+          "style": "toon_slider",
+          "value": 0.0
+        },
+        "UiAction": {
+          "name": "toon_showcase.turn_light"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "ToonStage.light_turn",
+              "to": "Slider.value"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "leave",
+      "components": {
+        "Button": {
+          "style": "toon_leave"
+        },
+        "ChildOf": {
+          "parent": "toon_showcase"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "56px",
+          "padding_left": "26px",
+          "padding_right": "26px",
+          "position_type": "Absolute",
+          "right": "40px",
+          "top": "40px"
+        },
+        "Panel": {
+          "style": "toon_bar"
+        },
+        "UiAction": {
+          "name": "showcase.open_level_menu"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "leave_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "leave"
+        },
+        "Text": {
+          "key": "toon_showcase.leave_text",
+          "style": "toon_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

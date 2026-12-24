@@ -1,0 +1,52 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "toon_showcase",
+  "entities": [
+    {
+      "name": "Flora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/flora.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/floor.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/sun.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [-40, 35, 0]
+        }
+      }
+    },
+    {
+      "name": "Camera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/toon_showcase/camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 1.1, 4.2],
+          "rotation": [-2, 0, 0]
+        }
+      }
+    }
+  ]
+}

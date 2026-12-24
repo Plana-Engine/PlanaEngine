@@ -4,18 +4,24 @@ Gameplay showcase.act_hero
     <- showcase.film_bench (After in showcase.act_hero)
     <- showcase.update_roster (After in showcase.act_hero)
 Gameplay showcase.choose_level
+Gameplay showcase.choose_toon_stage
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.film_hero
     <- showcase.act_hero (After in showcase.film_hero)
+Gameplay showcase.film_toon_stage
+    <- showcase.light_toon_stage (After in showcase.film_toon_stage)
 Gameplay showcase.greet_hero
     <- showcase.update_roster (reads Roster, Hero)
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
+Gameplay showcase.light_toon_stage
+    <- showcase.choose_toon_stage (After in showcase.light_toon_stage)
+    <- showcase.film_hero (After in showcase.light_toon_stage)
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
-    <- showcase.film_hero (reads Transform)
+    <- showcase.film_toon_stage (reads Transform)
 Gameplay showcase.update_report
     <- showcase.turn_page (After in showcase.update_report)
 Gameplay showcase.update_roster
@@ -29,4 +35,4 @@ Gameplay showcase.update_storage
 Gameplay showcase.update_workbench
     <- showcase.turn_page (After in showcase.update_workbench)
 Gameplay world.sync_camera_transforms
-    <- showcase.film_hero (reads Transform)
+    <- showcase.film_toon_stage (reads Transform)

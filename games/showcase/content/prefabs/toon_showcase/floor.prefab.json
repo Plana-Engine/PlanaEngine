@@ -1,0 +1,16 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "floor",
+  "entities": [
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {},
+        "Mesh": {
+          "mesh_asset_path": "game://models/compass_floor/compass_floor/mesh_0"
+        }
+      }
+    }
+  ]
+}

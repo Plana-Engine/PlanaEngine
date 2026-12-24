@@ -14,3 +14,5 @@ Some textures were made smaller.
 
 Made for Plana Engine
   backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame
+  toon_flora: avatar_flora with a finer mesh, a normal and a metal map for the dress, and its toon maps
+    (face_sdf.png, dress_control.png)

@@ -1,6 +1,7 @@
 add_library(plana_showcase_lib STATIC
     src/ShowcaseModule.cpp
     src/LevelMenu.cpp
+    src/toon_showcase/ToonStage.cpp
     src/ui_showcase/Bag.cpp
     src/ui_showcase/Schedule.cpp
     src/ui_showcase/Numbers.cpp

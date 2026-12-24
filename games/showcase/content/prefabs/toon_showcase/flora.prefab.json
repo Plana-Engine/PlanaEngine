@@ -1,0 +1,28 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "flora",
+  "entities": [
+    {
+      "name": "Flora",
+      "components": {
+        "Animator": {},
+        "Expression": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_flora.animgraph.json"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/toon_flora/toon_flora"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "game://models/toon_flora/toon_flora/avatar",
+          "skeleton_asset_path": "game://models/toon_flora/toon_flora/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 0.8
+        }
+      }
+    }
+  ]
+}

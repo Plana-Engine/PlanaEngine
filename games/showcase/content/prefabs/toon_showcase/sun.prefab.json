@@ -1,0 +1,26 @@
+{
+  "schema_version": 5,
+  "scene_name": "sun_and_sky",
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 94000.0,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "sky_luminance_nits": 15000.0,
+          "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day"
+        },
+        "Tag": {
+          "tag": "Environment"
+        }
+      }
+    }
+  ]
+}

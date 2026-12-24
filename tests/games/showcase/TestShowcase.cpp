@@ -15,6 +15,7 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
+#include "plana/games/showcase/toon_showcase/ToonStage.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
@@ -77,8 +78,9 @@ struct ShowcaseGame {
 
 TEST_CASE("Showcase: the first screen opens the UI level and the level's menu leads back", "[showcase][game_project]") {
     ShowcaseGame Game("game://scenes/main.scene.json");
-    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 1u);
+    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 2u);
     CHECK(Game.Shown<LevelMenuResource>().Levels[0].TitleKey == "level.ui");
+    CHECK(Game.Shown<LevelMenuResource>().Levels[1].TitleKey == "level.toon");
 
     Game.Send({.Action = "showcase.open_level"_id, .Item = 7u});
     CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
@@ -88,6 +90,36 @@ TEST_CASE("Showcase: the first screen opens the UI level and the level's menu le
     Game.Send({.Action = "showcase.open_level_menu"_id});
     CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
     CHECK(Game.Shown<LevelMenuResource>().Opened);
+}
+
+TEST_CASE("Showcase: the toon level lights and films the character as chosen", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/toon_showcase.scene.json");
+    const world::World& World = Game.Engine.GetWorld();
+    const world::EntityId Camera = World.Find<ToonStageComponent>();
+    const world::EntityId Sun = World.Find<world::DirectionalLightComponent>();
+    REQUIRE(Camera.IsValid());
+    REQUIRE(Sun.IsValid());
+    const ToonStageComponent Stage = World.Get<ToonStageComponent>(Camera);
+
+    for (u32 Light = 0; Light < Stage.Lights.size(); ++Light) {
+        Game.Send({.Action = "toon_showcase.choose_light"_id, .Item = Light});
+        CHECK(Game.Shown<ToonStageResource>().Lights[Light].Current);
+        CHECK(World.Get<world::DirectionalLightComponent>(Sun).IlluminanceLux == Stage.Lights[Light].IlluminanceLux);
+        CHECK(World.Get<world::EnvironmentComponent>(Sun).SkyTexturePath == Stage.Lights[Light].SkyTexturePath);
+        CHECK(World.Get<world::ExposureComponent>(Camera).Ev100 == Stage.Lights[Light].Ev100);
+    }
+
+    const core::Quat Before = World.Get<world::TransformComponent>(Sun).Rotation;
+    Game.Send({.Action = "toon_showcase.turn_light"_id, .Input = 90.0f});
+    const core::Quat After = World.Get<world::TransformComponent>(Sun).Rotation;
+    CHECK(glm::degrees(glm::angle(After * glm::inverse(Before))) == Catch::Approx(90.0f).margin(0.1f));
+    Game.Send({.Action = "toon_showcase.choose_light"_id, .Item = 0u});
+    CHECK(Game.Shown<ToonStageResource>().LightTurn == 0.0f);
+
+    const u32 Last = static_cast<u32>(Stage.Views.size()) - 1;
+    Game.Send({.Action = "toon_showcase.choose_view"_id, .Item = Last});
+    REQUIRE(Game.Engine.StepFrames(180) == 180u);
+    CHECK(glm::distance(World.Get<ToonStageComponent>(Camera).Eye, Stage.Views[Last].Eye) < 0.01f);
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

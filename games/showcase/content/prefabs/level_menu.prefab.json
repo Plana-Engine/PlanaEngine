@@ -16,6 +16,10 @@
             {
               "name": "ui",
               "scene": "game://scenes/ui_showcase.scene.json"
+            },
+            {
+              "name": "toon",
+              "scene": "game://scenes/toon_showcase.scene.json"
             }
           ]
         }

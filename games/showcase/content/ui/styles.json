@@ -342,6 +342,60 @@
         "text": "scan_button_on"
       }
     },
+    "toon_leave": {
+      "disabled": {
+        "panel": "toon_bar",
+        "text": "toon_tab"
+      },
+      "hovered": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
+      },
+      "normal": {
+        "panel": "toon_bar",
+        "text": "toon_tab"
+      },
+      "pressed": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
+      }
+    },
+    "toon_slider": {
+      "disabled": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      },
+      "hovered": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      },
+      "normal": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      },
+      "pressed": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      }
+    },
+    "toon_tab": {
+      "disabled": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      },
+      "hovered": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
+      },
+      "normal": {
+        "panel": "toon_none",
+        "text": "toon_tab"
+      },
+      "pressed": {
+        "panel": "toon_hover",
+        "text": "toon_tab"
+      }
+    },
     "wood_button": {
       "disabled": {
         "panel": "wood_brass",
@@ -443,6 +497,11 @@
     "scan_ink": [0.0157, 0.0667, 0.051, 1.0],
     "scan_line": [0.7216, 0.9608, 0.8627, 1],
     "scan_warn": [1.0, 0.4157, 0.2392, 1],
+    "toon_glass": [0.05, 0.07, 0.14, 0.55],
+    "toon_ink": [0.05, 0.06, 0.12, 1],
+    "toon_soft": [1, 1, 1, 0.7],
+    "toon_track": [1, 1, 1, 0.3],
+    "toon_white": [1, 1, 1, 1],
     "wood_brass": [0.851, 0.6627, 0.3059, 1],
     "wood_cream": [0.9451, 0.8745, 0.7529, 1],
     "wood_dark": [0.1137, 0.0667, 0.0431, 1],
@@ -642,6 +701,18 @@
     "scan_warn": {
       "background_color": "scan_warn"
     },
+    "toon_bar": {
+      "background_color": "toon_glass"
+    },
+    "toon_hover": {
+      "background_color": "toon_track"
+    },
+    "toon_none": {
+      "background_color": "clear"
+    },
+    "toon_on": {
+      "background_color": "toon_white"
+    },
     "white_panel": {
       "background_color": "bar_white"
     },
@@ -692,6 +763,14 @@
       "thumb_size_pixels": [12, 12],
       "track": "hero_line",
       "track_thickness_pixels": 1
+    },
+    "toon_slider": {
+      "corner_radius_pixels": 3,
+      "fill": "toon_on",
+      "thumb": "toon_on",
+      "thumb_size_pixels": [22, 22],
+      "track": "toon_hover",
+      "track_thickness_pixels": 6
     }
   },
   "text_input_styles": {
@@ -1210,6 +1289,21 @@
       "color": "scan_ink",
       "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
+    },
+    "toon_head": {
+      "color": "toon_soft",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 20
+    },
+    "toon_tab": {
+      "color": "toon_white",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "toon_tab_on": {
+      "color": "toon_ink",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "wood_body": {
       "color": "wood_cream",
