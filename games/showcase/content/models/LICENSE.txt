@@ -18,4 +18,4 @@ Made for Plana Engine
 2A-7/2ERO by NEFCO (gaku2_sigehiro), https://booth.pm/ja/items/1197108
 Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
   toon_2a7: modified. The everyday outfit of the tall version with a finer mesh, touched-up
-    cloth and iris textures, and new normal, metal, control and face shadow maps. Its idle clips come from avatar_flora (CC0 1.0).
+    cloth, hair and iris textures, and new normal, metal, control and face shadow maps. Its idle clips come from avatar_flora (CC0 1.0).
