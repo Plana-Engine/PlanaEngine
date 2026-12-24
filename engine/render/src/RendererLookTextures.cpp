@@ -56,11 +56,13 @@ std::vector<u8> BakeToonMatCap() {
             const f32 Ny = 1.0f - ((static_cast<f32>(Py) + 0.5f) / static_cast<f32>(ToonMatCapDimension)) * 2.0f;
             const f32 RadiusSquared = std::min(Nx * Nx + Ny * Ny, 1.0f);
             const core::Vec3 Normal{Nx, Ny, std::sqrt(1.0f - RadiusSquared)};
-            const f32 Diffuse = std::max(glm::dot(Normal, KeyLight), 0.0f);
             const core::Vec3 Reflected = glm::reflect(core::Axis::Forward, Normal);
-            const f32 Highlight = std::pow(std::max(glm::dot(Reflected, KeyLight), 0.0f), 24.0f);
+            const f32 Sky = glm::smoothstep(-0.30f, -0.08f, Ny);
+            const f32 Horizon = glm::smoothstep(0.08f, 0.16f, Ny) * (1.0f - glm::smoothstep(0.42f, 0.56f, Ny));
+            const f32 Highlight = glm::smoothstep(0.80f, 0.88f, glm::dot(Reflected, KeyLight));
             const f32 Fresnel = std::pow(1.0f - Normal.z, 3.0f);
-            const f32 Value = std::clamp(0.16f + 0.34f * Diffuse + 0.55f * Highlight + 0.22f * Fresnel, 0.0f, 1.0f);
+            const f32 Value =
+                std::min(glm::mix(0.12f, 0.40f, Sky) + 0.55f * Horizon + Highlight + 0.22f * Fresnel, 1.0f);
             WritePixel(Pixels, ToonMatCapDimension, Px, Py, core::Vec4{Value, Value, Value, 1.0f});
         }
     }

@@ -40,28 +40,24 @@
     },
     {
       "fabric_sheen": true,
-      "matcap": "metal_matcap.png",
       "match": "Boots_CLOTH",
       "role": "Cloth",
       "toon_control": "boots_control.png"
     },
     {
       "fabric_sheen": true,
-      "matcap": "metal_matcap.png",
       "match": "Coat_CLOTH",
       "role": "Cloth",
       "toon_control": "etc_control.png"
     },
     {
       "fabric_sheen": true,
-      "matcap": "metal_matcap.png",
       "match": "Dress_CLOTH",
       "role": "Cloth",
       "toon_control": "etc_control.png"
     },
     {
       "fabric_sheen": true,
-      "matcap": "metal_matcap.png",
       "match": "Hat_CLOTH",
       "role": "Cloth",
       "toon_control": "etc_control.png"
