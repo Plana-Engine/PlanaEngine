@@ -150,6 +150,15 @@
         "PLANA_SHIPPING": "ON",
         "PLANA_BUILD_TESTS": "OFF"
       }
+    },
+    {
+      "name": "windows-launcher",
+      "displayName": "Windows installer and launcher as one file (scripts/release/build_release.py)",
+      "inherits": "windows-shipping",
+      "cacheVariables": {
+        "PLANA_BUILD_LAUNCHER": "ON",
+        "PLANA_BUILD_COOKER": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -192,6 +201,13 @@
     {
       "name": "windows-shipping",
       "configurePreset": "windows-shipping"
+    },
+    {
+      "name": "windows-launcher",
+      "configurePreset": "windows-launcher",
+      "targets": [
+        "plana_launcher"
+      ]
     }
   ],
   "testPresets": [
