@@ -35,8 +35,9 @@ class FormatCodeTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         shutil.copytree(ROOT / "scripts" / "check", self.root / "scripts" / "check")
-        for name in (".clang-format", "pyproject.toml"):
-            shutil.copy2(ROOT / name, self.root / name)
+        shutil.copy2(ROOT / "pyproject.toml", self.root / "pyproject.toml")
+        # Not the repository's own style: an older clang-format, as CI machines have, does not know all of its options.
+        (self.root / ".clang-format").write_text("BasedOnStyle: LLVM\n", encoding="utf-8")
         for name, text in UNFORMATTED.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
