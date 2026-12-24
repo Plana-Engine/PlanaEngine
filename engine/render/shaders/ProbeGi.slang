@@ -118,8 +118,11 @@ float2 SampleGiProbeDistance(GpuSceneGlobals Globals, GpuGiVolume Volume, uint P
     return BindlessTextures[NonUniformResourceIndex(Globals.GiDistanceAtlasBindless)].SampleLevel(Uv, 0.0).rg;
 }
 
-float3 GiLookupPoint(GpuGiVolume Volume, float SurfaceBias, float3 P, float3 N, float3 V) {
-    return P + (N * 0.2 + V * 0.8) * (SurfaceBias * GiMinSpacing(Volume));
+// Reads the probes a little in front of the surface, towards the eye or the start of the ray that sees it. That lies
+// `SeenDistance` away: further back along a short ray is the other side of the wall that the ray started on.
+float3 GiLookupPoint(GpuGiVolume Volume, float SurfaceBias, float3 P, float3 N, float3 V, float SeenDistance) {
+    const float Bias = SurfaceBias * GiMinSpacing(Volume);
+    return P + N * (0.2 * Bias) + V * min(0.8 * Bias, SeenDistance);
 }
 
 bool IsInGiVolume(GpuGiVolume Volume, float3 LookupP) {
@@ -179,27 +182,31 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
     return true;
 }
 
-float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, out float OutCoverage) {
-    OutCoverage = 0.0;
-    float3 Sum = float3(0.0, 0.0, 0.0);
-    for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount && OutCoverage < 0.999; ++VolumeIndex) {
-        GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
-        float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBias, P, N, V);
-        float Weight = 1.0 - OutCoverage;
-        float3 Irradiance;
-        if (!IsInGiVolume(Volume, LookupP) || !SampleGiVolumeIrradiance(Globals, Volume, P, LookupP, N, Irradiance)) {
+// Inside a volume only its probes tell the light. Where they know nothing yet it is dark: the sky is hundreds of times
+// brighter than a room, and light that enters the probes once takes many seconds to fade.
+float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float SeenDistance,
+                          out bool OutInVolume) {
+    OutInVolume = false;
+    for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount; ++VolumeIndex) {
+        const GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
+        const float3 LookupP = GiLookupPoint(Volume, Globals.GiSurfaceBias, P, N, V, SeenDistance);
+        if (!IsInGiVolume(Volume, LookupP)) {
             continue;
         }
-        Sum += Irradiance * Weight;
-        OutCoverage += Weight;
+        OutInVolume = true;
+        float3 Irradiance;
+        if (SampleGiVolumeIrradiance(Globals, Volume, P, LookupP, N, Irradiance)) {
+            return Irradiance;
+        }
     }
-    return Sum;
+    return float3(0.0, 0.0, 0.0);
 }
 
-float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float3 IrradianceOutsideVolumes) {
-    float Coverage;
-    float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
-    return Irradiance + IrradianceOutsideVolumes * (1.0 - Coverage);
+float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float SeenDistance,
+                         float3 IrradianceOutsideVolumes) {
+    bool InVolume;
+    const float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, SeenDistance, InVolume);
+    return InVolume ? Irradiance : IrradianceOutsideVolumes;
 }
 
 static const float GiMissDistance = 1.0e4;
