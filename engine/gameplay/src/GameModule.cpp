@@ -3,6 +3,7 @@
 #include <format>
 #include <functional>
 #include <utility>
+#include <vector>
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -62,7 +63,12 @@ GameSystemRegistrar::GameSystemRegistrar(
     , NamePrefix(std::move(InNamePrefix))
     , States(InStates) {}
 
-world::SystemPlacement GameSystemRegistrar::ToStateTransition(EventSystemPlacement Placement, RunWhen When) {
+world::SystemPlacement GameSystemRegistrar::ToStateTransition(
+    EventSystemPlacement Placement,
+    const RunCondition& Condition
+) const {
+    // A pause lives inside its game state: it is left before that state and entered after it.
+    const bool OfPause = States != nullptr && States->HasPause(Condition.State);
     world::SystemPlacement Result{
         .Name = std::move(Placement.Name),
         .Stage = world::SystemStage::StateTransition,
@@ -70,10 +76,12 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(EventSystemPlaceme
         .Before = std::move(Placement.Before),
     };
     Result.After.emplace_back("gameplay.state_transition");
-    if (When == RunWhen::OnExit) {
+    if (Condition.When == RunWhen::OnExit) {
+        (OfPause ? Result.Before : Result.After).emplace_back("gameplay.apply_pause_exit");
         Result.Before.emplace_back("gameplay.despawn_on_exit");
     } else {
         Result.After.emplace_back("gameplay.apply_state_exit");
+        (OfPause ? Result.After : Result.Before).emplace_back("gameplay.apply_state_enter");
     }
     return Result;
 }
@@ -89,16 +97,20 @@ world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement 
     return Result;
 }
 
-void GameSystemRegistrar::ForEachJoinedPlayer(
+void GameSystemRegistrar::ForEachJoiningPlayer(
     world::World& Target,
     const std::function<void(PlayerComponent&)>& Function
 ) {
-    const auto* const Joined = std::as_const(Target).TryGetResource<JoinedPlayers>();
-    if (Joined == nullptr) {
-        return;
-    }
-    for (const world::EntityRef& PlayerRef : Joined->Players) {
-        if (auto* const Player = Target.TryGet<PlayerComponent>(PlayerRef)) {
+    std::vector<world::EntityId> Joining;
+    std::as_const(Target).Each<PlayerRuntimeComponent>(
+        [&Joining](world::EntityId Entity, const PlayerRuntimeComponent& Player) {
+            if (Player.Joining) {
+                Joining.push_back(Entity);
+            }
+        }
+    );
+    for (const world::EntityId Entity : Joining) {
+        if (auto* const Player = Target.TryGet<PlayerComponent>(Entity)) {
             Function(*Player);
         }
     }
@@ -142,12 +154,13 @@ core::Result<void> GameSystemRegistrar::CheckPlacement(
             )
         );
     }
-    if (Condition.InGameState() && (States == nullptr || !States->Has(Condition.State))) {
+    if (Condition.InGameState() &&
+        (States == nullptr || !(States->Has(Condition.State) || States->HasPause(Condition.State)))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
                 "game system '{}' runs in game state '{}', which the game did not register "
-                "(GameComponentRegistrar::RegisterGameState)",
+                "(GameComponentRegistrar::RegisterGameState, RegisterPauseState)",
                 Placement.Name,
                 Condition.State.GetText()
             )
@@ -181,7 +194,11 @@ void GameSystemRegistrar::AddErased(
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
     if (InGameState) {
-        EngineDescription.InPause = world::WhilePaused::RunsInGamePause;
+        const bool OfPause = States->HasPause(Condition.State);
+        // A state can change while a pause is over it, so every hook runs in a pause.
+        if (OfPause || Condition.IsStateHook()) {
+            EngineDescription.InPause = world::WhilePaused::RunsInGamePause;
+        }
         EngineDescription.OnlyIn = {
             .Switch = core::StringId::FromText(core::EnumName(Condition.When)),
             .Case = Condition.State,
@@ -202,11 +219,11 @@ void GameSystemRegistrar::AddErased(
 bool GameSystemRegistrar::RunCondition::Holds(const GameStateResource& Current) const noexcept {
     switch (When) {
         case RunWhen::InState:
-            return Current.Current == State;
+            return Current.Current == State || Current.Pause == State;
         case RunWhen::OnEnter:
-            return Current.Entered == State;
+            return Current.Entered == State || Current.PauseEntered == State;
         case RunWhen::OnExit:
-            return Current.Exited == State;
+            return Current.Exited == State || Current.PauseExited == State;
         case RunWhen::Always:
         case RunWhen::OnPlayerJoined:
             return true;

@@ -411,7 +411,7 @@ core::Result<void> CheckScreenPurpose(UiPurpose Purpose, std::string_view Path, 
             if (core::IsEditorUiPath(Path)) {
                 return core::Fail(
                     core::ErrorCode::Refused,
-                    std::format("{} '{}' is for Editor UI (engine://ui/editor/...), not runtime UI", Kind, Path)
+                    std::format("{} '{}' is for Editor UI (engine://editor/ui/...), not runtime UI", Kind, Path)
                 );
             }
             return {};
@@ -593,7 +593,7 @@ core::Result<UiListTemplates> ReadListTemplates(
         const UiListItemKind* Item = PreviewItem.has_value() ? &*PreviewItem : nullptr;
         core::Result<void> Read = CheckEntityBindings(Entity["components"], Rules.Game, Item);
         if (Read && Has<UiListComponent>(Entity)) {
-            Read = ReadList(Rules, Entity, nullptr, Templates);
+            Read = ReadList(Rules, Entity, Item, Templates);
         }
         if (!Read) {
             return core::Fail(std::move(Read).error());

@@ -18,6 +18,7 @@ add_library(plana_agent STATIC
     src/AgentSceneTools.cpp
     src/AgentSimTools.cpp
     src/EditorCommandRegistry.cpp
+    src/EntityLinkNames.cpp
     src/AgentToolParams.cpp
     src/UndoStack.cpp
     src/UnsavedEditsFile.cpp

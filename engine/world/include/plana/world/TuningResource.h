@@ -33,6 +33,7 @@ struct TuningSlot {
     core::Json Defaults;
     std::function<const void*(const World&)> Find;
     std::function<core::Result<void>(World&, const core::Json& Values, TuningWriteStart Start)> Write;
+    std::function<core::Result<void>(const core::Json& Values)> Check;
     bool GameOwned = false;
     u64 Revision = 1;
 };

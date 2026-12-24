@@ -162,7 +162,10 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             )
             .Field("TintColor", &MaterialOverrideComponent::TintColor)
             .LinearColor()
-            .Describe("Linear RGBA albedo tint [r, g, b, a]")
+            .Describe(
+                "Linear RGBA multiplied with the material's own albedo [r, g, b, a]: black stays black, 1 changes "
+                "nothing"
+            )
             .Field("UvScale", &MaterialOverrideComponent::UvScale)
             .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
             .Field("ShadingModel", &MaterialOverrideComponent::ShadingModel)

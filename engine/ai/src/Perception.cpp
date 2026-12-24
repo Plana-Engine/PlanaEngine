@@ -136,6 +136,11 @@ private:
     f64 core::WorldPosition64::* Axis = &core::WorldPosition64::X;
 };
 
+// Bodies of a crowd neither hide a target nor muffle a sound.
+u32 WallLayers(const physics::PhysicsWorld& Physics) {
+    return ~Physics.LayerMask({physics::CharacterPhysicsLayer});
+}
+
 bool IsClear(
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& From,
@@ -149,7 +154,7 @@ bool IsClear(
         .Origin = From,
         .Direction = Direction,
         .MaxDistance = Distance,
-        .Filter = {.IgnoreEntities = Ignore},
+        .Filter = {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore},
     });
     return !Hit.Hit;
 }
@@ -172,9 +177,10 @@ u32 CountWalls(
              .Origin = From,
              .Direction = core::Vec3{Offset / Distance},
              .MaxDistance = Distance,
-             .Filter = {.IgnoreEntities = Ignore},
+             .Filter = {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore},
          })) {
-        if (!std::ranges::contains(Walls, Hit.Entity)) {
+        const bool StandsInside = Hit.Fraction <= 0.0f;
+        if (!StandsInside && !std::ranges::contains(Walls, Hit.Entity)) {
             Walls.push_back(Hit.Entity);
         }
     }

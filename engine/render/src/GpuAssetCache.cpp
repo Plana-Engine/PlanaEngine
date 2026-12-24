@@ -406,7 +406,7 @@ u32 GpuAssetCache::GetVertexCapacity() const noexcept {
 }
 
 u64 GpuAssetCache::GetGeometryRevision() const noexcept {
-    return Impl->GeometryRevision;
+    return Impl->VertexArena.GetRevision() + Impl->IndexArena.GetRevision();
 }
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {

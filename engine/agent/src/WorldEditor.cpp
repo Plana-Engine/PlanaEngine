@@ -11,7 +11,6 @@
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -683,6 +682,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
+    Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
     if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
@@ -740,13 +740,13 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
 
 core::Result<std::string> WorldEditor::PatchParticleEffect(std::string_view AskedPath, const core::Json& Patch) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.GetParticleEffectEdits().Patch(Path, Patch);
+        return TargetRuntime.PatchParticleEffect(Path, Patch);
     });
 }
 
 core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view AskedPath) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.GetParticleEffectEdits().Reset(Path);
+        return TargetRuntime.ResetParticleEffect(Path);
     });
 }
 
@@ -758,14 +758,14 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
     if (!Path) {
         return Path;
     }
-    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(*Path);
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
     if (!Before) {
         return core::Fail(Before.error());
     }
     if (core::Result<void> Changed = Change(*Path); !Changed) {
         return core::Fail(std::move(Changed).error());
     }
-    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.GetParticleEffectEdits().Read(*Path);
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(*Path);
     if (!Now) {
         return core::Fail(Now.error());
     }

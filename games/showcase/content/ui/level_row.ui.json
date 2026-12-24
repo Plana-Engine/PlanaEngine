@@ -1,0 +1,95 @@
+{
+  "schema_version": 5,
+  "screen": "level_row",
+  "entities": [
+    {
+      "name": "level_row",
+      "components": {
+        "Button": {
+          "style": "poster_level"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "44px",
+          "padding_bottom": "14px",
+          "padding_left": "44px",
+          "padding_right": "44px",
+          "padding_top": "14px",
+          "row_gap": "44px",
+          "width": "1010px"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiAction": {
+          "name": "showcase.open_level"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "level_title",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "level_row"
+        },
+        "Text": {
+          "key": "level.ui",
+          "style": "poster_level"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "note_box",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "level_row"
+        }
+      }
+    },
+    {
+      "name": "level_note",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "note_box"
+        },
+        "Text": {
+          "key": "level.ui.note",
+          "style": "poster_level_note"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "note_key": "level.ui.note",
+    "number": "01",
+    "title_key": "level.ui"
+  }
+}

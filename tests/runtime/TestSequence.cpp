@@ -21,7 +21,6 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -32,6 +31,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/runtime/SequenceFormat.h"
@@ -468,6 +468,37 @@ TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence
     CHECK(MusicState()["playing"] == true);
 }
 
+TEST_CASE("A paused game holds the music with its sequence and plays on in time", "[runtime][sequence][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav"})"));
+    world::World& World = S.Engine.GetWorld();
+    REQUIRE(gameplay::SetGameStates(World, {"Playing"_id}, "Playing"_id));
+    REQUIRE(gameplay::SetPauseStates(World, {"Menu"_id}));
+    const auto Music = [&S]() {
+        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE(Streams.Size() == 1u);
+        return Streams[0];
+    };
+    World.SendRequest(gameplay::GameStateChangeRequest{.Next = "Playing"_id});
+    REQUIRE(S.Engine.StepFrames(10) == 10ULL);
+    World.SendRequest(gameplay::GamePauseRequest{.Next = "Menu"_id});
+    REQUIRE(S.Engine.StepFrames(2) == 2ULL);
+    REQUIRE(S.Engine.IsGamePaused());
+    CHECK(Music()["playing"] == false);
+    const f32 HeldSec = S.GetRun().TimeSec;
+    const core::Json HeldCursor = Music()["cursor_frames"];
+    REQUIRE(S.Engine.StepFrames(10) == 10ULL);
+    CHECK(S.GetRun().TimeSec == HeldSec);
+    CHECK(Music()["cursor_frames"] == HeldCursor);
+
+    World.SendRequest(gameplay::ResumeGame());
+    REQUIRE(S.Engine.StepFrames(4) == 4ULL);
+    CHECK(Music()["playing"] == true);
+    CHECK(S.GetRun().TimeSec > HeldSec);
+    const f32 CursorSec = test::ValueOf(Music()["cursor_frames"].AsF32()) / static_cast<f32>(core::AudioSampleRateHz);
+    CHECK(CursorSec == Catch::Approx(S.GetRun().TimeSec).margin(1.0e-3f));
+}
+
 #if defined(PLANA_HAS_COOKER)
 TEST_CASE("Sequence music given as a manifest key plays the cooked stream", "[runtime][sequence][audio][cooker]") {
     const test::ScopedTemporaryDirectory TemporaryContent("plana_sequence_music");
@@ -777,7 +808,6 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     const auto InspectSequences = [&Call] {
         const core::Json Query = Call("world_query", core::Json::MakeObject());
         REQUIRE(Query.Contains("result"));
-        const test::WorldQueryNames Names(Query["result"]["entities"]);
         core::Json Sequences = core::Json::MakeArray();
         for (const core::Json& Entity : Query["result"]["entities"].Elements()) {
             const core::Json& Player = Entity["components"]["SequencePlayer"];
@@ -791,8 +821,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
                 {"playing", Run["playing"]},
                 {"time_sec", Run["time_sec"]},
                 {"clips_ready", Run["clips_ready"]},
-                {"camera", Names.NameOf(Bindings["Camera"])},
-                {"sun_resolved", Names.Resolves(Bindings["Sun"])},
+                {"camera", Bindings["Camera"]["name"]},
+                {"sun_resolved", Bindings["Sun"].Contains("name")},
                 {"performer_bound", Bindings.Contains("Performer")},
             });
         }

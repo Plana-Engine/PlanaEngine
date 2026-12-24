@@ -14,7 +14,8 @@ struct SpatialAttenuation {
 
 struct SpatialMix {
     f32 Gain = 1.0f;
-    f32 Pan = 0.0f;
+    // A unit vector in the listener's axes, or zero for a sound heard from no direction.
+    core::Vec3 Direction{0.0f};
 };
 
 [[nodiscard]] SpatialMix ComputeSpatialMix(const core::Vec3& ListenerRelative, const SpatialAttenuation& Attenuation);

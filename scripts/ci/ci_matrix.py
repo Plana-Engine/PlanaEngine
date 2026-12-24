@@ -11,6 +11,7 @@ so no step has to skip itself; a matrix without any job is an empty value, which
   schedule       reaches main that this full set has not built and tested.
   push           main: every job that saves a build cache entry, building without tests (the merge queue run already
                  tested this commit).
+  schedule       also runs the Windows tests on a software Vulkan driver, in four parts (`tests with drawing`).
 
 usage: ci_matrix.py <event name>
 """
@@ -48,6 +49,11 @@ def main() -> int:
     ]
     if full:
         windows.append({"preset": "windows-release", "name": "build"})
+
+    if event == "schedule":
+        windows += [
+            {**part, "name": f"tests with drawing {part['test_shard']}/4"} for part in test_shards("windows-debug", 4)
+        ]
 
     sanitizer_builds = []
     sanitizer_tests = []

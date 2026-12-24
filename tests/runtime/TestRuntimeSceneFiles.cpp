@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "TestConsoleSilence.h"
@@ -148,4 +149,15 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     REQUIRE(Recording);
     CHECK(core::ToCompactJsonText((*Recording)["start_scene"]).find("Renamed") != std::string::npos);
     Engine.Shutdown();
+}
+
+TEST_CASE("Runtime does not start with a tuning file it cannot read", "[runtime][tuning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_runtime_bad_tuning");
+    std::filesystem::create_directories(Content.Path / "config");
+    std::ofstream(Content.Path / "config" / "animation.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-bad-tuning");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    CheckFails(Engine.Initialize(Config), core::ErrorCode::InvalidData, "engine://config/animation.json");
 }

@@ -240,6 +240,9 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
             return ByDeclaration;
         }
         AddAccessEdges(*ByDeclaration, NewEdges);
+        if (core::Result<void> Added = AddScopeEdges(NewEdges); !Added) {
+            return core::Fail(std::move(Added).error());
+        }
         core::Result<StageOrders> ByAccess = SortStages(NewEdges);
         if (!ByAccess) {
             return ByAccess;
@@ -412,6 +415,45 @@ void BasicSystemScheduler<StageType>::AddAccessEdges(const StageOrders& Order, s
             });
         }
     }
+}
+
+template <typename StageType>
+core::Result<void> BasicSystemScheduler<StageType>::AddScopeEdges(std::vector<OrderEdge>& OutEdges) const {
+    for (usize Scoped = 0; Scoped < Systems.size(); ++Scoped) {
+        const DescriptionType& ScopedDescription = Systems[Scoped].Description;
+        const WriteScope& Scope = ScopedDescription.WritesOnly;
+        for (usize Other = 0; Other < Systems.size() && !Scope.OnlyWith.IsEmpty(); ++Other) {
+            const DescriptionType& OtherDescription = Systems[Other].Description;
+            const std::vector<std::string> WrittenByBoth =
+                detail::NamesInBoth(ScopedDescription.Writes, OtherDescription.Writes);
+            if (Other == Scoped || ScopedDescription.OnlyIn.Excludes(OtherDescription.OnlyIn) ||
+                OtherDescription.Stage != ScopedDescription.Stage || WrittenByBoth.empty() ||
+                !detail::NamesInBoth(Scope.OnlyWith, OtherDescription.Reads.With(OtherDescription.Writes)).empty()) {
+                continue;
+            }
+            // Sorted again for each pair: an edge added before may already order this one.
+            const core::Result<StageOrders> Order = SortStages(OutEdges);
+            if (!Order) {
+                return core::Fail(Order.error());
+            }
+            const std::vector<std::vector<bool>> RunsBefore = FindRunsBefore(*Order, OutEdges);
+            if (RunsBefore[Scoped][Other] || RunsBefore[Other][Scoped]) {
+                continue;
+            }
+            const bool OthersFirst = Scope.Order == ScopeOrder::AfterOthers;
+            OutEdges.push_back({
+                .From = OthersFirst ? Other : Scoped,
+                .To = OthersFirst ? Scoped : Other,
+                .Reason = std::format(
+                    "'{}' writes {} only with {}",
+                    ScopedDescription.Name,
+                    detail::JoinNames(WrittenByBoth),
+                    detail::JoinNames(Scope.OnlyWith.Names())
+                ),
+            });
+        }
+    }
+    return {};
 }
 
 template <typename StageType>

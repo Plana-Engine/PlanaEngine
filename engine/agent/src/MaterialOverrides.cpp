@@ -1,7 +1,6 @@
 #include "plana/agent/MaterialOverrides.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <memory>
 #include <optional>
@@ -15,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::agent {
@@ -38,7 +38,7 @@ namespace {
 
 [[nodiscard]] std::vector<std::string> ResolveMaterialTargets(asset::AssetManager& Assets, std::string_view Target) {
     std::vector<std::string> Paths;
-    const asset::CookedModelEntry* Model = Assets.FindCookedModel(Target);
+    const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Target);
     if (Model == nullptr) {
         Paths.emplace_back(Target);
         return Paths;
@@ -88,11 +88,11 @@ struct MaterialSource {
         return std::nullopt;
     }
     const std::string_view Model = Path.substr(0, Slash);
-    if (TargetRuntime.GetAssetManager().FindCookedModel(Model) == nullptr) {
+    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
         return std::nullopt;
     }
     const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
-    for (const std::string_view Extension : std::array<std::string_view, 3>{".gltf", ".glb", ".vrm"}) {
+    for (const std::string_view Extension : runtime::ModelExtensions) {
         for (std::string File :
              {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
             if (Vfs.Exists(File)) {

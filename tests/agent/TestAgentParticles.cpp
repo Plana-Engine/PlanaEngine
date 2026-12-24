@@ -321,7 +321,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
 
     const core::Json Recorded = Game.Run(
         "render_record",
-        {{"output_path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
+        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
@@ -335,7 +335,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     CHECK(Sheet->Height == 360u);
 
     SECTION("a video too when ffmpeg is there, and a clear refusal when it is not") {
-        const core::Json Params{{"output_path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
+        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
         if (platform::FindExecutableOnPath("ffmpeg").empty()) {
             CHECK(Game.Refusal("render_record", Params).contains("ffmpeg"));
         } else {
@@ -348,7 +348,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
         REQUIRE(Game.Commands.StartRecording("capture/queued.png", {.FrameCount = 6, .StillCount = 2}));
-        CHECK(Game.Refusal("render_record", {{"output_path", "capture/other.png"}}).contains("still running"));
+        CHECK(Game.Refusal("render_record", {{"path", "capture/other.png"}}).contains("still running"));
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));

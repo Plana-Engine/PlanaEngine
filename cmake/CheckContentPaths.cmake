@@ -7,7 +7,7 @@
 #   3. Prefixes: content file paths in data carry engine:// or game:// ("scenes/x.scene.json" alone does not load).
 #   4. Engine scenes never declare "required_game_module": a scene that needs a game's rules belongs in that
 #      game's content/scenes/ (engine scenes may still hold engine components such as Ragdoll as props).
-# Gitignored trees (local/, cooked/) and downloaded content/external/ are skipped.
+# Gitignored trees (local/, cooked/) are skipped.
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED SOURCE_ROOT)
@@ -18,7 +18,7 @@ set(CONTENT_PATH_ERRORS "")
 
 function(_plana_list_content_files ROOT OUT_VAR)
     file(GLOB_RECURSE ROOT_FILES LIST_DIRECTORIES false RELATIVE "${ROOT}" "${ROOT}/*")
-    list(FILTER ROOT_FILES EXCLUDE REGEX "^(local|cooked|external)/")
+    list(FILTER ROOT_FILES EXCLUDE REGEX "^(local|cooked)/")
     set(${OUT_VAR} "${ROOT_FILES}" PARENT_SCOPE)
 endfunction()
 
@@ -48,7 +48,7 @@ file(GLOB_RECURSE CONTENT_DATA_FILES
     "${SOURCE_ROOT}/games/*/plana_project.json"
     "${SOURCE_ROOT}/tests/scenes/*.json"
 )
-list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
+list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^content/(local|cooked)/")
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 
 # Every folder content files live in; "local" is gitignored, so it may not be there.

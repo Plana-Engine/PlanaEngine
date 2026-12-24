@@ -334,7 +334,9 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystems({
         world::MakeSystem(
-            {.Name = "gameplay.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+            {.Name = "gameplay.root_motion_handoff",
+             .Stage = world::SystemStage::PrePhysics,
+             .WritesOnly = {.OnlyWith = world::Access<anim::AnimatorComponent>()}},
             &HandOffRootMotionToPhysics
         ),
         world::MakeSystem(

@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -86,8 +87,9 @@ struct PrefabComponent {
 
 struct PrefabSpawnOptions {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // Empty keeps the prefab root's own.
+    std::optional<core::Quat> Rotation;
+    std::optional<core::Vec3> Scale;
     std::string Name;
     EntityRef Parent{};
 

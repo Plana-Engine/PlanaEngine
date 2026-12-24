@@ -15,7 +15,6 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
-#include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
@@ -115,9 +114,6 @@ public:
 
     [[nodiscard]] plana::core::Json GameState() {
         using plana::core::Json;
-        const plana::test::WorldQueryNames Names(
-            Call("world_query", {{"include_components", false}})["result"]["entities"]
-        );
         Json Launchers = Json::MakeArray();
         const Json LauncherEntities =
             Call("world_query", {{"with_components", {"ProjectileLauncher"}}})["result"]["entities"];
@@ -141,10 +137,10 @@ public:
             }
             Projectiles.PushBack({
                 {"name", Entity["name"]},
-                {"launcher", Names.NameOf(Projectile["launcher"])},
+                {"launcher", Projectile["launcher"].StringOr("name")},
                 {"position", Entity["components"]["Transform"]["position"]},
                 {"remaining_lifetime_sec", Projectile["remaining_lifetime_sec"]},
-                {"first_hit", Names.NameOf(Projectile["first_hit"])},
+                {"first_hit", Projectile["first_hit"].StringOr("name")},
             });
         }
         return Json{{"launchers", std::move(Launchers)}, {"projectiles", std::move(Projectiles)}};

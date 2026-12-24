@@ -9,6 +9,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/Runtime.h"
 
@@ -56,7 +57,7 @@ struct LaunchOptions {
     u64 WarmupFrames = 0;
     u32 FrameRateHz = 0;
     u32 TickRateHz = 0;
-    u64 Seed = runtime::DefaultRandomSeed;
+    std::optional<u64> Seed;
     u32 WorkerThreads = 0;
     std::string InstanceName = "plana-0";
     std::vector<LogLevelOverride> LogLevels;
@@ -67,6 +68,7 @@ struct LaunchOptions {
     std::string MovieDirectory;
     std::string ShaderCookDirectory;
     bool PrintInspectJson = false;
+    bool CheckContent = false;
 
     std::optional<u16> AgentPort;
     bool RunMcpStdio = false;
@@ -130,6 +132,9 @@ void ApplyLogLevels(const LaunchOptions& Options);
     gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project
 );
+
+// Prints one line per wrong file and returns the exit code: 0 when every file is right, 1 otherwise.
+[[nodiscard]] i32 ReportContentCheck(const runtime::ContentCheck& Check);
 
 [[nodiscard]] i32 RunGame(
     i32 Argc,

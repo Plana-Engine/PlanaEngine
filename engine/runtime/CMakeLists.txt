@@ -15,12 +15,13 @@ add_library(plana_runtime STATIC
     src/Runtime.cpp
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
+    src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
-    src/ParticleEffectEdits.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
+    src/RuntimeParticles.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
@@ -59,4 +60,5 @@ target_link_libraries(plana_runtime
         plana::gameplay
         plana::navigation
         plana::ai
+        plana::water
 )

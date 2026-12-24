@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ComponentPool.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -484,8 +484,8 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     const EntityId Root = Created.front();
     auto RootTransform = Target.GetOrAdd<TransformComponent>(Root);
     RootTransform.Position = Spawn.Options.Position;
-    RootTransform.Rotation = Spawn.Options.Rotation;
-    RootTransform.Scale = Spawn.Options.Scale;
+    RootTransform.Rotation = Spawn.Options.Rotation.value_or(RootTransform.Rotation);
+    RootTransform.Scale = Spawn.Options.Scale.value_or(RootTransform.Scale);
     Target.Set(Root, RootTransform);
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
@@ -523,8 +523,7 @@ bool IsReferenceField(const World& Source, std::string_view Component, std::stri
     }
     const std::vector<core::FieldDescriptor>& Fields = Pool->GetTypeDescriptor().Fields;
     return std::ranges::any_of(Fields, [JsonKey](const core::FieldDescriptor& Field) {
-        const bool LinkMap = Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid;
-        return Field.JsonKey == JsonKey && (Field.Kind == core::FieldKind::Uuid || LinkMap);
+        return Field.JsonKey == JsonKey && HoldsEntityLinks(Field);
     });
 }
 

@@ -1,0 +1,209 @@
+{
+  "schema_version": 5,
+  "screen": "bench_part",
+  "entities": [
+    {
+      "name": "bench_part",
+      "components": {
+        "Button": {
+          "style": "bench_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "16px",
+          "height": "64px",
+          "padding_left": "20px",
+          "padding_right": "20px",
+          "row_gap": "16px",
+          "width": "560px"
+        },
+        "Panel": {
+          "style": "bench_clear"
+        },
+        "UiAction": {
+          "name": "ui_showcase.select_part"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "chosen",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "bench_part"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/row_fade"
+        },
+        "Node": {
+          "height": "64px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "560px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mark",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "bench_part"
+        },
+        "Node": {
+          "height": "44px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "10px",
+          "width": "3px"
+        },
+        "Panel": {
+          "style": "bench_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "bench_part"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        },
+        "Text": {
+          "key": "bench.wick",
+          "style": "bench_label_on"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "built",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "bench_part"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/check"
+        },
+        "Node": {
+          "height": "30px",
+          "width": "30px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.built",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "price",
+      "components": {
+        "ChildOf": {
+          "parent": "bench_part"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "8px",
+          "row_gap": "8px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.for_sale",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "price_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "price"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/scrap"
+        },
+        "Node": {
+          "height": "24px",
+          "width": "24px"
+        },
+        "UiOpacity": {
+          "value": 0.7
+        }
+      }
+    },
+    {
+      "name": "price_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "price"
+        },
+        "Text": {
+          "key": "bench_part.price_text",
+          "style": "bench_cost",
+          "args": {
+            "cost": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.cost",
+              "to": "Text.args.cost"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "built": false,
+    "cost": "30",
+    "current": true,
+    "for_sale": true,
+    "name_key": "bench.wick"
+  }
+}

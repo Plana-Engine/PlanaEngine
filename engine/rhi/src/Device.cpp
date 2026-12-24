@@ -78,12 +78,6 @@ bool HasLayer(const std::vector<VkLayerProperties>& Layers, const char* Name) {
     });
 }
 
-bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const char* Name) {
-    return std::ranges::any_of(Extensions, [Name](const VkExtensionProperties& Prop) {
-        return std::string_view(Prop.extensionName) == Name;
-    });
-}
-
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT Severity,
     VkDebugUtilsMessageTypeFlagsEXT MessageType,
@@ -133,14 +127,6 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     std::vector<VkExtensionProperties> AvailableExtensions(ExtensionCount);
     vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, AvailableExtensions.data());
     return AvailableExtensions;
-}
-
-[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice) {
-    u32 DeviceExtensionCount = 0;
-    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, nullptr);
-    std::vector<VkExtensionProperties> DeviceExtensions(DeviceExtensionCount);
-    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &DeviceExtensionCount, DeviceExtensions.data());
-    return DeviceExtensions;
 }
 
 [[nodiscard]] std::vector<VkQueueFamilyProperties> EnumerateQueueFamilies(VkPhysicalDevice PhysicalDevice) {
@@ -273,26 +259,6 @@ constexpr std::array<const char*, 3> RayQueryExtensions = {
         AccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind == VK_TRUE;
 }
 
-[[nodiscard]] bool HasRequiredFeatures(VkPhysicalDevice Candidate) {
-    VkPhysicalDeviceVulkan13Features Features13{};
-    Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-    VkPhysicalDeviceVulkan12Features Features12{};
-    Features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
-    Features12.pNext = &Features13;
-    VkPhysicalDeviceVulkan11Features Features11{};
-    Features11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-    Features11.pNext = &Features12;
-    VkPhysicalDeviceFeatures2 Features2{};
-    Features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    Features2.pNext = &Features11;
-    vkGetPhysicalDeviceFeatures2(Candidate, &Features2);
-
-    return Features13.dynamicRendering == VK_TRUE && Features13.synchronization2 == VK_TRUE &&
-        Features12.timelineSemaphore == VK_TRUE && Features12.descriptorIndexing == VK_TRUE &&
-        Features12.bufferDeviceAddress == VK_TRUE && Features12.scalarBlockLayout == VK_TRUE &&
-        Features11.shaderDrawParameters == VK_TRUE && Features2.features.drawIndirectFirstInstance == VK_TRUE;
-}
-
 [[nodiscard]] std::optional<u32> FindGraphicsQueueFamily(
     VkPhysicalDevice Candidate,
     VkSurfaceKHR Surface,
@@ -339,11 +305,7 @@ constexpr std::array<const char*, 3> RayQueryExtensions = {
     for (VkPhysicalDevice Candidate : PhysicalDevices) {
         VkPhysicalDeviceProperties Props{};
         vkGetPhysicalDeviceProperties(Candidate, &Props);
-        if (Props.apiVersion < VK_API_VERSION_1_3 || !HasRequiredFeatures(Candidate)) {
-            continue;
-        }
-        if (Config.EnableSwapchain &&
-            !HasExtension(EnumerateDeviceExtensions(Candidate), VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+        if (!MeetsRequirements(Candidate, Config.EnableSwapchain)) {
             continue;
         }
         const std::optional<u32> QueueFamily =
@@ -553,51 +515,17 @@ struct AdapterLimits {
     return {};
 }
 
-// A pool with the one command buffer that is recorded from it.
-[[nodiscard]] core::Result<void> CreateCommands(
-    const DeviceImplState& State,
-    VkCommandPool& OutPool,
-    VkCommandBuffer& OutCommand
-) {
-    const VkCommandPoolCreateInfo PoolInfo{
-        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
-        .queueFamilyIndex = State.GraphicsQueueFamily,
-    };
-    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &OutPool) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
-    }
-    const VkCommandBufferAllocateInfo CommandInfo{
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = OutPool,
-        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1,
-    };
-    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandInfo, &OutCommand) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
-    }
-    return {};
-}
-
-[[nodiscard]] core::Result<void> CreateFence(
-    const DeviceImplState& State,
-    VkFenceCreateFlags Flags,
-    VkFence& OutFence
-) {
-    const VkFenceCreateInfo FenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = Flags};
-    if (vkCreateFence(State.LogicalDevice, &FenceInfo, nullptr, &OutFence) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
-    }
-    return {};
-}
-
 [[nodiscard]] core::Result<void> CreateFrameSyncSlot(DeviceImplState& State, FrameSyncSlot& Frame) {
     if (core::Result<void> Created = CreateCommands(State, Frame.CommandPool, Frame.CommandBuffer); !Created) {
         return Created;
     }
     // Signaled, because the first frame waits for it as if an earlier frame had used the slot.
-    if (core::Result<void> Created = CreateFence(State, VK_FENCE_CREATE_SIGNALED_BIT, Frame.InFlightFence); !Created) {
-        return Created;
+    const VkFenceCreateInfo FenceInfo{
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT,
+    };
+    if (vkCreateFence(State.LogicalDevice, &FenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
     }
     Frame.ImageAvailableSemaphore = CreateBinarySemaphore(State);
     if (Frame.ImageAvailableSemaphore == VK_NULL_HANDLE) {
@@ -616,13 +544,6 @@ struct AdapterLimits {
 }
 
 [[nodiscard]] core::Result<void> CreateCommandAndSyncObjects(DeviceImplState& State) {
-    if (core::Result<void> Created = CreateCommands(State, State.ImmediatePool, State.ImmediateCommand); !Created) {
-        return Created;
-    }
-    if (core::Result<void> Created = CreateFence(State, 0, State.ImmediateFence); !Created) {
-        return Created;
-    }
-
     const VkSemaphoreTypeCreateInfo TimelineType{
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
         .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
@@ -810,13 +731,35 @@ void DestroyLogicalDevice(DeviceImplState& State) {
         vkDestroyCommandPool(LogicalDevice, Frame.CommandPool, nullptr);
     }
     vkDestroySemaphore(LogicalDevice, State.TimelineSemaphore, nullptr);
-    vkDestroyFence(LogicalDevice, State.ImmediateFence, nullptr);
-    vkDestroyCommandPool(LogicalDevice, State.ImmediatePool, nullptr);
+    for (const PreFrameBatch& Batch : State.PreFrameBatches) {
+        vkDestroyCommandPool(LogicalDevice, Batch.Pool, nullptr);
+    }
     vmaDestroyAllocator(State.Allocator);
     vkDestroyDevice(LogicalDevice, nullptr);
 }
 
 }  // namespace
+
+core::Result<void> CreateCommands(const DeviceImplState& State, VkCommandPool& OutPool, VkCommandBuffer& OutCommand) {
+    const VkCommandPoolCreateInfo PoolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = State.GraphicsQueueFamily,
+    };
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &OutPool) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
+    }
+    const VkCommandBufferAllocateInfo CommandInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = OutPool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandInfo, &OutCommand) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
+    }
+    return {};
+}
 
 Device::Device()
     : Impl(std::make_unique<ImplState>()) {}

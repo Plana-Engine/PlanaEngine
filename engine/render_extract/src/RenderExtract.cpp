@@ -125,7 +125,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     if (MeshLogicalPath.empty()) {
         return {};
     }
-    if (const asset::CookedModelEntry* DirectModel = Assets.FindCookedModel(MeshLogicalPath)) {
+    if (const asset::CookedModelEntry* DirectModel = Assets.FindModelPrefab(MeshLogicalPath)) {
         if (!DirectModel->SkeletonLogicalPath.empty()) {
             return DirectModel->SkeletonLogicalPath;
         }
@@ -133,7 +133,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     const usize Slash = MeshLogicalPath.rfind('/');
     if (Slash != std::string_view::npos && Slash > 0u) {
         const std::string_view Prefix = MeshLogicalPath.substr(0u, Slash);
-        if (const asset::CookedModelEntry* ParentModel = Assets.FindCookedModel(Prefix)) {
+        if (const asset::CookedModelEntry* ParentModel = Assets.FindModelPrefab(Prefix)) {
             for (const asset::CookedModelNodeDescription& Node : ParentModel->Nodes) {
                 if (Node.MeshLogicalPath == MeshLogicalPath && !Node.SkeletonLogicalPath.empty()) {
                     return Node.SkeletonLogicalPath;
@@ -568,14 +568,14 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
-            const asset::CookedModelEntry* CookedModel = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
-            if (CookedModel != nullptr && !CookedModel->SkeletonLogicalPath.empty()) {
+            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
+            if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
                 ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath.GetPath());
                 return;
             }
-            if (CookedModel != nullptr && !CookedModel->Nodes.empty()) {
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
                 u32 SubNodeIndex = 1u;
-                for (const asset::CookedModelNodeDescription& Node : CookedModel->Nodes) {
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
                     if (Node.MeshLogicalPath.empty()) {
                         ++SubNodeIndex;
                         continue;
@@ -875,7 +875,7 @@ void RecordMorphWeights(
 
 // Each mesh of the model once; the mesh itself when the path names one mesh.
 [[nodiscard]] std::vector<std::string_view> ListMeshPaths(const asset::AssetManager& Assets, std::string_view Path) {
-    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(Path);
+    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(Path);
     if (Model == nullptr || Model->Nodes.empty()) {
         return {Path};
     }
@@ -1004,9 +1004,9 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
-    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
-    const asset::CookedModelEntry* const CookedModel = Context.Assets.FindCookedModel(EditorCameraModelPath);
+    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera";
+    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://editor/models/editor_camera/mesh_0";
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
@@ -1028,8 +1028,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             BaseObject.WaitForAssetLoad = Context.WaitForAssets;
 
             std::vector<render::RenderObject> Parts;
-            if (CookedModel != nullptr && !CookedModel->Nodes.empty()) {
-                for (const asset::CookedModelNodeDescription& Node : CookedModel->Nodes) {
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
                     if (Node.MeshLogicalPath.empty()) {
                         continue;
                     }
@@ -1197,6 +1197,25 @@ namespace {
         .value_or(Lens.FocusDistanceM);
 }
 
+}  // namespace
+
+render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRatio) {
+    const world::ProjectionComponent& Projection = Drawn.Projection;
+    return render::CameraData{
+        .WorldOrigin = Drawn.Pose.Position,
+        .Forward = Drawn.Pose.GetForward(),
+        .Up = Drawn.Pose.GetUp(),
+        .Orthographic = Projection.Kind == world::ProjectionKind::Orthographic,
+        .FovYRadians = core::ToRadians(Projection.FovYDeg).Value,
+        .OrthographicHeight = Projection.OrthographicHeightM,
+        .AspectRatio = AspectRatio,
+        .NearPlane = Projection.NearPlaneM,
+        .FarPlane = std::max(Projection.NearPlaneM + 1.0f, Projection.FarPlaneM),
+    };
+}
+
+namespace {
+
 // Returns the camera's own post-process settings; defaults when there is no camera or it has none.
 [[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
     render::RenderScene& Scene = Context.Scene;
@@ -1205,17 +1224,8 @@ namespace {
     if (Context.ActiveWorld.TryGet<world::CameraComponent>(Entity) == nullptr) {
         return {};
     }
-    const world::GlobalTransformComponent& Pose = Context.Camera.Pose;
-    const world::ProjectionComponent& Projection = Context.Camera.Projection;
     Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
-    Scene.Camera.WorldOrigin = Pose.Position;
-    Scene.Camera.Forward = Pose.GetForward();
-    Scene.Camera.Up = Pose.GetUp();
-    Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
-    Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
-    Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
-    Scene.Camera.NearPlane = Projection.NearPlaneM;
-    Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
+    Scene.Camera = MakeCameraData(Context.Camera, Scene.Camera.AspectRatio);
     if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
         Scene.PostProcess.DepthOfField.Enabled = true;
         Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));

@@ -15,6 +15,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/runtime/ContentCheck.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -85,6 +86,7 @@ struct PrefabSpawnParams;
 struct PrefabCreateParams;
 struct PrefabThumbnailParams;
 struct AssetImportParams;
+struct ContentCheckParams;
 struct ContentReloadParams;
 struct TuningPatchParams;
 struct TuningSaveParams;
@@ -181,6 +183,9 @@ public:
 
     // The newest warnings and errors logged after AfterSequence, as log_read gives them.
     [[nodiscard]] core::Json ReadNewProblems(u64 AfterSequence);
+
+    // Runtime::CheckContent and the .playtest.json files, whose steps name commands of this registry.
+    [[nodiscard]] runtime::ContentCheck CheckContent();
 
     [[nodiscard]] bool IsQuitRequested() const noexcept {
         return QuitRequested;
@@ -307,6 +312,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleContentCheck(const ContentCheckParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleContentReload(const ContentReloadParams& Params);
     [[nodiscard]] static core::Result<core::Json> HandleTuningPatch(
         WorldEditor& Editor,

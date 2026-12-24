@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <latch>
 #include <limits>
 #include <memory>
@@ -51,6 +52,65 @@ TEST_CASE("Cooked mip sizes: texel formats by texel, block-compressed formats by
     CHECK(GetCookedMipBytes(CookedPixelFormat::BC5Unorm, 5, 1) == 32u);
     CHECK(GetCookedMipBytes(CookedPixelFormat::BC7Unorm, 1, 1) == 16u);
     CHECK(GetCookedMipBytes(CookedPixelFormat::Undefined, 4, 4) == 0u);
+}
+
+TEST_CASE("A 3ds Max Biped skeleton maps to the humanoid by its bone names", "[asset][humanoid]") {
+    using plana::asset::HumanoidBoneId;
+    const auto AvatarOf = [](std::initializer_list<const char*> JointNames) {
+        plana::asset::SkeletonAssetData Skeleton;
+        for (const char* Name : JointNames) {
+            Skeleton.Joints.push_back({.Name = Name});
+        }
+        return plana::asset::BuildHeuristicAvatarFromSkeleton(Skeleton);
+    };
+    const auto JointOf = [](const plana::asset::HumanoidAvatarData& Avatar, HumanoidBoneId Bone) {
+        return Avatar.Bones[static_cast<plana::usize>(Bone)].JointName;
+    };
+
+    const plana::asset::HumanoidAvatarData Biped = AvatarOf({
+        "Bip001",
+        "Bip001 Pelvis",
+        "Bip001 Spine",
+        "Bip001 Spine1",
+        "Bip001 Neck",
+        "Bip001 Head",
+        "Bip001 HeadNub",
+        "Bip001 L Thigh",
+        "Bip001 L Calf",
+        "Bip001 L Foot",
+        "Bip001 L Toe0",
+        "Bip001 L Toe0Nub",
+        "Bip001 R Thigh",
+        "Bip001 R Calf",
+        "Bip001 R Foot",
+        "Bip001 L Clavicle",
+        "Bip001 L UpperArm",
+        "Bip001 L Forearm",
+        "Bip001 L Hand",
+        "Bip001 R UpperArm",
+        "Bip001 R Forearm",
+        "Bip001 R Hand",
+        "Bip001 L Finger0",
+        "Bip001 L Finger02",
+        "Bip001 L Finger0Nub",
+        "Bip001 R Finger1",
+        "Bip001 R Finger11",
+        "Bip001 R Finger42",
+    });
+    CHECK(Biped.HasRequiredHumanoidBones());
+    CHECK(JointOf(Biped, HumanoidBoneId::Hips) == "Bip001 Pelvis");
+    CHECK(JointOf(Biped, HumanoidBoneId::Head) == "Bip001 Head");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftShoulder) == "Bip001 L Clavicle");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftToes) == "Bip001 L Toe0");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightLowerLeg) == "Bip001 R Calf");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftThumbMetacarpal) == "Bip001 L Finger0");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftThumbDistal) == "Bip001 L Finger02");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightIndexProximal) == "Bip001 R Finger1");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightIndexIntermediate) == "Bip001 R Finger11");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightLittleDistal) == "Bip001 R Finger42");
+
+    CHECK(JointOf(AvatarOf({"Bip01_L_UpperArm"}), HumanoidBoneId::LeftUpperArm) == "Bip01_L_UpperArm");
+    CHECK(JointOf(AvatarOf({"finger1-1.L"}), HumanoidBoneId::LeftIndexIntermediate).empty());
 }
 
 TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[asset][humanoid]") {
@@ -671,9 +731,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const plana::asset::CookedModelEntry* Model = Assets.FindCookedModel("engine://models/test_kit");
-    REQUIRE(Model != nullptr);
-    REQUIRE(Model->Nodes.size() == 2);
+    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("engine://models/test_kit");
+    REQUIRE(Prefab != nullptr);
+    REQUIRE(Prefab->Nodes.size() == 2);
 
     const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
     REQUIRE(!ResolvedMeshFile.empty());
@@ -1197,7 +1257,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
     CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
-    const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* Kit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
     REQUIRE(Kit->Nodes.size() == 2u);
@@ -1243,7 +1303,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(RecookedKit != nullptr);
     CHECK(RecookedKit != Kit);
     CHECK(RecookedKit->SkeletonLogicalPath == "engine://models/kit/skeleton_v2");

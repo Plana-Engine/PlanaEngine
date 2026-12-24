@@ -163,7 +163,7 @@ core::Result<void> GltfCookJob::ReadNodes() {
     NodeNames.reserve(NodeCount);
     NodeLocalBindMatrices.reserve(NodeCount);
     NodeToMeshIndex.assign(NodeCount, -1);
-    MeshToSkinIndex.assign(Gltf.meshes.size(), -1);
+    MeshToSkinIndex.resize(Gltf.meshes.size());
     for (usize NodeIndex = 0; NodeIndex < NodeCount; ++NodeIndex) {
         const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
         NodeChildren.emplace_back(Node.children.begin(), Node.children.end());
@@ -172,7 +172,7 @@ core::Result<void> GltfCookJob::ReadNodes() {
         if (Node.meshIndex.has_value() && *Node.meshIndex < Gltf.meshes.size()) {
             NodeToMeshIndex[NodeIndex] = static_cast<i32>(*Node.meshIndex);
             if (Node.skinIndex.has_value() && *Node.skinIndex < Gltf.skins.size()) {
-                MeshToSkinIndex[*Node.meshIndex] = static_cast<i32>(*Node.skinIndex);
+                MeshToSkinIndex[*Node.meshIndex] = *Node.skinIndex;
             }
         }
     }
@@ -309,7 +309,6 @@ core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
     for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
         Assets[std::format("{}/skeleton_{}", Prefix, SkinIndex)] = SkeletonEntry;
     }
-    CookedSkinPaths.assign(Gltf.skins.size(), PrimaryKey);
     Summary.Model.SkeletonLogicalPath = PrimaryKey;
     Skeleton.LogicalPath = PrimaryKey;
     return Skeleton;
@@ -320,9 +319,8 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         Skeleton,
         VrmMeta,
         UnifiedNodeToJointIndex,
-        CookedMeshPaths,
+        CookedMeshes,
         NodeToMeshIndex,
-        CookedMeshMorphNames,
         TurnedToEngineForward,
         Sidecar.HumanoidBones
     );

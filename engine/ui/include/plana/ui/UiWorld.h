@@ -169,6 +169,8 @@ struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
 
     bool PointerUsed = false;
+    // A click here would go to the UI.
+    bool PointerOverUi = false;
     bool WheelUsed = false;
     bool NavigationUsed = false;
     bool AllInputUsed = false;
@@ -289,6 +291,8 @@ enum class UiPurpose : u8 {
     Editor,
 };
 
+inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
+
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;
@@ -336,11 +340,14 @@ public:
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     [[nodiscard]] core::Result<void> ReloadScreen(std::string_view Path, const core::Json& Screen);
+    // Reads it as OpenScreen would and opens nothing.
+    [[nodiscard]] core::Result<void> CheckScreen(std::string_view Path, const core::Json& Screen) const;
     void ClearScreens();
     [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
     [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;
 
     [[nodiscard]] core::Result<void> LoadStyles();
+    [[nodiscard]] core::Result<void> CheckStyles() const;
 
     void SetActionNames(std::vector<core::StringId> Names);
 

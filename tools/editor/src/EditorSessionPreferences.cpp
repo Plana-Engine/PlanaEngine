@@ -13,7 +13,7 @@ namespace plana::editor {
 
 namespace {
 
-constexpr std::string_view HeadingRow = "engine://ui/editor/key_rows/heading.ui.json";
+constexpr std::string_view HeadingRow = "engine://editor/ui/key_rows/heading.ui.json";
 
 [[nodiscard]] bool ContainsText(std::string_view Text, std::string_view Search) {
     return core::ToLowerAscii(Text).find(core::ToLowerAscii(Search)) != std::string::npos;

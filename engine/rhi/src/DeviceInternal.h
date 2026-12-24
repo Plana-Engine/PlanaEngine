@@ -49,6 +49,11 @@ struct SyncAccessInfo {
     VkImageLayout ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
+[[nodiscard]] bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const char* Name);
+[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice);
+// The Vulkan version, features and extensions the engine cannot do without.
+[[nodiscard]] bool MeetsRequirements(VkPhysicalDevice Candidate, bool NeedsSwapchain);
+
 [[nodiscard]] VkFormat ToVkFormat(Format PixelFormat) noexcept;
 [[nodiscard]] Format FromVkFormat(VkFormat PixelFormat) noexcept;
 [[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSourceBarrier) noexcept;
@@ -164,6 +169,13 @@ struct SwapchainImage {
     VkSemaphore RenderFinished = VK_NULL_HANDLE;
 };
 
+// Work recorded with Device::RecordBeforeFrame. Its command pool is reused once the GPU has passed RetireTimelineValue.
+struct PreFrameBatch {
+    VkCommandPool Pool = VK_NULL_HANDLE;
+    VkCommandBuffer Command = VK_NULL_HANDLE;
+    u64 RetireTimelineValue = 0;
+};
+
 struct DeviceImplState {
     static constexpr u32 MaxFramesInFlight = 2;
 
@@ -182,9 +194,10 @@ struct DeviceImplState {
     VkQueue GraphicsQueue = VK_NULL_HANDLE;
     VmaAllocator Allocator = VK_NULL_HANDLE;
 
-    VkCommandPool ImmediatePool = VK_NULL_HANDLE;
-    VkCommandBuffer ImmediateCommand = VK_NULL_HANDLE;
-    VkFence ImmediateFence = VK_NULL_HANDLE;
+    std::vector<PreFrameBatch> PreFrameBatches;
+    // The batch that is still recording and goes out with the next submit.
+    std::optional<usize> OpenPreFrameBatch;
+    u64 OpenPreFrameStagingBytes = 0;
 
     VkSemaphore TimelineSemaphore = VK_NULL_HANDLE;
     u64 NextTimelineValue = 0;
@@ -249,7 +262,7 @@ struct DeviceImplState {
 
     // The value the timeline reaches when the GPU has finished all work recorded so far.
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept {
-        return FrameActive ? (NextTimelineValue + 1ULL) : NextTimelineValue;
+        return FrameActive || OpenPreFrameBatch.has_value() ? (NextTimelineValue + 1ULL) : NextTimelineValue;
     }
 };
 
@@ -266,6 +279,13 @@ struct Device::ImplState : DeviceImplState {};
     DeviceImplState& State,
     const BufferDescription& Description,
     VkBufferUsageFlags Usage
+);
+
+// A pool with the one command buffer that is recorded from it.
+[[nodiscard]] core::Result<void> CreateCommands(
+    const DeviceImplState& State,
+    VkCommandPool& OutPool,
+    VkCommandBuffer& OutCommand
 );
 
 // The name validation messages and RenderDoc show for the object.

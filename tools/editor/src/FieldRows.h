@@ -1,7 +1,7 @@
 #pragma once
 
 // The rows of the Details, World Settings and Project Settings pages: one header row per component or tuning, then one
-// row per reflected field, each copying the row file that fits the field (engine://ui/editor/field_rows/). A row never
+// row per reflected field, each copying the row file that fits the field (engine://editor/ui/field_rows/). A row never
 // writes the value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends
 // through the edit command, as an agent would (AGENTS.md rule `shared-editor-commands`).
 
@@ -181,7 +181,7 @@ struct FieldRows {
 // Only fields a save keeps get a row: a transient or read-only one holds what the running game computes.
 [[nodiscard]] bool IsShownField(const core::FieldDescriptor& Field);
 
-// A row file of engine://ui/editor/field_rows/, for EditorFieldItem::Template.
+// A row file of engine://editor/ui/field_rows/, for EditorFieldItem::Template.
 [[nodiscard]] std::string FieldRowFile(std::string_view Kind);
 
 // Three digits are finer than a pointer can aim, and keep saved numbers short.

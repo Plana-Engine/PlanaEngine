@@ -1,0 +1,219 @@
+name: Release
+
+# Builds what people without the source get and makes it this repository's latest release, where every installed launcher
+# finds it, each time main changes something they receive. One release runs at a time, and the next one takes everything
+# that was merged meanwhile.
+# To take a bad release back, revert on main and start this: launchers accept no older version. Never delete a release:
+# later ones point to the packs that did not change since.
+on:
+  push:
+    branches: [main]
+    paths: ["**", "!.github/**", "!docs/**", "!tests/**", "!**/*.md", "!scripts/**", "scripts/release/**"]
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Headline of the launcher's news, the version when empty
+        default: ""
+      notes:
+        description: Lines of the launcher's news, separated by ';'. The changes since the last release when empty
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency: # A waiting run gives way to a newer one.
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  # Compilers, package managers and actions of others run here, so this job may change nothing and sees no key.
+  build:
+    name: Build
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 240
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The news names the changes since the last release.
+
+      - name: Install ffmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
+
+      # The archives ci.yml saves on main.
+      - name: Restore vcpkg binary archives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
+          restore-keys: |
+            vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-
+            vcpkg-win-
+
+      - name: Setup MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+
+      # The compiler caches of CI stay out of it: what people install is compiled from the sources of this commit.
+      - name: Build the engine and the installer
+        shell: pwsh
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          cmake --preset windows-release -DPLANA_BUILD_TESTS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset windows-release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=$env:VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset windows-launcher
+          exit $LASTEXITCODE
+
+      - name: Put the release together
+        shell: pwsh
+        env:
+          TITLE: ${{ inputs.title }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          $previous = Join-Path $env:RUNNER_TEMP "previous.json"
+          $arguments = @()
+          $latest = "https://github.com/$env:GH_REPO/releases/latest/download/manifest.json"
+          curl.exe -fsSL -o $previous $latest
+          if ($LASTEXITCODE -eq 0) {
+            # The new manifest repeats the entries of packs that did not change, so they must be ours too.
+            . scripts/release/release_signature.ps1
+            $signature = curl.exe -fsSL "$latest.sig"
+            if ($LASTEXITCODE -or -not (Test-ReleaseSignature $previous $signature)) {
+              Write-Output "::error::The latest release is not signed with the release key"
+              exit 1
+            }
+            $arguments = @("--previous", $previous)
+          } else {
+            Write-Output "No earlier release: every pack is new."
+          }
+          $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
+          python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
+            --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe `
+            --libraries build/windows-release/vcpkg_installed/x64-windows --runtime $runtime `
+            --output $release @arguments
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content "$release/contents.txt" -Encoding utf8
+
+      # What a new user has: only the packs, outside the checkout.
+      - name: Run the released engine
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          $engine = Join-Path $env:RUNNER_TEMP "engine"
+          $repository = "https://github.com/$env:GH_REPO"
+          New-Item -ItemType Directory $engine | Out-Null
+          $manifest = Get-Content "$release/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          foreach ($pack in $manifest.packs) {
+            $archive = Join-Path $release $pack.archive.file_name
+            if (-not (Test-Path $archive)) {
+              $archive = Join-Path $env:RUNNER_TEMP $pack.archive.file_name
+              curl.exe -fsSL -o $archive "$repository/releases/download/$($pack.archive.release_tag)/$($pack.archive.file_name)"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            & "$env:WINDIR\System32\tar.exe" -xf $archive -C $engine
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($product in $manifest.products) {
+            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2
+            if ($LASTEXITCODE) {
+              Write-Output "::error::$($product.name) does not start from the release"
+              exit $LASTEXITCODE
+            }
+          }
+
+      - name: Upload the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: manifest
+          path: ${{ runner.temp }}/release/manifest.json
+          retention-days: 7
+
+  # The only job that sees the key: nothing of the build and no code of others runs next to it.
+  sign:
+    name: Sign
+    needs: build
+    environment: release
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      signature: ${{ steps.sign.outputs.signature }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download the manifest
+        shell: pwsh
+        run: gh run download $env:GITHUB_RUN_ID --name manifest --dir $env:RUNNER_TEMP
+
+      - name: Sign the manifest
+        id: sign
+        shell: pwsh
+        env:
+          PLANA_RELEASE_KEY: ${{ secrets.PLANA_RELEASE_KEY }}
+          PLANA_RELEASE_KEY_PASSWORD: ${{ secrets.PLANA_RELEASE_KEY_PASSWORD }}
+        run: |
+          $signature = & scripts/release/sign_release.ps1 -ManifestFile (Join-Path $env:RUNNER_TEMP "manifest.json")
+          "signature=$signature" >> $env:GITHUB_OUTPUT
+
+  publish:
+    name: Publish
+    needs: [build, sign]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check and publish
+        shell: pwsh
+        env:
+          SIGNATURE: ${{ needs.sign.outputs.signature }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          gh run download $env:GITHUB_RUN_ID --name release --dir $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & scripts/release/verify_release.ps1 -Folder $release -Signature $env:SIGNATURE
+          Set-Content (Join-Path $release "manifest.json.sig") $env:SIGNATURE -Encoding ascii
+          $manifest = Get-Content (Join-Path $release "manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
+          $files = @(Get-ChildItem $release -File | Where-Object Name -ne contents.txt | ForEach-Object FullName)
+          gh release create "v$($manifest.version)" $files --target $env:GITHUB_SHA --title $manifest.title --notes "" --latest
+          exit $LASTEXITCODE
