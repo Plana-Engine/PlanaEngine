@@ -89,7 +89,7 @@ bool Renderer::ImplState::PrepareWaterRipples(const FrameState& F, GpuSceneGloba
     const auto FirstNew = std::ranges::find_if(Recent, [this](const RenderWaterStep& Step) {
         return Step.Tick > Ripples.LastTick;
     });
-    const std::span<const RenderWaterStep> Steps(FirstNew, Recent.end());
+    const auto Steps = std::span(Recent).subspan(static_cast<usize>(FirstNew - Recent.begin()));
     const bool Touched = std::ranges::any_of(Steps, [](const RenderWaterStep& Step) {
         return !Step.Contacts.empty();
     });
