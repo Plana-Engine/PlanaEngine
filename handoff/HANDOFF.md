@@ -21,7 +21,8 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
 | `claude/next-main2-g` | Bundle G, on F: `78129d211` solid shadow casters without a fragment shader. Pull request B. Needs nothing from F, so it can go in without it. |
 | `claude/next-main2-h` | Bundle H, on G: `b2147da65` rough reflections without the outermost tenth of the lobe. Pull request B. Needs nothing from F or G. |
-| `claude/next-main2-i` | Bundle I, on H: `1adceb1fd` multi-bounce ambient occlusion with `tests/render/TestAmbientOcclusion.cpp`. Pull request B. Needs nothing from F, G or H. |
+| `claude/next-main2-i` | Bundle I, on H: `1adceb1fd` multi-bounce ambient occlusion with `tests/render/TestAmbientOcclusion.cpp`. Pull request B. Needs nothing from F, G or H; alone on E it passes every golden as it is. |
+| `claude/next-main2-j` | Bundle J, on I: `e64c79996` metal is lit where reflection and probe rays hit it. Pull request B. Needs nothing from F to I. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -384,3 +385,28 @@ Alley: mean brightness within 0.5 %.
 `--capture <PNG>` with `--frames 120` shoots a scene in 2 s; `glass.py` now needs `path` instead of `output_path`.
 Lavapipe on `1adceb1fd`: the same 6 golden failures as F and no new one, 1653 of 1659 pass.
 Golden images move by at most 5 of 255 against G.
+
+## Round 33: black metal in mirrors
+
+`ShadeHit` dropped the colour of metal.
+It now scatters 0.45 of it (`RoughSpecularShare`).
+All of it (1.0) was tried first: three probe GI tests fail, because a closed room of white metal then never gets dark.
+Those tests are unchanged; "Probe GI reads how metallic a surface is from its texture" got one more check, metal against black.
+Alley: mean brightness within 0.4 %, no GPU time.
+Seen in the same scene and left: the blue and green balls have visible corners in their outline (their mesh is coarse).
+Lavapipe on `e64c79996`: the same 6 golden failures as F and no new one.
+Against I only `horror_lobby_flashlight` moves, by
+1 of 255.
+Not yet run alone on E.
+
+## Round 34 (in progress): mesh detail by its error in pixels
+
+The engine picked a mesh's level at 13, 26 and 48 m whatever its size.
+Now: the coarsest level that strays less than a
+pixel (`MeshLod.h`), and the cooker counts turned normals and shifted texture coordinates in the error
+(`meshopt_simplifyWithAttributes`); without them the wooden crate changed its shading.
+Needs all models cooked again:
+`recook.sh`, then `keepmat.py` (the walls' materials are cooked after the models).
+`TestMeshLod.cpp` is rewritten, which
+needs the owner's OK.
+Work is on `claude/next-main2-k`.
