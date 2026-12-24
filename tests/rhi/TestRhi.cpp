@@ -447,6 +447,33 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
     Device.Shutdown();
 }
 
+TEST_CASE("Every pass of a frame with a hundred passes gets its GPU time", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiTimestampTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    if (!Device.GetProperties().SupportsTimestampQueries) {
+        SKIP("The GPU has no timestamps");
+    }
+    constexpr plana::usize PassCount = 100;
+    // The times of a frame are read when its slot is used again.
+    for (int Frame = 0; Frame < 4; ++Frame) {
+        plana::rhi::CommandList Command;
+        REQUIRE(Device.BeginFrame(Command));
+        for (plana::usize Pass = 0; Pass < PassCount; ++Pass) {
+            Command.BeginGpuTimestampScope("Pass");
+            Command.EndGpuTimestampScope();
+        }
+        REQUIRE(Device.EndFrame(Command));
+    }
+    CHECK(Device.GetLastGpuPassTimings().size() == PassCount);
+    CHECK(Device.GetValidationStats().ErrorCount == 0u);
+}
+
 TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi]") {
     plana::rhi::Device Device;
     plana::rhi::DeviceConfig Config{};
