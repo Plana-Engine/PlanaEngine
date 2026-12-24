@@ -4,10 +4,19 @@
 #   2. Each engine/tools target must link exactly the modules listed there (existing targets only; planned ones
 #      such as plana::net are skipped until they exist), so the list is the real dependency graph.
 #   3. cmake/CheckArchitecture.cmake compares docs/ARCHITECTURE.md with the list, also in a docs-only change.
-# Content-layer targets (games/*) may link a subset of their list; see the end of this file.
+# Content-layer targets (games/*) may link a subset of their list; see the end of this file. No engine module, tool or
+# other game may link a game module.
 
 include("${CMAKE_CURRENT_LIST_DIR}/ModuleDependencies.cmake")
 
+get_property(_plana_game_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
+set(_plana_game_modules "")
+foreach(_plana_project IN LISTS _plana_game_projects)
+    get_property(_plana_module GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_module_target)
+    list(APPEND _plana_game_modules "${_plana_module}")
+endforeach()
+
+# The plana::<module> names TARGET_NAME links; a game module goes by its target name (plana_<game>_lib).
 function(_plana_linked_modules TARGET_NAME OUT_VAR)
     set(_raw_links "")
     foreach(_property IN ITEMS LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
@@ -18,10 +27,21 @@ function(_plana_linked_modules TARGET_NAME OUT_VAR)
     endforeach()
 
     string(JOIN ";" _joined_links ${_raw_links})
-    string(REGEX MATCHALL "plana(::|_)[A-Za-z0-9_]+" _plana_tokens "${_joined_links}")
+    string(REGEX MATCHALL "plana(::[A-Za-z0-9_]+)+|plana_[A-Za-z0-9_]+" _plana_tokens "${_joined_links}")
 
     set(_linked "")
     foreach(_tok IN LISTS _plana_tokens)
+        set(_real_target "${_tok}")
+        if(TARGET "${_tok}")
+            get_target_property(_aliased "${_tok}" ALIASED_TARGET)
+            if(_aliased)
+                set(_real_target "${_aliased}")
+            endif()
+        endif()
+        if("${_real_target}" IN_LIST _plana_game_modules)
+            list(APPEND _linked "${_real_target}")
+            continue()
+        endif()
         if(_tok STREQUAL "plana_editor_lib")
             set(_canonical "plana::editor")
         else()
@@ -44,8 +64,8 @@ function(_plana_assert_allowed_deps TARGET_NAME)
         if(NOT "${_module}" IN_LIST ARGN)
             string(JOIN ", " _allowed_str ${ARGN})
             message(FATAL_ERROR
-                "Module DAG violation: target '${TARGET_NAME}' links forbidden engine module "
-                "'${_module}'. Allowed engine dependencies: [${_allowed_str}]")
+                "Module DAG violation: target '${TARGET_NAME}' links forbidden module "
+                "'${_module}'. Allowed dependencies: [${_allowed_str}]")
         endif()
     endforeach()
 endfunction()
@@ -73,6 +93,11 @@ foreach(_target IN LISTS PLANA_MODULE_TARGETS)
         endif()
     endforeach()
     foreach(_module IN LISTS _linked)
+        if("${_module}" IN_LIST _plana_game_modules)
+            message(FATAL_ERROR
+                "Module DAG violation: '${_target}' links the game module '${_module}'. Games depend on the engine, never "
+                "the other way: move what both need into the engine, or keep it in the game.")
+        endif()
         if(NOT "${_module}" IN_LIST _expected)
             message(FATAL_ERROR
                 "Module DAG violation: '${_target}' links '${_module}', which cmake/ModuleDependencies.cmake does not "
@@ -89,13 +114,11 @@ foreach(_target IN LISTS PLANA_MODULE_TARGETS)
     endforeach()
 endforeach()
 
-get_property(_plana_game_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
 foreach(_plana_project IN LISTS _plana_game_projects)
     get_property(_plana_module GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_module_target)
     get_property(_plana_exe GLOBAL PROPERTY PLANA_GAME_PROJECT_${_plana_project}_executable)
-    string(REGEX REPLACE "^plana_" "plana::" _plana_module_canonical "${_plana_module}")
     _plana_assert_allowed_deps(${_plana_module} plana::gameplay)
-    _plana_assert_allowed_deps(${_plana_exe} ${_plana_module_canonical} plana::cli_lib plana::launch)
+    _plana_assert_allowed_deps(${_plana_exe} ${_plana_module} plana::cli_lib plana::launch)
 endforeach()
 
 set(_plana_game_include_modules gameplay games)
