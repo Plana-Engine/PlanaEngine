@@ -28,7 +28,7 @@ struct ToonControlSample {
     bool HasControlMap;
 };
 
-ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv) {
+ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv, float MipBias) {
     ToonControlSample Control;
     Control.SpecularAndRimMask = 1.0;
     Control.ShadowBias = 0.5;
@@ -36,7 +36,8 @@ ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv) {
     Control.SubResponseMask = 1.0;
     Control.HasControlMap = Material.ToonControlBindlessIndex != 0xFFFFFFFFu;
     if (Control.HasControlMap) {
-        float4 Sampled = BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)].Sample(Uv);
+        float4 Sampled = BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)]
+            .SampleBias(Uv, MipBias);
         Control.SpecularAndRimMask = saturate(Sampled.r);
         Control.ShadowBias = saturate(Sampled.g);
         Control.SpecularThreshold = saturate(Sampled.b);
@@ -212,7 +213,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     const bool IsFaceLike = (Role == PartRoleFace || Role == PartRoleBrow || Role == PartRoleEye);
     const float ModelScale = HasFaceFrame ? clamp(Instance.FaceCenterAndRadius.w / 0.13, 0.4, 2.5) : 1.0;
 
-    ToonControlSample Control = SampleToonControl(Material, S.Uv0);
+    ToonControlSample Control = SampleToonControl(Material, S.Uv0, Globals.MaterialMipBias);
 
     float3 SunRadiance = S.KeyRadiance;
 
