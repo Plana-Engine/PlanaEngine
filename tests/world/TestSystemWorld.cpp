@@ -422,3 +422,13 @@ TEST_CASE("A game type with the name of an engine type is refused in every build
     CHECK(Messages[2].starts_with("tuning name 'name_clash' "));
     CHECK(Messages[3].starts_with("request or message name 'NameClashRequest' "));
 }
+
+TEST_CASE("An unregistered game component is not found, even when an engine component has its name", "[world][ecs]") {
+    world::World Target;
+    Target.RegisterComponent<engine_side::NameClashComponent>();
+    const world::EntityId Entity = Target.Spawn("holder");
+    Target.AddOrReplace<engine_side::NameClashComponent>(Entity);
+
+    CHECK(Target.TryGet<engine_side::NameClashComponent>(Entity) != nullptr);
+    CHECK(Target.TryGet<game_side::NameClashComponent>(Entity) == nullptr);
+}

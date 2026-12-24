@@ -16,7 +16,6 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
-#include "plana/core/StringId.h"
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -55,10 +54,13 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// The same small number for a C++ type in every World of the process, so that a World finds a pool without hashing.
+[[nodiscard]] usize FindOrAssignTypeNumber(std::type_index Type);
+
 template <ReflectableComponent ComponentType>
-[[nodiscard]] core::StringId ComponentNameId() noexcept {
-    static const core::StringId Id = core::StringId::FromText(ComponentType::DescribeType().Name);
-    return Id;
+[[nodiscard]] usize TypeNumberOf() {
+    static const usize Number = FindOrAssignTypeNumber(std::type_index(typeid(ComponentType)));
+    return Number;
 }
 
 class IComponentPool {

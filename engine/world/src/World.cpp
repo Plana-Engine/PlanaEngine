@@ -4,10 +4,12 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <set>
 #include <span>
+#include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -658,6 +660,26 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
+usize FindOrAssignTypeNumber(std::type_index Type) {
+    static std::mutex Lock;
+    static std::unordered_map<std::type_index, usize> Numbers;
+    const std::scoped_lock Guard(Lock);
+    return Numbers.try_emplace(Type, Numbers.size()).first->second;
+}
+
+usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
+    const usize PoolIndex = Pools.size();
+    const std::string& Name = Pool->GetTypeDescriptor().Name;
+    const bool NameIsNew = PoolsByName.emplace(core::StringId::FromText(Name), PoolIndex).second;
+    PLANA_VERIFY(NameIsNew, "component name '{}' is registered under two C++ types: rename one", Name);
+    const usize TypeNumber = FindOrAssignTypeNumber(Pool->GetCppType());
+    PoolsByTypeNumber.resize(std::max(PoolsByTypeNumber.size(), TypeNumber + 1), NoPool);
+    PoolsByTypeNumber[TypeNumber] = PoolIndex;
+    Pools.push_back(std::move(Pool));
+    RuntimeFollowers.emplace_back();
+    return PoolIndex;
+}
+
 std::optional<usize> World::FindPoolIndex(std::string_view Name) const noexcept {
     const auto Found = PoolsByName.find(core::StringId::FromText(Name));
     if (Found == PoolsByName.end()) {
@@ -707,15 +729,8 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     std::vector<usize> TargetPools;
     TargetPools.reserve(Pools.size());
     for (const auto& Pool : Pools) {
-        const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (const std::optional<usize> Existing = Target.FindPoolIndex(Name)) {
-            TargetPools.push_back(*Existing);
-            continue;
-        }
-        TargetPools.push_back(Target.Pools.size());
-        Target.PoolsByName.emplace(core::StringId::FromText(Name), Target.Pools.size());
-        Target.Pools.push_back(Pool->CloneEmpty());
-        Target.RuntimeFollowers.emplace_back();
+        const usize Existing = Target.PoolIndexOfType(FindOrAssignTypeNumber(Pool->GetCppType()));
+        TargetPools.push_back(Existing != NoPool ? Existing : Target.AddPool(Pool->CloneEmpty()));
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -925,7 +940,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             );
         }
     }
-    MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
+    MatchRuntimeFollowers(PoolIndexOfType(TypeNumberOf<GlobalTransformComponent>()), Entity);
 }
 
 void World::SyncTransforms() {
