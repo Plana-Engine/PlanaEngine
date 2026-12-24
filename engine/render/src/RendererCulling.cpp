@@ -225,7 +225,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 DepthPyramidBuildPushConstants Push = LevelPush;
                 if (Level == 0u) {
-                    Push.SourceDepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                    Push.SourceDepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
                 }
                 Push.DepthPyramidBufferBindless = Builder.WriteBuffer(Occlusion.DepthPyramid);
                 return Push;
@@ -254,7 +254,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     Graph.AddPass(
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteOverDepth(*F.PrepassDepth);
+            Builder.WriteOverDepth(Targets.PrepassDepth);
             if (F.NeedsNormalRoughness()) {
                 Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             }
@@ -305,15 +305,11 @@ void Renderer::ImplState::DrawPrepassHairStencil(
 }
 
 void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
-    if (!F.RunDepthPrepass && !F.RunOcclusionCulling) {
-        return;
-    }
-    F.PrepassDepth = &Targets.PrepassDepth;
     LastStats.DepthPrepassRendered = true;
     Graph.AddPass(
         "DepthStencilPrepass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteClearedDepth(*F.PrepassDepth);
+            Builder.WriteClearedDepth(Targets.PrepassDepth);
             if (F.NeedsNormalRoughness()) {
                 Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
             }
@@ -388,7 +384,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Builder.WriteOverColor(Targets.ScreenOcclusion[0]);
             return Push;
         }
@@ -400,7 +396,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenOcclusion[0]);
             Builder.WriteOverColor(Targets.ScreenOcclusion[1]);
             return Push;
