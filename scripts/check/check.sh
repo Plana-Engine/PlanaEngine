@@ -2,7 +2,7 @@
 # What a change must pass before a Claude cloud session may stop (.claude/hooks/on-stop.sh): the repository checks, the
 # format check, the headless-debug build and tests on Ubuntu, and clang-tidy on the files the branch changes. CI runs
 # all of this and more, and lints what a changed header reaches, on every pull request. From a fresh clone the first run
-# configures through scripts/cloud/vcpkg.sh (PLANA_PACKAGES_TOKEN) and builds everything; later runs build only what
+# configures through scripts/cloud/vcpkg.sh and builds everything; later runs build only what
 # changed. GPU tests skip without a Vulkan driver, as they do on a PC. The build itself compiles without clang-tidy;
 # check_changed_files.py installs the pinned clang-format, clang-tidy and ruff. The compiler is the cloud setup
 # script's: GCC 14 (GCC 13 lacks deducing this and std::expected).

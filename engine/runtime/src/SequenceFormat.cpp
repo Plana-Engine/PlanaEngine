@@ -26,7 +26,7 @@ namespace {
         return Track.Sound.IsSet() && !HasClip && !HasKeys ? core::Result<void>{}
                                                            : Refuse("an Audio track has a sound and no clip or keys");
     }
-    if (Track.Sound.IsSet()) {
+    if (Track.Sound.IsSet() || Track.SoundCategory.has_value()) {
         return Refuse("only an Audio track has a sound");
     }
     if (Track.Name.IsEmpty()) {
@@ -98,6 +98,7 @@ void ReadTrack(core::JsonObjectReader& Reader, SequenceTrack& Out) {
     Reader.ReadRequired("type", Out.Type);
     Reader.Read("clip", Out.Clip);
     Reader.Read("sound", Out.Sound);
+    Reader.Read("sound_category", Out.SoundCategory);
     Reader.Read("offset_sec", Out.OffsetSec);
     Reader.ReadArray("keys", Out.Keys, ReadKey);
 }
