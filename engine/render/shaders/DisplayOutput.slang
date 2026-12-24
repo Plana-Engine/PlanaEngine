@@ -1,8 +1,9 @@
 import GpuTypes;
+#include "Dither.slang"
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
-[[vk::push_constant]] ConstantBuffer<MotionSharpenPushConstants> Push;
+[[vk::push_constant]] ConstantBuffer<DisplayOutputPushConstants> Push;
 
 struct FullscreenOutput {
     float4 Position : SV_Position;
@@ -37,13 +38,11 @@ float SharpnessAt(int2 Texel) {
 // the result between black and white, so that hard edges get little and flat detail gets much.
 static const float StrongestLobe = 0.1875;
 
-[shader("fragment")]
-float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    const int2 Texel = int2(Input.Position.xy);
+float3 Sharpen(int2 Texel) {
     const float3 Center = LoadColor(Texel);
     const float Sharpness = SharpnessAt(Texel);
     if (Sharpness <= 0.0) {
-        return float4(Center, 1.0);
+        return Center;
     }
     const float3 Up = LoadColor(Texel + int2(0, -1));
     const float3 Left = LoadColor(Texel + int2(-1, 0));
@@ -55,5 +54,10 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     const float3 LobeToWhite = (1.0 - max(Brightest, Center)) / min(4.0 * Darkest - 4.0, float3(-1e-5));
     const float3 Lobes = max(-LobeToBlack, LobeToWhite);
     const float Lobe = clamp(max(Lobes.r, max(Lobes.g, Lobes.b)), -StrongestLobe, 0.0) * Sharpness;
-    return float4(saturate((Lobe * (Up + Left + Right + Down) + Center) / (4.0 * Lobe + 1.0)), 1.0);
+    return saturate((Lobe * (Up + Left + Right + Down) + Center) / (4.0 * Lobe + 1.0));
+}
+
+[shader("fragment")]
+float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
+    return float4(Dither(Sharpen(int2(Input.Position.xy)), uint2(Input.Position.xy), Push.DitherStep), 1.0);
 }

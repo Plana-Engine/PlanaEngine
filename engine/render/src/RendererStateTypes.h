@@ -217,7 +217,7 @@ struct RenderTargetState {
     GraphTexture ViewportDepth;
     GraphTexture HdrSceneColor;
     GraphTexture Velocity;
-    GraphTexture LdrPostTemporary;
+    GraphTexture ToneMappedColor;
     GraphTexture SelectionMask;
     GraphTexture ParticleReactive;
     GraphTexture ParticleRefractionShift;

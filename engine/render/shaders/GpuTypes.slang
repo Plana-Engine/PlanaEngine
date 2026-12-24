@@ -869,15 +869,16 @@ struct ParticleRefractionPushConstants {
 
 struct FxaaPushConstants {
     u32 SourceTextureBindless = 0;
-    u32 Enabled = 1;
+    f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
-struct MotionSharpenPushConstants {
+struct DisplayOutputPushConstants {
     u32 SourceTextureBindless = 0;
     u32 VelocityBindless = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 Sharpness = 0.0f;
+    f32 DitherStep = 0.0f;
 };
 
 struct OverlayPushConstants {
