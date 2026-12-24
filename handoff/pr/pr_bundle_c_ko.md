@@ -20,7 +20,7 @@ _Requested by **Woogle** · [project thread](https://claude.ai/code/project/chan
 
 ## 측정
 
-GPU 시간은 @MS@ 늘어납니다(RTX 5080, 1920×1080). 그중 방은 0.06~0.07 ms입니다.
+GPU 시간은 골목 밤의 넓은 화면에서 약 0.22 ms 늘어납니다(RTX 5080, 1920×1080). 물때가 약 0.12 ms, 창문 속 방이 약 0.1 ms입니다. 이것까지 모두 넣은 화면은 낮 3.3 ms, 밤 5.1 ms입니다.
 
 ## 알려진 한계
 
