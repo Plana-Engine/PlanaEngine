@@ -710,7 +710,7 @@ private:
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
             RegisterComponent<InputType>();
-            InputPool = PoolIndexOfType(TypeNumberOf<InputType>());
+            InputPool = PoolIndexOfType<InputType>();
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
@@ -725,14 +725,25 @@ private:
     [[nodiscard]] auto* FindStoragePool(this SelfType& Self) noexcept {
         using Pool = ComponentPool<ComponentType>;
         using Storage = std::conditional_t<std::is_const_v<SelfType>, const Pool, Pool>;
-        const usize Index = Self.PoolIndexOfType(TypeNumberOf<ComponentType>());
+        const usize Index = Self.template PoolIndexOfType<ComponentType>();
         return Index == NoPool ? nullptr : static_cast<Storage*>(Self.Pools[Index].get());
     }
 
     usize AddPool(std::unique_ptr<IComponentPool> Pool);
     static constexpr usize NoPool = std::numeric_limits<usize>::max();
-    [[nodiscard]] usize PoolIndexOfType(usize TypeNumber) const noexcept {
-        return TypeNumber < PoolsByTypeNumber.size() ? PoolsByTypeNumber[TypeNumber] : NoPool;
+    struct PoolOfType {
+        std::type_index Type = typeid(void);
+        usize Index = NoPool;
+    };
+    [[nodiscard]] usize PoolIndexOf(usize NameNumber, std::type_index Type) const noexcept {
+        if (NameNumber >= PoolsByNameNumber.size() || PoolsByNameNumber[NameNumber].Type != Type) {
+            return NoPool;
+        }
+        return PoolsByNameNumber[NameNumber].Index;
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] usize PoolIndexOfType() const {
+        return PoolIndexOf(NameNumberOf<ComponentType>(), typeid(ComponentType));
     }
     [[nodiscard]] std::optional<usize> FindPoolIndex(std::string_view Name) const noexcept;
     enum class PatchTarget { Authored, EngineState };
@@ -842,7 +853,7 @@ private:
             MatchGlobalTransform(Entity);
         }
         if (!WasThere) {
-            MatchRuntimeFollowers(PoolIndexOfType(TypeNumberOf<ComponentType>()), Entity);
+            MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
         }
         return Added;
     }
@@ -871,7 +882,7 @@ private:
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        MatchRuntimeFollowers(PoolIndexOfType(TypeNumberOf<ComponentType>()), Entity);
+        MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
     }
 
     struct EntitySlot {
@@ -905,7 +916,7 @@ private:
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unique_ptr<TransformSyncCache> TransformCache;
-    std::vector<usize> PoolsByTypeNumber;
+    std::vector<PoolOfType> PoolsByNameNumber;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;

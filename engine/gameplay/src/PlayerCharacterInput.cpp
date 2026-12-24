@@ -69,16 +69,16 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         }
         const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
         MoveIntent->MoveInput = Input.MoveVector;
-        MoveIntent->Crouch = Input.IsActionDown(platform::CrouchAction);
+        MoveIntent->Crouch = Input.HasAction("crouch"_id) && Input.IsActionDown("crouch"_id);
         const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
         if (CharacterRun != nullptr && CharacterRun->UsingCrouchShape) {
             MoveIntent->MoveSpeedMps = Character->CrouchSpeedMps;
-        } else if (Input.IsActionDown(platform::SprintAction)) {
+        } else if (Input.HasAction("sprint"_id) && Input.IsActionDown("sprint"_id)) {
             MoveIntent->MoveSpeedMps = Character->SprintSpeedMps;
         } else {
             MoveIntent->MoveSpeedMps = Character->WalkSpeedMps;
         }
-        if (Input.WasActionPressed(platform::JumpAction)) {
+        if (Input.HasAction("jump"_id) && Input.WasActionPressed("jump"_id)) {
             World.SendRequest(physics::CharacterJumpRequest{.Target = World.MakeRef(Entity)});
         }
     });

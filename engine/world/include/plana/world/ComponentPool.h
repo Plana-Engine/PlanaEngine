@@ -54,12 +54,13 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// The same small number for a C++ type in every World of the process, so that a World finds a pool without hashing.
-[[nodiscard]] usize FindOrAssignTypeNumber(std::type_index Type);
+// The same small number for a name in every World of the process, so that a World finds a pool without hashing.
+// It is made from the name because a C++ type of a game library is gone when the library is unloaded.
+[[nodiscard]] usize FindOrAssignNameNumber(core::StringId ComponentName);
 
 template <ReflectableComponent ComponentType>
-[[nodiscard]] usize TypeNumberOf() {
-    static const usize Number = FindOrAssignTypeNumber(std::type_index(typeid(ComponentType)));
+[[nodiscard]] usize NameNumberOf() {
+    static const usize Number = FindOrAssignNameNumber(core::StringId::FromText(ComponentType::DescribeType().Name));
     return Number;
 }
 

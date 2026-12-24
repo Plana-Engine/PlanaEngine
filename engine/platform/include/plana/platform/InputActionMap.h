@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -89,11 +88,6 @@ inline constexpr core::StringId UiLeftAction = "ui_left"_id;
 inline constexpr core::StringId UiRightAction = "ui_right"_id;
 inline constexpr core::StringId UiConfirmAction = "ui_confirm"_id;
 inline constexpr core::StringId UiCancelAction = "ui_cancel"_id;
-inline constexpr core::StringId JumpAction = "jump"_id;
-inline constexpr core::StringId SprintAction = "sprint"_id;
-inline constexpr core::StringId CrouchAction = "crouch"_id;
-// The engine reads these for the player's character; a game binds only the moves it has.
-inline constexpr std::array OptionalCharacterActions = {JumpAction, SprintAction, CrouchAction};
 
 template <typename ValueType>
 using InputNameMap = std::unordered_map<core::StringId, ValueType, core::StringIdHasher>;
@@ -142,6 +136,11 @@ struct ResolvedInputActions {
     InputNameMap<f32> Axes;
 
     std::shared_ptr<const InputNameCatalog> KnownNames;
+
+    // Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
+    [[nodiscard]] bool HasAction(core::StringId Name) const {
+        return KnownNames != nullptr && KnownNames->Actions.contains(Name);
+    }
 
     [[nodiscard]] bool IsActionDown(core::StringId Name) const {
         CheckKnownAction(Name);
