@@ -412,5 +412,7 @@ Difference to the finest level (rmse of 255): night 1.63 to 1.03, day 2.30 to 1.
 Needs all models cooked again: `recook.sh`, then `keepmat.py` (the walls' materials are cooked after the models).
 Before that, copy `content/cooked` to `scratch/cooked_old`.
 `expr.sh` compares an expression at 3, 6 and 10 m.
-Needs the owner's OK: `TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, `_fxaa` and `_taa` move by 0.0042 to
-0.0084 (limit 0.004).
+Needs the owner's OK: `TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, `_fxaa` and `_taa` move by 0.0040 to
+0.0081 (limit 0.004).
+Lavapipe on `41a77d11d`: 1657 of 1663 pass, the same 6 golden failures as F.
+At 10 m the bright ring in the hair breaks a little differently.
