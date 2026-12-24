@@ -113,6 +113,62 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Size > 0.0;
 }
 
+// The same depth maps as BindlessShadowArrays, read without the comparison.
+[[vk::binding(3, 0)]] Sampler2DArray BindlessShadowDepths[];
+
+static const uint PenumbraTapCount = 32u;
+static const float PenumbraMaxRadiusTexels = 24.0;
+
+float2 DiscPoint(uint Index, uint Count) {
+    const float Angle = float(Index) * 2.39996323;
+    return sqrt((float(Index) + 0.5) / float(Count)) * float2(cos(Angle), sin(Angle));
+}
+
+// Radius in texels of the blur that the size of the light's source mesh gives the shadow at a receiver, 0 where nothing
+// blocks the light and -1 for a light without a size (Fernando, "Percentage-Closer Soft Shadows", 2005).
+float LocalPenumbraRadiusTexels(GpuSceneGlobals Globals, GpuLocalLight Light, GpuLocalShadow Shadow, float4 Clip,
+                                float2 AtlasUv, float RefDepth, float TexelsPerTangent, float2 TileMin, float2 TileMax,
+                                uint ReceiverCharacter) {
+    if (!HasSourceMesh(Light) || IsRectLocalLight(Light)) {
+        return -1.0;
+    }
+    const float SourceRadius = sqrt(Light.RectSizeAndSource.w / (4.0 * Pi));
+    const float3 DepthRow = Shadow.CameraRelativeViewProj[2].xyz;
+    const float3 DistanceRow = Shadow.CameraRelativeViewProj[3].xyz;
+    const float DepthScale = dot(DepthRow, DistanceRow) / dot(DistanceRow, DistanceRow);
+    const float DepthOffset = Clip.z - DepthScale * Clip.w;
+
+    const float Texel = Globals.LocalShadowAtlasTexel;
+    const float SearchTexels =
+        clamp(SourceRadius * 3.0 / Clip.w * TexelsPerTangent, 2.0, PenumbraMaxRadiusTexels);
+    Sampler2DArray Depths = BindlessShadowDepths[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)];
+    uint Width;
+    uint Height;
+    uint Layers;
+    Depths.GetDimensions(Width, Height, Layers);
+    float BlockerSum = 0.0;
+    float BlockerCount = 0.0;
+    for (uint Index = 0u; Index < 16u; ++Index) {
+        const float2 Uv = clamp(AtlasUv + DiscPoint(Index, 16u) * SearchTexels * Texel, TileMin, TileMax);
+        const int2 At = int2(Uv / Texel);
+        const float Depth = Depths.Load(int4(At, 0, 0)).r;
+        if (Depth >= RefDepth ||
+            (ReceiverCharacter != NoCharacter && Globals.LocalCasterMapBindless != 0xFFFFFFFFu &&
+             LoadCasterCharacter(Globals.LocalCasterMapBindless, At, int2(int(Width), int(Height))) ==
+                 ReceiverCharacter)) {
+            continue;
+        }
+        BlockerSum += DepthOffset / (Depth - DepthScale);
+        BlockerCount += 1.0;
+    }
+    if (BlockerCount == 0.0) {
+        return 0.0;
+    }
+    const float Blocker = BlockerSum / BlockerCount;
+    return min(SourceRadius * max(Clip.w - Blocker, 0.0) / (Blocker * Clip.w) * TexelsPerTangent,
+               PenumbraMaxRadiusTexels);
+}
+
 float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN,
                           uint ReceiverCharacter = NoCharacter) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
@@ -143,6 +199,18 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
+    const float Radius = LocalPenumbraRadiusTexels(Globals, Light, Shadow, Clip, AtlasUv, RefDepth,
+                                                   TileTexels / (2.0 * TangentHalfFov), TileMin, TileMax,
+                                                   ReceiverCharacter);
+    if (Radius > 2.0 * FilterScale) {
+        float Lit = 0.0;
+        for (uint Index = 0u; Index < PenumbraTapCount; ++Index) {
+            const float2 Tap = clamp(AtlasUv + DiscPoint(Index, PenumbraTapCount) * Radius * Texel, TileMin, TileMax);
+            Lit += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, Tap, 0.0, RefDepth,
+                                   ReceiverCharacter);
+        }
+        return Lit / float(PenumbraTapCount);
+    }
     return SampleShadowSmooth(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, AtlasUv, Texel,
                               FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
 }
