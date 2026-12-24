@@ -8,20 +8,16 @@ f32 MeshLodDistance(const core::Vec3& CameraRelativeSphereCenter, f32 SphereRadi
     return std::max(0.0f, glm::length(CameraRelativeSphereCenter) - std::max(0.0f, SphereRadius));
 }
 
-u32 SelectMeshLod(f32 DistanceM, f32 LodBias, u32 LodCount) {
-    if (LodCount <= 1u) {
-        return 0u;
-    }
-    const f32 EffectiveDistance = DistanceM / std::max(0.1f, LodBias);
+f32 PixelSizeM(const ViewShape& Shape, f32 ViewHeightPixels, f32 DistanceM) {
+    return 2.0f * (Shape.HalfOffset.y + Shape.HalfSlope.y * DistanceM) / std::max(1.0f, ViewHeightPixels);
+}
+
+u32 SelectMeshLod(std::span<const GpuLodDrawRange> Levels, f32 AllowedErrorM) {
     u32 Lod = 0u;
-    if (EffectiveDistance >= MeshLod3DistanceM) {
-        Lod = 3u;
-    } else if (EffectiveDistance >= MeshLod2DistanceM) {
-        Lod = 2u;
-    } else if (EffectiveDistance >= MeshLod1DistanceM) {
-        Lod = 1u;
+    while (Lod + 1u < Levels.size() && Levels[Lod + 1u].SimplifyErrorM <= AllowedErrorM) {
+        ++Lod;
     }
-    return std::min(Lod, LodCount - 1u);
+    return Lod;
 }
 
 }  // namespace plana::render
