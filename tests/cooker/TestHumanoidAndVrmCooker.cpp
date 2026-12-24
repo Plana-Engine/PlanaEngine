@@ -454,7 +454,7 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindCookedModel("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
     CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/avatar");
@@ -503,7 +503,7 @@ TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blend
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindCookedModel("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
@@ -550,7 +550,7 @@ TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T
     asset::AssetManager& Assets = Content.Assets;
     const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
     REQUIRE(VroidAvatar != nullptr);
-    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindCookedModel("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
     CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/avatar");
@@ -860,7 +860,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
-    const asset::CookedModelEntry* ClipModel = Assets.FindCookedModel("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 

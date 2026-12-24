@@ -664,7 +664,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const plana::asset::CookedModelEntry* Prefab = Assets.FindCookedModel("engine://models/test_kit");
+    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("engine://models/test_kit");
     REQUIRE(Prefab != nullptr);
     REQUIRE(Prefab->Nodes.size() == 2);
 
@@ -1190,7 +1190,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
     CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
-    const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* Kit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
     REQUIRE(Kit->Nodes.size() == 2u);
@@ -1236,7 +1236,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(RecookedKit != nullptr);
     CHECK(RecookedKit != Kit);
     CHECK(RecookedKit->SkeletonLogicalPath == "engine://models/kit/skeleton_v2");
