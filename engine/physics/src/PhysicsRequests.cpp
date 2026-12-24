@@ -69,7 +69,9 @@ const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
 
 const core::TypeDescriptor& BodyBuoyancyRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BodyBuoyancyRequest>("Lifts and drags a dynamic body by the water it is in, for one step")
+        core::TypeBuilder<BodyBuoyancyRequest>(
+            "Lifts and drags a dynamic body or active ragdoll by the water it is in, for one step"
+        )
             .Field("Target", &BodyBuoyancyRequest::Target)
             .Describe("Body entity")
             .Field("WaterSurface", &BodyBuoyancyRequest::WaterSurface)

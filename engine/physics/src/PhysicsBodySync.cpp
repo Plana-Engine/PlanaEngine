@@ -6,6 +6,7 @@
 #include <format>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -872,6 +873,7 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
 void ApplyBuoyancy(
     JoltSimulationState& Sim,
     JPH::BodyID BodyId,
+    std::optional<f32> FixedDensityKgPerCubicM,
     const BodyBuoyancyRequest& Water,
     const core::Vec3& GravityMps2,
     f32 DeltaSec
@@ -900,23 +902,49 @@ void ApplyBuoyancy(
         return;
     }
     const f32 InverseMass = Body.GetMotionProperties()->GetInverseMass();
+    const f32 DensityKgPerCubicM = FixedDensityKgPerCubicM.value_or(1.0f / (InverseMass * VolumeCubicM));
+    const f32 WaterToBodyDensity = WaterDensityKgPerCubicM / DensityKgPerCubicM;
+    const f32 SubmergedFraction = SubmergedCubicM / VolumeCubicM;
     const JPH::Vec3 WaterVelocity = ToJoltVec3(Water.WaterVelocityMps);
+    // On its way up a body can hang almost still for a moment, which Jolt takes for rest.
+    if (WaterToBodyDensity > 1.0f && SubmergedFraction > 0.99f) {
+        Body.ResetSleepTimer();
+    }
     // Jolt drags the whole body however little of it is in the water, so the drag is scaled to the part that is.
     Body.ApplyBuoyancyImpulse(
         VolumeCubicM,
         SubmergedCubicM,
         CenterOfBuoyancy,
-        WaterDensityKgPerCubicM * VolumeCubicM * InverseMass,
-        LinearDrag * SubmergedCubicM / VolumeCubicM,
+        WaterToBodyDensity,
+        LinearDrag * SubmergedFraction,
         AngularDrag,
         WaterVelocity,
         ToJoltVec3(GravityMps2),
         DeltaSec
     );
     // That drag fades with the square of the speed. The waves a body makes also stop its slow bobbing.
-    const f32 DampedMassKg =
-        std::min(WaveDampingPerSec * DeltaSec * WaterDensityKgPerCubicM * SubmergedCubicM, 1.0f / InverseMass);
-    Body.AddImpulse((WaterVelocity - Body.GetLinearVelocity()) * DampedMassKg);
+    const f32 Damping = std::min(WaveDampingPerSec * DeltaSec * WaterToBodyDensity * SubmergedFraction, 1.0f);
+    Body.AddImpulse((WaterVelocity - Body.GetLinearVelocity()) * (Damping / InverseMass));
+}
+
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    const auto Ragdoll = Sim.RagdollsByEntity.find(Entity);
+    if (Ragdoll == Sim.RagdollsByEntity.end()) {
+        ApplyBuoyancy(Sim, Sim.FindBodyId(Entity), std::nullopt, Water, GravityMps2, DeltaSec);
+        return;
+    }
+    // The capsules of a ragdoll are thinner than the person, so their volume does not say how it floats. Lighter
+    // than a person is, for the air in lungs and clothes.
+    constexpr f32 PersonDensityKgPerCubicM = 850.0f;
+    for (const JPH::BodyID Limb : Ragdoll->second->RagdollInstance->GetBodyIDs()) {
+        ApplyBuoyancy(Sim, Limb, PersonDensityKgPerCubicM, Water, GravityMps2, DeltaSec);
+    }
 }
 
 }  // namespace
@@ -935,13 +963,7 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
     }
     for (const BodyBuoyancyRequest& Water : TargetWorld.TakeRequests<BodyBuoyancyRequest>()) {
-        ApplyBuoyancy(
-            Sim,
-            Sim.FindBodyId(TargetWorld.Resolve(Water.Target)),
-            Water,
-            Impl->Config.Gravity,
-            FixedDeltaSec
-        );
+        ApplyBuoyancy(Sim, TargetWorld.Resolve(Water.Target), Water, Impl->Config.Gravity, FixedDeltaSec);
     }
     StepCharacters(*Impl, Sim, TargetWorld, FixedDeltaSec);
 

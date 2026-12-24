@@ -2,12 +2,15 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
-#include <string>
+#include <span>
 
+#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/physics/RagdollComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
 #include "plana/world/Components.h"
@@ -103,4 +106,38 @@ TEST_CASE("A body floats as deep as its weight, and a heavy one sinks", "[water]
 
     Game.Engine.StepFrames(1200u);
     CHECK_FALSE(Game.Engine.GetPhysicsWorld().IsBodyActive(Half));
+}
+
+TEST_CASE("A ragdoll floats, but a standing character does not", "[water][physics][ragdoll][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-water-ragdoll", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+    test::UsePlayerInputGame(Config);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    Engine.StepFrames(8u);
+
+    // The pool stands on the floor of the scene, 5 m deep.
+    const world::EntityId Pool = World.Spawn("Pool");
+    World.AddOrReplace<world::TransformComponent>(Pool, world::TransformComponent{.Position = {0.0, 5.0, 0.0}});
+    World.AddOrReplace<water::StillWaterComponent>(
+        Pool,
+        water::StillWaterComponent{.HalfExtentsXzM = {100.0f, 100.0f}, .DepthM = 5.0f}
+    );
+    const world::EntityId Fallen = World.FindEntityByName("Mannequin");
+    const world::EntityId Standing = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Fallen.IsValid());
+    REQUIRE(Standing.IsValid());
+    auto* const Ragdoll = World.TryGet<physics::RagdollComponent>(Fallen);
+    REQUIRE(Ragdoll != nullptr);
+    Ragdoll->AutoRecoverWhenSettled = false;
+    const f64 StandingHeightM = World.Get<world::TransformComponent>(Standing).Position.Y;
+    World.SendRequest(physics::RagdollActivateRequest{.Target = World.MakeRef(Fallen)});
+    Engine.StepFrames(900u);
+
+    const std::span<const physics::RagdollLimbPose> Limbs = Engine.GetPhysicsWorld().FindRagdollLimbPoses(Fallen);
+    REQUIRE_FALSE(Limbs.empty());
+    CHECK(Limbs.front().WorldPosition.Y == Approx(4.85).margin(0.25));
+    CHECK(World.Get<world::TransformComponent>(Standing).Position.Y == Approx(StandingHeightM).margin(0.02));
 }

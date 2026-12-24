@@ -8,6 +8,7 @@
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
+#include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -53,6 +54,7 @@ void LoadFlows(LoadFlowsWorld& World) {
 using FloatBodiesWorld = world::SystemWorld<
     world::Reads<
         physics::RigidBodyComponent,
+        physics::RagdollRuntimeComponent,
         RiverComponent,
         StillWaterComponent,
         world::GlobalTransformComponent,
@@ -61,21 +63,32 @@ using FloatBodiesWorld = world::SystemWorld<
     world::Sends<physics::BodyBuoyancyRequest>>;
 
 void FloatBodies(FloatBodiesWorld& World) {
+    const auto Float = [&](world::EntityId Entity, const world::GlobalTransformComponent& Place) {
+        if (const std::optional<WaterInfo> Water = FindWater(World, Place.Position)) {
+            World.SendRequest(
+                physics::BodyBuoyancyRequest{
+                    .Target = World.MakeRef(Entity),
+                    .WaterSurface = Water->Surface,
+                    .WaterVelocityMps = Water->VelocityMps,
+                }
+            );
+        }
+    };
     World.Each<physics::RigidBodyComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
             const physics::RigidBodyComponent& Body,
             const world::GlobalTransformComponent& Place) {
-            if (Body.MotionKind != physics::BodyMotionKind::Dynamic) {
-                return;
+            if (Body.MotionKind == physics::BodyMotionKind::Dynamic) {
+                Float(Entity, Place);
             }
-            if (const std::optional<WaterInfo> Water = FindWater(World, Place.Position)) {
-                World.SendRequest(
-                    physics::BodyBuoyancyRequest{
-                        .Target = World.MakeRef(Entity),
-                        .WaterSurface = Water->Surface,
-                        .WaterVelocityMps = Water->VelocityMps,
-                    }
-                );
+        }
+    );
+    World.Each<physics::RagdollRuntimeComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId Entity,
+            const physics::RagdollRuntimeComponent& Ragdoll,
+            const world::GlobalTransformComponent& Place) {
+            if (Ragdoll.IsPhysicsActive()) {
+                Float(Entity, Place);
             }
         }
     );
