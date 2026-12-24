@@ -56,16 +56,17 @@ void ReadSha256(core::JsonObjectReader& Reader, std::string& OutSha256) {
 // Nothing when Version is not numbers with dots.
 std::optional<std::vector<u32>> ParseVersion(std::string_view Version) {
     std::vector<u32> Numbers;
-    while (!Version.empty()) {
+    const char* Next = Version.data();
+    const char* End = Next + Version.size();
+    while (Next != End) {
         u32 Number = 0;
-        const char* End = Version.data() + Version.size();
-        const std::from_chars_result Read = std::from_chars(Version.data(), End, Number);
+        const std::from_chars_result Read = std::from_chars(Next, End, Number);
         const bool IsLast = Read.ptr == End;
         if (Read.ec != std::errc{} || (!IsLast && (*Read.ptr != '.' || Read.ptr + 1 == End))) {
             return std::nullopt;
         }
         Numbers.push_back(Number);
-        Version.remove_prefix(static_cast<usize>(Read.ptr - Version.data()) + (IsLast ? 0U : 1U));
+        Next = IsLast ? End : Read.ptr + 1;
     }
     return Numbers;
 }
