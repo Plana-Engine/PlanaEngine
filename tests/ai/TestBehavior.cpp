@@ -28,7 +28,7 @@ constexpr std::string_view WatcherBehavior = R"({
     "transitions": [
         {"from": "patrol", "to": "chase", "when": "SeesTarget"},
         {"from": "chase", "to": "patrol", "when": "Event", "event": "calm"},
-        {"from": "chase", "to": "search", "when": "LostTarget", "after_sec": 0.5},
+        {"from": "chase", "to": "search", "when": "NotSeenFor", "after_sec": 0.5},
         {"from": "search", "to": "chase", "when": "SeesTarget"},
         {"from": "search", "to": "patrol", "when": "TimeInState", "after_sec": 1.0}
     ]
@@ -85,7 +85,7 @@ struct WatcherScene {
 };
 
 core::Result<ai::BehaviorDescription> ParseBehavior(std::string_view Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
     return ai::BehaviorFormat::Parse(Root.value_or(core::Json{}), "test.behavior.json");
 }
@@ -191,7 +191,7 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
     CHECK(Watcher->InitialState == "patrol"_id);
     REQUIRE(Watcher->Transitions.size() == 5u);
     CHECK(Watcher->Transitions[1].Event == "calm"_id);
-    CHECK(Watcher->Transitions[2].When == ai::BehaviorCondition::LostTarget);
+    CHECK(Watcher->Transitions[2].When == ai::BehaviorCondition::NotSeenFor);
     CHECK(Watcher->Transitions[2].AfterSec == 0.5f);
 
     CheckRefused(R"({"schema_version": 2, "initial_state": "a"})", "schema_version");
@@ -227,5 +227,10 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
         R"({"schema_version": 1, "initial_state": "a",
             "transitions": [{"from": "a", "to": "b", "when": "Arrived", "event": "x"}]})",
         "event"
+    );
+    CheckRefused(
+        R"({"schema_version": 1, "initial_state": "a",
+            "transitions": [{"from": "a", "to": "b", "when": "Arrived"}, {"from": "old", "to": "a", "when": "Arrived"}]})",
+        "no transition leads to state 'old'"
     );
 }

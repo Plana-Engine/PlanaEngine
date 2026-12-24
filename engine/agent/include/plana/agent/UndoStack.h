@@ -14,6 +14,10 @@
 #include "plana/world/Entity.h"
 #include "plana/world/SceneEditSet.h"
 
+namespace plana::platform {
+class VirtualFileSystem;
+}
+
 namespace plana::runtime {
 class Runtime;
 }
@@ -65,11 +69,11 @@ public:
     void BeforeComponentRemoved(const world::World& SourceWorld, world::EntityId Entity, std::string_view Component);
     void BeforeName(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity);
-    void BeforeEntitySpawned(const core::Uuid& Id);
+    void BeforeEntitySpawned(const core::Uuid& Id, bool SpawnedAtRuntime);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
     void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
     void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
-    void BeforePrefabFileWrite(const std::string& PhysicalPath);
+    void BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
         return Source;
@@ -106,6 +110,7 @@ private:
         bool Existed = true;
         std::optional<std::string> Name;
         core::Json Destroyed;
+        bool SpawnedAtRuntime = false;
         std::map<std::string, ComponentBefore, std::less<>> Components;
     };
 
@@ -115,7 +120,16 @@ private:
     };
 
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
+    [[nodiscard]] static std::vector<UndoChange> ListEntityChanges(
+        const world::World& SourceWorld,
+        world::EntityId Entity,
+        const EntityBefore& Before
+    );
+    // Remembers the present state of what restoring Before would change.
+    void RecordPresentOf(const world::World& SourceWorld, const EntityBefore& Before);
     [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
+    void RestorePrefabFiles(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
+    void ReadRestoredPrefabs(world::World& TargetWorld, UndoResult& Result) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
@@ -131,10 +145,8 @@ private:
         const ParticleEffectEdit& Edit,
         UndoStep& Inverse
     );
-    void RecordRestoredAsSceneEdits(
-        runtime::Runtime& TargetRuntime,
-        const std::map<core::Uuid, std::string>& Names
-    ) const;
+    void RecordRemovalsAsSceneEdits(runtime::Runtime& TargetRuntime) const;
+    void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
 
     EditSource Source;
     u64 Group = 0;

@@ -1,8 +1,8 @@
 #pragma once
 
 // The Project Settings rows of the two input tunings, whose values are maps and lists: one row per action, move
-// direction and axis with its keys as words, and one row per key with its prompt image. Their edits are tuning_patch
-// calls like every other row's (FieldRowSource::Path).
+// direction and axis with its keys as words, one text field for the keyboard and mouse and one for the gamepad, and one
+// row per key with its prompt image. Their edits are tuning_patch calls like every other row's (FieldRowSource::Path).
 
 #include <optional>
 #include <string>
@@ -23,6 +23,14 @@ namespace plana::editor {
 // The key names in a comma-separated text, as JSON for a key list. A word that is no key stays as typed, so the
 // tuning refuses it and says why.
 [[nodiscard]] core::Json ReadKeyListText(std::string_view Text);
+
+// The key list Current with the keys of one device replaced by the typed ones. The JSON keeps one list: a key's name
+// already says its device, so a gamepad button typed in the keyboard field shows in the gamepad field.
+[[nodiscard]] core::Json ReplaceDeviceKeys(
+    const core::Json& Current,
+    platform::InputDeviceKind Device,
+    std::string_view Text
+);
 
 // AddingKeyTo is the path of the row that waits for a key press.
 void AddInputBindingRows(

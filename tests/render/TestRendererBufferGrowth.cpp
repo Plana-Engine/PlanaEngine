@@ -123,7 +123,7 @@ TEST_CASE("A mesh that outgrows the geometry buffers during play loads without a
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Temporary{"plana_mesh_upload_test"};
     platform::VirtualFileSystem Files;
-    REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
@@ -147,7 +147,7 @@ TEST_CASE("A mesh that outgrows the geometry buffers during play loads without a
     const auto Capture = [&TargetRenderer]() {
         render::ImageRgba8 Image{};
         REQUIRE(TargetRenderer.RenderFrame(true));
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image;
     };
 

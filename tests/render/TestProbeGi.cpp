@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -78,13 +79,17 @@ namespace {
     return Scene;
 }
 
-[[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
+void Settle(render::Renderer& TargetRenderer, render::RenderScene Scene) {
     TargetRenderer.SetRenderScene(std::move(Scene));
     for (u32 Frame = 0; Frame < 90u; ++Frame) {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
+}
+
+[[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
+    Settle(TargetRenderer, std::move(Scene));
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -99,7 +104,7 @@ struct MaterialRooms {
     u64 NextVolumeId = 1;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         render::RendererConfig Config{};
@@ -437,4 +442,139 @@ TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[r
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe GI does not flash when a rare ray hits a tiny bright mesh", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI flash test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    const auto RegisterGlow = [&](const char* Key, f32 Radiance) {
+        asset::MaterialAssetData Glow{};
+        Glow.Description.EmissiveFactor = {Radiance, Radiance, Radiance};
+        Rooms.RegisterMaterial(Key, std::move(Glow));
+    };
+    // Both meshes give the same light, but far fewer rays hit the small one.
+    constexpr f32 SmallSizeM = 0.08f;
+    constexpr f32 LargeSizeM = 0.8f;
+    constexpr f32 SizeRatio = LargeSizeM / SmallSizeM;
+    constexpr f32 LargeRadiance = 1.0f;
+    RegisterGlow("engine://test/small_glow", LargeRadiance * SizeRatio * SizeRatio);
+    RegisterGlow("engine://test/large_glow", LargeRadiance);
+
+    struct CeilingLight {
+        double Mean = 0.0;
+        double Brightest = 0.0;
+    };
+    const auto WatchCeiling = [&](const char* MaterialPath, f32 SizeM) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        Scene.LocalLights.clear();
+        render::RenderObject Glow = MakeBox({0.4f, 0.5f, 0.3f}, {SizeM, SizeM, SizeM});
+        Glow.MaterialOverridePath = MaterialPath;
+        Scene.Objects.push_back(Glow);
+        for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
+            Volume.EntityId = Rooms.NextVolumeId++;
+        }
+        Settle(Rooms.TargetRenderer, Scene);
+        CeilingLight Light{};
+        constexpr u32 PictureCount = 60u;
+        for (u32 Picture = 0; Picture < PictureCount; ++Picture) {
+            for (u32 Frame = 0; Frame < 5u; ++Frame) {
+                REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
+            }
+            render::ImageRgba8 Image{};
+            REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
+            const double Luma = plana::test::MeanLuma(Image, 0, 0, 320, 240);
+            Light.Mean += Luma / PictureCount;
+            Light.Brightest = std::max(Light.Brightest, Luma);
+        }
+        return Light;
+    };
+    const CeilingLight Large = WatchCeiling("engine://test/large_glow", LargeSizeM);
+    const CeilingLight Small = WatchCeiling("engine://test/small_glow", SmallSizeM);
+    INFO("large glow: mean " << Large.Mean << ", brightest " << Large.Brightest);
+    INFO("small glow: mean " << Small.Mean << ", brightest " << Small.Brightest);
+    CHECK(Large.Mean > 0.05);
+    CHECK(Small.Brightest < Small.Mean * 1.3);
+    CHECK(Small.Mean == Catch::Approx(Large.Mean).epsilon(0.15));
+    Rooms.ShutdownCleanly();
+}
+
+TEST_CASE("Probe GI follows light that changes for good", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI response test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    const auto CeilingLuma = [&] {
+        render::ImageRgba8 Image{};
+        REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
+        return plana::test::MeanLuma(Image, 0, 0, 320, 240);
+    };
+    // Frames until the ceiling has made nine tenths of the change to its new brightness.
+    const auto FramesToFollow = [&](const render::RenderScene& Before, const render::RenderScene& After) {
+        constexpr u32 FramesPerPicture = 2u;
+        const double Target = Rooms.CeilingLuma(After);
+        const double Start = plana::test::MeanLuma(RenderSettled(Rooms.TargetRenderer, Before), 0, 0, 320, 240);
+        CAPTURE(Start, Target);
+        CHECK(std::abs(Target - Start) > 0.05);
+        Rooms.TargetRenderer.SetRenderScene(After);
+        u32 Frames = 0;
+        double Luma = Start;
+        while (std::abs(Luma - Target) > 0.1 * std::abs(Target - Start) && Frames < 150u) {
+            for (u32 Frame = 0; Frame < FramesPerPicture; ++Frame) {
+                REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
+            }
+            Frames += FramesPerPicture;
+            Luma = CeilingLuma();
+        }
+        return Frames;
+    };
+
+    const render::RenderScene Lit = MakeTwoRooms(0.0, true);
+    render::RenderScene Dark = Lit;
+    Dark.LocalLights.clear();
+    render::RenderScene Closed = Dark;
+    Closed.SunDirection = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
+    Closed.Environment.SunIntensity = 10.0f;
+    render::RenderScene Open = Closed;
+    constexpr usize DaylightWallIndex = 5;
+    Open.Objects.erase(Open.Objects.begin() + DaylightWallIndex);
+
+    const u32 LightOff = FramesToFollow(Lit, Dark);
+    const u32 LightOn = FramesToFollow(Dark, Lit);
+    const u32 DoorOpen = FramesToFollow(Closed, Open);
+    CAPTURE(LightOff, LightOn, DoorOpen);
+    // Light goes on bouncing in a closed room, so the ceiling darkens much slower than a probe follows.
+    CHECK(LightOff < 120u);
+    CHECK(LightOn < 50u);
+    CHECK(DoorOpen < 38u);
+
+    // A light that crosses the room in a second: the ceiling may lag, but not by a visible step.
+    render::RenderScene Moving = Lit;
+    const auto PlaceLight = [&](f64 X) {
+        Moving.LocalLights.front().WorldPosition.X = X;
+    };
+    PlaceLight(-2.0);
+    Settle(Rooms.TargetRenderer, Moving);
+    constexpr u32 CrossingFrames = 60u;
+    for (u32 Frame = 1; Frame <= CrossingFrames; ++Frame) {
+        PlaceLight(-2.0 + (2.0 * Frame / CrossingFrames));
+        Rooms.TargetRenderer.SetRenderScene(Moving);
+        REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
+    }
+    const double Arrived = CeilingLuma();
+    const double Settled = plana::test::MeanLuma(RenderSettled(Rooms.TargetRenderer, Moving), 0, 0, 320, 240);
+    CAPTURE(Arrived, Settled);
+    CHECK(Arrived == Catch::Approx(Settled).epsilon(0.1));
+    Rooms.ShutdownCleanly();
 }

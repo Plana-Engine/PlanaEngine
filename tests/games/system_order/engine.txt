@@ -33,6 +33,7 @@ Gameplay ai.perceive
 Gameplay ai.run_behaviors
     <- ai.perceive (reads PerceptionRuntime)
 Gameplay gameplay.camera_rig
+Gameplay gameplay.camera_shake
 Gameplay gameplay.interaction
     <- gameplay.interaction_candidates (After in gameplay.interaction)
 Gameplay gameplay.interaction_candidates
@@ -63,6 +64,7 @@ Animation render_extract.particles_step
     <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)
+StateTransition audio.sound_settings
 StateTransition gameplay.apply_state_exit
     <- gameplay.despawn_on_exit (Before in gameplay.despawn_on_exit)
 StateTransition gameplay.despawn_on_exit

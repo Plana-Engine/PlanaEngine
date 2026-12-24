@@ -23,7 +23,9 @@ struct VrmMaterialHint {
     f32 AlphaCutoff = 0.5f;
     bool OverrideDoubleSided = false;
     bool DoubleSided = false;
-    std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 ShadingShift = 0.0f;
+    f32 ShadingToony = 0.0f;
+    f32 ShadeLuminance = 0.0f;
     bool HasShadeColor = false;
     std::array<f32, 3> ShadeColor{1.0f, 1.0f, 1.0f};
     i32 ShadeMultiplyTextureIndex = -1;
@@ -57,6 +59,12 @@ struct VrmExtractedMetadata {
     }
 };
 
+// The model's own joint for a standard bone; an empty JointName leaves the bone out.
+struct HumanoidBoneOverride {
+    asset::HumanoidBoneId Bone = asset::HumanoidBoneId::Invalid;
+    std::string JointName;
+};
+
 [[nodiscard]] core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
@@ -69,11 +77,13 @@ struct VrmExtractedMetadata {
 // other glTF model faces +Z and the cooker turns it (conventions::TurnToEngineForward).
 [[nodiscard]] bool HumanoidFacesNegativeZ(
     const VrmExtractedMetadata& VrmMeta,
+    std::span<const HumanoidBoneOverride> BoneOverrides,
     std::span<const std::string> NodeNames,
     std::span<const core::Mat4> NodeGlobalBindMatrices
 );
 
-[[nodiscard]] asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
+// Bones come from BoneOverrides, else the VRM humanoid, else joint names. Fails when an override names no joint.
+[[nodiscard]] core::Result<asset::HumanoidAvatarData> BuildCookedHumanoidAvatar(
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
@@ -81,7 +91,7 @@ struct VrmExtractedMetadata {
     std::span<const i32> NodeToMeshIndex,
     std::span<const std::vector<std::string>> CookedMeshMorphNames,
     bool TurnedToEngineForward,
-    const std::filesystem::path& OptionalSidecarAvatarJson
+    std::span<const HumanoidBoneOverride> BoneOverrides
 );
 
 }  // namespace plana::cooker

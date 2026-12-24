@@ -128,14 +128,14 @@ TEST_CASE(
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = platform::PathToUtf8(ContentRoot);
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/neon_cyan");
-    REQUIRE(Lease.IsValid());
+    REQUIRE(Lease.HoldsSlot());
     const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
 

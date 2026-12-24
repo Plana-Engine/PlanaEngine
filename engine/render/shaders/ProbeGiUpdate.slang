@@ -35,16 +35,37 @@ float MaxComponent(float3 Value) {
     return max(Value.x, max(Value.y, Value.z));
 }
 
-float IrradianceHysteresis(float4 State, float3 Old, float3 New) {
-    if (State.w < 0.5) {
-        return 0.0;
+// The mean of a texel's last few updates and their variance over a longer time, packed into the alpha channel of its
+// irradiance.
+struct RecentLight {
+    float Mean;
+    float Variance;
+
+    static RecentLight Unpack(float Packed) {
+        const float2 Halves = unpackHalf2x16ToFloat(asuint(Packed));
+        return RecentLight(Halves.x, Halves.y);
     }
-    float OldBrightness = MaxComponent(Old);
-    float NewBrightness = MaxComponent(New);
-    if (abs(NewBrightness - OldBrightness) > 0.5 * max(OldBrightness, NewBrightness)) {
-        return min(Push.HistoryWeight, Push.FastHistoryWeight);
+
+    float Pack() {
+        const float HalfMax = 65504.0;
+        return asfloat(packHalf2x16(min(float2(Mean, Variance), HalfMax)));
     }
-    return Push.HistoryWeight;
+
+    [mutating]
+    void Add(float Brightness) {
+        const float MeanWeight = 0.15;
+        const float VarianceWeight = 0.03;
+        const float Before = Brightness - Mean;
+        Mean += Before * MeanWeight;
+        Variance = lerp(Variance, Before * (Brightness - Mean), VarianceWeight);
+    }
+};
+
+// 1 when the light changed for good: the recent mean then leaves the history by more than its noise. One rare ray that
+// hits a small bright surface raises the noise as much, so it keeps its small share and the light does not flash.
+float LightChange(RecentLight Recent, float3 Old) {
+    const float Deviation = max(sqrt(Recent.Variance), 1e-4);
+    return smoothstep(1.3, 2.3, abs(Recent.Mean - MaxComponent(Old)) / Deviation);
 }
 
 [shader("compute")]
@@ -75,10 +96,19 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
     uint Probe = GiTracedProbe(Push, Slot);
     float4 State = LoadGiProbeState(Globals, Probe);
     uint Texel = Probe * GiIrradianceTexels * GiIrradianceTexels + LocalId.y * GiIrradianceTexels + LocalId.x;
-    float3 Old = GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Texel].rgb;
-    float Hysteresis = IrradianceHysteresis(State, Old, New);
+    const float4 Stored = GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Texel];
+    RecentLight Recent = RecentLight(MaxComponent(New), 0.0);
+    float Hysteresis = 0.0;
+    if (State.w >= 0.5) {
+        Recent = RecentLight.Unpack(Stored.a);
+        Recent.Add(MaxComponent(New));
+        const float Change = LightChange(Recent, Stored.rgb);
+        Hysteresis = lerp(Push.HistoryWeight, min(Push.HistoryWeight, Push.FastHistoryWeight), Change);
+        // The change itself was part of the variance; without it the probe follows the rest of the way as fast.
+        Recent.Variance *= 1.0 - 0.6 * Change;
+    }
     GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Texel] =
-        float4(lerp(New, Old, Hysteresis), 1.0);
+        float4(lerp(New, Stored.rgb, Hysteresis), Recent.Pack());
 }
 
 [shader("compute")]

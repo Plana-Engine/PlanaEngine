@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <initializer_list>
@@ -105,6 +106,51 @@ core::Json LogMinLevelsJson() {
     return MinLevels;
 }
 
+[[nodiscard]] bool MatchesLogFilter(const core::LogHistoryEntry& Entry, const LogReadParams& Params) {
+    if (Params.Category.has_value() && Entry.Category != *Params.Category) {
+        return false;
+    }
+    return Entry.Message.contains(Params.Contains) || Entry.SystemName.contains(Params.Contains) ||
+        core::Logger::CategoryToString(Entry.Category).contains(Params.Contains);
+}
+
+// The newest Params.Limit lines that match; the older ones that match are only counted.
+[[nodiscard]] core::LogHistoryReadResult ReadMatchingLines(
+    const core::LogHistory& History,
+    const LogReadParams& Params,
+    core::LogLevel MinLevel
+) {
+    constexpr u32 EveryLine = 100000;
+    if (Params.Contains.empty() && !Params.Category.has_value()) {
+        return History.Read(Params.AfterSequence, MinLevel, Params.Limit);
+    }
+    core::LogHistoryReadResult Read = History.Read(Params.AfterSequence, MinLevel, EveryLine);
+    std::erase_if(Read.Entries, [&Params](const core::LogHistoryEntry& Entry) {
+        return !MatchesLogFilter(Entry, Params);
+    });
+    const usize Omitted = Read.Entries.size() - std::min<usize>(Read.Entries.size(), Params.Limit);
+    Read.Entries.erase(Read.Entries.begin(), Read.Entries.begin() + static_cast<std::ptrdiff_t>(Omitted));
+    Read.OmittedCount = Omitted;
+    return Read;
+}
+
+[[nodiscard]] core::Json DescribeLogLine(const core::LogHistoryEntry& Entry) {
+    core::Json Line{
+        {"sequence", Entry.Sequence},
+        {"level", std::string(core::Logger::LevelToString(Entry.Level))},
+        {"category", std::string(core::Logger::CategoryToString(Entry.Category))},
+        {"message", Entry.Message},
+    };
+    if (!Entry.Source.empty()) {
+        Line["source"] = Entry.Source;
+    }
+    if (!Entry.SystemName.empty()) {
+        Line["system"] = Entry.SystemName;
+        Line["tick"] = Entry.SimTick;
+    }
+    return Line;
+}
+
 core::Unexpected UnknownLogLevel(std::string_view Name) {
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown log level '{}'", Name));
 }
@@ -112,61 +158,25 @@ core::Unexpected UnknownLogLevel(std::string_view Name) {
 }  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParams& Params) {
-    const u64 AfterSequence = Params.AfterSequence;
-    const u32 Limit = Params.Limit;
-    const std::string& Contains = Params.Contains;
-    const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
     const std::optional<core::LogLevel> MinLevel = core::ParseLogLevel(Params.MinLevel);
     if (!MinLevel) {
         return UnknownLogLevel(Params.MinLevel);
     }
-
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
-    const bool Filtered = !Contains.empty() || OnlyCategory.has_value();
-    core::LogHistoryReadResult Read = History.Read(AfterSequence, *MinLevel, Filtered ? 100000u : Limit);
-    if (Filtered) {
-        std::erase_if(Read.Entries, [&Contains, &OnlyCategory](const core::LogHistoryEntry& Entry) {
-            if (OnlyCategory.has_value() && Entry.Category != *OnlyCategory) {
-                return true;
-            }
-            return !Contains.empty() && Entry.Message.find(Contains) == std::string::npos &&
-                core::Logger::CategoryToString(Entry.Category).find(Contains) == std::string_view::npos &&
-                Entry.SystemName.find(Contains) == std::string::npos;
-        });
-        if (Read.Entries.size() > Limit) {
-            Read.OmittedCount = Read.Entries.size() - Limit;
-            Read.Entries.erase(Read.Entries.begin(), Read.Entries.end() - static_cast<std::ptrdiff_t>(Limit));
-        } else {
-            Read.OmittedCount = 0;
-        }
-    }
-
+    const core::LogHistoryReadResult Read = ReadMatchingLines(History, Params, *MinLevel);
     core::Json Lines = core::Json::MakeArray();
     for (const core::LogHistoryEntry& Entry : Read.Entries) {
-        core::Json Line{
-            {"sequence", Entry.Sequence},
-            {"level", std::string(core::Logger::LevelToString(Entry.Level))},
-            {"category", std::string(core::Logger::CategoryToString(Entry.Category))},
-            {"message", Entry.Message},
-        };
-        if (!Entry.Source.empty()) {
-            Line["source"] = Entry.Source;
-        }
-        if (!Entry.SystemName.empty()) {
-            Line["system"] = Entry.SystemName;
-            Line["tick"] = Entry.SimTick;
-        }
-        Lines.PushBack(std::move(Line));
+        Lines.PushBack(DescribeLogLine(Entry));
     }
     return core::Json{
         {"lines", std::move(Lines)},
         {"last_sequence", Read.LastSequence},
         {"omitted", Read.OmittedCount},
         {"dropped", Read.DroppedCount},
-        {"warnings_since", History.CountAfter(AfterSequence, core::LogLevel::Warn)},
+        {"warnings_since", History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Warn)},
         {"errors_since",
-         History.CountAfter(AfterSequence, core::LogLevel::Error) +
-             History.CountAfter(AfterSequence, core::LogLevel::Fatal)},
+         History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Error) +
+             History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Fatal)},
         {"min_levels", LogMinLevelsJson()},
     };
 }

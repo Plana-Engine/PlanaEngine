@@ -96,8 +96,8 @@ void ReadVrm1Joint(core::JsonObjectReader& Reader, VrmRawSpringJoint& Out) {
     Reader.ReadObject("extras", [&Out](core::JsonObjectReader& Extras) {
         Extras.ReadObject("plana", [&Out](core::JsonObjectReader& Plana) {
             Plana.Read("maxAngle", Out.MaxAngleRad);
-            Plana.Read("rigid", Out.Rigid);
-            Plana.Read("posePull", Out.PosePull);
+            Plana.Read("rigid", Out.TurnsWithParent);
+            Plana.Read("posePull", Out.PullTowardPose);
             Plana.Read("sideJoints", Out.SideNodeIndices);
         });
     });
@@ -106,7 +106,7 @@ void ReadVrm1Joint(core::JsonObjectReader& Reader, VrmRawSpringJoint& Out) {
     Out.GravityDirection = core::SafeNormalize(Out.GravityDirection, -core::Axis::Up);
     Out.DragForce = std::clamp(Out.DragForce, 0.0f, 1.0f);
     Out.MaxAngleRad = std::max(0.0f, Out.MaxAngleRad);
-    Out.PosePull = std::clamp(Out.PosePull, 0.0f, 1.0f);
+    Out.PullTowardPose = std::clamp(Out.PullTowardPose, 0.0f, 1.0f);
 }
 
 void ReadVrm1Spring(core::JsonObjectReader& Reader, VrmRawSpring& Out) {
@@ -248,8 +248,8 @@ asset::SpringBoneJointDescription MakeJointDescription(
         TurnedToEngineForward ? conventions::TurnToEngineForward(Raw.GravityDirection) : Raw.GravityDirection;
     Description.DragForce = Raw.DragForce;
     Description.MaxAngleRad = Raw.MaxAngleRad;
-    Description.Rigid = Raw.Rigid;
-    Description.PosePull = Raw.PosePull;
+    Description.TurnsWithParent = Raw.TurnsWithParent;
+    Description.PullTowardPose = Raw.PullTowardPose;
     return Description;
 }
 

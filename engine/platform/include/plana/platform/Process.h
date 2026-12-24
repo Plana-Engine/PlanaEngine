@@ -13,6 +13,8 @@ namespace plana::platform {
 struct ProcessLaunchRequest {
     std::string ExecutablePath;
     std::vector<std::string> Arguments;
+    // Windows: a console program started by a window program opens no console window of its own.
+    bool HideConsole = false;
 };
 
 [[nodiscard]] std::string QuoteWindowsCommandLineArgument(std::string_view Argument);
@@ -26,6 +28,6 @@ struct ProcessLaunchRequest {
 // False when the process still runs after Timeout.
 [[nodiscard]] bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout);
 
-[[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
+[[nodiscard]] core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request);
 
 }  // namespace plana::platform

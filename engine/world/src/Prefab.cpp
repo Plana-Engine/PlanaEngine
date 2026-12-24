@@ -70,10 +70,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     Root.ReadRequired("schema_version", SchemaVersion);
     Root.Read("scene_name", SceneName);
     Root.Read("required_game_module", OutRequiredGameModule);
-    Root.ReadArray("entities", OutEntities, ReadEntityEntry);
-    if (!Root.Has("entities")) {
-        Root.Fail("entities", "is required (a prefab is a scene file with one root entity)");
-    }
+    Root.ReadRequiredArray("entities", OutEntities, ReadEntityEntry);
     if (core::Result<void> Read = Root.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -114,7 +111,8 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     return {};
 }
 
-[[nodiscard]] core::Result<void> LinkParents(std::vector<PrefabEntity>& Entities) {
+// Returns how many levels of descendants the root has.
+[[nodiscard]] core::Result<u32> LinkParents(std::vector<PrefabEntity>& Entities) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (!IndexByUuid.emplace(Entities[Index].LocalUuid, Index).second) {
@@ -158,6 +156,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             );
         }
     }
+    u32 Height = 0;
     for (const PrefabEntity& Entity : Entities) {
         u32 Depth = 0;
         core::Uuid Current = Entity.LocalParentUuid;
@@ -174,8 +173,9 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             }
             Current = Entities[IndexByUuid.find(Current)->second].LocalParentUuid;
         }
+        Height = std::max(Height, Depth);
     }
-    return {};
+    return Height;
 }
 
 [[nodiscard]] core::Result<void> CheckRootOnlyAndLinks(
@@ -271,9 +271,11 @@ core::Result<PrefabTemplate> ReadPrefabJson(
             return core::Fail(std::move(Checked).error());
         }
     }
-    if (core::Result<void> Linked = LinkParents(Entities); !Linked) {
-        return core::Fail(std::move(Linked).error());
+    core::Result<u32> Height = LinkParents(Entities);
+    if (!Height) {
+        return core::Fail(std::move(Height).error());
     }
+    Parsed.Height = *Height;
     if (core::Result<void> Checked = CheckRootOnlyAndLinks(ComponentSource, Entities); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
@@ -290,8 +292,8 @@ core::Result<PrefabTemplate> ReadPrefabFile(
     if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath()); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
-    const core::Result<std::string> Text = Vfs.ReadText(Path.GetPath());
-    if (!Text && Text.error().Code == core::ErrorCode::NotFound) {
+    const core::Result<core::Json> Root = Vfs.ReadJson(Path.GetPath());
+    if (!Root && Root.error().Code == core::ErrorCode::NotFound) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -300,14 +302,10 @@ core::Result<PrefabTemplate> ReadPrefabFile(
             )
         );
     }
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("prefab"));
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("prefab"));
     }
-    std::optional<core::Json> ParsedRootJson = core::Json::Parse(*Text);
-    if (!ParsedRootJson.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("prefab '{}' is not valid JSON", Path.GetPath()));
-    }
-    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Path, *ParsedRootJson);
+    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Path, *Root);
     if (!Read) {
         return core::Fail(std::move(Read).error().WithContext(std::format("prefab '{}'", Path.GetPath())));
     }
@@ -327,12 +325,13 @@ core::Uuid MakePrefabInstanceUuid(
     );
 }
 
-core::Json MakePrefabInstanceEntities(
+std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid
 ) {
-    core::Json Entries = core::Json::MakeArray();
+    std::vector<PrefabInstanceEntity> Instance;
+    Instance.reserve(Template.Entities.size());
     for (const PrefabEntity& Entity : Template.Entities) {
         core::Json Components = Entity.Components;
         ForEachEntityLink(ComponentSource, Components, [&](std::string_view, std::string_view, core::Json& Slot) {
@@ -340,15 +339,15 @@ core::Json MakePrefabInstanceEntities(
                 Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, *Linked).ToString();
             }
         });
-        Entries.PushBack(
-            core::Json{
-                {"uuid", MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid).ToString()},
-                {"name", Entity.Name},
-                {"components", std::move(Components)},
+        Instance.push_back(
+            PrefabInstanceEntity{
+                .Id = MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid),
+                .Name = Entity.Name,
+                .Components = std::move(Components),
             }
         );
     }
-    return Entries;
+    return Instance;
 }
 
 const core::TypeDescriptor& PrefabComponent::DescribeType() {
@@ -412,37 +411,25 @@ namespace {
     return {};
 }
 
-[[nodiscard]] core::Result<void> CreateInstanceEntity(
+[[nodiscard]] core::Result<EntityId> CreateInstanceEntity(
     World& Target,
-    const PrefabTemplate& Template,
-    const core::Json& Entries,
-    usize Index,
-    const std::string& Name,
-    std::vector<EntityId>& Created
+    const PrefabInstanceEntity& Entity,
+    const std::string& Name
 ) {
-    const PrefabEntity& Entity = Template.Entities[Index];
-    const core::Json* Entry = Entries.Element(Index);
-    const std::optional<core::Uuid> InstanceUuid =
-        Entry != nullptr ? core::Uuid::Parse(Entry->StringOr("uuid", "")) : std::nullopt;
-    const EntityId Spawned = InstanceUuid.has_value() ? Target.SpawnWithUuid(Name, *InstanceUuid) : EntityId{};
+    const EntityId Spawned = Target.SpawnWithUuid(Name, Entity.Id);
     if (!Spawned.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::Internal,
-            std::format("prefab '{}': could not create {}", Template.Path.GetPath(), DescribeEntity(Entity))
-        );
+        return core::Fail(core::ErrorCode::Internal, std::format("could not create entity '{}'", Entity.Name));
     }
-    Created.push_back(Spawned);
-    const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
-    const core::Result<void> Applied = Components != nullptr
-        ? Target.ApplyEntityComponentsJson(Spawned, *Components, core::FieldFilter::Saved)
-        : core::Result<void>(core::Fail(core::ErrorCode::InvalidData, ""));
-    if (!Applied) {
+    if (const core::Result<void> Applied =
+            Target.ApplyEntityComponentsJson(Spawned, Entity.Components, core::FieldFilter::Saved);
+        !Applied) {
+        Target.Despawn(Spawned);
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), Applied.error().Message)
+            std::format("entity '{}' ({}): {}", Entity.Name, Entity.Id.ToString(), Applied.error().Message)
         );
     }
-    return {};
+    return Spawned;
 }
 
 void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
@@ -465,19 +452,33 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
         return Free;
     }
     const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
-    const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
+    if (const core::Result<void> Valid = Target.ValidateParentOfNewEntity(ParentUuid, Template->Height); !Valid) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "prefab '{}': parent {}: {}",
+                Template->Path.GetPath(),
+                ParentUuid.ToString(),
+                Valid.error().Message
+            )
+        );
+    }
+    const std::vector<PrefabInstanceEntity> Entities = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
     const auto RollBack = [&Target, &Created]() {
         DespawnInReverse(Target, Created);
     };
-    for (usize Index = 0; Index < Template->Entities.size(); ++Index) {
-        const std::string& Name =
-            (Index == 0 && !Spawn.Options.Name.empty()) ? Spawn.Options.Name : Template->Entities[Index].Name;
-        if (core::Result<void> Made = CreateInstanceEntity(Target, *Template, Entries, Index, Name, Created); !Made) {
+    for (const PrefabInstanceEntity& Entity : Entities) {
+        const bool Renamed = Created.empty() && !Spawn.Options.Name.empty();
+        core::Result<EntityId> Made = CreateInstanceEntity(Target, Entity, Renamed ? Spawn.Options.Name : Entity.Name);
+        if (!Made) {
             RollBack();
-            return Made;
+            return core::Fail(
+                std::move(Made).error().WithContext(std::format("prefab '{}'", Template->Path.GetPath()))
+            );
         }
+        Created.push_back(*Made);
     }
 
     const EntityId Root = Created.front();
@@ -510,18 +511,6 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
                 )
             );
         }
-        if (const core::Result<void> Valid = Target.ValidateParent(Root, ParentUuid); !Valid) {
-            RollBack();
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format(
-                    "prefab '{}': parent {}: {}",
-                    Template->Path.GetPath(),
-                    ParentUuid.ToString(),
-                    Valid.error().Message
-                )
-            );
-        }
         Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
     }
     return {};
@@ -537,6 +526,12 @@ bool IsReferenceField(const World& Source, std::string_view Component, std::stri
         const bool LinkMap = Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid;
         return Field.JsonKey == JsonKey && (Field.Kind == core::FieldKind::Uuid || LinkMap);
     });
+}
+
+void ErasePlacement(core::Json& Transform) {
+    for (const char* const Key : {"position", "rotation", "scale"}) {
+        Transform.Erase(Key);
+    }
 }
 
 core::Json TakeSceneReferences(core::Json& Components) {
@@ -568,16 +563,11 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
     if (core::Result<void> Free = CheckInstanceUuidsFree(Target, *Template, RootUuid, 1u); !Free) {
         return Free;
     }
-    const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
-    const core::Json* const RootEntry = Entries.Element(0);
-    const core::Json* const RootFound = RootEntry != nullptr ? RootEntry->Find("components") : nullptr;
-    core::Json RootComponents = RootFound != nullptr ? *RootFound : core::Json::MakeObject();
-    RootComponents.Erase("ChildOf");
-    if (core::Json* const Transform = RootComponents.Contains("Transform") ? &RootComponents["Transform"] : nullptr;
-        Transform != nullptr && Transform->IsObject()) {
-        for (const char* const Key : {"position", "rotation", "scale"}) {
-            Transform->Erase(Key);
-        }
+    std::vector<PrefabInstanceEntity> Entities = MakePrefabInstanceEntities(Target, *Template, RootUuid);
+    core::Json& RootComponents = Entities.front().Components;
+    RootComponents.Erase(std::string(ChildOfComponentName));
+    if (core::Json* const Transform = RootComponents.Find("Transform")) {
+        ErasePlacement(*Transform);
     }
     if (const core::Result<void> Applied =
             Target.ApplyEntityComponentsJson(Root, RootComponents, core::FieldFilter::Saved);
@@ -596,13 +586,15 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
         );
     }
     std::vector<EntityId> Created;
-    for (usize Index = 1; Index < Template->Entities.size(); ++Index) {
-        if (core::Result<void> Made =
-                CreateInstanceEntity(Target, *Template, Entries, Index, Template->Entities[Index].Name, Created);
-            !Made) {
+    for (const PrefabInstanceEntity& Entity : Entities | std::views::drop(1)) {
+        core::Result<EntityId> Made = CreateInstanceEntity(Target, Entity, Entity.Name);
+        if (!Made) {
             DespawnInReverse(Target, Created);
-            return Made;
+            return core::Fail(
+                std::move(Made).error().WithContext(std::format("prefab '{}'", Template->Path.GetPath()))
+            );
         }
+        Created.push_back(*Made);
     }
     return {};
 }

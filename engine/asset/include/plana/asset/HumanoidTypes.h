@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -170,8 +171,8 @@ struct SpringBoneJointDescription {
     core::Vec3 GravityDirection = -core::Axis::Up;
     f32 DragForce = 0.5f;
     f32 MaxAngleRad = 0.0f;
-    bool Rigid = false;
-    f32 PosePull = 0.0f;
+    bool TurnsWithParent = false;
+    f32 PullTowardPose = 0.0f;
     std::vector<std::string> SideJointNames;
 };
 
@@ -208,6 +209,7 @@ struct HumanoidAvatarData {
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;
+    [[nodiscard]] std::vector<std::string> ListMissingRequiredBones() const;
     [[nodiscard]] i32 FindJointIndex(HumanoidBoneId Bone) const noexcept;
     [[nodiscard]] HumanoidBoneId FindBoneByJointIndex(u32 JointIndex) const noexcept;
     [[nodiscard]] const BoneSocketDescription* FindSocket(std::string_view SocketName) const noexcept;
@@ -219,12 +221,11 @@ struct HumanoidAvatarData {
 using HumanoidAvatarPtr = std::shared_ptr<const HumanoidAvatarData>;
 
 [[nodiscard]] const char* HumanoidBoneIdToVrmName(HumanoidBoneId Bone) noexcept;
-[[nodiscard]] const char* HumanoidBoneIdToPascalName(HumanoidBoneId Bone) noexcept;
 [[nodiscard]] HumanoidBoneId ParseHumanoidBoneId(std::string_view Name) noexcept;
 [[nodiscard]] HumanoidBoneId ParseVrm0HumanoidBoneId(std::string_view Name) noexcept;
 [[nodiscard]] bool IsUpperBodyHumanoidBone(HumanoidBoneId Bone) noexcept;
 
-[[nodiscard]] const char* ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept;
+[[nodiscard]] std::string_view ExpressionPresetIdToString(ExpressionPresetId Preset) noexcept;
 [[nodiscard]] ExpressionPresetId ParseExpressionPresetId(std::string_view Name) noexcept;
 
 void ComputeSkeletonBindModelMatrices(const SkeletonAssetData& Skeleton, std::vector<core::Mat4>& OutBindModelMatrices);

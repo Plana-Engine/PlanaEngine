@@ -1,63 +1,87 @@
 #!/usr/bin/env bash
-# Runs a command (normally `cmake --preset headless-debug`) with vcpkg set up to take prebuilt ports from the GitHub
-# Packages NuGet feed instead of building them (~40 min on a cloud session's 4 cores):
+# Configures a build in a Claude cloud session with everything another machine already built (~95 min from nothing on a
+# session's 4 cores):
 #   scripts/cloud/vcpkg.sh cmake --preset headless-debug
-# Claude cloud sessions run it with the default read-only cache. The vcpkg-cloud-cache workflow runs it with
-# PLANA_VCPKG_CACHE=readwrite on an ubuntu-24.04 runner and uploads what it builds. Both sides get the same vcpkg
-# checkout (the vcpkg.json baseline) and GCC 14 (Ubuntu 24.04's default GCC 13 lacks deducing this), so the ports' ABI
-# hashes match; a port that misses the cache is built locally, its sources fetched by scripts/cloud/vcpkg_fetch_asset.sh.
-# Needs network access to nuget.pkg.github.com and dist.nuget.org, and a token that can read the organization's
-# packages: PLANA_PACKAGES_TOKEN (a classic personal access token with read:packages, set in the cloud environment;
-# the session's own GitHub token cannot read GitHub Packages), else GITHUB_TOKEN (CI).
+# It downloads two archives from the public GitHub Release `cloud-build-cache`, which needs no token:
+# - ports-<key>.tar.zst: the installed vcpkg ports. <key> hashes vcpkg.json and the overlay ports, so a branch that
+#   changes them finds no archive and builds its ports from source (~1 hour) with vcpkg_fetch_asset.sh.
+# - ccache.tar.zst: ccache's objects of main's headless-debug build. ccache compares absolute paths, so they only hit
+#   for build/headless-debug in a checkout at /home/user/PlanaEngine.
+# The cloud-build-cache workflow makes both by running this script and scripts/cloud/publish_build_cache.sh.
+# The ports are installed here and not by CMake (VCPKG_MANIFEST_INSTALL=OFF): a new source file makes Ninja run CMake
+# again in a shell without this script's compiler, and vcpkg would then delete every port and build them all again.
+# After vcpkg.json changes, run this script again.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-FEED="https://nuget.pkg.github.com/Plana-Engine/index.json"
-MODE="${PLANA_VCPKG_CACHE:-read}"
+RELEASE_URL="https://github.com/Plana-Engine/PlanaEngine/releases/download/cloud-build-cache"
 VCPKG_DIR="${HOME}/vcpkg"
+CACHE_DIR="${HOME}/plana-build-cache"
 
-missing=()
-command -v mono > /dev/null || missing+=(mono-complete)
-command -v ninja > /dev/null || missing+=(ninja-build)
-command -v g++-14 > /dev/null || missing+=(g++-14)
-command -v nasm > /dev/null || missing+=(nasm)
-command -v ffmpeg > /dev/null || missing+=(ffmpeg)
-dpkg -s libxrandr-dev libwayland-dev libx11-xcb-dev > /dev/null 2>&1 || missing+=(libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev)
-if [ "${#missing[@]}" -gt 0 ]; then
-    if [ -n "${GITHUB_ACTIONS:-}" ]; then "${REPO_ROOT}/scripts/ci/apt_update.sh"; else sudo apt-get update -qq; fi
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends pkg-config zip unzip "${missing[@]}"
+if [ "${1:-}" != "cmake" ]; then
+    echo "usage: scripts/cloud/vcpkg.sh cmake --preset <preset> [cmake arguments]" >&2
+    exit 2
+fi
+
+# Ubuntu 24.04's default GCC 13 lacks deducing this. The C library headers are listed because ccache compares their
+# content: both sides need the newest version.
+packages=(
+    ccache ffmpeg g++-14 libc6-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libxrandr-dev linux-libc-dev
+    nasm ninja-build pkg-config unzip zip zstd
+)
+if ! command -v ccache > /dev/null || ! command -v g++-14 > /dev/null; then
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${packages[@]}"
 fi
 
 baseline="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["vcpkg-configuration"]["default-registry"]["baseline"])' "${REPO_ROOT}/vcpkg.json")"
-if [ ! -d "${VCPKG_DIR}/.git" ]; then
-    git clone -q https://github.com/microsoft/vcpkg "${VCPKG_DIR}"
-fi
-if [ "$(git -C "${VCPKG_DIR}" rev-parse HEAD)" != "${baseline}" ]; then
-    git -C "${VCPKG_DIR}" fetch -q origin "${baseline}"
+if [ "$(git -C "${VCPKG_DIR}" rev-parse HEAD 2> /dev/null)" != "${baseline}" ]; then
+    git init -q "${VCPKG_DIR}"
+    git -C "${VCPKG_DIR}" fetch -q --depth 1 https://github.com/microsoft/vcpkg "${baseline}"
     git -C "${VCPKG_DIR}" checkout -q "${baseline}"
     rm -f "${VCPKG_DIR}/vcpkg"
 fi
-[ -x "${VCPKG_DIR}/vcpkg" ] || "${VCPKG_DIR}/bootstrap-vcpkg.sh" -disableMetrics
 
-token="${PLANA_PACKAGES_TOKEN:-${GITHUB_TOKEN:-}}"
-if [ -z "${token}" ]; then
-    echo "scripts/cloud/vcpkg.sh: set PLANA_PACKAGES_TOKEN (read:packages) to use the cache; building every port instead." >&2
-fi
-nuget="$("${VCPKG_DIR}/vcpkg" fetch nuget | tail -n 1)"
-mono "${nuget}" sources remove -Name plana-vcpkg > /dev/null 2>&1 || true
-if [ -n "${token}" ]; then
-    mono "${nuget}" sources add -Name plana-vcpkg -Source "${FEED}" -Username x -Password "${token}" -StorePasswordInClearText > /dev/null
-    export VCPKG_BINARY_SOURCES="clear;nuget,${FEED},${MODE}"
+export VCPKG_ROOT="${VCPKG_DIR}" CC=gcc-14 CXX=g++-14
+mkdir -p "${CACHE_DIR}"
+
+# Shipping builds package the notice of every installed port, so they get their own, smaller set and no archive.
+key="$(cd "${REPO_ROOT}" && find vcpkg.json cmake/vcpkg-overlays -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
+if [[ "$*" == *shipping* ]]; then
+    ports="${CACHE_DIR}/ports-shipping-${key}"
+    features=(--x-feature=cooker)
 else
-    export VCPKG_BINARY_SOURCES="clear"
+    ports="${CACHE_DIR}/ports-${key}"
+    features=(--x-feature=cooker --x-feature=development --x-feature=tests)
+    if [ ! -f "${ports}/complete" ]; then
+        rm -rf "${ports}"
+        echo "Downloading ports-${key}.tar.zst"
+        if curl -fsSL --retry 3 "${RELEASE_URL}/ports-${key}.tar.zst" | tar -C "${CACHE_DIR}" --zstd -xf -; then
+            touch "${ports}/complete"
+        else
+            rm -rf "${ports}"
+        fi
+    fi
 fi
-if [ "${MODE}" = "readwrite" ]; then
-    mono "${nuget}" setapikey "${token}" -Source "${FEED}" > /dev/null
+if [ ! -f "${ports}/complete" ]; then
+    echo "No prebuilt ports for this vcpkg.json; building them from source (~1 hour)." >&2
+    [ -x "${VCPKG_DIR}/vcpkg" ] || "${VCPKG_DIR}/bootstrap-vcpkg.sh" -disableMetrics
+    X_VCPKG_ASSET_SOURCES="x-script,${REPO_ROOT}/scripts/cloud/vcpkg_fetch_asset.sh {url} {sha512} {dst}" \
+        "${VCPKG_DIR}/vcpkg" install --triplet x64-linux --x-manifest-root="${REPO_ROOT}" \
+        --x-install-root="${ports}" --overlay-ports="${REPO_ROOT}/cmake/vcpkg-overlays/ports" "${features[@]}"
+    touch "${ports}/complete"
 fi
 
-export VCPKG_ROOT="${VCPKG_DIR}"
-export VCPKG_NUGET_REPOSITORY="https://github.com/Plana-Engine/PlanaEngine"
-export X_VCPKG_ASSET_SOURCES="x-script,${REPO_ROOT}/scripts/cloud/vcpkg_fetch_asset.sh {url} {sha512} {dst}"
-export CC=gcc-14 CXX=g++-14
+export CCACHE_DIR="${HOME}/.cache/ccache"
+if [ ! -d "${CCACHE_DIR}" ]; then
+    mkdir -p "${CCACHE_DIR}"
+    # The workflow replaces this file on every push to main, and it is missing for a moment while it does.
+    if ! curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors "${RELEASE_URL}/ccache.tar.zst" | tar -C "${CCACHE_DIR}" --zstd -xf -; then
+        echo "No ccache archive; the first engine build compiles everything (~35 min)." >&2
+    fi
+fi
+# In ccache's own file, so that a later `cmake --build` in any shell uses the same settings.
+ccache --set-config compiler_check=content --set-config max_size=5G
+
 cd "${REPO_ROOT}"
-exec "$@"
+exec "$@" -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR="${ports}" -DCMAKE_CXX_COMPILER_LAUNCHER=ccache

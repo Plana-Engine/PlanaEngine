@@ -1,7 +1,6 @@
 #include "AssetRecooker.h"
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <string_view>
 #include <system_error>
@@ -18,8 +17,8 @@ namespace {
 
 constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
-// Files beside a model, named like it, that its cook reads.
-constexpr std::array<std::string_view, 2> ModelSidecarSuffixes = {".cook.json", ".avatar.json"};
+// A file beside a model or an image, named like it, that its cook reads.
+constexpr std::string_view SidecarSuffix = ".cook.json";
 
 struct FileStamp {
     std::filesystem::file_time_type WriteTime{};
@@ -57,8 +56,7 @@ using FileStamps = std::map<std::string, FileStamp, std::less<>>;
 
 [[nodiscard]] bool HasParentMaterial(const std::filesystem::path& Material) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Material);
-    const std::optional<core::Json> Parsed = Bytes ? core::Json::Parse(core::AsText(*Bytes)) : std::nullopt;
-    return Parsed.has_value() && Parsed->Find("parent") != nullptr;
+    return Bytes && core::Json::Parse(core::AsText(*Bytes)).value_or(core::Json()).Contains("parent");
 }
 
 [[nodiscard]] bool GltfNames(const std::filesystem::path& Root, const std::string& Gltf, const std::string& File) {
@@ -83,12 +81,10 @@ void AddSourcesReading(
         OutSources.insert(Changed);
     }
     for (const auto& [File, Stamp] : Files) {
-        if (IsModelSource(File)) {
+        if (!File.ends_with(MaterialSuffix) && FindGameCookKey(File).has_value()) {
             const std::string Stem = File.substr(0, File.rfind('.'));
-            const bool Sidecar = std::ranges::any_of(ModelSidecarSuffixes, [&](std::string_view Suffix) {
-                return Changed.size() == Stem.size() + Suffix.size() && Changed.starts_with(Stem) &&
-                    Changed.ends_with(Suffix);
-            });
+            const bool Sidecar = Changed.size() == Stem.size() + SidecarSuffix.size() && Changed.starts_with(Stem) &&
+                Changed.ends_with(SidecarSuffix);
             if (Sidecar || (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed))) {
                 OutSources.insert(File);
             }

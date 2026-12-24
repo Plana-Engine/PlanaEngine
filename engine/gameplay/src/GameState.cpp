@@ -14,11 +14,11 @@
 namespace plana::gameplay {
 
 bool GameStateResource::Has(core::StringId State) const {
-    return std::ranges::find(States, State) != States.end();
+    return std::ranges::contains(States, State);
 }
 
 bool GameStateResource::IsPaused() const {
-    return std::ranges::find(PausedStates, Current) != PausedStates.end();
+    return std::ranges::contains(PausedStates, Current);
 }
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
@@ -27,7 +27,7 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Field("States", &GameStateResource::States)
             .Describe("Every state of the game, in order")
             .Field("Initial", &GameStateResource::Initial)
-            .Describe("State the first tick enters")
+            .Describe("State a scene with a GameStart enters on its first tick")
             .Field("PausedStates", &GameStateResource::PausedStates)
             .Describe("States that pause the game while it is in them")
             .Field("Current", &GameStateResource::Current)
@@ -36,6 +36,16 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Describe("State left this tick")
             .Field("Entered", &GameStateResource::Entered)
             .Describe("State entered this tick")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& GameStartComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameStartComponent>(
+            "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A "
+            "scene without one stays in no game state until the game asks for one."
+        )
             .Build();
     return Descriptor;
 }
@@ -71,10 +81,21 @@ const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& GameQuitRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameQuitRequest>(
+            "Quits the game, as a menu's Quit button does: the program ends after the frame; in the Editor play stops"
+        )
+            .Build();
+    return Descriptor;
+}
+
 void RegisterGameStateTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<GameStartComponent>();
     TargetWorld.RegisterComponent<DespawnOnExitComponent>();
     TargetWorld.RegisterRequest<GameStateChangeRequest>();
     TargetWorld.RegisterRequest<SceneLoadRequest>();
+    TargetWorld.RegisterRequest<GameQuitRequest>();
 }
 
 core::Result<void> SetGameStates(
@@ -93,14 +114,14 @@ core::Result<void> SetGameStates(
         Unique.size() != StateNames.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
     }
-    if (std::ranges::find(StateNames, Initial) == StateNames.end()) {
+    if (!std::ranges::contains(StateNames, Initial)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
     for (const core::StringId Paused : PausedStates) {
-        if (std::ranges::find(StateNames, Paused) == StateNames.end()) {
+        if (!std::ranges::contains(StateNames, Paused)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("paused game state '{}' is not one of the states", Paused.GetText())
@@ -119,8 +140,11 @@ core::Result<void> SetGameStates(
 
 namespace {
 
-using StateTransitionWorld = world::
-    SystemWorld<world::Reads<>, world::Writes<GameStateResource>, world::Sends<>, world::Takes<GameStateChangeRequest>>;
+using StateTransitionWorld = world::SystemWorld<
+    world::Reads<GameStartComponent>,
+    world::Writes<GameStateResource>,
+    world::Sends<>,
+    world::Takes<GameStateChangeRequest>>;
 
 void TransitionGameState(StateTransitionWorld& World) {
     std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
@@ -133,7 +157,10 @@ void TransitionGameState(StateTransitionWorld& World) {
     }
     State->Exited = {};
     State->Entered = {};
-    core::StringId Next = State->Current.IsEmpty() ? State->Initial : State->Current;
+    core::StringId Next = State->Current;
+    if (Next.IsEmpty() && World.Find<GameStartComponent>().IsValid()) {
+        Next = State->Initial;
+    }
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(
             "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
@@ -172,27 +199,22 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
 }  // namespace
 
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.state_transition",
-                 .Stage = world::SystemStage::StateTransition,
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &TransitionGameState
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.despawn_on_exit",
-                 .Stage = world::SystemStage::StateTransition,
-                 .Before = {"gameplay.apply_state_exit"},
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &DespawnOnExit
-            )
-        );
-        !Added) {
+    core::Result<void> Added = Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.state_transition",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &TransitionGameState
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.despawn_on_exit",
+             .Stage = world::SystemStage::StateTransition,
+             .Before = {"gameplay.apply_state_exit"},
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &DespawnOnExit
+        ),
+    });
+    if (!Added) {
         return Added;
     }
     return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);

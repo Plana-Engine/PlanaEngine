@@ -139,7 +139,7 @@ public:
 
     u32 CollectGarbage();
     [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
-    [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
+    [[nodiscard]] u32 GetRecycledBindlessTextureSlotCount() const noexcept;
 
     // Records GPU work that runs before the frame being recorded, or before the next one between frames. Nothing waits
     // for it: a resource it uses may be destroyed right after, and a CPU readback of its result needs WaitIdle.

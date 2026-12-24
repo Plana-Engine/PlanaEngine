@@ -99,11 +99,11 @@ template <typename ValueType, typename KeyType, ValueType KeyType::* Member>
 }
 
 [[nodiscard]] Json NumberSchema() {
-    return BuildKindSchema(FieldKind::Float32, FieldKind::Int32, {});
+    return BuildKindSchema(FieldKind::Float32, FieldKind::Int32);
 }
 
 [[nodiscard]] Json ColorSchema() {
-    return BuildKindSchema(FieldKind::Vector4, FieldKind::Int32, {});
+    return BuildKindSchema(FieldKind::Vector4, FieldKind::Int32);
 }
 
 [[nodiscard]] Json ValueOrObjectSchema(Json Constant, std::string_view Key, Json List) {

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "DeviceInternal.h"
@@ -8,6 +9,124 @@
 #include "plana/core/Profiler.h"
 
 namespace plana::rhi {
+
+namespace {
+
+[[nodiscard]] VmaAllocationCreateInfo MakeAllocationInfo(MemoryUsage Memory) noexcept {
+    switch (Memory) {
+        case MemoryUsage::CpuToGpu:
+            return VmaAllocationCreateInfo{
+                .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+                .usage = VMA_MEMORY_USAGE_AUTO,
+            };
+        case MemoryUsage::GpuToCpu:
+            return VmaAllocationCreateInfo{
+                .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+                .usage = VMA_MEMORY_USAGE_AUTO,
+            };
+        case MemoryUsage::GpuOnly:
+            return VmaAllocationCreateInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    }
+    std::unreachable();
+}
+
+// The description with every count the image really has: a cube has 6 layers and a 3D texture has one.
+[[nodiscard]] TextureDescription MakeExactDescription(const TextureDescription& Description) {
+    TextureDescription Exact = Description;
+    Exact.MipLevels = std::max(1u, Description.MipLevels);
+    Exact.ArrayLayers = std::max(1u, Description.ArrayLayers);
+    if (Description.Dimension == TextureDimension::TextureCube) {
+        Exact.ArrayLayers = 6;
+    } else if (Description.Dimension == TextureDimension::Texture3D || Description.Depth > 1) {
+        Exact.Dimension = TextureDimension::Texture3D;
+        Exact.ArrayLayers = 1;
+    }
+    return Exact;
+}
+
+[[nodiscard]] VkImageCreateInfo MakeImageInfo(const TextureDescription& Description) noexcept {
+    const bool IsCube = Description.Dimension == TextureDimension::TextureCube;
+    const bool Is3D = Description.Dimension == TextureDimension::Texture3D;
+    return VkImageCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .flags = IsCube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0u,
+        .imageType = Is3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
+        .format = ToVkFormat(Description.PixelFormat),
+        .extent = GetMipExtent(Description, 0),
+        .mipLevels = Description.MipLevels,
+        .arrayLayers = Description.ArrayLayers,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = ToVkImageUsage(Description.Usage),
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+}
+
+[[nodiscard]] VkImageAspectFlags GetAspectMask(Format PixelFormat) noexcept {
+    if (HasStencilAspect(PixelFormat)) {
+        return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    }
+    return IsDepthFormat(PixelFormat) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+}
+
+[[nodiscard]] VkImageViewType GetViewType(const TextureDescription& Description) noexcept {
+    switch (Description.Dimension) {
+        case TextureDimension::TextureCube:
+            return VK_IMAGE_VIEW_TYPE_CUBE;
+        case TextureDimension::Texture3D:
+            return VK_IMAGE_VIEW_TYPE_3D;
+        case TextureDimension::Texture2DArray:
+            return VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+        case TextureDimension::Texture2D:
+            return Description.ArrayLayers > 1u ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+    }
+    std::unreachable();
+}
+
+// A view of the whole texture. Null when Vulkan refuses it.
+[[nodiscard]] VkImageView CreateWholeView(
+    const DeviceImplState& State,
+    const TextureObject& Texture,
+    VkImageAspectFlags AspectMask
+) {
+    const VkImageViewCreateInfo ViewInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = Texture.Image,
+        .viewType = GetViewType(Texture.Description),
+        .format = Texture.NativeFormat,
+        .subresourceRange = {
+            .aspectMask = AspectMask,
+            .baseMipLevel = 0,
+            .levelCount = Texture.Description.MipLevels,
+            .baseArrayLayer = 0,
+            .layerCount = Texture.Description.ArrayLayers,
+        },
+    };
+    VkImageView View = VK_NULL_HANDLE;
+    return vkCreateImageView(State.LogicalDevice, &ViewInfo, nullptr, &View) == VK_SUCCESS ? View : VK_NULL_HANDLE;
+}
+
+[[nodiscard]] bool FitsTexture(const TextureUploadSlice& Slice, const TextureDescription& Description) {
+    if (Slice.Pixels == nullptr || Slice.MipLevel >= Description.MipLevels ||
+        Slice.ArrayLayer >= Description.ArrayLayers) {
+        return false;
+    }
+    const VkExtent3D Extent = GetMipExtent(Description, Slice.MipLevel);
+    const u64 RegionBytes = GetFormatRegionBytes(Description.PixelFormat, Extent.width, Extent.height, Extent.depth);
+    return RegionBytes > 0 && Slice.SizeBytes >= RegionBytes;
+}
+
+}  // namespace
+
+VkExtent3D GetMipExtent(const TextureDescription& Description, u32 MipLevel) noexcept {
+    const bool Is3D = Description.Dimension == TextureDimension::Texture3D;
+    return VkExtent3D{
+        .width = std::max(1u, Description.Width >> MipLevel),
+        .height = std::max(1u, Description.Height >> MipLevel),
+        .depth = Is3D ? std::max(1u, Description.Depth >> MipLevel) : 1u,
+    };
+}
 
 BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
     if (!IsInitialized()) {
@@ -29,137 +148,56 @@ BufferHandle CreateBufferWithUsage(
         return {};
     }
 
-    VkBufferCreateInfo BufferInfo{};
-    BufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    BufferInfo.size = Description.SizeBytes;
-    BufferInfo.usage = Usage;
-    if (Description.Memory == MemoryUsage::GpuOnly) {
-        BufferInfo.usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    }
-    BufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    const VkBufferUsageFlags UploadUsage =
+        Description.Memory == MemoryUsage::GpuOnly ? VkBufferUsageFlags{VK_BUFFER_USAGE_TRANSFER_DST_BIT} : 0u;
+    const VkBufferCreateInfo BufferInfo{
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = Description.SizeBytes,
+        .usage = Usage | UploadUsage,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+    };
+    const VmaAllocationCreateInfo AllocationCreateInfo = MakeAllocationInfo(Description.Memory);
 
-    VmaAllocationCreateInfo AllocationCreateInfo{};
-    switch (Description.Memory) {
-        case MemoryUsage::CpuToGpu:
-            AllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
-            AllocationCreateInfo.flags =
-                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-            break;
-        case MemoryUsage::GpuToCpu:
-            AllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
-            AllocationCreateInfo.flags =
-                VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-            break;
-        case MemoryUsage::GpuOnly:
-            AllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-            break;
-    }
-
-    VkBuffer NativeBuffer = VK_NULL_HANDLE;
-    VmaAllocation Allocation = VK_NULL_HANDLE;
+    BufferObject Buffer{.Description = Description};
     VmaAllocationInfo AllocationInfo{};
     if (vmaCreateBuffer(
             State.Allocator,
             &BufferInfo,
             &AllocationCreateInfo,
-            &NativeBuffer,
-            &Allocation,
+            &Buffer.Buffer,
+            &Buffer.Allocation,
             &AllocationInfo
         ) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vmaCreateBuffer failed ({} bytes)", Description.SizeBytes);
+        PLANA_LOG_ERROR("vmaCreateBuffer failed for '{}' ({} bytes)", Description.DebugName, Description.SizeBytes);
         return {};
     }
+    Buffer.MappedData = AllocationInfo.pMappedData;
 
-    VkDeviceAddress DeviceAddress = 0;
     if ((Usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0) {
-        VkBufferDeviceAddressInfo AddressInfo{};
-        AddressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
-        AddressInfo.buffer = NativeBuffer;
-        DeviceAddress = vkGetBufferDeviceAddress(State.LogicalDevice, &AddressInfo);
+        const VkBufferDeviceAddressInfo AddressInfo{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+            .buffer = Buffer.Buffer,
+        };
+        Buffer.DeviceAddress = vkGetBufferDeviceAddress(State.LogicalDevice, &AddressInfo);
     }
-
-    u32 SlotIndex = 0;
-    if (!State.FreeBufferIndices.empty()) {
-        SlotIndex = State.FreeBufferIndices.back();
-        State.FreeBufferIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(State.Buffers.size());
-        State.Buffers.emplace_back();
-    }
-
-    BufferSlot& Slot = State.Buffers[SlotIndex];
-    Slot.Buffer = NativeBuffer;
-    Slot.Allocation = Allocation;
-    Slot.AllocationInfo = AllocationInfo;
-    Slot.Description = Description;
-    Slot.DeviceAddress = DeviceAddress;
-    Slot.Alive = true;
-    return BufferHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return State.Buffers.Add(std::move(Buffer));
 }
 
 void Device::DestroyBuffer(BufferHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Buffers.size()) {
-        return;
-    }
-    BufferSlot& Slot = Impl->Buffers[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Buffer;
-    Entry.Buffer = Slot.Buffer;
-    Entry.Allocation = Slot.Allocation;
-
-    Slot.Buffer = VK_NULL_HANDLE;
-    Slot.Allocation = VK_NULL_HANDLE;
-    Slot.DeviceAddress = 0;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreeBufferIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<BufferObject> Buffer = Impl->Buffers.Take(Handle)) {
+        Retire(*Impl, std::move(*Buffer));
     }
 }
 
 void* Device::MapBuffer(BufferHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Buffers.size()) {
-        return nullptr;
-    }
-    BufferSlot& Slot = Impl->Buffers[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return nullptr;
-    }
-    if (Slot.AllocationInfo.pMappedData != nullptr) {
-        return Slot.AllocationInfo.pMappedData;
-    }
-    void* Mapped = nullptr;
-    if (vmaMapMemory(Impl->Allocator, Slot.Allocation, &Mapped) != VK_SUCCESS) {
-        return nullptr;
-    }
-    return Mapped;
+    const BufferObject* Buffer = Impl->Buffers.Find(Handle);
+    return Buffer != nullptr ? Buffer->MappedData : nullptr;
 }
 
 void Device::UnmapBuffer(BufferHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Buffers.size()) {
-        return;
-    }
-    BufferSlot& Slot = Impl->Buffers[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-    if (Slot.Description.Memory == MemoryUsage::CpuToGpu) {
-        vmaFlushAllocation(Impl->Allocator, Slot.Allocation, 0, VK_WHOLE_SIZE);
-    }
-    if (Slot.AllocationInfo.pMappedData == nullptr) {
-        vmaUnmapMemory(Impl->Allocator, Slot.Allocation);
+    const BufferObject* Buffer = Impl->Buffers.Find(Handle);
+    if (Buffer != nullptr && Buffer->Description.Memory == MemoryUsage::CpuToGpu) {
+        vmaFlushAllocation(Impl->Allocator, Buffer->Allocation, 0, VK_WHOLE_SIZE);
     }
 }
 
@@ -170,25 +208,20 @@ bool Device::UploadBufferData(
     usize DestinationOffsetBytes
 ) {
     PLANA_PROFILE_SCOPE("Rhi::UploadBufferData");
-    const BufferSlot* DestinationSlot = Impl->FindBuffer(DestinationBuffer);
-    if (DestinationSlot == nullptr || Data == nullptr || SizeBytes == 0 ||
-        DestinationOffsetBytes + SizeBytes > DestinationSlot->Description.SizeBytes) {
+    const BufferObject* Destination = Impl->Buffers.Find(DestinationBuffer);
+    if (Destination == nullptr || Data == nullptr || SizeBytes == 0 ||
+        DestinationOffsetBytes + SizeBytes > Destination->Description.SizeBytes) {
         return false;
     }
 
-    if (DestinationSlot->Description.Memory != MemoryUsage::GpuOnly) {
-        void* Ptr = MapBuffer(DestinationBuffer);
-        if (Ptr == nullptr) {
-            return false;
-        }
-        std::memcpy(static_cast<u8*>(Ptr) + DestinationOffsetBytes, Data, SizeBytes);
-        vmaFlushAllocation(Impl->Allocator, DestinationSlot->Allocation, DestinationOffsetBytes, SizeBytes);
-        UnmapBuffer(DestinationBuffer);
+    if (Destination->Description.Memory != MemoryUsage::GpuOnly) {
+        std::memcpy(static_cast<u8*>(Destination->MappedData) + DestinationOffsetBytes, Data, SizeBytes);
+        vmaFlushAllocation(Impl->Allocator, Destination->Allocation, DestinationOffsetBytes, SizeBytes);
         return true;
     }
 
-    // CreateBuffer can grow the buffer table, which would leave DestinationSlot dangling, so read it before.
-    const ResourceState PostUploadState = StateAfterUpload(DestinationSlot->Description.Usage);
+    // CreateBuffer can grow the buffer table, which would leave Destination dangling, so read it before.
+    const ResourceState PostUploadState = StateAfterUpload(Destination->Description.Usage);
     const BufferHandle Staging = CreateBuffer(
         BufferDescription{
             .SizeBytes = SizeBytes,
@@ -197,208 +230,75 @@ bool Device::UploadBufferData(
             .DebugName = "TransientUploadStaging",
         }
     );
-    if (!Staging.IsValid()) {
-        return false;
-    }
-
-    void* StagingPtr = MapBuffer(Staging);
-    if (StagingPtr == nullptr) {
-        DestroyBuffer(Staging);
-        return false;
-    }
-    std::memcpy(StagingPtr, Data, SizeBytes);
-    const BufferSlot* StagingSlot = Impl->FindBuffer(Staging);
-    vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
-    UnmapBuffer(Staging);
-
-    const bool Ok = RecordBeforeFrame([&](CommandList& Command) {
-        Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
-        Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
-    });
+    const bool Uploaded =
+        UploadBufferData(Staging, Data, SizeBytes) && RecordBeforeFrame([&](CommandList& Command) {
+            Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
+            Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
+        });
     DestroyBuffer(Staging);
     LimitPendingStaging(SizeBytes);
-    return Ok;
+    return Uploaded;
 }
 
 bool Device::ReadbackBufferData(BufferHandle SourceBuffer, void* OutData, usize SizeBytes, usize SourceOffsetBytes) {
-    const BufferSlot* SourceSlot = Impl->FindBuffer(SourceBuffer);
-    if (SourceSlot == nullptr || OutData == nullptr || SizeBytes == 0 ||
-        SourceOffsetBytes + SizeBytes > SourceSlot->Description.SizeBytes) {
+    const BufferObject* Source = Impl->Buffers.Find(SourceBuffer);
+    if (Source == nullptr || Source->MappedData == nullptr || OutData == nullptr || SizeBytes == 0 ||
+        SourceOffsetBytes + SizeBytes > Source->Description.SizeBytes) {
         return false;
     }
-
-    void* Ptr = MapBuffer(SourceBuffer);
-    if (Ptr == nullptr) {
-        return false;
-    }
-    vmaInvalidateAllocation(Impl->Allocator, SourceSlot->Allocation, SourceOffsetBytes, SizeBytes);
-    std::memcpy(OutData, static_cast<const u8*>(Ptr) + SourceOffsetBytes, SizeBytes);
-    UnmapBuffer(SourceBuffer);
+    vmaInvalidateAllocation(Impl->Allocator, Source->Allocation, SourceOffsetBytes, SizeBytes);
+    std::memcpy(OutData, static_cast<const u8*>(Source->MappedData) + SourceOffsetBytes, SizeBytes);
     return true;
 }
 
 u64 Device::GetBufferDeviceAddress(BufferHandle Handle) const noexcept {
-    const BufferSlot* Slot = Impl->FindBuffer(Handle);
-    return Slot != nullptr ? static_cast<u64>(Slot->DeviceAddress) : 0ULL;
+    const BufferObject* Buffer = Impl->Buffers.Find(Handle);
+    return Buffer != nullptr ? Buffer->DeviceAddress : 0ULL;
 }
 
 TextureHandle Device::CreateTexture(const TextureDescription& Description) {
-    if (!IsInitialized() || Description.Width == 0 || Description.Height == 0 || Description.Depth == 0) {
-        return {};
-    }
-
     const VkFormat NativeFormat = ToVkFormat(Description.PixelFormat);
-    if (NativeFormat == VK_FORMAT_UNDEFINED) {
+    if (!IsInitialized() || Description.Width == 0 || Description.Height == 0 || Description.Depth == 0 ||
+        NativeFormat == VK_FORMAT_UNDEFINED) {
         return {};
     }
 
-    const bool IsCube = (Description.Dimension == TextureDimension::TextureCube);
-    const bool Is3D = (Description.Dimension == TextureDimension::Texture3D || Description.Depth > 1);
-    const u32 EffectiveLayers = IsCube ? 6u : (Is3D ? 1u : std::max<u32>(1u, Description.ArrayLayers));
-
-    VkImageCreateInfo ImageInfo{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .flags = IsCube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0u,
-        .imageType = Is3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D,
-        .format = NativeFormat,
-        .extent =
-            {
-                .width = Description.Width,
-                .height = Description.Height,
-                .depth = Is3D ? Description.Depth : 1u,
-            },
-        .mipLevels = std::max<u32>(1u, Description.MipLevels),
-        .arrayLayers = EffectiveLayers,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = ToVkImageUsage(Description.Usage),
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    TextureObject Texture{
+        .Description = MakeExactDescription(Description),
+        .NativeFormat = NativeFormat,
+        .AspectMask = GetAspectMask(Description.PixelFormat),
     };
-
-    VmaAllocationCreateInfo AllocationInfo{};
-    AllocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
-
-    VkImage Image = VK_NULL_HANDLE;
-    VmaAllocation Allocation = VK_NULL_HANDLE;
-    if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Image, &Allocation, nullptr) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vmaCreateImage failed ({}x{}x{})", Description.Width, Description.Height, EffectiveLayers);
+    const VkImageCreateInfo ImageInfo = MakeImageInfo(Texture.Description);
+    const VmaAllocationCreateInfo AllocationInfo = MakeAllocationInfo(MemoryUsage::GpuOnly);
+    if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Texture.Image, &Texture.Allocation, nullptr) !=
+        VK_SUCCESS) {
+        PLANA_LOG_ERROR(
+            "vmaCreateImage failed for '{}' ({}x{}x{})",
+            Description.DebugName,
+            Description.Width,
+            Description.Height,
+            Texture.Description.ArrayLayers
+        );
         return {};
     }
 
-    VkImageAspectFlags Aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-    if (HasStencilAspect(Description.PixelFormat)) {
-        Aspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
-    } else if (IsDepthFormat(Description.PixelFormat)) {
-        Aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
-    }
-
-    VkImageViewType ViewType = VK_IMAGE_VIEW_TYPE_2D;
-    if (IsCube) {
-        ViewType = VK_IMAGE_VIEW_TYPE_CUBE;
-    } else if (Is3D) {
-        ViewType = VK_IMAGE_VIEW_TYPE_3D;
-    } else if (Description.Dimension == TextureDimension::Texture2DArray || EffectiveLayers > 1u) {
-        ViewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    }
-
-    VkImageViewCreateInfo ViewInfo{};
-    ViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    ViewInfo.image = Image;
-    ViewInfo.viewType = ViewType;
-    ViewInfo.format = NativeFormat;
-    ViewInfo.subresourceRange.aspectMask = Aspect;
-    ViewInfo.subresourceRange.baseMipLevel = 0;
-    ViewInfo.subresourceRange.levelCount = ImageInfo.mipLevels;
-    ViewInfo.subresourceRange.baseArrayLayer = 0;
-    ViewInfo.subresourceRange.layerCount = EffectiveLayers;
-
-    VkImageView View = VK_NULL_HANDLE;
-    if (vkCreateImageView(Impl->LogicalDevice, &ViewInfo, nullptr, &View) != VK_SUCCESS) {
-        vmaDestroyImage(Impl->Allocator, Image, Allocation);
-        return {};
-    }
-
-    VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
+    Texture.View = CreateWholeView(*Impl, Texture, Texture.AspectMask);
+    bool ViewsCreated = Texture.View != VK_NULL_HANDLE;
     if (HasStencilAspect(Description.PixelFormat) && HasTextureUsage(Description.Usage, TextureUsage::Sampled)) {
-        VkImageViewCreateInfo DepthViewInfo = ViewInfo;
-        DepthViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-        if (vkCreateImageView(Impl->LogicalDevice, &DepthViewInfo, nullptr, &DepthOnlySampleView) != VK_SUCCESS) {
-            vkDestroyImageView(Impl->LogicalDevice, View, nullptr);
-            vmaDestroyImage(Impl->Allocator, Image, Allocation);
-            return {};
-        }
+        Texture.DepthOnlySampleView = CreateWholeView(*Impl, Texture, VK_IMAGE_ASPECT_DEPTH_BIT);
+        ViewsCreated = ViewsCreated && Texture.DepthOnlySampleView != VK_NULL_HANDLE;
     }
-
-    u32 SlotIndex = 0;
-    if (!Impl->FreeTextureIndices.empty()) {
-        SlotIndex = Impl->FreeTextureIndices.back();
-        Impl->FreeTextureIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->Textures.size());
-        Impl->Textures.emplace_back();
+    if (!ViewsCreated) {
+        PLANA_LOG_ERROR("vkCreateImageView failed for '{}'", Description.DebugName);
+        DestroyObject(*Impl, std::move(Texture));
+        return {};
     }
-
-    TextureSlot& Slot = Impl->Textures[SlotIndex];
-    Slot.Image = Image;
-    Slot.View = View;
-    Slot.DepthOnlySampleView = DepthOnlySampleView;
-    Slot.SubViews.clear();
-    Slot.Allocation = Allocation;
-    Slot.Description = Description;
-    Slot.Description.MipLevels = ImageInfo.mipLevels;
-    Slot.Description.ArrayLayers = EffectiveLayers;
-    if (Is3D) {
-        Slot.Description.Dimension = TextureDimension::Texture3D;
-    }
-    Slot.NativeFormat = NativeFormat;
-    Slot.AspectMask = Aspect;
-    Slot.Alive = true;
-    return TextureHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return Impl->Textures.Add(std::move(Texture));
 }
 
 void Device::DestroyTexture(TextureHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Textures.size()) {
-        return;
-    }
-    TextureSlot& Slot = Impl->Textures[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Texture;
-    Entry.Image = Slot.Image;
-    Entry.MainView = Slot.View;
-    Entry.Allocation = Slot.Allocation;
-    Entry.ExtraViews.reserve(Slot.SubViews.size());
-    for (const SubresourceImageView& Sub : Slot.SubViews) {
-        if (Sub.View != VK_NULL_HANDLE) {
-            Entry.ExtraViews.push_back(Sub.View);
-        }
-    }
-
-    if (Slot.DepthOnlySampleView != VK_NULL_HANDLE) {
-        Entry.ExtraViews.push_back(Slot.DepthOnlySampleView);
-    }
-
-    Slot.SubViews.clear();
-    Slot.View = VK_NULL_HANDLE;
-    Slot.DepthOnlySampleView = VK_NULL_HANDLE;
-    Slot.Image = VK_NULL_HANDLE;
-    Slot.Allocation = VK_NULL_HANDLE;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreeTextureIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<TextureObject> Texture = Impl->Textures.Take(Handle)) {
+        Retire(*Impl, std::move(*Texture));
     }
 }
 
@@ -420,39 +320,21 @@ bool Device::UploadTextureSubresources(
     ResourceState FinalState
 ) {
     PLANA_PROFILE_SCOPE("Rhi::UploadTextureSubresources");
-    const TextureSlot* DestinationSlot = Impl->FindTexture(DestinationTexture);
-    if (DestinationSlot == nullptr || Slices.empty()) {
+    const TextureObject* Destination = Impl->Textures.Find(DestinationTexture);
+    if (Destination == nullptr || Slices.empty() || !std::ranges::all_of(Slices, [&](const TextureUploadSlice& Slice) {
+            return FitsTexture(Slice, Destination->Description);
+        })) {
         return false;
     }
 
-    const Format PixelFormat = DestinationSlot->Description.PixelFormat;
-    if (GetFormatBlock(PixelFormat).BytesPerBlock == 0) {
-        return false;
-    }
-    constexpr u64 SliceAlignment = 48ULL;
-    const auto AlignSliceOffset = [](u64 Offset) noexcept -> u64 {
-        const u64 Remainder = Offset % SliceAlignment;
-        return Remainder == 0ULL ? Offset : (Offset + (SliceAlignment - Remainder));
-    };
-
+    // Vulkan wants copy offsets on a whole texel block and on 4 bytes; 48 is a multiple of every block size.
+    constexpr u64 OffsetAlignment = 48ULL;
+    std::vector<u64> Offsets;
     u64 TotalBytes = 0;
     for (const TextureUploadSlice& Slice : Slices) {
-        if (Slice.Pixels == nullptr || Slice.SizeBytes == 0 ||
-            Slice.MipLevel >= DestinationSlot->Description.MipLevels || Slice.MipLevel >= 32u ||
-            Slice.ArrayLayer >= DestinationSlot->Description.ArrayLayers) {
-            return false;
-        }
-        const u32 MipW = std::max(1u, DestinationSlot->Description.Width >> Slice.MipLevel);
-        const u32 MipH = std::max(1u, DestinationSlot->Description.Height >> Slice.MipLevel);
-        const u32 MipD = (DestinationSlot->Description.Dimension == TextureDimension::Texture3D)
-            ? std::max(1u, DestinationSlot->Description.Depth >> Slice.MipLevel)
-            : 1u;
-        const u64 ExpectedBytes = GetFormatRegionBytes(PixelFormat, MipW, MipH, MipD);
-        if (Slice.SizeBytes < ExpectedBytes) {
-            return false;
-        }
-        TotalBytes = AlignSliceOffset(TotalBytes);
-        TotalBytes += Slice.SizeBytes;
+        const u64 Offset = AlignUp(TotalBytes, OffsetAlignment);
+        Offsets.push_back(Offset);
+        TotalBytes = Offset + Slice.SizeBytes;
     }
 
     const BufferHandle Staging = CreateBuffer(
@@ -463,47 +345,28 @@ bool Device::UploadTextureSubresources(
             .DebugName = "TransientTextureSubresourceStaging",
         }
     );
-    if (!Staging.IsValid()) {
-        return false;
+    bool Uploaded = Staging.IsValid();
+    for (usize Index = 0; Uploaded && Index < Slices.size(); ++Index) {
+        Uploaded = UploadBufferData(Staging, Slices[Index].Pixels, Slices[Index].SizeBytes, Offsets[Index]);
     }
-
-    void* MappedPtr = MapBuffer(Staging);
-    if (MappedPtr == nullptr) {
-        DestroyBuffer(Staging);
-        return false;
+    if (Uploaded) {
+        Uploaded = RecordBeforeFrame([&](CommandList& Command) {
+            Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
+            for (usize Index = 0; Index < Slices.size(); ++Index) {
+                Command.CopyBufferToTextureSubresource(
+                    Staging,
+                    Offsets[Index],
+                    DestinationTexture,
+                    Slices[Index].MipLevel,
+                    Slices[Index].ArrayLayer
+                );
+            }
+            Command.TextureTransition(DestinationTexture, ResourceState::TransferDestination, FinalState);
+        });
     }
-
-    std::vector<u64> Offsets;
-    Offsets.reserve(Slices.size());
-    u64 RunningOffset = 0;
-    for (const TextureUploadSlice& Slice : Slices) {
-        RunningOffset = AlignSliceOffset(RunningOffset);
-        Offsets.push_back(RunningOffset);
-        std::memcpy(static_cast<u8*>(MappedPtr) + RunningOffset, Slice.Pixels, Slice.SizeBytes);
-        RunningOffset += Slice.SizeBytes;
-    }
-
-    const BufferSlot* StagingSlot = Impl->FindBuffer(Staging);
-    vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, TotalBytes);
-    UnmapBuffer(Staging);
-
-    const bool Ok = RecordBeforeFrame([&](CommandList& Command) {
-        Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
-        for (usize Index = 0; Index < Slices.size(); ++Index) {
-            Command.CopyBufferToTextureSubresource(
-                Staging,
-                Offsets[Index],
-                DestinationTexture,
-                Slices[Index].MipLevel,
-                Slices[Index].ArrayLayer
-            );
-        }
-        Command.TextureTransition(DestinationTexture, ResourceState::TransferDestination, FinalState);
-    });
-
     DestroyBuffer(Staging);
     LimitPendingStaging(TotalBytes);
-    return Ok;
+    return Uploaded;
 }
 
 void Device::LimitPendingStaging(u64 AddedBytes) {
@@ -517,8 +380,8 @@ void Device::LimitPendingStaging(u64 AddedBytes) {
 }
 
 TextureDescription Device::GetTextureDescription(TextureHandle Handle) const {
-    const TextureSlot* Slot = Impl->FindTexture(Handle);
-    return Slot != nullptr ? Slot->Description : TextureDescription{};
+    const TextureObject* Texture = Impl->Textures.Find(Handle);
+    return Texture != nullptr ? Texture->Description : TextureDescription{};
 }
 
 SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
@@ -561,48 +424,12 @@ SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
         return {};
     }
 
-    u32 SlotIndex = 0;
-    if (!Impl->FreeSamplerIndices.empty()) {
-        SlotIndex = Impl->FreeSamplerIndices.back();
-        Impl->FreeSamplerIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->Samplers.size());
-        Impl->Samplers.emplace_back();
-    }
-
-    SamplerSlot& Slot = Impl->Samplers[SlotIndex];
-    Slot.Sampler = Sampler;
-    Slot.Description = Description;
-    Slot.Alive = true;
-    return SamplerHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return Impl->Samplers.Add(SamplerObject{.Sampler = Sampler, .Description = Description});
 }
 
 void Device::DestroySampler(SamplerHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Samplers.size()) {
-        return;
-    }
-    SamplerSlot& Slot = Impl->Samplers[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Sampler;
-    Entry.Sampler = Slot.Sampler;
-
-    Slot.Sampler = VK_NULL_HANDLE;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreeSamplerIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<SamplerObject> Sampler = Impl->Samplers.Take(Handle)) {
+        Retire(*Impl, *Sampler);
     }
 }
 
@@ -627,50 +454,18 @@ ShaderHandle Device::CreateShader(
         return {};
     }
 
-    u32 SlotIndex = 0;
-    if (!Impl->FreeShaderIndices.empty()) {
-        SlotIndex = Impl->FreeShaderIndices.back();
-        Impl->FreeShaderIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(Impl->Shaders.size());
-        Impl->Shaders.emplace_back();
-    }
-
-    ShaderSlot& Slot = Impl->Shaders[SlotIndex];
-    Slot.Module = Module;
-    Slot.Stage = Stage;
-    Slot.EntryPoint = EntryPoint.empty() ? "main" : std::string(EntryPoint);
-    Slot.DebugName = std::string(DebugName);
-    Slot.Alive = true;
-    return ShaderHandle{.Index = SlotIndex, .Generation = Slot.Generation};
+    return Impl->Shaders.Add(
+        ShaderObject{
+            .Module = Module,
+            .Stage = Stage,
+            .EntryPoint = EntryPoint.empty() ? "main" : std::string(EntryPoint),
+        }
+    );
 }
 
 void Device::DestroyShader(ShaderHandle Handle) {
-    if (!IsInitialized() || !Handle.IsValid() || Handle.Index >= Impl->Shaders.size()) {
-        return;
-    }
-    ShaderSlot& Slot = Impl->Shaders[Handle.Index];
-    if (!Slot.Alive || Slot.Generation != Handle.Generation) {
-        return;
-    }
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::Shader;
-    Entry.ShaderModule = Slot.Module;
-
-    Slot.Module = VK_NULL_HANDLE;
-    Slot.Alive = false;
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-    Impl->FreeShaderIndices.push_back(Handle.Index);
-
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
+    if (std::optional<ShaderObject> Shader = Impl->Shaders.Take(Handle)) {
+        Retire(*Impl, std::move(*Shader));
     }
 }
 

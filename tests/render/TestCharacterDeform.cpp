@@ -138,7 +138,7 @@ struct ColumnStage {
     asset::MaterialLease Mirror;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         Meshes.push_back(Assets.RegisterMemoryMesh(DeformedColumn, MakeColumn()));
@@ -220,7 +220,7 @@ struct ColumnStage {
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image;
     }
 

@@ -48,7 +48,7 @@ TEST_CASE("A rough metal seen at a shallow angle reflects as much sky as its mic
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Temporary("plana_environment_reflection_test");
     platform::VirtualFileSystem Files;
-    REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
@@ -99,7 +99,7 @@ TEST_CASE("A rough metal seen at a shallow angle reflects as much sky as its mic
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return plana::test::MeanLuma(Image, 78, 58, 82, 62);
     };
 

@@ -21,7 +21,7 @@ using namespace plana;
 namespace {
 
 core::Json ParseJson(std::string_view Text) {
-    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    const core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return Parsed.value_or(core::Json());
 }

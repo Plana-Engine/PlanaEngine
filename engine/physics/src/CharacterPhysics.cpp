@@ -168,12 +168,12 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
-            .EnumField("State", &CharacterControllerRuntimeComponent::State)
+            .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
             .Field("SteppingDown", &CharacterControllerRuntimeComponent::SteppingDown)
-            .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
+            .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
             .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
@@ -257,9 +257,6 @@ namespace {
 }
 
 void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Record, bool ActiveInWorld) {
-    if (Record.Character == nullptr) {
-        return;
-    }
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const JPH::BodyID InnerId = Record.Character->GetInnerBodyID();
 
@@ -302,11 +299,9 @@ void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity) {
     }
 
     TrackedCharacterRecord& Record = *Found->second;
-    if (Record.RegisteredInVsCharacter && Record.Character != nullptr) {
+    if (Record.RegisteredInVsCharacter) {
         Sim.CharacterVsCharacter.Remove(Record.Character.GetPtr());
-        Record.RegisteredInVsCharacter = false;
     }
-    Record.Character = nullptr;
     if (const auto BodyIt = Sim.BodiesByEntity.find(Entity);
         BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner == BodyOwnerKind::CharacterInner) {
         Sim.BodiesByEntity.erase(BodyIt);
@@ -354,10 +349,8 @@ void DestroyColliderBody(JoltSimulationState& Sim, world::EntityId Entity) {
     if (Found == Sim.BodiesByEntity.end()) {
         return;
     }
-    if (Found->second.Owner == BodyOwnerKind::StandaloneCollider && !Found->second.BodyId.IsInvalid()) {
-        JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-        BodyInterface.RemoveBody(Found->second.BodyId);
-        BodyInterface.DestroyBody(Found->second.BodyId);
+    if (Found->second.Owner == BodyOwnerKind::StandaloneCollider) {
+        RemoveBody(Sim, Found->second);
     }
     Sim.BodiesByEntity.erase(Found);
 }
@@ -417,11 +410,11 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
     Sim.BodiesByEntity[Record.Entity] = TrackedBodyRecord{
         .Entity = Record.Entity,
         .BodyId = InnerId,
-        .MotionKind = BodyMotionKind::Kinematic,
         .Layer = CharacterPhysicsLayer,
         .LayerIndex = CompiledPhysicsLayers::CharacterIndex,
-        .Surface = SurfaceType::Character,
         .Owner = BodyOwnerKind::CharacterInner,
+        .LastCollider = {.Surface = SurfaceType::Character},
+        .LastSettings = {.Body = {.MotionKind = BodyMotionKind::Kinematic}},
         .LastPosition = Record.LastPosition,
         .LastRotation = Record.LastRotation,
     };
@@ -441,8 +434,6 @@ void StartTrackingCharacter(
     SetTuning(Sim, *Record, Character);
     Record->LastPosition = Transform.Position;
     Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
-    Record->CachedState = CharacterRun.State;
-    Record->CachedGrounded = CharacterRun.IsGrounded;
     Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
     Record->Character = MakeJoltCharacter(Sim, *Record, Collides);
     if (Collides) {
@@ -460,9 +451,6 @@ void ApplyChangedTuning(
     bool Collides
 ) {
     SetTuning(Sim, Record, Character);
-    if (Record.Character == nullptr) {
-        return;
-    }
     Record.Character->SetMass(Character.CharacterMassKg);
     Record.Character->SetMaxStrength(Character.MaxPushStrengthN);
     Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Character));
@@ -472,7 +460,11 @@ void ApplyChangedTuning(
         FLT_MAX,
         JPH::BroadPhaseLayerFilter{},
         MaskedObjectLayerFilter(1u << CompiledPhysicsLayers::DefaultIndex),
-        QueryBodyExclusionFilter(PhysicsQueryFilter{.IgnoreSensors = true}, Record.Character->GetInnerBodyID()),
+        QueryBodyExclusionFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        ),
         JPH::ShapeFilter{},
         *Sim.TempAllocator
     );
@@ -499,8 +491,6 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                 return;
             }
             TrackedCharacterRecord& Record = *Found->second;
-            Record.CachedState = CharacterRun.State;
-            Record.CachedGrounded = CharacterRun.IsGrounded;
             if (Record.ActiveTuning != Character) {
                 ApplyChangedTuning(Sim, Record, Character, Collides);
             }
@@ -561,8 +551,6 @@ void ParkCharacter(
     }
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
-    Record.CachedState = CharacterRun.State;
-    Record.CachedGrounded = false;
 }
 
 void AdvanceRagdollRecovery(
@@ -594,12 +582,8 @@ struct CharacterMoveDirection {
     const CharacterMoveInputComponent& MoveIntent,
     bool IsRecoveringRagdoll
 ) {
-    const f32 ReferenceYaw = MoveIntent.ReferenceYawRad.Value;
-    const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
-    const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
-    const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : MoveIntent.MoveInput;
     CharacterMoveDirection Move;
-    Move.Direction = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
+    Move.Direction = IsRecoveringRagdoll ? core::Vec3{0.0f} : MoveIntent.WorldMoveInput();
     const f32 InputMagnitude = glm::length(Move.Direction);
     Move.ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
     if (InputMagnitude > 1e-4f) {
@@ -746,13 +730,14 @@ void StoreCharacterStepResults(
     const core::WorldPosition64& StartPosition,
     f32 DeltaSec
 ) {
-    const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-    CharacterRun.VelocityMps = SolvedVelocity;
+    const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    CharacterRun.VelocityMps = RequestedVelocity;
     CharacterRun.HorizontalSpeedMps =
-        std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
+        std::sqrt(RequestedVelocity.x * RequestedVelocity.x + RequestedVelocity.z * RequestedVelocity.z);
     if (DeltaSec > 0.0f) {
         constexpr f32 HalfLifeSec = 0.05f;
-        core::Vec3 BlockedMps = SolvedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
+        core::Vec3 BlockedMps =
+            RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
         BlockedMps.y = 0.0f;
         CharacterRun.BlockedVelocityMps =
             glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
@@ -762,7 +747,7 @@ void StoreCharacterStepResults(
         PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
 
     if (CharacterRun.State != CharacterMovementState::RecoveringFromRagdoll) {
-        if (DidJump || (!PostGrounded && SolvedVelocity.y > 0.25f)) {
+        if (DidJump || (!PostGrounded && RequestedVelocity.y > 0.25f)) {
             CharacterRun.State = CharacterMovementState::Jumping;
         } else if (!PostGrounded) {
             CharacterRun.State = CharacterMovementState::Falling;
@@ -772,8 +757,6 @@ void StoreCharacterStepResults(
             CharacterRun.State = CharacterMovementState::Grounded;
         }
     }
-    Record.CachedState = CharacterRun.State;
-    Record.CachedGrounded = CharacterRun.IsGrounded;
 }
 
 [[nodiscard]] bool HasGroundWithinStepDown(
@@ -893,6 +876,7 @@ void MoveCharacter(
     const CharacterControllerComponent& Tuning = Record.ActiveTuning;
     SyncCharacterPresence(Sim, Record, true);
     const QueryBodyExclusionFilter BodyFilter(
+        Sim.Synced,
         PhysicsQueryFilter{.IgnoreSensors = true},
         Record.Character->GetInnerBodyID()
     );
@@ -937,7 +921,8 @@ void MoveCharacter(
         WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
     f32 VerticalMps = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
     if (DidJump) {
-        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps;
+        // Half a tick of gravity: the jump then follows the same arc at every tick rate.
+        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps + 0.5f * GravityMps2.y * DeltaSec;
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
     } else if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {
@@ -985,8 +970,8 @@ void StepCharacters(
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity);
-        if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled || Record.Character == nullptr) {
+        auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Record.Entity);
+        if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled) {
             continue;
         }
 
@@ -1097,33 +1082,24 @@ void EmitCharacterDebugDraw(
     }
 }
 
-core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World* OptionalWorld) {
+core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World& TargetWorld) {
     core::Json Array = core::Json::MakeArray();
-    for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
-        const TrackedCharacterRecord& Record = *RecordPtr;
-        std::string_view StateString = core::EnumName(Record.CachedState);
-        bool Grounded = Record.CachedGrounded;
-        if (OptionalWorld != nullptr) {
-            if (const auto* CharacterRun = OptionalWorld->TryGet<CharacterControllerRuntimeComponent>(Record.Entity)) {
-                StateString = core::EnumName(CharacterRun->State);
-                Grounded = CharacterRun->IsGrounded;
-            }
-        }
+    for (const auto& [Entity, _] : Sim.CharactersByEntity) {
+        const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Entity);
+        const CharacterControllerRuntimeComponent Shown =
+            CharacterRun != nullptr ? *CharacterRun : CharacterControllerRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Record.Entity.Index},
-            {"state", StateString},
-            {"grounded", Grounded},
+            {"entity_index", Entity.Index},
+            {"state", core::EnumName(Shown.State)},
+            {"grounded", Shown.IsGrounded},
         });
     }
     return Array;
 }
 
 void SetTrackedCharacterPresence(JoltSimulationState& Sim, world::EntityId Entity, bool ActiveInWorld) {
-    if (!Entity.IsValid()) {
-        return;
-    }
     const auto Found = Sim.CharactersByEntity.find(Entity);
-    if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
+    if (Found != Sim.CharactersByEntity.end()) {
         SyncCharacterPresence(Sim, *Found->second, ActiveInWorld);
     }
 }
@@ -1134,20 +1110,15 @@ void TeleportTrackedCharacter(
     const core::WorldPosition64& Position,
     const core::Quat& Rotation
 ) {
-    if (!Entity.IsValid()) {
-        return;
-    }
     const core::Quat SafeRotation = SafeNormalizeQuat(Rotation);
     const auto Found = Sim.CharactersByEntity.find(Entity);
-    if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
+    if (Found != Sim.CharactersByEntity.end()) {
         TrackedCharacterRecord& Record = *Found->second;
         Record.LastPosition = Position;
         Record.LastRotation = SafeRotation;
-        if (Record.Character != nullptr) {
-            Record.Character->SetPosition(ToJoltRVec3(Position));
-            Record.Character->SetRotation(ToJoltQuat(SafeRotation));
-            Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
-        }
+        Record.Character->SetPosition(ToJoltRVec3(Position));
+        Record.Character->SetRotation(ToJoltQuat(SafeRotation));
+        Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
     }
     if (auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
         BodyIt->second.LastPosition = Position;

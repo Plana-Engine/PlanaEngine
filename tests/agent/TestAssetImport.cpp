@@ -246,6 +246,13 @@ TEST_CASE(
     const plana::core::Json& Components = (*Template)->Entities.front().Components;
     CHECK(Components["SkinnedMesh"]["skeleton_asset_path"] == "game://models/dummy/skeleton");
     CHECK(Components.Contains("Animator"));
+    CHECK((*Mannequin)["cooked"]["humanoids"][0]["missing_required_bones"].Size() == 0u);
+    // The prefab names only the skeleton; the avatar cooked with it, not one guessed from joint names, comes with it.
+    const plana::asset::HumanoidAvatarPtr Avatar =
+        Fixture.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy/skeleton");
+    REQUIRE(Avatar != nullptr);
+    CHECK(Avatar->SkeletonLogicalPath == "game://models/dummy/skeleton");
+    CHECK(Avatar->TurnedToEngineForward);
 
     const auto Broken = Import(Commands, Fixture.Write("broken.glb", "not a glb"));
     REQUIRE_FALSE(Broken);

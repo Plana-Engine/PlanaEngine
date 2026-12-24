@@ -349,6 +349,49 @@ MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat
     return Root;
 }
 
+namespace {
+
+// Adds a frame for every sample whose whole future trajectory lies inside the clip.
+void AppendClipFrames(
+    const SampledClip& Track,
+    u32 ClipIndex,
+    const MotionPlaybackVariant& Variant,
+    const MotionPhaseRules& PhaseRules,
+    usize HorizonSamples,
+    MotionDatabase& Database
+) {
+    const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
+    const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz, PhaseRules);
+    const auto LastStretchStart = static_cast<usize>(
+        std::lround(MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2] * Database.SampleRateHz)
+    );
+    const f32 LastStretchSec = static_cast<f32>(HorizonSamples - LastStretchStart) / Database.SampleRateHz;
+    for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
+        const core::Vec3 LastStretchM =
+            Track.Roots[Sample + HorizonSamples].PositionM - Track.Roots[Sample + LastStretchStart].PositionM;
+        Database.Frames.push_back(
+            MotionDatabaseFrame{
+                .ClipIndex = ClipIndex,
+                .TimeSec = static_cast<f32>(Sample) * Variant.TimeScale / Database.SampleRateHz,
+                .Running = Running[Sample] != 0,
+                .EndSpeedMps = glm::length(core::Vec2{LastStretchM.x, LastStretchM.z}) * Variant.StrideScale() /
+                    std::max(LastStretchSec, 1e-3f),
+                .Phase = Phases[Sample],
+            }
+        );
+        Database.Features.resize(Database.Features.size() + MotionFeatureCount);
+        WriteRawFeatures(
+            Track,
+            Sample,
+            Database.SampleRateHz,
+            Variant.StrideScale(),
+            Database.Features.data() + Database.Features.size() - MotionFeatureCount
+        );
+    }
+}
+
+}  // namespace
+
 MotionDatabase BuildMotionDatabase(
     const asset::SkeletonAssetData& Skeleton,
     const MotionFeatureJoints& Joints,
@@ -395,7 +438,6 @@ MotionDatabase BuildMotionDatabase(
             Database.Clips.push_back(
                 MotionDatabaseClip{
                     .SourceIndex = static_cast<u32>(Clip),
-                    .DurationSec = ClipDurationsSec[Clip],
                     .Variant = Variant,
                 }
             );
@@ -403,51 +445,56 @@ MotionDatabase BuildMotionDatabase(
             if (Track.Hips.size() <= HorizonSamples + 1) {
                 continue;
             }
-            const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
-            const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz, PhaseRules);
-            for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
-                Database.FrameRunning.push_back(Running[Sample]);
-                {
-                    const usize Before = Sample +
-                        static_cast<usize>(std::lround(
-                            MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2] * Database.SampleRateHz
-                        ));
-                    const core::Vec3 Step =
-                        Track.Roots[Sample + HorizonSamples].PositionM - Track.Roots[Before].PositionM;
-                    const f32 Span = static_cast<f32>(Sample + HorizonSamples - Before) / Database.SampleRateHz;
-                    Database.FrameEndSpeedMps.push_back(
-                        glm::length(core::Vec2{Step.x, Step.z}) * Variant.StrideScale() / std::max(Span, 1e-3f)
-                    );
-                }
-                Database.FramePhases.push_back(Phases[Sample]);
-                Database.Frames.push_back(
-                    MotionDatabaseFrame{
-                        .ClipIndex = DatabaseClip,
-                        .TimeSec = static_cast<f32>(Sample) * Variant.TimeScale / Database.SampleRateHz,
-                    }
-                );
-                Database.Features.resize(Database.Features.size() + MotionFeatureCount);
-                WriteRawFeatures(
-                    Track,
-                    Sample,
-                    Database.SampleRateHz,
-                    Variant.StrideScale(),
-                    Database.Features.data() + Database.Features.size() - MotionFeatureCount
-                );
-            }
+            AppendClipFrames(Track, DatabaseClip, Variant, PhaseRules, HorizonSamples, Database);
         }
     }
-    Database.FrameRemainingSec.assign(Database.Frames.size(), 0.0f);
-    for (usize Frame = Database.Frames.size(); Frame-- > 0;) {
-        const bool LastOfClip = Frame + 1 == Database.Frames.size() ||
-            Database.Frames[Frame + 1].ClipIndex != Database.Frames[Frame].ClipIndex;
-        Database.FrameRemainingSec[Frame] = LastOfClip ? 0.0f
-                                                       : Database.FrameRemainingSec[Frame + 1] +
-                (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec);
+    for (usize Index = Database.Frames.size(); Index-- > 1;) {
+        MotionDatabaseFrame& Frame = Database.Frames[Index - 1];
+        const MotionDatabaseFrame& Next = Database.Frames[Index];
+        if (Next.ClipIndex == Frame.ClipIndex) {
+            Frame.RemainingSec = Next.RemainingSec + (Next.TimeSec - Frame.TimeSec);
+        }
     }
     NormalizeFeatures(Database, Weights);
     return Database;
 }
+
+namespace {
+
+[[nodiscard]] std::vector<bool> FindStandingSamples(
+    std::span<const MotionRoot> Roots,
+    f32 SampleRateHz,
+    f32 StandingSpeedMps
+) {
+    std::vector<bool> Standing(Roots.size());
+    for (usize Sample = 0; Sample < Roots.size(); ++Sample) {
+        const usize Before = Sample > 0 ? Sample - 1 : 0;
+        const usize After = std::min(Roots.size() - 1, Sample + 1);
+        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
+        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
+        Standing[Sample] = SpeedMps < StandingSpeedMps;
+    }
+    return Standing;
+}
+
+constexpr usize Never = std::numeric_limits<usize>::max();
+
+// Per sample, how many samples ago it stood still. The order of Standing decides which way time runs.
+[[nodiscard]] std::vector<usize> SamplesSinceStanding(const std::vector<bool>& Standing) {
+    std::vector<usize> Since(Standing.size(), Never);
+    usize Samples = Never;
+    for (usize Sample = 0; Sample < Standing.size(); ++Sample) {
+        if (Standing[Sample]) {
+            Samples = 0;
+        } else if (Samples != Never) {
+            ++Samples;
+        }
+        Since[Sample] = Samples;
+    }
+    return Since;
+}
+
+}  // namespace
 
 std::vector<MotionPhase> LabelMotionPhases(
     std::span<const MotionRoot> Roots,
@@ -459,34 +506,13 @@ std::vector<MotionPhase> LabelMotionPhases(
     if (Count < 2 || SampleRateHz <= 0.0f) {
         return Phases;
     }
-    std::vector<u8> Standing(Count, 0);
-    for (usize Sample = 0; Sample < Count; ++Sample) {
-        const usize Before = Sample > 0 ? Sample - 1 : 0;
-        const usize After = std::min(Count - 1, Sample + 1);
-        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
-        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
-        Standing[Sample] = SpeedMps < Rules.StandingSpeedMps ? 1 : 0;
-    }
+    const std::vector<bool> Standing = FindStandingSamples(Roots, SampleRateHz, Rules.StandingSpeedMps);
+    const std::vector<usize> SinceStanding = SamplesSinceStanding(Standing);
+    std::vector<usize> UntilStanding = SamplesSinceStanding({Standing.rbegin(), Standing.rend()});
+    std::ranges::reverse(UntilStanding);
     const auto Window = static_cast<usize>(std::lround(Rules.WindowSec * SampleRateHz));
-    constexpr usize Never = std::numeric_limits<usize>::max();
-    std::vector<usize> SinceStanding(Count, Never);
-    std::vector<usize> UntilStanding(Count, Never);
     for (usize Sample = 0; Sample < Count; ++Sample) {
-        if (Standing[Sample] != 0) {
-            SinceStanding[Sample] = 0;
-        } else if (Sample > 0 && SinceStanding[Sample - 1] != Never) {
-            SinceStanding[Sample] = SinceStanding[Sample - 1] + 1;
-        }
-    }
-    for (usize Sample = Count; Sample-- > 0;) {
-        if (Standing[Sample] != 0) {
-            UntilStanding[Sample] = 0;
-        } else if (Sample + 1 < Count && UntilStanding[Sample + 1] != Never) {
-            UntilStanding[Sample] = UntilStanding[Sample + 1] + 1;
-        }
-    }
-    for (usize Sample = 0; Sample < Count; ++Sample) {
-        if (Standing[Sample] != 0) {
+        if (Standing[Sample]) {
             Phases[Sample] = MotionPhase::Idle;
         } else if (UntilStanding[Sample] <= Window && UntilStanding[Sample] <= SinceStanding[Sample]) {
             Phases[Sample] = MotionPhase::Stopping;
@@ -514,7 +540,11 @@ std::optional<MotionPhase> WantedMotionPhase(
     return std::nullopt;
 }
 
-bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const MotionPhaseRules& Rules) noexcept {
+bool HasNoGaitChangeAhead(
+    const MotionTrajectoryQuery& Trajectory,
+    f32 MaxTurnRad,
+    const MotionPhaseRules& Rules
+) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
     const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory, Rules);
     if (Phase.has_value()) {
@@ -617,41 +647,22 @@ void BuildMotionQuery(
             );
         }
     }
-    for (usize Point = 0; Trajectory.HasPast && Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
-        const std::array<f32, 4> Raw{
-            Trajectory.PastPositionsM[Point].x,
-            Trajectory.PastPositionsM[Point].y,
-            Trajectory.PastDirections[Point].x,
-            Trajectory.PastDirections[Point].y,
-        };
-        const std::array<usize, 4> Columns{
-            MotionFeaturePastPositionOffset + Point * 2,
-            MotionFeaturePastPositionOffset + Point * 2 + 1,
-            MotionFeaturePastDirectionOffset + Point * 2,
-            MotionFeaturePastDirectionOffset + Point * 2 + 1,
-        };
-        for (usize Item = 0; Item < 4; ++Item) {
-            const usize Column = Columns[Item];
-            OutQuery[Column] = (Raw[Item] - Database.Offset[Column]) / Database.Scale[Column];
+    const auto WriteColumn = [&](usize Column, f32 Value) {
+        OutQuery[Column] = (Value - Database.Offset[Column]) / Database.Scale[Column];
+    };
+    if (Trajectory.HasPast) {
+        for (usize Point = 0; Point < MotionTrajectoryPastTimesSec.size(); ++Point) {
+            WriteColumn(MotionFeaturePastPositionOffset + Point * 2, Trajectory.PastPositionsM[Point].x);
+            WriteColumn(MotionFeaturePastPositionOffset + Point * 2 + 1, Trajectory.PastPositionsM[Point].y);
+            WriteColumn(MotionFeaturePastDirectionOffset + Point * 2, Trajectory.PastDirections[Point].x);
+            WriteColumn(MotionFeaturePastDirectionOffset + Point * 2 + 1, Trajectory.PastDirections[Point].y);
         }
     }
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
-        const std::array<f32, 4> Raw{
-            Trajectory.PositionsM[Point].x,
-            Trajectory.PositionsM[Point].y,
-            Trajectory.Directions[Point].x,
-            Trajectory.Directions[Point].y,
-        };
-        const std::array<usize, 4> Columns{
-            MotionFeatureTrajectoryPositionOffset + Point * 2,
-            MotionFeatureTrajectoryPositionOffset + Point * 2 + 1,
-            MotionFeatureTrajectoryDirectionOffset + Point * 2,
-            MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1,
-        };
-        for (usize Item = 0; Item < 4; ++Item) {
-            const usize Column = Columns[Item];
-            OutQuery[Column] = (Raw[Item] - Database.Offset[Column]) / Database.Scale[Column];
-        }
+        WriteColumn(MotionFeatureTrajectoryPositionOffset + Point * 2, Trajectory.PositionsM[Point].x);
+        WriteColumn(MotionFeatureTrajectoryPositionOffset + Point * 2 + 1, Trajectory.PositionsM[Point].y);
+        WriteColumn(MotionFeatureTrajectoryDirectionOffset + Point * 2, Trajectory.Directions[Point].x);
+        WriteColumn(MotionFeatureTrajectoryDirectionOffset + Point * 2 + 1, Trajectory.Directions[Point].y);
     }
 }
 
@@ -714,21 +725,17 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 
 namespace {
 
-f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
+f32 GaitCost(const MotionDatabaseFrame& Frame, const MotionGaitQuery& Gait) noexcept {
     f32 Cost = 0.0f;
-    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size()) {
-        const i32 FrameRuns = Gait.RunSpeedMps > 0.0f
-            ? ((Database.FrameEndSpeedMps[FrameIndex] > Gait.RunSpeedMps ||
-                (Gait.FlightAlsoRuns && Database.FrameRunning[FrameIndex] != 0))
-                   ? 1
-                   : 0)
-            : static_cast<i32>(Database.FrameRunning[FrameIndex]);
-        if (FrameRuns != Gait.Running) {
+    if (Gait.Running.has_value()) {
+        const bool FrameRuns = Gait.RunSpeedMps > 0.0f
+            ? Frame.EndSpeedMps > Gait.RunSpeedMps || (Gait.FlightAlsoRuns && Frame.Running)
+            : Frame.Running;
+        if (FrameRuns != *Gait.Running) {
             Cost += Gait.MismatchCost;
         }
     }
-    if (Gait.Phase.has_value() && FrameIndex < Database.FramePhases.size() &&
-        Database.FramePhases[FrameIndex] != *Gait.Phase) {
+    if (Gait.Phase.has_value() && Frame.Phase != *Gait.Phase) {
         Cost += Gait.PhaseMismatchCost;
     }
     return Cost;
@@ -746,7 +753,7 @@ f32 MotionFrameCost(
         return std::numeric_limits<f32>::infinity();
     }
     const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
-    f32 Cost = GaitCost(Database, FrameIndex, Gait);
+    f32 Cost = GaitCost(Database.Frames[FrameIndex], Gait);
     for (usize Column = 0; Column < MotionFeatureCount; ++Column) {
         const f32 Delta = Query[Column] - Row[Column];
         Cost += Delta * Delta;
@@ -790,7 +797,7 @@ MotionCostBreakdown MotionFrameCostBreakdown(
         .TrajectoryDirection = GroupCost(MotionFeatureTrajectoryDirectionOffset, MotionFeaturePastPositionOffset),
         .PastTrajectoryPosition = GroupCost(MotionFeaturePastPositionOffset, MotionFeaturePastDirectionOffset),
         .PastTrajectoryDirection = GroupCost(MotionFeaturePastDirectionOffset, MotionFeatureCount),
-        .GaitMismatch = GaitCost(Database, FrameIndex, Gait),
+        .GaitMismatch = GaitCost(Database.Frames[FrameIndex], Gait),
     };
 }
 
@@ -813,7 +820,7 @@ MotionSearchResult SearchMotionDatabase(
             std::abs(Candidate.TimeSec - ExcludeTimeSec) <= ExcludeWindowSec) {
             continue;
         }
-        if (Gait.MinRemainingSec > 0.0f && Database.FrameRemainingSec[Frame] < Gait.MinRemainingSec) {
+        if (Gait.MinRemainingSec > 0.0f && Candidate.RemainingSec < Gait.MinRemainingSec) {
             continue;
         }
         if (!Gait.ExcludedSources.empty() &&
@@ -822,7 +829,7 @@ MotionSearchResult SearchMotionDatabase(
         }
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
         const f32 WinsBelow = Best.Cost * (1.0f - TieCostRatio);
-        f32 Cost = GaitCost(Database, Frame, Gait);
+        f32 Cost = GaitCost(Candidate, Gait);
         for (usize Column = 0; Column < MotionFeatureCount && Cost < WinsBelow; ++Column) {
             const f32 Delta = Query[Column] - Row[Column];
             Cost += Delta * Delta;

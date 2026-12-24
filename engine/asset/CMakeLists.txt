@@ -2,10 +2,15 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Asset)
 add_library(plana_asset STATIC
     src/AssetFormat.cpp
     src/AssetManager.cpp
+    src/AssetManifest.cpp
     src/BuiltinPrimitives.cpp
+    src/CookedAssetReaders.cpp
+    src/HumanoidAvatarJson.cpp
+    src/HumanoidRigNames.cpp
     src/HumanoidTypes.cpp
     src/MaterialRule.cpp
     src/MmdRig.cpp
+    src/WaterFlowMap.cpp
 )
 add_library(plana::asset ALIAS plana_asset)
 

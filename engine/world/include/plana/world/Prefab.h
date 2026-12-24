@@ -38,6 +38,8 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // Levels of descendants below the root.
+    u32 Height = 0;
     u64 ContentHash = 0;
 };
 
@@ -61,7 +63,16 @@ struct PrefabTemplate {
     const core::Uuid& LocalUuid
 );
 
-[[nodiscard]] core::Json MakePrefabInstanceEntities(
+struct PrefabInstanceEntity {
+    core::Uuid Id{};
+    std::string Name;
+    core::Json Components;
+
+    bool operator==(const PrefabInstanceEntity&) const = default;
+};
+
+// One for each entity of the template, in the same order: the root first.
+[[nodiscard]] std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid
@@ -118,6 +129,10 @@ public:
         const auto Found = Templates.find(Path.GetPath());
         return Found != Templates.end() ? Found->second : nullptr;
     }
+    // The next GetOrLoad of it reads the file again.
+    void Forget(const core::PrefabPath& Path) {
+        Templates.erase(Path.GetPath());
+    }
     void Clear() noexcept {
         Templates.clear();
         NewlyReadPaths.clear();
@@ -153,5 +168,7 @@ private:
 }
 [[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
+// The scene places an instance's root, not the prefab.
+void ErasePlacement(core::Json& Transform);
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
 }  // namespace plana::world

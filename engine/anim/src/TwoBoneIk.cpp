@@ -181,7 +181,7 @@ struct LookAtAim {
 [[nodiscard]] LookAtAim FindLookAtAim(const LookAtIkTarget& Target, const core::Vec3& Direction) {
     const f32 YawRad = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
-    const f32 PitchRad = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
+    const f32 PitchRad = std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
     const f32 MaxYawRad =
         std::clamp(std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : LookAtIkTarget{}.MaxYawRad, 0.05f, 2.4f);
     const f32 MaxPitchRad =
@@ -197,7 +197,7 @@ struct LookAtAim {
 }
 
 [[nodiscard]] core::Quat YawThenPitch(f32 YawRad, f32 PitchRad) {
-    return glm::normalize(glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right));
+    return glm::normalize(glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, core::Axis::Right));
 }
 
 void TurnInModelSpace(SkeletonPoseEdit& Pose, i32 Joint, const core::Quat& ModelTurn) {

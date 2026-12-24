@@ -1107,7 +1107,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -1147,7 +1147,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(-WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
             Motion.Posture = anim::LocomotionAnimationState::Jumping;
@@ -1201,7 +1201,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -1225,7 +1225,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -1.6f};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
             const f32 SoleM = World.Get<anim::FootPlacementComponent>(Entity).SoleHeightM;
@@ -1280,7 +1280,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -1303,7 +1303,7 @@ TEST_CASE(
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -SpeedMps};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         return World.Get<anim::AnimatorRuntimeComponent>(Entity).BlendWeights;

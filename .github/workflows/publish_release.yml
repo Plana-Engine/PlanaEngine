@@ -1,0 +1,57 @@
+name: Publish release
+
+# Makes a build of the Release workflow this repository's latest release, where every installed launcher finds it.
+# The person who holds the release key makes the signature with scripts/release/sign_release.ps1: it is their approval, and
+# without it nothing is published and no launcher would accept it. Never delete one of these releases: later ones point to
+# the packs that did not change since.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Id of the Release run to publish
+        required: true
+      signature:
+        description: Signature of its manifest.json, from scripts/release/sign_release.ps1
+        required: true
+
+permissions:
+  contents: write
+  actions: read # To download the build.
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      SIGNATURE: ${{ inputs.signature }}
+    steps:
+      # The only code of others here; everything with the right to publish stays in this small job.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check and publish
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          gh run download $env:BUILD_RUN --name release --dir $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & scripts/release/verify_release.ps1 -Folder $release -Signature $env:SIGNATURE
+          $commit = gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" --jq .head_sha
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Content (Join-Path $release "manifest.json.sig") $env:SIGNATURE -Encoding ascii
+          $manifest = Get-Content (Join-Path $release "manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
+          $files = @(Get-ChildItem $release -File -Exclude contents.txt | ForEach-Object FullName)
+          gh release create "v$($manifest.version)" $files --target $commit --title $manifest.title --notes "" --latest
+          exit $LASTEXITCODE

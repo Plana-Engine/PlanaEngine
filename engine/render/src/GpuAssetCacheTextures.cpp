@@ -1,4 +1,4 @@
-#include <algorithm>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,30 +36,6 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
 
 }  // namespace
 
-void GpuAssetCache::ImplState::RetireTextureResources(const CachedGpuTexture& Texture) {
-    if (Texture.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        if (Texture.IsCubemap) {
-            Device->UnregisterBindlessCubemap(Texture.BindlessIndex);
-        } else {
-            Device->UnregisterBindlessTexture(Texture.BindlessIndex);
-        }
-    }
-    if (Texture.GpuTexture.IsValid()) {
-        Device->DestroyTexture(Texture.GpuTexture);
-    }
-}
-
-void GpuAssetCache::ImplState::LogTextureFallback(
-    CachedGpuTexture& Entry,
-    std::string_view Path,
-    std::string_view Reason
-) {
-    if (!Entry.FailureLogged) {
-        Entry.FailureLogged = true;
-        PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", Path, Reason);
-    }
-}
-
 u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     asset::AssetManager& Assets,
     std::string_view LogicalPath,
@@ -71,60 +47,27 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     }
 
     const std::string Key(LogicalPath);
-    auto& Entry = TexturesByPath[Key];
+    CachedGpuTexture& Entry = TexturesByPath[Key];
     Entry.LastUseMark = UseMark;
-    const asset::AssetLoadState State =
-        Entry.CpuLease.IsValid() ? Assets.GetTextureState(Entry.CpuLease.Get()) : asset::AssetLoadState::Unloaded;
-    if (State == asset::AssetLoadState::Unloaded) {
-        Entry.CpuLease = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
-    } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
-        Assets.Wait(Entry.CpuLease.Get());
-    }
+    EnsureLoading(Assets, Entry.CpuLease, WaitIfLoading, [&] {
+        return WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
+    });
 
-    const u32 Current = Entry.UploadedFrom.IsValid() ? Entry.BindlessIndex : FallbackBindless;
+    // Until the new asset is up, a swapped texture keeps its old GPU copy.
+    const u32 Current = Entry.UploadedFrom.IsValid() ? Entry.Gpu.BindlessIndex : FallbackBindless;
     if (Entry.UploadedFrom.IsValid() && Entry.UploadedFrom == Entry.CpuLease.Get()) {
         return Current;
     }
-
     const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuLease.Get());
     if (!CpuTexture || CpuTexture->Mips.empty()) {
         return Current;
     }
 
     usize TotalBytes = 0;
-    for (const asset::TextureMipPayload& Mip : CpuTexture->Mips) {
-        TotalBytes += Mip.Pixels.size();
-    }
-    if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
-        return Current;
-    }
-    const rhi::Format GpuFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat);
-    if (GpuFormat == rhi::Format::Undefined) {
-        LogTextureFallback(Entry, Key, "its pixel format cannot be uploaded");
-        return Current;
-    }
-
-    const rhi::TextureHandle GpuTexture = Device->CreateTexture(
-        rhi::TextureDescription{
-            .Width = CpuTexture->Header.Width,
-            .Height = CpuTexture->Header.Height,
-            .MipLevels = CpuTexture->Header.MipLevels,
-            .ArrayLayers = std::max(1u, CpuTexture->Header.ArrayLayers),
-            .Dimension = CpuTexture->Header.IsCubemap != 0 ? rhi::TextureDimension::TextureCube
-                                                           : rhi::TextureDimension::Texture2D,
-            .PixelFormat = GpuFormat,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = Key,
-        }
-    );
-    if (!GpuTexture.IsValid()) {
-        LogTextureFallback(Entry, Key, "creating the GPU texture failed");
-        return Current;
-    }
-
     std::vector<rhi::TextureUploadSlice> Slices;
     Slices.reserve(CpuTexture->Mips.size());
     for (const asset::TextureMipPayload& Mip : CpuTexture->Mips) {
+        TotalBytes += Mip.Pixels.size();
         Slices.push_back(
             rhi::TextureUploadSlice{
                 .MipLevel = Mip.MipLevel,
@@ -134,36 +77,41 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
             }
         );
     }
-
-    if (!Device->UploadTextureSubresources(GpuTexture, Slices, rhi::ResourceState::ShaderRead)) {
-        Device->DestroyTexture(GpuTexture);
-        LogTextureFallback(Entry, Key, "uploading its mips failed (size does not match the format?)");
+    if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
         return Current;
     }
 
-    const bool IsCube = (CpuTexture->Header.IsCubemap != 0);
-    const u32 BoundSlot = IsCube ? Device->RegisterBindlessCubemap(GpuTexture, MaterialSampler)
-                                 : Device->RegisterBindlessTexture(GpuTexture, MaterialSampler);
-    if (BoundSlot == rhi::Device::InvalidBindlessIndex) {
-        Device->DestroyTexture(GpuTexture);
-        LogTextureFallback(Entry, Key, "no free bindless texture slot");
+    const core::Result<SampledTexture> Created = CreateSampledTexture(
+        *Device,
+        MaterialSampler,
+        rhi::TextureDescription{
+            .Width = CpuTexture->Header.Width,
+            .Height = CpuTexture->Header.Height,
+            .MipLevels = CpuTexture->Header.MipLevels,
+            .ArrayLayers = CpuTexture->Header.ArrayLayers,
+            .Dimension = CpuTexture->Header.IsCubemap != 0 ? rhi::TextureDimension::TextureCube
+                                                           : rhi::TextureDimension::Texture2D,
+            .PixelFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat),
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = Key,
+        },
+        Slices
+    );
+    if (!Created) {
+        if (!Entry.FailureLogged) {
+            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", Key, Created.error().Message);
+        }
+        Entry.FailureLogged = true;
         return Current;
     }
-
-    RetireTextureResources(Entry);
-    Entry.GpuTexture = GpuTexture;
-    Entry.IsCubemap = IsCube;
-    Entry.BindlessIndex = BoundSlot;
+    DestroySampledTexture(*Device, Entry.Gpu);
+    Entry.Gpu = *Created;
     Entry.UploadedFrom = Entry.CpuLease.Get();
-    FrameUploadedBytes += TotalBytes;
-    TotalUploadedBytes += TotalBytes;
-    return Entry.BindlessIndex;
+    CountUpload(TotalBytes);
+    return Entry.Gpu.BindlessIndex;
 }
 
 u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading) {
-    if (!Impl) {
-        return rhi::Device::InvalidBindlessIndex;
-    }
     return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
 }
 

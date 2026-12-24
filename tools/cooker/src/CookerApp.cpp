@@ -1,6 +1,7 @@
 #include "plana/cooker/CookerApp.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <format>
@@ -18,6 +19,7 @@
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
+#include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -27,7 +29,7 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, Texture, Audio, Video & VMD Motion Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
@@ -36,6 +38,7 @@ std::string GetCookerUsageText() {
            "panorama\n"
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
+           "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -56,58 +59,63 @@ std::string GetCookerUsageText() {
            "  -h, --help                 Show this help message\n";
 }
 
+namespace {
+
+struct ValueArgument {
+    std::string_view Name;
+    std::string CookerCliOptions::* Target = nullptr;
+};
+
+constexpr std::array<ValueArgument, 8> ValueArguments{{
+    {.Name = "--input", .Target = &CookerCliOptions::InputPath},
+    {.Name = "-i", .Target = &CookerCliOptions::InputPath},
+    {.Name = "--output", .Target = &CookerCliOptions::OutputCookedDirectory},
+    {.Name = "-o", .Target = &CookerCliOptions::OutputCookedDirectory},
+    {.Name = "--prefix", .Target = &CookerCliOptions::LogicalPrefix},
+    {.Name = "--model", .Target = &CookerCliOptions::ModelPath},
+    {.Name = "--model-prefix", .Target = &CookerCliOptions::ModelPrefix},
+    {.Name = "--package", .Target = &CookerCliOptions::PackageGame},
+}};
+
+struct SwitchArgument {
+    std::string_view Name;
+    bool CookerCliOptions::* Target = nullptr;
+    bool Value = true;
+};
+
+constexpr std::array<SwitchArgument, 7> SwitchArguments{{
+    {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
+    {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
+    {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
+    {.Name = "--no-mips", .Target = &CookerCliOptions::GenerateMipmaps, .Value = false},
+    {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
+    {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
+    {.Name = "--json", .Target = &CookerCliOptions::PrintJson},
+}};
+
+}  // namespace
+
 core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view> Args) {
     CookerCliOptions Options{};
-
-    for (std::size_t Index = 0; Index < Args.size(); ++Index) {
+    for (usize Index = 0; Index < Args.size() && !Options.ShowHelp; ++Index) {
         const std::string_view Arg = Args[Index];
-        const auto TakeValue = [&]() -> std::optional<std::string> {
-            if (Index + 1 >= Args.size()) {
-                return std::nullopt;
-            }
-            return std::string(Args[++Index]);
-        };
-        const auto MissingValue = [Arg]() {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("Missing value for '{}'", Arg));
-        };
-
-        if (Arg == "-h" || Arg == "--help") {
-            Options.ShowHelp = true;
-            return Options;
+        if (const auto Switch = std::ranges::find(SwitchArguments, Arg, &SwitchArgument::Name);
+            Switch != SwitchArguments.end()) {
+            Options.*(Switch->Target) = Switch->Value;
+            continue;
         }
-        std::string* ValueTarget = nullptr;
-        if (Arg == "--input" || Arg == "-i") {
-            ValueTarget = &Options.InputPath;
-        } else if (Arg == "--output" || Arg == "-o") {
-            ValueTarget = &Options.OutputCookedDirectory;
-        } else if (Arg == "--prefix") {
-            ValueTarget = &Options.LogicalPrefix;
-        } else if (Arg == "--model") {
-            ValueTarget = &Options.ModelPath;
-        } else if (Arg == "--model-prefix") {
-            ValueTarget = &Options.ModelPrefix;
-        } else if (Arg == "--package") {
-            ValueTarget = &Options.PackageGame;
-        } else if (Arg == "--no-lods") {
-            Options.GenerateLods = false;
-        } else if (Arg == "--no-mips") {
-            Options.GenerateMipmaps = false;
-        } else if (Arg == "--force") {
-            Options.ForceRecook = true;
-        } else if (Arg == "--compress-textures") {
-            Options.CompressTextures = true;
-        } else if (Arg == "--json") {
-            Options.PrintJson = true;
-        } else {
+        const auto Option = std::ranges::find(ValueArguments, Arg, &ValueArgument::Name);
+        if (Option == ValueArguments.end()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("Unknown option: '{}'", Arg));
         }
-        if (ValueTarget != nullptr) {
-            std::optional<std::string> Value = TakeValue();
-            if (!Value) {
-                return MissingValue();
-            }
-            *ValueTarget = std::move(*Value);
+        if (Index + 1 == Args.size()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("Missing value for '{}'", Arg));
         }
+        ++Index;
+        Options.*(Option->Target) = Args[Index];
+    }
+    if (Options.ShowHelp) {
+        return Options;
     }
 
     if (Options.InputPath.empty()) {
@@ -320,6 +328,47 @@ i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path
     return 0;
 }
 
+i32 RunWaterFlowCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
+    const core::Result<WaterFlowCookSummary> Cooked = CookWaterFlowFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        WaterFlowCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    const WaterFlowCookSummary& Water = *Cooked;
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"ok", true},
+            {"water_flow_key", Water.LogicalKey},
+            {"surface_mesh_key", Water.SurfaceMeshKey},
+            {"cooked_path", Water.CookedRelativePath},
+            {"skipped_up_to_date", Water.SkippedUpToDate},
+            {"manifest_path", Water.ManifestPath},
+        };
+        if (!Water.SkippedUpToDate) {
+            Report["cell_count_x"] = Water.CellCountX;
+            Report["cell_count_z"] = Water.CellCountZ;
+            Report["simulated_sec"] = Water.SimulatedSec;
+        }
+        std::cout << core::ToCanonicalJsonText(Report);
+    } else if (Water.SkippedUpToDate) {
+        PLANA_LOG_INFO("Water flow '{}' is already cooked from this source", Water.LogicalKey);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked water flow '{}' -> {} ({} x {} cells, settled within {:.0f} s)",
+            Water.LogicalKey,
+            Water.CookedRelativePath,
+            Water.CellCountX,
+            Water.CellCountZ,
+            Water.SimulatedSec
+        );
+    }
+    return 0;
+}
+
 i32 RunPackage(const CookerCliOptions& Options) {
     const core::Result<GamePackageSummary> Packaged =
         PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
@@ -328,12 +377,11 @@ i32 RunPackage(const CookerCliOptions& Options) {
         return 1;
     }
     PLANA_LOG_INFO(
-        "Packaged '{}' into {} ({} files in {}, {} files copied)",
+        "Packaged '{}' into {} ({} files in {})",
         Options.PackageGame,
         Options.OutputCookedDirectory,
         Packaged->PackedFileCount,
-        Packaged->PakPath,
-        Packaged->CopiedFileCount
+        Packaged->PakPath
     );
     return 0;
 }
@@ -378,6 +426,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         return 1;
     }
     GltfCookSummary Total{};
+    core::Json Humanoids = core::Json::MakeArray();
     for (const GltfSource& Source : Sources) {
         GltfCookOptions GltfOptions{};
         GltfOptions.GenerateLods = Options.GenerateLods;
@@ -398,6 +447,13 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         Total.AnimationsCooked += Cooked->AnimationsCooked;
         Total.SkippedUpToDateCount += Cooked->SkippedUpToDateCount;
         Total.ManifestPath = Cooked->ManifestPath;
+        if (Cooked->Humanoid.has_value()) {
+            Humanoids.PushBack({
+                {"model", Cooked->Humanoid->Model},
+                {"mapped_bones", Cooked->Humanoid->MappedBones},
+                {"missing_required_bones", Cooked->Humanoid->MissingRequiredBones},
+            });
+        }
     }
     if (Options.PrintJson) {
         const core::Json Report{
@@ -408,6 +464,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
             {"materials_cooked", Total.MaterialsCooked},
             {"skeletons_cooked", Total.SkeletonsCooked},
             {"animations_cooked", Total.AnimationsCooked},
+            {"humanoids", std::move(Humanoids)},
             {"skipped_up_to_date", Total.SkippedUpToDateCount},
             {"manifest_path", Total.ManifestPath},
         };
@@ -443,6 +500,9 @@ i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& Fi
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
         return RunMaterialCook(Options, File);
+    }
+    if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
+        return RunWaterFlowCook(Options, File);
     }
     return RunGltfCook(Options, {GltfSource{.File = File, .LogicalPrefix = Options.LogicalPrefix}});
 }

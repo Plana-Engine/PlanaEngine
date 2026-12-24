@@ -82,15 +82,6 @@ struct EnumEntry {
     i64 Value = 0;
 };
 
-enum class NumberArrayRead : u8 {
-    Ok,
-    WrongShape,
-    NotFinite,
-};
-
-[[nodiscard]] NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out);
-[[nodiscard]] NumberArrayRead ReadNumberArray(const Json& Value, std::span<f64> Out);
-
 template <typename ValueType>
 struct FieldCodec;
 
@@ -367,7 +358,7 @@ struct FieldCodec<std::vector<ElementType>> {
     }
 };
 
-[[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions);
+[[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind);
 
 template <typename ValueType>
 concept HasFieldSchema = requires {
@@ -385,7 +376,7 @@ template <typename ValueType>
     if constexpr (HasFieldSchema<ValueType>) {
         return FieldCodec<ValueType>::Schema();
     } else {
-        return BuildKindSchema(FieldCodec<ValueType>::Kind, FieldKind::Int32, {});
+        return BuildKindSchema(FieldCodec<ValueType>::Kind, FieldKind::Int32);
     }
 }
 
@@ -490,8 +481,11 @@ struct FieldDescriptor {
     std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
     std::function<Json(const void*, usize, FieldFilter)> ReadArrayElementJson;
-    std::function<Result<void>(void*, const Json&)> WriteJson;
+    // These two store the value without checking AllowedStrings, Minimum or Maximum. Call WriteJson() instead.
+    std::function<Result<void>(void*, const Json&)> AssignJson;
     std::function<Result<void>(void*, const Json&)> MergeJson;
+
+    [[nodiscard]] Result<void> WriteJson(void* Instance, const Json& Value) const;
 
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
@@ -515,7 +509,8 @@ public:
     std::vector<std::string> RequiredComponents;
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
-    std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
+    // Runs the edit on a copy and keeps the copy only if the edit succeeds. Empty for a type that cannot be copied.
+    std::function<Result<void>(void*, const std::function<Result<void>(void*)>&)> EditCopyThenCommit;
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
@@ -548,14 +543,15 @@ public:
         Descriptor.RuntimeOnly = requires { typename ClassType::RuntimeOf; };
         Descriptor.SizeBytes = sizeof(ClassType);
         if constexpr (std::is_copy_constructible_v<ClassType> && std::is_move_assignable_v<ClassType>) {
-            Descriptor.RunTransactional = [](void* RawInstance, const std::function<bool(void*)>& Mutator) -> bool {
+            Descriptor.EditCopyThenCommit = [](void* RawInstance,
+                                               const std::function<Result<void>(void*)>& Edit) -> Result<void> {
                 auto* Typed = static_cast<ClassType*>(RawInstance);
                 ClassType Staged(*Typed);
-                if (!Mutator(&Staged)) {
-                    return false;
+                if (Result<void> Edited = Edit(&Staged); !Edited) {
+                    return Edited;
                 }
                 *Typed = std::move(Staged);
-                return true;
+                return {};
             };
         }
     }
@@ -600,26 +596,6 @@ public:
         });
     }
 
-    template <typename EnumType>
-        requires std::is_enum_v<EnumType>
-    TypeBuilder& EnumField(std::string_view CppName, EnumType ClassType::* MemberPtr) {
-        return AddEnumField<EnumType>(CppName, [MemberPtr](auto& Instance) -> auto& {
-            return Instance.*MemberPtr;
-        });
-    }
-
-    template <typename NestedType, typename EnumType>
-        requires std::is_enum_v<EnumType>
-    TypeBuilder& EnumField(
-        std::string_view CppName,
-        NestedType ClassType::* NestedPtr,
-        EnumType NestedType::* MemberPtr
-    ) {
-        return AddEnumField<EnumType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
-            return (Instance.*NestedPtr).*MemberPtr;
-        });
-    }
-
     TypeBuilder& Describe(std::string_view Text) {
         FieldDescriptor& Last = LastField();
         Last.Description = std::string(Text);
@@ -632,7 +608,7 @@ public:
         return *this;
     }
 
-    TypeBuilder& ReadOnly() {
+    TypeBuilder& ReadOnlyNotSaved() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;
@@ -666,7 +642,7 @@ public:
             Descriptor.Name,
             Last.CppName
         );
-        Last.WriteJson = Last.MergeJson;
+        Last.AssignJson = Last.MergeJson;
         return *this;
     }
 
@@ -679,18 +655,6 @@ public:
             Last.CppName
         );
         Last.AllowedStrings.assign(Values.begin(), Values.end());
-        Last.WriteJson = [Write = std::move(Last.WriteJson),
-                          Allowed = Last.AllowedStrings](void* RawInstance, const Json& Value) -> Result<void> {
-            const std::string* Text = Value.AsString();
-            if (Text != nullptr && std::ranges::find(Allowed, *Text) == Allowed.end()) {
-                std::string Known;
-                for (const std::string& Name : Allowed) {
-                    Known += Known.empty() ? Name : ", " + Name;
-                }
-                return Fail(ErrorCode::InvalidData, std::format("unknown value '{}' (known: {})", *Text, Known));
-            }
-            return Write(RawInstance, Value);
-        };
         return *this;
     }
 
@@ -708,10 +672,8 @@ public:
     }
 
     TypeBuilder& Step(f64 DragStep) {
-        PLANA_ASSERT(!Descriptor.Fields.empty() && DragStep > 0.0, "Step() needs a field before it and a step > 0");
-        if (!Descriptor.Fields.empty()) {
-            Descriptor.Fields.back().Step = DragStep;
-        }
+        PLANA_ASSERT(DragStep > 0.0, "Step({}): needs a step > 0", DragStep);
+        LastField().Step = DragStep;
         return *this;
     }
 
@@ -749,7 +711,7 @@ private:
                 );
             };
         }
-        NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
+        NewField.AssignJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
             return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value);
         };
         if constexpr (requires(MemberType& Target, const Json& Value) {
@@ -763,52 +725,13 @@ private:
         return *this;
     }
 
-    template <typename EnumType, typename AccessFunction>
-    TypeBuilder& AddEnumField(std::string_view CppName, AccessFunction Access) {
-        FieldDescriptor NewField{};
-        NewField.JsonKey = JsonKeyFromCppName(CppName);
-        NewField.CppName = std::string(CppName);
-        NewField.Kind = FieldKind::Enum;
-        for (const EnumType Value : EnumValues<EnumType>) {
-            NewField.EnumOptions.push_back(
-                EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
-            );
-        }
-
-        NewField.ReadJson = [Access](const void* RawInstance, FieldFilter) -> Json {
-            return std::string(EnumName(Access(*static_cast<const ClassType*>(RawInstance))));
-        };
-        NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
-            const std::string* Wanted = Value.AsString();
-            if (Wanted == nullptr) {
-                return Fail(ErrorCode::InvalidData, "expected an enum name string");
-            }
-            const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted);
-            if (!Parsed.has_value()) {
-                return Fail(ErrorCode::InvalidData, std::format("unknown enum value '{}'", *Wanted));
-            }
-            Access(*static_cast<ClassType*>(RawInstance)) = *Parsed;
-            return {};
-        };
-
-        Descriptor.Fields.push_back(std::move(NewField));
-        return *this;
-    }
-
     FieldDescriptor& LastField() {
-        PLANA_ASSERT(!Descriptor.Fields.empty(), "Describe()/Transient()/ReadOnly() need a field before them");
-        if (Descriptor.Fields.empty()) {
-            Descriptor.Fields.emplace_back();
-        }
+        PLANA_VERIFY(!Descriptor.Fields.empty(), "{}: a field setting was called before any Field()", Descriptor.Name);
         return Descriptor.Fields.back();
     }
 
     TypeBuilder& SetLimits(std::optional<f64> Min, std::optional<f64> Max) {
-        PLANA_ASSERT(!Descriptor.Fields.empty(), "Range()/AtLeast()/AtMost() needs a field before it");
-        if (Descriptor.Fields.empty()) {
-            return *this;
-        }
-        FieldDescriptor& Last = Descriptor.Fields.back();
+        FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
             Last.SupportsRange(),
             "{}.{}: Range()/AtLeast()/AtMost() needs a number or vector field",
@@ -818,13 +741,6 @@ private:
         PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.CppName);
         Last.Minimum = Min;
         Last.Maximum = Max;
-        std::function<Result<void>(void*, const Json&)> Inner = std::move(Last.WriteJson);
-        Last.WriteJson = [Inner = std::move(Inner), Min, Max](void* RawInstance, const Json& Value) -> Result<void> {
-            if (Result<void> Within = FieldDescriptor::CheckLimits(Min, Max, Value); !Within) {
-                return Within;
-            }
-            return Inner(RawInstance, Value);
-        };
         return *this;
     }
 
@@ -836,6 +752,13 @@ private:
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
+        }
+        if constexpr (std::is_enum_v<MemberType>) {
+            for (const MemberType Value : EnumValues<MemberType>) {
+                NewField.EnumOptions.push_back(
+                    EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
+                );
+            }
         }
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;

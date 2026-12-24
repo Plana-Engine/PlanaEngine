@@ -15,6 +15,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -53,7 +54,7 @@ struct SimFingerprint {
     if (Avatar != nullptr) {
         const plana::asset::HumanoidBoneId Bone = Avatar->FindBoneByJointIndex(static_cast<plana::u32>(Joint));
         if (Bone != plana::asset::HumanoidBoneId::Invalid) {
-            return plana::asset::HumanoidBoneIdToPascalName(Bone);
+            return std::string(plana::core::EnumName(Bone));
         }
         for (const plana::asset::SpringBoneSpringDescription& Spring : Avatar->SpringBones.Springs) {
             for (const plana::asset::SpringBoneJointDescription& SpringJoint : Spring.Joints) {

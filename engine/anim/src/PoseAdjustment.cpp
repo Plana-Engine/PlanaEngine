@@ -147,34 +147,34 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
         if (Action != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping) {
+            if (!Item.UpperLayerSettings->Looping) {
                 Run.UpperBodyTimeSec = 0.0f;
             }
             Run.ActiveUpperBodyAction = Action;
         }
         const f32 PreviousLayerTimeSec = Run.UpperBodyTimeSec;
         Run.UpperBodyTimeSec += PlaybackDeltaSec;
-        if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
-            Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
+        if (Item.UpperLayerSettings->Looping) {
+            Run.UpperBodyTimeSec = KeepLoopTimePrecise(Run.UpperBodyTimeSec, LayerDuration);
         }
         BuildUpperBodyBoneMask(
             Skeleton,
             State.Avatar.get(),
-            Item.UpperSpineFeather,
-            Item.UpperChestFeather,
+            Item.UpperLayerSettings->SpineFeatherWeight,
+            Item.UpperLayerSettings->ChestFeatherWeight,
             Scratch.BoneMask
         );
         SampleResolvedClip(
             Skeleton,
             Item.UpperLayerClip,
             Run.UpperBodyTimeSec,
-            Item.UpperLayerLooping,
+            Item.UpperLayerSettings->Looping,
             Scratch.PoseC,
             Scratch,
             nullptr
         );
         std::span<const JointLocalTransform> AdditiveRef{};
-        if (Item.UpperLayerAdditive) {
+        if (Item.UpperLayerSettings->Additive) {
             SampleResolvedClip(Skeleton, Item.UpperLayerClip, 0.0f, false, Scratch.PoseD, Scratch, nullptr);
             AdditiveRef = Scratch.PoseD;
         }
@@ -183,11 +183,11 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
             Scratch.PoseC,
             Scratch.BoneMask,
             Weight,
-            Item.UpperLayerAdditive,
+            Item.UpperLayerSettings->Additive,
             Item.MeshRun->LocalPoses,
             AdditiveRef
         );
-        if (!Item.UpperLayerLooping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
+        if (!Item.UpperLayerSettings->Looping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
@@ -558,91 +558,103 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     ApplyFootLockStep(Item);
 }
 
+namespace {
+
+core::Vec3 ToModelSpace(const EvaluationWorkItem& Item, const core::WorldPosition64& WorldPosition) {
+    const auto InverseOf = [](f32 Scale) {
+        return std::abs(Scale) > 1e-4f ? 1.0f / Scale : 1.0f;
+    };
+    const core::Vec3& Scale = Item.EntityWorldScale;
+    const core::Vec3 FromEntity{WorldPosition.OffsetFrom(Item.EntityWorldPosition)};
+    return (glm::inverse(Item.EntityWorldRotation) * FromEntity) *
+        core::Vec3{InverseOf(Scale.x), InverseOf(Scale.y), InverseOf(Scale.z)};
+}
+
+void LookAtTarget(EvaluationWorkItem& Item, const LookAtIkComponent& LookAt) {
+    const auto& Joints = Item.State->Joints;
+    SolveLookAtIk(
+        *Item.Skeleton,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
+        Item.MeshRun->SkinningMatrices,
+        LookAtIkTarget{
+            .Enabled = true,
+            .UpperChestJointIndex = Joints.UpperChest,
+            .NeckJointIndex = Joints.Neck,
+            .HeadJointIndex = Joints.Head,
+            .LeftEyeJointIndex = Joints.LeftEye,
+            .RightEyeJointIndex = Joints.RightEye,
+            .TargetModelPosition = ToModelSpace(Item, LookAt.TargetWorld),
+            .Weight = LookAt.Weight,
+            .MaxYawRad = core::ToRadians(LookAt.MaxYawDeg).Value,
+            .MaxPitchRad = core::ToRadians(LookAt.MaxPitchDeg).Value,
+            .HasHeadTPoseModelRotation = Joints.HasHeadTPose,
+            .HeadTPoseModelRotation = Joints.HeadTPoseModelRotation,
+        }
+    );
+}
+
+struct ArmJoints {
+    i32 Upper = -1;
+    i32 Lower = -1;
+    i32 Hand = -1;
+};
+
+void ReachWithArm(
+    EvaluationWorkItem& Item,
+    const ArmJoints& Arm,
+    const core::Vec3& TargetModelM,
+    const core::Vec3& ElbowDirection,
+    const core::Vec3& DefaultElbowDirection
+) {
+    if (Arm.Upper < 0 || Arm.Lower < 0 || Arm.Hand < 0) {
+        return;
+    }
+    const f32 Length = glm::length(ElbowDirection);
+    SolveTwoBoneIk(
+        *Item.Skeleton,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
+        Item.MeshRun->SkinningMatrices,
+        TwoBoneIkTarget{
+            .Enabled = true,
+            .RootJointIndex = Arm.Upper,
+            .MidJointIndex = Arm.Lower,
+            .EndJointIndex = Arm.Hand,
+            .TargetModelPosition = TargetModelM,
+            .PoleVectorModelDirection =
+                Length > 1e-4f ? ElbowDirection / Length : glm::normalize(DefaultElbowDirection),
+            .Weight = Item.HandComponent->Weight,
+        }
+    );
+}
+
+}  // namespace
+
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
-    EntityAnimationCache& State = *Item.State;
-    SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-
-    if (const LookAtIkComponent* LookAt = Item.LookAtComponent;
-        LookAt != nullptr && LookAt->Weight > 1e-3f && State.Joints.Head >= 0) {
-        const core::DVec3 WorldDelta = LookAt->TargetWorld.OffsetFrom(Item.EntityWorldPosition);
-        const core::Vec3 RelativeWorld{
-            static_cast<f32>(WorldDelta.x),
-            static_cast<f32>(WorldDelta.y),
-            static_cast<f32>(WorldDelta.z)
-        };
-        const core::Vec3 InverseScale{
-            (std::abs(Item.EntityWorldScale.x) > 1e-4f) ? (1.0f / Item.EntityWorldScale.x) : 1.0f,
-            (std::abs(Item.EntityWorldScale.y) > 1e-4f) ? (1.0f / Item.EntityWorldScale.y) : 1.0f,
-            (std::abs(Item.EntityWorldScale.z) > 1e-4f) ? (1.0f / Item.EntityWorldScale.z) : 1.0f,
-        };
-        const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRotation) * RelativeWorld) * InverseScale;
-
-        SolveLookAtIk(
-            Skeleton,
-            Shown.LocalPoses,
-            Shown.ModelSpaceMatrices,
-            Shown.SkinningMatrices,
-            LookAtIkTarget{
-                .Enabled = true,
-                .UpperChestJointIndex = State.Joints.UpperChest,
-                .NeckJointIndex = State.Joints.Neck,
-                .HeadJointIndex = State.Joints.Head,
-                .LeftEyeJointIndex = State.Joints.LeftEye,
-                .RightEyeJointIndex = State.Joints.RightEye,
-                .TargetModelPosition = TargetModel,
-                .Weight = LookAt->Weight,
-                .MaxYawRad = core::ToRadians(LookAt->MaxYawDeg).Value,
-                .MaxPitchRad = core::ToRadians(LookAt->MaxPitchDeg).Value,
-                .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
-                .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRotation,
-            }
-        );
+    const auto& Joints = Item.State->Joints;
+    if (Item.LookAtComponent != nullptr && Item.LookAtComponent->Weight > 1e-3f && Joints.Head >= 0) {
+        LookAtTarget(Item, *Item.LookAtComponent);
     }
-
-    if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Weight > 1e-3f) {
-        const f32 LPoleLength = glm::length(Hand->LeftPoleModelDirection);
-        const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModelDirection / LPoleLength)
-                                                           : glm::normalize(HandIkComponent{}.LeftPoleModelDirection);
-        const f32 RPoleLength = glm::length(Hand->RightPoleModelDirection);
-        const core::Vec3 RPoleUnit = (RPoleLength > 1e-4f) ? (Hand->RightPoleModelDirection / RPoleLength)
-                                                           : glm::normalize(HandIkComponent{}.RightPoleModelDirection);
-
-        if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
-            SolveTwoBoneIk(
-                Skeleton,
-                Shown.LocalPoses,
-                Shown.ModelSpaceMatrices,
-                Shown.SkinningMatrices,
-                TwoBoneIkTarget{
-                    .Enabled = true,
-                    .RootJointIndex = State.Joints.LeftUpperArm,
-                    .MidJointIndex = State.Joints.LeftLowerArm,
-                    .EndJointIndex = State.Joints.LeftHand,
-                    .TargetModelPosition = Hand->LeftTargetModelM,
-                    .PoleVectorModelDirection = LPoleUnit,
-                    .Weight = Hand->Weight,
-                }
-            );
-        }
-        if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
-            SolveTwoBoneIk(
-                Skeleton,
-                Shown.LocalPoses,
-                Shown.ModelSpaceMatrices,
-                Shown.SkinningMatrices,
-                TwoBoneIkTarget{
-                    .Enabled = true,
-                    .RootJointIndex = State.Joints.RightUpperArm,
-                    .MidJointIndex = State.Joints.RightLowerArm,
-                    .EndJointIndex = State.Joints.RightHand,
-                    .TargetModelPosition = Hand->RightTargetModelM,
-                    .PoleVectorModelDirection = RPoleUnit,
-                    .Weight = Hand->Weight,
-                }
-            );
-        }
+    if (Item.HandComponent == nullptr || Item.HandComponent->Weight <= 1e-3f) {
+        return;
     }
+    const HandIkComponent& Hands = *Item.HandComponent;
+    const HandIkComponent Defaults{};
+    ReachWithArm(
+        Item,
+        {.Upper = Joints.LeftUpperArm, .Lower = Joints.LeftLowerArm, .Hand = Joints.LeftHand},
+        Hands.LeftTargetModelM,
+        Hands.LeftPoleModelDirection,
+        Defaults.LeftPoleModelDirection
+    );
+    ReachWithArm(
+        Item,
+        {.Upper = Joints.RightUpperArm, .Lower = Joints.RightLowerArm, .Hand = Joints.RightHand},
+        Hands.RightTargetModelM,
+        Hands.RightPoleModelDirection,
+        Defaults.RightPoleModelDirection
+    );
 }
 
 }  // namespace plana::anim

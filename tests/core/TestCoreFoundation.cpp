@@ -151,8 +151,8 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(Problems.OmittedCount == 1u);
 
     CHECK(History.Read(All.LastSequence, LogLevel::Debug, 10).Entries.empty());
-    CHECK(History.CountAfter(3, LogLevel::Warn) == 1u);
-    CHECK(History.CountAfter(0, LogLevel::Error) == 1u);
+    CHECK(History.CountOfLevelAfter(3, LogLevel::Warn) == 1u);
+    CHECK(History.CountOfLevelAfter(0, LogLevel::Error) == 1u);
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     PLANA_LOG_WARN("log history marker {}", 7);

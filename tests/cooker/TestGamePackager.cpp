@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -11,6 +12,7 @@
 #if defined(PLANA_HAS_COOKER)
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <vector>
 
 #include "plana/cooker/CookerApp.h"
@@ -36,9 +38,9 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     WriteTestFile(Bin / "plana_cooker", "a tool, not part of the game");
     WriteTestFile(Bin / "shaders" / "cooked" / "PbrLit.VsMain.vertex.spv", "spirv");
     WriteTestFile(Bin / "shaders" / "TonyMcMapface.dds", "lut");
-    WriteTestFile(Bin / "licenses" / "third_party" / "glm.txt", "MIT");
+    WriteTestFile(Bin / "licenses" / "glm.txt", "glm license\r\n");
     WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"prefab": "engine://prefabs/door.prefab.json"})");
-    WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "CC0");
+    WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "\xEF\xBB\xBFkit license");
     WriteTestFile(Bin / "content" / "local" / "models" / "private.glb", "not redistributable");
     WriteTestFile(Bin / "content" / "cooked" / "asset_manifest.json", "{}");
     WriteTestFile(Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json", "{}");
@@ -47,11 +49,20 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     return Bin;
 }
 
+std::vector<std::string> ListNames(const std::filesystem::path& Folder) {
+    std::vector<std::string> Names;
+    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Folder)) {
+        Names.push_back(Entry.path().filename().string());
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
 }  // namespace
 #endif
 
 TEST_CASE(
-    "A game package holds the executable and a Data folder with one .pak (content and shaders) and licenses",
+    "A game package holds the executable and a Data folder with one .pak and one file of licenses",
     "[cooker][pak]"
 ) {
 #if defined(PLANA_HAS_COOKER)
@@ -72,14 +83,16 @@ TEST_CASE(
     CHECK(
         std::filesystem::exists(Temporary.Path / "cli_package" / plana::platform::PackageDataFolderName / "demo.pak")
     );
-    std::vector<std::string> TopLevel;
-    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Out)) {
-        TopLevel.push_back(Entry.path().filename().string());
-    }
-    std::ranges::sort(TopLevel);
-    CHECK(TopLevel == std::vector<std::string>{std::string(plana::platform::PackageDataFolderName), "demo_game"});
-    CHECK(std::filesystem::exists(Data / "licenses" / "third_party" / "glm.txt"));
-    CHECK(std::filesystem::exists(Data / "licenses" / "content" / "engine" / "models" / "kit" / "LICENSE.txt"));
+    CHECK(ListNames(Out) == std::vector<std::string>{std::string(plana::platform::PackageDataFolderName), "demo_game"});
+    CHECK(ListNames(Data) == std::vector<std::string>{"ThirdPartyNotices.txt", "demo.pak"});
+    std::ifstream NoticesFile(Data / "ThirdPartyNotices.txt", std::ios::binary);
+    const std::string Notices{std::istreambuf_iterator<char>(NoticesFile), std::istreambuf_iterator<char>()};
+    const std::string Rule(80, '=');
+    CHECK(Notices.contains("\n- engine://models/kit/LICENSE.txt\n- glm\n"));
+    CHECK(Notices.contains(
+        "\n" + Rule + "\nengine://models/kit/LICENSE.txt\n" + Rule + "\n\nkit license\n\n" + Rule + "\nglm\n" + Rule +
+        "\n\nglm license\n"
+    ));
 
     const plana::core::Result<plana::platform::PakIndex> Index =
         plana::platform::ReadPakIndex((Data / "demo.pak").string());
@@ -129,6 +142,29 @@ TEST_CASE("Packaging refuses a game whose content names local-only assets, and w
         plana::cooker::PackageGame(Bin.string(), "other", Out.string());
     REQUIRE_FALSE(Unknown);
     CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE(
+    "Packaging a build without shaders, content or licenses says how to make a package, and writes nothing",
+    "[cooker][pak]"
+) {
+#if defined(PLANA_HAS_COOKER)
+    const std::string Missing = GENERATE("shaders/cooked", "content/cooked", "licenses");
+    CAPTURE(Missing);
+    plana::test::ScopedTemporaryDirectory Temporary("plana_package_missing_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    std::filesystem::remove_all(Bin / Missing);
+    const std::filesystem::path Out = Temporary.Path / "package";
+
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged =
+        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    REQUIRE_FALSE(Packaged);
+    CHECK(Packaged.error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(Packaged.error().Message.contains("scripts/dev/package_game.py"));
+    CHECK_FALSE(std::filesystem::exists(Out));
 #else
     SKIP("Built without the cooker");
 #endif

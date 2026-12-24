@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -418,23 +419,41 @@ struct GlbBufferSlice {
 
 }  // namespace
 
-TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A-Pose Cooker", "[cooker][asset][vrm]") {
-    using namespace plana;
+namespace {
 
+struct LoadedContent {
+    plana::core::JobSystem Jobs;
+    plana::platform::VirtualFileSystem Vfs;
+    plana::asset::AssetManager Assets;
+
+    explicit LoadedContent(const std::filesystem::path& ContentRoot = plana::test::GetContentDirectory()) {
+        Jobs.Initialize(2);
+        Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = ContentRoot.string()});
+        REQUIRE(Assets.Initialize(Vfs, Jobs));
+    }
+    LoadedContent(const LoadedContent&) = delete;
+    LoadedContent& operator=(const LoadedContent&) = delete;
+    ~LoadedContent() {
+        Assets.Shutdown();
+        Jobs.Shutdown();
+    }
+};
+
+}  // namespace
+
+TEST_CASE("The humanoid and morph formats keep their sizes", "[cooker][asset][vrm]") {
+    using namespace plana;
     STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 16);
     STATIC_REQUIRE(sizeof(asset::MorphDeltaVertexBinary) == 32);
     STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
     STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);
+}
 
+TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expressions", "[cooker][asset][vrm]") {
+    using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    core::JobSystem Jobs;
-    Jobs.Initialize(2);
-    platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
-    asset::AssetManager Assets;
-    REQUIRE(Assets.Initialize(Vfs, Jobs));
-
+    LoadedContent Content;
+    asset::AssetManager& Assets = Content.Assets;
     const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
@@ -477,7 +496,15 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE(HappyBind != nullptr);
     REQUIRE_FALSE(HappyBind->MorphBinds.empty());
     CHECK(HappyBind->MorphBinds[0].MorphTargetIndex >= 0);
+}
 
+TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blended materials", "[cooker][asset][vrm]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    LoadedContent Content;
+    asset::AssetManager& Assets = Content.Assets;
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
+    REQUIRE(VroidPrefab != nullptr);
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
     bool SawAlphaBlendMaterial = false;
@@ -514,7 +541,15 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(MaxVroidMorphDeltaSquared > 1e-6f);
     CHECK(SawToonMaterial);
     CHECK(SawAlphaBlendMaterial);
+}
 
+TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T pose", "[cooker][asset][humanoid]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    LoadedContent Content;
+    asset::AssetManager& Assets = Content.Assets;
+    const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
+    REQUIRE(VroidAvatar != nullptr);
     const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
@@ -536,9 +571,11 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE(LeftIndexMap.IsMapped());
     const f32 FingerBindDotTPose = std::abs(glm::dot(LeftIndexMap.BindModelRotation, LeftIndexMap.TPoseModelRotation));
     CHECK(FingerBindDotTPose < 0.995f);
+}
 
-    {
-        const char* NullTypedJson = R"({
+TEST_CASE("An avatar file with wrong value types is refused with a reason", "[asset][humanoid]") {
+    using namespace plana;
+    const char* NullTypedJson = R"({
             "schema_version": "bad_type",
             "skeleton_path": null,
             "hips_height_m": "nan_str",
@@ -552,12 +589,17 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
                 "Happy": { "is_binary": "nope", "morphs": [{ "mesh": null, "index": "x" }] }
             }
         })";
-        const core::Result<asset::HumanoidAvatarData> Malformed = asset::HumanoidAvatarFromJsonText(NullTypedJson);
-        REQUIRE_FALSE(Malformed.has_value());
-        CHECK(Malformed.error().Code == core::ErrorCode::InvalidData);
-        CHECK_FALSE(Malformed.error().Message.empty());
-    }
+    const core::Result<asset::HumanoidAvatarData> Malformed = asset::HumanoidAvatarFromJsonText(NullTypedJson);
+    REQUIRE_FALSE(Malformed.has_value());
+    CHECK(Malformed.error().Code == core::ErrorCode::InvalidData);
+    CHECK_FALSE(Malformed.error().Message.empty());
+}
 
+TEST_CASE("A cooked human clip names its humanoid bones", "[cooker][asset][humanoid]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    LoadedContent Content;
+    asset::AssetManager& Assets = Content.Assets;
     const asset::AnimationLease IdleLease = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease.Get());
     REQUIRE(IdleClip != nullptr);
@@ -572,8 +614,12 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         }
     }
     CHECK(SawHumanoidChannel);
+}
 
 #if defined(PLANA_HAS_COOKER)
+TEST_CASE("A VRM 0.x file cooks to an avatar, toon materials and morph clips", "[cooker][asset][vrm]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::test::ScopedTemporaryDirectory Temporary("plana_vrm0_test");
     const std::filesystem::path Vrm0Path = Temporary.Path / "synthetic_vrm0.vrm";
     const std::filesystem::path CookedOutputDirectory = Temporary.Path / "cooked";
@@ -593,11 +639,8 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         FAIL("VRM 0.x cook error: " << Summary.error().Message);
     }
 
-    platform::VirtualFileSystem TemporaryVfs;
-    REQUIRE(TemporaryVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
-    asset::AssetManager TemporaryAssets;
-    REQUIRE(TemporaryAssets.Initialize(TemporaryVfs, Jobs));
-
+    LoadedContent Cooked(Temporary.Path);
+    asset::AssetManager& TemporaryAssets = Cooked.Assets;
     const asset::HumanoidAvatarPtr Vrm0Avatar = TemporaryAssets.FindOrLoadAvatar("engine://models/vrm0_unit/avatar");
     REQUIRE(Vrm0Avatar != nullptr);
     CHECK(Vrm0Avatar->HasRequiredHumanoidBones());
@@ -640,7 +683,10 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         }
     }
     CHECK(SawMorphChannel);
+}
 
+TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink morphs", "[cooker][asset][humanoid]") {
+    using namespace plana;
     asset::SkeletonAssetData MpfbSkeleton{};
     MpfbSkeleton.LogicalPath = "mpfb_test/skeleton";
     const auto PushMpfbJoint = [&](const char* Name, i32 Parent, core::Vec3 LocalT) -> i32 {
@@ -701,16 +747,21 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const std::array<std::vector<std::string>, 1> MpfbMorphs = {
         std::vector<std::string>{"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"},
     };
-    const asset::HumanoidAvatarData MpfbAvatar = cooker::BuildCookedHumanoidAvatar(
-        MpfbSkeleton,
-        cooker::VrmExtractedMetadata{},
-        IdentityNodeMap,
-        MpfbMeshes,
-        MpfbNodeMesh,
-        MpfbMorphs,
-        false,
-        {}
-    );
+    const auto BuildMpfbAvatar = [&](std::span<const cooker::HumanoidBoneOverride> BoneOverrides) {
+        return cooker::BuildCookedHumanoidAvatar(
+            MpfbSkeleton,
+            cooker::VrmExtractedMetadata{},
+            IdentityNodeMap,
+            MpfbMeshes,
+            MpfbNodeMesh,
+            MpfbMorphs,
+            false,
+            BoneOverrides
+        );
+    };
+    const core::Result<asset::HumanoidAvatarData> MpfbCooked = BuildMpfbAvatar({});
+    REQUIRE(MpfbCooked);
+    const asset::HumanoidAvatarData& MpfbAvatar = *MpfbCooked;
 
     CHECK(MpfbAvatar.HasRequiredHumanoidBones());
     CHECK(MpfbAvatar.MappedBoneCount() == 52u);
@@ -721,12 +772,48 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE(MpfbBlink != nullptr);
     CHECK(MpfbBlink->MorphBinds.size() == 2u);
 
-    TemporaryAssets.Shutdown();
-#endif
-
-    Assets.Shutdown();
-    Jobs.Shutdown();
+    using asset::HumanoidBoneId;
+    const auto JointOf = [&MpfbAvatar](HumanoidBoneId Bone) {
+        return MpfbAvatar.Bones[static_cast<usize>(Bone)].JointName;
+    };
+    {
+        INFO("naming the bone that was found anyway changes nothing");
+        const std::array Overrides{
+            cooker::HumanoidBoneOverride{
+                .Bone = HumanoidBoneId::LeftHand,
+                .JointName = JointOf(HumanoidBoneId::LeftHand)
+            },
+        };
+        const core::Result<asset::HumanoidAvatarData> Named = BuildMpfbAvatar(Overrides);
+        REQUIRE(Named);
+        CHECK(asset::HumanoidAvatarToJsonText(*Named) == asset::HumanoidAvatarToJsonText(MpfbAvatar));
+    }
+    {
+        INFO("a named joint moves to its new bone and an empty name leaves a bone out");
+        const std::array Overrides{
+            cooker::HumanoidBoneOverride{
+                .Bone = HumanoidBoneId::Chest,
+                .JointName = JointOf(HumanoidBoneId::UpperChest)
+            },
+            cooker::HumanoidBoneOverride{.Bone = HumanoidBoneId::LeftHand, .JointName = ""},
+        };
+        const core::Result<asset::HumanoidAvatarData> Moved = BuildMpfbAvatar(Overrides);
+        REQUIRE(Moved);
+        CHECK(Moved->FindJointIndex(HumanoidBoneId::Chest) == MpfbAvatar.FindJointIndex(HumanoidBoneId::UpperChest));
+        CHECK(Moved->FindJointIndex(HumanoidBoneId::UpperChest) == -1);
+        CHECK(Moved->ListMissingRequiredBones() == std::vector<std::string>{"leftHand"});
+    }
+    {
+        INFO("a name that is no bone of the model fails the cook");
+        const std::array Overrides{
+            cooker::HumanoidBoneOverride{.Bone = HumanoidBoneId::LeftHand, .JointName = "NoSuchBone"}
+        };
+        const core::Result<asset::HumanoidAvatarData> Refused = BuildMpfbAvatar(Overrides);
+        REQUIRE_FALSE(Refused);
+        CHECK(Refused.error().Message.find("humanoid_bones.leftHand names 'NoSuchBone'") != std::string::npos);
+    }
 }
+#endif
 
 TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][asset][humanoid][standard-humanoid]") {
     using namespace plana;
@@ -734,7 +821,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 

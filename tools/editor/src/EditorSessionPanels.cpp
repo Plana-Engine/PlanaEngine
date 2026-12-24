@@ -73,7 +73,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.IsValid() || Assets.GetMeshState(Lease.Get()) != asset::AssetLoadState::Ready) {
+    if (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return;
     }
     if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
@@ -411,11 +411,11 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
         State.InspectorNote = "Prefab root  ·  its place comes from each instance";
     }
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.InspectorCanOpenPrefab = true;
-        const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
-        State.InspectorNote = Instance.LiveInstanceCount > 1u
-            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
+        const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
+        State.InspectorNote = Instance->LiveInstanceCount > 1u
+            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance->LiveInstanceCount)
             : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
@@ -566,34 +566,55 @@ void EditorSession::ImplState::AddSceneLookRows() {
     }
 }
 
-void EditorSession::ImplState::UpdateProjectSettingsRows() {
+void EditorSession::ImplState::UpdateProjectSettingsWindow() {
+    EditorShellResource& State = Shell.GetResource();
+    State.ProjectSettingsShown = OpenWindow == EditorWindow::ProjectSettings;
+    if (!State.ProjectSettingsShown) {
+        return;
+    }
     const world::World& World = RuntimePtr->GetWorld();
     const auto Slots = World.GetTunings();
-    const auto Revisions = Slots | std::views::transform([this](const world::TuningSlot& Slot) -> std::optional<u64> {
-                               return Sections.IsSectionOpen(Slot.Name) ? std::optional{Slot.Revision} : std::nullopt;
-                           });
+    const auto Revisions =
+        Slots | std::views::transform([this](const world::TuningSlot& Slot) -> std::optional<u64> {
+            return ProjectSections.IsSectionOpen(Slot.Name) ? std::optional{Slot.Revision} : std::nullopt;
+        });
     if (std::ranges::equal(ShownTuningRevisions, Revisions)) {
         return;
     }
     ShownTuningRevisions.assign(Revisions.begin(), Revisions.end());
     ProjectSettingsRows = FieldRows{};
+    const bool EveryCategory = !ProjectSearch.empty() && SearchesEveryCategory;
+    State.ProjectCategories.clear();
     const auto AddTuning = [&](std::string_view Category, const world::TuningSlot& Slot) {
         const std::string Name(Slot.Name);
-        const std::string Label = std::format("{}: {}", Category, Name);
+        const bool Picked = !EveryCategory && Category == ProjectCategory;
+        if (State.ProjectCategories.empty() || State.ProjectCategories.back().Label != Category) {
+            State.ProjectCategories.push_back(
+                EditorReportItem{.Label = std::string(Category), .Style = Picked ? "editor_selected" : "row"}
+            );
+        }
+        if (!Picked && !EveryCategory) {
+            return;
+        }
+        const std::string Label = EveryCategory ? std::format("{}: {}", Category, Name) : Name;
         if (Name == platform::InputBindingsParams::TuningName) {
-            if (ProjectSettingsRows.AddHeader(Name, Label, Sections)) {
+            if (ProjectSettingsRows.AddHeader(Name, Label, ProjectSections)) {
                 const auto& Bindings = World.GetTuning<platform::InputBindingsParams>();
-                AddInputBindingRows(ProjectSettingsRows, Bindings, Sections, AddingKeyTo);
+                AddInputBindingRows(ProjectSettingsRows, Bindings, ProjectSections, AddingKeyTo);
             }
         } else if (Name == platform::InputPromptParams::TuningName) {
-            if (ProjectSettingsRows.AddHeader(Name, Label, Sections)) {
-                AddInputPromptRows(ProjectSettingsRows, World.GetTuning<platform::InputPromptParams>(), Sections);
+            if (ProjectSettingsRows.AddHeader(Name, Label, ProjectSections)) {
+                AddInputPromptRows(
+                    ProjectSettingsRows,
+                    World.GetTuning<platform::InputPromptParams>(),
+                    ProjectSections
+                );
             }
         } else {
             const FieldSection Section{.Section = Name, .Label = Label, .Owner = Name};
-            ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
+            ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), ProjectSections);
         }
-        if (Sections.IsSectionOpen(Name)) {
+        if (ProjectSections.IsSectionOpen(Name)) {
             ProjectSettingsRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
@@ -612,9 +633,28 @@ void EditorSession::ImplState::UpdateProjectSettingsRows() {
             AddTuning("Game", Slot);
         }
     }
-    ProjectSettingsRows.KeepMatching(DetailsSearch);
+    ProjectSettingsRows.KeepMatching(ProjectSearch);
     DrawValuePreviews("project_settings", ProjectSettingsRows, Shell);
-    Shell.GetResource().ProjectSettingsRows = ProjectSettingsRows.Items;
+    State.ProjectSettingsRows = ProjectSettingsRows.Items;
+}
+
+void EditorSession::ImplState::RunProjectSettingsAction(const ui::UiRequestedAction& Action) {
+    const std::vector<EditorReportItem>& Categories = Shell.GetResource().ProjectCategories;
+    if (Action.Action == "editor.project_search"_id) {
+        SearchesEveryCategory = true;
+        ProjectSearch = Action.Text;
+        ProjectSections.ShowAll = !ProjectSearch.empty();
+    } else if (
+        Action.Action == "editor.project_category"_id && Action.Item.has_value() && *Action.Item < Categories.size()
+    ) {
+        SearchesEveryCategory = false;
+        ProjectCategory = Categories[*Action.Item].Label;
+    } else {
+        return;
+    }
+    AddingKeyTo.reset();
+    ShownTuningRevisions.clear();
+    Shell.ScrollIntoView("project_settings_rows", 0.0f, 0.0f);
 }
 
 void EditorSession::ImplState::SaveTuning(std::string_view Name) {
@@ -640,8 +680,8 @@ bool EditorSession::ImplState::TakeAddedKey(const platform::InputFrame& Keys) {
     if (!AddingKeyTo.has_value()) {
         return false;
     }
-    const bool Left = ViewportFocused || IsTyping() || Dialog != EditorDialog::None ||
-        OpenWindow != EditorWindow::None || Shell.GetSelectedTab("details") != "project_settings"_id;
+    const bool Left =
+        ViewportFocused || IsTyping() || Dialog != EditorDialog::None || OpenWindow != EditorWindow::ProjectSettings;
     const auto Pressed = std::ranges::find_if(core::EnumValues<platform::KeyCode>, [&Keys](platform::KeyCode Key) {
         // The left button works the Editor itself, so it is typed as "Mouse Left".
         return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft && Keys.WasKeyPressed(Key);
@@ -688,8 +728,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     if (Row->Kind == FieldRowKind::Header || Row->Kind == FieldRowKind::Group) {
         // A search shows every section open, so there is nothing to close until it is cleared.
-        if (!Sections.ShowAll) {
-            Sections.Flip(Row->Owner);
+        FieldSections& Flipped = Rows == &ProjectSettingsRows ? ProjectSections : Sections;
+        if (!Flipped.ShowAll) {
+            Flipped.Flip(Row->Owner);
             ShownTuningRevisions.clear();
         }
         return;
@@ -745,12 +786,12 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
 }
 
 EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownFieldRows() const {
+    if (OpenWindow == EditorWindow::ProjectSettings) {
+        return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
+    }
     const core::StringId Page = Shell.GetSelectedTab("details");
     if (Page == "world_settings"_id) {
         return {.List = "world_settings_rows", .Sources = WorldSettingsRows.Sources};
-    }
-    if (Page == "project_settings"_id) {
-        return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
     }
     return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
 }
@@ -784,6 +825,10 @@ void EditorSession::ImplState::UpdateOpenValue() {
         OpenValue.Close();
     } else {
         const core::Json Shown = ParticlePanel::ReadShown(*Row);
+        Shell.MoveNode(
+            "value_editor",
+            OpenWindow == EditorWindow::ProjectSettings ? "project_settings_page" : "details"
+        );
         OpenValue.SetValue(Shown);
         if (RevealOpenValue && Shell.FindNode("value_editor").has_value()) {
             // The height of the row files (engine://ui/editor/field_rows/).
@@ -793,7 +838,8 @@ void EditorSession::ImplState::UpdateOpenValue() {
             Shell.ScrollIntoView(Rows.List, Top, Top + RowPixels);
             RevealOpenValue = false;
         }
-        const bool Reachable = !MenuOpen && Dialog == EditorDialog::None && OpenWindow == EditorWindow::None;
+        const bool Reachable = !MenuOpen && Dialog == EditorDialog::None &&
+            (OpenWindow == EditorWindow::None || OpenWindow == EditorWindow::ProjectSettings);
         std::optional<core::Json> Dragged = OpenValue.FollowPointer(Shell, PointerDown && Reachable);
         if (Dragged.has_value() && *Dragged != Shown) {
             BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
@@ -837,7 +883,7 @@ void EditorSession::ImplState::AddMaterialRows() {
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
-        const asset::MaterialAssetPtr Material = Lease.IsValid() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+        const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
         if (Material == nullptr) {
             continue;
         }
@@ -941,8 +987,6 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
     } else if (Action.Action == "editor.details_search"_id) {
         DetailsSearch = Action.Text;
         Sections.ShowAll = !DetailsSearch.empty();
-        // The tunings' rows are kept until a tuning changes; the new search rebuilds them.
-        ShownTuningRevisions.clear();
     } else if (Action.Action == "editor.toggle_visibility"_id) {
         ToggleVisibility(Action);
     } else if (Action.Action == "editor.toggle_children"_id) {

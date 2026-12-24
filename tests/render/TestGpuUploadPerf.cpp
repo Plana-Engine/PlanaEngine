@@ -202,7 +202,7 @@ void MeasureUploads(u32 Width, u32 Height, bool Paced) {
     };
     const auto Nothing = [](u32) {};
     // Shader compilation, the scene's own uploads and the first probe updates are not timed.
-    (void)RunFrames(Engine, 120, false, Nothing);
+    RunFrames(Engine, 120, false, Nothing);
     Measure("nothing loading", 180, Nothing);
 
     // The three planes of a 1920x1080 video frame, as UiVideoPlayers uploads them.

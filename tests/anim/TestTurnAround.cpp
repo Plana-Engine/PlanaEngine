@@ -84,7 +84,7 @@ struct MannequinDriver {
 
     MannequinDriver() {
         Jobs.Initialize(2);
-        REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+        Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
@@ -119,7 +119,7 @@ struct MannequinDriver {
             return core::Vec2{Local.x, Local.z};
         };
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = ToLocal(SpeedZMps);
+        Motion.LocalMoveVelocityXzMps = ToLocal(SpeedZMps);
         Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
         Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
         test::RunAnimationTick(Animation, World, Assets, Jobs, TickSec);

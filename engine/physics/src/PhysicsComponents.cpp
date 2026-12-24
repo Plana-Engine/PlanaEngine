@@ -45,7 +45,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
         core::TypeBuilder<RigidBodyComponent>("Jolt double-precision rigid body simulation component")
             .Requires<ColliderComponent, world::TransformComponent>()
             .MarkRootOnly()
-            .EnumField("MotionKind", &RigidBodyComponent::MotionKind)
+            .Field("MotionKind", &RigidBodyComponent::MotionKind)
             .Describe("Static, Kinematic, or Dynamic simulation behavior")
             .Field("MassKg", &RigidBodyComponent::MassKg)
             .Describe("Body mass in kilograms")
@@ -109,7 +109,7 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
             .Describe("World-space linear velocity [vx, vy, vz] in m/s")
             .Field("AngularVelocityRadPerSec", &RigidBodyRuntimeComponent::AngularVelocityRadPerSec)
             .Describe("World-space angular velocity [wx, wy, wz] in rad/s")
-            .Field("HasBody", &RigidBodyRuntimeComponent::HasBody)
+            .Field("HadBody", &RigidBodyRuntimeComponent::HadBody)
             .Describe("Physics has made the body: a body made again keeps these velocities")
             .Build();
     return Descriptor;
@@ -120,7 +120,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
         core::TypeBuilder<ColliderComponent>("Collision shape, physics layer, and SurfaceType material tag")
             .Requires<world::TransformComponent>()
             .MarkRootOnly()
-            .EnumField("Shape", &ColliderComponent::Shape)
+            .Field("Shape", &ColliderComponent::Shape)
             .Describe("Geometric collision shape")
             .Field("Layer", &ColliderComponent::Layer)
             .Describe("Named collision layer from physics_layers tuning")
@@ -140,7 +140,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             .Describe("Shape center offset in local entity space")
             .Field("LocalRotation", &ColliderComponent::LocalRotation)
             .Describe("Shape orientation offset, degrees [pitch, yaw, roll]")
-            .EnumField("Surface", &ColliderComponent::Surface)
+            .Field("Surface", &ColliderComponent::Surface)
             .Describe("Physical material SurfaceType shared with audio and VFX")
             .Field("OverrideFriction", &ColliderComponent::OverrideFriction)
             .Describe("Explicit friction (>= 0) or -1.0 to inherit from the surface_materials tuning")
@@ -178,9 +178,9 @@ const core::TypeDescriptor& CollisionMessage::DescribeType() {
             .Describe("Estimated impulse along the normal")
             .Field("RelativeSpeedMps", &CollisionMessage::RelativeSpeedMps)
             .Describe("Speed of A relative to B at the contact")
-            .EnumField("SurfaceA", &CollisionMessage::SurfaceA)
+            .Field("SurfaceA", &CollisionMessage::SurfaceA)
             .Describe("Surface of A")
-            .EnumField("SurfaceB", &CollisionMessage::SurfaceB)
+            .Field("SurfaceB", &CollisionMessage::SurfaceB)
             .Describe("Surface of B")
             .Build();
     return Descriptor;

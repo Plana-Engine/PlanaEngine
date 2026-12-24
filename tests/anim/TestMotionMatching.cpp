@@ -205,16 +205,34 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
         return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
     };
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
     CHECK(
-        anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f), anim::MotionPhaseRules{})
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(
+            Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f),
+            glm::radians(60.0f),
+            anim::MotionPhaseRules{}
+        )
     );
 }
 
@@ -409,7 +427,6 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         {WalkerClip{.SpeedMps = 1.0f, .SwayM = 0.05f}, WalkerClip{.SpeedMps = 2.5f, .Hops = true}}
     );
     REQUIRE(Database.SourceRoots.size() == 2u);
-    REQUIRE(Database.FrameRunning.size() == Database.Frames.size());
 
     const std::vector<anim::MotionRoot>& Roots = Database.SourceRoots[0];
     REQUIRE(Roots.size() > 60u);
@@ -423,12 +440,11 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
 
     bool AnyWalkRunning = false;
     bool AnyHopRunning = false;
-    for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
-        const bool Running = Database.FrameRunning[Frame] != 0;
-        if (Database.Frames[Frame].ClipIndex == 0) {
-            AnyWalkRunning = AnyWalkRunning || Running;
+    for (const auto& Frame : Database.Frames) {
+        if (Frame.ClipIndex == 0) {
+            AnyWalkRunning = AnyWalkRunning || Frame.Running;
         } else {
-            AnyHopRunning = AnyHopRunning || Running;
+            AnyHopRunning = AnyHopRunning || Frame.Running;
         }
     }
     CHECK_FALSE(AnyWalkRunning);
@@ -444,7 +460,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         -1,
         0.0f,
         0.0f,
-        anim::MotionGaitQuery{.Running = 0, .MismatchCost = 100.0f}
+        anim::MotionGaitQuery{.Running = false, .MismatchCost = 100.0f}
     );
     const anim::MotionSearchResult Run = anim::SearchMotionDatabase(
         Database,
@@ -452,12 +468,12 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         -1,
         0.0f,
         0.0f,
-        anim::MotionGaitQuery{.Running = 1, .MismatchCost = 100.0f}
+        anim::MotionGaitQuery{.Running = true, .MismatchCost = 100.0f}
     );
     REQUIRE(Walk.FrameIndex >= 0);
     REQUIRE(Run.FrameIndex >= 0);
     CHECK(Database.Frames[static_cast<usize>(Walk.FrameIndex)].ClipIndex == 0u);
-    CHECK(Database.FrameRunning[static_cast<usize>(Run.FrameIndex)] == 1u);
+    CHECK(Database.Frames[static_cast<usize>(Run.FrameIndex)].Running);
     CHECK(
         Run.Cost ==
         Approx(
@@ -465,12 +481,12 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
                 Database,
                 Query,
                 static_cast<usize>(Run.FrameIndex),
-                anim::MotionGaitQuery{.Running = 1, .MismatchCost = 100.0f}
+                anim::MotionGaitQuery{.Running = true, .MismatchCost = 100.0f}
             )
         )
     );
 
-    const anim::MotionGaitQuery WantRun{.Running = 1, .MismatchCost = 100.0f};
+    const anim::MotionGaitQuery WantRun{.Running = true, .MismatchCost = 100.0f};
     const anim::MotionCostBreakdown RunParts =
         anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Run.FrameIndex), WantRun);
     CHECK(RunParts.Total() == Approx(Run.Cost));
@@ -501,32 +517,30 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
         Skeleton,
         {WalkerClip{.SpeedMps = 1.0f}, WalkerClip{.SpeedMps = 3.0f}, WalkerClip{.SpeedMps = 1.0f, .Hops = true}}
     );
-    REQUIRE(Database.FrameEndSpeedMps.size() == Database.Frames.size());
-    REQUIRE(Database.FrameRemainingSec.size() == Database.Frames.size());
 
     usize SlowHopRunningFrame = Database.Frames.size();
     for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
         const u32 Clip = Database.Frames[Frame].ClipIndex;
-        if (Database.FrameRemainingSec[Frame] > 0.5f) {
-            CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
+        if (Database.Frames[Frame].RemainingSec > 0.5f) {
+            CHECK(Database.Frames[Frame].EndSpeedMps == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
         }
         const bool LastOfClip = Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
         if (LastOfClip) {
-            CHECK(Database.FrameRemainingSec[Frame] == 0.0f);
+            CHECK(Database.Frames[Frame].RemainingSec == 0.0f);
         } else {
             CHECK(
-                Database.FrameRemainingSec[Frame] ==
+                Database.Frames[Frame].RemainingSec ==
                 Approx(
-                    Database.FrameRemainingSec[Frame + 1] +
+                    Database.Frames[Frame + 1].RemainingSec +
                     (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec)
                 )
             );
         }
-        if (Clip == 2u && Database.FrameRunning[Frame] != 0 && SlowHopRunningFrame == Database.Frames.size()) {
+        if (Clip == 2u && Database.Frames[Frame].Running && SlowHopRunningFrame == Database.Frames.size()) {
             SlowHopRunningFrame = Frame;
         }
     }
-    CHECK(Database.FrameRemainingSec[0] > 1.0f);
+    CHECK(Database.Frames[0].RemainingSec > 1.0f);
     REQUIRE(SlowHopRunningFrame < Database.Frames.size());
 
     const anim::MotionTrajectoryQuery Path =
@@ -541,10 +555,10 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     }
     FastFrame += 10;
 
-    const anim::MotionGaitQuery ByFeet{.Running = 1, .MismatchCost = 100.0f};
-    const anim::MotionGaitQuery BySpeed{.Running = 1, .MismatchCost = 100.0f, .RunSpeedMps = 2.0f};
+    const anim::MotionGaitQuery ByFeet{.Running = true, .MismatchCost = 100.0f};
+    const anim::MotionGaitQuery BySpeed{.Running = true, .MismatchCost = 100.0f, .RunSpeedMps = 2.0f};
     const anim::MotionGaitQuery BySpeedOrFlight{
-        .Running = 1,
+        .Running = true,
         .MismatchCost = 100.0f,
         .RunSpeedMps = 2.0f,
         .FlightAlsoRuns = true,
@@ -563,7 +577,7 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     Late.MinRemainingSec = 1.5f;
     const anim::MotionSearchResult Kept = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late);
     REQUIRE(Kept.FrameIndex >= 0);
-    CHECK(Database.FrameRemainingSec[static_cast<usize>(Kept.FrameIndex)] >= 1.5f);
+    CHECK(Database.Frames[static_cast<usize>(Kept.FrameIndex)].RemainingSec >= 1.5f);
     Late.MinRemainingSec = 100.0f;
     CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late).FrameIndex == -1);
 
@@ -846,7 +860,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -898,7 +912,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         EditedTransform.Rotation = Rotation;
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
@@ -1099,7 +1113,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -1141,7 +1155,7 @@ TEST_CASE(
         EditedTransform.Position = core::WorldPosition64{0.0, HeightM, -Distance};
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;
@@ -1246,8 +1260,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
 
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.0f}});
-    REQUIRE(Database.FramePhases.size() == Database.Frames.size());
-    CHECK(Database.FramePhases[20] == anim::MotionPhase::Moving);
+    CHECK(Database.Frames[20].Phase == anim::MotionPhase::Moving);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(
         Database,

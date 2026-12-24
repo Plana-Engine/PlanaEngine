@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -71,6 +72,12 @@ struct CookedArtifactRecord {
     bool SkippedUpToDate = false;
 };
 
+struct HumanoidCookSummary {
+    std::string Model;
+    u32 MappedBones = 0;
+    std::vector<std::string> MissingRequiredBones;
+};
+
 struct GltfCookSummary {
     u32 MeshesCooked = 0;
     u32 TexturesCooked = 0;
@@ -79,7 +86,8 @@ struct GltfCookSummary {
     u32 AnimationsCooked = 0;
     u32 SkippedUpToDateCount = 0;
     std::vector<CookedArtifactRecord> Artifacts;
-    asset::CookedModelEntry ModelPrefab{};
+    asset::CookedModelEntry Model{};
+    std::optional<HumanoidCookSummary> Humanoid;
     std::string ManifestPath;
 };
 

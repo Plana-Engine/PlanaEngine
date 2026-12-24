@@ -563,7 +563,7 @@ TEST_CASE(
     DrawerComponent Drawer{};
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::OpenedFirstTime);
     CHECK(Drawer.Open);
-    CHECK(Drawer.Emptied);
+    CHECK(Drawer.OpenedBefore);
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Ignored);
     CHECK(ApplyDrawerAction(Drawer, CloseDrawerAction) == DrawerActionResult::Closed);
     CHECK_FALSE(Drawer.Open);
@@ -657,16 +657,16 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
         .Destination = Spot
     };
     const ChaserComponent Chaser{};
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
-    CHECK(HasArrivedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
     Walk.Status = navigation::NavigationAgentStatus::Unreachable;
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Moving;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Idle;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, nullptr, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, nullptr, Spot));
 }
 
 TEST_CASE(
@@ -1354,6 +1354,15 @@ TEST_CASE(
     REQUIRE(State != nullptr);
     CHECK(State->IsIn(HorrorState::Title));
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+
+    // A new level made in the Editor while this game is loaded.
+    Engine.GetWorld().SendRequest(gameplay::ChangeGameState(HorrorState::Playing));
+    REQUIRE(Engine.StepFrame());
+    Engine.ClearWorldScene("empty");
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+    REQUIRE(Engine.StepFrames(4) == 4u);
+    CHECK(State->Current.IsEmpty());
+    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     Engine.Shutdown();
 }
 
@@ -1422,7 +1431,7 @@ TEST_CASE(
     const auto* Drawer = World.TryGet<DrawerComponent>(World.FindEntityByName("OfficeDrawer"));
     REQUIRE(Drawer != nullptr);
     CHECK(Drawer->Open);
-    CHECK(Drawer->Emptied);
+    CHECK(Drawer->OpenedBefore);
     const core::WorldPosition64 At = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
     CHECK(At.DistanceTo(core::WorldPosition64{-12.0, At.Y, -8.0}) < 1.0);
 }
