@@ -80,6 +80,7 @@ C, after B, these commits only (its branch still sits on `d0bc86324`, which does
 - `d67993378` Put furnished rooms behind the alley's windows
 - `15ec1a25e` Stain the plaster of the alley where water runs and splashes
 - `4855c7987` Light the alley's rooms with probes instead of the open sky
+- `19e80f86d` Let the alley's road show its age
 
 Golden images, measured on Lavapipe against those in main:
 
@@ -172,12 +173,16 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 Ranking of round 19, by eye, from 7 cameras by day and night with everything merged:
 
 1. (Done, `4855c7987`: windows were gray panels by day, because the rooms lay outside the GI volume and got the open sky.)
-2. The road is empty and even: no patches, oil, grit or dead leaves.
-   Next.
-3. In day shade, dark doors and window frames sink to nearly black.
-   Cause unknown.
+2. (Done, `19e80f86d`: the road was empty and even.)
+3. (Left as it is: dark doors in day shade. Their paint reflects 0.042, and probes every 0.25 m instead of 1 m give the
+   same brightness; not compared with a path traced picture.)
 4. The night fog is even, and the two `CrossStreetLamp` point lights glow in it without a lamp model.
-5. The edge of a puddle looks cut out.
+   Next.
+5. (Done, `19e80f86d`: the edge of a puddle looked cut out. Close up, the shore still has steps of 1 to 2 cm.)
+
+Checked in round 20 and right: day glass at the brick windows (a camera at the pane, looking along the mirrored ray with the
+Fresnel share as exposure, expects 1 to 4 of 255 and the pane shows 6 to 13), and soaked asphalt (0.55 to 0.65 of dry, found
+by darkening the dry view by exposure until it matches).
 
 Lamp shadows are not in the first five; the owner put distance dependent ones off, so pictures and an OK come first.
 The older list, by subject:
