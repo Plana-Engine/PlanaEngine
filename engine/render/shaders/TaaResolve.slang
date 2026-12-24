@@ -116,6 +116,22 @@ bool IsThinSurface(int2 Texel) {
     return false;
 }
 
+// Whether this frame's pixel is a wire about a pixel wide: along one axis both neighbors are farther away. Depth has no
+// noise, so this also finds the wires of a mesh, which no line of bright pixels gives away.
+bool IsThinWire(int2 Pixel) {
+    static const int2 Across[2] = {int2(1, 0), int2(0, 1)};
+    static const float FartherRatio = 1.015;
+    const float NearestSide = (1.0 - LoadDepth(Pixel)) / FartherRatio;
+    for (int Direction = 0; Direction < 2; ++Direction) {
+        const float FirstSide = 1.0 - LoadDepth(Pixel + Across[Direction]);
+        const float SecondSide = 1.0 - LoadDepth(Pixel - Across[Direction]);
+        if (max(FirstSide, SecondSide) < NearestSide) {
+            return true;
+        }
+    }
+    return false;
+}
+
 float ToneLuminance(float3 Color) {
     const float Luminance = max(dot(Color, float3(0.2126, 0.7152, 0.0722)), 0.0);
     return Luminance / (1.0 + Luminance);
@@ -244,14 +260,23 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(CurrentRgb, 0.0);
     }
     // The clamp drops a line that this frame happened to miss, so a line keeps its history for as many frames as the
-    // jitter needs to hit it again.
+    // jitter needs to hit it again. Between the wires of a mesh a miss looks like a light that went out, so the first
+    // half of a wire's longer memory does not ask about the light.
     static const float LineMemoryFrames = 16.0;
+    static const float HighlightMemory = 1.0;
+    static const float WireMemory = 2.0;
+    const int2 Pixel = int2(Input.Position.xy);
     float LineMemory = 0.0;
-    if (MovesTogether(int2(Input.Position.xy), Velocity) && !HasLightChanged(int2(Input.Position.xy), PreviousUv)) {
+    if (MovesTogether(Pixel, Velocity)) {
         const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
                                      .SampleLevel(PreviousUv, 0.0)
                                      .a;
-        LineMemory = IsThinHighlight(int2(Input.Position.xy)) ? 1.0 : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
+        LineMemory = IsThinWire(Pixel) ? WireMemory : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
+        if (LineMemory <= HighlightMemory) {
+            LineMemory = HasLightChanged(Pixel, PreviousUv) ? 0.0
+                : IsThinHighlight(Pixel)                    ? HighlightMemory
+                                                            : LineMemory;
+        }
     }
     float3 ClampedHistory =
         lerp(YCoCgToRgb(clamp(RgbToYCoCg(HistoryRgb), BoxMin, BoxMax)), HistoryRgb, saturate(LineMemory * 2.0));
