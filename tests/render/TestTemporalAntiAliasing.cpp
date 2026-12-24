@@ -9,6 +9,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
+#include "plana/render/ShaderInterop.h"
 
 using namespace plana;
 
@@ -67,12 +68,7 @@ struct StripeView {
     i32 Brightest = 0;
 };
 
-[[nodiscard]] StripeView RenderStripes(render::Renderer& TargetRenderer, f32 StripePeriodPixels, f32 PixelsPerFrame) {
-    constexpr u32 FrameCount = 48;
-    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
-        TargetRenderer.SetRenderScene(MakeStripedWall(StripePeriodPixels, PixelsPerFrame * static_cast<f32>(Frame)));
-        REQUIRE(TargetRenderer.RenderFrame(true));
-    }
+[[nodiscard]] StripeView MeasureMiddleRow(render::Renderer& TargetRenderer) {
     render::ImageRgba8 Image{};
     REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
 
@@ -90,6 +86,31 @@ struct StripeView {
     constexpr double Count = ImageWidth - 2u * MarginPixels;
     View.Contrast = std::sqrt(SumOfSquares / Count - (Sum / Count) * (Sum / Count));
     return View;
+}
+
+[[nodiscard]] StripeView RenderStripes(render::Renderer& TargetRenderer, f32 StripePeriodPixels, f32 PixelsPerFrame) {
+    constexpr u32 FrameCount = 48;
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        TargetRenderer.SetRenderScene(MakeStripedWall(StripePeriodPixels, PixelsPerFrame * static_cast<f32>(Frame)));
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    return MeasureMiddleRow(TargetRenderer);
+}
+
+[[nodiscard]] double RenderCheckerContrast(render::Renderer& TargetRenderer, f32 SquarePixels) {
+    constexpr u32 FrameCount = 24;
+    render::RenderScene Scene = MakeStripedWall(4.0f, 0.0f);
+    Scene.Objects.resize(1);
+    render::RenderObject& Wall = Scene.Objects[0];
+    Wall.UseBindlessChecker = true;
+    Wall.TintColor = core::Vec4{1.0f};
+    Wall.UvScale =
+        core::Vec2{Wall.Scale.x / (SquarePixels * PixelSizeOnWallM() * render::interop::CheckerSquaresPerUv)};
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    return MeasureMiddleRow(TargetRenderer).Contrast;
 }
 
 [[nodiscard]] render::RenderScene MakeMovingBox(f32 BoxOffsetPixels, f32 PreviousBoxOffsetPixels) {
@@ -201,6 +222,12 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", 
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping temporal anti-aliasing test");
     }
 
+    {
+        const double Fine = RenderCheckerContrast(TargetRenderer, 1.25f);
+        const double Coarse = RenderCheckerContrast(TargetRenderer, 16.0f);
+        CAPTURE(Fine, Coarse);
+        CHECK(Fine > Coarse * 0.38);
+    }
     {
         // Half a pixel a frame is the step that blurs a resampled history the most.
         const StripeView Still = RenderStripes(TargetRenderer, 4.0f, 0.0f);
