@@ -557,6 +557,13 @@ float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, flo
     return 0.6 * exp(-Depth) + 0.3 * exp(-0.3 * Depth) + 0.1 * exp(-0.08 * Depth);
 }
 
+// A lamp's beam is narrow, so the light smoke scatters out of it is lost to the sides: the lit side stays bright and the
+// core turns dark sooner than under the sun.
+float BeamTransmittance(float Transmittance) {
+    static const float DarkestCore = 0.018;
+    return lerp(DarkestCore, 1.0, smoothstep(0.1, 0.6, Transmittance));
+}
+
 struct SpriteSides {
     float3 Axis[3];
 };
@@ -669,7 +676,8 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                                            CornerDistance);
             float ScatteredShare;
             float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w,
-                                                     ScatteredShare) * (Open / Pi);
+                                                     ScatteredShare) / Pi;
+            Radiance *= lerp(BeamTransmittance(Open), Open, ScatteredShare);
             Direct += Radiance * (1.0 - ScatteredShare);
             Scattered += Radiance * ScatteredShare;
             CornerLuminance[Corner] += Luminance(Radiance);
