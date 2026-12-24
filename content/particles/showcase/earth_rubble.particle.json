@@ -3,7 +3,7 @@
   "emitters": [
     {
       "name": "rocks",
-      "max_particles": 128,
+      "max_particles": 64,
       "init": [
         {
           "type": "Lifetime",
@@ -25,15 +25,15 @@
         {
           "type": "Size",
           "m": {
-            "random": [0.08, 0.18]
+            "random": [0.05, 0.17]
           }
         },
         {
           "type": "Color",
           "color": {
             "random": [
-              [0.42, 0.3, 0.2, 1.0],
-              [0.3, 0.24, 0.18, 1.0]
+              [0.3, 0.23, 0.16, 1],
+              [0.2, 0.165, 0.125, 1]
             ]
           }
         },
@@ -48,9 +48,8 @@
         }
       ],
       "render": {
-        "type": "Sprite",
-        "lighting": "Lit",
-        "texture": "engine://particles/textures/debris_chunk"
+        "type": "Mesh",
+        "mesh": "engine://models/rock_chip/mesh_0"
       },
       "spawn": {
         "burst_count": 30,
@@ -66,30 +65,14 @@
           "per_sec": 0.2
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
-              [
-                0.0,
-                [1, 1, 1, 1]
-              ],
-              [
-                0.85,
-                [1, 1, 1, 1]
-              ],
-              [
-                1.0,
-                [1, 1, 1, 0]
-              ]
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.88, 1],
+              [1, 0]
             ]
           }
-        },
-        {
-          "type": "DepthCollision",
-          "bounce": 0.25,
-          "friction": 0.6,
-          "lifetime_loss": 0.0,
-          "surface_thickness_m": 0.3
         }
       ]
     },

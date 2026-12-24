@@ -211,7 +211,8 @@ def build_materials():
     }
 
 
-def write_gltf(parts, materials):
+def write_gltf(directory, name, parts, materials, generator):
+    file_stem = os.path.basename(directory)
     binary = bytearray()
     buffer_views = []
     accessors = []
@@ -261,28 +262,28 @@ def write_gltf(parts, materials):
     gltf = {
         "asset": {
             "version": "2.0",
-            "generator": "PlanaEngine scripts/content/generate_editor_camera.py",
+            "generator": f"PlanaEngine scripts/content/{generator}",
             "copyright": "CC0-1.0",
         },
         "scene": 0,
-        "scenes": [{"name": "EditorCamera", "nodes": [0]}],
-        "nodes": [{"name": "EditorCamera", "mesh": 0}],
-        "meshes": [{"name": "EditorCamera", "primitives": primitives}],
-        "materials": [dict(name=name, **materials[name]) for name in material_names],
-        "buffers": [{"uri": "editor_camera.bin", "byteLength": len(binary)}],
+        "scenes": [{"name": name, "nodes": [0]}],
+        "nodes": [{"name": name, "mesh": 0}],
+        "meshes": [{"name": name, "primitives": primitives}],
+        "materials": [dict(name=material_name, **materials[material_name]) for material_name in material_names],
+        "buffers": [{"uri": f"{file_stem}.bin", "byteLength": len(binary)}],
         "bufferViews": buffer_views,
         "accessors": accessors,
     }
-    os.makedirs(MODEL_DIRECTORY, exist_ok=True)
-    with open(os.path.join(MODEL_DIRECTORY, "editor_camera.bin"), "wb") as handle:
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, f"{file_stem}.bin"), "wb") as handle:
         handle.write(bytes(binary))
-    with open(os.path.join(MODEL_DIRECTORY, "editor_camera.gltf"), "w", encoding="utf-8", newline="\n") as handle:
+    with open(os.path.join(directory, f"{file_stem}.gltf"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(gltf, handle, indent=1)
         handle.write("\n")
 
 
 def main():
-    write_gltf(build_parts(), build_materials())
+    write_gltf(MODEL_DIRECTORY, "EditorCamera", build_parts(), build_materials(), "generate_editor_camera.py")
     print(f"[generate_editor_camera] wrote {MODEL_DIRECTORY}")
 
 

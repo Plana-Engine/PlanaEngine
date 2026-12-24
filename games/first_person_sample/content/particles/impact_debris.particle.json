@@ -21,7 +21,7 @@
         {
           "type": "Size",
           "m": {
-            "random": [0.006, 0.018]
+            "random": [0.007, 0.024]
           }
         },
         {
@@ -45,7 +45,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "engine://primitives/box"
+        "mesh": "engine://models/rock_chip/mesh_0"
       },
       "spawn": {
         "burst_count": 28
