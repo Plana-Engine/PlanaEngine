@@ -187,6 +187,10 @@ float2 DissolveMaskUv(ParticleVertexOutput Input, float2 Uv) {
     return Uv + Input.Material.z * float2(0.37, 0.71);
 }
 
+float SoftPositive(float Value, float Softness) {
+    return 0.5 * (Value + sqrt(Value * Value + Softness * Softness));
+}
+
 // Dissolve on smoke: the noise takes thin smoke first, so round puffs get torn edges.
 float EatThinSmoke(ParticleVertexOutput Input, float2 Uv, float Opacity) {
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
@@ -201,7 +205,11 @@ float EatThinSmoke(ParticleVertexOutput Input, float2 Uv, float Opacity) {
     float Amount = saturate(Input.Material.x);
     float Spared = Noise * (1.0 - pow(Amount, 4.0));
     float Left = max(pow(1.0 - min(Amount, 0.9999), 1.0 - Spared), 1e-4);
-    return saturate((Opacity - (1.0 - Left)) / Left);
+    // A straight cut would end the smoke in a hard line; the soft one leaves a wisp there.
+    static const float Softness = 0.15;
+    float Kept = SoftPositive((Opacity - (1.0 - Left)) / Left, Softness);
+    float KeptOfNothing = SoftPositive((Left - 1.0) / Left, Softness);
+    return saturate((Kept - KeptOfNothing) / (SoftPositive(1.0, Softness) - KeptOfNothing));
 }
 
 SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
