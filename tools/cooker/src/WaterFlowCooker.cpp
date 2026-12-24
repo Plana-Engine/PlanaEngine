@@ -164,7 +164,7 @@ struct CookedTerrain {
             std::format("cannot read the cooked assets in '{}'", PathToUtf8(CookedDirectory))
         );
     }
-    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(ModelKey);
+    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(ModelKey);
     if (Model == nullptr) {
         return core::Fail(
             core::ErrorCode::NotFound,
