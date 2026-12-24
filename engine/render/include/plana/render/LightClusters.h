@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <span>
 #include <vector>
 
@@ -29,6 +30,13 @@ struct LightClusterView {
 struct LightClusterSphere {
     core::Vec3 ViewCenter{0.0f, 0.0f, 0.0f};
     f32 Radius = 0.0f;
+};
+
+// A box turned any way. A decal is flat, so a sphere around it would reach clusters that the decal is far from.
+struct LightClusterBox {
+    core::Vec3 ViewCenter{0.0f, 0.0f, 0.0f};
+    // Each from the center to the middle of a side, at right angles to the others.
+    std::array<core::Vec3, 3> ViewHalfAxes{};
 };
 
 struct LightClusterStats {
@@ -68,6 +76,13 @@ void BuildLightClusters(
     const LightClusterGrid& Grid,
     const LightClusterView& View,
     std::span<const LightClusterSphere> Lights,
+    LightClusterResult& Out
+);
+
+void BuildBoxClusters(
+    const LightClusterGrid& Grid,
+    const LightClusterView& View,
+    std::span<const LightClusterBox> Boxes,
     LightClusterResult& Out
 );
 
