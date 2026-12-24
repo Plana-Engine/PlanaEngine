@@ -144,6 +144,13 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"alpha_mode", "Translucent"}}, Description).has_value()
     );
+    const plana::core::Result<MaterialBinaryDescription> TooRough =
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"roughness", 5.0}}, Description);
+    REQUIRE_FALSE(TooRough.has_value());
+    CHECK(TooRough.error().Message.find("roughness") != std::string::npos);
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"specular_factor", -0.1}}, Description).has_value()
+    );
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK(plana::asset::IsMaterialRuleField("metallic"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
