@@ -80,6 +80,21 @@ TEST_CASE("A child process reports how it ended", "[platform][process]") {
     }
     CHECK(Code == 3);
 }
+
+TEST_CASE("A child process gets every byte written to it, also when it reads late", "[platform][process]") {
+    platform::ChildProcess Child;
+    REQUIRE(
+        Child.Start({.ExecutablePath = "/bin/sh", .Arguments = {"-c", "sleep 0.2; test $(wc -c) -eq 3000000"}}, {})
+    );
+    CHECK(Child.Write(std::string(3'000'000, 'a')));
+    Child.CloseInput();
+    std::optional<i32> Code;
+    for (i32 Try = 0; Try < 4000 && !Code; ++Try) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        Code = Child.GetExitCode();
+    }
+    CHECK(Code == 0);
+}
 #endif
 
 #if defined(_WIN32)

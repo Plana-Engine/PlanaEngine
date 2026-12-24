@@ -109,7 +109,10 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
             "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
             "by tuning_patch domain, game resources by type name), schemas [\"PointLight\"] for the "
             "fields of component, request and message types. Pass components when you need only some: every "
-            "component of every entity is a very long answer. Engine internals outside the World are engine_state, one "
+            "component of every entity is a very long answer. A field that links to an entity shows {uuid, name}, "
+            "{uuid, missing: true} when that entity is gone, or null; every tool that sets one takes the "
+            "entity's name, its uuid when several share the name, or null. Engine internals outside the World are "
+            "engine_state, one "
             "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
             "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
             "InteractionRuntime their button states (screens and focus: engine_state ui)",
@@ -196,7 +199,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
             "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
             "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
-            "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
+            "look_at turns the root's local -Z toward the point. parent (an entity's name or uuid) attaches the root "
             "to that entity; position is then relative to it and look_at is refused. To place it relative to "
             "an entity without attaching it, get the world position from entity_local_to_world",
             PrefabSpawnParams::DescribeType().BuildJsonSchema()
@@ -235,7 +238,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
             "active camera from the front, captures, then removes the instance and puts the camera "
             "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
-            "output_path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
+            "path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
             PrefabThumbnailParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -294,7 +297,7 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
         MakeCommand<EditorCommandKind::Control, WorldSendRequestParams, &EditorCommandRegistry::HandleWorldSendRequest>(
             "world_send_request",
             "Send a one-shot command to an engine system, the same request game code sends with "
-            "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
+            "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: \"Hero\", "
             "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
             "world_query schemas [<type>] describes a request's fields",
             WithPropertySchema(
@@ -409,7 +412,7 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
         MakeCommand<EditorCommandKind::Control, RenderRecordParams, &EditorCommandRegistry::HandleRenderRecord>(
             "render_record",
             "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
-            "something moves at a glance, and an .mp4 beside it when output_path ends in .mp4 (needs ffmpeg; no "
+            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg; no "
             "sound). The game runs on at its exact speed however slowly the frames draw, and pauses again if it was "
             "paused. An effect open by itself starts from its first frame, so two recordings compare",
             RenderRecordParams::DescribeType().BuildJsonSchema()
@@ -419,10 +422,13 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     Table.push_back(
         MakeCommand<EditorCommandKind::Query, CaptureReadParams, &EditorCommandRegistry::HandleCaptureRead>(
             "capture_read",
-            "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
-            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
-            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
-            "logical VFS path such as 'capture/<name>.png'",
+            "Read the reproduction info inside an engine capture PNG (render_capture, the PrtScr key or the "
+            "Editor's capture button): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
+            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). A recording "
+            "(render_record or the Editor's record button) also has the input, the log and, every tenth of a "
+            "second, the camera, the game time, the frame time and where the moving entities were: start here "
+            "when a person shows a bug in a video, then at_sec for the moment it happens and replay_play for "
+            "the same play again. path is a logical VFS path such as 'capture/<name>.png'",
             CaptureReadParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -433,7 +439,8 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
             "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
             "(paused) and moves the camera there; then render_capture shows the same view. Live only "
             "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
-            "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
+            "material_patch / unsaved entity edits are only reported in warnings. A picture taken through the "
+            "Editor's own camera needs render_capture with view = drawn_view of the reply. Check same_commit "
             "and same_config in the reply before comparing pixels",
             CaptureRestoreParams::DescribeType().BuildJsonSchema()
         )
@@ -605,6 +612,17 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
             "scene_clear",
             "Clear all entities and switch to an empty scene",
             SceneClearParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Query, ContentCheckParams, &EditorCommandRegistry::HandleContentCheck>(
+            "content_check",
+            "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, "
+            "behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and "
+            "return the wrong ones: the file, the field and the names it may have. Run it after writing such files; "
+            "the running scene does not change",
+            ContentCheckParams::DescribeType().BuildJsonSchema()
         )
     );
 
@@ -790,7 +808,9 @@ void EditorCommandRegistry::AddReplayCommands(std::vector<EditorCommand>& Table)
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, ReplayPlayParams, &EditorCommandRegistry::HandleReplayPlay>(
             "replay_play",
-            "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
+            "Replay a .replay.json file or the play inside a recording (.mp4 or .png of render_record or the "
+            "Editor's record button; sim_rewind with a time_sec of capture_read then shows any moment of it "
+            "with every entity's state): restore its start state (like scene_reload, unsaved scene "
             "changes are dropped) and feed its recorded input tick by tick instead of live input. "
             "watch_last_sec: run everything before the last N seconds fast and play those at the play "
             "speed (default: play all). run_to_end: run the whole replay inside this call (no "

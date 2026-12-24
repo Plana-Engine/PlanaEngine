@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestTemporaryPath.h"
@@ -20,6 +21,7 @@
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/UnknownName.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -82,6 +84,14 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     CHECK(glm::determinant(glm::mat3_cast(Extracted)) == Approx(1.0f));
     CHECK(core::ExtractRotation(glm::scale(core::Mat4{1.0f}, core::Vec3{0.0f, 1.0f, 1.0f})) == Identity);
     CHECK(std::abs(glm::dot(core::ExtractRotation(glm::mat4_cast(Turn)), Turn)) == Approx(1.0f));
+}
+
+TEST_CASE("Smoothing covers the same way in one long step as in two short ones", "[core][math]") {
+    const f32 HalfStep = core::SmoothingBlend(4.0f, 0.1f);
+    const f32 WholeStep = core::SmoothingBlend(4.0f, 0.2f);
+    CHECK(glm::mix(glm::mix(0.0f, 1.0f, HalfStep), 1.0f, HalfStep) == Approx(WholeStep));
+    CHECK(WholeStep == Approx(0.550671f));
+    CHECK(core::SmoothingBlend(4.0f, 0.0f) == 0.0f);
 }
 
 TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[core][anim][clip]") {
@@ -161,4 +171,28 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Saved.Contains("ramp_hair_deep_shadow_tint"));
     CHECK_FALSE(Saved.Contains("Shading"));
     CHECK_FALSE(Saved.Contains("RampSkin"));
+}
+
+TEST_CASE("An unknown name shows the known ones, and from a long list the closest", "[core]") {
+    using plana::core::DescribeUnknownName;
+    constexpr std::array<std::string_view, 2> Few = {"clip", "weight"};
+    CHECK(DescribeUnknownName("key", "wieght", Few) == "unknown key 'wieght' (known: clip, weight)");
+
+    constexpr std::array<std::string_view, 13> Many = {
+        "alpha",
+        "bravo",
+        "charlie",
+        "delta",
+        "echo",
+        "foxtrot",
+        "golf",
+        "hotel",
+        "india",
+        "juliet",
+        "kilo",
+        "lima",
+        "mike"
+    };
+    CHECK(DescribeUnknownName("key", "foxtrott", Many).ends_with("; did you mean 'foxtrot'?"));
+    CHECK_FALSE(DescribeUnknownName("key", "zzzzzzzz", Many).contains("did you mean"));
 }

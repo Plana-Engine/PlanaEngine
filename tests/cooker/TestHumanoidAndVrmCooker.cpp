@@ -454,7 +454,7 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindCookedModel("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
     CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/avatar");
@@ -503,7 +503,7 @@ TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blend
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindCookedModel("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
@@ -550,7 +550,7 @@ TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T
     asset::AssetManager& Assets = Content.Assets;
     const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
     REQUIRE(VroidAvatar != nullptr);
-    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindCookedModel("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
     CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/avatar");
@@ -742,11 +742,11 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
     for (usize JIndex = 0; JIndex < MpfbSkeleton.Joints.size(); ++JIndex) {
         IdentityNodeMap[JIndex] = static_cast<u32>(JIndex);
     }
-    const std::array<std::string, 1> MpfbMeshes = {"mpfb_test/mesh_0"};
+    const std::array<cooker::CookedGltfMesh, 1> MpfbMeshes = {{
+        {.LogicalPath = "mpfb_test/mesh_0",
+         .MorphNames = {"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"}},
+    }};
     const std::array<i32, 1> MpfbNodeMesh = {0};
-    const std::array<std::vector<std::string>, 1> MpfbMorphs = {
-        std::vector<std::string>{"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"},
-    };
     const auto BuildMpfbAvatar = [&](std::span<const cooker::HumanoidBoneOverride> BoneOverrides) {
         return cooker::BuildCookedHumanoidAvatar(
             MpfbSkeleton,
@@ -754,7 +754,6 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
             IdentityNodeMap,
             MpfbMeshes,
             MpfbNodeMesh,
-            MpfbMorphs,
             false,
             BoneOverrides
         );
@@ -860,7 +859,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
-    const asset::CookedModelEntry* ClipModel = Assets.FindCookedModel("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human");
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 

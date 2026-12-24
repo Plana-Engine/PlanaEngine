@@ -38,6 +38,7 @@ static const u32 ParticleFlagRibbon = 4u;
 static const u32 ParticleFlagMesh = 8u;
 static const u32 ParticleFlagMaterial = 16u;
 static const u32 ParticleFlagRefraction = 32u;
+static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
@@ -236,7 +237,7 @@ struct GiPushConstants {
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
-    f32 HistoryWeight = 0.95f;
+    f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
 };
@@ -501,7 +502,7 @@ struct GpuParticleEmitter {
     Vec4 SizeAndEmissive = {0.1f, 0.1f, 0.0f, 0.0f};
     Vec4 ColorMin = {1.0f, 1.0f, 1.0f, 1.0f};
     Vec4 ColorMax = {1.0f, 1.0f, 1.0f, 1.0f};
-    Vec4 Acceleration = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 AccelerationAndTurbulence = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 SlotOffset = 0u;
     u32 Capacity = 0u;
     u32 NextParticle = 0u;
@@ -522,8 +523,8 @@ struct GpuParticleEmitter {
     Vec4 DepthCollision = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstMeshInstance = 0u;
     u32 InstancesPerParticle = 0u;
-    u32 Reserved0 = 0u;
-    u32 Reserved1 = 0u;
+    f32 TurbulenceScaleM = 0.5f;
+    f32 StandingHeightRatio = 0.0f;
     u32 DissolveMaskBindless = InvalidBindlessIndex;
     u32 DistortionMaskBindless = InvalidBindlessIndex;
     u32 DissolveKeyCount = 0u;
@@ -573,6 +574,7 @@ struct ParticleSimulatePushConstants {
     u32 SpawnBufferBindless = InvalidBindlessIndex;
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
+    f32 TimeSec = 0.0f;
 };
 
 struct ParticlePushConstants {

@@ -1,5 +1,6 @@
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -144,6 +146,63 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadP
     return Response;
 }
 
+namespace {
+
+// Saving the scene also writes the prefab files its edited instances come from.
+void RecordPrefabFilesOfSave(runtime::Runtime& TargetRuntime, std::span<const core::Uuid> Picked, UndoStep& Step) {
+    const world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    world::SceneEditSet Saved = Picked.empty() ? SceneEdits : world::SceneEditSet{};
+    for (const core::Uuid& Id : Picked) {
+        Saved.SetEntityEdits(Id, *SceneEdits.FindEntityEdits(Id));
+    }
+    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    const core::Result<std::vector<world::PrefabPatchBack>> Planned =
+        world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), Vfs, Saved);
+    if (!Planned) {
+        return;
+    }
+    for (const world::PrefabPatchBack& Patch : *Planned) {
+        Step.BeforePrefabFileWrite(Vfs, Patch.Prefab.GetPath());
+    }
+}
+
+struct EntityEditLine {
+    std::string What;
+    std::string Component;
+    std::string Field;
+};
+
+[[nodiscard]] std::vector<EntityEditLine> ListEditLines(const world::SceneEditSet::EntityEdits& Edits) {
+    if (Edits.Spawned) {
+        return {{.What = "new"}};
+    }
+    if (Edits.Destroyed) {
+        return {{.What = "deleted"}};
+    }
+    std::vector<EntityEditLine> Lines;
+    if (Edits.Header.Contains("name")) {
+        Lines.push_back({.What = "name"});
+    }
+    for (const auto& [Component, Fields] : Edits.ChangedFields) {
+        if (Fields.IsEmpty()) {
+            Lines.push_back({.What = Component, .Component = Component});
+        }
+        for (const auto& [Field, Value] : Fields.Members()) {
+            Lines.push_back({
+                .What = std::format("{}.{}", Component, Field),
+                .Component = Component,
+                .Field = Field,
+            });
+        }
+    }
+    for (const std::string& Component : Edits.RemovedComponents) {
+        Lines.push_back({.What = std::format("{} removed", Component), .Component = Component});
+    }
+    return Lines;
+}
+
+}  // namespace
+
 core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {
     const std::string Path = Params.Path.empty() ? TargetRuntime.GetLoadedScenePath() : Params.Path;
     if (!Params.Path.empty() && !Params.Uuids.empty()) {
@@ -170,16 +229,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     }
     const usize EditedEntities = Picked->empty() ? TargetRuntime.GetSceneEdits().GetEntityCount() : Picked->size();
     if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
-        world::SceneEditSet Preview = Picked->empty() ? TargetRuntime.GetSceneEdits() : world::SceneEditSet{};
-        for (const core::Uuid& Id : *Picked) {
-            Preview.SetEntityEdits(Id, *TargetRuntime.GetSceneEdits().FindEntityEdits(Id));
-        }
-        if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
-                world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
-            for (const world::PrefabPatchBack& Patch : *Planned) {
-                Step->BeforePrefabFileWrite(TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath()));
-            }
-        }
+        RecordPrefabFilesOfSave(TargetRuntime, *Picked, *Step);
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
@@ -206,33 +256,13 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneChanges(const SceneCh
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     core::Json Entities = core::Json::MakeArray();
     for (const auto& [Id, Edits] : TargetRuntime.GetSceneEdits().GetEntityEdits()) {
-        const auto Describe = [&](std::string What, std::string_view Component, std::string_view Field) {
-            core::Json Change{{"what", std::move(What)}};
-            if (const EditSource* const Editor = Undo.FindLastEditor(TargetRuntime, Id, Component, Field)) {
+        core::Json Changes = core::Json::MakeArray();
+        for (const EntityEditLine& Line : ListEditLines(Edits)) {
+            core::Json Change{{"what", Line.What}};
+            if (const EditSource* const Editor = Undo.FindLastEditor(TargetRuntime, Id, Line.Component, Line.Field)) {
                 Change["by"] = Editor->GetKind() == EditSource::Kind::Agent ? "agent" : "person";
             }
-            return Change;
-        };
-        core::Json Changes = core::Json::MakeArray();
-        if (Edits.Spawned) {
-            Changes.PushBack(Describe("new", {}, {}));
-        } else if (Edits.Destroyed) {
-            Changes.PushBack(Describe("deleted", {}, {}));
-        } else {
-            if (Edits.Header.Contains("name")) {
-                Changes.PushBack(Describe("name", {}, {}));
-            }
-            for (const auto& [Component, Fields] : Edits.ChangedFields) {
-                if (Fields.IsEmpty()) {
-                    Changes.PushBack(Describe(Component, Component, {}));
-                }
-                for (const auto& [Field, Value] : Fields.Members()) {
-                    Changes.PushBack(Describe(std::format("{}.{}", Component, Field), Component, Field));
-                }
-            }
-            for (const std::string& Component : Edits.RemovedComponents) {
-                Changes.PushBack(Describe(std::format("{} removed", Component), Component, {}));
-            }
+            Changes.PushBack(std::move(Change));
         }
         const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id);
         const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
@@ -352,6 +382,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleTuningSave(const TuningSav
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{{"domain", Params.Domain}, {"path", Path}};
+}
+
+const core::TypeDescriptor& ContentCheckParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentCheckParams>().Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleContentCheck(const ContentCheckParams&) {
+    const runtime::ContentCheck Check = CheckContent();
+    core::Json Problems = core::Json::MakeArray();
+    for (const runtime::ContentProblem& Problem : Check.Problems) {
+        Problems.PushBack(core::Json{{"path", Problem.Path}, {"error", Problem.Message}});
+    }
+    return core::Json{{"checked_files", Check.CheckedFiles}, {"problems", std::move(Problems)}};
 }
 
 const core::TypeDescriptor& ContentReloadParams::DescribeType() {

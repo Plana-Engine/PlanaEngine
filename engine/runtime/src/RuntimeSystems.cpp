@@ -21,6 +21,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraRigSystems.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/gameplay/CharacterSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
@@ -37,6 +38,7 @@
 #include "plana/render_extract/ParticleSystems.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/water/Water.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
@@ -74,12 +76,14 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     AddModule(AddSequenceSystems(Systems, TargetWorld, Self->Sequences));
     AddModule(physics::AddPhysicsSystems(Systems, TargetWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Systems));
+    AddModule(gameplay::AddCameraShakeSystems(Systems));
     AddModule(gameplay::AddGameStateSystems(Systems));
     AddModule(gameplay::AddPlayerJoinSystems(Systems));
     AddModule(gameplay::AddInteractionSystems(Systems));
     AddModule(gameplay::AddUiActionSystems(Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Systems));
     AddModule(navigation::AddNavigationSystems(Systems, TargetWorld, Self->Navigation));
+    AddModule(water::AddWaterSystems(Systems, TargetWorld, Self->Water));
     AddModule(ai::AddPerceptionSystems(Systems));
     AddModule(ai::AddBehaviorSystems(Systems, TargetWorld, Self->Behaviors));
     AddModule(anim::AddAnimationSystems(Systems, TargetWorld, Self->Animation));

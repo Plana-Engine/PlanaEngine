@@ -68,6 +68,7 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
     const f32 SpeedMps = std::midpoint(Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max);
     const f32 HalfSizeM =
         std::midpoint(Emitter.Size.M.Min, Emitter.Size.M.Max) * GetLargestScale(Emitter.SizeOverLife.Scale) * 0.5f;
+    const f32 StandsM = 2.0f * HalfSizeM * Emitter.Render.Standing.HeightRatio;
     const f32 MarginM = HalfSizeM + Emitter.SpawnSphere.RadiusM;
     const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeVelocity.AngleDeg.Value <= 90.0f;
     const f32 ConeRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value;
@@ -84,7 +85,8 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
         core::Vec3 Position{0.0f};
         for (u32 Step = 0; Step <= PathSteps && !(ThrownUp && Position.y < 0.0f); ++Step) {
             Bounds.Min = glm::min(Bounds.Min, core::DVec3{Position - core::Vec3{MarginM}});
-            Bounds.Max = glm::max(Bounds.Max, core::DVec3{Position + core::Vec3{MarginM}});
+            Bounds.Max =
+                glm::max(Bounds.Max, core::DVec3{Position + core::Vec3{MarginM, std::max(MarginM, StandsM), MarginM}});
             Velocity += Emitter.Acceleration.Mps2 * StepSec;
             Velocity *= std::exp(-Emitter.Drag.PerSec * StepSec);
             Position += Velocity * StepSec;
@@ -94,8 +96,7 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
 
 [[nodiscard]] bool PlaysOnce(const particles::ParticleEffectDescription& Effect) {
     return std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        const bool Keeps = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
-        return Keeps && Emitter.Spawn.DurationSec <= 0.0f;
+        return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
     });
 }
 

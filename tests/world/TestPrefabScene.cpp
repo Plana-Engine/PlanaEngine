@@ -4,15 +4,18 @@
 #include <fstream>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -128,6 +131,16 @@ struct TurretContent {
     }
 };
 
+struct GuardListComponent {
+    std::vector<plana::world::EntityRef> Guards;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<GuardListComponent>().Field("Guards", &GuardListComponent::Guards).Build();
+        return Descriptor;
+    }
+};
+
 }  // namespace
 
 TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only its root", "[world][prefab]") {
@@ -182,6 +195,33 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
     }
     CHECK(World.GetAliveEntityCount() == 1u);
     CHECK(World.FindEntityByName("Keeper").IsValid());
+}
+
+TEST_CASE("Prefab scenes: a scene keeps the link list of an instance root, and only a filled one", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    World.RegisterComponent<GuardListComponent>();
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene({MakeTargetEntry(), MakeSpotterEntry(nullptr)})));
+    const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    const auto SavedSpotter = [&World] {
+        const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
+        const bool TargetFirst = Saved["entities"][0]["name"] == "Target";
+        return plana::core::Json(Saved["entities"][TargetFirst ? 1u : 0u]["components"]);
+    };
+
+    World.AddOrReplace<GuardListComponent>(Spotter);
+    CHECK_FALSE(SavedSpotter().Contains("GuardList"));
+
+    World.AddOrReplace<GuardListComponent>(
+        Spotter,
+        GuardListComponent{.Guards = {plana::world::EntityRef{.Id = ParseUuid(TargetUuid)}}}
+    );
+    CHECK(SavedSpotter()["GuardList"] == plana::core::Json{{"guards", {"Target"}}});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, plana::world::SceneSerializer::ToJson(World)));
+    const auto* const Loaded = World.TryGet<GuardListComponent>(World.FindEntityByUuid(ParseUuid(FirstRootUuid)));
+    REQUIRE(Loaded != nullptr);
+    REQUIRE(Loaded->Guards.size() == 1u);
+    CHECK(Loaded->Guards.front().Id == ParseUuid(TargetUuid));
 }
 
 TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[world][prefab]") {

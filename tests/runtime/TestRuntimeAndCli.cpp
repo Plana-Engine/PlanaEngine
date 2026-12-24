@@ -667,6 +667,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
             "stage_order_probe.input",
@@ -676,6 +677,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
             "navigation.follow_paths",
+            "water.float_bodies",
             "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "gameplay.ragdoll_activation",
@@ -700,6 +702,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
@@ -726,6 +729,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::StateTransition) ==
         Names{
+            "audio.sound_settings",
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
             "gameplay.apply_state_exit",
@@ -806,6 +810,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
         }
@@ -816,6 +821,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
@@ -929,6 +935,7 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     plana::runtime::Runtime WindowedRuntime;
     plana::runtime::RuntimeConfig WinConfig{};
     WinConfig.Mode = plana::runtime::RuntimeMode::Window;
+    WinConfig.Graphics = plana::runtime::GraphicsMode::Disabled;
     WinConfig.Window.Title = "PlanaEngine Hidden Test";
     WinConfig.Window.Width = 640;
     WinConfig.Window.Height = 360;
@@ -936,15 +943,14 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     WinConfig.WorkerThreads = 2;
     WinConfig.MaxFrames = 3;
 
-    if (WindowedRuntime.Initialize(WinConfig)) {
-        REQUIRE(WindowedRuntime.GetPlatform().GetNativeWindowHandle() != nullptr);
-        const auto WinStats = WindowedRuntime.Run();
-        REQUIRE(WinStats.FramesExecuted == 3);
-        const auto Snapshot = WindowedRuntime.Inspect();
-        REQUIRE(Snapshot["mode"] == "Window");
-        REQUIRE(Snapshot["platform"]["window_build_supported"] == true);
-        WindowedRuntime.Shutdown();
-    }
+    REQUIRE(WindowedRuntime.Initialize(WinConfig));
+    REQUIRE(WindowedRuntime.GetPlatform().GetNativeWindowHandle() != nullptr);
+    const auto WinStats = WindowedRuntime.Run();
+    REQUIRE(WinStats.FramesExecuted == 3);
+    const auto Snapshot = WindowedRuntime.Inspect();
+    REQUIRE(Snapshot["mode"] == "Window");
+    REQUIRE(Snapshot["platform"]["window_build_supported"] == true);
+    WindowedRuntime.Shutdown();
 #endif
 }
 

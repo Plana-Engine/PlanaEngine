@@ -117,6 +117,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
         .ScenePath = Self->WatchedSceneLogicalPath,
         .Save = Self->LoadedSave,
         .WorldSeed = StartWorld.GetDeterministicSeed(),
+        .LocalPlayers = Self->LocalPlayers,
     };
     core::Result<core::Json> Scene = Self->SceneRootForEdits(Start.ScenePath, Self->LastLoadedSceneText);
     if (!Scene) {
@@ -129,9 +130,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
     if (const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Start.Scene); !Skipped.empty()) {
         PLANA_LOG_WARN("Input recording leaves out edits of {} entities the scene file does not have", Skipped.size());
     }
-    if (Self->Ui != nullptr) {
-        Start.UiScreens = Self->Ui->GetOpenScreens();
-    }
+    Start.UiScreens = Self->Ui->GetOpenScreens();
     for (const world::TuningSlot& Slot : StartWorld.GetTunings()) {
         Start.Tuning[std::string(Slot.Name)] = world::TuningFileJson(StartWorld, Slot.Name);
     }
@@ -156,7 +155,9 @@ void Runtime::BeginInputRecording() {
         .SceneEditRecordCount = Self->SceneEdits.GetRecordCount(),
         .HotReloadEvents = Self->Stats.HotReloadEventsApplied,
     };
-    Recording.Recorded.Ticks.Reset(static_cast<u64>(std::ceil(MaxRecordingSec / TimestepSec)));
+    const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / TimestepSec));
+    Recording.Recorded.Ticks.Reset(MaxTicks);
+    Recording.Recorded.OtherPlayerTicks.Reset(MaxTicks);
     const core::Json WaitingRequests = Self->ActiveWorld.WaitingRequestsToJson();
     for (const core::Json& Request : WaitingRequests.Elements()) {
         Recording.Recorded.RepeatedChanges.push_back(
@@ -165,7 +166,7 @@ void Runtime::BeginInputRecording() {
     }
 }
 
-void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
+void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
     if (!Self->Replay.IsRunning() && SimDeltaSec > 0.0) {
@@ -208,7 +209,8 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
     if (PlayerInputSubmitted) {
         NoteUnrepeatedChange("player_input");
     }
-    if (Recorded.Ticks.Append(Actions, SimDeltaSec)) {
+    if (Recorded.Ticks.Append(Inputs.Slots[0], SimDeltaSec)) {
+        Recorded.OtherPlayerTicks.Append(Inputs, SimDeltaSec);
         Recording.SimTimeSec += SimDeltaSec;
     }
 }
@@ -331,6 +333,8 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
     WarnAboutChangedPrefabs(Self->ActiveWorld, Recording.PrefabHashes, Warnings);
 
     world::SceneEditSet KeptEdits = Self->SceneEdits;
+    // The scene load joins this many players, in the order the recorded play had them.
+    const u32 KeptLocalPlayers = std::exchange(Self->LocalPlayers, Start.LocalPlayers);
     if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(
             Start.ScenePath,
             Start.Scene,
@@ -340,8 +344,10 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         );
         !Loaded) {
         Self->SceneEdits = std::move(KeptEdits);
+        Self->LocalPlayers = KeptLocalPlayers;
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
+    SetLocalPlayers(Start.LocalPlayers);
     Self->LoadedSave = Start.Save;
     for (const auto& [Domain, Snapshot] : Start.Tuning.Members()) {
         if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
@@ -439,7 +445,7 @@ void Runtime::RepeatChange(const RepeatedChange& Change) {
     }
 }
 
-void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec) {
+void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec) {
     Impl::ReplayState& Replay = Self->Replay;
     const std::vector<RepeatedChange>& Changes = Replay.Recorded->RepeatedChanges;
     while (Replay.NextRepeatedChange < Changes.size() &&
@@ -447,7 +453,8 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
         RepeatChange(Changes[Replay.NextRepeatedChange]);
         ++Replay.NextRepeatedChange;
     }
-    Replay.Recorded->Ticks.ReadTick(Replay.NextTick, InOutActions, OutSimDeltaSec);
+    Replay.Recorded->Ticks.ReadTick(Replay.NextTick, InOutInputs.Slots[0], OutSimDeltaSec);
+    Replay.Recorded->OtherPlayerTicks.ReadTick(Replay.NextTick, InOutInputs);
     ++Replay.NextTick;
 }
 

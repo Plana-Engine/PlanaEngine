@@ -48,6 +48,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<LightFlickerComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
@@ -169,6 +170,7 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     std::vector<EntityId> Level;
     while (true) {
         Level.clear();
+        VisitedEntityCount += DenseEntities.size();
         for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
             const core::Uuid& ParentUuid = DenseParents[Index].Parent.Id;
             if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
@@ -501,6 +503,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     EntityId BestMatch{};
     const auto Entities = NamePool->GetDenseEntities();
     const auto Components = NamePool->GetDenseComponents();
+    VisitedEntityCount += Entities.size();
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (Components[Index].Name == Name && IsAlive(Entities[Index])) {
             if (!BestMatch.IsValid() || Entities[Index] < BestMatch) {
@@ -514,6 +517,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);
+    VisitedEntityCount += Slots.size();
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
         const EntitySlot& Slot = Slots[Index];
         if (Slot.Alive) {
@@ -521,6 +525,24 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
         }
     }
     return Result;
+}
+
+CommandTarget Commands::CheckTarget(CommandTarget Target) {
+    if (const auto* const Entity = std::get_if<EntityId>(&Target); Entity != nullptr && !Entity->IsValid()) {
+        PLANA_LOG_ERROR(
+            "Commands: Despawn/Insert/Remove got an invalid EntityId and does nothing. World::Resolve finds no entity "
+            "for a prefab spawned in this tick: pass the EntityRef itself"
+        );
+    }
+    return Target;
+}
+
+EntityId World::FindTarget(const CommandTarget& Target) const noexcept {
+    if (const auto* const Ref = std::get_if<EntityRef>(&Target)) {
+        return Resolve(*Ref);
+    }
+    const auto* const Entity = std::get_if<EntityId>(&Target);
+    return Entity != nullptr && IsAlive(*Entity) ? *Entity : EntityId{};
 }
 
 void World::ApplyCommands() {
@@ -558,10 +580,12 @@ void World::SpawnPendingPrefabs() {
 }
 
 void World::DespawnPending() {
-    std::vector<EntityId> Doomed = std::exchange(PendingCommands.PendingDespawns, {});
-    std::erase_if(Doomed, [this](EntityId Entity) {
-        return !IsAlive(Entity);
-    });
+    std::vector<EntityId> Doomed;
+    for (const CommandTarget& Target : std::exchange(PendingCommands.PendingDespawns, {})) {
+        if (const EntityId Entity = FindTarget(Target); Entity.IsValid()) {
+            Doomed.push_back(Entity);
+        }
+    }
     std::ranges::sort(Doomed);
     const auto Repeated = std::ranges::unique(Doomed);
     Doomed.erase(Repeated.begin(), Repeated.end());
@@ -575,23 +599,27 @@ void World::ApplyComponentEdits() {
     using Edit = Commands::PendingComponentEdit;
     const std::vector<Edit> Edits = std::exchange(PendingCommands.PendingComponentEdits, {});
 
+    struct EntityEdits {
+        EntityId Entity{};
+        std::vector<const Edit*> Edits;
+    };
     std::unordered_map<u64, usize> GroupByEntity;
-    std::vector<std::vector<const Edit*>> Groups;
+    std::vector<EntityEdits> Groups;
     for (const Edit& Entry : Edits) {
-        const auto [Found, Inserted] = GroupByEntity.try_emplace(Entry.Entity.Pack64(), Groups.size());
-        if (Inserted) {
-            Groups.emplace_back();
-        }
-        Groups[Found->second].push_back(&Entry);
-    }
-
-    for (const auto& Group : Groups) {
-        const EntityId Entity = Group.front()->Entity;
-        if (!IsAlive(Entity)) {
+        const EntityId Entity = FindTarget(Entry.Target);
+        if (!Entity.IsValid()) {
             continue;
         }
+        const auto [Found, Inserted] = GroupByEntity.try_emplace(Entity.Pack64(), Groups.size());
+        if (Inserted) {
+            Groups.push_back(EntityEdits{.Entity = Entity, .Edits = {}});
+        }
+        Groups[Found->second].Edits.push_back(&Entry);
+    }
+
+    for (const auto& [Entity, EntityEntries] : Groups) {
         auto Held = GetComponentNames(Entity);
-        for (const Edit* Entry : Group) {
+        for (const Edit* Entry : EntityEntries) {
             if (Entry->Adds) {
                 Held.insert(Entry->Type->Name);
             } else {
@@ -608,8 +636,8 @@ void World::ApplyComponentEdits() {
             PLANA_ASSERT(false, "Commands::Insert/Remove broke the component rules: {}", Errors);
             continue;
         }
-        for (const Edit* Entry : Group) {
-            Entry->Apply(*this);
+        for (const Edit* Entry : EntityEntries) {
+            Entry->Apply(*this, Entity);
         }
     }
 }
@@ -912,7 +940,16 @@ core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& Pare
     if (!Ancestors) {
         return core::Fail(Ancestors.error());
     }
-    if (*Ancestors + MeasureSubtreeHeight(Entity) > MaxTransformParentDepth) {
+    return CheckDepth(*Ancestors, MeasureSubtreeHeight(Entity));
+}
+
+core::Result<void> World::ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const {
+    const core::Result<u32> Ancestors = CountAncestors(EntityId{}, ParentUuid);
+    return Ancestors ? CheckDepth(*Ancestors, SubtreeHeight) : core::Fail(Ancestors.error());
+}
+
+core::Result<void> World::CheckDepth(u32 Ancestors, u32 SubtreeHeight) {
+    if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -969,6 +1006,7 @@ u32 World::MeasureSubtreeHeight(EntityId Entity) const {
     u32 Height = 0;
     while (Height <= MaxTransformParentDepth) {
         std::unordered_set<core::Uuid, core::UuidHasher> NextLevel;
+        VisitedEntityCount += Children.size();
         for (usize Index = 0; Index < Children.size(); ++Index) {
             if (Level.contains(Links[Index].Parent.Id)) {
                 NextLevel.insert(GetUuid(Children[Index]));

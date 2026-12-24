@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <string_view>
 
 #include "plana/core/Math.h"
@@ -147,47 +148,62 @@ enum class KeyCode : u8 {
 class KeySet {
 public:
     [[nodiscard]] constexpr bool Contains(KeyCode Key) const noexcept {
-        return Key < KeyCode::Count && (Words[WordIndex(Key)] & Bit(Key)) != 0;
+        return Key < KeyCode::Count && Keys[static_cast<usize>(Key)];
     }
 
     constexpr void Add(KeyCode Key) noexcept {
         if (Key < KeyCode::Count) {
-            Words[WordIndex(Key)] |= Bit(Key);
+            Keys[static_cast<usize>(Key)] = true;
         }
     }
 
     constexpr void Remove(KeyCode Key) noexcept {
         if (Key < KeyCode::Count) {
-            Words[WordIndex(Key)] &= ~Bit(Key);
+            Keys[static_cast<usize>(Key)] = false;
         }
     }
 
     constexpr void AddAll(const KeySet& Other) noexcept {
-        for (usize Word = 0; Word < Words.size(); ++Word) {
-            Words[Word] |= Other.Words[Word];
-        }
+        Keys |= Other.Keys;
     }
 
     [[nodiscard]] constexpr KeySet Without(const KeySet& Other) const noexcept {
         KeySet Rest = *this;
-        for (usize Word = 0; Word < Words.size(); ++Word) {
-            Rest.Words[Word] &= ~Other.Words[Word];
-        }
+        Rest.Keys &= ~Other.Keys;
         return Rest;
     }
 
 private:
-    static constexpr usize BitsPerWord = 64;
+    std::bitset<static_cast<usize>(KeyCode::Count)> Keys;
+};
 
-    [[nodiscard]] static constexpr usize WordIndex(KeyCode Key) noexcept {
-        return static_cast<usize>(Key) / BitsPerWord;
+// People who can play on one machine, each with their own gamepad.
+inline constexpr u32 MaxLocalPlayers = 4;
+
+struct GamepadFrame {
+    bool Connected = false;
+    KeySet KeysDown;
+    KeySet KeysPressed;
+    KeySet KeysReleased;
+    core::Vec2 RawLeftStick{0.0f, 0.0f};
+    core::Vec2 RawRightStick{0.0f, 0.0f};
+    f32 RawLeftTrigger = 0.0f;
+    f32 RawRightTrigger = 0.0f;
+
+    constexpr void AddKeyDownChanges(const KeySet& PreviousKeysDown) noexcept {
+        KeysPressed.AddAll(KeysDown.Without(PreviousKeysDown));
+        KeysReleased.AddAll(PreviousKeysDown.Without(KeysDown));
     }
 
-    [[nodiscard]] static constexpr u64 Bit(KeyCode Key) noexcept {
-        return 1ULL << (static_cast<usize>(Key) % BitsPerWord);
+    constexpr void ClearKeyTransitions() noexcept {
+        KeysPressed = {};
+        KeysReleased = {};
     }
 
-    std::array<u64, (static_cast<usize>(KeyCode::Count) + BitsPerWord - 1) / BitsPerWord> Words{};
+    constexpr void AddKeyTransitions(const GamepadFrame& Other) noexcept {
+        KeysPressed.AddAll(Other.KeysPressed);
+        KeysReleased.AddAll(Other.KeysReleased);
+    }
 };
 
 struct InputFrame {
@@ -212,6 +228,10 @@ struct InputFrame {
     KeySet KeysDown;
     KeySet KeysPressed;
     KeySet KeysReleased;
+
+    // Each local player's own gamepad, while more than one person plays (Platform::SetLocalPlayers). Everything above
+    // is what all devices do together: menus and a single player take any of them.
+    std::array<GamepadFrame, MaxLocalPlayers> PlayerGamepads{};
 
     bool QuitRequested = false;
     bool Injected = false;
@@ -247,17 +267,29 @@ struct InputFrame {
 
     constexpr void ConsumeKeyPress(KeyCode Key) noexcept {
         KeysPressed.Remove(Key);
+        for (GamepadFrame& Gamepad : PlayerGamepads) {
+            Gamepad.KeysPressed.Remove(Key);
+        }
     }
 
     constexpr void ClearKeyTransitions() noexcept {
         KeysPressed = {};
         KeysReleased = {};
+        for (GamepadFrame& Gamepad : PlayerGamepads) {
+            Gamepad.ClearKeyTransitions();
+        }
     }
 
     constexpr void AddKeyTransitions(const InputFrame& Other) noexcept {
         KeysPressed.AddAll(Other.KeysPressed);
         KeysReleased.AddAll(Other.KeysReleased);
+        for (usize Player = 0; Player < PlayerGamepads.size(); ++Player) {
+            PlayerGamepads[Player].AddKeyTransitions(Other.PlayerGamepads[Player]);
+        }
     }
+
+    // What one of several local players does: their own gamepad, and for player 0 the keyboard and mouse too.
+    [[nodiscard]] InputFrame ForLocalPlayer(u32 Player) const noexcept;
 
     constexpr void ClearControls() noexcept {
         MoveAxis = core::Vec2{0.0f, 0.0f};
@@ -272,6 +304,7 @@ struct InputFrame {
         HasGamepadAnalog = false;
         KeysDown = {};
         ClearKeyTransitions();
+        PlayerGamepads = {};
     }
 };
 

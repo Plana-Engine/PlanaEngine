@@ -162,6 +162,19 @@ struct SystemCase {
     }
 };
 
+enum class ScopeOrder : u8 {
+    AfterOthers,
+    BeforeOthers,
+};
+
+// For a system that writes only entities with one of these components: the camera rig moves cameras, nothing else.
+// A system that writes the same data and names none of them means other entities, so it needs no After or Before; this
+// system runs on the side given here.
+struct WriteScope {
+    SystemAccess OnlyWith{};
+    ScopeOrder Order = ScopeOrder::AfterOthers;
+};
+
 // Only for a fixed-tick system: the systems of a per-frame stage run in every pause. It stops with the simulation
 // unless it says how much further it runs. GamePause: a menu or another paused game state. AnyPause: also a pause from
 // the Editor or an agent, and a frame that shows edits without a tick.
@@ -181,6 +194,7 @@ struct BasicSystemDescription {
     SystemAccess Writes{};
     SystemAccess Sends{};
     SystemAccess Takes{};
+    WriteScope WritesOnly{};
     SystemCase OnlyIn{};
     WhilePaused InPause = WhilePaused::Stops;
     std::function<void(BasicSystemContext<StageType>&)> Run{};
@@ -284,24 +298,32 @@ private:
         std::string Reason;
     };
 
+    // The system indices of each stage in the order they run.
+    using StageOrders = std::vector<std::vector<usize>>;
+    // Two systems of one stage that share data and have no order, first and second as they run now.
+    struct UnorderedPair;
+
     [[nodiscard]] core::Result<void> AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
-    void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
-    // The system indices of each stage in the order they run.
-    using StageOrders = std::vector<std::vector<usize>>;
+    void AddAccessEdges(const StageOrders& Order, std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] core::Result<void> AddScopeEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] std::vector<usize> ListSystemsIn(StageType Stage) const;
     [[nodiscard]] core::Result<StageOrders> SortStages(const std::vector<OrderEdge>& UsedEdges) const;
     [[nodiscard]] std::string DescribeCycle(
-        usize Waiting,
-        const std::vector<bool>& Placed,
+        const std::vector<usize>& Waiting,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] std::vector<std::vector<bool>> FindRunsBefore(
-        const std::vector<std::vector<usize>>& Order,
+        const StageOrders& Order,
+        const std::vector<OrderEdge>& UsedEdges
+    ) const;
+    [[nodiscard]] std::vector<UnorderedPair> ListUnorderedPairs(
+        const StageOrders& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] core::Result<void> CheckSharersAreOrdered(
-        const std::vector<std::vector<usize>>& Order,
+        const StageOrders& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] core::Json DescribeRunsAfter(usize Index, const std::vector<std::vector<bool>>& RunsBefore) const;

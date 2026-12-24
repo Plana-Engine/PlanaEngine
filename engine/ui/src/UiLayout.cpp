@@ -399,12 +399,11 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
 void LinkChildren(const UiLayoutService& Layout) {
     std::vector<const LayoutEntry*> Changed;
     for (const LayoutEntry* Parent : Layout.Nodes) {
-        const auto& Children = Parent->Children;
-        bool Same = YGNodeGetChildCount(Parent->Node) == Children.size();
-        for (usize Index = 0; Same && Index < Children.size(); ++Index) {
-            Same = YGNodeGetChild(Parent->Node, Index) == Children[Index]->Node;
-        }
-        if (!Same) {
+        const auto LinkedAt = [Parent](usize Index) {
+            return YGNodeGetChild(Parent->Node, Index);
+        };
+        const auto Linked = std::views::iota(usize{0}, YGNodeGetChildCount(Parent->Node));
+        if (!std::ranges::equal(Parent->Children, Linked, {}, &LayoutEntry::Node, LinkedAt)) {
             YGNodeRemoveAllChildren(Parent->Node);
             Changed.push_back(Parent);
         }
@@ -413,8 +412,8 @@ void LinkChildren(const UiLayoutService& Layout) {
         if (!Parent->Children.empty()) {
             YGNodeSetMeasureFunc(Parent->Node, nullptr);  // a node that was a text; Yoga allows it no children
         }
-        for (usize Index = 0; Index < Parent->Children.size(); ++Index) {
-            YGNodeInsertChild(Parent->Node, Parent->Children[Index]->Node, Index);
+        for (const LayoutEntry* Child : Parent->Children) {
+            YGNodeInsertChild(Parent->Node, Child->Node, YGNodeGetChildCount(Parent->Node));
         }
     }
 }
@@ -545,16 +544,14 @@ core::Vec2 MeasureContent(const LayoutEntry& Item) {
 }
 
 void ClipChildren(const NodeComponent& Style, const NodeRuntimeComponent& Placed, PlaceFrame& Child) {
-    const core::Vec2 PaddingMin = Placed.PositionPixels + core::Vec2{Placed.BorderPixels.x, Placed.BorderPixels.y};
-    const core::Vec2 PaddingMax =
-        Placed.PositionPixels + Placed.SizePixels - core::Vec2{Placed.BorderPixels.z, Placed.BorderPixels.w};
+    const NodeArea View = Placed.InsideBorder();
     if (Style.OverflowX != UiOverflow::Visible) {
-        Child.ClipMinPixels.x = std::max(Child.ClipMinPixels.x, PaddingMin.x);
-        Child.ClipMaxPixels.x = std::min(Child.ClipMaxPixels.x, PaddingMax.x);
+        Child.ClipMinPixels.x = std::max(Child.ClipMinPixels.x, View.MinPixels.x);
+        Child.ClipMaxPixels.x = std::min(Child.ClipMaxPixels.x, View.MaxPixels().x);
     }
     if (Style.OverflowY != UiOverflow::Visible) {
-        Child.ClipMinPixels.y = std::max(Child.ClipMinPixels.y, PaddingMin.y);
-        Child.ClipMaxPixels.y = std::min(Child.ClipMaxPixels.y, PaddingMax.y);
+        Child.ClipMinPixels.y = std::max(Child.ClipMinPixels.y, View.MinPixels.y);
+        Child.ClipMaxPixels.y = std::min(Child.ClipMaxPixels.y, View.MaxPixels().y);
     }
 }
 
@@ -567,9 +564,7 @@ core::Vec2 ApplyScroll(
     if (Scroll == nullptr) {
         return core::Vec2{0.0f, 0.0f};
     }
-    const core::Vec2 Visible = Placed.SizePixels -
-        core::Vec2{Placed.BorderPixels.x + Placed.BorderPixels.z, Placed.BorderPixels.y + Placed.BorderPixels.w};
-    const core::Vec2 Reach = glm::max(Placed.ContentSizePixels - Visible, core::Vec2{0.0f, 0.0f});
+    const core::Vec2 Reach = Placed.ScrollReachPixels();
     const core::Vec2 Wanted = Scroll->OffsetPixels * Factor;
     return core::Vec2{
         Style.OverflowX == UiOverflow::Scroll ? std::clamp(Wanted.x, 0.0f, Reach.x) : 0.0f,

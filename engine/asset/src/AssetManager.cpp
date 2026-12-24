@@ -529,7 +529,7 @@ std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
     return Impl->ResolveCookedUnlocked(AssetKey);
 }
 
-const CookedModelEntry* AssetManager::FindCookedModel(std::string_view SourceLogicalPath) const {
+const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLogicalPath) const {
     if (!IsInitialized()) {
         return nullptr;
     }
@@ -575,12 +575,10 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
             continue;
         }
         Read->LogicalPath = Clean;
-        const bool HasUnresolvedJoints = std::ranges::any_of(Read->Bones, [](const HumanoidBoneMapping& Bone) {
-            return !Bone.JointName.empty() && Bone.JointIndex < 0;
-        });
+        const bool HasUnresolvedJoint = Read->HasUnresolvedJoint();
         auto Avatar = std::make_shared<const HumanoidAvatarData>(*std::move(Read));
         std::unique_lock Lock(Impl->TableMutex);
-        if (HasUnresolvedJoints) {
+        if (HasUnresolvedJoint) {
             Impl->AvatarsAwaitingSkeleton[Clean] = Avatar;
         } else {
             Impl->AvatarsByKey[Clean] = Avatar;

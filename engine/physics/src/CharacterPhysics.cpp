@@ -74,6 +74,8 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("MaxPushStrengthN", &CharacterControllerComponent::MaxPushStrengthN)
             .AtLeast(10.0)
             .Step(10.0)
+            .Field("CollidesWithCharacters", &CharacterControllerComponent::CollidesWithCharacters)
+            .Describe("False lets other characters walk through it, for crowds that must pass a narrow way")
             .Field("WalkSpeedMps", &CharacterControllerComponent::WalkSpeedMps)
             .AtLeast(0.0)
             .Step(0.05)
@@ -272,10 +274,16 @@ void SyncCharacterPresence(JoltSimulationState& Sim, TrackedCharacterRecord& Rec
         return;
     }
 
-    if (!Record.RegisteredInVsCharacter) {
-        Sim.CharacterVsCharacter.Add(Record.Character.GetPtr());
-        Record.RegisteredInVsCharacter = true;
+    const bool MeetsCharacters = Record.ActiveTuning.CollidesWithCharacters;
+    if (MeetsCharacters != Record.RegisteredInVsCharacter) {
+        if (MeetsCharacters) {
+            Sim.CharacterVsCharacter.Add(Record.Character.GetPtr());
+        } else {
+            Sim.CharacterVsCharacter.Remove(Record.Character.GetPtr());
+        }
+        Record.RegisteredInVsCharacter = MeetsCharacters;
     }
+    Record.Character->SetCharacterVsCharacterCollision(MeetsCharacters ? &Sim.CharacterVsCharacter : nullptr);
     const JPH::Shape* TargetShape =
         Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
     if (Record.Character->GetShape() != TargetShape ||
@@ -460,7 +468,11 @@ void ApplyChangedTuning(
         FLT_MAX,
         JPH::BroadPhaseLayerFilter{},
         MaskedObjectLayerFilter(1u << CompiledPhysicsLayers::DefaultIndex),
-        QueryBodyExclusionFilter(PhysicsQueryFilter{.IgnoreSensors = true}, Record.Character->GetInnerBodyID()),
+        QueryBodyExclusionFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        ),
         JPH::ShapeFilter{},
         *Sim.TempAllocator
     );
@@ -872,6 +884,7 @@ void MoveCharacter(
     const CharacterControllerComponent& Tuning = Record.ActiveTuning;
     SyncCharacterPresence(Sim, Record, true);
     const QueryBodyExclusionFilter BodyFilter(
+        Sim.Synced,
         PhysicsQueryFilter{.IgnoreSensors = true},
         Record.Character->GetInnerBodyID()
     );

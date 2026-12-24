@@ -55,8 +55,7 @@ core::Result<void> GltfCookJob::Run() {
     if (core::Result<void> Step = AnalyzeNodesAndSkins(); !Step) {
         return Step;
     }
-    ManifestFile = ManifestPathIn(OutputDirectory);
-    Summary.ManifestPath = PathToUtf8(ManifestFile);
+    Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
     if (core::Result<void> Step = CookMaterials(); !Step) {
         return Step;
     }
@@ -105,16 +104,16 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
 
 void GltfCookJob::AppendModelNode(usize NodeIndex) {
     const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
-    if (!Node.meshIndex.has_value() || *Node.meshIndex >= CookedMeshPaths.size() ||
-        CookedMeshPaths[*Node.meshIndex].empty()) {
+    if (!Node.meshIndex.has_value() || *Node.meshIndex >= CookedMeshes.size() ||
+        CookedMeshes[*Node.meshIndex].LogicalPath.empty()) {
         return;
     }
     asset::CookedModelNodeDescription Description{};
     Description.Name = NodeNames[NodeIndex];
-    Description.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
-    if (Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size()) {
+    Description.MeshLogicalPath = CookedMeshes[*Node.meshIndex].LogicalPath;
+    if (Node.skinIndex.has_value() && !Summary.Model.SkeletonLogicalPath.empty()) {
         // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
-        Description.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
+        Description.SkeletonLogicalPath = Summary.Model.SkeletonLogicalPath;
     } else {
         const core::Mat4& Global = NodeGlobalBindMatrices[NodeIndex];
         Description.LocalToModel = TurnedToEngineForward ? CoordinateFix * Global * CoordinateFix : Global;
@@ -216,19 +215,16 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     }
     CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 
-    core::Result<core::Json> Loaded = LoadManifest(ManifestFile);
-    if (!Loaded) {
-        return core::Fail(Loaded.error().WithContext("Failed reading asset_manifest.json"));
-    }
-    core::Json& Manifest = *Loaded;
-    EraseAssetsOfModel(Manifest, Prefix);
-    for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
-        for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
-            Manifest[Section][Key] = Entry;
+    const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
+        EraseAssetsOfModel(Manifest, Prefix);
+        for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+            for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
+                Manifest[Section][Key] = Entry;
+            }
         }
-    }
-    if (core::Result<void> Written = WriteManifest(ManifestFile, Manifest); !Written) {
-        return core::Fail(Written.error().WithContext("Failed writing asset_manifest.json"));
+    });
+    if (!Updated) {
+        return core::Fail(Updated.error().WithContext("Failed writing asset_manifest.json"));
     }
     return {};
 }

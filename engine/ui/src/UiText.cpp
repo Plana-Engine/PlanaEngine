@@ -67,11 +67,10 @@ bool IsSpace(u32 CodePoint) {
     return CodePoint == 0x20u || CodePoint == 0x09u || CodePoint == 0x3000u;
 }
 
+// Japanese and Chinese write no spaces; Korean does, so its lines break there.
 bool BreaksBetweenCharacters(u32 CodePoint) {
-    return (CodePoint >= 0x1100u && CodePoint <= 0x11FFu) || (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) ||
-        (CodePoint >= 0x3130u && CodePoint <= 0x318Fu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
-        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xAC00u && CodePoint <= 0xD7A3u) ||
-        (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
+    return (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
+        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
 }
 
 bool ClosesLine(u32 CodePoint) {
@@ -770,29 +769,28 @@ bool PlaceGlyphs(
 // Places every text that changed since it was last placed. Returns whether all glyphs had room in the atlas.
 bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Full) {
     bool AllFit = true;
-    World.Each<TextRuntimeComponent, NodeRuntimeComponent>([&](world::EntityId Entity,
-                                                               TextRuntimeComponent& Runtime,
-                                                               const NodeRuntimeComponent& Node) {
-        UiTextService::Entry* Item = Service.Find(Entity);
-        if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
-            return;
+    World.Each<TextRuntimeComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, TextRuntimeComponent& Runtime, const NodeRuntimeComponent& Node) {
+            UiTextService::Entry* Item = Service.Find(Entity);
+            if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
+                return;
+            }
+            const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
+            const UiTextService::Placement Wanted{
+                .Measured = Item->Measured,
+                .AtlasGeneration = Service.GetAtlasGeneration(),
+                .WidthPixels = Node.InsidePadding().SizePixels.x,
+                .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
+            };
+            if (Item->Placed == Wanted) {
+                return;
+            }
+            if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
+                AllFit = false;
+            }
+            Item->Placed = Wanted;
         }
-        const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
-        const f32 InsetPixels = Node.BorderPixels.x + Node.BorderPixels.z + Node.PaddingPixels.x + Node.PaddingPixels.z;
-        const UiTextService::Placement Wanted{
-            .Measured = Item->Measured,
-            .AtlasGeneration = Service.GetAtlasGeneration(),
-            .WidthPixels = std::max(0.0f, Node.SizePixels.x - InsetPixels),
-            .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
-        };
-        if (Item->Placed == Wanted) {
-            return;
-        }
-        if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
-            AllFit = false;
-        }
-        Item->Placed = Wanted;
-    });
+    );
     return AllFit;
 }
 
