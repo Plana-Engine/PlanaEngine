@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "albedo_texture": "game://models/compass_floor/compass_floor/tex_0_albedo",
+  "base_color": [0.55, 0.6, 0.72],
+  "metallic": 0.0,
+  "roughness": 0.1
+}
