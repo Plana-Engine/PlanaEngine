@@ -66,6 +66,8 @@ inline constexpr u32 ChunkVideoHeader = MakeFourCC('V', 'D', 'H', 'D');
 inline constexpr u32 ChunkVideoFrames = MakeFourCC('V', 'F', 'R', 'M');
 inline constexpr u32 ChunkVideoData = MakeFourCC('V', 'D', 'A', 'T');
 inline constexpr u32 ChunkVideoSound = MakeFourCC('V', 'S', 'N', 'D');
+inline constexpr u32 ChunkWaterFlowHeader = MakeFourCC('W', 'F', 'H', 'D');
+inline constexpr u32 ChunkWaterFlowCells = MakeFourCC('W', 'F', 'C', 'L');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -77,6 +79,7 @@ enum class AssetKind : u8 {
     Animation = 6,
     Audio = 7,
     Video = 8,
+    WaterFlow = 9,
 };
 
 enum class CookedPixelFormat : u8 {

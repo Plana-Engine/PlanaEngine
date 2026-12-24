@@ -251,6 +251,14 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     REQUIRE(Session.StepUntil([&] {
         return TopRed() == 30 && Failed().IsEmpty();
     }));
+
+    // The file beside the image that says what it holds is part of its cook.
+    std::ofstream(Session.Game.Path / "materials" / "paint.cook.json") << R"({"unrelated_channels": true})";
+    REQUIRE(Session.StepUntil([&] {
+        const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
+        const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+        return Texture != nullptr && Texture->Header.IsSrgb == 0u;
+    }));
 }
 
 TEST_CASE("A sound changed while the game runs plays its new version", "[runtime][asset][audio][cooker]") {
