@@ -176,8 +176,8 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     LocalStrand = (dot(LocalStrand, LocalStrand) > 1e-4) ? normalize(LocalStrand) : normalize(S.B);
     float3 Strand = LocalStrand;
     float StrandShift = 0.0;
-    float StrandShine = 1.0;
-    float EdgeSoftness = 0.35;
+    float ToothLength = 0.0;
+    float Split = 0.0;
 
     if (HasFaceFrame) {
         HeadUp = normalize(cross(FaceRight, FaceForward));
@@ -191,13 +191,12 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         float3 SphericalStrand = (dot(Meridian, Meridian) > 1e-4) ? normalize(Meridian) : LocalStrand;
         Strand = normalize(lerp(LocalStrand, SphericalStrand, saturate(Globals.ToonHairSpecularParams.w)));
 
-        const float Split = Globals.GetHairSpecularStrandSplit();
+        Split = Globals.GetHairSpecularStrandSplit();
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward));
-        const float Lock = StrandNoise(Around * 9.0 + 64.0);
-        const float Tooth = 1.0 - abs(frac(Around * 12.0 + Lock * 2.6) * 2.0 - 1.0);
-        StrandShift = (Lock - 0.5) * 0.20 * Split;
-        StrandShine = lerp(1.0, (0.50 + 0.75 * Tooth) * lerp(0.65, 1.2, Lock), Split);
-        EdgeSoftness = lerp(EdgeSoftness, 0.08, Split);
+        const float Lock = StrandNoise(Around * 5.0 + 64.0);
+        const float Tooth = 1.0 - abs(frac(Around * 9.0 + StrandNoise(Around * 6.0 + 256.0) * 2.0) * 2.0 - 1.0);
+        StrandShift = (Lock - 0.5) * 0.08 * Split;
+        ToothLength = 0.03 + 0.17 * Tooth * lerp(0.35, 1.0, StrandNoise(Around * 13.0 + 128.0));
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
@@ -207,9 +206,13 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float TdotH1 = dot(T1, HairHalf);
     float TdotH2 = dot(T2, HairHalf);
     float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecularParams.y, 1.0)) *
-                  smoothstep(-1.0, 0.0, TdotH1) * StrandShine;
+                  smoothstep(-1.0, 0.0, TdotH1);
     float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
-    float AngelRing = smoothstep(0.55 - EdgeSoftness, 0.55 + EdgeSoftness, Lobe1);
+    float AngelRing = smoothstep(0.20, 0.90, Lobe1);
+    // Smooth toward the crown and toothed toward the tips, where TdotH1 grows.
+    const float ToothedBand =
+        smoothstep(-0.07, -0.045, TdotH1) * (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
+    AngelRing = lerp(AngelRing, ToothedBand, Split);
     float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
     float3 RingColor = lerp(float3(1.0, 1.0, 1.0), S.BaseColor / max(HairPeak, 1e-3), 0.5);
     float PolarityGate = lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL);
