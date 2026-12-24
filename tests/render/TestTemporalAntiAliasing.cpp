@@ -63,6 +63,7 @@ constexpr f32 VerticalFovRadians = 1.0f;
 }
 
 struct StripeView {
+    double MeanLight = 0.0;
     double Contrast = 0.0;
     i32 Darkest = 255;
     i32 Brightest = 0;
@@ -76,14 +77,17 @@ struct StripeView {
     StripeView View{};
     double Sum = 0.0;
     double SumOfSquares = 0.0;
+    double SumOfLight = 0.0;
     for (u32 X = MarginPixels; X < ImageWidth - MarginPixels; ++X) {
         const u8 Value = Image.Pixels[(usize{ImageHeight / 2u} * ImageWidth + X) * 4u];
         View.Darkest = std::min(View.Darkest, i32{Value});
         View.Brightest = std::max(View.Brightest, i32{Value});
         Sum += Value;
         SumOfSquares += static_cast<double>(Value) * Value;
+        SumOfLight += std::pow(Value / 255.0, 2.2);
     }
     constexpr double Count = ImageWidth - 2u * MarginPixels;
+    View.MeanLight = SumOfLight / Count;
     View.Contrast = std::sqrt(SumOfSquares / Count - (Sum / Count) * (Sum / Count));
     return View;
 }
@@ -206,6 +210,42 @@ struct StripeView {
     return Sum;
 }
 
+constexpr f32 GratingPeriodPixels = 3.3f;
+constexpr f32 GratingBarPixels = 0.3f;
+constexpr f32 GratingBarTint = 0.2f;
+constexpr f32 GratingWallTint = 0.005f;
+
+// Bars thinner than a pixel, well in front of a dark wall, seen from a camera that moves.
+[[nodiscard]] double RenderGratingLight(render::Renderer& TargetRenderer) {
+    constexpr u32 FrameCount = 48;
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        render::RenderScene Scene = MakeStripedWall(GratingPeriodPixels, 0.4f * static_cast<f32>(Frame));
+        Scene.Objects[0].WorldPosition = core::WorldPosition64{0.0, 0.0, -0.2};
+        Scene.Objects[0].TintColor = core::Vec4{core::Vec3{GratingWallTint}, 1.0f};
+        for (usize Bar = 1; Bar < Scene.Objects.size(); ++Bar) {
+            Scene.Objects[Bar].Scale.x = GratingBarPixels * PixelSizeOnWallM();
+            Scene.Objects[Bar].TintColor = core::Vec4{core::Vec3{GratingBarTint}, 1.0f};
+        }
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    return MeasureMiddleRow(TargetRenderer).MeanLight;
+}
+
+// A plain wall that sends as much light as the bars and the wall between them together.
+[[nodiscard]] double RenderEqualWallLight(render::Renderer& TargetRenderer) {
+    constexpr f32 BarShare = GratingBarPixels / GratingPeriodPixels;
+    render::RenderScene Scene = MakeStripedWall(GratingPeriodPixels, 0.0f);
+    Scene.Objects.resize(1);
+    Scene.Objects[0].TintColor =
+        core::Vec4{core::Vec3{GratingBarTint * BarShare + GratingWallTint * (1.0f - BarShare)}, 1.0f};
+    for (u32 Frame = 0; Frame < 8; ++Frame) {
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    return MeasureMiddleRow(TargetRenderer).MeanLight;
+}
+
 }  // namespace
 
 TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", "[render][antialiasing]") {
@@ -242,6 +282,13 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", 
         CAPTURE(Still.Darkest, Moving.Darkest, Still.Brightest, Moving.Brightest);
         CHECK(Moving.Darkest >= Still.Darkest - 2);
         CHECK(Moving.Brightest <= Still.Brightest + 2);
+    }
+    {
+        const double Grating = RenderGratingLight(TargetRenderer);
+        const double Wall = RenderEqualWallLight(TargetRenderer);
+        CAPTURE(Grating, Wall);
+        CHECK(Grating > Wall * 0.8);
+        CHECK(Grating < Wall * 1.2);
     }
 
     const double EdgeRoughness = TrailingEdgeRoughness(TargetRenderer);
