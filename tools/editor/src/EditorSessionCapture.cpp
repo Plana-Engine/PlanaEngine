@@ -1,0 +1,98 @@
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "EditorSessionState.h"
+#include "plana/agent/SceneRecorder.h"
+#include "plana/agent/Screenshot.h"
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/runtime/Runtime.h"
+
+namespace plana::editor {
+
+namespace {
+
+// "campfire" of "engine://particles/campfire.particle.json"; "scene" while nothing is loaded.
+[[nodiscard]] std::string RecordingName(std::string_view LoadedPath) {
+    const std::string_view File = LoadedPath.substr(LoadedPath.find_last_of('/') + 1u);
+    const std::string_view Name = File.substr(0, File.find('.'));
+    return Name.empty() ? "scene" : std::string(Name);
+}
+
+}  // namespace
+
+void EditorSession::ImplState::CaptureIfAsked() {
+    if (!std::exchange(CaptureAsked, false)) {
+        return;
+    }
+    const core::Result<agent::SavedScreenshot> Saved =
+        agent::SaveScreenshot(*RuntimePtr, render::CaptureSource::Viewport);
+    if (!Saved) {
+        StatusBanner = std::format("Capture failed: {}", Saved.error().Message);
+        PLANA_LOG_ERROR("{}", StatusBanner);
+        return;
+    }
+    StatusBanner = std::format(
+        "Captured {}x{}{}: {}",
+        Saved->Width,
+        Saved->Height,
+        Saved->CopiedToClipboard ? ", copied to the clipboard" : "",
+        Saved->PhysicalPath
+    );
+    PLANA_LOG_INFO("{}", StatusBanner);
+}
+
+bool EditorSession::ImplState::IsRecording() {
+    return Commands->GetRecorder().GetPhase() == agent::SceneRecorderPhase::Recording;
+}
+
+void EditorSession::ImplState::ToggleRecording() {
+    if (IsRecording()) {
+        Commands->GetRecorder().Finish();
+        StatusBanner = "Saving the recording";
+        return;
+    }
+    agent::SceneRecording Wanted;
+    Wanted.FrameCount = agent::MaxRecordingSec * Wanted.FramesPerSec;
+    Wanted.StillCount = agent::MaxRecordingSec;
+    Wanted.PlaysSimulation = false;
+    StartRecording(std::move(Wanted));
+}
+
+void EditorSession::ImplState::StartRecording(agent::SceneRecording Wanted) {
+    // A name of its own each time, so an earlier recording stays to compare with.
+    const bool Video = !platform::FindExecutableOnPath("ffmpeg").empty();
+    const std::string Path = std::format(
+        "capture/{}_{}.{}",
+        RecordingName(RuntimePtr->GetLoadedScenePath()),
+        platform::LocalTimeStampForFileName(),
+        Video ? "mp4" : "png"
+    );
+    const core::Result<void> Started = Commands->StartRecording(Path, std::move(Wanted));
+    if (!Started) {
+        StatusBanner = std::format("Recording failed: {}", Started.error().Message);
+    } else if (Video) {
+        StatusBanner.clear();
+    } else {
+        StatusBanner = "No ffmpeg on PATH, so this records a sheet of pictures instead of a video";
+    }
+}
+
+void EditorSession::ImplState::UpdateRecording() {
+    agent::SceneRecorder& Recorder = Commands->GetRecorder();
+    if (!Recorder.Poll()) {
+        return;
+    }
+    if (const core::Result<core::Json>& Done = Recorder.GetResult(); !Done) {
+        StatusBanner = std::format("Recording failed: {}", Done.error().Message);
+    } else {
+        const std::string Sheet = Done->StringOr("sheet_path");
+        StatusBanner = std::format("Recorded {}", Done->StringOr("video_path", Sheet));
+    }
+}
+
+}  // namespace plana::editor
