@@ -92,23 +92,23 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.5
+          "sec": 0.54
         },
         {
           "type": "Size",
-          "m": 10.0
+          "m": 12.0
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 5,
-        "emissive_nits": 115,
+        "emissive_nits": 170,
         "texture": "engine://particles/textures/arcane_burst_flash_4x4",
         "flipbook": {
           "columns": 4,
           "rows": 4,
-          "frames_per_sec": 30,
+          "frames_per_sec": 28,
           "random_start_frame": false
         }
       },
@@ -119,15 +119,15 @@
             "over_life": [
               [
                 0,
-                0.72
+                0.85
               ],
               [
                 0.25,
-                1
+                1.0
               ],
               [
                 1,
-                1.22
+                1.08
               ]
             ]
           }
@@ -164,7 +164,7 @@
       "max_particles": 2,
       "spawn": {
         "burst_count": 2,
-        "delay_sec": 0.18
+        "delay_sec": 0.24
       },
       "init": [
         {
@@ -179,8 +179,8 @@
           "type": "Size",
           "m": {
             "random": [
-              4.5,
-              7.0
+              6.0,
+              8.5
             ]
           }
         },
@@ -192,19 +192,14 @@
               360
             ]
           },
-          "speed_deg_per_sec": {
-            "random": [
-              -8,
-              8
-            ]
-          }
+          "speed_deg_per_sec": 0
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 5,
-        "emissive_nits": 75,
+        "emissive_nits": 120,
         "texture": "engine://particles/textures/arcane_burst_flash_4x4",
         "flipbook": {
           "columns": 4,
@@ -270,14 +265,14 @@
         },
         {
           "type": "Size",
-          "m": 8
+          "m": 10.0
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 38,
+        "emissive_nits": 55,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [
