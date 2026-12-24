@@ -33,8 +33,9 @@ Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branche
 3. Only `20e404591` of D, the engine's relief depth with its tests (`handoff/pr/pr_bundle_d_ko.md`).
 4. The alley, scripts only: all of C, `a8401a0de` of D, and E (`handoff/pr/pr_alley_ko.md`, which joins the texts).
 
-The toon thread uses the free z and w of `ToonFabricParams` (branch `claude/project-thread-4yyyhl`, `174a5af3`): these
-bundles must not take them.
+The toon thread (branch `claude/project-thread-4yyyhl`) takes these free numbers, so these bundles must not:
+`ToonFabricParams.z` and `.w`, `ToonEyeParams.w`, `ToonSpecularParams.w` and a new `ToonFaceShapeParams` (x, y).
+Checked up to bundle L: none of them is used.
 It merged A and B locally without conflicts.
 Its fix for single fringe strands that turn dark
 under the far-side shade stays in its branch and goes in after these bundles.
@@ -426,7 +427,9 @@ At 10 m the bright ring in the hair breaks a little differently.
 refuses it with "schema 1, this build reads 2; cook it again", and the build cooks committed models again by itself.
 Models in `content/local` need `recook.sh`.
 Lavapipe on `1242637ed`: the same 6 golden failures, and the static audit fails in WSL only because of the leftover
-folder `games/showcase` of another branch in `/root/plana-checks/src`.
+folder `games/showcase` in `/root/plana-checks/src`.
+Nobody has confirmed whose it is: leave it, and count that failure
+as a problem of the machine, not as a pass.
 What is left: no blend between levels, no impostors, the hair ring at 10 m.
 `lod_walk_day.mp4` and `golden34.png` on the page are for the owner's decision.
 Changes from frame to frame peak at the
@@ -449,3 +452,11 @@ No measurable GPU time.
 Left: small bright dots and diagonal bands on the wall of the dark room with reflections High, where few rays find the
 bright doorway.
 The volume should reach a little into the walls: a rare ray that starts at an edge ends inside overlapping walls.
+Cause found: the two random numbers of a ray are both `InterleavedGradientNoise`, so rays of neighbours line up in
+diagonals.
+A hash per pixel removes the bands and cuts the flicker of the room by 18%, but the alley gets noisier: road by
+day 1.26 to 1.45, wet spot by night 2.00 to 2.17 (`nzcmp.py`, `r36films.sh`).
+Dropped; blue noise was not tried.
+Lavapipe on `c3a16ed64`: 1654 of 1661 pass; the 6 golden failures of F and the static audit (leftover folder).
+Four runs before it died: once WSL ran out of memory beside another build, three times it went down for an unknown reason.
+`gold8.sh` with `JOBS=8` and nothing else running went through; `wslwatch.sh` keeps a log.
