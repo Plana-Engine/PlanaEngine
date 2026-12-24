@@ -23,6 +23,8 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-h` | Bundle H, on G: `b2147da65` rough reflections without the outermost tenth of the lobe. Pull request B. Needs nothing from F or G. |
 | `claude/next-main2-i` | Bundle I, on H: `1adceb1fd` multi-bounce ambient occlusion with `tests/render/TestAmbientOcclusion.cpp`. Pull request B. Needs nothing from F, G or H; alone on E it passes every golden as it is. |
 | `claude/next-main2-j` | Bundle J, on I: `e64c79996` metal is lit where reflection and probe rays hit it. Pull request B. Needs nothing from F to I. |
+| `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. **In no bundle**, see round 34. |
+| `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -401,7 +403,11 @@ Not yet run alone on E.
 
 ## Round 34: mesh detail by its error in pixels
 
-Bundle K, `41a77d11d` on `claude/next-main2-k`.
+`1242637ed` on `claude/next-main2-k`.
+**In no bundle**, on its own beside `-j`: the owner put work on detail levels off to the start
+of the racing stage.
+Do not extend it before that.
+The texts for its pull request are in `tools/pr_lod_parts_ko.md`.
 Levels switched at 13, 26 and 48 m whatever the size of the mesh.
 Now: the coarsest level that strays less than a pixel (`MeshLod.h`).
 The cooker counts turned normals and shifted texture coordinates in the error; without them the wooden crate changed its
@@ -416,3 +422,30 @@ Needs the owner's OK: `TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, 
 0.0081 (limit 0.004).
 Lavapipe on `41a77d11d`: 1657 of 1663 pass, the same 6 golden failures as F.
 At 10 m the bright ring in the hair breaks a little differently.
+`AssetSchemaVersion` went from 1 to 2, so a model cooked before the change is never drawn with the new rule: the loader
+refuses it with "schema 1, this build reads 2; cook it again", and the build cooks committed models again by itself.
+Models in `content/local` need `recook.sh`.
+Lavapipe on `1242637ed`: the same 6 golden failures, and the static audit fails in WSL only because of the leftover
+folder `games/showcase` of another branch in `/root/plana-checks/src`.
+What is left: no blend between levels, no impostors, the hair ring at 10 m.
+`lod_walk_day.mp4` and `golden34.png` on the page are for the owner's decision.
+Changes from frame to frame peak at the
+same frames and sizes before and after, so no new pop was measured.
+
+## Round 35: sky light in closed rooms
+
+`c3a16ed64` on `claude/next-main2-l`, on top of `-j`; it goes into pull request B. It does not hold K.
+Shaders and two tests only.
+Found with a test room (`room.py`, `roomshot.sh`).
+Bright lines along the edges of a dark room: a ray's hit read the probes 0.8 of the bias back along the ray, past the
+start of a short ray, through the wall and out of the volume.
+Now `SeenDistance` limits the way back.
+A dark room started bright: points whose probes held nothing yet took the sky.
+Inside a volume they are dark now.
+Mean of the dark room (0 to 255) after 30, 120 and 900 frames: 200, 112, 100 before; 78, 93, 98 after.
+The alley looks the same once settled (rmse 0.17 at 1200 frames); at 240 frames by day it was 1% too bright, now 1% too
+dark.
+No measurable GPU time.
+Left: small bright dots and diagonal bands on the wall of the dark room with reflections High, where few rays find the
+bright doorway.
+The volume should reach a little into the walls: a rare ray that starts at an edge ends inside overlapping walls.
