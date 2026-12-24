@@ -372,6 +372,37 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     Rooms.ShutdownCleanly();
 }
 
+TEST_CASE("A rough surface in a dark closed room does not reflect the sky outside", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe reflection test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    asset::MaterialAssetData RoughMetal{};
+    RoughMetal.Description.MetallicFactor = 1.0f;
+    RoughMetal.Description.RoughnessFactor = 0.6f;
+    Rooms.RegisterMaterial("engine://test/rough_metal", std::move(RoughMetal));
+    const auto DarkRoomLuma = [&](bool GiEnabled) {
+        render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
+        Scene.Environment.IblIntensity = 1.0f;
+        for (render::RenderObject& Object : Scene.Objects) {
+            Object.MaterialOverridePath = "engine://test/rough_metal";
+        }
+        return Rooms.CeilingLuma(std::move(Scene));
+    };
+    const double SkyLuma = DarkRoomLuma(false);
+    const double RoomLuma = DarkRoomLuma(true);
+    INFO("dark room luma GI off=" << SkyLuma << " on=" << RoomLuma);
+    CHECK(SkyLuma > 0.1);
+    CHECK(RoomLuma < 0.01);
+    Rooms.ShutdownCleanly();
+}
+
 TEST_CASE("Probe GI passes through the cut-out parts of a surface", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;
