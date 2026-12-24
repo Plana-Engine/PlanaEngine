@@ -304,7 +304,8 @@ struct ToonShadingParams {
     f32 EyeHighlightExponent = 180.0f;
     f32 EyeAlwaysLitRatio = 0.72f;
     bool SeeThroughEnabled = true;
-    f32 SeeThroughOpacity = 0.55f;
+    f32 SeeThroughBrowOpacity = 0.45f;  // Eyelashes and the eye line have the brow role too.
+    f32 SeeThroughEyeOpacity = 0.20f;
     f32 SeeThroughMaxDepthM = 0.18f;
     f32 SeeThroughHorizontalAngleDeg = 70.0f;
     f32 SeeThroughVerticalAngleDeg = 45.0f;

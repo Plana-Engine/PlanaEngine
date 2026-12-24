@@ -237,7 +237,7 @@ struct Renderer::ImplState {
         const GpuSubmeshDrawSlice& Slice,
         usize SliceIndex
     );
-    void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw, bool ShowThroughHair) const;
+    void AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const;
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
         RenderMeshKind Mesh,
         bool Checker,
@@ -303,6 +303,7 @@ struct Renderer::ImplState {
 
     void AddOcclusionCullLatePasses(FrameState& F);
     void AddToonHairDepthPass(FrameState& F);
+    void AddToonFaceDepthPass(FrameState& F);
     [[nodiscard]] PbrPushConstants ReadDepthOnlyGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
     void DrawPrepassViews(
         rhi::CommandList& PassCommand,
