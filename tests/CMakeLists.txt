@@ -75,6 +75,7 @@ target_link_libraries(plana_tests_objects
         plana::launch
         plana::agent
         plana::cli_lib
+        plana::launcher_lib
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
 )
