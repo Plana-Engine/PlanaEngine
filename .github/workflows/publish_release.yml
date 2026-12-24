@@ -1,9 +1,9 @@
 name: Publish release
 
 # Makes a build of the Release workflow this repository's latest release, where every installed launcher finds it.
-# Started by scripts/release/publish_release.ps1 on the PC of the person who holds the release key: their signature is the
-# approval, and without it nothing is published and no launcher would accept it. Never delete one of these releases:
-# later ones point to the packs that did not change since.
+# The person who holds the release key makes the signature with scripts/release/sign_release.ps1: it is their approval, and
+# without it nothing is published and no launcher would accept it. Never delete one of these releases: later ones point to
+# the packs that did not change since.
 on:
   workflow_dispatch:
     inputs:
@@ -11,7 +11,7 @@ on:
         description: Id of the Release run to publish
         required: true
       signature:
-        description: Signature of its manifest.json
+        description: Signature of its manifest.json, from scripts/release/sign_release.ps1
         required: true
 
 permissions:
