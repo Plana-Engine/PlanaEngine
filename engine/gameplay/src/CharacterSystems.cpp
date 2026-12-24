@@ -131,10 +131,10 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         if (!Character.Enabled) {
             return;
         }
-        const core::Vec3 LocalVelocity =
-            glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
+        const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * CharacterRun.MoveVelocityMps();
         Input.LocalMoveVelocityXzMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
         Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityXzMps));
+        Input.GroundTravelM = CharacterRun.GroundTravelM;
         Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
         if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
             const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent->WorldMoveInput();

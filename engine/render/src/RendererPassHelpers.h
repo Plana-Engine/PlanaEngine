@@ -29,7 +29,6 @@
 #include "plana/render/LightClusters.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
-#include "plana/render/ParticleSlots.h"
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
@@ -152,6 +151,11 @@ inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
         Fraction /= static_cast<f32>(Base);
     }
     return Result;
+}
+
+// Moves the picture of any projection by the same amount everywhere.
+[[nodiscard]] inline core::Mat4 ShiftProjection(const core::Mat4& Projection, core::Vec2 ShiftNdc) noexcept {
+    return glm::translate(core::Mat4{1.0f}, core::Vec3{ShiftNdc, 0.0f}) * Projection;
 }
 
 inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noexcept {

@@ -2,9 +2,9 @@
 
 // Chaser: it appears at the ChaserStart marker the first time the player picks up a key and never runs. If the marker
 // has a world::SequencePlayerComponent (the reveal cutscene), it plays from the start then; the cutscene locks the
-// player's input and the chaser stands still until it ends. A loaded checkpoint does not play it again (the chaser is
-// saved). It is two entities, like a player and their character: the body (prefabs::Chaser(): mesh, senses,
-// navigation) and its AI controller (prefabs::ChaserController(): ChaserComponent and the behavior), whose
+// player's input and the chaser stands still until it ends. A loaded checkpoint brings the chaser back
+// to the marker without it. It is two entities, like a player and their character: the body (prefabs::Chaser(): mesh,
+// senses, navigation) and its AI controller (prefabs::ChaserController(): ChaserComponent and the behavior), whose
 // ai::AiControllerComponent::Controlled names the body. The behavior file (game://behaviors/chaser.behavior.json) moves
 // the controller between three states on what the body perceives, and horror_sample.steer_chaser walks the body there
 // on the navigation mesh:
@@ -55,7 +55,7 @@ struct ChaserComponent {
     core::WorldPosition64 LastKnownPosition{0.0, 0.0, 0.0};
     // Searching: the spot walked to now (0 = LastKnownPosition, then 1-4 around it, again from 1).
     u32 SearchSpot = 0;
-    // Stands still until the reveal cutscene ends; not saved, so a loaded chaser moves at once.
+    // Stands still until the reveal cutscene ends.
     bool WaitsForReveal = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

@@ -47,6 +47,7 @@ struct PlayerTick {
     SequencePlayerCache& Cache;
     const SequenceDescription& Sequence;
     const SequenceTick& Tick;
+    std::set<world::EntityId>& ShownCameras;
 };
 
 [[nodiscard]] asset::AnimationAssetPtr LoadTrackClip(
@@ -80,15 +81,25 @@ void CloseStreams(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
     Cache.Tracks.clear();
 }
 
-template <typename WorldType>
-void GiveBackViewCamera(WorldType& World, SequencePlayerCache& Cache) {
-    if (!Cache.ViewCamera.IsValid()) {
-        return;
+void ShowCamera(SequenceWorld& World, world::EntityId CameraEntity, std::set<world::EntityId>& OutShown) {
+    OutShown.insert(CameraEntity);
+    auto& Camera = World.Get<world::CameraComponent>(CameraEntity);
+    auto& Run = World.Get<world::CameraRuntimeComponent>(CameraEntity);
+    if (!Run.ShownBySequence) {
+        Run = world::CameraRuntimeComponent{.ShownBySequence = true, .WasActive = Camera.IsActive};
+        Camera.IsActive = true;
     }
-    if (auto* Camera = World.template TryGet<world::CameraComponent>(Cache.ViewCamera)) {
-        Camera->IsActive = Cache.ViewCameraWasActive;
-    }
-    Cache.ViewCamera = {};
+}
+
+void GiveBackCamerasExcept(SequenceWorld& World, const std::set<world::EntityId>& Shown) {
+    World.Each<world::CameraComponent, world::CameraRuntimeComponent>(
+        [&Shown](world::EntityId Entity, world::CameraComponent& Camera, world::CameraRuntimeComponent& Run) {
+            if (Run.ShownBySequence && !Shown.contains(Entity)) {
+                Camera.IsActive = Run.WasActive;
+                Run = {};
+            }
+        }
+    );
 }
 
 void SyncLoadedSequence(
@@ -305,13 +316,7 @@ void DriveCameraTrack(
     if (At.World.TryGet<world::CameraComponent>(CameraEntity) == nullptr) {
         return;
     }
-    if (At.Cache.ViewCamera != CameraEntity) {
-        GiveBackViewCamera(At.World, At.Cache);
-        auto& Camera = At.World.Get<world::CameraComponent>(CameraEntity);
-        At.Cache.ViewCamera = CameraEntity;
-        At.Cache.ViewCameraWasActive = Camera.IsActive;
-        Camera.IsActive = true;
-    }
+    ShowCamera(At.World, CameraEntity, At.ShownCameras);
     if (!Track.Keys.empty()) {
         const SampledKey Pose = SampleSequenceKeys(Track.Keys, At.Tick.TimeSec);
         const u32 Cuts = CutsSinceLastTick(At, [&Track](f32 From, f32 To) {
@@ -372,7 +377,6 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
 void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips, u32 SampleRate) {
     audio::AudioEngine& Audio = At.World.GetResource<audio::AudioEngine>();
     const bool TimeRuns = !At.World.GetResource<world::FixedTime>().PausedByGame;
-    bool CameraBound = false;
     for (usize Index = 0; Index < At.Sequence.Tracks.size(); ++Index) {
         const SequenceTrack& Track = At.Sequence.Tracks[Index];
         if (Track.Type == SequenceTrackType::Audio) {
@@ -391,7 +395,6 @@ void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPt
         switch (Track.Type) {
             case SequenceTrackType::Camera:
                 DriveCameraTrack(At, Track, Clips[Index], Entity);
-                CameraBound = true;
                 break;
             case SequenceTrackType::Animation:
                 At.World.SendRequest(
@@ -411,9 +414,6 @@ void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPt
             case SequenceTrackType::Audio:
                 break;
         }
-    }
-    if (!CameraBound) {
-        GiveBackViewCamera(At.World, At.Cache);
     }
 }
 
@@ -449,7 +449,8 @@ void StepPlayer(
     SequenceWorld& World,
     world::EntityId Entity,
     const std::optional<world::SequencePlayRequest>& Play,
-    SequencePlayerCache& Cache
+    SequencePlayerCache& Cache,
+    std::set<world::EntityId>& OutShownCameras
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
@@ -460,7 +461,6 @@ void StepPlayer(
         Player.Sequence.IsSet() ? Sequences.GetSequences().GetOrLoad(Player.Sequence.GetPath()) : nullptr;
     SyncLoadedSequence(Player, Cache, Loaded, Audio);
     if (Loaded == nullptr) {
-        GiveBackViewCamera(World, Cache);
         Run.ClipsReady = false;
         return;
     }
@@ -486,6 +486,7 @@ void StepPlayer(
         .Cache = Cache,
         .Sequence = *Loaded,
         .Tick = Tick,
+        .ShownCameras = OutShownCameras,
     };
     DriveTracks(At, Clips, Clock.SampleRate);
 }
@@ -521,12 +522,19 @@ void SequenceService::Step(SequenceWorld& World) {
         }
     );
     std::set<world::EntityId> Alive;
+    std::set<world::EntityId> ShownCameras;
     for (const world::EntityId Entity : PlayerEntities) {
         Alive.insert(Entity);
         const auto Play = Plays.find(Entity);
         auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
         const bool WasAtEnd = Run.AtEnd;
-        StepPlayer(World, Entity, Play != Plays.end() ? std::optional(Play->second) : std::nullopt, Players[Entity]);
+        StepPlayer(
+            World,
+            Entity,
+            Play != Plays.end() ? std::optional(Play->second) : std::nullopt,
+            Players[Entity],
+            ShownCameras
+        );
         if (Run.AtEnd && (!WasAtEnd || Play != Plays.end())) {
             World.WriteMessage(
                 world::SequenceFinishedMessage{
@@ -537,12 +545,13 @@ void SequenceService::Step(SequenceWorld& World) {
         }
     }
 
+    GiveBackCamerasExcept(World, ShownCameras);
+
     for (auto It = Players.begin(); It != Players.end();) {
         if (Alive.contains(It->first)) {
             ++It;
             continue;
         }
-        GiveBackViewCamera(World, It->second);
         CloseStreams(It->second, Audio);
         It = Players.erase(It);
     }
@@ -557,12 +566,6 @@ void SequenceService::Release(audio::AudioEngine& Audio) {
 
 bool SequenceService::LoadsAssetsSync() const noexcept {
     return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
-}
-
-bool SequenceService::HoldsViewCamera() const noexcept {
-    return std::ranges::any_of(Players, [](const auto& Entry) {
-        return Entry.second.ViewCamera.IsValid();
-    });
 }
 
 bool SequenceService::LocksPlayerInput(const world::World& SourceWorld) const {

@@ -48,8 +48,10 @@
 #include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -140,6 +142,7 @@ template <typename FormatTraits>
         .Kind = FormatTraits::Name,
         .TakeNewlyReadPaths =
             [&Library] {
+                Library.ReadAppearedFiles();
                 return Library.TakeNewlyReadPaths();
             },
         .Contains =
@@ -774,6 +777,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
+        .AudioClockFrames = std::as_const(Self->ActiveWorld).TryGetResource<world::AudioClock>()->Frames,
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
         .SceneEdits = Self->SceneEdits.ToJson(),
@@ -834,6 +838,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
         Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    Self->ActiveWorld.TryGetResource<world::AudioClock>()->Frames = Contents->Run.AudioClockFrames;
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
         .Started = Contents->Run.Played,
@@ -1282,6 +1287,13 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    Sequences.Release(Audio);
+    // What was drawn before is no pose to blend from; the count of view cuts goes on.
+    ActiveWorld.SetResource(
+        world::DrawnCamera{
+            .ViewCutSerial = std::as_const(ActiveWorld).TryGetResource<world::DrawnCamera>()->ViewCutSerial,
+        }
+    );
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();

@@ -212,8 +212,9 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "Save an entity and its children as a new prefab file (engine:// or "
             "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
             "instance of it: the root keeps its uuid, name, placement and parent, the children get "
-            "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
-            "the selection, are refused. Writes the file right away; the scene records the instance "
+            "prefab instance uuids, and links to them from other entities follow. Entities already in a prefab "
+            "instance, or links to entities outside the selection, are refused. Writes the file right away; the scene "
+            "records the instance "
             "root for scene_save",
             PrefabCreateParams::DescribeType().BuildJsonSchema()
         )
@@ -281,7 +282,8 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames): move_axis, look_delta (mouse), keys (KeyCode names such as "
+            "(repeat=N for N frames; no more in all than frames): move_axis, look_delta (mouse), keys (KeyCode names "
+            "such as "
             "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "

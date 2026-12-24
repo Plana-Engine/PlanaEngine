@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -683,14 +684,19 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
     Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
-    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
+    const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path);
+    if (!ReadBack) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
 
+    std::map<core::Uuid, core::Uuid> Moved;
     for (const world::EntityId Entity : Selection) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **ReadBack, world::MakePrefabLocalUuid(Id)));
         RecordDestroyed(Step, Entity);
     }
+    const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
@@ -701,6 +707,14 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Spawned.error().Message
             )
         );
+    }
+    for (const world::EntityFields& Linking : LinksIntoIt) {
+        for (const auto& [Component, Fields] : Linking.Components.Members()) {
+            Step.BeforeComponentFields(TargetWorld, Linking.Entity, Component, KeysOf(Fields));
+        }
+        if (core::Result<void> Linked = ApplyFields(Linking.Entity, Linking.Components); !Linked) {
+            return core::Fail(std::move(Linked).error());
+        }
     }
     const world::EntityId Instance = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
     TargetWorld.SyncTransforms();

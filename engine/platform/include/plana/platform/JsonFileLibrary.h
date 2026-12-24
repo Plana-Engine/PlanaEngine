@@ -35,28 +35,7 @@ public:
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             return Found->second.Loaded;
         }
-        Entry& Added = Entries[std::string(Path)];
-        if (Files == nullptr) {
-            Added.Error = "no file system";
-            return nullptr;
-        }
-        const core::Result<core::Json> Root = Files->ReadJson(Path);
-        if (Root || Root.error().Code != core::ErrorCode::NotFound) {
-            NewlyReadPaths.emplace_back(Path);
-        }
-        if (!Root) {
-            Added.Error = Root.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Added.Error);
-            return nullptr;
-        }
-        core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
-        if (!Parsed) {
-            Added.Error = Parsed.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Added.Error);
-            return nullptr;
-        }
-        Added.Loaded = std::make_shared<const Document>(std::move(*Parsed));
-        return Added.Loaded;
+        return Entries.emplace(Path, ReadEntry(Path)).first->second.Loaded;
     }
 
     [[nodiscard]] core::Result<void> FromJson(std::string_view Path, const core::Json& Root) {
@@ -70,11 +49,21 @@ public:
         Entry& Target = Entries[std::string(Path)];
         Target.Loaded = std::make_shared<const Document>(std::move(*Parsed));
         Target.Error.clear();
+        Target.FileMissing = false;
         return {};
     }
 
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Entries.contains(Path);
+    }
+
+    // Reads the files that did not exist when they were asked for and exist now.
+    void ReadAppearedFiles() {
+        for (auto& [Path, Asked] : Entries) {
+            if (Asked.FileMissing && Files->Exists(Path)) {
+                Asked = ReadEntry(Path);
+            }
+        }
     }
 
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths() {
@@ -105,7 +94,31 @@ private:
     struct Entry {
         std::shared_ptr<const Document> Loaded;
         std::string Error;
+        bool FileMissing = false;
     };
+
+    [[nodiscard]] Entry ReadEntry(std::string_view Path) {
+        if (Files == nullptr) {
+            return Entry{.Error = "no file system"};
+        }
+        const core::Result<core::Json> Root = Files->ReadJson(Path);
+        const bool FileMissing = !Root && Root.error().Code == core::ErrorCode::NotFound;
+        if (!FileMissing) {
+            NewlyReadPaths.emplace_back(Path);
+        }
+        if (!Root) {
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Root.error().Message);
+            return Entry{.Error = Root.error().Message, .FileMissing = FileMissing};
+        }
+        core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
+        if (!Parsed) {
+            const std::string& Error = Parsed.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Error);
+            return Entry{.Error = Error};
+        }
+        return Entry{.Loaded = std::make_shared<const Document>(std::move(*Parsed))};
+    }
+
     std::map<std::string, Entry, std::less<>> Entries;
     std::vector<std::string> NewlyReadPaths;
     const VirtualFileSystem* Files = nullptr;

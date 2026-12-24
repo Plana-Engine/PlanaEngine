@@ -734,9 +734,6 @@ function Invoke-BuildIfStale {
         Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
         return $false
     }
-    # The build is current now, but Ninja skips relinking when no input of this exe changed (a comment, another
-    # game's file). Stamping it keeps the next run from rebuilding and closing an open window for nothing.
-    (Get-Item $Exe).LastWriteTime = Get-Date
     return $true
 }
 

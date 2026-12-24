@@ -266,6 +266,17 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// What a timeline that shows this camera changed, to give it back.
+struct CameraRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = CameraComponent;
+
+    bool ShownBySequence = false;
+    bool WasActive = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 enum class ProjectionKind : u8 {
     Perspective = 0,
     Orthographic = 1,

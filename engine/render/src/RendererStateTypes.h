@@ -4,6 +4,7 @@
 // one struct per group of GPU resources.
 
 #include "FrameRingBuffer.h"
+#include "GpuArena.h"
 #include "RendererPassHelpers.h"
 #include "SampledTexture.h"
 
@@ -71,6 +72,9 @@ struct ReflectionProbeSlot {
     GraphTexture Prefiltered;
     u64 CapturedKey = 0;
     u64 CapturedEntityId = 0;
+    // The number of its last capture, counted over all slots.
+    u32 CapturedAt = 0;
+    f32 CapturedEv100 = 0.0f;
 };
 
 struct ReflectionProbeCapturePlan {
@@ -97,6 +101,7 @@ struct ReflectionProbeState {
     u64 ContentRevision = 1;
     u64 ContentSignature = 0;
     u32 QuietFrames = 0;
+    u32 GiSettleStep = 0;
     u32 FramesSinceCapture = 0;
     u32 CapturesDone = 0;
     ReflectionProbeCapturePlan Capture{};
@@ -123,8 +128,7 @@ struct LocalShadowView {
 };
 
 struct ParticleSlotRange {
-    u32 Offset = 0;
-    u32 Capacity = 0;
+    ArenaRange Slots;
     u32 NextParticle = 0;
     u32 EmitterIndex = 0;
     core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
@@ -147,9 +151,16 @@ struct ParticleGpuStep {
 
 struct ParticleGpuState {
     std::map<u64, ParticleSlotRange> Ranges;
-    ParticleSlotAllocator Slots;
-    std::vector<std::array<u32, 2>> PendingClears;
-    GraphBuffer StateBuffer;
+    // The state of every living particle, so growing must keep it.
+    GpuArena StateArena{ArenaDescription{
+        .InitialCapacity = 16384,
+        .ElementBytes = sizeof(GpuParticleState),
+        .Usage =
+            rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination | rhi::BufferUsage::ShaderDeviceAddress,
+        .LimitToStorageRange = true,
+        .DebugName = "ParticleState",
+    }};
+    std::vector<ArenaRange> PendingClears;
     GraphBuffer DrawBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;
@@ -375,6 +386,8 @@ struct ProbeGiState {
     FrameRingBuffer VolumeRing{"GiVolumes"};
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
+    std::vector<GiVolumeKey> UnlitVolumes;
+    f32 AtlasExposure = 1.0f;
     bool ResetProbes = false;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};

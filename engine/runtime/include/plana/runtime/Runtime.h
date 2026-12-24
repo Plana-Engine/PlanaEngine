@@ -557,6 +557,7 @@ private:
         render::RenderScene Shown,
         CaptureUi Ui
     );
+    [[nodiscard]] u32 GetTicksThisFrame(u32 ClockTicks) const noexcept;
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
         const FrameClock& Clock,
@@ -673,6 +674,9 @@ private:
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void RepeatChange(const RepeatedChange& Change);
+    // Runs Impl::Replay, just set, from its NextTick on.
+    [[nodiscard]] core::Json StartReplayTicks();
+    void RepeatDueChanges();
     void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();

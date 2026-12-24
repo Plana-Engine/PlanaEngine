@@ -16,7 +16,9 @@
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
@@ -645,4 +647,74 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
+}
+
+TEST_CASE("Fog in front of an object does not depend on where the camera looks", "[render][volumetrics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 180;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping fog distance test");
+    }
+    constexpr f32 DensityPerM = 0.05f;
+    constexpr f32 DistanceM = 14.0f;
+    const auto BrightestOfBall = [&](f32 YawDeg, bool FogEnabled, f32 Radiance) {
+        render::RenderScene Scene{};
+        const f32 Yaw = glm::radians(YawDeg);
+        Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+        Scene.Camera.Forward = core::Vec3{std::sin(Yaw), 0.0f, -std::cos(Yaw)};
+        Scene.Camera.AspectRatio = 320.0f / 180.0f;
+        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+        Scene.PostProcess.AutoExposureEnabled = false;
+        Scene.PostProcess.Bloom.Enabled = false;
+        Scene.Environment.SunIntensity = 0.0f;
+        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
+        Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
+        Scene.Environment.GroundColor = core::Vec3{0.0f};
+        render::RenderObject Ball{};
+        Ball.MeshKind = render::RenderMeshKind::Sphere;
+        Ball.UseBindlessChecker = false;
+        Ball.ShadingOverride = render::RenderShadingModelOverride::Unlit;
+        Ball.WorldPosition = core::WorldPosition64{0.0, 0.0, -static_cast<f64>(DistanceM) - 1.0};
+        Ball.Scale = core::Vec3{2.0f};
+        Ball.TintColor = core::Vec4{Radiance, Radiance, Radiance, 1.0f};
+        Scene.Objects.push_back(Ball);
+        Scene.Volumetrics.Enabled = FogEnabled;
+        Scene.Volumetrics.DensityPerM = DensityPerM;
+        Scene.Volumetrics.SunScatterScale = 0.0f;
+        Scene.Volumetrics.LocalLightScatterScale = 0.0f;
+        Scene.Volumetrics.TemporalBlend = 0.0f;
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 2u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        plana::test::SaveTestImage(
+            "fog_ball_" + std::string(FogEnabled ? "fog_" : "clear_") + std::to_string(static_cast<i32>(YawDeg)),
+            Image
+        );
+        i32 Brightest = 0;
+        for (usize Index = 0; Index < Image.Pixels.size(); Index += 4u) {
+            Brightest = std::max(Brightest, static_cast<i32>(Image.Pixels[Index + 1u]));
+        }
+        return Brightest;
+    };
+    // Without fog, a ball that is as dark as the fog should make it.
+    const i32 Expected = BrightestOfBall(40.0f, false, std::exp(-DensityPerM * DistanceM));
+    const i32 InTheMiddle = BrightestOfBall(0.0f, true, 1.0f);
+    const i32 AtTheEdge = BrightestOfBall(40.0f, true, 1.0f);
+    INFO("expected " << Expected << ", in the middle " << InTheMiddle << ", at the edge " << AtTheEdge);
+    CHECK(std::abs(InTheMiddle - Expected) <= 3);
+    CHECK(std::abs(AtTheEdge - Expected) <= 3);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+    TargetRenderer.Shutdown();
 }

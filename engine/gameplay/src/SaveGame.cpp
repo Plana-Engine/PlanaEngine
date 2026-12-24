@@ -465,6 +465,7 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
     if (Root) {
         (*Root)["scope"] = std::string(core::EnumName(SaveScope::FastRestart));
         (*Root)["tick"] = Run.Tick;
+        (*Root)["audio_clock_frames"] = Run.AudioClockFrames;
         (*Root)["paused"] = Run.Paused;
         (*Root)["played"] = Run.Played;
         (*Root)["scene_edits"] = Run.SceneEdits;
@@ -522,6 +523,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Reader.Read("scope", ScopeText);
         Reader.Read("game_pause", PauseName);
         Reader.Read("tick", Contents.Run.Tick);
+        Reader.Read("audio_clock_frames", Contents.Run.AudioClockFrames);
         Reader.Read("paused", Contents.Run.Paused);
         Reader.Read("played", Contents.Run.Played);
         Reader.Read("scene_edits", Contents.Run.SceneEdits);

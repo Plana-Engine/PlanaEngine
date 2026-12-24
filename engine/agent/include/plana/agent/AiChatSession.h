@@ -23,13 +23,24 @@ struct AiChatAgentConfig {
 [[nodiscard]] std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents();
 [[nodiscard]] core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath);
 
+struct AiChatEnvironmentVariable {
+    std::string Name;
+    std::string Value;
+};
+
 struct AiChatMcpServer {
     std::string Name;
     std::string Command;
     std::vector<std::string> Arguments;
+    std::vector<AiChatEnvironmentVariable> Environment;
 };
 
-[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port);
+[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(
+    std::string_view Python,
+    std::string_view RelayScript,
+    u16 Port,
+    std::string_view AuthToken
+);
 
 struct AiChatConfig {
     AiChatAgentConfig Agent;

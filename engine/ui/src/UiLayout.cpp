@@ -342,6 +342,13 @@ bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     return Tabs != nullptr && Tabs->Selected != Page->Name;
 }
 
+void SortByPlace(std::vector<LayoutEntry*>& Entries, const std::unordered_map<u64, usize>& Places) {
+    std::ranges::stable_sort(Entries, {}, [&Places](const LayoutEntry* Item) {
+        const auto Found = Places.find(Item->Entity.Pack64());
+        return Found != Places.end() ? Found->second : std::numeric_limits<usize>::max();
+    });
+}
+
 // Entities are visited in id order, and a new one takes the lowest free id. So children follow the order of their
 // list's items, or of their file.
 void SortChildren(LayoutWorld& World, const LayoutEntry& Parent, std::vector<LayoutEntry*>& Children) {
@@ -351,12 +358,7 @@ void SortChildren(LayoutWorld& World, const LayoutEntry& Parent, std::vector<Lay
             RowPlaces.emplace(World.Resolve(Row).Pack64(), RowPlaces.size());
         }
     }
-    const std::unordered_map<u64, usize>& Places =
-        RowPlaces.empty() ? World.GetResource<UiFileOrder>().PlaceOf : RowPlaces;
-    std::ranges::stable_sort(Children, {}, [&Places](const LayoutEntry* Child) {
-        const auto Found = Places.find(Child->Entity.Pack64());
-        return Found != Places.end() ? Found->second : std::numeric_limits<usize>::max();
-    });
+    SortByPlace(Children, RowPlaces.empty() ? World.GetResource<UiFileOrder>().PlaceOf : RowPlaces);
 }
 
 void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
@@ -391,6 +393,7 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
             Layout.Roots.push_back(&Item);
         }
     });
+    SortByPlace(Layout.Roots, World.GetResource<UiFileOrder>().PlaceOf);
     for (LayoutEntry* Parent : Layout.Nodes) {
         SortChildren(World, *Parent, Parent->Children);
     }

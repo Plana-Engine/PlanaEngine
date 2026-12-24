@@ -14,6 +14,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
@@ -228,6 +229,40 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     Engine.Shutdown();
 }
 
+TEST_CASE("material_save changes only the rule of the saved material", "[agent][material]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory Content{"plana_material_save_shared_rule"};
+    const std::filesystem::path KitFolder = Content.Path / "models" / "toon_test_kit";
+    std::filesystem::create_directories(KitFolder);
+    std::ofstream(KitFolder / "toon_test_kit.gltf") << "{}";
+    // `match` finds its text anywhere in a name, so this rule covers more materials than the saved one.
+    const core::Json Shared{{"match", "Kit_Tops_CLOTH"}, {"role", "Cloth"}, {"roughness", 0.75}};
+    std::ofstream(KitFolder / "toon_test_kit.cook.json")
+        << core::ToCompactJsonText({{"materials", core::Json::MakeArray({Shared})}});
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
+    Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true);
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    const auto SaveRoughness = [&](f64 Roughness) {
+        REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"roughness", Roughness}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        std::ifstream File(KitFolder / "toon_test_kit.cook.json");
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        return test::ValueOf(core::Json::Parse(Text));
+    };
+
+    CHECK(
+        SaveRoughness(0.25)["materials"] ==
+        core::Json::MakeArray({Shared, {{"name", "Kit_Tops_CLOTH"}, {"roughness", 0.25}}})
+    );
+    CHECK(
+        SaveRoughness(0.5)["materials"] ==
+        core::Json::MakeArray({Shared, {{"name", "Kit_Tops_CLOTH"}, {"roughness", 0.5}}})
+    );
+    Engine.Shutdown();
+}
+
 TEST_CASE(
     "material_save writes the live look into the model's cook.json or the material instance file",
     "[agent][material]"
@@ -254,7 +289,7 @@ TEST_CASE(
 
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
 
-    SECTION("a model material becomes the last rule, keeping the textures of the rule that named it") {
+    SECTION("a model material gets a last rule of its own") {
         const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
         REQUIRE(Saved.has_value());
         CHECK((*Saved)["file"] == "engine://models/toon_test_kit/toon_test_kit.cook.json");
@@ -266,11 +301,7 @@ TEST_CASE(
         REQUIRE(Sidecar.IsObject());
         const core::Json& Rules = Sidecar["materials"];
         const core::Json& Last = Rules[Rules.Size() - 1u];
-        CHECK(Last["match"] == "Kit_Tops_CLOTH");
-        CHECK(Last["role"] == "Hair");
-        CHECK(Last["roughness"] == 0.25);
-        CHECK(Last["ramp"] == "ramp_cloth.png");
-        CHECK(Last["fabric_sheen"] == true);
+        CHECK(Last == core::Json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"roughness", 0.25}});
         CHECK(Sidecar["outline_normals"] == true);
         CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
     }

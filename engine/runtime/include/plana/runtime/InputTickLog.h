@@ -25,7 +25,8 @@ public:
 
     static void ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept;
 
-    void Reset(u64 MaxTicks);
+    // Ticks of a pause take no game time and do not count against the limit.
+    void Reset(u64 MaxMovingTicks);
     [[nodiscard]] bool Append(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     // Drops every tick from Ticks on, as if the log had stopped there.
     void KeepFirst(u64 Ticks);
@@ -34,7 +35,7 @@ public:
         return TickCount;
     }
     [[nodiscard]] bool IsFull() const noexcept {
-        return MaxTickCount != 0 && TickCount >= MaxTickCount;
+        return MaxMovingTickCount != 0 && MovingTickCount >= MaxMovingTickCount;
     }
 
     void ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const;
@@ -71,7 +72,8 @@ private:
 
     std::vector<Run> Runs;
     u64 TickCount = 0;
-    u64 MaxTickCount = 0;
+    u64 MovingTickCount = 0;
+    u64 MaxMovingTickCount = 0;
 };
 
 }  // namespace plana::runtime

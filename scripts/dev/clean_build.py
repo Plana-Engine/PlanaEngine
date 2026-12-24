@@ -5,10 +5,11 @@ Two options delete, and print each removed path:
   - --remove-finished-worktrees removes finished worktrees and their local branches: only worktrees on a branch
     pushed as origin/<same name> that is merged into origin/main or whose upstream is gone after `git fetch --prune`
     (squash-merged PR), with no uncommitted or untracked files and no commit that was never pushed (such a worktree
-    is kept and printed). Links inside (content/local junctions) are unlinked
-    first, so their targets stay. Detached worktrees, branches never pushed (local experiments), build folders,
-    scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start (SessionStart
-    hook in .claude/settings.json).
+    is kept and printed). A worktree with files of its own in downloads/ or content/local/, which git ignores, is
+    kept and printed too; its build/ and scratch/ go with it. Links inside (content/local junctions) are unlinked
+    first, so their targets stay. Detached worktrees, branches never pushed (local experiments) and this checkout's
+    build folders, scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start
+    (SessionStart hook in .claude/settings.json).
   - --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are removed directly
     (bottom-up, so nested empty folders go too).
 
@@ -35,13 +36,17 @@ and would make again.
 """
 
 import argparse
+import glob
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 KEEP_FOLDERS = ("check_tools",)
+# Git-ignored folders that hold files made by a person or an agent, which nothing makes again.
+LOCAL_ONLY_FOLDERS = ("downloads", "content/local", "games/*/content/local")
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 
@@ -169,10 +174,13 @@ def remove_empty_dirs(repo_root: str) -> list[str]:
     return removed
 
 
-def unlink_links(folder: str) -> int:
-    """Removes every symlink and junction under folder (the link only, never its target) and returns the size of the
-    remaining files, so deleting folder afterwards cannot reach outside it."""
-    total = 0
+def is_link(path: str | os.DirEntry) -> bool:
+    """A symlink or a Windows junction (Python knows junctions from 3.12 on)."""
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _: False)(path)
+
+
+def files_and_links(folder: str) -> Iterator[os.DirEntry]:
+    """Every file, symlink and junction under folder, never what is behind a link."""
     pending = [folder]
     while pending:
         current = pending.pop()
@@ -181,19 +189,38 @@ def unlink_links(folder: str) -> int:
         except OSError:
             continue
         for entry in entries:
-            try:
-                if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
-                    try:
-                        os.unlink(entry.path)
-                    except OSError:
-                        os.rmdir(entry.path)
-                elif entry.is_dir(follow_symlinks=False):
-                    pending.append(entry.path)
-                else:
-                    total += entry.stat(follow_symlinks=False).st_size
-            except OSError:
-                pass
+            if not is_link(entry) and entry.is_dir(follow_symlinks=False):
+                pending.append(entry.path)
+            else:
+                yield entry
+
+
+def unlink_links(folder: str) -> int:
+    """Removes every symlink and junction under folder (the link only, never its target) and returns the size of the
+    remaining files, so deleting folder afterwards cannot reach outside it."""
+    total = 0
+    for entry in files_and_links(folder):
+        try:
+            if is_link(entry):
+                try:
+                    os.unlink(entry.path)
+                except OSError:
+                    os.rmdir(entry.path)
+            else:
+                total += entry.stat(follow_symlinks=False).st_size
+        except OSError:
+            pass
     return total
+
+
+def local_only_error(tree: str) -> str | None:
+    """Why a worktree must stay: git ignores these files, so removing it would lose the only copy."""
+    for pattern in LOCAL_ONLY_FOLDERS:
+        for folder in glob.glob(os.path.join(tree, pattern)):
+            own_files = [] if is_link(folder) else [e.path for e in files_and_links(folder) if not is_link(e)]
+            if own_files:
+                return f"{os.path.relpath(own_files[0], tree)} is in no commit; move it or remove the worktree by hand"
+    return None
 
 
 def pushed_commits() -> list[str]:
@@ -223,8 +250,8 @@ def unpushed_error(branch: str, pushed: list[str]) -> str | None:
 
 
 def remove_finished_worktrees() -> tuple[list[dict], list[dict]]:
-    """(removed, kept): finished worktrees on a branch (merged or upstream gone), clean and fully pushed, are removed
-    with their branch; kept ones carry an error that says why they stay."""
+    """(removed, kept): finished worktrees on a branch (merged or upstream gone), clean, fully pushed and without
+    local-only files, are removed with their branch; kept ones carry an error that says why they stay."""
     git("fetch", "--prune", "--quiet", "origin")  # marks squash-merged branches [gone]; fails quietly offline
     pushed = pushed_commits()
     removed: list[dict] = []
@@ -235,7 +262,7 @@ def remove_finished_worktrees() -> tuple[list[dict], list[dict]]:
         upstream = git("for-each-ref", "--format=%(upstream:short)", f"refs/heads/{tree['branch']}").strip()
         if upstream != f"origin/{tree['branch']}":
             continue
-        error = unpushed_error(tree["branch"], pushed)
+        error = unpushed_error(tree["branch"], pushed) or local_only_error(tree["path"])
         if error:
             kept.append({**tree, "error": error})
             continue

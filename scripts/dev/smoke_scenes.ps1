@@ -24,8 +24,7 @@ param(
     [string]$Preset = "windows-debug",
     [switch]$All,
     [switch]$Render,
-    [int]$Frames = 5,
-    [switch]$AfterBuild
+    [int]$Frames = 5
 )
 
 # Continue: under Stop, PowerShell 5.1 turns any engine stderr line into a terminating error.
@@ -41,7 +40,7 @@ if (-not (Test-Path $Exe)) {
 }
 
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
-if (-not $AfterBuild -and (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) {
+if (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot) {
     $NewestSource = Get-NewestSourceFile -RepoRoot $RepoRoot
     Write-Host "[오류] $Preset 빌드가 소스보다 오래되었습니다 (가장 최근 변경: $($NewestSource.FullName))." -ForegroundColor Red
     Write-Host "       먼저 다시 빌드하세요: scripts/dev/build.ps1 -Preset $Preset -SkipTests" -ForegroundColor Red

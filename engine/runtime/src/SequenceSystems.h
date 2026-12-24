@@ -42,8 +42,6 @@ struct SequencePlayerCache {
     core::SequencePath Path;
     std::shared_ptr<const SequenceDescription> Loaded;
     std::vector<SequenceTrackCache> Tracks;
-    world::EntityId ViewCamera{};
-    bool ViewCameraWasActive = false;
 };
 
 class SequenceService;
@@ -60,6 +58,7 @@ using SequenceWorld = world::SystemWorld<
         world::DirectionalLightRuntimeComponent,
         world::TransformComponent,
         world::CameraComponent,
+        world::CameraRuntimeComponent,
         world::ProjectionComponent,
         world::SequenceFinishedMessage,
         SequenceService,
@@ -88,8 +87,6 @@ public:
         return Sequences;
     }
 
-    // Whether a player shows its camera, which it gives back when the sequence ends.
-    [[nodiscard]] bool HoldsViewCamera() const noexcept;
     [[nodiscard]] bool LocksPlayerInput(const world::World& SourceWorld) const;
 
 private:

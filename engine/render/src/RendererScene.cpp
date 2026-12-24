@@ -114,14 +114,9 @@ core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
         return F.UnjitteredViewProj;
     }
     const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
-    const core::Vec2 Jitter =
-        (core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)} - 0.5f) * 2.0f / F.ViewSize;
-    core::Mat4 Projection = F.Camera.ComputeProjection();
-    const i32 ShiftColumn = F.Camera.Orthographic ? 3 : 2;
-    Projection[ShiftColumn][0] += Jitter.x;
-    Projection[ShiftColumn][1] += Jitter.y;
-    F.ScreenJitterNdc = -Jitter;
-    return Projection * F.Camera.ComputeCameraRelativeView();
+    F.ScreenJitterNdc =
+        (0.5f - core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)}) * 2.0f / F.ViewSize;
+    return ShiftProjection(F.Camera.ComputeProjection(), F.ScreenJitterNdc) * F.Camera.ComputeCameraRelativeView();
 }
 
 void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const {
@@ -336,10 +331,11 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         return false;
     }
     FillScreenTextureGlobals(F, Globals);
-    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
+    // Captures draw the scene with the globals made so far, so all lighting comes before them.
+    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
     const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
@@ -385,6 +381,7 @@ void Renderer::ImplState::ReadRayHitGeometry(const FrameState& F, RenderGraph::P
     Builder.ReadBuffer(AssetCache.GetVertexBuffer());
     Builder.ReadBuffer(AssetCache.GetIndexBuffer());
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
     ReadProbeGi(Builder);
 }
 

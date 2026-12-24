@@ -1,8 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
+#include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/render/RenderScene.h"
@@ -151,4 +155,34 @@ TEST_CASE("The drawn camera carries the active camera's projection kind and view
     const render::RenderScene Drawn = Draw(Engine);
     CHECK(Drawn.Camera.Orthographic);
     CHECK(Drawn.Camera.OrthographicHeight == 8.0f);
+}
+
+TEST_CASE("A loaded scene shows its camera at once, whatever its BlendInSec", "[runtime][camera][scene]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Root("plana_camera_scene_load");
+    std::filesystem::create_directories(Root.Path / "scenes");
+    std::ofstream(Root.Path / "scenes" / "one.scene.json") << R"({"schema_version": 5, "scene_name": "one",
+        "entities": [{"name": "Cam", "components": {
+            "Transform": {"position": [10, 1.5, 4]}, "Projection": {}, "Camera": {"blend_in_sec": 1.0}}}]})";
+    constexpr const char* ScenePath = "game://scenes/one.scene.json";
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-camera-scene-load", ScenePath);
+    Config.GameContentRootDirectory = Root.Path.generic_string();
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    const world::EntityId Camera = World.FindEntityByName("Cam");
+    auto Moved = World.Get<world::TransformComponent>(Camera);
+    Moved.Position.X = -50.0;
+    World.Set(Camera, Moved);
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    const render::RenderScene Before = Draw(Engine);
+    REQUIRE(Before.Camera.WorldOrigin.X == -50.0);
+
+    REQUIRE(Engine.LoadScene(ScenePath));
+    REQUIRE(Engine.StepFrame());
+    const render::RenderScene After = Draw(Engine);
+    CHECK(After.Camera.WorldOrigin.X == 10.0);
+    CHECK(After.CameraCutKey != Before.CameraCutKey);
 }

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -567,6 +568,37 @@ std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std:
     return Directory;
 }
 
+// The directory the agent servers of this process announce themselves in, instead of the user's own one.
+class ScopedAgentTokenDirectory final {
+public:
+    ScopedAgentTokenDirectory() {
+        Set(Directory.Path.string());
+    }
+    ~ScopedAgentTokenDirectory() {
+        Set({});
+    }
+    ScopedAgentTokenDirectory(const ScopedAgentTokenDirectory&) = delete;
+    ScopedAgentTokenDirectory& operator=(const ScopedAgentTokenDirectory&) = delete;
+
+    [[nodiscard]] bool HasAnnouncedServer() const {
+        const std::filesystem::directory_iterator Files(Directory.Path);
+        return std::ranges::any_of(Files, [](const std::filesystem::directory_entry& File) {
+            return File.path().extension() == ".token";
+        });
+    }
+
+private:
+    static void Set(const std::string& Path) {
+#if defined(_WIN32)
+        CHECK(_putenv_s("PLANA_AGENT_TOKEN_DIR", Path.c_str()) == 0);
+#else
+        CHECK(setenv("PLANA_AGENT_TOKEN_DIR", Path.c_str(), 1) == 0);
+#endif
+    }
+
+    plana::test::ScopedTemporaryDirectory Directory{"plana_editor_agent_tokens"};
+};
+
 plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceName) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
@@ -588,6 +620,7 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
     }
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_connect", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    const ScopedAgentTokenDirectory AgentTokens;
 
     {
         plana::editor::EditorConfig ToolsConfig{};
@@ -608,6 +641,7 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
         REQUIRE(Connected);
         REQUIRE(Engine.StepFrames(1) == 1);
         CHECK(std::filesystem::is_regular_file(StateDirectory / "session.json"));
+        CHECK_FALSE(AgentTokens.HasAnnouncedServer());  // an outside session would be taken for the chat
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));

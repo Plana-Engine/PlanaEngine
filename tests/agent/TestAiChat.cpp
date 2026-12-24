@@ -82,7 +82,7 @@ plana::agent::AiChatConfig MakeFakeConfig(std::vector<std::string> ExtraArgument
     };
     Config.WorkingDirectory = std::filesystem::current_path().string();
     Config.McpServers = {
-        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/dev/plana_mcp.py", 45123)
+        plana::agent::MakeEngineMcpServer("C:/Python/python.exe", "C:/Plana/scripts/dev/plana_mcp.py", 45123, "secret")
     };
     return Config;
 }
@@ -186,6 +186,11 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     Chunk("끝");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
 
+    Session.AddNote(AiChatEntryKind::Status, "a note while the AI is still writing");
+    Chunk("까지");
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[1].Text == "끝까지");
+
     const std::size_t Count = Session.GetEntries().size();
     Session.ApplyOutputLine("not json at all");  // agent log noise on stdout is not a chat entry
     CHECK(Session.GetEntries().size() == Count);
@@ -288,7 +293,10 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
         Setup["mcpServers"][0]["args"] ==
         plana::core::Json::MakeArray({"-B", "C:/Plana/scripts/dev/plana_mcp.py", "--port", "45123"})
     );
-    CHECK(Setup["mcpServers"][0]["env"] == plana::core::Json::MakeArray());
+    CHECK(
+        plana::core::ToCompactJsonText(Setup["mcpServers"][0]["env"]) ==
+        R"([{"name":"PLANA_AGENT_TOKEN","value":"secret"}])"
+    );
 
     Session.SetMode("default");
     REQUIRE(PollUntil(Session, [&] {

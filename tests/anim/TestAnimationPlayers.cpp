@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <span>
@@ -185,4 +186,64 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     World.Remove<anim::SpringBoneComponent>(Heroine);
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) == nullptr);
+}
+
+TEST_CASE("A character driven by a timeline shows its clip alone, whatever it did before", "[anim][players]") {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    world::World World;
+    anim::AnimationEngine Animation;
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    anim::AnimationEngine::RegisterComponents(World);
+    const auto SpawnCharacter = [&](const char* Name) {
+        const world::EntityId Entity = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+        World.AddOrReplace<anim::AnimatorComponent>(Entity);
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
+        return Entity;
+    };
+    const world::EntityId Rolling = SpawnCharacter("Rolling");
+    const world::EntityId Standing = SpawnCharacter("Standing");
+    const auto StepTicks = [&](i32 Count) {
+        for (i32 Tick = 0; Tick < Count; ++Tick) {
+            test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+        }
+    };
+    StepTicks(10);
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Rolling), .StateName = "Rolling"_id});
+    StepTicks(3);
+
+    for (i32 Tick = 0; Tick < 5; ++Tick) {
+        for (const world::EntityId Driven : {Rolling, Standing}) {
+            World.SendRequest(
+                anim::AnimationExternalDriveRequest{
+                    .Target = World.MakeRef(Driven),
+                    .ClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_WaveUpperBody"),
+                    .TimeSec = 0.5f,
+                }
+            );
+        }
+        StepTicks(1);
+        const std::span<const core::Mat4> Shown = anim::FindModelSpaceMatrices(World, Rolling);
+        const std::span<const core::Mat4> Expected = anim::FindModelSpaceMatrices(World, Standing);
+        REQUIRE(Shown.size() == Expected.size());
+        REQUIRE_FALSE(Shown.empty());
+        f32 WorstM = 0.0f;
+        for (usize Joint = 0; Joint < Shown.size(); ++Joint) {
+            WorstM = std::max(WorstM, glm::length(Shown[Joint][3] - Expected[Joint][3]));
+        }
+        INFO("tick " << Tick);
+        CHECK(WorstM < 1e-3f);
+    }
+    Assets.Shutdown();
+    Jobs.Shutdown();
 }

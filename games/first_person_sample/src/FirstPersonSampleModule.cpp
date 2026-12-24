@@ -53,6 +53,7 @@ using FirstPersonModelsWorld = gameplay::GameWorld<
 using FireWorld = gameplay::GameWorld<
     world::Reads<
         world::FixedTime,
+        gameplay::GamePhysics,
         gameplay::PlayerInputs,
         gameplay::FirstPersonCameraComponent,
         gameplay::PlayerComponent,
@@ -150,16 +151,33 @@ void FlashMuzzle(const FireWorld& World, world::EntityId Weapon) {
     });
 }
 
+// The muzzle, or where the ball meets something on its way there: a wall can stand closer than the muzzle reaches.
+[[nodiscard]] core::WorldPosition64 FindBallStart(
+    const FireWorld& World,
+    world::EntityId Shooter,
+    const ProjectileLauncherComponent& Launcher,
+    const world::TransformComponent& Aim
+) {
+    const core::WorldPosition64 Muzzle = Aim.Position.Translated(Aim.GetForward() * Launcher.MuzzleDistanceM);
+    const physics::SweepHit Obstacle = World.GetResource<gameplay::GamePhysics>().SweepSphereClosest({
+        .Start = Aim.Position,
+        .End = Muzzle,
+        .Radius = Launcher.ProjectileRadiusM,
+        .Filter = {.IgnoreSensors = true, .IgnoreEntities = std::span(&Shooter, 1)},
+    });
+    return Obstacle.Hit ? Obstacle.CentroidAtHit : Muzzle;
+}
+
 void SpawnBall(
     FireWorld& World,
     world::EntityId LauncherEntity,
     const ProjectileLauncherComponent& Launcher,
-    const world::TransformComponent& Aim
+    const core::WorldPosition64& Start,
+    const core::Vec3& Forward
 ) {
     const f32 DiameterM = Launcher.ProjectileRadiusM * 2.0f;
-    const core::Vec3 Forward = Aim.GetForward();
     world::PrefabSpawnOptions Options{
-        .Position = Aim.Position.Translated(Forward * Launcher.MuzzleDistanceM),
+        .Position = Start,
         .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
         .Name = std::format("Projectile{}", Launcher.ShotsFired),
     };
@@ -209,7 +227,7 @@ void FireProjectiles(FireWorld& World) {
         ++Launcher->ShotsFired;
         Launcher->CooldownRemainingSec = Launcher->FireIntervalSec;
         FlashMuzzle(World, Weapon);
-        SpawnBall(World, Weapon, *Launcher, *Aim);
+        SpawnBall(World, Weapon, *Launcher, FindBallStart(World, Character, *Launcher, *Aim), Aim->GetForward());
     });
 }
 

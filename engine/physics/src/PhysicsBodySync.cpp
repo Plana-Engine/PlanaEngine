@@ -337,6 +337,32 @@ template <typename RequestType>
     return Requests;
 }
 
+void WakeBodiesTouching(JoltSimulationState& Sim, JPH::BodyID BodyId) {
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    JPH::AABox Bounds = BodyInterface.GetTransformedShape(BodyId).GetWorldSpaceBounds();
+    Bounds.ExpandBy(JPH::Vec3::sReplicate(Sim.JoltSystem.GetPhysicsSettings().mSpeculativeContactDistance));
+    BodyInterface.ActivateBodiesInAABox(Bounds, JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{});
+}
+
+// Puts a body somewhere else at once. The bodies that rested on it, and those it now touches, wake with it.
+void PlaceBody(
+    JoltSimulationState& Sim,
+    TrackedBodyRecord& Record,
+    const core::WorldPosition64& Position,
+    const core::Quat& Rotation
+) {
+    WakeBodiesTouching(Sim, Record.BodyId);
+    Sim.JoltSystem.GetBodyInterface().SetPositionAndRotation(
+        Record.BodyId,
+        ToJoltRVec3(Position),
+        ToJoltQuat(Rotation),
+        JPH::EActivation::DontActivate
+    );
+    WakeBodiesTouching(Sim, Record.BodyId);
+    Record.LastPosition = Position;
+    Record.LastRotation = Rotation;
+}
+
 void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     for (const auto& [Entity, Request] : TakeLastRequestPerEntity<TeleportRequest>(TargetWorld)) {
@@ -353,15 +379,8 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
         if (Sim.CharactersByEntity.contains(Entity)) {
             TeleportTrackedCharacter(Sim, Entity, Request.Position, Rotation);
         } else if (const auto Body = Sim.BodiesByEntity.find(Entity); Body != Sim.BodiesByEntity.end()) {
-            BodyInterface.SetPositionAndRotation(
-                Body->second.BodyId,
-                ToJoltRVec3(Request.Position),
-                ToJoltQuat(Rotation),
-                JPH::EActivation::Activate
-            );
+            PlaceBody(Sim, Body->second, Request.Position, Rotation);
             BodyInterface.SetLinearAndAngularVelocity(Body->second.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
-            Body->second.LastPosition = Request.Position;
-            Body->second.LastRotation = Rotation;
             if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
                 *BodyRun = RigidBodyRuntimeComponent{.HadBody = true};
             }
@@ -401,13 +420,6 @@ void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
             BodyRun->AngularVelocityRadPerSec = Request.AngularVelocityRadPerSec;
         }
     }
-}
-
-void WakeBodiesTouching(JoltSimulationState& Sim, JPH::BodyID BodyId) {
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    JPH::AABox Bounds = BodyInterface.GetTransformedShape(BodyId).GetWorldSpaceBounds();
-    Bounds.ExpandBy(JPH::Vec3::sReplicate(Sim.JoltSystem.GetPhysicsSettings().mSpeculativeContactDistance));
-    BodyInterface.ActivateBodiesInAABox(Bounds, JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{});
 }
 
 void DestroyStandaloneBody(JoltSimulationState& Sim, world::EntityId Entity) {
@@ -592,10 +604,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
     BodyInterface.SetRestitution(Record.BodyId, Applied.Restitution);
-    if (Record.LastSettings.Body.GravityFactor != Applied.Body.GravityFactor) {
-        BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
-        BodyInterface.ActivateBody(Record.BodyId);
-    }
+    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
     BodyInterface.SetMotionQuality(
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete
@@ -611,6 +620,10 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
             JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDampingPerSec);
             JoltBody.SetAllowSleeping(Applied.Body.AllowSleeping);
         }
+    }
+    // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
+    if (Record.LastSettings.Body != Applied.Body || Record.LastSettings.Locked != Applied.Locked) {
+        BodyInterface.ActivateBody(Record.BodyId);
     }
     Record.LastSettings = Applied;
 }
@@ -630,18 +643,11 @@ void FollowTransform(
             BodyInterface
                 .MoveKinematic(Record.BodyId, ToJoltRVec3(Transform.Position), ToJoltQuat(Rotation), FixedDeltaSec);
             Record.KinematicMoving = true;
+            Record.LastPosition = Transform.Position;
+            Record.LastRotation = Rotation;
         } else {
-            WakeBodiesTouching(Sim, Record.BodyId);
-            BodyInterface.SetPositionAndRotation(
-                Record.BodyId,
-                ToJoltRVec3(Transform.Position),
-                ToJoltQuat(Rotation),
-                JPH::EActivation::DontActivate
-            );
-            WakeBodiesTouching(Sim, Record.BodyId);
+            PlaceBody(Sim, Record, Transform.Position, Rotation);
         }
-        Record.LastPosition = Transform.Position;
-        Record.LastRotation = Rotation;
     } else if (Record.KinematicMoving) {
         if (MotionKind == BodyMotionKind::Kinematic) {
             BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());

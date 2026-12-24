@@ -41,16 +41,9 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
-        return;
-    }
-
-    if ((Push.FilterFlags & CullFilterShadowCasters) == 0u &&
-        (Instance.Flags & InstanceFlagCustomShader) != 0u) {
-        return;
-    }
-
-    if ((Push.FilterFlags & CullFilterShadowCasters) != 0u && (Instance.Flags & InstanceFlagCastShadow) == 0u) {
+    const bool ForShadows = (Push.FilterFlags & CullFilterShadowCasters) != 0u;
+    if (ForShadows ? (Instance.Flags & InstanceFlagCastShadow) == 0u
+                   : (Instance.Flags & InstanceFlagsDrawnOneByOne) != 0u) {
         return;
     }
 
