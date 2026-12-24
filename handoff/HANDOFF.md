@@ -25,6 +25,8 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-j` | Bundle J, on I: `e64c79996` metal is lit where reflection and probe rays hit it. Pull request B. Needs nothing from F to I. |
 | `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. **In no bundle**, see round 34. |
 | `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
+| `claude/next-main2-m` | Bundle M, on L: `08b07d686` fog slices over the distance. Pull request B. |
+| `claude/next-fog-depth-kept` | Dropped: skips fog froxels behind walls, 0.04 ms for 100 lines. In no bundle. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -208,6 +210,9 @@ Tried in the saving rounds without a gain: skipping lights whose shadow is 0 (5.
 for rough reflections (0.73 against 0.73, `tools/captured_shaders/`).
 The light lists are tight: 4.6 listed per pixel,
 3.5 in range, 2.9 facing.
+Fog, round 36: 29 of 64 slices lay within the first meter.
+Spread over the distance, 48 are as accurate (`tools/fogref.py`,
+`fogcmp.py`): fog 0.44 to 0.33 at night, whole frame about 5.4, 33 MB less.
 The ray scene update is half character refit (0.11) and
 half top level (0.11); the top level is relative to the camera, so it cannot be kept between frames.
 
