@@ -231,6 +231,26 @@ template <typename ValuesType, typename GetValuesType>
                 ),
                 Emitter{.Drag = {.PerSec = 1.0f}}
             );
+        case ParticleUpdateModule::Turbulence:
+            return MakeSection(
+                Kind,
+                Name,
+                "Swirls particles like moving air does; add Drag to hold it",
+                AnyRenderer,
+                &Emitter::Turbulence,
+                std::move(
+                    core::TypeBuilder<ParticleTurbulence>()
+                        .Field("StrengthMps2", &ParticleTurbulence::StrengthMps2)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("How hard the air pushes, in m/s^2")
+                        .Field("ScaleM", &ParticleTurbulence::ScaleM)
+                        .Required()
+                        .AtLeast(0.01)
+                        .Describe("Size of a swirl in meters")
+                ),
+                Emitter{.Turbulence = {.StrengthMps2 = 2.0f, .ScaleM = 0.5f}}
+            );
         case ParticleUpdateModule::SizeOverLife:
             return MakeSection(
                 Kind,
@@ -418,6 +438,27 @@ template <typename ValuesType, typename GetValuesType>
     );
 }
 
+[[nodiscard]] ParticleSection DescribeStanding() {
+    return MakeSection(
+        ParticleSectionKind::RenderOption,
+        "standing",
+        "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle moves (up "
+        "at rest) and turns to the camera around that direction only",
+        {ParticleRendererType::Sprite},
+        [](Emitter& Owner) -> ParticleStanding& {
+            return Owner.Render.Standing;
+        },
+        std::move(
+            core::TypeBuilder<ParticleStanding>()
+                .Field("HeightRatio", &ParticleStanding::HeightRatio)
+                .Required()
+                .AtLeast(0.01)
+                .Describe("Height as a multiple of the size, which is the width")
+        ),
+        Emitter{.Render = {.Standing = {.HeightRatio = 2.0f}}}
+    );
+}
+
 [[nodiscard]] ParticleSection DescribeUvDistortion() {
     return MakeSection(
         ParticleSectionKind::RenderOption,
@@ -462,6 +503,7 @@ template <typename ValuesType, typename GetValuesType>
         Sections.push_back(DescribeRenderer(Type));
     }
     Sections.push_back(DescribeFlipbook());
+    Sections.push_back(DescribeStanding());
     Sections.push_back(DescribeUvDistortion());
     return Sections;
 }

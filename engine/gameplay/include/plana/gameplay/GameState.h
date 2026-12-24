@@ -69,6 +69,10 @@ struct SceneLoadRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct GameQuitRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct DespawnOnExitComponent {
     core::StringId State;
 

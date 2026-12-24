@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
@@ -37,7 +38,7 @@ class MirrorContent(unittest.TestCase):
                 "cmake",
                 f"-DPLANA_SOURCE={self.source.as_posix()}",
                 f"-DPLANA_DESTINATION={self.staged.as_posix()}",
-                "-DPLANA_COOKED_EXTENSIONS=glb,material.json",
+                "-DPLANA_COOKED_EXTENSIONS=glb,json.gz,material.json",
                 "-P",
                 str(REPO_ROOT / "cmake" / "MirrorContent.cmake"),
             ],
@@ -45,7 +46,8 @@ class MirrorContent(unittest.TestCase):
         )
 
     def test_holds_only_what_a_game_reads_uncooked(self) -> None:
-        for name in ("scenes/a.scene.json", "ui/font.otf", "models/a.glb", "materials/a.material.json"):
+        cooked_only = ("models/a.glb", "models/clips/walk.json.gz", "materials/a.material.json")
+        for name in ("scenes/a.scene.json", "ui/font.otf", *cooked_only):
             write(self.source / name, "source")
         write(self.source / "local" / "scenes" / "private.scene.json", "private")
         write(self.source / "cooked" / "asset_manifest.json", "the checkout's")
@@ -78,6 +80,22 @@ class PackageGame(unittest.TestCase):
             self.assertIn("inside the checkout", package_game.output_problem(checkout / "package", checkout))
             self.assertIn("already holds files", package_game.output_problem(root / "used", checkout))
             self.assertEqual(package_game.output_problem(root / "new", checkout), "")
+
+    def test_configures_again_after_a_failed_configure(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            build = root / "build" / "x"
+            write(build / "CMakeCache.txt", "")
+            with (
+                unittest.mock.patch.object(package_game, "REPO_ROOT", root),
+                unittest.mock.patch.object(package_game, "WINDOWS", False),
+                unittest.mock.patch.object(package_game, "run") as run,
+            ):
+                package_game.build("x", ["game"])
+                self.assertEqual(run.call_count, 2)
+                write(build / "build.ninja", "")
+                package_game.build("x", ["game"])
+                self.assertEqual(run.call_count, 3)
 
     def test_windows_builds_in_the_visual_studio_shell(self) -> None:
         self.assertEqual(package_game.cmake_command(["--preset", "x"], windows=False), ["cmake", "--preset", "x"])

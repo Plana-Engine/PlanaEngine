@@ -128,6 +128,7 @@ struct EditorSession::ImplState {
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::string StatusBanner;
+    bool CaptureAsked = false;
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
     // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
@@ -447,8 +448,15 @@ struct EditorSession::ImplState {
     void ShowOnlyEmitters(const std::vector<std::string>& Names);
     // The eye of an emitter's row.
     void ToggleEmitter(const std::string& Name);
-    // Records what the viewport shows, in a scene too, through the recorder behind render_record.
-    void RecordViewport();
+    // Plays the effect from its start for a recording of a few seconds.
+    void RecordEffect();
+
+    // Pictures and videos of what the 3D Viewport shows (EditorSessionCapture.cpp).
+    void CaptureIfAsked();
+    [[nodiscard]] bool IsRecording();
+    void ToggleRecording();
+    // Through the recorder behind render_record.
+    void StartRecording(agent::SceneRecording Wanted);
     void UpdateRecording();
 
     // The 3D view (EditorSessionViewport.cpp).
