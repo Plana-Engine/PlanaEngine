@@ -18,11 +18,15 @@ class Runtime;
 
 namespace plana::agent {
 
+class RecordingMetadata;
+
 enum class SceneRecorderPhase : u8 {
     Idle,
     Recording,
     Encoding,
 };
+
+inline constexpr u32 MaxRecordingSec = 30;
 
 struct SceneRecording {
     // Where the sheet of stills goes, and the video when one is wanted; both are physical paths.
@@ -31,6 +35,8 @@ struct SceneRecording {
     u32 FramesPerSec = 30;
     u32 FrameCount = 0;
     u32 StillCount = 8;
+    // Run the simulation for the recording and pause it again after; otherwise it stays as it is, playing or paused.
+    bool PlaysSimulation = true;
     std::optional<world::TransformComponent> View;
 };
 
@@ -46,6 +52,8 @@ public:
     SceneRecorder& operator=(const SceneRecorder&) = delete;
 
     [[nodiscard]] core::Result<void> Start(const SceneRecording& Asked);
+    // Ends the recording with the next frame and keeps what it has.
+    void Finish();
     // Takes the video program's end; the frames come by themselves.
     void UpdateEncoding();
     // UpdateEncoding, and true once when a recording has ended, well or not.
@@ -56,6 +64,7 @@ public:
         return Phase;
     }
     [[nodiscard]] f32 GetProgress() const noexcept;
+    [[nodiscard]] f64 GetRecordedSec() const noexcept;
     // How the last recording ended.
     [[nodiscard]] const core::Result<core::Json>& GetResult() const noexcept {
         return Result;
@@ -66,8 +75,9 @@ private:
     void FinishFrames();
     void StopFrames();
     void End(core::Result<core::Json> Ended);
-    [[nodiscard]] core::Result<void> StartEncoding();
-    [[nodiscard]] std::string GetFrameFolder() const;
+    // The video program takes the frames as they come. It starts with the first one, whose size the video has.
+    [[nodiscard]] core::Result<void> StartEncoder(const render::ImageRgba8& First);
+    [[nodiscard]] bool SendFrame(const render::ImageRgba8& Image);
     void DrawStill(const render::ImageRgba8& Image, u32 Still);
 
     runtime::Runtime& TargetRuntime;
@@ -78,11 +88,16 @@ private:
     bool ShowedCameras = false;
     bool JustEnded = false;
     render::ImageRgba8 Sheet;
+    u32 Columns = 1;
     u32 CellWidth = 0;
     u32 CellHeight = 0;
     std::string Ffmpeg;
     std::unique_ptr<platform::ChildProcess> Encoder;
+    u32 VideoWidth = 0;
+    u32 VideoHeight = 0;
     std::vector<std::string> EncoderErrors;
+    std::unique_ptr<RecordingMetadata> Metadata;
+    std::string MetadataText;
     core::Json Stills = core::Json::MakeArray();
     core::Result<core::Json> Result = core::Json{};
 };

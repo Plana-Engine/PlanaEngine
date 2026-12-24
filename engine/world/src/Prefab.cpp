@@ -112,7 +112,8 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     return {};
 }
 
-[[nodiscard]] core::Result<void> LinkParents(std::vector<PrefabEntity>& Entities) {
+// Returns how many levels of descendants the root has.
+[[nodiscard]] core::Result<u32> LinkParents(std::vector<PrefabEntity>& Entities) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (!IndexByUuid.emplace(Entities[Index].LocalUuid, Index).second) {
@@ -156,6 +157,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             );
         }
     }
+    u32 Height = 0;
     for (const PrefabEntity& Entity : Entities) {
         u32 Depth = 0;
         core::Uuid Current = Entity.LocalParentUuid;
@@ -172,8 +174,9 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             }
             Current = Entities[IndexByUuid.find(Current)->second].LocalParentUuid;
         }
+        Height = std::max(Height, Depth);
     }
-    return {};
+    return Height;
 }
 
 [[nodiscard]] core::Result<void> CheckRootOnlyAndLinks(
@@ -267,9 +270,11 @@ core::Result<PrefabTemplate> CheckWholePrefab(
             return core::Fail(std::move(Checked).error());
         }
     }
-    if (core::Result<void> Linked = LinkParents(Entities); !Linked) {
-        return core::Fail(std::move(Linked).error());
+    core::Result<u32> Height = LinkParents(Entities);
+    if (!Height) {
+        return core::Fail(std::move(Height).error());
     }
+    Parsed.Height = *Height;
     if (core::Result<void> Checked = CheckRootOnlyAndLinks(ComponentSource, Entities); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
@@ -465,6 +470,17 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
         return Free;
     }
     const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
+    if (const core::Result<void> Valid = Target.ValidateParentOfNewEntity(ParentUuid, Template->Height); !Valid) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "prefab '{}': parent {}: {}",
+                Template->Path.GetPath(),
+                ParentUuid.ToString(),
+                Valid.error().Message
+            )
+        );
+    }
     const std::vector<PrefabInstanceEntity> Entities = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
@@ -486,8 +502,8 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     const EntityId Root = Created.front();
     auto RootTransform = Target.GetOrAdd<TransformComponent>(Root);
     RootTransform.Position = Spawn.Options.Position;
-    RootTransform.Rotation = Spawn.Options.Rotation;
-    RootTransform.Scale = Spawn.Options.Scale;
+    RootTransform.Rotation = Spawn.Options.Rotation.value_or(RootTransform.Rotation);
+    RootTransform.Scale = Spawn.Options.Scale.value_or(RootTransform.Scale);
     Target.Set(Root, RootTransform);
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
@@ -510,18 +526,6 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
                     "parent",
                     Template->Path.GetPath(),
                     RootOnly
-                )
-            );
-        }
-        if (const core::Result<void> Valid = Target.ValidateParent(Root, ParentUuid); !Valid) {
-            RollBack();
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format(
-                    "prefab '{}': parent {}: {}",
-                    Template->Path.GetPath(),
-                    ParentUuid.ToString(),
-                    Valid.error().Message
                 )
             );
         }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <map>
-#include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,6 +10,8 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/SoundCue.h"
 #include "plana/audio/SpatialMix.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -28,21 +30,35 @@ class VirtualFileSystem;
 
 namespace plana::runtime {
 
+// How much a sound matters when more want to play than the limits allow.
+struct SoundRank {
+    audio::SoundPriority Priority = audio::SoundPriority::Normal;
+    f32 Loudness = 1.0f;
+};
+
 struct SoundVoice {
     audio::AudioStreamHandle Stream{};
+    core::SoundCuePath Cue;
+    SoundRank Rank{};
+    bool Looping = false;
     world::EntityRef Emitter{};
     bool Spatial = true;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     f32 VolumeGain = 1.0f;
+    // VolumeGain without the random part, so that equal plays of a cue rank equal.
+    f32 RankGain = 1.0f;
     audio::SpatialAttenuation Attenuation{};
     f32 OccludedGain = 1.0f;
     f32 OccludedLowPassHz = 1000.0f;
     f32 Occlusion = 0.0f;
 };
 
-struct AmbientEmitter {
-    audio::AudioStreamHandle Loop{};
-    f32 WaitSec = 0.0f;
+struct SoundStart {
+    world::SoundPlayRequest Request;
+    bool Looping = false;
+    std::shared_ptr<const audio::SoundCueDescription> Cue;
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    SoundRank Rank{};
 };
 
 class SoundPlayer;
@@ -74,6 +90,7 @@ public:
     [[nodiscard]] audio::SoundCueLibrary& GetCues() noexcept {
         return Cues;
     }
+    [[nodiscard]] core::Json Inspect() const;
     [[nodiscard]] u32 GetDrawCount() const noexcept {
         return DrawCount;
     }
@@ -85,34 +102,44 @@ private:
     [[nodiscard]] u32 NextDraw() noexcept;
     [[nodiscard]] f32 DrawAmbientWait(const world::AmbientSoundComponent& Ambient);
     [[nodiscard]] const std::vector<u8>& GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound);
-    std::optional<audio::AudioStreamHandle> StartSound(
+    void CloseEndedVoices(audio::AudioEngine& Audio);
+    void AddStart(
         PlaySoundsWorld& World,
         const world::SoundPlayRequest& Request,
-        bool Looping
+        bool Looping,
+        const world::GlobalTransformComponent* Listener,
+        std::vector<SoundStart>& Starts
     );
-    [[nodiscard]] bool IsAmbientInRange(
+    [[nodiscard]] bool MakeRoomFor(const SoundStart& Start, audio::AudioEngine& Audio);
+    void StartSound(PlaySoundsWorld& World, const SoundStart& Start);
+    void StartLoudestFirst(PlaySoundsWorld& World, std::vector<SoundStart> Starts);
+    void StopUnheardLoops(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener);
+    void UpdateAmbientSounds(
         PlaySoundsWorld& World,
-        world::EntityId Entity,
-        const world::AmbientSoundComponent& Ambient,
-        const world::GlobalTransformComponent* Listener
+        const world::GlobalTransformComponent* Listener,
+        f32 DeltaSec,
+        std::vector<SoundStart>& Starts
     );
-    void StopAmbientLoop(audio::AudioEngine& Audio, AmbientEmitter& Emitter);
-    void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec);
     void UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec);
     void UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec);
     void ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D);
 
     static constexpr f32 DryReverbDecaySec = 1.0f;
+    // All cues together; each cue has its own max_voices below this.
+    static constexpr usize MaxVoices = 64;
 
     audio::SoundCueLibrary Cues;
     u32 DrawCount = 0;
     f32 ReverbDecaySec = DryReverbDecaySec;
     f32 ReverbWetGain = 0.0f;
-    std::map<world::EntityId, AmbientEmitter> AmbientEmitters;
+    std::map<world::EntityId, f32> AmbientWaitsSec;
+    u64 LimitedCount = 0;
     std::vector<SoundVoice> Voices;
     std::map<std::string, std::vector<u8>, std::less<>> Files;
     const platform::VirtualFileSystem& Vfs;
 };
+
+void RegisterSoundSettingsTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,

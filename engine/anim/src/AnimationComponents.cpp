@@ -189,7 +189,7 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("The feet stand on the ground")
             .Field("LocomotionSpeedMps", &LocomotionInputRuntimeComponent::LocomotionSpeedMps)
             .Describe("Ground speed")
-            .Field("LocalMoveVelocityMps", &LocomotionInputRuntimeComponent::LocalMoveVelocityMps)
+            .Field("LocalMoveVelocityXzMps", &LocomotionInputRuntimeComponent::LocalMoveVelocityXzMps)
             .Describe("Local ground velocity: x right, y = local z (forward is -y)")
             .Field("LocalMoveInput", &LocomotionInputRuntimeComponent::LocalMoveInput)
             .Describe("Local move input")
@@ -361,7 +361,11 @@ void ResolveTargetState(
     LocomotionAnimationState Posture,
     AnimatorRuntimeComponent& Run
 ) {
-    if (Posture != LocomotionAnimationState::Grounded && Posture != LocomotionAnimationState::CustomState) {
+    const bool OnGround =
+        Posture == LocomotionAnimationState::Grounded || Posture == LocomotionAnimationState::CustomState;
+    Run.ActionInAir = Run.ActionInAir && Posture == LocomotionAnimationState::Jumping;
+    const bool PlaysAirAction = Run.ActionInAir && !Run.ActionStateName.IsEmpty();
+    if (!OnGround && !PlaysAirAction) {
         Run.ActionStateName = {};
         Run.ActionRestart = false;
         Run.TargetState = Posture;

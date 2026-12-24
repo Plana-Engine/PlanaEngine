@@ -397,34 +397,10 @@ class Relay:
             self.own_engine.close()
             self.own_engine = None
             return self.start_own_engine(executable, "the engine this session started had ended")
-        if self.held_port:
-            try:
-                if self.connect_to_port(self.held_port, claim=True) is not None:
-                    self.held_lost_sec = None
-                    return True
-            except EngineHeldError:
-                pass
-            if self.held_lost_sec is None:
-                self.held_lost_sec = time.monotonic()
-        held_by_others = False
-        running_executable = ""
-        built_elsewhere = ""
-        for port in announced_ports(self.directory):
-            try:
-                executable = self.connect_to_port(port, claim=True, remove_stale=True)
-            except EngineHeldError:
-                held_by_others = True
-                running_executable = running_executable or self.peek_executable(port)
-                continue
-            if executable is None:
-                continue
-            if executable and not is_inside(executable, self.repo_root):
-                self.connection.close()
-                self.connection = None
-                built_elsewhere = built_elsewhere or executable
-                continue
-            self.held_port = port
-            self.held_lost_sec = None
+        if self.held_port and self.connect_to_held_engine():
+            return True
+        connected, running_executable, why_not_free = self.connect_to_free_engine()
+        if connected:
             return True
         if self.held_port:
             if time.monotonic() - self.held_lost_sec < HELD_ENGINE_RESTART_SEC:
@@ -435,14 +411,48 @@ class Relay:
                 return False
             self.held_port = None
             self.held_lost_sec = None
-        if held_by_others or built_elsewhere:
-            reason = (
-                "another agent session holds the running engine"
-                if held_by_others
-                else f"the running engine was built in another checkout ({built_elsewhere})"
-            )
-            return self.start_own_engine(running_executable or built_elsewhere, reason)
+        return bool(why_not_free) and self.start_own_engine(running_executable, why_not_free)
+
+    def connect_to_held_engine(self):
+        """True once the engine on held_port answers again; else notes since when it is lost."""
+        try:
+            if self.connect_to_port(self.held_port, claim=True) is not None:
+                self.held_lost_sec = None
+                return True
+        except EngineHeldError:
+            pass
+        if self.held_lost_sec is None:
+            self.held_lost_sec = time.monotonic()
         return False
+
+    def connect_to_free_engine(self):
+        """Holds the first running engine of this checkout that no other session holds. Returns whether it did, and
+        otherwise the executable of a running engine and why none could be held ("" when none runs)."""
+        held_executable = None
+        built_elsewhere = None
+        for port in announced_ports(self.directory):
+            try:
+                executable = self.connect_to_port(port, claim=True, remove_stale=True)
+            except EngineHeldError:
+                held_executable = held_executable or self.peek_executable(port)
+                continue
+            if executable is None:
+                continue
+            if executable and not is_inside(executable, self.repo_root):
+                self.connection.close()
+                self.connection = None
+                built_elsewhere = built_elsewhere or executable
+                continue
+            self.held_port = port
+            self.held_lost_sec = None
+            return True, "", ""
+        if held_executable is not None:
+            reason = "another agent session holds the running engine"
+            return False, held_executable or built_elsewhere or "", reason
+        if built_elsewhere:
+            reason = f"the running engine was built in another checkout ({built_elsewhere})"
+            return False, built_elsewhere, reason
+        return False, "", ""
 
     def connect_to_port(self, port, claim, remove_stale=False):
         """The engine's executable path ("" when it does not say) once connected, None when it does not answer.

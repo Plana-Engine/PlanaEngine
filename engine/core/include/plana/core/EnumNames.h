@@ -39,11 +39,28 @@ consteval auto BuildNamedEnumValues() {
     return Values;
 }
 
+template <typename EnumType>
+consteval auto BuildNamedEnumNames() {
+    std::array<std::string_view, CountNamedEnumValues<EnumType>()> Names{};
+    usize Index = 0;
+    for (const std::string_view Name : magic_enum::enum_names<EnumType>()) {
+        if (Name != EnumCountSentinelName) {
+            Names[Index] = Name;
+            ++Index;
+        }
+    }
+    return Names;
+}
+
 }  // namespace detail
 
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 inline constexpr auto EnumValues = detail::BuildNamedEnumValues<EnumType>();
+
+template <typename EnumType>
+    requires std::is_enum_v<EnumType>
+inline constexpr auto EnumNames = detail::BuildNamedEnumNames<EnumType>();
 
 template <typename EnumType>
     requires std::is_enum_v<EnumType>

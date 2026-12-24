@@ -287,7 +287,7 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     u32 ExpectedKeys = 0;
 
     SECTION("a request sent before the first tick") {
-        REQUIRE(Engine.SendRequestJson("GameStateChangeRequest", {{"next", "Playing"}}));
+        REQUIRE(Engine.SendRecordedRequest("GameStateChangeRequest", {{"next", "Playing"}}));
     }
     SECTION("a scene the game loads with a next state") {
         REQUIRE(Engine.StepFrame());
@@ -334,6 +334,36 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
         CHECK(CurrentState() == "Playing"_id);
         CHECK(KeysFound() == ExpectedKeys);
     }
+}
+
+TEST_CASE("A save and a load of one slot in one tick load the old save", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_and_load");
+    SaveGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-save-and-load", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.SaveDirectory = Saves.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    REQUIRE(Engine.StepFrame());
+    World.TryGetResource<ProgressResource>()->KeysFound = 2;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+
+    World.TryGetResource<ProgressResource>()->KeysFound = 9;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "auto"_id});
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.TryGetResource<ProgressResource>()->KeysFound == 2u);
+
+    World.TryGetResource<ProgressResource>()->KeysFound = 9;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "other"_id});
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.TryGetResource<ProgressResource>()->KeysFound == 2u);
+    CHECK(ReadJsonFile(Saves.Path / "other.save.json")["game_resources"]["Progress"]["keys_found"] == 9u);
 }
 
 TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay][runtime]") {

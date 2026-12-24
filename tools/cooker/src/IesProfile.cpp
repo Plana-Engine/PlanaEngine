@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <string>
 
@@ -102,6 +103,23 @@ f32 SampleVerticalColumn(const IesProfile& Profile, usize Horizontal, usize Vert
     return Low + (High - Low) * Blend;
 }
 
+// Reads the lamp tilt block that TILT=INCLUDE puts before the header; the bake does not use it.
+[[nodiscard]] core::Result<void> SkipTilt(std::string_view Tilt, NumberReader& Numbers) {
+    if (Tilt == "NONE") {
+        return {};
+    }
+    if (Tilt != "INCLUDE") {
+        return core::Fail(IesError(std::format("TILT={} names a separate tilt file, which is not read", Tilt)));
+    }
+    const std::optional<f32> Geometry = Numbers.Next();
+    const std::optional<f32> PairCount = Numbers.Next();
+    std::vector<f32> Pairs;
+    if (!Geometry || !PairCount || *PairCount < 0.0f || !Numbers.ReadInto(Pairs, static_cast<usize>(*PairCount) * 2)) {
+        return core::Fail(IesError("TILT=INCLUDE data is cut short"));
+    }
+    return {};
+}
+
 }  // namespace
 
 core::Result<IesProfile> ParseIesProfile(std::string_view Text) {
@@ -118,28 +136,21 @@ core::Result<IesProfile> ParseIesProfile(std::string_view Text) {
         Tilt.remove_suffix(1);
     }
     NumberReader Numbers{Text.substr(TiltLineEnd + 1)};
-    std::vector<f32> Values;
-    if (Tilt == "INCLUDE") {
-        const std::optional<f32> Geometry = Numbers.Next();
-        const std::optional<f32> PairCount = Numbers.Next();
-        if (!Geometry || !PairCount || *PairCount < 0.0f ||
-            !Numbers.ReadInto(Values, static_cast<usize>(*PairCount) * 2)) {
-            return core::Fail(IesError("TILT=INCLUDE data is cut short"));
-        }
-    } else if (Tilt != "NONE") {
-        return core::Fail(IesError("TILT=" + std::string(Tilt) + " names a separate tilt file, which is not read"));
+    if (core::Result<void> Skipped = SkipTilt(Tilt, Numbers); !Skipped) {
+        return core::Fail(std::move(Skipped).error());
     }
 
-    if (!Numbers.ReadInto(Values, 13)) {
+    std::vector<f32> Header;
+    if (!Numbers.ReadInto(Header, 13)) {
         return core::Fail(IesError("the header numbers after TILT are cut short"));
     }
-    const f32 CandelaMultiplier = Values[2];
-    const i32 VerticalCount = static_cast<i32>(Values[3]);
-    const i32 HorizontalCount = static_cast<i32>(Values[4]);
-    const i32 PhotometricType = static_cast<i32>(Values[5]);
+    const f32 CandelaMultiplier = Header[2];
+    const i32 VerticalCount = static_cast<i32>(Header[3]);
+    const i32 HorizontalCount = static_cast<i32>(Header[4]);
+    const i32 PhotometricType = static_cast<i32>(Header[5]);
     if (PhotometricType != PhotometricTypeC) {
         return core::Fail(
-            IesError("photometric type " + std::to_string(PhotometricType) + " is not supported (only type C, 1)")
+            IesError(std::format("photometric type {} is not supported (only type C, 1)", PhotometricType))
         );
     }
     if (VerticalCount < 2 || HorizontalCount < 1) {

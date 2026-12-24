@@ -97,6 +97,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             return AbortInitialize(std::move(GraphicsUp).error());
         }
     }
+    if (core::Result<void> UiUp = StartUi(); !UiUp) {
+        return AbortInitialize(std::move(UiUp).error());
+    }
 
     Self->Stepper = core::FixedTimestepStepper(Self->Config.GetFixedTimestepSec(), Self->Config.MaxTicksPerFrame);
     Self->Stepper.Reset();
@@ -199,27 +202,32 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     return {};
 }
 
-void Runtime::LoadTuningConfigs() {
-    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        if (core::Result<void> Reset = Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
-            PLANA_LOG_ERROR("Tuning '{}' kept its values: {}", Slot.Name, Reset.error().Message);
+core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs) {
+    std::string Problems;
+    for (const world::TuningSlot& Slot : Target.GetTunings()) {
+        if (core::Result<void> Reset = Target.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
+            return Reset;
         }
+        const std::string ConfigPath = world::TuningConfigPath(Slot);
+        if (!Vfs.Exists(ConfigPath)) {
+            continue;
+        }
+        if (core::Result<void> Loaded = world::LoadTuningFile(Target, Slot.Name, Vfs, ConfigPath); !Loaded) {
+            Problems += std::format("{}{}: {}", Problems.empty() ? "" : "\n", ConfigPath, Loaded.error().Message);
+        }
+    }
+    return Problems.empty() ? core::Result<void>{} : core::Fail(core::ErrorCode::InvalidData, std::move(Problems));
+}
+
+void Runtime::WatchTuningConfigs() {
+    if (!Self->Config.EnableHotReload) {
+        return;
     }
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         const std::string ConfigPath = world::TuningConfigPath(Slot);
-        if (!Self->Vfs.Exists(ConfigPath)) {
-            continue;
-        }
-        if (Self->Config.EnableHotReload) {
-            const std::string ConfigFilePath = Self->Vfs.LooseFilePath(ConfigPath);
-            if (!ConfigFilePath.empty()) {
-                WatchForHotReload(Self->Watcher, ConfigPath, ConfigFilePath);
-            }
-        }
-        if (const core::Result<void> Loaded =
-                world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
-            !Loaded) {
-            PLANA_LOG_WARN("Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
+        if (const std::string Physical = Self->Vfs.LooseFilePath(ConfigPath);
+            !Physical.empty() && Self->Vfs.Exists(ConfigPath)) {
+            WatchForHotReload(Self->Watcher, ConfigPath, Physical);
         }
     }
 }
@@ -248,7 +256,14 @@ core::Result<void> Runtime::PrepareWorld() {
         !Registered) {
         return Registered;
     }
-    LoadTuningConfigs();
+    if (core::Result<void> Tunings = LoadTuningConfigs(Active, Self->Vfs); !Tunings) {
+        // With hot reload on, the file can be corrected while this runs, and is then loaded.
+        if (!Self->Config.EnableHotReload) {
+            return Tunings;
+        }
+        PLANA_LOG_ERROR("Config keeps its defaults until corrected: {}", Tunings.error().Message);
+    }
+    WatchTuningConfigs();
     LoadPlayerSettings();
     return {};
 }
@@ -280,23 +295,63 @@ core::Result<void> Runtime::StartGraphics() {
     }
     Self->RendererLayer = std::move(CandidateRenderer);
     WatchShaderSources();
-    render::Renderer& Target = *Self->RendererLayer;
+    return {};
+}
+
+namespace {
+
+constexpr u32 TextureWithoutGpu = 0;
+
+[[nodiscard]] std::optional<ui::UiImageInfo> ReadUiImageSize(asset::AssetManager& Assets, std::string_view Path) {
+    const asset::TextureLease Lease = Assets.LoadTextureSync(Path);
+    const asset::TextureAssetPtr Texture = Assets.GetTexture(Lease.Get());
+    if (!Texture) {
+        return std::nullopt;
+    }
+    return ui::UiImageInfo{
+        .BindlessTextureIndex = TextureWithoutGpu,
+        .SizePixels = core::Vec2{static_cast<f32>(Texture->Header.Width), static_cast<f32>(Texture->Header.Height)},
+    };
+}
+
+[[nodiscard]] UiVideoTextures VideoTexturesOf(render::Renderer& Target) {
+    return UiVideoTextures{
+        .Create =
+            [&Target](u32 Width, u32 Height) {
+                return Target.CreateUiTexture(Width, Height);
+            },
+        .Upload =
+            [&Target](u32 Texture, std::span<const u8> Pixels) {
+                return Target.UploadUiTexture(Texture, Pixels);
+            },
+        .Destroy =
+            [&Target](u32 Texture) {
+                Target.DestroyUiTexture(Texture);
+            },
+    };
+}
+
+[[nodiscard]] UiVideoTextures VideoTexturesWithoutGpu() {
+    return UiVideoTextures{
+        .Create =
+            [](u32, u32) {
+                return TextureWithoutGpu;
+            },
+        .Upload =
+            [](u32, std::span<const u8>) {
+                return true;
+            },
+        .Destroy = [](u32) {},
+    };
+}
+
+}  // namespace
+
+core::Result<void> Runtime::StartUi() {
+    render::Renderer* const Target = Self->RendererLayer.get();
     Self->UiVideos = std::make_unique<UiVideoPlayers>(
         Self->Audio,
-        UiVideoTextures{
-            .Create =
-                [&Target](u32 Width, u32 Height) {
-                    return Target.CreateUiTexture(Width, Height);
-                },
-            .Upload =
-                [&Target](u32 Texture, std::span<const u8> Pixels) {
-                    return Target.UploadUiTexture(Texture, Pixels);
-                },
-            .Destroy =
-                [&Target](u32 Texture) {
-                    Target.DestroyUiTexture(Texture);
-                },
-        },
+        Target != nullptr ? VideoTexturesOf(*Target) : VideoTexturesWithoutGpu(),
         [this](std::string_view VideoKey) -> core::Result<std::vector<u8>> {
             const std::string Cooked = Self->Assets.ResolveCookedPath(VideoKey);
             if (Cooked.empty()) {
@@ -305,16 +360,15 @@ core::Result<void> Runtime::StartGraphics() {
             return Self->Vfs.ReadBytes(Cooked);
         }
     );
-    return StartUi();
-}
-
-core::Result<void> Runtime::StartUi() {
     auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Self->Vfs.ReadBytes(Path);
         },
-        .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);
+        .ResolveImage = [this, Target](std::string_view Path) -> std::optional<ui::UiImageInfo> {
+            if (Target == nullptr) {
+                return ReadUiImageSize(Self->Assets, Path);
+            }
+            const std::optional<render::UiImageTextureInfo> Image = Target->ResolveUiImage(Path);
             if (!Image) {
                 return std::nullopt;
             }
@@ -367,7 +421,8 @@ core::Result<void> Runtime::StartUi() {
         }
     }
     const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
-    Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    Self->GlyphAtlasTexture =
+        Target != nullptr ? Target->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels) : TextureWithoutGpu;
     CandidateUi->SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
     Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     Self->Ui = std::move(CandidateUi);

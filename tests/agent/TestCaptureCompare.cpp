@@ -61,7 +61,7 @@ struct CompareFixture {
         Out.Done = test::InvokeTool(
             Dispatcher,
             "capture_compare",
-            {{"before", "capture/before.png"}, {"after", "capture/after.png"}, {"output_path", OutputPath}},
+            {{"before", "capture/before.png"}, {"after", "capture/after.png"}, {"path", OutputPath}},
             Out.Result,
             ErrorCode,
             Out.Error
@@ -130,7 +130,7 @@ TEST_CASE("capture_compare shows the changed part before, after and as a differe
     CHECK(ShownY <= 30u);
     CHECK(ShownY + ShownHeight >= 40u);
 
-    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("output_path"));
+    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("path"));
     REQUIRE(Sheet);
     REQUIRE(Sheet->Width == ShownWidth * 3u + 16u);
     REQUIRE(Sheet->Height == ShownHeight);

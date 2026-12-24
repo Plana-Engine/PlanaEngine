@@ -351,7 +351,7 @@ TEST_CASE("Saving a base that would break its variant is refused and writes noth
 TEST_CASE("render_turnaround needs rendering", "[agent][prefab]") {
     CrateGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-turnaround-headless")));
-    CHECK(Game.Refusal("render_turnaround", {{"output_path", "capture/crate.png"}}).contains("--render"));
+    CHECK(Game.Refusal("render_turnaround", {{"path", "capture/crate.png"}}).contains("--render"));
 }
 
 TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG", "[agent][render][prefab]") {
@@ -363,25 +363,23 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
     const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
     const core::WorldPosition64 CameraBefore = World.Get<world::TransformComponent>(Camera).Position;
 
-    const core::Json Sheet = Game.Run("render_turnaround", {{"output_path", "capture/crate.png"}});
+    const core::Json Sheet = Game.Run("render_turnaround", {{"path", "capture/crate.png"}});
     REQUIRE(Sheet["views"].Size() == 6u);
     CHECK(Sheet["views"][1].StringOr("name") == "front");
     CHECK(test::ValueOf(Sheet["views"][1]["position"][2].AsF64()) < -1.0);
     CHECK(test::ValueOf(Sheet["bounds_max"][1].AsF64()) == Approx(1.5));
-    const core::Result<render::ImageRgba8> Image = render::LoadPng(Sheet.StringOr("output_path"));
+    const core::Result<render::ImageRgba8> Image = render::LoadPng(Sheet.StringOr("path"));
     REQUIRE(Image);
     CHECK(Image->Width == 384u);
     CHECK(Image->Height == 256u);
     test::SaveTestImage("render_turnaround", *Image);
     CHECK(World.Get<world::TransformComponent>(Camera).Position.X == CameraBefore.X);
 
-    CHECK_FALSE(Game.Refusal("render_turnaround", {{"output_path", "../crate.png"}}).empty());
-    CHECK(Game.Refusal(
-                  "render_turnaround",
-                  {{"output_path", "capture/x.png"}, {"uuid", core::Uuid::NewRandom().ToString()}}
-    ).contains("no entity"));
+    CHECK_FALSE(Game.Refusal("render_turnaround", {{"path", "../crate.png"}}).empty());
+    CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}, {"uuid", core::Uuid::NewRandom().ToString()}})
+              .contains("no entity"));
     Game.Engine.ClearWorldScene("empty");
-    CHECK(Game.Refusal("render_turnaround", {{"output_path", "capture/x.png"}}).contains("'uuid'"));
+    CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}}).contains("'uuid'"));
 }
 
 TEST_CASE("FrameBounds backs off until the whole box is in view", "[runtime]") {

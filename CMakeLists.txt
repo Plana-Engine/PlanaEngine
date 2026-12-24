@@ -26,6 +26,13 @@ option(PLANA_GAME_MODULE_DLL "Build each game module as a DLL its executable loa
 if(PLANA_SHIPPING AND PLANA_GAME_MODULE_DLL)
     message(FATAL_ERROR "PLANA_SHIPPING links the game into one executable; set PLANA_GAME_MODULE_DLL=OFF")
 endif()
+# The installer and launcher people get with a release (tools/launcher). Its window needs Windows; the rest of it is a
+# library every build tests. The windows-launcher preset builds the one file that is handed out.
+set(_plana_build_launcher_default OFF)
+if(CMAKE_HOST_WIN32 AND NOT PLANA_HEADLESS_ONLY AND NOT PLANA_SHIPPING)
+    set(_plana_build_launcher_default ON)
+endif()
+option(PLANA_BUILD_LAUNCHER "Build the installer and launcher program" ${_plana_build_launcher_default})
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py); elsewhere
@@ -49,8 +56,8 @@ if(PLANA_SHIPPING AND CMAKE_HOST_WIN32)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static")
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 endif()
-# Shipping builds install only the libraries a game or the cooker links: their notices are the package's
-# licenses/third_party.
+# Shipping builds install only the libraries a game or the cooker links; the game's own go into the package's
+# ThirdPartyNotices.txt.
 if(NOT PLANA_HEADLESS_ONLY)
     list(APPEND VCPKG_MANIFEST_FEATURES "window")
 endif()
@@ -62,6 +69,9 @@ if(PLANA_BUILD_TESTS)
 endif()
 if(PLANA_BUILD_COOKER)
     list(APPEND VCPKG_MANIFEST_FEATURES "cooker")
+endif()
+if(PLANA_BUILD_LAUNCHER)
+    list(APPEND VCPKG_MANIFEST_FEATURES "launcher")
 endif()
 if(PLANA_ENABLE_TRACY)
     list(APPEND VCPKG_MANIFEST_FEATURES "tracy")
@@ -421,7 +431,7 @@ if(PLANA_BUILD_COOKER)
     find_package(Stb REQUIRED)
 endif()
 
-# Locate vcpkg-installed runtime assets (Validation Layers + Slang standard modules & plugins)
+# Locate vcpkg-installed runtime assets (Validation Layers + the Slang SPIR-V optimizer)
 set(_plana_vcpkg_prefix "")
 if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     set(_plana_vcpkg_prefix "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
@@ -455,57 +465,46 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_vvl_libs)
     endif()
 
-    # Shipping builds stage the copyright notice of every library they install (what a game or the cooker links: see
-    # VCPKG_MANIFEST_FEATURES above; vcpkg-* ports are build helpers) in <bin>/licenses/third_party/ for the game
-    # package (plana_cooker --package), and no shader compiler: they read cooked SPIR-V.
+    # Shipping builds stage the copyright notice of every library a game links in <bin>/licenses/ (plana_cooker --package
+    # joins them into the package's ThirdPartyNotices.txt), and no shader compiler: games read cooked SPIR-V. A library
+    # counts as part of the game unless it is listed here, so a new one is never left out silently. Not in a game:
+    # vcpkg-* build helpers and the libraries only plana_cooker links (the "cooker" feature of vcpkg.json and what
+    # those need).
     if(PLANA_SHIPPING)
-        set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/third_party")
+        set(_plana_cooker_ports directx-headers directxmath directxtex fastgltf meshoptimizer simdjson simdutf stb)
+        set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses")
         file(REMOVE_RECURSE "${_plana_notice_dir}")
         file(GLOB _plana_notices "${_plana_vcpkg_prefix}/share/*/copyright")
         foreach(_plana_notice IN LISTS _plana_notices)
             get_filename_component(_plana_port_dir "${_plana_notice}" DIRECTORY)
             get_filename_component(_plana_port "${_plana_port_dir}" NAME)
-            if(NOT _plana_port MATCHES "^vcpkg-")
+            if(NOT _plana_port MATCHES "^vcpkg-" AND NOT _plana_port IN_LIST _plana_cooker_ports)
                 configure_file("${_plana_notice}" "${_plana_notice_dir}/${_plana_port}.txt" COPYONLY)
             endif()
         endforeach()
+        unset(_plana_cooker_ports)
         unset(_plana_notice_dir)
         unset(_plana_notices)
         unset(_plana_port_dir)
         unset(_plana_port)
     endif()
 
-    # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
-    set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/lib")
-    if(WIN32)
-        set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/bin")
-    endif()
-
-    if(EXISTS "${_plana_slang_runtime_dir}" AND NOT PLANA_SHIPPING)
-        file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        file(GLOB _plana_slang_dirs LIST_DIRECTORIES true
-             "${_plana_slang_runtime_dir}/slang-standard-module-*")
-        foreach(_slang_mod_dir IN LISTS _plana_slang_dirs)
-            if(IS_DIRECTORY "${_slang_mod_dir}")
-                file(COPY "${_slang_mod_dir}" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-            endif()
-        endforeach()
-
-        file(GLOB _plana_slang_files LIST_DIRECTORIES false
-             "${_plana_slang_runtime_dir}/*.slang"
-             "${_plana_slang_runtime_dir}/slang*.dll"
-             "${_plana_slang_runtime_dir}/gfx.dll")
-        if(_plana_slang_files)
-            file(COPY ${_plana_slang_files} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        endif()
+    # vcpkg copies the DLLs plana.exe links beside it, but slang-compiler.dll loads slang-glslang.dll (the SPIR-V
+    # optimizer) by name at run time. The rest of Slang is 120 MB no engine shader uses: slang-llvm.dll (CPU targets),
+    # slang-standard-module-* and gfx.dll.
+    if(WIN32 AND NOT PLANA_SHIPPING)
+        file(COPY "${_plana_vcpkg_prefix}/bin/slang-glslang.dll" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     endif()
 endif()
 unset(_plana_vcpkg_prefix)
 
-# Stage the engine shader folder (Slang sources and shader data files; shipping builds, which compile no Slang: the
-# data files only, packed whole into the game's .pak) next to binaries for CWD-independent execution
+# Stage the engine shader folder (Slang sources, shader data files and their licenses; shipping builds, which compile
+# no Slang, leave out the sources and pack the rest whole into the game's .pak) next to binaries for CWD-independent
+# execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
-file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
+file(GLOB _plana_engine_shaders
+     "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds"
+     "${CMAKE_SOURCE_DIR}/engine/render/shaders/LICENSE.txt")
 if(NOT PLANA_SHIPPING)
     file(GLOB _plana_engine_slang "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang")
     list(APPEND _plana_engine_shaders ${_plana_engine_slang})
@@ -523,7 +522,7 @@ if(PLANA_SHIPPING)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,json.gz,png,hdr,ies"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the engine content"
         VERBATIM
@@ -548,6 +547,7 @@ add_subdirectory(engine/gameplay)
 add_subdirectory(engine/render_extract)
 add_subdirectory(engine/runtime)
 add_subdirectory(engine/launch)
+add_subdirectory(tools/launcher)
 if(NOT PLANA_SHIPPING)
     add_subdirectory(engine/agent)
 endif()
