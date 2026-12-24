@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 
 namespace plana::core {
@@ -190,12 +191,6 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
 }
 
 std::string JsonKeyFromCppName(std::string_view CppName) {
-    const auto IsUpper = [](char C) {
-        return C >= 'A' && C <= 'Z';
-    };
-    const auto IsLowerOrDigit = [](char C) {
-        return (C >= 'a' && C <= 'z') || (C >= '0' && C <= '9');
-    };
     std::string Key;
     Key.reserve(CppName.size() + 8u);
     for (usize Index = 0; Index < CppName.size(); ++Index) {
@@ -204,15 +199,14 @@ std::string JsonKeyFromCppName(std::string_view CppName) {
             Key.push_back('_');
             continue;
         }
-        if (IsUpper(C) && Index > 0u) {
+        if (IsAsciiUpper(C) && Index > 0u) {
             const char Previous = CppName[Index - 1u];
-            const bool NextIsLower =
-                Index + 1u < CppName.size() && CppName[Index + 1u] >= 'a' && CppName[Index + 1u] <= 'z';
-            if (IsLowerOrDigit(Previous) || (IsUpper(Previous) && NextIsLower)) {
+            const bool NextIsLower = Index + 1u < CppName.size() && IsAsciiLower(CppName[Index + 1u]);
+            if (IsAsciiLower(Previous) || IsAsciiDigit(Previous) || (IsAsciiUpper(Previous) && NextIsLower)) {
                 Key.push_back('_');
             }
         }
-        Key.push_back(IsUpper(C) ? static_cast<char>(C - 'A' + 'a') : C);
+        Key.push_back(ToLowerAscii(C));
     }
     return Key;
 }

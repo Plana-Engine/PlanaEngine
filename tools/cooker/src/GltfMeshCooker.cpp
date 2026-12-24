@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -396,8 +397,7 @@ struct MeshCookWork {
 };
 
 core::Result<void> GltfCookJob::CookMeshes() {
-    CookedMeshPaths.assign(Gltf.meshes.size(), std::string{});
-    CookedMeshMorphNames.assign(Gltf.meshes.size(), std::vector<std::string>{});
+    CookedMeshes.resize(Gltf.meshes.size());
     for (usize MeshIndex = 0; MeshIndex < Gltf.meshes.size(); ++MeshIndex) {
         if (core::Result<void> Step = CookMesh(MeshIndex); !Step) {
             return Step;
@@ -407,22 +407,17 @@ core::Result<void> GltfCookJob::CookMeshes() {
 }
 
 void GltfCookJob::NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const {
-    Mesh.MorphTargetNames.resize(MorphTargetCount);
-    for (usize Target = 0; Target < MorphTargetCount; ++Target) {
-        Mesh.MorphTargetNames[Target] = std::format("morph_{}", Target);
-    }
     if (MeshIndex < VrmMeta.MeshMorphTargetNames.size()) {
-        const std::vector<std::string>& Names = VrmMeta.MeshMorphTargetNames[MeshIndex];
-        for (usize Target = 0; Target < std::min(MorphTargetCount, Names.size()); ++Target) {
-            if (!Names[Target].empty()) {
-                Mesh.MorphTargetNames[Target] = Names[Target];
-            }
-        }
-    }
-    if (MeshIndex < VrmMeta.MeshDefaultMorphWeights.size()) {
+        Mesh.MorphTargetNames = VrmMeta.MeshMorphTargetNames[MeshIndex];
         Mesh.DefaultMorphWeights = VrmMeta.MeshDefaultMorphWeights[MeshIndex];
     }
+    Mesh.MorphTargetNames.resize(MorphTargetCount);
     Mesh.DefaultMorphWeights.resize(MorphTargetCount, 0.0f);
+    for (const auto& [Target, Name] : std::views::enumerate(Mesh.MorphTargetNames)) {
+        if (Name.empty()) {
+            Name = std::format("morph_{}", Target);
+        }
+    }
 }
 
 core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
@@ -432,10 +427,9 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     Mesh.VertexFlags = FindVertexFlags(SourceMesh);
     Work.MorphTargetCount = CountMorphTargets(SourceMesh);
     NameMorphTargets(MeshIndex, Work.MorphTargetCount, Mesh);
-    CookedMeshMorphNames[MeshIndex] = Mesh.MorphTargetNames;
-    const i32 SkinOfNode = MeshIndex < MeshToSkinIndex.size() ? MeshToSkinIndex[MeshIndex] : -1;
-    if (const auto Skin = static_cast<usize>(std::max(SkinOfNode, 0)); Skin < SkinJointRemap.size()) {
-        Work.JointRemap = &SkinJointRemap[Skin];
+    CookedMeshes[MeshIndex].MorphNames = Mesh.MorphTargetNames;
+    if (const std::optional<usize> Skin = MeshToSkinIndex[MeshIndex]) {
+        Work.JointRemap = &SkinJointRemap[*Skin];
     }
 
     for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
@@ -463,18 +457,16 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
         return Saved;
     }
     ++Summary.MeshesCooked;
-    CookedMeshPaths[MeshIndex] = LogicalMesh;
+    CookedMeshes[MeshIndex].LogicalPath = LogicalMesh;
     return {};
 }
 
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < MaterialResultPaths.size()) {
-        const usize Material = *Primitive.materialIndex;
-        Path = MaterialResultPaths[Material];
-        if (Material < MaterialResultIsToon.size() && MaterialResultIsToon[Material]) {
-            Work.UsesToonMaterial = true;
-        }
+    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
+        const CookedGltfMaterial& Material = CookedMaterials[*Primitive.materialIndex];
+        Path = Material.LogicalPath;
+        Work.UsesToonMaterial |= Material.IsToon;
     } else {
         core::Result<std::string> Default = EnsureDefaultMaterialPath();
         if (!Default) {
