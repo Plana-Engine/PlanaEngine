@@ -1,0 +1,191 @@
+name: Release trial (temporary)
+on:
+  push:
+    branches: [claude/project-thread-upr1az]
+
+# Compilers, package managers and actions of others run here, so this job may change nothing on GitHub.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-trial
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build
+    if: ${{ contains(github.event.head_commit.message, '[release-trial]') }}
+    runs-on: windows-latest
+    timeout-minutes: 240
+    env:
+      VERSION: 0.1.${{ github.run_number }}
+      RELEASES_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install ffmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
+
+      # The archives ci.yml saves on main.
+      - name: Restore vcpkg binary archives
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
+          restore-keys: |
+            vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-
+            vcpkg-win-
+
+      - name: Setup MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+
+      # The compiler caches of CI stay out of it: what people install is compiled from the sources of this commit.
+      - name: Build the engine and the installer
+        shell: pwsh
+        run: |
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          cmake --preset windows-release -DPLANA_BUILD_TESTS=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset windows-release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=$env:VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset windows-launcher
+          exit $LASTEXITCODE
+
+      - name: Put the release together
+        shell: pwsh
+        env:
+          TITLE: Trial
+          NOTES: ""
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          $previous = Join-Path $env:RUNNER_TEMP "previous.json"
+          $arguments = @()
+          $latest = "https://github.com/$env:RELEASES_REPOSITORY/releases/latest/download/manifest.json"
+          curl.exe -fsSL -o $previous $latest
+          if ($LASTEXITCODE -eq 0) {
+            # The new manifest repeats the entries of packs that did not change, so they must be ours too.
+            . scripts/release/release_signature.ps1
+            $signature = curl.exe -fsSL "$latest.sig"
+            if ($LASTEXITCODE -or -not (Test-ReleaseSignature $previous $signature)) {
+              Write-Output "::error::The latest release is not signed with the release key"
+              exit 1
+            }
+            $arguments = @("--previous", $previous)
+          } else {
+            Write-Output "No earlier release: every pack is new."
+          }
+          $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
+          python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
+            --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe `
+            --libraries build/windows-release/vcpkg_installed/x64-windows --runtime $runtime `
+            --output $release @arguments
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content "$release/contents.txt" -Encoding utf8
+
+      # What a new user has: only the packs, outside the checkout.
+      - name: Run the released engine
+        shell: pwsh
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          $engine = Join-Path $env:RUNNER_TEMP "engine"
+          $repository = "https://github.com/$env:RELEASES_REPOSITORY"
+          New-Item -ItemType Directory $engine | Out-Null
+          $manifest = Get-Content "$release/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          foreach ($pack in $manifest.packs) {
+            $archive = Join-Path $release $pack.archive.file_name
+            if (-not (Test-Path $archive)) {
+              $archive = Join-Path $env:RUNNER_TEMP $pack.archive.file_name
+              curl.exe -fsSL -o $archive "$repository/releases/download/$($pack.archive.release_tag)/$($pack.archive.file_name)"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            & "$env:WINDIR\System32\tar.exe" -xf $archive -C $engine
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($product in $manifest.products) {
+            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2
+            if ($LASTEXITCODE) {
+              Write-Output "::error::$($product.name) does not start from the release"
+              exit $LASTEXITCODE
+            }
+          }
+
+      - name: Upload the preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-preview
+          path: |
+            ${{ runner.temp }}/release/PlanaEngineSetup.exe
+            ${{ runner.temp }}/release/manifest.json
+            ${{ runner.temp }}/release/contents.txt
+          retention-days: 30
+
+      # What publish_release.yml hands out once it is signed.
+      - name: Upload the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          retention-days: 30
+          compression-level: 0
+
+  sign:
+    if: ${{ contains(github.event.head_commit.message, '[release-trial]') }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sign in SHELL
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          function global:Read-Host([string]$Prompt, [switch]$AsSecureString) { ConvertTo-SecureString $global:Typed -AsPlainText -Force }
+          $global:Typed = "a throwaway password"
+          $documents = [Environment]::GetFolderPath("MyDocuments")
+          Write-Output "::notice::documents=$documents"
+          $public = & scripts/release/make_release_key.ps1
+          Set-Content tools/launcher/release_public_key.txt $public -Encoding ascii
+          $work = New-Item -ItemType Directory "$env:RUNNER_TEMP/preview"
+          '{"version":"0.1.9","title":"\u314e","notes":["a"],"launcher":{"release_tag":"v0.1.9","file_name":"S.exe","sha256":"x"},"packs":[{"name":"program","files":[{"path":"a"}],"archive":{"release_tag":"v0.1.8","file_name":"p","size":5000000}}]}' | Set-Content "$work/manifest.json" -Encoding ascii
+          Set-Content "$work/contents.txt" "a"
+          $downloads = (New-Object -ComObject Shell.Application).NameSpace("shell:Downloads").Self.Path
+          Compress-Archive "$work/*" "$downloads/release-preview.zip"
+          $signature = & scripts/release/sign_release.ps1
+          . scripts/release/release_signature.ps1
+          if (-not (Test-ReleaseSignature "$work/manifest.json" $signature)) { Write-Output "::error::bad signature"; exit 1 }
+          $usb = New-Item -ItemType Directory "$env:RUNNER_TEMP/usb"
+          subst U: "$usb"
+          Move-Item "$documents/PlanaEngineReleaseKey" "$usb/PlanaEngineReleaseKey"
+          Get-PSDrive -PSProvider FileSystem | Out-Null
+          $again = powershell -NoProfile -Command "function global:Read-Host { ConvertTo-SecureString 'a throwaway password' -AsPlainText -Force }; & scripts/release/sign_release.ps1" | Select-Object -Last 1
+          if (-not (Test-ReleaseSignature "$work/manifest.json" $again)) { Write-Output "::error::bad USB signature: $again"; exit 1 }
+          $global:Typed = "wrong password"
+          $failed = $false
+          try { & scripts/release/sign_release.ps1 } catch { $failed = $true; Write-Output "refused: $_" }
+          if (-not $failed) { Write-Output "::error::wrong password accepted"; exit 1 }
+          git checkout tools/launcher/release_public_key.txt
+          $global:Typed = "a throwaway password"
+          $failed = $false
+          try { & scripts/release/sign_release.ps1 } catch { $failed = $true; Write-Output "refused: $_" }
+          if (-not $failed) { Write-Output "::error::another key accepted"; exit 1 }
+          Write-Output "::notice::sign OK"
+          exit 0
