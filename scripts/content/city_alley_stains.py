@@ -1,4 +1,4 @@
-"""Where rain and dirt mark the plastered houses of the city alley, and the images of the marks (fetch_city_alley.py):
+"""Where rain and dirt mark the houses of the city alley, and the images of the marks (fetch_city_alley.py):
 runs from the ends of window sills and from cornices, leaks at the joints of the rain pipes, splashes at the ground."""
 
 import json
@@ -13,7 +13,8 @@ SEED = 7
 RUNS = ("run_0", "run_1", "run_2")
 SPLASHES = ("splash_0", "splash_1")
 LEAKS = ("leak_0", "leak_1")
-COLOR = [0.10, 0.085, 0.065]
+MUD = (0.10, 0.085, 0.065)
+SOOT = (0.03, 0.027, 0.023)
 DEPTH_M = 0.16
 
 
@@ -106,8 +107,9 @@ def sill_of(positions):
     return low[low[:, 2] > low[:, 2].max() - 0.03]
 
 
-def place_stains(level, houses, gltf_path, texture_key):
-    """Adds the stains of every wall piece of the plastered houses and of the rain pipes on them to `level`."""
+def place_stains(level, houses, side, color, gltf_path, texture_key):
+    """Adds the stains of every wall piece of `houses` and of the rain pipes on them to `level`. The houses' side of the
+    alley is -1 at -X and 1 at +X."""
     meshes = Meshes(gltf_path(houses))
     houses_key = f"engine://models/{houses}/mesh_"
     random_source = np.random.default_rng(3)
@@ -119,7 +121,7 @@ def place_stains(level, houses, gltf_path, texture_key):
             {
                 "Decal": {
                     "base_color_texture_path": f"{texture_key}/{name}",
-                    "color": COLOR,
+                    "color": list(color),
                     "opacity": round(opacity, 3),
                     "roughness": 0.9,
                     "roughness_blend": 0.6,
@@ -141,11 +143,19 @@ def place_stains(level, houses, gltf_path, texture_key):
         components = entity["components"]
         key = components.get("Mesh", {}).get("mesh_asset_path", "")
         position = components["Transform"].get("position", (0.0, 0.0, 0.0))
-        if key == "engine://models/modular_metal_gutter/mesh_1" and position[0] < 0:
+        if key == "engine://models/modular_metal_gutter/mesh_1" and position[0] * side > 0:
             height = random_source.uniform(1.4, 2.4)
             name = LEAKS[random_source.integers(len(LEAKS))]
-            # Behind the pipe, on the wall that faces +X.
-            put([-2.9, position[1], position[2]], -90.0, -0.3, 0.45 - height / 2, (0.96, height), name, 1.0)
+            # Behind the pipe, on the wall.
+            put(
+                [side * 2.9, position[1], position[2]],
+                side * 90.0,
+                side * 0.3,
+                0.45 - height / 2,
+                (0.96, height),
+                name,
+                1.0,
+            )
         if not key.startswith(houses_key):
             continue
         yaw = components["Transform"].get("rotation", (0.0, 0.0, 0.0))[1]
