@@ -490,7 +490,9 @@ of the frame), old 3.43 / 3.54 / 1.67:
   3.46 / 3.48 / 1.74.
   The blotches turn into a fine grid or into grain, as visible as before.
 
-In a still view the history showed only after about 60 frames: a capture steps few frames of its own.
+A capture counts as a camera cut and averages 8 frames, however long the engine ran before it, so judge noise in films.
+Films of the still view (`still37.py`) agree: difference 2.33 old, 2.31 tiles, 2.32 hash.
+Flicker there falls from 0.91 to 0.51 and 0.54, but the grid and the grain stay visible, and the walk does not gain.
 Tools: `ao37.py` (still views of the occlusion), `r37films.py` and `r37cmp.py` (the walk, by region).
 They need the shader of the parked branch (`so_new.slang`).
 What is left to try: more samples (cost), or a wider filter that follows the surface.
