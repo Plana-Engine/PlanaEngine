@@ -487,7 +487,6 @@ struct FrameState {
     std::unordered_map<u64, u32> ShadowCharacterIds;
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
-    bool RunDepthPrepass{false};
     bool RunHairDepth{false};
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};
@@ -515,7 +514,6 @@ struct FrameState {
     GraphTexture* ViewportDepth = nullptr;
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
-    GraphTexture* PrepassDepth = nullptr;
     GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
