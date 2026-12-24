@@ -19,6 +19,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
 | `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
 | `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
+| `claude/next-main2-g` | Bundle G, on F: `78129d211` solid shadow casters without a fragment shader. Pull request B. Needs nothing from F, so it can go in without it. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -339,3 +340,14 @@ Without a yes, leave F out of pull request B.
 
 Night GPU times before this round are slightly too low: only 63 of 69 passes were timed (wide 5.57 measured, 5.60 real).
 Now, night wide, mid, back, low: 5.60, 5.54, 5.33, 5.61 ms. Day: 3.65, 3.59, 3.65, 3.61 ms. Tool: `frametime.py`.
+
+## Round 30: cheaper shadow maps
+
+Solid casters are drawn first with depth only, cut away materials and characters after them with the fragment shader.
+Alley wide: night 5.62 to 5.49 ms, day 3.67 to 3.59 ms. Sun maps 0.44 to 0.36, lamp atlas 0.286 to 0.265.
+Lavapipe on `78129d211`: the same 6 golden failures as F, and all 11 pictures equal F's to the last bit.
+
+Left out: sun maps of 1024 while the sun is traced.
+It saves 0.16 ms, but glass highlights and toon characters read the
+maps, and both get coarser.
+Casters smaller than 2 or 4 texels: no time saved.
