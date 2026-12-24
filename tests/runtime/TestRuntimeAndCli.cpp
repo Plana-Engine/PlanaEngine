@@ -667,6 +667,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
             "stage_order_probe.input",
@@ -676,6 +677,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
             "navigation.follow_paths",
+            "water.float_bodies",
             "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "gameplay.ragdoll_activation",
@@ -808,6 +810,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
         }

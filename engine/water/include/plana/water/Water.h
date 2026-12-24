@@ -1,0 +1,95 @@
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include "plana/asset/WaterFlowMap.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
+#include "plana/core/Types.h"
+#include "plana/world/Entity.h"
+#include "plana/world/SystemSchedulerFwd.h"
+#include "plana/world/SystemWorldFwd.h"
+
+namespace plana::asset {
+class AssetManager;
+}  // namespace plana::asset
+
+namespace plana::platform {
+class VirtualFileSystem;
+}  // namespace plana::platform
+
+namespace plana::world {
+class World;
+struct GlobalTransformComponent;
+}  // namespace plana::world
+
+namespace plana::water {
+
+// Running water baked by the cooker over a terrain model; the entity stands where that terrain stands.
+struct RiverComponent {
+    core::WaterFlowPath Flow;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Water that does not run. Its surface is a rectangle around the entity's origin.
+struct StillWaterComponent {
+    core::Vec2 HalfExtentsXzM{5.0f, 5.0f};
+    f32 DepthM = 2.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+class WaterService {
+public:
+    static constexpr std::string_view ServiceName = "WaterService";
+
+    WaterService(const platform::VirtualFileSystem& InFiles, const asset::AssetManager& InAssets) noexcept
+        : Files(&InFiles)
+        , Assets(&InAssets) {}
+
+    // Reads the flow unless it is here already. Logs an error when it cannot be read.
+    void Load(const core::WaterFlowPath& Flow);
+    // nullptr when the flow is not loaded.
+    [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
+
+private:
+    const platform::VirtualFileSystem* Files;
+    const asset::AssetManager* Assets;
+    u64 ManifestRevision = 0;
+    std::unordered_map<std::string, std::unique_ptr<const asset::WaterFlowMap>> Flows;  // nullptr: could not be read
+};
+
+struct WaterInfo {
+    world::EntityId Water{};
+    core::WorldPosition64 Surface{};  // the point of the surface above or below the position asked for
+    f32 DepthM = 0.0f;
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+};
+
+// A system that asks for water lists these in its Reads<>.
+using WaterWorld = world::SystemWorld<
+    world::Reads<RiverComponent, StillWaterComponent, world::GlobalTransformComponent, WaterService>,
+    world::Writes<>,
+    world::Sends<>,
+    world::Takes<>>;
+
+// The water above or below the position, empty over dry ground and below the bottom of the water. Where waters lie over
+// each other, the one whose surface is nearest.
+[[nodiscard]] std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPosition64& Position);
+
+void RegisterWaterTypes(world::World& TargetWorld);
+
+[[nodiscard]] core::Result<void> AddWaterSystems(
+    world::SystemScheduler& Systems,
+    world::World& TargetWorld,
+    WaterService& Water
+);
+
+}  // namespace plana::water

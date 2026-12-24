@@ -43,6 +43,7 @@ flowchart TD
         Navigation["navigation"]
         Physics["physics"]
         Anim["anim"]
+        Water["water"]
     end
     subgraph Presentation
         Render["render"]
@@ -66,9 +67,10 @@ flowchart TD
     Cooker --> Asset
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
-    Gameplay --> AI & Anim & Physics
+    Gameplay --> AI & Anim & Water
     RenderExtract --> Render & Physics & Anim & Particles
     AI --> Navigation --> Physics
+    Water --> Physics
     Physics & Anim --> World & Asset
     UI --> World
     Audio & Video --> Asset
@@ -102,9 +104,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai` |
+| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
 | `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
-| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` |
+| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
@@ -113,7 +116,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 `gameplay`만, 게임 실행 파일은 여기에 `cli_lib`(출시 빌드는 `launch`)를 링크합니다.
-`net`은 아직 없는 모듈입니다(예정 Stage 10).
+`net`은 아직 없는 모듈입니다(예정 Stage 7).
 
 ---
 
@@ -209,7 +212,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
-- **월드 스트리밍** (예정 Stage 11): 그리드 셀 단위 비동기 로드와 HLOD입니다.
+- **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
@@ -233,6 +236,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
 - **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
+  방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
+  HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
   동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
@@ -292,7 +297,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
      `EntityId`는 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
-- **네트워킹** (`plana::net`, 예정 Stage 10): 서버 권위와 클라이언트 예측입니다.
+- **네트워킹** (`plana::net`, 예정 Stage 7): 각 PC가 자기 캐릭터의 이동과 사격을 정하고, 나머지 월드는 호스트가 정해 상태를 복제합니다.
   락스텝 대신 상태 동기화라 플랫폼 간 결정적 물리는 요구하지 않습니다.
 
 ### 3.7 `plana::agent`, `plana::editor`, 도구
@@ -351,11 +356,15 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   사용자가 고친 파일은 덮어쓰지 않고 `kept_changes/`로 옮깁니다.
   엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`rhi::CanRunEngine`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
+  빌드는 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
   수면을 그릴 메시도 `<키>/surface`로 함께 구우며, 정점의 Uv1이 속도(m/s)이고 정점 색의 파랑이 거품입니다.
   화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
+  씬에는 지형과 같은 자리에 `RiverComponent`를, 흐르지 않는 물에는 `StillWaterComponent`를 놓고, 어느 자리의 수면·깊이·유속은 `water::FindWater`로 묻습니다.
+  물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
+  래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
@@ -400,8 +409,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
-| 배포본 만들기 | GitHub Actions의 `Release`를 수동 실행 (공개하지 않고 인스톨러와 파일 목록만 만듦, `scripts/release/build_release.py`) |
-| 배포본 공개 | 키를 가진 사람이 `release-preview.zip`을 받아 `scripts/release/sign_release.ps1`로 서명하고, 그 서명으로 GitHub Actions의 `Publish release` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
+| 배포본 만들기·공개 | 사용자가 받는 파일이 main에서 바뀔 때마다 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
+| 잘못 나간 배포본 되돌리기 | main에서 되돌린 뒤 `Release`를 수동 실행 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
 | 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
