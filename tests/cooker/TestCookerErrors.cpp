@@ -380,8 +380,8 @@ TEST_CASE("Cooking a model again drops the assets it no longer has and keeps oth
         const core::Result<cooker::GltfCookSummary> Cooked =
             cooker::CookGltfFile(Source, Out, {.GenerateLods = false, .LogicalPrefix = Prefix});
         REQUIRE(Cooked);
-        REQUIRE(Cooked->ModelPrefab.AnimationLogicalPaths.size() == 1u);
-        return Cooked->ModelPrefab.AnimationLogicalPaths.front();
+        REQUIRE(Cooked->Model.AnimationLogicalPaths.size() == 1u);
+        return Cooked->Model.AnimationLogicalPaths.front();
     };
     const std::string OtherClip = Cook("engine://models/triangle/nested", "walk");
     const std::string OldClip = Cook("engine://models/triangle", "walk");
@@ -519,7 +519,7 @@ TEST_CASE("Clips that share a name each keep their own cooked file", "[cooker][a
     );
     REQUIRE(Cooked);
     REQUIRE(Cooked->AnimationsCooked == 3u);
-    const std::vector<std::string>& Paths = Cooked->ModelPrefab.AnimationLogicalPaths;
+    const std::vector<std::string>& Paths = Cooked->Model.AnimationLogicalPaths;
     CHECK(std::set<std::string>(Paths.begin(), Paths.end()).size() == 3u);
 }
 

@@ -45,7 +45,7 @@ const plana::core::TypeDescriptor& DescribeFlagProbe() {
         plana::core::TypeBuilder<FlagProbe>()
             .Field("Tunable", &FlagProbe::Tunable)
             .Field("Telemetry", &FlagProbe::Telemetry)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Transient", &FlagProbe::Transient)
             .Transient()
             .Field("Block.Count", &FlagProbe::Block, &NestedBlock::Count)

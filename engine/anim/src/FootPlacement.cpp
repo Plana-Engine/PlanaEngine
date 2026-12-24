@@ -78,7 +78,7 @@ void RaiseToToes(
     }
     core::Vec3 SwingAheadM{0.0f};
     if (FootRun.Active) {
-        const core::Vec3 TravelMps{Pose.Input->LocalMoveVelocityMps.x, 0.0f, Pose.Input->LocalMoveVelocityMps.y};
+        const core::Vec3 TravelMps{Pose.Input->LocalMoveVelocityXzMps.x, 0.0f, Pose.Input->LocalMoveVelocityXzMps.y};
         const core::Vec3 FootMps = TravelMps + ((FootModelXz - PreviousFootModel) / StepDeltaSec);
         SwingAheadM = core::Vec3{FootMps.x, 0.0f, FootMps.z} * SwingLookaheadSec;
         SwingAheadM *= std::min(1.0f, MaxSwingAheadM / std::max(glm::length(SwingAheadM), 1e-4f));

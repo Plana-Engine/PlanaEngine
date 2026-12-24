@@ -32,7 +32,7 @@ add_library(plana_agent STATIC
     src/RecordingMetadata.cpp
     src/SceneRecorder.cpp
     src/Screenshot.cpp
-    src/SocketSubsystem.cpp
+    src/Socket.cpp
 )
 add_library(plana::agent ALIAS plana_agent)
 
