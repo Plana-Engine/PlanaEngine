@@ -364,7 +364,7 @@ def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parents[2]
     model_directory = repo_root / "content" / "models" / "mpfb2_human"
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=pathlib.Path, default=model_directory / "clips")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(__file__).with_name("mpfb2_human_clips"))
     parser.add_argument("--only", nargs="*", default=None, help="clip names to write (default: all)")
     args = parser.parse_args()
     mannequin = Mannequin(model_directory / "mpfb2_human.glb")

@@ -59,6 +59,7 @@ struct InputPromptParams {
 // (InputBindingsParams::ListActionKeys order) that has an image. Actions with no such key are left out.
 [[nodiscard]] InputNameMap<std::string> ResolveActionImages(
     const InputBindingsParams& Bindings,
+    core::StringId ContextName,
     const InputPromptParams& Images,
     InputDeviceKind Device,
     GamepadFamily Family

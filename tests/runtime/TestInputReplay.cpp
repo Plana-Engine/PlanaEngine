@@ -75,7 +75,9 @@ void CheckSameTick(const platform::ResolvedInputActions& Expected, const platfor
     CHECK(SameBits(Actual.LookDelta, Expected.LookDelta));
     CHECK(TrueNames(Actual.ActionDown) == TrueNames(Expected.ActionDown));
     CHECK(TrueNames(Actual.ActionPressed) == TrueNames(Expected.ActionPressed));
+    CHECK(TrueNames(Actual.ActionReleased) == TrueNames(Expected.ActionReleased));
     CHECK(Actual.Axes == Expected.Axes);
+    CHECK(Actual.Pointer == Expected.Pointer);
 }
 
 core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
@@ -137,6 +139,13 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"_id] = true;
     Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
+    Jump.ActionReleased["sprint"_id] = true;
+    Jump.Pointer = platform::PointerState{
+        .Pixels = core::Vec2{12.5f, 0.1f},
+        .RayOrigin = core::WorldPosition64{1.0e6 + 0.1, -2.5, 1.0 / 3.0},
+        .RayDirection = glm::normalize(core::Vec3{0.3f, -0.7f, -0.2f}),
+        .OverUi = true,
+    };
     platform::ResolvedInputActions NegativeZero{};
     NegativeZero.MoveVector = core::Vec2{-0.0f, 0.0f};
     const platform::ResolvedInputActions Idle{};
@@ -169,6 +178,8 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK(Json[1]["context"] == "Vehicle");
     CHECK(Json[1]["ui_overlay"] == true);
     CHECK(Json[1]["pressed"] == core::Json{"jump"});
+    CHECK(Json[1]["released"] == core::Json{"sprint"});
+    CHECK_FALSE(Json[0].Contains("pointer"));
     CHECK(Json[1]["sim_delta_sec"] == 0.0);
     CHECK(Json[2] == core::Json{{"count", 2}});
     CHECK(Json[3]["move"].IsArray());
@@ -219,6 +230,9 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(ErrorForText(R"([{"count": 1, "look": "left"}])").find("look") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "down": [1]}])").find("down") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "pressed": "jump"}])").find("pressed") != std::string::npos);
+        CHECK(
+            ErrorForText(R"([{"count": 1, "pointer": {"pixels": [1.0, 2.0]}}])").find("ray_origin") != std::string::npos
+        );
         CHECK(ErrorForText(R"([{"count": 1, "axes": [1.0]}])").find("axes") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "axes": {"throttle": "full"}}])").find("throttle") != std::string::npos);
 

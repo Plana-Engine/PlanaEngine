@@ -8,7 +8,7 @@
 
 namespace plana::editor {
 
-inline constexpr std::string_view HelpFile = "engine://ui/editor/help.md";
+inline constexpr std::string_view HelpFile = "engine://editor/ui/help.md";
 
 struct HelpLine {
     enum class Kind : u8 {

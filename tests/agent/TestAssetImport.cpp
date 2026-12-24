@@ -173,8 +173,10 @@ TEST_CASE("An import that fails after cooking leaves the cooked manifest as it w
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Manifest = Fixture.GameRoot.Path / "cooked" / "asset_manifest.json";
-    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "camera.gltf");
-    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "editor_camera.bin")));
+    const std::filesystem::path Gltf = Fixture.Copy("editor/models/editor_camera/editor_camera.gltf", "camera.gltf");
+    REQUIRE(
+        std::filesystem::exists(Fixture.Copy("editor/models/editor_camera/editor_camera.bin", "editor_camera.bin"))
+    );
     std::ofstream(Fixture.GameRoot.Path / "prefabs") << "a file where the prefab folder goes";
 
     SECTION("no manifest before, none after") {
@@ -193,8 +195,11 @@ TEST_CASE("An import that fails after cooking leaves the cooked manifest as it w
 TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that spawns it", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
-    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
-    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin")));
+    const std::filesystem::path Gltf =
+        Fixture.Copy("editor/models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
+    REQUIRE(
+        std::filesystem::exists(Fixture.Copy("editor/models/editor_camera/editor_camera.bin", "cam/editor_camera.bin"))
+    );
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
