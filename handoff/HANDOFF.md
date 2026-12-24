@@ -399,14 +399,18 @@ Against I only `horror_lobby_flashlight` moves, by
 1 of 255.
 Not yet run alone on E.
 
-## Round 34 (in progress): mesh detail by its error in pixels
+## Round 34: mesh detail by its error in pixels
 
-The engine picked a mesh's level at 13, 26 and 48 m whatever its size.
-Now: the coarsest level that strays less than a
-pixel (`MeshLod.h`), and the cooker counts turned normals and shifted texture coordinates in the error
-(`meshopt_simplifyWithAttributes`); without them the wooden crate changed its shading.
-Needs all models cooked again:
-`recook.sh`, then `keepmat.py` (the walls' materials are cooked after the models).
-`TestMeshLod.cpp` is rewritten, which
-needs the owner's OK.
-Work is on `claude/next-main2-k`.
+Bundle K, `41a77d11d` on `claude/next-main2-k`.
+Levels switched at 13, 26 and 48 m whatever the size of the mesh.
+Now: the coarsest level that strays less than a pixel (`MeshLod.h`).
+The cooker counts turned normals and shifted texture coordinates in the error; without them the wooden crate changed its
+shading.
+It keeps every vertex that a morph moves: the first version turned the face's expression off a few meters away.
+Night 5.51 to 5.21 ms, day 3.60 to 3.41 ms.
+Difference to the finest level (rmse of 255): night 1.63 to 1.03, day 2.30 to 1.76.
+Needs all models cooked again: `recook.sh`, then `keepmat.py` (the walls' materials are cooked after the models).
+Before that, copy `content/cooked` to `scratch/cooked_old`.
+`expr.sh` compares an expression at 3, 6 and 10 m.
+Needs the owner's OK: `TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, `_fxaa` and `_taa` move by 0.0042 to
+0.0084 (limit 0.004).
