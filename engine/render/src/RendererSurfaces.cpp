@@ -283,6 +283,9 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(Targets.HdrSceneColor);
             Builder.WriteOverDepth(*F.PrepassDepth);
+            if (F.RunFaceDepth) {
+                Builder.ReadTexture(Targets.ToonFaceDepth);
+            }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
             }
@@ -290,17 +293,18 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
             Push.PassFlags =
                 interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth | interop::PassFlagNoScreenSpaceTextures;
-            Push.PassAlphaScale = std::clamp(F.ToonConfig.Shading.SeeThroughOpacity, 0.0f, 1.0f);
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             BindMeshBuffers(PassCommand);
             for (const ExplicitDraw& Draw : F.SeeThroughDraws) {
+                PbrPushConstants DrawPush = Push;
+                DrawPush.PassAlphaScale = std::clamp(Draw.SeeThroughOpacity, 0.0f, 1.0f);
                 const rhi::GraphicsPipelineHandle Pipeline = Draw.DoubleSided
                     ? F.SurfacePipelines->SeeThroughDoubleSidedPipeline
                     : F.SurfacePipelines->SeeThroughSingleSidedPipeline;
-                DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
+                DrawExplicitInstance(PassCommand, F, Pipeline, DrawPush, Draw.InstanceIndex);
             }
         }
     );

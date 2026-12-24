@@ -87,6 +87,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Create(Targets.ViewportDepth, rhi::Format::D32Float, NearestClampSampler, "ViewportDepthTarget");
     Create(Targets.PrepassDepth, rhi::Format::D32FloatS8Uint, NearestClampSampler, "DepthStencilPrepassTarget");
     Create(Targets.ToonHairDepth, rhi::Format::D32Float, NearestClampSampler, "ToonHairDepthTarget");
+    Create(Targets.ToonFaceDepth, rhi::Format::D32Float, NearestClampSampler, "ToonFaceDepthTarget");
     Create(
         Targets.PrepassNormalRoughness,
         PrepassNormalRoughnessFormat,
