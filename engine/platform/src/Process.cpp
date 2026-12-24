@@ -235,7 +235,7 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
         Request.ExecutablePath,
         Utf8ToWide(Request.ExecutablePath),
         CommandLine,
-        0,
+        Request.HideConsole ? DWORD{CREATE_NO_WINDOW} : DWORD{0},
         {},
         StandardHandles{
             .Input = GetStdHandle(STD_INPUT_HANDLE),
