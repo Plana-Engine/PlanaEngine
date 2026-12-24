@@ -550,9 +550,9 @@ jobs:
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows); the video cooker tests
-          # need ffmpeg.
+          # need ffmpeg. The motion judge's script test needs numpy and Pillow.
           packages="ninja-build pkg-config curl zip unzip tar nasm ffmpeg libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
-            libx11-xcb-dev libxrandr-dev libwayland-dev"
+            libx11-xcb-dev libxrandr-dev libwayland-dev python3-numpy python3-pil"
           echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
           # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.
           debs=$(sudo apt-get install -y --no-install-recommends --print-uris -qq $packages | awk '{print $2}' | sort)
