@@ -196,6 +196,7 @@ struct RenderParticleEmitter {
     std::string FlipbookMotionPath;
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
+    u32 FlipbookSkipFrames = 0;
     f32 StandingHeightRatio = 0.0f;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};

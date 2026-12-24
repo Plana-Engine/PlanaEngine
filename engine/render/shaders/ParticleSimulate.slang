@@ -147,16 +147,17 @@ uint ParticleRandom(GpuParticleState State, uint Salt) {
 }
 
 float FlipbookFrame(GpuParticleEmitter Emitter, GpuParticleState State, float LifeFraction) {
-    float FrameCount = float(max(Emitter.FlipbookColumns * Emitter.FlipbookRows, 1u));
+    float Skipped = Emitter.Flipbook.z;
+    float FrameCount = max(float(Emitter.FlipbookColumns * Emitter.FlipbookRows) - Skipped, 1.0);
     if (Emitter.Flipbook.x <= 0.0) {
-        return LifeFraction * (FrameCount - 1.0);
+        return Skipped + LifeFraction * (FrameCount - 1.0);
     }
     float Start = 0.0;
     if (Emitter.Flipbook.y > 0.5) {
         Start = floor(float(ParticleRandom(State, 0u) >> 8u) * (1.0 / 16777216.0) * FrameCount);
     }
     float Frame = Start + State.OffsetAndAge.w * Emitter.Flipbook.x;
-    return Frame - floor(Frame / FrameCount) * FrameCount;
+    return Skipped + Frame - floor(Frame / FrameCount) * FrameCount;
 }
 
 float3 SkyLight(GpuSceneGlobals Globals, float3 Direction) {

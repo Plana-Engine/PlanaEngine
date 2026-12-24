@@ -154,6 +154,7 @@ struct ParticleFlipbook {
     u32 Rows = 1;
     f32 FramesPerSec = 0.0f;
     bool RandomStartFrame = false;
+    u32 SkipFrames = 0;
     core::TexturePath MotionTexture;
 };
 

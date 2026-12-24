@@ -138,7 +138,7 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
     uint FrameCount = Columns * Rows;
     float Frame = asfloat(Input.Sprite.z);
     uint First = uint(Frame) % FrameCount;
-    uint Second = (First + 1u) % FrameCount;
+    uint Second = First + 1u < FrameCount ? First + 1u : uint(SpriteEmitter(Input).Flipbook.z);
     FlipbookSample Out;
     Out.Blend = FrameCount > 1u ? frac(Frame) : 0.0;
     Out.FirstUv = FlipbookUv(Uv, First, Columns, Rows);

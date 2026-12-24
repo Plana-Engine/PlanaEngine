@@ -434,6 +434,8 @@ template <typename ValuesType, typename GetValuesType>
                 .AtLeast(0.0)
                 .Describe("0 plays every frame once over the particle's life")
                 .Field("RandomStartFrame", &ParticleFlipbook::RandomStartFrame)
+                .Field("SkipFrames", &ParticleFlipbook::SkipFrames)
+                .Describe("Leaves out this many frames at the start of the grid")
                 .Field("MotionTexture", &ParticleFlipbook::MotionTexture)
                 .Describe(
                     "Same grid of frames; linear red and green say how far right and down the picture moves by the "

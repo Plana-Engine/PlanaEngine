@@ -456,6 +456,7 @@ void ExtractInstanceParticles(
             .FlipbookMotionPath = Emitter.Render.Flipbook.MotionTexture.GetPath(),
             .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
             .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
+            .FlipbookSkipFrames = Emitter.Render.Flipbook.SkipFrames,
             .StandingHeightRatio = std::max(Emitter.Render.Standing.HeightRatio, 0.0f),
             .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
             .UvScrollPerSec = Emitter.Render.UvScroll,

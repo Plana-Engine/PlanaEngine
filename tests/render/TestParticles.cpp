@@ -373,7 +373,8 @@ TEST_CASE(
         core::Json::MakeArray(),
         {{"type", "Sprite"},
          {"texture", "engine://particles/textures/smoke_puff_4x4"},
-         {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
+         {"flipbook",
+          {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}, {"skip_frames", 5}}},
          {"velocity_stretch_sec", 0.02}}
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
@@ -385,6 +386,7 @@ TEST_CASE(
     CHECK(Emitter.Render.Flipbook.Rows == 4u);
     CHECK(Emitter.Render.Flipbook.FramesPerSec == Catch::Approx(12.0f));
     CHECK(Emitter.Render.Flipbook.RandomStartFrame);
+    CHECK(Emitter.Render.Flipbook.SkipFrames == 5u);
     CHECK(Emitter.Render.VelocityStretchSec == Catch::Approx(0.02f));
 
     const particles::ParticleEmitterDescription Plain = particles::ParticleEmitterDescription{};
@@ -401,6 +403,13 @@ TEST_CASE(
     CHECK(ParseError(
               WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
     ).starts_with("emitters[0].render.flipbook.columns"));
+    CHECK(ParseError(
+              WithRender(
+                  {{"type", "Sprite"},
+                   {"texture", "engine://t"},
+                   {"flipbook", {{"columns", 2}, {"rows", 2}, {"skip_frames", 4}}}}
+              )
+    ).starts_with("emitters[0].render.flipbook: \"skip_frames\" leaves no frame"));
     CHECK(
         ParseError(
             WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}}}})

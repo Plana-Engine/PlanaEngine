@@ -63,7 +63,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Flipbook = core::Vec4{
         std::max(Emitter.FlipbookFramesPerSec, 0.0f),
         Emitter.FlipbookRandomStartFrame ? 1.0f : 0.0f,
-        0.0f,
+        static_cast<f32>(Emitter.FlipbookSkipFrames),
         0.0f
     };
     Gpu.TextureBindless = TextureBindless;

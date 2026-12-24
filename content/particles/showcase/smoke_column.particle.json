@@ -52,12 +52,13 @@
         "flipbook": {
           "columns": 8,
           "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
-          "rows": 8
+          "rows": 8,
+          "skip_frames": 12
         },
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 6
+          "self_shadow": 4.8
         }
       },
       "spawn": {
@@ -81,7 +82,11 @@
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0, 0.7],
+              [0, 0.565],
+              [0.06, 0.553],
+              [0.2, 0.665],
+              [0.35, 0.824],
+              [0.75, 1.159],
               [1, 1.3]
             ]
           }
@@ -96,7 +101,7 @@
               ],
               [
                 0.25,
-                [1, 1, 1, 0.16]
+                [1, 1, 1, 0.262]
               ],
               [
                 1,
@@ -147,8 +152,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [14.117, 13.678, 12.942, 1],
-              [15.589, 15.15, 14.412, 1]
+              [7.764, 7.523, 7.118, 1],
+              [8.574, 8.333, 7.927, 1]
             ]
           }
         }
@@ -158,12 +163,13 @@
         "flipbook": {
           "columns": 8,
           "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
-          "rows": 8
+          "rows": 8,
+          "skip_frames": 12
         },
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 14
+          "self_shadow": 5.6
         }
       },
       "spawn": {
@@ -187,9 +193,13 @@
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0, 0.36],
-              [0.12, 0.64],
-              [0.5, 1.85],
+              [0, 0.323],
+              [0.06, 0.434],
+              [0.12, 0.557],
+              [0.2, 0.806],
+              [0.35, 1.306],
+              [0.5, 1.804],
+              [0.75, 2.686],
               [1, 3.5]
             ]
           }
@@ -200,31 +210,31 @@
             "gradient": [
               [
                 0,
-                [0.6, 0.6, 0.6, 0.12]
+                [0.6, 0.6, 0.6, 0.16]
               ],
               [
                 0.04,
-                [0.77, 0.77, 0.77, 0.24]
+                [0.77, 0.77, 0.77, 0.342]
               ],
               [
                 0.094,
-                [1, 1, 1, 0.247]
+                [1, 1, 1, 0.367]
               ],
               [
                 0.12,
-                [1, 1, 1, 0.25]
+                [1, 1, 1, 0.371]
               ],
               [
                 0.27,
-                [1, 1, 1, 0.425]
+                [1, 1, 1, 0.583]
               ],
               [
                 0.45,
-                [1, 1, 1, 0.34]
+                [1, 1, 1, 0.457]
               ],
               [
                 0.65,
-                [1, 1, 1, 0.178]
+                [1, 1, 1, 0.244]
               ],
               [
                 1,
@@ -239,10 +249,10 @@
           "amount": {
             "over_life": [
               [0, 0],
-              [0.15, 0.27],
-              [0.3, 0.45],
-              [0.5, 0.27],
-              [0.75, 0.07],
+              [0.15, 0.135],
+              [0.3, 0.225],
+              [0.5, 0.135],
+              [0.75, 0.035],
               [1, 0]
             ]
           }
@@ -289,8 +299,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [14.117, 13.678, 12.942, 1],
-              [15.589, 15.15, 14.412, 1]
+              [7.764, 7.523, 7.118, 1],
+              [8.574, 8.333, 7.927, 1]
             ]
           }
         }
@@ -300,12 +310,13 @@
         "flipbook": {
           "columns": 8,
           "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
-          "rows": 8
+          "rows": 8,
+          "skip_frames": 12
         },
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 14
+          "self_shadow": 5.6
         }
       },
       "spawn": {
@@ -329,8 +340,12 @@
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0, 0.36],
-              [0.374, 0.64],
+              [0, 0.303],
+              [0.06, 0.322],
+              [0.2, 0.431],
+              [0.35, 0.574],
+              [0.374, 0.595],
+              [0.75, 1.031],
               [1, 1.28]
             ]
           }
@@ -341,19 +356,19 @@
             "gradient": [
               [
                 0,
-                [0.6, 0.6, 0.6, 0.082]
+                [0.6, 0.6, 0.6, 0.125]
               ],
               [
                 0.125,
-                [0.77, 0.77, 0.77, 0.163]
+                [0.77, 0.77, 0.77, 0.285]
               ],
               [
                 0.294,
-                [1, 1, 1, 0.163]
+                [1, 1, 1, 0.24]
               ],
               [
                 0.5,
-                [1, 1, 1, 0.163]
+                [1, 1, 1, 0.227]
               ],
               [
                 1,
@@ -368,8 +383,8 @@
           "amount": {
             "over_life": [
               [0, 0],
-              [0.468, 0.23],
-              [1, 0.45]
+              [0.468, 0.115],
+              [1, 0.225]
             ]
           }
         }
