@@ -268,15 +268,55 @@ def lamp_arm():
     return part
 
 
-def room(material):
-    """The back wall of a room seen through a window: 2.6 m wide, 2.6 m tall, facing -Z."""
+ROOM_DEPTH_M = 2.6
+ROOM_HALF_WIDTH_M = 1.48
+ROOM_HEIGHT_M = 2.75
+# The four pictures in room.png: (column, row) of a 2 x 2 grid.
+BACK_WALL, SIDE_WALL, FLOOR, CURTAIN = (0, 0), (1, 0), (0, 1), (1, 1)
+
+
+def room_uv(tile, u, v):
+    """A place in one picture of room.png, 0 to 1, kept off its edge so that the neighbor does not bleed in."""
+    return tuple((tile[i] + 0.02 + 0.96 * value) / 2 for i, value in enumerate((u, v)))
+
+
+def room(material, curtain_widths):
+    """A furnished room behind a window that faces -Z. `curtain_widths` are how far, in meters, the curtains on the
+    viewer's left and right are drawn."""
     part = Part()
-    part.quad(
-        material,
-        ((1.3, 0.0, 0.0), (-1.3, 0.0, 0.0), (-1.3, 2.6, 0.0), (1.3, 2.6, 0.0)),
-        ((0, 1), (1, 1), (1, 0), (0, 0)),
-    )
+    w, h, d = ROOM_HALF_WIDTH_M, ROOM_HEIGHT_M, ROOM_DEPTH_M
+
+    def picture(tile, corners):
+        part.quad(material, corners, [room_uv(tile, u, v) for u, v in ((0, 1), (1, 1), (1, 0), (0, 0))])
+
+    picture(BACK_WALL, ((w, 0.0, d), (-w, 0.0, d), (-w, h, d), (w, h, d)))
+    picture(SIDE_WALL, ((w, 0.0, 0.0), (w, 0.0, d), (w, h, d), (w, h, 0.0)))
+    picture(SIDE_WALL, ((-w, 0.0, d), (-w, 0.0, 0.0), (-w, h, 0.0), (-w, h, d)))
+    picture(FLOOR, ((w, 0.0, 0.0), (-w, 0.0, 0.0), (-w, 0.0, d), (w, 0.0, d)))
+    picture(SIDE_WALL, ((w, h, d), (-w, h, d), (-w, h, 0.0), (w, h, 0.0)))
+
+    for side, width in zip((1, -1), curtain_widths, strict=True):
+        folds = max(2, round(width / 0.11))
+        steps = folds * 6
+        positions, normals, uvs, indices = [], [], [], []
+        for step in range(steps + 1):
+            along = step / steps
+            x = side * w - side * width * along
+            angle = 2.0 * math.pi * folds * along
+            slope = -side * 0.035 * math.cos(angle) * 2.0 * math.pi * folds / width
+            for y, v in ((0.05, 1.0), (h - 0.05, 0.0)):
+                positions.append((x, y, 0.08 + 0.035 * math.sin(angle)))
+                normals.append(unit((slope, 0.0, -1.0)))
+                uvs.append(room_uv(CURTAIN, along, v))
+        for step in range(steps):
+            a, b = 2 * step, 2 * step + 2
+            corners = (a, b, b + 1, a + 1) if side > 0 else (b, a, a + 1, b + 1)
+            indices += [corners[i] for i in (0, 1, 2, 0, 2, 3)]
+        part.mesh(material, positions, normals, uvs, indices)
     return part
+
+
+ROOM_CURTAINS = {"open": (0.55, 0.45), "half": (1.15, 0.35)}
 
 
 # What pure white in the sign's texture gives off. Internally lit signs measured at night: white 75 to 700 nits, red 8
@@ -295,46 +335,68 @@ PARTS = {
     "sign_board": lambda: sign_board("sign_face"),
     "sign_board_lit": lambda: sign_board("sign_face_lit"),
     "lamp_arm": lamp_arm,
-    "room_dark": lambda: room("room_dark"),
-    "room_warm": lambda: room("room_warm"),
-    "room_cool": lambda: room("room_cool"),
+    **{
+        f"{light}_{name}": functools.partial(room, light, widths)
+        for light in ("room_dark", "room_warm", "room_cool")
+        for name, widths in ROOM_CURTAINS.items()
+    },
 }
 PART_NAMES = tuple(PARTS)
 
 
 def draw_room(path):
-    """Curtains, a lit wall and a shelf, as a camera outside sees them through a window."""
+    """What the surfaces of a room behind a window look like, each with the light a room has at that place."""
     from PIL import Image, ImageDraw, ImageFilter  # noqa: PLC0415  (only this step needs Pillow)
 
     size = 512
-    image = Image.new("RGB", (size, size))
-    pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            glow = math.exp(-(((x - 300) / 210) ** 2) - ((y - 130) / 190) ** 2)
-            value = 0.25 + 0.75 * glow
-            pixels[x, y] = tuple(round(channel * value) for channel in (235, 215, 185))
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((330, 215, 470, 222), fill=(60, 45, 35))
+
+    def shaded(color, brightness):
+        """`brightness(x, y)` takes 0 to 1 from the left and from the top."""
+        picture = Image.new("RGB", (size, size))
+        picture.putdata(
+            [
+                tuple(round(channel * brightness(x / size, y / size)) for channel in color)
+                for y in range(size)
+                for x in range(size)
+            ]
+        )
+        return picture
+
+    def lamp(x, y):
+        return 0.3 + 0.7 * math.exp(-(((x - 0.6) / 0.42) ** 2) - ((y - 0.28) / 0.45) ** 2)
+
     generator = random.Random(3)
-    x = 336
-    while x < 460:
-        width = generator.randint(6, 14)
-        color = generator.choice(((90, 50, 40), (50, 60, 80), (110, 95, 70), (40, 60, 45)))
-        draw.rectangle((x, 215 - generator.randint(28, 48), x + width, 215), fill=color)
-        x += width + 1
-    draw.rectangle((0, 400, size, size), fill=(70, 52, 40))
-    draw.rounded_rectangle((90, 330, 290, 430), 18, fill=(74, 60, 58))
-    image = image.filter(ImageFilter.GaussianBlur(2.5))
-    pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            edge = min(x, size - 1 - x)
-            if edge < 118 + 6 * math.sin(y / 90):
-                fold = 0.62 + 0.3 * math.sin(edge / 5.2) + 0.08 * math.sin(edge / 2.1)
-                shade = fold * (0.55 + 0.45 * edge / 118)
-                pixels[x, y] = tuple(round(channel * shade) for channel in (205, 190, 165))
-    image.save(path)
+    back = shaded((225, 208, 182), lamp)
+    draw = ImageDraw.Draw(back)
+    draw.rectangle((70, 130, 170, 260), fill=(58, 46, 38))  # A framed picture.
+    draw.rectangle((78, 138, 162, 252), fill=(116, 128, 122))
+    draw.polygon(((78, 252), (118, 180), (162, 252)), fill=(70, 88, 74))
+    draw.rectangle((330, 120, 480, 500), fill=(66, 48, 36))  # A bookcase.
+    for shelf in range(4):
+        bottom = 200 + shelf * 92
+        draw.rectangle((338, bottom - 78, 472, bottom), fill=(38, 28, 22))
+        x = 342
+        while x < 462:
+            width = generator.randint(6, 13)
+            color = generator.choice(((112, 60, 46), (60, 72, 98), (134, 116, 84), (48, 74, 56), (150, 140, 124)))
+            draw.rectangle((x, bottom - generator.randint(44, 68), x + width, bottom), fill=color)
+            x += width + 1
+    draw.rounded_rectangle((30, 330, 300, 500), 22, fill=(84, 70, 68))  # A sofa.
+    draw.rounded_rectangle((44, 400, 286, 470), 14, fill=(98, 82, 78))
+    draw.rectangle((0, 498, size, size), fill=(150, 138, 120))
+    back = back.filter(ImageFilter.GaussianBlur(0.8))
+
+    side = shaded((222, 206, 182), lambda x, y: 0.42 + 0.3 * math.sin(math.pi * x) * (1.0 - 0.5 * y))
+    floor = shaded((112, 78, 52), lambda x, y: (0.6 + 0.3 * (1.0 - y)) * (0.9 + 0.1 * math.sin(int(x * 14) * 2.4)))
+    draw = ImageDraw.Draw(floor)
+    draw.rectangle((110, 120, 410, 380), fill=(96, 62, 56))  # A rug.
+    draw.rectangle((124, 134, 396, 366), outline=(150, 128, 100), width=6)
+    curtain = shaded((206, 192, 168), lambda x, y: 0.86 + 0.1 * math.sin(x * 60.0) - 0.12 * y)
+
+    atlas = Image.new("RGB", (2 * size, 2 * size))
+    for picture, tile in ((back, BACK_WALL), (side, SIDE_WALL), (floor, FLOOR), (curtain, CURTAIN)):
+        atlas.paste(picture, (tile[0] * size, tile[1] * size))
+    atlas.save(path)
 
 
 def draw_sign(path):
