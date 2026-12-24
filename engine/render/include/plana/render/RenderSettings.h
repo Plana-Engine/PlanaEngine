@@ -317,6 +317,8 @@ struct ToonShadingParams {
     f32 MatCapShadowScale = 0.55f;
     f32 FabricSheenStrength = 0.35f;
     f32 FabricRimDarkeningStrength = 0.25f;
+    // Light the fibers return whatever the cloth's color, so that black cloth keeps its form.
+    f32 FabricFiberRatio = 0.0f;
 
     f32 ScreenAoStrength = 0.5f;
     f32 LocalLightValuePreserveBlend = 0.80f;

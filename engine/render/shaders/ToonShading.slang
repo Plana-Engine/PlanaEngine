@@ -389,9 +389,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float CenterSheen = pow(NdotV, 3.0) * Globals.GetFabricSheenStrength() * SheenMask;
         float EdgeDarken =
             1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.GetFabricRimDarkening() * Control.SubResponseMask);
-        const float3 FiberColor = max(SurfaceColor, float3(0.05, 0.05, 0.05));
-        const float FacingLight = lerp(0.40, 1.0, RampLit) * smoothstep(-0.4, 1.0, NdotL);
-        Diffuse = (Diffuse + FiberColor * (CenterSheen * FacingLight)) * EdgeDarken;
+        const float FiberLight = pow(NdotV, 3.0) * smoothstep(-0.4, 1.0, NdotL) * Globals.GetFabricFiberRatio() *
+                                 SheenMask;
+        Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit)) + FiberLight) * EdgeDarken;
     }
 
     float3 H = normalize(S.V + S.L);

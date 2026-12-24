@@ -804,6 +804,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 1.0)
         .Field("Shading.MatCapShadowScale", &Self::Shading, &render::ToonShadingParams::MatCapShadowScale)
         .Range(0.0, 1.0)
+        .Field("Shading.FabricFiberRatio", &Self::Shading, &render::ToonShadingParams::FabricFiberRatio)
+        .Range(0.0, 1.0)
         .Field("Shading.FabricSheenStrength", &Self::Shading, &render::ToonShadingParams::FabricSheenStrength)
         .Range(0.0, 2.0)
         .Field(
