@@ -189,7 +189,7 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("The feet stand on the ground")
             .Field("LocomotionSpeedMps", &LocomotionInputRuntimeComponent::LocomotionSpeedMps)
             .Describe("Ground speed")
-            .Field("LocalMoveVelocityMps", &LocomotionInputRuntimeComponent::LocalMoveVelocityMps)
+            .Field("LocalMoveVelocityXzMps", &LocomotionInputRuntimeComponent::LocalMoveVelocityXzMps)
             .Describe("Local ground velocity: x right, y = local z (forward is -y)")
             .Field("LocalMoveInput", &LocomotionInputRuntimeComponent::LocalMoveInput)
             .Describe("Local move input")

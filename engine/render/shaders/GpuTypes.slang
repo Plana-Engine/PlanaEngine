@@ -121,7 +121,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
         Mat4(1.0f),
     };
-    Vec4 CascadeSplitsViewZ = {12.0f, 28.0f, 55.0f, 85.0f};
+    Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
     Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};

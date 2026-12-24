@@ -399,6 +399,12 @@ TEST_CASE(
         const core::Json Resaved = Invoke(Dispatcher, "replay_save", {{"path", File.Logical}});
         CHECK(Resaved["end_state_hash"] == RecordedHash);
         CHECK(Resaved["tick_count"] == Frames);
+        const core::Result<std::string> ResavedText = Session.Engine.GetVfs().ReadText(File.Logical);
+        REQUIRE(ResavedText);
+        CHECK(
+            plana::test::ParseJsonText(*ResavedText)["start_instance_edits"] ==
+            plana::test::ParseJsonText(RecordingText)["start_instance_edits"]
+        );
     }
 }
 
@@ -547,7 +553,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     };
 
     PlayScript(Engine, 10);
-    REQUIRE(Engine.SendRequestJson("TeleportRequest", Teleport));
+    REQUIRE(Engine.SendRecordedRequest("TeleportRequest", Teleport));
     PlayScript(Engine, 10);
     core::Result<core::Json> Built = Engine.BuildInputRecording();
     REQUIRE(Built);

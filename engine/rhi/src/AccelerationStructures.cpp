@@ -12,13 +12,9 @@ namespace plana::rhi {
 
 namespace {
 
-[[nodiscard]] u64 AlignUp(u64 Value, u64 Alignment) noexcept {
-    return ((Value + Alignment - 1ULL) / Alignment) * Alignment;
-}
-
 [[nodiscard]] VkDeviceAddress GetBufferAddress(const DeviceImplState& State, BufferHandle Handle) noexcept {
-    const BufferSlot* Slot = State.FindBuffer(Handle);
-    return Slot != nullptr ? Slot->DeviceAddress : 0;
+    const BufferObject* Structure = State.Buffers.Find(Handle);
+    return Structure != nullptr ? Structure->DeviceAddress : 0;
 }
 
 [[nodiscard]] VkDeviceAddress GetAlignedScratchAddress(const DeviceImplState& State, BufferHandle Scratch) noexcept {
@@ -89,7 +85,7 @@ namespace {
 
 [[nodiscard]] bool CreateStructureStorage(
     DeviceImplState& State,
-    AccelerationStructureSlot& Slot,
+    AccelerationStructureObject& Structure,
     VkAccelerationStructureTypeKHR Type,
     const VkAccelerationStructureBuildGeometryInfoKHR& BuildInfo,
     std::span<const u32> PrimitiveCounts,
@@ -104,7 +100,7 @@ namespace {
         PrimitiveCounts.data(),
         &Sizes
     );
-    Slot.StorageBuffer = CreateBufferWithUsage(
+    Structure.StorageBuffer = CreateBufferWithUsage(
         State,
         BufferDescription{
             .SizeBytes = Sizes.accelerationStructureSize,
@@ -114,7 +110,7 @@ namespace {
         },
         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
     );
-    Slot.ScratchBuffer = CreateBufferWithUsage(
+    Structure.ScratchBuffer = CreateBufferWithUsage(
         State,
         BufferDescription{
             .SizeBytes = Sizes.buildScratchSize + State.ScratchAlignmentBytes,
@@ -124,8 +120,8 @@ namespace {
         },
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
     );
-    const BufferSlot* Storage = State.FindBuffer(Slot.StorageBuffer);
-    if (Storage == nullptr || State.FindBuffer(Slot.ScratchBuffer) == nullptr) {
+    const BufferObject* Storage = State.Buffers.Find(Structure.StorageBuffer);
+    if (Storage == nullptr || State.Buffers.Find(Structure.ScratchBuffer) == nullptr) {
         return false;
     }
 
@@ -134,15 +130,16 @@ namespace {
     CreateInfo.buffer = Storage->Buffer;
     CreateInfo.size = Sizes.accelerationStructureSize;
     CreateInfo.type = Type;
-    if (vkCreateAccelerationStructureKHR(State.LogicalDevice, &CreateInfo, nullptr, &Slot.Structure) != VK_SUCCESS) {
+    if (vkCreateAccelerationStructureKHR(State.LogicalDevice, &CreateInfo, nullptr, &Structure.Structure) !=
+        VK_SUCCESS) {
         PLANA_LOG_ERROR("vkCreateAccelerationStructureKHR failed ({})", DebugName);
-        Slot.Structure = VK_NULL_HANDLE;
+        Structure.Structure = VK_NULL_HANDLE;
         return false;
     }
     VkAccelerationStructureDeviceAddressInfoKHR AddressInfo{};
     AddressInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
-    AddressInfo.accelerationStructure = Slot.Structure;
-    Slot.Address = vkGetAccelerationStructureDeviceAddressKHR(State.LogicalDevice, &AddressInfo);
+    AddressInfo.accelerationStructure = Structure.Structure;
+    Structure.Address = vkGetAccelerationStructureDeviceAddressKHR(State.LogicalDevice, &AddressInfo);
     return true;
 }
 
@@ -166,24 +163,12 @@ void RecordMemoryBarrier(
     vkCmdPipelineBarrier2(Command, &Dependency);
 }
 
-[[nodiscard]] AccelerationStructureHandle StoreAccelerationStructure(
-    DeviceImplState& State,
-    AccelerationStructureSlot Slot
-) {
-    u32 SlotIndex = 0;
-    if (!State.FreeAccelerationStructureIndices.empty()) {
-        SlotIndex = State.FreeAccelerationStructureIndices.back();
-        State.FreeAccelerationStructureIndices.pop_back();
-    } else {
-        SlotIndex = static_cast<u32>(State.AccelerationStructures.size());
-        State.AccelerationStructures.emplace_back();
+void DestroyOwnedBuffers(Device& Owner, const AccelerationStructureObject& Structure) {
+    Owner.DestroyBuffer(Structure.StorageBuffer);
+    Owner.DestroyBuffer(Structure.ScratchBuffer);
+    for (BufferHandle Buffer : Structure.InstanceBuffers) {
+        Owner.DestroyBuffer(Buffer);
     }
-    AccelerationStructureSlot& Stored = State.AccelerationStructures[SlotIndex];
-    const u32 Generation = Stored.Generation;
-    Stored = std::move(Slot);
-    Stored.Generation = Generation;
-    Stored.Alive = true;
-    return AccelerationStructureHandle{.Index = SlotIndex, .Generation = Generation};
 }
 
 }  // namespace
@@ -194,11 +179,12 @@ AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(const
     };
     if (!IsInitialized() || !Impl->Properties.SupportsRayQuery || Description.Geometries.empty() ||
         !std::ranges::all_of(Description.Geometries, HasTriangles) || Description.VertexStrideBytes < 12u ||
-        Impl->FindBuffer(Description.VertexBuffer) == nullptr || Impl->FindBuffer(Description.IndexBuffer) == nullptr) {
+        Impl->Buffers.Find(Description.VertexBuffer) == nullptr ||
+        Impl->Buffers.Find(Description.IndexBuffer) == nullptr) {
         return {};
     }
-    AccelerationStructureSlot Slot{};
-    Slot.BottomLevel = Description;
+    AccelerationStructureObject Structure{};
+    Structure.BottomLevel = Description;
     const std::vector<VkAccelerationStructureGeometryKHR> Geometries = MakeTriangleGeometries(*Impl, Description);
     std::vector<u32> TriangleCounts;
     TriangleCounts.reserve(Description.Geometries.size());
@@ -207,17 +193,16 @@ AccelerationStructureHandle Device::CreateBottomLevelAccelerationStructure(const
     }
     if (!CreateStructureStorage(
             *Impl,
-            Slot,
+            Structure,
             VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
             MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, Geometries, Description.AllowRefit),
             TriangleCounts,
             Description.DebugName.empty() ? std::string("BottomLevel") : Description.DebugName
         )) {
-        DestroyBuffer(Slot.StorageBuffer);
-        DestroyBuffer(Slot.ScratchBuffer);
+        DestroyOwnedBuffers(*this, Structure);
         return {};
     }
-    return StoreAccelerationStructure(*Impl, std::move(Slot));
+    return Impl->AccelerationStructures.Add(std::move(Structure));
 }
 
 AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxInstances, std::string_view DebugName) {
@@ -225,12 +210,12 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
         return {};
     }
     const std::string Name = DebugName.empty() ? std::string("TopLevel") : std::string(DebugName);
-    AccelerationStructureSlot Slot{};
-    Slot.IsTopLevel = true;
-    Slot.MaxInstances = MaxInstances;
+    AccelerationStructureObject Structure{};
+    Structure.IsTopLevel = true;
+    Structure.MaxInstances = MaxInstances;
     bool Created = true;
-    for (u32 Index = 0; Index < Slot.InstanceBuffers.size(); ++Index) {
-        Slot.InstanceBuffers[Index] = CreateBufferWithUsage(
+    for (u32 Index = 0; Index < Structure.InstanceBuffers.size(); ++Index) {
+        Structure.InstanceBuffers[Index] = CreateBufferWithUsage(
             *Impl,
             BufferDescription{
                 .SizeBytes = static_cast<u64>(MaxInstances) * sizeof(VkAccelerationStructureInstanceKHR),
@@ -241,7 +226,7 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
             VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
                 VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         );
-        Created = Created && Impl->FindBuffer(Slot.InstanceBuffers[Index]) != nullptr;
+        Created = Created && Impl->Buffers.Find(Structure.InstanceBuffers[Index]) != nullptr;
     }
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(0);
     const VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
@@ -249,64 +234,42 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
     if (!Created ||
         !CreateStructureStorage(
             *Impl,
-            Slot,
+            Structure,
             VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
             BuildInfo,
             {&MaxInstances, 1u},
             Name
         )) {
-        for (BufferHandle Buffer : Slot.InstanceBuffers) {
-            DestroyBuffer(Buffer);
-        }
-        DestroyBuffer(Slot.StorageBuffer);
-        DestroyBuffer(Slot.ScratchBuffer);
+        DestroyOwnedBuffers(*this, Structure);
         return {};
     }
-    return StoreAccelerationStructure(*Impl, std::move(Slot));
+    return Impl->AccelerationStructures.Add(std::move(Structure));
 }
 
 void Device::DestroyAccelerationStructure(AccelerationStructureHandle Handle) {
-    if (!IsInitialized() || Impl->FindAccelerationStructure(Handle) == nullptr) {
+    const std::optional<AccelerationStructureObject> Structure = Impl->AccelerationStructures.Take(Handle);
+    if (!Structure.has_value()) {
         return;
     }
-    AccelerationStructureSlot& Slot = Impl->AccelerationStructures[Handle.Index];
-
-    DeferredDeletionEntry Entry{};
-    Entry.RetireTimelineValue = Impl->GetSafeRetireTimelineValue();
-    Entry.Kind = DeferredResourceKind::AccelerationStructure;
-    Entry.AccelerationStructure = Slot.Structure;
-    if (GetCompletedTimelineValue() >= Entry.RetireTimelineValue) {
-        DestroyDeferredEntryNow(*Impl, Entry);
-    } else {
-        Impl->PendingDeletions.push_back(std::move(Entry));
-    }
-    DestroyBuffer(Slot.StorageBuffer);
-    DestroyBuffer(Slot.ScratchBuffer);
-    for (BufferHandle Buffer : Slot.InstanceBuffers) {
-        DestroyBuffer(Buffer);
-    }
-
-    const u32 NextGeneration = (Slot.Generation + 1u == 0u) ? 1u : Slot.Generation + 1u;
-    Slot = AccelerationStructureSlot{};
-    Slot.Generation = NextGeneration;
-    Impl->FreeAccelerationStructureIndices.push_back(Handle.Index);
+    Retire(*Impl, *Structure);
+    DestroyOwnedBuffers(*this, *Structure);
 }
 
 void Device::SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel) {
-    const AccelerationStructureSlot* Slot = IsInitialized() ? Impl->FindAccelerationStructure(TopLevel) : nullptr;
-    if (Slot == nullptr || !Slot->IsTopLevel) {
+    const AccelerationStructureObject* Structure = Impl->AccelerationStructures.Find(TopLevel);
+    if (Structure == nullptr || !Structure->IsTopLevel) {
         return;
     }
     VkWriteDescriptorSetAccelerationStructureKHR StructureInfo{};
     StructureInfo.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR;
     StructureInfo.accelerationStructureCount = 1;
-    StructureInfo.pAccelerationStructures = &Slot->Structure;
+    StructureInfo.pAccelerationStructures = &Structure->Structure;
 
     VkWriteDescriptorSet Write{};
     Write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     Write.pNext = &StructureInfo;
     Write.dstSet = Impl->BindlessSet;
-    Write.dstBinding = 4;
+    Write.dstBinding = DeviceImplState::SceneAccelerationStructureBinding;
     Write.dstArrayElement = 0;
     Write.descriptorCount = 1;
     Write.descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
@@ -326,27 +289,29 @@ void CommandList::BuildBottomLevelAccelerationStructures(std::span<const BottomL
     Geometries.reserve(Builds.size());
     Ranges.reserve(Builds.size());
     for (const BottomLevelBuild& Build : Builds) {
-        const AccelerationStructureSlot* Slot = State.FindAccelerationStructure(Build.BottomLevel);
-        if (Slot == nullptr || Slot->IsTopLevel) {
+        const AccelerationStructureObject* Structure = State.AccelerationStructures.Find(Build.BottomLevel);
+        if (Structure == nullptr || Structure->IsTopLevel) {
             continue;
         }
-        Geometries.push_back(MakeTriangleGeometries(State, Slot->BottomLevel));
-        std::vector<VkAccelerationStructureBuildRangeInfoKHR>& SlotRanges = Ranges.emplace_back();
-        for (const BottomLevelGeometry& Geometry : Slot->BottomLevel.Geometries) {
-            SlotRanges.push_back(VkAccelerationStructureBuildRangeInfoKHR{.primitiveCount = Geometry.IndexCount / 3u});
+        Geometries.push_back(MakeTriangleGeometries(State, Structure->BottomLevel));
+        std::vector<VkAccelerationStructureBuildRangeInfoKHR>& StructureRanges = Ranges.emplace_back();
+        for (const BottomLevelGeometry& Geometry : Structure->BottomLevel.Geometries) {
+            StructureRanges.push_back(
+                VkAccelerationStructureBuildRangeInfoKHR{.primitiveCount = Geometry.IndexCount / 3u}
+            );
         }
         VkAccelerationStructureBuildGeometryInfoKHR& Info = Infos.emplace_back(MakeBuildInfo(
             VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
             Geometries.back(),
-            Slot->BottomLevel.AllowRefit
+            Structure->BottomLevel.AllowRefit
         ));
         if (Build.Refit) {
             Info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
-            Info.srcAccelerationStructure = Slot->Structure;
+            Info.srcAccelerationStructure = Structure->Structure;
         }
-        Info.dstAccelerationStructure = Slot->Structure;
-        Info.scratchData.deviceAddress = GetAlignedScratchAddress(State, Slot->ScratchBuffer);
-        RangePointers.push_back(SlotRanges.data());
+        Info.dstAccelerationStructure = Structure->Structure;
+        Info.scratchData.deviceAddress = GetAlignedScratchAddress(State, Structure->ScratchBuffer);
+        RangePointers.push_back(StructureRanges.data());
     }
     if (Infos.empty()) {
         return;
@@ -369,22 +334,23 @@ void CommandList::BuildTopLevelAccelerationStructure(
 ) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
     const DeviceImplState& State = *OwnerDevice->Impl;
-    const AccelerationStructureSlot* Slot = State.FindAccelerationStructure(TopLevel);
-    if (!IsValid() || Slot == nullptr || !Slot->IsTopLevel) {
+    const AccelerationStructureObject* Structure = State.AccelerationStructures.Find(TopLevel);
+    if (!IsValid() || Structure == nullptr || !Structure->IsTopLevel) {
         return;
     }
-    const BufferHandle InstanceBuffer = Slot->InstanceBuffers[State.CurrentFrameSlot % Slot->InstanceBuffers.size()];
-    const BufferSlot* Records = State.FindBuffer(InstanceBuffer);
-    if (Records == nullptr || Records->AllocationInfo.pMappedData == nullptr) {
+    const BufferHandle InstanceBuffer =
+        Structure->InstanceBuffers[State.CurrentFrameSlot % Structure->InstanceBuffers.size()];
+    const BufferObject* Records = State.Buffers.Find(InstanceBuffer);
+    if (Records == nullptr || Records->MappedData == nullptr) {
         return;
     }
-    auto* Mapped = static_cast<VkAccelerationStructureInstanceKHR*>(Records->AllocationInfo.pMappedData);
+    auto* Mapped = static_cast<VkAccelerationStructureInstanceKHR*>(Records->MappedData);
     u32 Count = 0;
     for (const AccelerationStructureInstance& Instance : Instances) {
-        if (Count >= Slot->MaxInstances) {
+        if (Count >= Structure->MaxInstances) {
             break;
         }
-        const AccelerationStructureSlot* Bottom = State.FindAccelerationStructure(Instance.BottomLevel);
+        const AccelerationStructureObject* Bottom = State.AccelerationStructures.Find(Instance.BottomLevel);
         if (Bottom == nullptr || Bottom->IsTopLevel) {
             continue;
         }
@@ -412,8 +378,8 @@ void CommandList::BuildTopLevelAccelerationStructure(
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(Records->DeviceAddress);
     VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
         MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, {&Geometry, 1u}, false);
-    BuildInfo.dstAccelerationStructure = Slot->Structure;
-    BuildInfo.scratchData.deviceAddress = GetAlignedScratchAddress(State, Slot->ScratchBuffer);
+    BuildInfo.dstAccelerationStructure = Structure->Structure;
+    BuildInfo.scratchData.deviceAddress = GetAlignedScratchAddress(State, Structure->ScratchBuffer);
     VkAccelerationStructureBuildRangeInfoKHR Range{};
     Range.primitiveCount = Count;
     const VkAccelerationStructureBuildRangeInfoKHR* Ranges = &Range;

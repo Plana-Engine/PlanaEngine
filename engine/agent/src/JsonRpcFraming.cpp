@@ -1,6 +1,7 @@
 #include "plana/agent/JsonRpcFraming.h"
 
 #include <charconv>
+#include <format>
 #include <string>
 #include <system_error>
 
@@ -34,6 +35,7 @@ namespace {
 
 constexpr std::string_view ContentLengthName = "content-length:";
 constexpr std::string_view ContentTypeName = "content-type:";
+constexpr std::string_view HeaderBlockEnd = "\r\n\r\n";
 
 }  // namespace
 
@@ -56,59 +58,69 @@ ContentLengthHeader ParseContentLengthHeader(std::string_view Line, usize& OutLe
     return ContentLengthHeader::Valid;
 }
 
-bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders) {
-    while (!Buffer.empty() && (Buffer.front() == '\r' || Buffer.front() == '\n')) {
-        Buffer.erase(Buffer.begin());
+std::optional<usize> ReadContentLength(std::string_view HeaderBlock) noexcept {
+    std::optional<usize> ContentLength;
+    while (!HeaderBlock.empty()) {
+        const usize LineEnd = HeaderBlock.find("\r\n");
+        const std::string_view Line = HeaderBlock.substr(0, LineEnd);
+        HeaderBlock = (LineEnd == std::string_view::npos) ? std::string_view{} : HeaderBlock.substr(LineEnd + 2);
+
+        usize Length = 0;
+        const ContentLengthHeader Header = ParseContentLengthHeader(Line, Length);
+        if (Header == ContentLengthHeader::NotContentLength) {
+            continue;
+        }
+        if (Header == ContentLengthHeader::Invalid || ContentLength.has_value()) {
+            return std::nullopt;
+        }
+        ContentLength = Length;
     }
+    return ContentLength;
+}
+
+bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& OutUsedHeaders) {
+    const usize MessageStart = Buffer.find_first_not_of("\r\n");
+    Buffer.erase(0, MessageStart);
     if (Buffer.empty()) {
         return false;
     }
 
     if (IsJsonRpcFramingHeader(Buffer)) {
-        const usize HeaderEnd = Buffer.find("\r\n\r\n");
+        const usize HeaderEnd = Buffer.find(HeaderBlockEnd);
         if (HeaderEnd == std::string::npos) {
             return false;
         }
-        std::string_view HeaderBlock(Buffer.data(), HeaderEnd);
-        usize ContentLength = 0;
-        usize ContentLengthCount = 0;
-        bool HeadersValid = true;
-        while (HeadersValid && !HeaderBlock.empty()) {
-            const usize LineEnd = HeaderBlock.find("\r\n");
-            const std::string_view Line = HeaderBlock.substr(0, LineEnd);
-            HeaderBlock = (LineEnd == std::string_view::npos) ? std::string_view{} : HeaderBlock.substr(LineEnd + 2);
-            const ContentLengthHeader Header = ParseContentLengthHeader(Line, ContentLength);
-            ContentLengthCount += (Header == ContentLengthHeader::Valid) ? 1u : 0u;
-            HeadersValid = Header != ContentLengthHeader::Invalid;
-        }
-        if (!HeadersValid || ContentLengthCount != 1) {
-            Buffer.erase(0, HeaderEnd + 4);
+        const usize PayloadStart = HeaderEnd + HeaderBlockEnd.size();
+        const std::optional<usize> ContentLength = ReadContentLength(std::string_view(Buffer).substr(0, HeaderEnd));
+        if (!ContentLength) {
+            Buffer.erase(0, PayloadStart);
             return false;
         }
-
-        const usize TotalFrameLength = HeaderEnd + 4 + ContentLength;
-        if (Buffer.size() < TotalFrameLength) {
+        if (Buffer.size() - PayloadStart < *ContentLength) {
             return false;
         }
-
-        OutPayload = Buffer.substr(HeaderEnd + 4, ContentLength);
+        OutPayload = Buffer.substr(PayloadStart, *ContentLength);
         OutUsedHeaders = true;
-        Buffer.erase(0, TotalFrameLength);
+        Buffer.erase(0, PayloadStart + *ContentLength);
         return true;
     }
 
-    const usize NewlinePosition = Buffer.find('\n');
-    if (NewlinePosition == std::string::npos) {
+    const usize LineEnd = Buffer.find('\n');
+    if (LineEnd == std::string::npos) {
         return false;
     }
-
-    OutPayload = Buffer.substr(0, NewlinePosition);
-    if (!OutPayload.empty() && OutPayload.back() == '\r') {
+    OutPayload = Buffer.substr(0, LineEnd);
+    if (OutPayload.ends_with('\r')) {
         OutPayload.pop_back();
     }
     OutUsedHeaders = false;
-    Buffer.erase(0, NewlinePosition + 1);
-    return !OutPayload.empty();
+    Buffer.erase(0, LineEnd + 1);
+    return true;
+}
+
+std::string FrameJsonRpcMessage(std::string_view Body, bool UseHeaders) {
+    return UseHeaders ? std::format("Content-Length: {}{}{}", Body.size(), HeaderBlockEnd, Body)
+                      : std::format("{}\n", Body);
 }
 
 }  // namespace plana::agent

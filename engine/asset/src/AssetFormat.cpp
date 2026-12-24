@@ -73,7 +73,8 @@ u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noex
 }
 
 bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinaryDescription& OutDescription) noexcept {
-    if (Payload.size() < MaterialBinaryDescriptionMinBytes || Payload.size() > sizeof(MaterialBinaryDescription)) {
+    if (Payload.size() < MaterialBinaryDescriptionFirstLayoutBytes ||
+        Payload.size() > sizeof(MaterialBinaryDescription)) {
         return false;
     }
     auto Padded = std::bit_cast<std::array<u8, sizeof(MaterialBinaryDescription)>>(MaterialBinaryDescription{});

@@ -1228,7 +1228,9 @@ template <typename ModuleType>
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
             CHECK(
-                test::ValueOf(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32()) > 0u
+                test::ValueOf(
+                    Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particle_slots"].AsU32()
+                ) > 0u
             );
             REQUIRE(Session.Step(3).Contains("result"));
             CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
@@ -1332,7 +1334,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1461,7 +1463,7 @@ struct LitRows {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1566,7 +1568,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1652,7 +1654,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
