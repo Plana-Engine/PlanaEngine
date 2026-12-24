@@ -155,6 +155,36 @@ struct StripeView {
     return std::sqrt(SumOfSquares / RowCount);
 }
 
+[[nodiscard]] render::RenderScene MakeThinLine(f32 CameraOffsetPixels, f32 Brightness) {
+    render::RenderScene Scene = MakeStripedWall(4.0f, CameraOffsetPixels);
+    Scene.Objects.resize(1);
+    Scene.Objects[0].TintColor = core::Vec4{core::Vec3{0.1f * Brightness}, 1.0f};
+
+    render::RenderObject Line{};
+    Line.MeshKind = render::RenderMeshKind::Box;
+    Line.UseBindlessChecker = false;
+    Line.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
+    Line.Scale = core::Vec3{0.3f * PixelSizeOnWallM(), 2.0f, 0.001f};
+    Line.TintColor = core::Vec4{core::Vec3{0.8f * Brightness}, 1.0f};
+    Scene.Objects.push_back(Line);
+    return Scene;
+}
+
+// How bright the line is over the wall, summed over the pixels across it.
+[[nodiscard]] double RenderThinLine(render::Renderer& TargetRenderer, f32 CameraOffsetPixels, f32 Brightness) {
+    TargetRenderer.SetRenderScene(MakeThinLine(CameraOffsetPixels, Brightness));
+    REQUIRE(TargetRenderer.RenderFrame(true));
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+    const usize RowStart = usize{ImageHeight / 2u} * ImageWidth;
+    const double Wall = Image.Pixels[(RowStart + 20u) * 4u];
+    double Sum = 0.0;
+    for (u32 X = ImageWidth / 2u - 20u; X < ImageWidth / 2u + 20u; ++X) {
+        Sum += Image.Pixels[(RowStart + X) * 4u] - Wall;
+    }
+    return Sum;
+}
+
 }  // namespace
 
 TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", "[render][antialiasing]") {
@@ -190,4 +220,26 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", 
     const double EdgeRoughness = TrailingEdgeRoughness(TargetRenderer);
     CAPTURE(EdgeRoughness);
     CHECK(EdgeRoughness < 0.13);
+
+    {
+        // The line is thinner than a pixel, so most frames miss it.
+        double Faintest = 1e9;
+        double Strongest = 0.0;
+        f32 Offset = 0.0f;
+        for (u32 Frame = 0; Frame < 64; ++Frame) {
+            const double Line = RenderThinLine(TargetRenderer, Offset, 1.0f);
+            Offset += 0.05f;
+            if (Frame >= 32) {
+                Faintest = std::min(Faintest, Line);
+                Strongest = std::max(Strongest, Line);
+            }
+        }
+        double Darkened = 0.0;
+        for (u32 Frame = 0; Frame < 3; ++Frame) {
+            Darkened = RenderThinLine(TargetRenderer, Offset, 0.1f);
+        }
+        CAPTURE(Faintest, Strongest, Darkened);
+        CHECK(Faintest > Strongest * 0.2);
+        CHECK(Darkened < Strongest * 0.5);
+    }
 }
