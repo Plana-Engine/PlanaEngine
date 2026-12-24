@@ -104,7 +104,7 @@ void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F) {
     if (F.ReflectionDepth == nullptr) {
         return;
     }
-    AddDepthCopyPass(F, "ReflectionDepthCopyPass", *F.PrepassDepth, *F.ReflectionDepth);
+    AddDepthCopyPass(F, "ReflectionDepthCopyPass", Targets.PrepassDepth, *F.ReflectionDepth);
     Graph.AddPass(
         "GlassNormalRoughnessPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -140,7 +140,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
 
     const ScreenReflectionPushConstants Shared = MakeScreenReflectionSettings(F);
     AddGlassReflectorPasses(F);
-    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
+    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : Targets.PrepassDepth;
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     AddFullscreenPass(
