@@ -254,6 +254,19 @@ ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its wind
 ROOMS_END_M = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05  # From the facade to the building's body behind the rooms.
 
 
+# x and z on the wall, and the yaw of the wall: two over the alley and one across each of the streets at its ends.
+STREET_LAMPS = (
+    (-kit.HALF_ALLEY_M + 0.02, -4.4, -90.0),
+    (kit.HALF_ALLEY_M - 0.02, 8.6, 90.0),
+    (-2.2, -22.98, 180.0),
+    (2.35, 21.98, 0.0),
+)
+
+
+def facing(yaw):
+    return transform(rotation_matrix(0.0, yaw, 0.0), (0.0, 0.0, -1.0))
+
+
 def bay_width(piece):
     return 2 * BAY_M if "garage" in piece else BAY_M
 
@@ -427,10 +440,10 @@ def build_props(level):
     ):
         level.place("industrial_wall_lamp", [x, y, z], yaw)
     level.place("security_camera_01", [right - 0.31, 3.0, 5.6], right_yaw + 25.0)
-    for x, z, yaw in ((left + 0.02, -4.4, left_yaw), (right - 0.02, 8.6, right_yaw)):
+    for x, z, yaw in STREET_LAMPS:
         level.kit("lamp_arm", [x, 4.7, z], yaw)
-        out = 1.0 if x < 0 else -1.0
-        level.place("security_light", [x + out * 1.1, 4.82, z], yaw)
+        out_x, _, out_z = facing(yaw)
+        level.place("security_light", [x + out_x * 1.1, 4.82, z + out_z * 1.1], yaw)
     level.kit("awning", [left + 0.02, 2.95, 8.5], left_yaw)
     level.kit("sign_board_lit" if level.night else "sign_board", [right - 0.02, 2.5, -2.6], right_yaw)
     level.place("rollershutter_door", [left + 0.02, curb, -6.5], left_yaw, parts=["rollershutter_door_graffiti"])
@@ -579,27 +592,32 @@ def build_lighting(level):
                 "Fog": {
                     "fog_ambient_radiance_nits": [0.01, 0.012, 0.018],
                     "fog_anisotropy": 0.5,
-                    "fog_density_per_m": 0.012,
+                    "fog_density_per_m": 0.006,
                     "fog_enabled": True,
+                    "fog_height_density_per_m": 0.02,
+                    "fog_height_falloff_per_m": 0.6,
                     "fog_max_distance_m": 45.0,
                 },
                 "Transform": {"rotation": [-52.0, 28.0, 0.0]},
             },
         )
         left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
-        # Each lamp stands in the order of build_street, so that the light names the bulb that shines.
-        for source, x, z in (("security_light", left + 1.12, -4.4), ("security_light_2", right - 1.12, 8.6)):
+        for index, (x, z, yaw) in enumerate(STREET_LAMPS):
+            out_x, _, out_z = facing(yaw)
+            x, z = x + out_x * 1.1, z + out_z * 1.1
+            in_alley = abs(out_x) > 0.5
             lamp = {
-                "cast_shadows": True,
+                "cast_shadows": in_alley,
                 "color": [1.0, 0.84, 0.62],
                 "inner_cone_deg": 38.0,
                 "intensity_lm": 5200.0,
                 "outer_cone_deg": 68.0,
                 "range_m": 16.0,
-                "source_mesh": source,
-                "toon_key_light": True,
+                "source_mesh": "security_light" if index == 0 else f"security_light_{index + 1}",
+                "toon_key_light": in_alley,
             }
-            light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, [x * 0.55, 0.0, z])
+            target = [x * 0.55, 0.0, z] if in_alley else [x, 0.0, z + out_z]
+            light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, target)
         for source, x, y, z in (
             ("industrial_wall_lamp", right - 0.28, 2.75, 2.5),
             ("industrial_wall_lamp_2", left + 0.28, 2.65, -1.0),
@@ -626,20 +644,6 @@ def build_lighting(level):
         light(level, "SignLight", "RectLight", [right - 0.44, 2.95, -2.6], sign)
         shop = {"cast_shadows": True, "color": [0.45, 0.85, 1.0], "intensity_lm": 420.0, "range_m": 6.0}
         light(level, "AwningLight", "PointLight", [left + 0.45, 2.25, 8.5], shop)
-        light(
-            level,
-            "CrossStreetLamp",
-            "PointLight",
-            [-3.0, 5.0, -19.0],
-            {"color": [1.0, 0.8, 0.55], "intensity_lm": 5000.0, "range_m": 14.0},
-        )
-        light(
-            level,
-            "CrossStreetLamp",
-            "PointLight",
-            [3.0, 5.0, 17.5],
-            {"color": [1.0, 0.8, 0.55], "intensity_lm": 4000.0, "range_m": 14.0},
-        )
 
     # The volume holds the rooms too: a surface outside it gets the light of the open sky.
     level.add(
