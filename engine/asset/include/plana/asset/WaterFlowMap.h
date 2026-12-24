@@ -15,9 +15,10 @@ struct WaterFlowCell {
     f32 DepthM = 0.0f;  // 0 where the cell is dry
     f32 VelocityXMps = 0.0f;
     f32 VelocityZMps = 0.0f;
+    f32 Foam = 0.0f;  // part of the surface that is white, 0 to 1
     bool operator==(const WaterFlowCell&) const = default;
 };
-static_assert(sizeof(WaterFlowCell) == 16, "WaterFlowCell must be 16 bytes");
+static_assert(sizeof(WaterFlowCell) == 20, "WaterFlowCell must be 20 bytes");
 
 struct WaterFlowHeaderBinaryDescription {
     u32 CellCountX = 0;

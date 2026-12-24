@@ -171,8 +171,8 @@ struct SpringBoneJointDescription {
     core::Vec3 GravityDirection = -core::Axis::Up;
     f32 DragForce = 0.5f;
     f32 MaxAngleRad = 0.0f;
-    bool Rigid = false;
-    f32 PosePull = 0.0f;
+    bool TurnsWithParent = false;
+    f32 PullTowardPose = 0.0f;
     std::vector<std::string> SideJointNames;
 };
 

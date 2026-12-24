@@ -133,6 +133,21 @@ core::Quat CatmullRom(core::Quat P0, const core::Quat& P1, core::Quat P2, core::
     return core::SafeNormalizeQuat(core::Quat{R.w, R.x, R.y, R.z});
 }
 
+// The keys around a time: it lies between From and To, Alpha of the way.
+struct ChannelKeys {
+    u32 Before = 0;
+    u32 From = 0;
+    u32 To = 0;
+    u32 After = 0;
+    f32 Alpha = 0.0f;
+    bool Curved = false;
+};
+
+template <typename ReadKeyFunction>
+auto CurveBetween(const ChannelKeys& Keys, const ReadKeyFunction& ReadKey) {
+    return CatmullRom(ReadKey(Keys.Before), ReadKey(Keys.From), ReadKey(Keys.To), ReadKey(Keys.After), Keys.Alpha);
+}
+
 }  // namespace
 
 void SampleAnimationClip(
@@ -161,54 +176,36 @@ void SampleAnimationClip(
         const std::span<const f32> Times = *ChannelTimes;
         const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
 
-        JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
-        const u32 ValueBase0 = Ch.FirstValueIndex + Frame0 * Stride;
-        const u32 ValueBase1 = Ch.FirstValueIndex + Frame1 * Stride;
         const f32 KeySpacingSec = Times[Frame1] - Times[Frame0];
-        const bool Smooth = Ch.Interpolation == asset::AnimationInterpolation::Linear && Frame1 > Frame0 &&
-            KeySpacingSec > MinCurveKeySpacingSec && KeySpacingSec <= MaxCurveKeySpacingSec;
-        const u32 ValueBaseBefore = Ch.FirstValueIndex + (Frame0 > 0u ? Frame0 - 1u : Frame0) * Stride;
-        const u32 ValueBaseAfter = Ch.FirstValueIndex + std::min(Frame1 + 1u, Ch.SampleCount - 1u) * Stride;
+        const ChannelKeys Keys{
+            .Before = Frame0 > 0u ? Frame0 - 1u : Frame0,
+            .From = Frame0,
+            .To = Frame1,
+            .After = std::min(Frame1 + 1u, Ch.SampleCount - 1u),
+            .Alpha = Alpha,
+            .Curved = Ch.Interpolation == asset::AnimationInterpolation::Linear && Frame1 > Frame0 &&
+                KeySpacingSec > MinCurveKeySpacingSec && KeySpacingSec <= MaxCurveKeySpacingSec,
+        };
+        const auto Vec3Key = [&](u32 Key) {
+            return ReadVec3At(Clip.KeyframeValues, Ch.FirstValueIndex + Key * 3u);
+        };
+        const auto QuatKey = [&](u32 Key) {
+            return ReadQuatAt(Clip.KeyframeValues, Ch.FirstValueIndex + Key * 4u);
+        };
 
+        JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
         switch (Ch.TargetProperty) {
-            case asset::AnimationTargetProperty::Translation: {
-                const core::Vec3 V0 = ReadVec3At(Clip.KeyframeValues, ValueBase0);
-                const core::Vec3 V1 = ReadVec3At(Clip.KeyframeValues, ValueBase1);
-                if (Smooth) {
-                    TargetJoint.Translation = CatmullRom(
-                        ReadVec3At(Clip.KeyframeValues, ValueBaseBefore),
-                        V0,
-                        V1,
-                        ReadVec3At(Clip.KeyframeValues, ValueBaseAfter),
-                        Alpha
-                    );
-                    break;
-                }
-                TargetJoint.Translation = glm::mix(V0, V1, Alpha);
+            case asset::AnimationTargetProperty::Translation:
+                TargetJoint.Translation =
+                    Keys.Curved ? CurveBetween(Keys, Vec3Key) : glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Alpha);
                 break;
-            }
-            case asset::AnimationTargetProperty::Rotation: {
-                const core::Quat Q0 = ReadQuatAt(Clip.KeyframeValues, ValueBase0);
-                const core::Quat Q1 = ReadQuatAt(Clip.KeyframeValues, ValueBase1);
-                if (Smooth) {
-                    TargetJoint.Rotation = CatmullRom(
-                        ReadQuatAt(Clip.KeyframeValues, ValueBaseBefore),
-                        Q0,
-                        Q1,
-                        ReadQuatAt(Clip.KeyframeValues, ValueBaseAfter),
-                        Alpha
-                    );
-                    break;
-                }
-                TargetJoint.Rotation = core::SlerpShortest(Q0, Q1, Alpha);
+            case asset::AnimationTargetProperty::Rotation:
+                TargetJoint.Rotation = Keys.Curved ? CurveBetween(Keys, QuatKey)
+                                                   : core::SlerpShortest(QuatKey(Keys.From), QuatKey(Keys.To), Alpha);
                 break;
-            }
-            case asset::AnimationTargetProperty::Scale: {
-                const core::Vec3 S0 = ReadVec3At(Clip.KeyframeValues, ValueBase0);
-                const core::Vec3 S1 = ReadVec3At(Clip.KeyframeValues, ValueBase1);
-                TargetJoint.Scale = glm::mix(S0, S1, Alpha);
+            case asset::AnimationTargetProperty::Scale:
+                TargetJoint.Scale = glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Alpha);
                 break;
-            }
             case asset::AnimationTargetProperty::MorphWeights:
             case asset::AnimationTargetProperty::CameraOrbit:
             case asset::AnimationTargetProperty::EntityField:

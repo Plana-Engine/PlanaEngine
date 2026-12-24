@@ -3,14 +3,17 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "../shaders/GpuTypes.slang"
+#include "GpuArena.h"
+#include "SampledTexture.h"
+#include "plana/core/Result.h"
 #include "plana/render/GpuAssetCache.h"
-#include "plana/render/RenderGraph.h"
 
 namespace plana::render {
 
@@ -18,188 +21,32 @@ inline constexpr rhi::BufferUsage VertexArenaUsage = rhi::BufferUsage::Vertex | 
     rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
 inline constexpr rhi::BufferUsage IndexArenaUsage = rhi::BufferUsage::Index | rhi::BufferUsage::Storage |
     rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
-
-struct RangeBlock {
-    u32 Offset = 0;
-    u32 Count = 0;
-};
-
-class LinearWithFreeListAllocator {
-public:
-    void Reset(u32 CapacityElements) {
-        Capacity = CapacityElements;
-        Used = 0;
-        BlockCount = 0;
-        LiveAllocations = 0;
-    }
-
-    [[nodiscard]] bool Allocate(u32 Count, u32& OutOffset) {
-        if (Count == 0) {
-            OutOffset = 0;
-            return true;
-        }
-        const usize NeededSlots = LiveAllocations + 2u;
-        if (NeededSlots > Blocks.size()) {
-            const usize NewCap = std::max({usize{32u}, NeededSlots, Blocks.size() * 2u});
-            Blocks.resize(NewCap);
-        }
-
-        for (usize Index = 0; Index < BlockCount; ++Index) {
-            if (Blocks[Index].Count >= Count) {
-                OutOffset = Blocks[Index].Offset;
-                if (Blocks[Index].Count == Count) {
-                    const usize TailCount = BlockCount - Index - 1u;
-                    if (TailCount > 0) {
-                        std::memmove(Blocks.data() + Index, Blocks.data() + Index + 1u, TailCount * sizeof(RangeBlock));
-                    }
-                    --BlockCount;
-                } else {
-                    Blocks[Index].Offset += Count;
-                    Blocks[Index].Count -= Count;
-                }
-                ++LiveAllocations;
-                return true;
-            }
-        }
-        if (static_cast<u64>(Used) + static_cast<u64>(Count) > static_cast<u64>(Capacity)) {
-            return false;
-        }
-        OutOffset = Used;
-        Used += Count;
-        ++LiveAllocations;
-        return true;
-    }
-
-    void Free(u32 Offset, u32 Count) noexcept {
-        if (Count == 0 || BlockCount >= Blocks.size()) {
-            return;
-        }
-        if (LiveAllocations > 0) {
-            --LiveAllocations;
-        }
-
-        usize InsertIndex = 0;
-        while (InsertIndex < BlockCount && Blocks[InsertIndex].Offset < Offset) {
-            ++InsertIndex;
-        }
-        const usize TailCount = BlockCount - InsertIndex;
-        if (TailCount > 0) {
-            std::memmove(Blocks.data() + InsertIndex + 1u, Blocks.data() + InsertIndex, TailCount * sizeof(RangeBlock));
-        }
-        Blocks[InsertIndex] = RangeBlock{.Offset = Offset, .Count = Count};
-        ++BlockCount;
-
-        usize WriteIndex = 0;
-        for (usize ReadIndex = 1; ReadIndex < BlockCount; ++ReadIndex) {
-            RangeBlock& Previous = Blocks[WriteIndex];
-            const RangeBlock& Current = Blocks[ReadIndex];
-            if (Previous.Offset + Previous.Count >= Current.Offset) {
-                const u32 MergedEnd = std::max(Previous.Offset + Previous.Count, Current.Offset + Current.Count);
-                Previous.Count = MergedEnd - Previous.Offset;
-            } else {
-                ++WriteIndex;
-                Blocks[WriteIndex] = Current;
-            }
-        }
-        BlockCount = WriteIndex + 1u;
-
-        if (BlockCount > 0) {
-            const RangeBlock& Tail = Blocks[BlockCount - 1u];
-            if (Tail.Offset + Tail.Count == Used) {
-                Used = Tail.Offset;
-                --BlockCount;
-            }
-        }
-    }
-
-    void GrowCapacity(u32 NewCapacity) noexcept {
-        Capacity = std::max(Capacity, NewCapacity);
-    }
-
-    [[nodiscard]] u32 GetCapacity() const noexcept {
-        return Capacity;
-    }
-    [[nodiscard]] u32 GetHighWaterMark() const noexcept {
-        return Used;
-    }
-
-private:
-    u32 Capacity = 0;
-    u32 Used = 0;
-    usize LiveAllocations = 0;
-    usize BlockCount = 0;
-    std::vector<RangeBlock> Blocks;
-};
+inline constexpr rhi::BufferUsage StorageArenaUsage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress;
 
 struct CachedGpuTexture {
     asset::TextureLease CpuLease{};
-    rhi::TextureHandle GpuTexture{};
-    u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
-    bool IsCubemap = false;
+    SampledTexture Gpu{};
     // The CPU asset the GPU copy came from; another one in CpuLease means the asset was swapped.
     asset::TextureAssetHandle UploadedFrom{};
     u64 LastUseMark = 0;
     bool FailureLogged = false;
 };
 
-struct DeferredArenaFreeEntry {
-    u64 RetireTimelineValue = 0;
-    u32 VertexOffset = 0;
-    u32 VertexCount = 0;
-    u32 IndexOffset = 0;
-    u32 IndexCount = 0;
-    u32 ExtraOffset = 0;
-    u32 ExtraCount = 0;
-    u32 SkinOffset = 0;
-    u32 SkinCount = 0;
-    u32 MorphOffset = 0;
-    u32 MorphCount = 0;
-};
-
 struct CachedGpuMaterial {
     asset::MaterialLease CpuLease{};
-    u32 MaterialSlotIndex = 0;
-    std::string AlbedoPath;
-    std::string NormalPath;
-    std::string OrmPath;
-    std::string EmissivePath;
-    std::string CustomPath;
-    std::string RampPath;
-    std::string FaceSdfPath;
-    std::string MatCapPath;
-    std::string DetailNormalPath;
-    std::string ToonControlPath;
-    std::string CustomShaderPath;
-    bool FullyResolved = false;
+    u32 TableIndex = 0;
+    // The CPU asset the table entry was last made from. Null while it loads.
+    asset::MaterialAssetPtr Source;
     u64 LastUseMark = 0;
-};
-
-struct TransparentStringHash {
-    using is_transparent = void;
-
-    [[nodiscard]] usize operator()(std::string_view Text) const noexcept {
-        return std::hash<std::string_view>{}(Text);
-    }
-    [[nodiscard]] usize operator()(const std::string& Text) const noexcept {
-        return std::hash<std::string_view>{}(Text);
-    }
-    [[nodiscard]] usize operator()(const char* Text) const noexcept {
-        return std::hash<std::string_view>{}(Text);
-    }
 };
 
 struct CachedGpuMesh {
     asset::MeshLease CpuLease{};
-    u32 VertexOffset = 0;
-    u32 VertexCount = 0;
-    u32 ExtraOffset = 0;
-    u32 ExtraCount = 0;
-    u32 SkinOffset = 0;
-    u32 SkinCount = 0;
-    u32 MorphOffset = 0;
-    u32 MorphCount = 0;
-    u32 IndexOffset = 0;
-    u32 IndexCount = 0;
+    ArenaRange Vertices;
+    ArenaRange Indices;
+    ArenaRange ExtraVertices;
+    ArenaRange SkinVertices;
+    ArenaRange MorphDeltas;
     std::vector<GpuSubmeshDrawSlice> Submeshes;
     std::vector<std::string> MaterialSlotPaths;
     std::vector<std::string> MorphTargetNames;
@@ -209,119 +56,137 @@ struct CachedGpuMesh {
     u64 LastUseMark = 0;
 };
 
-struct ArenaGrowth {
-    u32 MinSlack = 0;
-    usize ElementBytes = 0;
-    bool IsStorageBuffer = false;
-    rhi::BufferUsage Usage{};
-    const char* DebugName = "";
+// The GPU may still read the range until the device's timeline reaches the value.
+struct PendingArenaFree {
+    u64 RetireTimelineValue = 0;
+    GpuArena* Arena = nullptr;
+    ArenaRange Range;
 };
 
+struct TransparentStringHash {
+    using is_transparent = void;
+
+    [[nodiscard]] usize operator()(std::string_view Text) const noexcept {
+        return std::hash<std::string_view>{}(Text);
+    }
+};
+
+template <typename EntryType>
+using EntriesByPath = std::unordered_map<std::string, EntryType, TransparentStringHash, std::equal_to<>>;
+
+// Loads the asset of a cache entry on its first use, and again after it was unloaded.
+template <typename LeaseType, typename LoadFunction>
+void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitIfLoading, LoadFunction Load) {
+    const asset::AssetLoadState State =
+        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+    if (State == asset::AssetLoadState::Unloaded) {
+        Lease = Load();
+    } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
+        Assets.Wait(Lease.Get());
+    }
+}
+
 struct GpuAssetCache::ImplState {
-    static constexpr u32 InitialMaxVertices = 262144;
-    static constexpr u32 InitialMaxExtraVertices = 65536;
-    static constexpr u32 InitialMaxSkinVertices = 65536;
-    static constexpr u32 InitialMaxMorphDeltas = 65536;
-    static constexpr u32 InitialMaxIndices = 1048576;
     static constexpr u32 MaxMaterials = 2048;
+    static constexpr u32 SolidMaterialIndex = 0;
+    static constexpr u32 CheckerMaterialIndex = 1;
+    static constexpr u32 GridMaterialIndex = 2;
+    static constexpr u32 BuiltinMaterialCount = 3;
 
     rhi::Device* Device = nullptr;
     rhi::SamplerHandle MaterialSampler{};
-    usize MaxUploadBytesPerFrame = 16ULL * 1024ULL * 1024ULL;
+    usize MaxUploadBytesPerFrame = 0;
     usize FrameUploadedBytes = 0;
     usize LastFrameUploadedBytes = 0;
     u64 TotalUploadedBytes = 0;
     bool Initialized = false;
 
-    GraphBuffer VertexBuffer;
-    GraphBuffer ExtraVertexBuffer;
-    GraphBuffer SkinVertexBuffer;
-    GraphBuffer MorphDeltaBuffer;
-    GraphBuffer IndexBuffer;
-    GraphBuffer MaterialBuffer;
+    GpuArena VertexArena{ArenaDescription{
+        .InitialCapacity = 262144,
+        .MinSpareAfterGrowth = 65536,
+        .ElementBytes = sizeof(asset::PbrStaticVertex),
+        .Usage = VertexArenaUsage,
+        .DebugName = "GlobalPbrVertexArena",
+    }};
+    GpuArena IndexArena{ArenaDescription{
+        .InitialCapacity = 1048576,
+        .MinSpareAfterGrowth = 131072,
+        .ElementBytes = sizeof(u32),
+        .Usage = IndexArenaUsage,
+        .DebugName = "GlobalPbrIndexArena",
+    }};
+    GpuArena ExtraVertexArena{ArenaDescription{
+        .InitialCapacity = 65536,
+        .MinSpareAfterGrowth = 32768,
+        .ElementBytes = sizeof(asset::ExtraMeshVertex),
+        .Usage = StorageArenaUsage,
+        .LimitToStorageRange = true,
+        .DebugName = "GlobalExtraVertexArena",
+    }};
+    GpuArena SkinVertexArena{ArenaDescription{
+        .InitialCapacity = 65536,
+        .MinSpareAfterGrowth = 32768,
+        .ElementBytes = sizeof(asset::SkinnedVertexBinary),
+        .Usage = StorageArenaUsage,
+        .LimitToStorageRange = true,
+        .DebugName = "GlobalSkinVertexArena",
+    }};
+    GpuArena MorphDeltaArena{ArenaDescription{
+        .InitialCapacity = 65536,
+        .MinSpareAfterGrowth = 32768,
+        .ElementBytes = sizeof(asset::MorphDeltaVertexBinary),
+        .Usage = StorageArenaUsage,
+        .LimitToStorageRange = true,
+        .DebugName = "GlobalMorphDeltaArena",
+    }};
+    std::vector<PendingArenaFree> PendingArenaFrees;
+    ArenaRange DeformedVertices;
+    // Changes when a vertex or index range is given back, because another mesh may get it next.
     u64 GeometryRevision = 0;
-    RangeBlock DeformedVertices{};
 
-    LinearWithFreeListAllocator VertexArena;
-    LinearWithFreeListAllocator ExtraArena;
-    LinearWithFreeListAllocator SkinArena;
-    LinearWithFreeListAllocator MorphArena;
-    LinearWithFreeListAllocator IndexArena;
+    GraphBuffer MaterialBuffer;
 
-    rhi::TextureHandle DefaultWhiteTexture{};
-    rhi::TextureHandle DefaultBlackTexture{};
-    rhi::TextureHandle DefaultFlatNormalTexture{};
-    rhi::TextureHandle DefaultOrmTexture{};
-    rhi::TextureHandle CheckerTexture{};
-    u32 DefaultWhiteBindless = rhi::Device::InvalidBindlessIndex;
-    u32 DefaultBlackBindless = rhi::Device::InvalidBindlessIndex;
-    u32 DefaultFlatNormalBindless = rhi::Device::InvalidBindlessIndex;
-    u32 DefaultOrmBindless = rhi::Device::InvalidBindlessIndex;
-    u32 CheckerBindless = rhi::Device::InvalidBindlessIndex;
+    SampledTexture White;
+    SampledTexture Black;
+    SampledTexture FlatNormal;
+    SampledTexture NeutralOrm;
+    SampledTexture Checker;
 
     std::array<GpuSubmeshDrawSlice, RenderMeshKindCount> ProceduralSlices{};
-    u32 DefaultSolidMaterialIndex = 0;
-    u32 DefaultCheckerMaterialIndex = 1;
-    u32 DefaultGridMaterialIndex = 2;
-    static constexpr u32 BuiltinMaterialCount = 3;
 
-    std::vector<GpuMaterialData> MaterialCpuTable;
+    // One entry per material index; the shader path is not part of what the GPU reads.
+    std::vector<GpuMaterialData> MaterialTable;
     std::vector<std::string> MaterialCustomShaderPaths;
-    std::vector<u32> FreeMaterialSlots;
+    std::vector<u32> FreeMaterialIndices;
     bool MaterialsDirty = true;
-
-    std::unordered_map<std::string, CachedGpuTexture, TransparentStringHash, std::equal_to<>> TexturesByPath;
-    std::unordered_map<std::string, CachedGpuMaterial, TransparentStringHash, std::equal_to<>> MaterialsByPath;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
-    std::unordered_map<std::string, CachedGpuMesh, TransparentStringHash, std::equal_to<>> MeshesByPath;
-    std::vector<DeferredArenaFreeEntry> PendingArenaFrees;
+
+    EntriesByPath<CachedGpuTexture> TexturesByPath;
+    EntriesByPath<CachedGpuMaterial> MaterialsByPath;
+    EntriesByPath<CachedGpuMesh> MeshesByPath;
     u64 UseMark = 0;
 
-    [[nodiscard]] bool ComputeGrownArenaCapacity(
-        u32 CurrentCap,
-        u32 UsedCount,
-        u32 NeedCount,
-        u32 MinSlack,
-        usize ElementBytes,
-        bool IsStorageBuffer,
-        u32& OutNewCap
-    ) const noexcept;
-
-    [[nodiscard]] bool CreateArenaBuffers();
-    [[nodiscard]] bool CreateDefaultTextures();
-    void ResetBuiltinMaterials();
+    [[nodiscard]] bool CreateMaterialBuffer();
+    [[nodiscard]] core::Result<void> CreateBuiltinTextures();
+    void AddBuiltinMaterials();
     [[nodiscard]] bool UploadProceduralGeometry();
 
+    void RetireArenaRange(GpuArena& Arena, ArenaRange Range);
+    void FreeRetiredArenaRanges();
     void RetireMeshRanges(const CachedGpuMesh& Mesh);
+    void RetireMaterial(const CachedGpuMaterial& Material);
 
-    void RetireMaterialSlot(const CachedGpuMaterial& Material);
-
-    void RetireTextureResources(const CachedGpuTexture& Texture);
-
-    void DrainCompletedArenaFrees();
-
+    // A frame may always upload one asset, however large. ForceImmediate ignores the budget.
     [[nodiscard]] bool CanAffordUpload(usize Bytes, bool ForceImmediate) const noexcept {
-        if (ForceImmediate || FrameUploadedBytes == 0) {
-            return true;
-        }
-        return (FrameUploadedBytes + Bytes) <= MaxUploadBytesPerFrame;
+        return ForceImmediate || FrameUploadedBytes == 0 || FrameUploadedBytes + Bytes <= MaxUploadBytesPerFrame;
+    }
+    void CountUpload(usize Bytes) noexcept {
+        FrameUploadedBytes += Bytes;
+        TotalUploadedBytes += Bytes;
     }
 
-    [[nodiscard]] bool AllocateGrowing(
-        LinearWithFreeListAllocator& Arena,
-        GraphBuffer& Buffer,
-        const ArenaGrowth& Growth,
-        u32 Count,
-        u32& OutOffset
-    );
-
-    [[nodiscard]] bool UploadCookedMesh(
-        CachedGpuMesh& MeshEntry,
-        const asset::MeshAssetData& CpuMesh,
-        bool ForceImmediate
-    );
-
-    static void LogTextureFallback(CachedGpuTexture& Entry, std::string_view Path, std::string_view Reason);
+    // Replaces what the entry had on the GPU. False, with the entry unchanged, when it does not fit now.
+    [[nodiscard]] bool UploadCookedMesh(CachedGpuMesh& Entry, const asset::MeshAssetData& CpuMesh, bool ForceImmediate);
 
     u32 ResolveTextureBindless(
         asset::AssetManager& Assets,
@@ -330,7 +195,19 @@ struct GpuAssetCache::ImplState {
         bool WaitIfLoading
     );
 
-    u32 ResolveMaterialIndex(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
+    // Null when the material table is full.
+    [[nodiscard]] CachedGpuMaterial* FindOrAddMaterial(std::string_view MaterialPath);
+    [[nodiscard]] GpuMaterialData MakeGpuMaterial(
+        asset::AssetManager& Assets,
+        const asset::MaterialAssetData& CpuMaterial,
+        const asset::MaterialBinaryDescription& Description,
+        bool WaitIfLoading
+    );
+    [[nodiscard]] u32 ResolveMaterialIndex(
+        asset::AssetManager& Assets,
+        std::string_view MaterialPath,
+        bool WaitIfLoading
+    );
 };
 
 }  // namespace plana::render

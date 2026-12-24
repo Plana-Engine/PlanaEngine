@@ -337,13 +337,13 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
 
     float ViewDistance = length(CameraRelativePosition);
     uint CascadeIndex = Globals.CascadeCount - 1u;
-    if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
+    if (ViewDistance < Globals.CascadeEndDistances.x) {
         CascadeIndex = 0u;
-    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeSplitsViewZ.y) {
+    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeEndDistances.y) {
         CascadeIndex = 1u;
-    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeSplitsViewZ.z) {
+    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeEndDistances.z) {
         CascadeIndex = 2u;
-    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeSplitsViewZ.w) {
+    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeEndDistances.w) {
         CascadeIndex = 3u;
     } else {
         return 1.0;
@@ -352,8 +352,8 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
     float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDirection,
                                           ReceiverCharacter);
 
-    float SplitEnd = Globals.CascadeSplitsViewZ[CascadeIndex];
-    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeSplitsViewZ[CascadeIndex - 1u];
+    float SplitEnd = Globals.CascadeEndDistances[CascadeIndex];
+    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeEndDistances[CascadeIndex - 1u];
     float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
     if (CascadeIndex + 1u < Globals.CascadeCount && (SplitEnd - ViewDistance) < BlendBand) {
         float NextShadow =
@@ -728,11 +728,11 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
     } else if (Mode == VisualizationModeCsmCascades) {
         float ViewDistance = length(Input.CameraRelativePosition);
-        if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
+        if (ViewDistance < Globals.CascadeEndDistances.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
-        } else if (ViewDistance < Globals.CascadeSplitsViewZ.y) {
+        } else if (ViewDistance < Globals.CascadeEndDistances.y) {
             FinalHdr *= float3(0.6, 1.2, 0.6);
-        } else if (ViewDistance < Globals.CascadeSplitsViewZ.z) {
+        } else if (ViewDistance < Globals.CascadeEndDistances.z) {
             FinalHdr *= float3(0.6, 0.8, 1.3);
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
