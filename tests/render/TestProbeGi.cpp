@@ -399,6 +399,12 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     RegisterMaterial("engine://test/plain", 0.0f, "");
     RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
     RegisterMaterial("engine://test/metal", 1.0f, "");
+    asset::MaterialAssetData Black{};
+    Black.Description.MetallicFactor = 0.0f;
+    for (u32 Channel = 0; Channel < 3u; ++Channel) {
+        Black.Description.BaseColorFactor[Channel] = 0.0f;
+    }
+    Rooms.RegisterMaterial("engine://test/black", std::move(Black));
 
     // The ceiling stays plain, so only the light the other surfaces bounce at it can differ.
     const auto CeilingLuma = [&](const char* MaterialPath) {
@@ -412,8 +418,13 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     const double PlainLuma = CeilingLuma("engine://test/plain");
     const double TexturedLuma = CeilingLuma("engine://test/textured");
     const double MetalLuma = CeilingLuma("engine://test/metal");
-    INFO("ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma);
+    const double BlackLuma = CeilingLuma("engine://test/black");
+    INFO(
+        "ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma
+                              << " black=" << BlackLuma
+    );
     CHECK(PlainLuma > MetalLuma + 0.05);
+    CHECK(MetalLuma > BlackLuma + 0.05);
     CHECK(std::abs(TexturedLuma - PlainLuma) < 0.01);
     Rooms.ShutdownCleanly();
 }
