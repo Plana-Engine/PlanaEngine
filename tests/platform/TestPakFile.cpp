@@ -1,6 +1,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -156,4 +157,28 @@ TEST_CASE("VFS reads say which file failed and why", "[platform][vfs]") {
     REQUIRE_FALSE(PastEnd);
     CHECK(PastEnd.error().Message.find("past the end") != std::string::npos);
     CHECK(Vfs.ReadRange("engine://absent.txt", 0, 1, Small).error().Code == plana::core::ErrorCode::NotFound);
+}
+
+TEST_CASE("A file in a writable mount tells when it was written and can be removed", "[platform][vfs]") {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Folder("plana_vfs_remove");
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize();
+    Vfs.MountDirectory("notes", Folder.Path.generic_string(), 300, true);
+    CHECK_FALSE(Vfs.FindWriteTimeUnixSec("notes://a.txt").has_value());
+    REQUIRE(Vfs.WriteTextAtomic("notes://a.txt", "text"));
+    const i64 NowSec =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const i64 WrittenSec = test::ValueOf(Vfs.FindWriteTimeUnixSec("notes://a.txt"));
+    CHECK(WrittenSec <= NowSec + 2);
+    CHECK(WrittenSec >= NowSec - 60);
+
+    REQUIRE(Vfs.RemoveFile("notes://a.txt"));
+    CHECK_FALSE(Vfs.Exists("notes://a.txt"));
+    const core::Result<void> Again = Vfs.RemoveFile("notes://a.txt");
+    REQUIRE_FALSE(Again);
+    CHECK(Again.error().Code == core::ErrorCode::NotFound);
+    const core::Result<void> NoMount = Vfs.RemoveFile("nowhere://a.txt");
+    REQUIRE_FALSE(NoMount);
+    CHECK(NoMount.error().Code == core::ErrorCode::Refused);
 }

@@ -398,13 +398,12 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
 
     LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 3;
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
-    for (const std::string_view Slot :
-         {"truncated", "newer", "unversioned", "foreign", "missing_scene", "no_such_slot", "Bad Slot"}) {
+    for (const std::string_view Slot : {"truncated", "newer", "unversioned", "foreign", "missing_scene", "Bad Slot"}) {
         INFO(Slot);
         const u64 Start = Engine.GetLogHistory().GetLastSequence();
         LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = core::StringId::FromText(Slot)});
         REQUIRE(Engine.StepFrame());
-        CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+        CHECK(CountErrors(Engine, Start, "Load of save slot") == 1u);
         CHECK(LiveWorld.IsAlive(Kept));
         CHECK(LiveWorld.TryGetResource<ProgressResource>()->KeysFound == 3u);
     }
@@ -413,7 +412,7 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "no_scene"_id});
     REQUIRE(Engine.StepFrame());
-    CHECK(CountErrors(Engine, Start, "SaveGameRequest for slot 'no_scene' failed") == 1u);
+    CHECK(CountErrors(Engine, Start, "Save of save slot 'no_scene' failed") == 1u);
     CHECK_FALSE(std::filesystem::exists(Saves.Path / "no_scene.save.json"));
 }
 
@@ -489,7 +488,7 @@ TEST_CASE(
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "foreign_entity"_id});
     REQUIRE(Engine.StepFrame());
-    CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+    CHECK(CountErrors(Engine, Start, "Load of save slot") == 1u);
     CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 5.0, 0.0});
 }
 

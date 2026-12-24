@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/JobPools.h"
@@ -271,6 +272,7 @@ core::Result<void> Runtime::PrepareWorld() {
     }
     WatchTuningConfigs();
     LoadPlayerSettings();
+    Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
 

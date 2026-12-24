@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -17,8 +18,8 @@ bool GameStateResource::Has(core::StringId State) const {
     return std::ranges::contains(States, State);
 }
 
-bool GameStateResource::IsPaused() const {
-    return std::ranges::contains(PausedStates, Current);
+bool GameStateResource::HasPause(core::StringId State) const {
+    return std::ranges::contains(PauseStates, State);
 }
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
@@ -28,14 +29,20 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Describe("Every state of the game, in order")
             .Field("Initial", &GameStateResource::Initial)
             .Describe("State a scene with a GameStart enters on its first tick")
-            .Field("PausedStates", &GameStateResource::PausedStates)
-            .Describe("States that pause the game while it is in them")
             .Field("Current", &GameStateResource::Current)
             .Describe("State the game is in")
             .Field("Exited", &GameStateResource::Exited)
             .Describe("State left this tick")
             .Field("Entered", &GameStateResource::Entered)
             .Describe("State entered this tick")
+            .Field("PauseStates", &GameStateResource::PauseStates)
+            .Describe("Every pause of the game (its menu, settings), in order")
+            .Field("Pause", &GameStateResource::Pause)
+            .Describe("The pause over the state; empty while the game runs")
+            .Field("PauseExited", &GameStateResource::PauseExited)
+            .Describe("Pause left this tick")
+            .Field("PauseEntered", &GameStateResource::PauseEntered)
+            .Describe("Pause entered this tick")
             .Build();
     return Descriptor;
 }
@@ -52,9 +59,21 @@ const core::TypeDescriptor& GameStartComponent::DescribeType() {
 
 const core::TypeDescriptor& GameStateChangeRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<GameStateChangeRequest>("Moves the game to another flow state")
+        core::TypeBuilder<GameStateChangeRequest>(
+            "Leaves the game's flow state and enters the next one, also when it is the same state (a restart). A pause "
+            "ends with the state it is over"
+        )
             .Field("Next", &GameStateChangeRequest::Next)
             .Describe("State to enter: a name from GameState.States")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& GamePauseRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GamePauseRequest>("Pauses the game, changes its pause, or resumes it; its flow state stays")
+            .Field("Next", &GamePauseRequest::Next)
+            .Describe("Pause to enter: a name from GameState.PauseStates; empty resumes the game")
             .Build();
     return Descriptor;
 }
@@ -65,7 +84,7 @@ const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
             "Despawns the entity and its children when the game leaves a flow state"
         )
             .Field("State", &DespawnOnExitComponent::State)
-            .Describe("Game state (a name from GameState.States) whose end removes the entity")
+            .Describe("Game state or pause (a name from GameState.States or PauseStates) whose end removes the entity")
             .Build();
     return Descriptor;
 }
@@ -94,19 +113,14 @@ void RegisterGameStateTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<GameStartComponent>();
     TargetWorld.RegisterComponent<DespawnOnExitComponent>();
     TargetWorld.RegisterRequest<GameStateChangeRequest>();
+    TargetWorld.RegisterRequest<GamePauseRequest>();
     TargetWorld.RegisterRequest<SceneLoadRequest>();
     TargetWorld.RegisterRequest<GameQuitRequest>();
 }
 
-core::Result<void> SetGameStates(
-    world::World& TargetWorld,
-    std::vector<core::StringId> StateNames,
-    core::StringId Initial,
-    std::vector<core::StringId> PausedStates
-) {
-    if (TargetWorld.TryGetResource<GameStateResource>() != nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "the game already registered its game state; a game has one");
-    }
+namespace {
+
+[[nodiscard]] core::Result<void> CheckStateNames(const std::vector<core::StringId>& StateNames) {
     if (StateNames.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "a game state enum needs at least one state");
     }
@@ -114,27 +128,58 @@ core::Result<void> SetGameStates(
         Unique.size() != StateNames.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
     }
+    return {};
+}
+
+}  // namespace
+
+core::Result<void> SetGameStates(
+    world::World& TargetWorld,
+    std::vector<core::StringId> StateNames,
+    core::StringId Initial
+) {
+    if (TargetWorld.TryGetResource<GameStateResource>() != nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the game already registered its game state; a game has one");
+    }
+    if (core::Result<void> Checked = CheckStateNames(StateNames); !Checked) {
+        return Checked;
+    }
     if (!std::ranges::contains(StateNames, Initial)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
-    for (const core::StringId Paused : PausedStates) {
-        if (!std::ranges::contains(StateNames, Paused)) {
+    TargetWorld.SetResource(GameStateResource{.States = std::move(StateNames), .Initial = Initial});
+    return {};
+}
+
+core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::StringId> StateNames) {
+    auto* const State = TargetWorld.TryGetResource<GameStateResource>();
+    if (State == nullptr) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "a pause is over a game state; register the game state (RegisterGameState) first"
+        );
+    }
+    if (!State->PauseStates.empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the game already registered its pause states; a game has one enum"
+        );
+    }
+    if (core::Result<void> Checked = CheckStateNames(StateNames); !Checked) {
+        return Checked;
+    }
+    for (const core::StringId Name : StateNames) {
+        if (State->Has(Name)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("paused game state '{}' is not one of the states", Paused.GetText())
+                std::format("'{}' names a game state and a pause; systems are added by that name", Name.GetText())
             );
         }
     }
-    TargetWorld.SetResource(
-        GameStateResource{
-            .States = std::move(StateNames),
-            .Initial = Initial,
-            .PausedStates = std::move(PausedStates),
-        }
-    );
+    State->PauseStates = std::move(StateNames);
     return {};
 }
 
@@ -144,53 +189,88 @@ using StateTransitionWorld = world::SystemWorld<
     world::Reads<GameStartComponent>,
     world::Writes<GameStateResource>,
     world::Sends<>,
-    world::Takes<GameStateChangeRequest>>;
+    world::Takes<GameStateChangeRequest, GamePauseRequest>>;
+
+// Of several requests in one tick the last one wins.
+template <typename RequestType>
+[[nodiscard]] std::optional<core::StringId> TakeNextState(StateTransitionWorld& World) {
+    const std::vector<RequestType> Requests = World.TakeRequests<RequestType>();
+    if (Requests.empty()) {
+        return std::nullopt;
+    }
+    if (Requests.size() > 1) {
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one ('{}') wins",
+            Requests.size(),
+            RequestType::DescribeType().Name,
+            Requests.back().Next.GetText()
+        );
+    }
+    return Requests.back().Next;
+}
+
+void EnterPause(GameStateResource& State, core::StringId Next) {
+    if (State.IsPaused()) {
+        State.PauseExited = State.Pause;
+    }
+    State.Pause = Next;
+    State.PauseEntered = Next;
+}
+
+void ChangePause(GameStateResource& State, core::StringId Next) {
+    if (!Next.IsEmpty() && !State.HasPause(Next)) {
+        PLANA_LOG_ERROR("GamePauseRequest to unknown pause '{}' refused", Next.GetText());
+    } else if (State.Current.IsEmpty()) {
+        PLANA_LOG_ERROR("GamePauseRequest '{}' refused: the game is in no state to pause", Next.GetText());
+    } else {
+        EnterPause(State, Next);
+    }
+}
 
 void TransitionGameState(StateTransitionWorld& World) {
-    std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
+    const std::optional<core::StringId> Asked = TakeNextState<GameStateChangeRequest>(World);
+    const std::optional<core::StringId> AskedPause = TakeNextState<GamePauseRequest>(World);
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
-        if (!Requests.empty()) {
-            PLANA_LOG_WARN("GameStateChangeRequest dropped: the game registered no game state");
+        if (Asked.has_value() || AskedPause.has_value()) {
+            PLANA_LOG_WARN("Game state request dropped: the game registered no game state");
         }
         return;
     }
     State->Exited = {};
     State->Entered = {};
-    core::StringId Next = State->Current;
-    if (Next.IsEmpty() && World.Find<GameStartComponent>().IsValid()) {
+    State->PauseExited = {};
+    State->PauseEntered = {};
+    core::StringId Next;
+    if (State->Current.IsEmpty() && World.Find<GameStartComponent>().IsValid()) {
         Next = State->Initial;
     }
-    if (Requests.size() > 1) {
-        PLANA_LOG_WARN(
-            "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
-            Requests.size(),
-            Requests.back().Next.GetText()
-        );
-    }
-    if (!Requests.empty()) {
-        if (State->Has(Requests.back().Next)) {
-            Next = Requests.back().Next;
+    if (Asked.has_value()) {
+        if (State->Has(*Asked)) {
+            Next = *Asked;
         } else {
-            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Requests.back().Next.GetText());
+            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Asked->GetText());
         }
     }
-    if (Next == State->Current) {
-        return;
+    if (!Next.IsEmpty()) {
+        EnterPause(*State, {});
+        State->Exited = std::exchange(State->Current, Next);
+        State->Entered = Next;
     }
-    State->Exited = std::exchange(State->Current, Next);
-    State->Entered = Next;
+    if (AskedPause.has_value()) {
+        ChangePause(*State, *AskedPause);
+    }
 }
 
 using DespawnOnExitWorld = world::SystemWorld<world::Reads<GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
 
 void DespawnOnExit(DespawnOnExitWorld& World) {
     const GameStateResource* const State = World.TryGetResource<GameStateResource>();
-    if (State == nullptr || State->Exited.IsEmpty()) {
+    if (State == nullptr || (State->Exited.IsEmpty() && State->PauseExited.IsEmpty())) {
         return;
     }
     World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {
-        if (Despawn.State == State->Exited) {
+        if (!Despawn.State.IsEmpty() && (Despawn.State == State->Exited || Despawn.State == State->PauseExited)) {
             World.GetCommands().Despawn(Entity);
         }
     });
@@ -217,7 +297,16 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
     if (!Added) {
         return Added;
     }
-    return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);
+    for (const char* const Name : {
+             "gameplay.apply_pause_exit",
+             "gameplay.apply_state_exit",
+             "gameplay.apply_state_enter",
+         }) {
+        if (Added = Systems.AddSyncPoint(Name, world::SystemStage::StateTransition); !Added) {
+            return Added;
+        }
+    }
+    return {};
 }
 
 }  // namespace plana::gameplay

@@ -58,8 +58,10 @@ struct PendingSceneLoad {
 };
 
 struct PendingSaveGame {
+    std::vector<core::StringId> DeleteSlots;
     std::optional<core::StringId> SaveSlot;
     std::optional<core::StringId> LoadSlot;
+    std::vector<gameplay::SaveSlotResultMessage> Results;
 };
 
 struct PendingUiScreens {
@@ -212,6 +214,8 @@ struct Runtime::Impl {
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
+    bool SaveSlotsAreRecorded = false;
     bool GameQuitPending = false;
     world::PlayerSettings SettingsInFile;
     PendingUiScreens UiScreenChanges;

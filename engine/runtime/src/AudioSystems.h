@@ -102,6 +102,8 @@ private:
     [[nodiscard]] u32 NextDraw() noexcept;
     [[nodiscard]] f32 DrawAmbientWait(const world::AmbientSoundComponent& Ambient);
     [[nodiscard]] const std::vector<u8>& GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound);
+    // Sounds in the world stop with it while the game is paused; 2D ones (UI, music) play on.
+    void HoldWorldSounds(audio::AudioEngine& Audio, bool Held);
     void CloseEndedVoices(audio::AudioEngine& Audio);
     void AddStart(
         PlaySoundsWorld& World,
@@ -129,6 +131,7 @@ private:
     static constexpr usize MaxVoices = 64;
 
     audio::SoundCueLibrary Cues;
+    bool WorldSoundsHeld = false;
     u32 DrawCount = 0;
     f32 ReverbDecaySec = DryReverbDecaySec;
     f32 ReverbWetGain = 0.0f;

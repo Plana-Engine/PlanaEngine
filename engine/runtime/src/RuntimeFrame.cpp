@@ -430,6 +430,7 @@ std::optional<f64> Runtime::RunFixedTick(
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
+    AnswerSaveSlotRequests();
     ApplyPendingUiScreens();
 
     Context.Input.ClearKeyTransitions();
@@ -490,7 +491,6 @@ gameplay::PlayerInputs Runtime::ResolveTickInput(
     RecordTickInput(TickInputs, InOutTime.DeltaSec);
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
         InOutTime.DeltaSec = 0.0;
-        InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
     Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;

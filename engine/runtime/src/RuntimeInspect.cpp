@@ -111,6 +111,7 @@ core::Json Runtime::Impl::InspectGame() const {
     };
     if (const auto* States = ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
         Game["game_state"] = std::string(States->Current.GetText());
+        Game["game_pause"] = std::string(States->Pause.GetText());
         Game["initial_game_state"] = std::string(States->Initial.GetText());
     }
     return Game;

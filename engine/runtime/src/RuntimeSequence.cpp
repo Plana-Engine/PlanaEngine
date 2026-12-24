@@ -24,6 +24,7 @@
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -239,6 +240,7 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
 void SyncTrackMusic(
     const SequenceTrack& Track,
     const SequenceTick& Tick,
+    bool TimeRuns,
     SequenceTrackCache& Cache,
     audio::AudioEngine& Audio,
     u32 SampleRate
@@ -246,14 +248,15 @@ void SyncTrackMusic(
     if (!Cache.Stream.IsValid()) {
         return;
     }
-    if (Tick.Playing && !Cache.StreamPlaying) {
+    const bool Playing = Tick.Playing && TimeRuns;
+    if (Playing && !Cache.StreamPlaying) {
         const f64 AudioTime = static_cast<f64>(Tick.TimeSec) + static_cast<f64>(Track.OffsetSec);
         const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
         const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
         Audio.SeekToFrame(Cache.Stream, Frame);
         Audio.Play(Cache.Stream, Delay);
         Cache.StreamPlaying = true;
-    } else if (!Tick.Playing && Cache.StreamPlaying) {
+    } else if (!Playing && Cache.StreamPlaying) {
         Audio.Pause(Cache.Stream);
         Cache.StreamPlaying = false;
     }
@@ -368,11 +371,12 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
 
 void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips, u32 SampleRate) {
     audio::AudioEngine& Audio = At.World.GetResource<audio::AudioEngine>();
+    const bool TimeRuns = !At.World.GetResource<world::FixedTime>().PausedByGame;
     bool CameraBound = false;
     for (usize Index = 0; Index < At.Sequence.Tracks.size(); ++Index) {
         const SequenceTrack& Track = At.Sequence.Tracks[Index];
         if (Track.Type == SequenceTrackType::Audio) {
-            SyncTrackMusic(Track, At.Tick, At.Cache.Tracks[Index], Audio, SampleRate);
+            SyncTrackMusic(Track, At.Tick, TimeRuns, At.Cache.Tracks[Index], Audio, SampleRate);
             continue;
         }
         if (!At.Tick.Applied) {

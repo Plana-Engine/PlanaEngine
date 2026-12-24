@@ -60,7 +60,10 @@ namespace plana::gameplay {
 class IGameModule;
 struct PlayerInputs;
 struct SaveGameContents;
+struct SaveSlotItem;
+struct SaveSlotResultMessage;
 struct UiActionRequest;
+enum class SaveSlotOperation : u8;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -582,6 +585,16 @@ private:
     void WritePlayerSettingsIfChanged();
     [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
+    [[nodiscard]] core::Result<void> DeleteSaveSlot(core::StringId Slot);
+    [[nodiscard]] std::vector<gameplay::SaveSlotItem> ListSaveSlots() const;
+    void NoteSaveSlotResult(
+        core::StringId Slot,
+        gameplay::SaveSlotOperation Operation,
+        const core::Result<void>& Outcome
+    );
+    void AnswerSaveSlotRequests();
+    void SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result);
+    void RepeatSaveSlotAnswers();
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
     void ApplyPendingGameQuit();

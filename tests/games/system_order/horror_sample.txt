@@ -50,6 +50,11 @@ Gameplay horror_sample.use_doors
     <- horror_sample.pick_up_keys (reads KeyRing)
 Gameplay horror_sample.use_drawers
     <- horror_sample.use_doors (After in horror_sample.use_drawers)
+StateTransition gameplay.apply_state_enter
+    <- horror_sample.open_caught_screen (Before in horror_sample.open_caught_screen)
+    <- horror_sample.open_escaped_screen (Before in horror_sample.open_escaped_screen)
+    <- horror_sample.open_playing_screen (Before in horror_sample.open_playing_screen)
+    <- horror_sample.open_title_screen (Before in horror_sample.open_title_screen)
 StateTransition gameplay.despawn_on_exit
     <- horror_sample.close_caught_screen (Before in horror_sample.close_caught_screen)
     <- horror_sample.close_escaped_screen (Before in horror_sample.close_escaped_screen)
@@ -57,12 +62,16 @@ StateTransition gameplay.despawn_on_exit
     <- horror_sample.close_title_screen (Before in horror_sample.close_title_screen)
     <- horror_sample.stop_characters (Before in horror_sample.stop_characters)
 StateTransition horror_sample.close_caught_screen
+    <- gameplay.apply_pause_exit (After in horror_sample.close_caught_screen)
     <- gameplay.state_transition (After in horror_sample.close_caught_screen)
 StateTransition horror_sample.close_escaped_screen
+    <- gameplay.apply_pause_exit (After in horror_sample.close_escaped_screen)
     <- gameplay.state_transition (After in horror_sample.close_escaped_screen)
 StateTransition horror_sample.close_playing_screen
+    <- gameplay.apply_pause_exit (After in horror_sample.close_playing_screen)
     <- gameplay.state_transition (After in horror_sample.close_playing_screen)
 StateTransition horror_sample.close_title_screen
+    <- gameplay.apply_pause_exit (After in horror_sample.close_title_screen)
     <- gameplay.state_transition (After in horror_sample.close_title_screen)
 StateTransition horror_sample.open_caught_screen
     <- gameplay.apply_state_exit (After in horror_sample.open_caught_screen)
@@ -73,4 +82,5 @@ StateTransition horror_sample.open_playing_screen
 StateTransition horror_sample.open_title_screen
     <- gameplay.apply_state_exit (After in horror_sample.open_title_screen)
 StateTransition horror_sample.stop_characters
+    <- gameplay.apply_pause_exit (After in horror_sample.stop_characters)
     <- gameplay.state_transition (After in horror_sample.stop_characters)
