@@ -115,10 +115,8 @@ namespace {
     };
 }
 
-// Jolt solves bodies in an order that depends on their ids, and new bodies get the ids of the ones that are gone. So
-// new bodies move the same after a restore only if the free ids come out in the same order. Jolt does not show that
-// order: placeholder bodies take every free id, up to the first that was never used, and GiveBackBodyIds frees them.
-// Each id is returned as it was last used, with a sequence number of 0 when it never was.
+// Jolt solves bodies in the order of their ids and gives new bodies the ids of removed ones, but does not show which
+// come next. So bodies are made until one gets an id that was never used. A returned id says how it was last used.
 [[nodiscard]] std::vector<JPH::BodyID> TakeFreeBodyIds(JoltSimulationState& Sim) {
     JPH::BodyIDVector Live;
     Sim.JoltSystem.GetBodies(Live);
@@ -147,8 +145,7 @@ void GiveBackBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> Take
     for (const JPH::BodyID Id : Taken | std::views::reverse) {
         Bodies.DestroyBody(JPH::BodyID(Id.GetIndex(), static_cast<JPH::uint8>(Id.GetSequenceNumber() + 1)));
     }
-    // Making a body with a given id sets how often Jolt thinks its index was used; the last id freed is given out
-    // first.
+    // The last id freed is the first given out.
     for (const JPH::BodyID Id : Order) {
         const JPH::Body* const Body = Bodies.CreateBodyWithID(Id, PlaceholderBody(Sim));
         PLANA_VERIFY(Body != nullptr, "A free body id could not be taken");
