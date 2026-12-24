@@ -436,6 +436,32 @@ const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     return Description;
 }
 
+namespace {
+
+// Sides are left, top, right, bottom.
+[[nodiscard]] NodeArea Shrink(const NodeArea& Area, const core::Vec4& Sides) noexcept {
+    const core::Vec2 TopLeft{Sides.x, Sides.y};
+    const core::Vec2 BottomRight{Sides.z, Sides.w};
+    return {
+        .MinPixels = Area.MinPixels + TopLeft,
+        .SizePixels = glm::max(Area.SizePixels - TopLeft - BottomRight, core::Vec2{0.0f, 0.0f}),
+    };
+}
+
+}  // namespace
+
+NodeArea NodeRuntimeComponent::InsideBorder() const noexcept {
+    return Shrink({.MinPixels = PositionPixels, .SizePixels = SizePixels}, BorderPixels);
+}
+
+NodeArea NodeRuntimeComponent::InsidePadding() const noexcept {
+    return Shrink(InsideBorder(), PaddingPixels);
+}
+
+core::Vec2 NodeRuntimeComponent::ScrollReachPixels() const noexcept {
+    return glm::max(ContentSizePixels - InsideBorder().SizePixels, core::Vec2{0.0f, 0.0f});
+}
+
 const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeRuntimeComponent>("Where layout put a Node, in display pixels")

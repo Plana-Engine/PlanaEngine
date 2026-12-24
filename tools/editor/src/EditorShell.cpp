@@ -568,8 +568,7 @@ std::optional<std::pair<f32, f32>> FindScroll(const world::World& Shell, std::st
     if (Placed == nullptr || Scroll == nullptr) {
         return std::nullopt;
     }
-    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
-    return std::pair{std::max(Placed->ContentSizePixels.y - Visible, 0.0f), Scroll->OffsetPixels.y};
+    return std::pair{Placed->ScrollReachPixels().y, Scroll->OffsetPixels.y};
 }
 
 }  // namespace

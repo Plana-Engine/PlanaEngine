@@ -105,12 +105,11 @@ RetargetRigPair BuildRetargetRigPair(
     for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
         const asset::HumanoidBoneMapping& SourceMap = SourceAvatar.Bones[BoneIndex];
         const asset::HumanoidBoneMapping& TargetMap = TargetAvatar.Bones[BoneIndex];
-        if (!SourceMap.IsMapped() || !TargetMap.IsMapped() ||
-            std::cmp_greater_equal(TargetMap.JointIndex, TargetJointCount)) {
+        if (!SourceMap.IsMapped() || !IsValidJointIndex(TargetMap.JointIndex, TargetJointCount)) {
             continue;
         }
         if (OptionalSourceSkeleton != nullptr &&
-            std::cmp_greater_equal(SourceMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
+            !IsValidJointIndex(SourceMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
             continue;
         }
 
@@ -167,8 +166,7 @@ void SampleClipRetargeted(
         Scratch.TargetModelScales[JIndex] = ParentModelScale * OutLocalPoses[JIndex].Scale;
 
         const RetargetJointMap& Map = OptionalRigPair->TargetJoints[JIndex];
-        if (Map.IsMapped && Map.SourceJointIndex >= 0 &&
-            std::cmp_less(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
+        if (Map.IsMapped && IsValidJointIndex(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
             const auto SourceU = static_cast<usize>(Map.SourceJointIndex);
             const core::Quat SourceAnimationModelRotation = core::ExtractRotation(Scratch.SourceModelMatrices[SourceU]);
             const core::Quat DeltaFromTPose =

@@ -90,6 +90,22 @@ struct RaycastQuery {
     core::Vec3 Direction = -core::Axis::Up;
     f64 MaxDistance = 1000.0;
     PhysicsQueryFilter Filter{};
+
+    // A ray that ends StopShortM before To, so what stands at To does not block it. A ray without length hits nothing.
+    [[nodiscard]] static RaycastQuery Between(
+        const core::WorldPosition64& From,
+        const core::WorldPosition64& To,
+        f64 StopShortM,
+        const PhysicsQueryFilter& Filter
+    ) noexcept {
+        const core::DVec3 Offset = To.OffsetFrom(From);
+        return {
+            .Origin = From,
+            .Direction = core::Vec3{Offset},
+            .MaxDistance = glm::length(Offset) - StopShortM,
+            .Filter = Filter,
+        };
+    }
 };
 
 struct RaycastHit {
@@ -216,7 +232,6 @@ struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
     u32 MaxBodies = 16384;
     u32 MaxContactConstraints = 16384;
-    u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;
     u32 VelocitySteps = 10;
     u32 PositionSteps = 2;
 };

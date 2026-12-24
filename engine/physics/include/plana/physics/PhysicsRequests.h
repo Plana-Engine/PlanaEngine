@@ -48,6 +48,14 @@ struct BodyImpulseRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct BodyBuoyancyRequest {
+    world::EntityRef Target{};
+    core::WorldPosition64 WaterSurface{};
+    core::Vec3 WaterVelocityMps{0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct TeleportRequest {
     world::EntityRef Target{};
     core::WorldPosition64 Position{};

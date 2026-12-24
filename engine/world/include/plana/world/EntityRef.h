@@ -30,7 +30,7 @@ namespace plana::core {
 
 template <>
 struct FieldCodec<world::EntityRef> {
-    static constexpr FieldKind Kind = FieldKind::Uuid;
+    static constexpr FieldKind Kind = FieldKind::EntityRef;
 
     [[nodiscard]] static core::Json ToJson(const world::EntityRef& Value) {
         return FieldCodec<Uuid>::ToJson(Value.Id);

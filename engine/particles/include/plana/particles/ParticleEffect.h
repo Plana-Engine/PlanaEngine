@@ -79,6 +79,10 @@ struct ParticleSpawnSettings {
     u32 BurstCount = 0;
     f32 BurstIntervalSec = 0.0f;
     f32 DurationSec = 0.0f;
+
+    [[nodiscard]] bool SpawnsOverTime() const noexcept {
+        return RatePerSec > 0.0f || BurstIntervalSec > 0.0f;
+    }
 };
 
 struct ParticleLifetime {

@@ -20,6 +20,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
 #include "plana/world/Components.h"
+#include "plana/world/EntityRef.h"
 
 TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-trip", "[core][uuid]") {
     using plana::core::Uuid;
@@ -458,7 +459,7 @@ struct ListProbe {
     std::vector<plana::u32> Counts;
     std::vector<plana::core::Vec3> PointsM;
     std::vector<std::string> Names;
-    std::vector<plana::core::Uuid> Links;
+    std::vector<plana::world::EntityRef> Links;
 };
 
 const plana::core::TypeDescriptor& DescribeListProbe() {
@@ -493,7 +494,7 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     CHECK(Probe.PointsM[1] == plana::core::Vec3{3.0f, 4.0f, 5.0f});
     CHECK(Probe.Names == std::vector<std::string>{"door_a", "door_b"});
     REQUIRE(Probe.Links.size() == 1u);
-    CHECK(Probe.Links[0] == Link);
+    CHECK(Probe.Links[0].Id == Link);
 
     Json Serialized = Description.ToJson(&Probe, plana::core::FieldFilter::Saved);
     CHECK(Serialized["counts"] == Patch["counts"]);
@@ -523,7 +524,7 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     Json Schema = Description.BuildJsonSchema();
     CHECK(Schema["properties"]["names"]["type"] == "array");
     CHECK(Schema["properties"]["names"]["items"]["type"] == "string");
-    CHECK(Schema["properties"]["links"]["items"]["format"] == "uuid");
+    CHECK(Schema["properties"]["links"]["items"]["format"] == "entity name or uuid");
     CHECK(Schema["properties"]["counts"]["items"]["maximum"] == 10.0);
     CHECK(Schema["properties"]["points_m"]["items"]["maxItems"] == 3);
     CHECK(Schema["properties"]["points_m"]["items"]["items"]["minimum"] == 0.0);

@@ -268,7 +268,8 @@ AiChatPanel::AiChatPanel(
     , StateDirectory(std::move(ChatState.Directory))
     , StateLock(std::move(ChatState.Lock))
     , AgentPort(RestartAgentPort)
-    , AutoConnect(ConnectAtStart)
+    // What the launcher installed is no checkout: there the agent starts only when the user asks for the chat.
+    , AutoConnect(ConnectAtStart && !FindRepositoryRoot(GetExecutableDirectory()).empty())
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
@@ -733,12 +734,7 @@ bool AiChatPanel::StartRebuild() {
         );
         return false;
     }
-    const core::Result<void> Started = Rebuild.Start(
-        RepositoryRoot,
-        BuildDirectory,
-        platform::Utf8ToPath(platform::GetCurrentExecutablePath()),
-        StateDirectory / "rebuild.log"
-    );
+    const core::Result<void> Started = Rebuild.Start(RepositoryRoot, BuildDirectory, StateDirectory / "rebuild.log");
     if (!Started) {
         Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild did not start: {}", Started.error().Message));
         return false;

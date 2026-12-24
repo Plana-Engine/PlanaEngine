@@ -674,6 +674,10 @@ private:
                     *Current = std::move(Candidate);
                     return {};
                 },
+                .Check = [](const core::Json& Values) -> core::Result<void> {
+                    TuningType Candidate{};
+                    return TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFilter::Editable);
+                },
                 .GameOwned = GameOwned,
             }
         );

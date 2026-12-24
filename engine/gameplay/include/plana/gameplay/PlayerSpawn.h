@@ -1,8 +1,6 @@
 #pragma once
 
 #include <optional>
-#include <string_view>
-#include <vector>
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
@@ -19,12 +17,6 @@ namespace plana::gameplay {
 
 struct PlayerStartComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct JoinedPlayers {
-    static constexpr std::string_view ResourceName = "JoinedPlayers";
-
-    std::vector<world::EntityRef> Players;
 };
 
 inline constexpr f64 PlayerStartOccupiedRadiusM = 1.0;

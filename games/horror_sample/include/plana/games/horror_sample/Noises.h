@@ -15,7 +15,7 @@ namespace plana::games::horror_sample {
 
 struct RunningNoiseComponent {
     f32 MinSpeedMps = 3.0f;
-    f32 RangeM = 12.0f;
+    f32 RangeM = 10.5f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

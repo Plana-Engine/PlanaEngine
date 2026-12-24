@@ -390,18 +390,18 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
 }
 
 core::Result<void> GltfCookJob::CookMaterials() {
-    MaterialResultPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
+    CookedMaterials.reserve(std::max<usize>(1u, Gltf.materials.size()));
     for (usize MaterialIndex = 0; MaterialIndex < Gltf.materials.size(); ++MaterialIndex) {
         if (core::Result<void> Step = CookMaterial(MaterialIndex); !Step) {
             return Step;
         }
     }
-    if (MaterialResultPaths.empty()) {
+    if (CookedMaterials.empty()) {
         core::Result<std::string> FallbackMaterial = EnsureDefaultMaterialPath();
         if (!FallbackMaterial) {
             return core::Fail(std::move(FallbackMaterial).error());
         }
-        MaterialResultPaths.push_back(*std::move(FallbackMaterial));
+        CookedMaterials.push_back({.LogicalPath = *std::move(FallbackMaterial)});
     }
     return {};
 }
@@ -618,8 +618,10 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         return Saved;
     }
     ++Summary.MaterialsCooked;
-    MaterialResultPaths.push_back(MaterialData.LogicalPath);
-    MaterialResultIsToon.push_back(MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon);
+    CookedMaterials.push_back({
+        .LogicalPath = MaterialData.LogicalPath,
+        .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
+    });
     return {};
 }
 

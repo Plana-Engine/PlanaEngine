@@ -20,6 +20,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderExtract.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/InputTickLog.h"
@@ -440,6 +441,8 @@ public:
     [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
     [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
+    // Reads every JSON file below engine:// and game:// and changes nothing.
+    [[nodiscard]] ContentCheck CheckContent() const;
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
@@ -483,7 +486,7 @@ private:
     void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
-    void LoadTuningConfigs();
+    void WatchTuningConfigs();
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
@@ -496,7 +499,7 @@ private:
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
-    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void SendUiAction(const gameplay::UiActionRequest& Request);
@@ -615,15 +618,15 @@ private:
         std::string_view LogicalPath,
         const core::Json& Root,
         std::string Text,
-        const gameplay::SaveGameContents* Save = nullptr,
-        const core::Json& InstanceEdits = core::Json::MakeObject()
+        const gameplay::SaveGameContents* Save,
+        const world::SceneEditSet& InstanceEdits
     );
     struct SceneFileForEdits;
     [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
         std::string_view LogicalPath,
         const gameplay::SaveGameContents* Save
     );
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> PutEditsOnLoadedScene(
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReplaceWorldFromEditedScene(
         std::string_view LogicalPath,
         SceneFileForEdits File,
         world::SceneEditSet Edits,

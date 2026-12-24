@@ -234,7 +234,8 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "Init",
         "LengthSq",
         "TempAllocator",
-        "TempAllocatorImpl",  # Jolt
+        "TempAllocatorImpl",
+        "TempAllocatorImplWithMallocFallback",  # Jolt
         "SampleCmpLevelZero",  # Slang texture method
         "RayDesc",  # Slang ray query ray
         "SessionDesc",
@@ -253,6 +254,13 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "UpdateProcThreadAttribute",
         "GetProcAddress",
         "DeleteProcThreadAttributeList",
+        "CoTaskMemFree",
+        "DefWindowProcW",
+        "GetDesc1",
+        "SetWindowPos",
+        "SHCreateMemStream",
+        "ShlObj",
+        "ShObjIdl",
         "WinSock2",  # Win32
         "DbgHelp",
         "WinDbg",
