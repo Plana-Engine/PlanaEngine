@@ -536,7 +536,8 @@ static const float FarAwayMeters = 1e6;
 
 // How much light the emitter's other puffs let through to P from a light Distance away in Direction. Light scattered on
 // the way still arrives, so thick smoke turns dim and not black.
-float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, float3 Direction, float Distance) {
+float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, float3 Direction, float Distance,
+                        float PathLength = 1.0) {
     uint Stride = (Emitter.Capacity + MaxShadingPuffs - 1u) / MaxShadingPuffs;
     float Depth = 0.0;
     for (uint Local = OwnLocal % Stride; Local < Emitter.Capacity; Local += Stride) {
@@ -552,7 +553,7 @@ float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, flo
         float InFrontOfLight = smoothstep(-1.0, 1.0, Along) - smoothstep(-1.0, 1.0, Along - Distance / Radius);
         Depth += Other.ColorAndOpticalDepth.w * exp(-AsideSquared) * InFrontOfLight;
     }
-    Depth *= float(Stride);
+    Depth *= float(Stride) * PathLength;
     return 0.6 * exp(-Depth) + 0.3 * exp(-0.3 * Depth) + 0.1 * exp(-0.08 * Depth);
 }
 
@@ -622,15 +623,19 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Sides.Axis = { Axes.X, Axes.Y, normalize(cross(Axes.X, Axes.Y)) };
 
     // The sky is one wide light on each side: a sixth of the sphere, seen past the other puffs.
+    // Light at a slant makes the way through the smoke 5/3 as long on average.
     static const float SkyShare = 2.0 / 3.0;
+    static const float SkyPathLength = 5.0 / 3.0;
     SixWayLight Light;
     float4 CornerLuminance = float4(0.0, 0.0, 0.0, 0.0);
     for (uint Side = 0u; Side < 3u; ++Side) {
         float3 Axis = Sides.Axis[Side];
         Light.FromPositive[Side] =
-            SkyLight(Globals, Axis) * (SkyShare * PuffTransmittance(Emitter, Local, P, Axis, FarAwayMeters));
+            SkyLight(Globals, Axis) *
+            (SkyShare * PuffTransmittance(Emitter, Local, P, Axis, FarAwayMeters, SkyPathLength));
         Light.FromNegative[Side] =
-            SkyLight(Globals, -Axis) * (SkyShare * PuffTransmittance(Emitter, Local, P, -Axis, FarAwayMeters));
+            SkyLight(Globals, -Axis) *
+            (SkyShare * PuffTransmittance(Emitter, Local, P, -Axis, FarAwayMeters, SkyPathLength));
         CornerLuminance += Luminance(Light.FromPositive[Side] + Light.FromNegative[Side]);
     }
     float3 Corners[4];
