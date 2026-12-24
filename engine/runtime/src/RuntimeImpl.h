@@ -45,6 +45,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/PlayerSettings.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -210,7 +211,7 @@ struct Runtime::Impl {
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
     bool GameQuitPending = false;
-    world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
+    world::PlayerSettings SettingsInFile;
     PendingUiScreens UiScreenChanges;
 
     std::optional<FrameRecordingState> FrameRecording;

@@ -64,7 +64,7 @@ constexpr std::array<EngineTuning, 8> EngineTunings = {{
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);

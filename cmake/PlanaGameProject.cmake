@@ -288,8 +288,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
-    # A model's <model>.cook.json (its material and humanoid bone overrides) is read by the model's cook, so a change
-    # to it alone must cook again.
+    # A model's or an image's <name>.cook.json is read by its cook, so a change to it alone must cook again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.

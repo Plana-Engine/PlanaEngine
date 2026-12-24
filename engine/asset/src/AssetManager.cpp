@@ -529,7 +529,7 @@ std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
     return Impl->ResolveCookedUnlocked(AssetKey);
 }
 
-const CookedModelEntry* AssetManager::FindCookedModel(std::string_view SourceLogicalPath) const {
+const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLogicalPath) const {
     if (!IsInitialized()) {
         return nullptr;
     }

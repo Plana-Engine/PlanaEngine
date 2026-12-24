@@ -59,7 +59,8 @@ def run(command: list[str]) -> None:
 def build(preset: str, targets: list[str]) -> Path:
     """Builds the targets and returns the folder their executables are in."""
     folder = REPO_ROOT / "build" / preset
-    if not (folder / "CMakeCache.txt").is_file():
+    # A configure that failed leaves CMakeCache.txt but no build.ninja.
+    if not (folder / "build.ninja").is_file():
         run(cmake_command(["--preset", preset]))
     run(cmake_command(["--build", "--preset", preset, "--target", *targets]))
     return folder / "bin"

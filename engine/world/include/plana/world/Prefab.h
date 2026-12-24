@@ -38,6 +38,8 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // Levels of descendants below the root.
+    u32 Height = 0;
     u64 ContentHash = 0;
 };
 

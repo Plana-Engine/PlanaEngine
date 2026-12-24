@@ -1,0 +1,237 @@
+#if defined(PLANA_HAS_COOKER)
+
+#include <algorithm>
+#include <array>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TestTemporaryPath.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/WaterFlowMap.h"
+#include "plana/cooker/CookerApp.h"
+#include "plana/cooker/WaterFlowCooker.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
+
+using namespace plana;
+
+namespace {
+
+void AddQuad(
+    std::vector<core::Vec3>& Triangles,
+    const core::Vec3& A,
+    const core::Vec3& B,
+    const core::Vec3& C,
+    const core::Vec3& D
+) {
+    Triangles.insert(Triangles.end(), {A, B, C, A, C, D});
+}
+
+void AddPlate(std::vector<core::Vec3>& Triangles, const core::Vec2& LowXz, const core::Vec2& HighXz, f32 Height) {
+    AddQuad(
+        Triangles,
+        core::Vec3{LowXz.x, Height, LowXz.y},
+        core::Vec3{LowXz.x, Height, HighXz.y},
+        core::Vec3{HighXz.x, Height, HighXz.y},
+        core::Vec3{HighXz.x, Height, LowXz.y}
+    );
+}
+
+// A channel 3 m wide that falls from z = 0 to z = 10, closed at its head and on both sides, with a block in the middle.
+std::vector<core::Vec3> MakeChannel() {
+    std::vector<core::Vec3> Triangles;
+    AddQuad(
+        Triangles,
+        core::Vec3{0.0f, 0.5f, 0.0f},
+        core::Vec3{0.0f, 0.0f, 10.0f},
+        core::Vec3{4.0f, 0.0f, 10.0f},
+        core::Vec3{4.0f, 0.5f, 0.0f}
+    );
+    AddPlate(Triangles, core::Vec2{0.0f, 0.0f}, core::Vec2{0.5f, 10.0f}, 3.0f);
+    AddPlate(Triangles, core::Vec2{3.5f, 0.0f}, core::Vec2{4.0f, 10.0f}, 3.0f);
+    AddPlate(Triangles, core::Vec2{0.0f, 0.0f}, core::Vec2{4.0f, 0.5f}, 3.0f);
+    AddPlate(Triangles, core::Vec2{1.5f, 4.0f}, core::Vec2{2.5f, 5.0f}, 2.0f);
+    return Triangles;
+}
+
+asset::WaterFlowSample SampleWet(const asset::WaterFlowMap& Map, const core::Vec2& PositionXzM) {
+    const std::optional<asset::WaterFlowSample> Sample = asset::SampleWaterFlow(Map, PositionXzM);
+    CAPTURE(PositionXzM.x, PositionXzM.y);
+    REQUIRE(Sample.has_value());
+    return Sample.value_or(asset::WaterFlowSample{});
+}
+
+void WriteFile(const std::filesystem::path& Path, std::string_view Bytes) {
+    std::ofstream Output(Path, std::ios::binary | std::ios::trunc);
+    Output.write(Bytes.data(), static_cast<std::streamsize>(Bytes.size()));
+    REQUIRE(Output.good());
+}
+
+void WriteChannelModel(const std::filesystem::path& Directory) {
+    const std::vector<core::Vec3> Corners = MakeChannel();
+    const usize SizeBytes = Corners.size() * sizeof(core::Vec3);
+    WriteFile(Directory / "channel.bin", {reinterpret_cast<const char*>(Corners.data()), SizeBytes});
+    WriteFile(
+        Directory / "channel.gltf",
+        std::format(
+            R"({{"asset": {{"version": "2.0"}}, "scene": 0, "scenes": [{{"nodes": [0]}}], "nodes": [{{"mesh": 0}}],
+            "meshes": [{{"primitives": [{{"attributes": {{"POSITION": 0}}}}]}}],
+            "accessors": [{{"bufferView": 0, "componentType": 5126, "count": {}, "type": "VEC3",
+                            "min": [0, 0, 0], "max": [4, 3, 10]}}],
+            "bufferViews": [{{"buffer": 0, "byteLength": {}}}],
+            "buffers": [{{"uri": "channel.bin", "byteLength": {}}}]}})",
+            Corners.size(),
+            SizeBytes,
+            SizeBytes
+        )
+    );
+}
+
+i32 RunCooker(const std::filesystem::path& Input, const std::filesystem::path& Output, std::string_view Key) {
+    const std::string InputText = Input.string();
+    const std::string OutputText = Output.string();
+    const std::array<std::string_view, 6> Arguments{"--input", InputText, "--output", OutputText, "--prefix", Key};
+    return cooker::RunCookerCli(Arguments);
+}
+
+}  // namespace
+
+TEST_CASE("A baked river runs down its channel and around a rock", "[cooker][water]") {
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    const cooker::WaterFlowDescription Description{
+        .Terrain = "game://models/channel",
+        .CellSizeM = 0.25f,
+        .Sources = {{.PositionXzM = {2.0f, 1.5f}, .RadiusM = 0.8f, .FlowCubicMPerSec = 0.6f}},
+    };
+    const core::Result<cooker::BakedWaterFlow> Baked = cooker::BakeWaterFlow(Description, MakeChannel(), Jobs);
+    REQUIRE(Baked);
+    const asset::WaterFlowMap& Map = Baked->Map;
+    CHECK(Map.Header.CellCountX == 16u);
+    CHECK(Map.Header.CellCountZ == 40u);
+
+    const asset::WaterFlowSample Downstream = SampleWet(Map, {2.0f, 8.0f});
+    CHECK(Downstream.VelocityXzMps.y > 0.3f);
+    CHECK(Downstream.SurfaceHeightM == Catch::Approx(0.1f + Downstream.DepthM).margin(0.02));
+
+    const asset::WaterFlowSample BesideRock = SampleWet(Map, {1.0f, 4.5f});
+    const asset::WaterFlowSample BehindRock = SampleWet(Map, {2.0f, 5.3f});
+    CHECK(BesideRock.VelocityXzMps.y > 2.0f * std::abs(BehindRock.VelocityXzMps.y));
+
+    f32 LargestFoam = 0.0f;
+    for (const asset::WaterFlowCell& Cell : Map.Cells) {
+        CHECK((Cell.Foam >= 0.0f && Cell.Foam <= 1.0f));
+        CHECK((Cell.DepthM > 0.0f || Cell.Foam == 0.0f));
+        LargestFoam = std::max(LargestFoam, Cell.Foam);
+    }
+    CHECK(LargestFoam > 0.1f);  // around the rock
+
+    CHECK_FALSE(asset::SampleWaterFlow(Map, {2.0f, 4.5f}));  // on the rock
+    CHECK_FALSE(asset::SampleWaterFlow(Map, {0.25f, 8.0f}));  // on the bank
+    CHECK_FALSE(asset::SampleWaterFlow(Map, {2.0f, 11.0f}));
+    CHECK_FALSE(asset::SampleWaterFlow(Map, {-1.0f, 8.0f}));
+}
+
+TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker][water]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_water_flow");
+    const std::filesystem::path Cooked = Temporary.Path / "cooked";
+    const std::filesystem::path Water = Temporary.Path / "channel.water.json";
+    // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
+    WriteFile(Water, R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
+        "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})");
+
+    CHECK(RunCooker(Water, Cooked, "game://water/channel") == 1);  // the terrain is not cooked yet
+    WriteChannelModel(Temporary.Path);
+    REQUIRE(RunCooker(Temporary.Path / "channel.gltf", Cooked, "game://models/channel") == 0);
+
+    const cooker::WaterFlowCookOptions Options{.LogicalKey = "game://water/channel"};
+    const core::Result<cooker::WaterFlowCookSummary> First =
+        cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
+    REQUIRE(First);
+    CHECK_FALSE(First->SkippedUpToDate);
+
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    platform::VirtualFileSystem Files;
+    Files.Initialize();
+    Files.MountDirectory("cooked", Cooked.string(), 1000);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Files, Jobs));
+    const asset::MeshLease SurfaceLease = Assets.LoadMeshSync("game://water/channel/surface");
+    const asset::MeshAssetPtr Surface = Assets.GetMesh(SurfaceLease.Get());
+    REQUIRE(Surface != nullptr);
+    REQUIRE(Surface->ExtraVertices.size() == Surface->Vertices.size());
+    for (usize Index = 0; Index < Surface->Vertices.size(); ++Index) {
+        CHECK(Surface->Vertices[Index].Normal[1] > 0.0f);
+        CHECK(Surface->ExtraVertices[Index].Uv1[1] < 0.5f);  // no corner runs up the channel faster than an eddy
+    }
+
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Temporary.Path / First->CookedRelativePath);
+    REQUIRE(Bytes);
+    const core::Result<asset::WaterFlowMap> Map = asset::ReadWaterFlowMap(*Bytes);
+    REQUIRE(Map);
+    const asset::WaterFlowSample Downstream = SampleWet(*Map, {-2.0f, -8.0f});
+    CHECK(Downstream.VelocityXzMps.y < -0.3f);
+
+    const std::span<const u8> CutShort = std::span<const u8>(*Bytes).first(Bytes->size() - 64u);
+    CHECK_FALSE(asset::ReadWaterFlowMap(CutShort));
+    CHECK_FALSE(asset::ReadWaterFlowMap({}));
+
+    const core::Result<cooker::WaterFlowCookSummary> Again =
+        cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
+    REQUIRE(Again);
+    CHECK(Again->SkippedUpToDate);
+    CHECK(Again->CookedRelativePath == First->CookedRelativePath);
+
+    const core::Result<std::vector<u8>> ManifestBytes = platform::ReadFileBytes(First->ManifestPath);
+    REQUIRE(ManifestBytes);
+    const core::Result<core::Json> Manifest =
+        core::Json::Parse(std::string(ManifestBytes->begin(), ManifestBytes->end()));
+    REQUIRE(Manifest);
+    const std::string* const SurfacePath = (*Manifest)["assets"][First->SurfaceMeshKey]["cooked_path"].AsString();
+    REQUIRE(SurfacePath != nullptr);
+    REQUIRE(std::filesystem::remove(Temporary.Path / *SurfacePath));
+    const core::Result<cooker::WaterFlowCookSummary> WithoutSurface =
+        cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
+    REQUIRE(WithoutSurface);
+    CHECK_FALSE(WithoutSurface->SkippedUpToDate);
+}
+
+TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
+    constexpr std::string_view Source = R"({"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": 1})";
+    CHECK(
+        cooker::ParseWaterFlowDescription(
+            std::format(R"({{"terrain": "game://a", "cell_size_m": 0.1, "sources": [{}]}})", Source)
+        )
+    );
+    CHECK_FALSE(cooker::ParseWaterFlowDescription("{"));
+    CHECK_FALSE(cooker::ParseWaterFlowDescription(R"({"terrain": "game://a", "cell_size_m": 0.1})"));
+    CHECK_FALSE(
+        cooker::ParseWaterFlowDescription(
+            std::format(R"({{"terrain": "game://a", "cell_size_m": 0, "sources": [{}]}})", Source)
+        )
+    );
+    CHECK_FALSE(
+        cooker::ParseWaterFlowDescription(
+            std::format(R"({{"terrain": "game://a", "cell_size_m": 0.1, "speed": 1, "sources": [{}]}})", Source)
+        )
+    );
+    CHECK_FALSE(
+        cooker::ParseWaterFlowDescription(
+            R"({"terrain": "game://a", "cell_size_m": 0.1,
+            "sources": [{"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": -1}]})"
+        )
+    );
+}
+
+#endif
