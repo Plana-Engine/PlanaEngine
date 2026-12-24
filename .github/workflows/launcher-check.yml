@@ -72,7 +72,7 @@ jobs:
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
           $source = "tools/launcher/src/windows/GitHubReleaseSource.cpp"
           (Get-Content $source -Raw -Encoding utf8).Replace('L"github.com"', 'L"127.0.0.1"').Replace('INTERNET_DEFAULT_HTTPS_PORT', '8123').Replace('WINHTTP_FLAG_SECURE', '0') | Set-Content $source -Encoding utf8NoBOM
-          cmake --preset windows-launcher -DPLANA_RELEASE_VERSION=0.1.1
+          cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=0.1.1"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset windows-launcher
           exit $LASTEXITCODE
