@@ -51,7 +51,7 @@ struct EditorDialogResource {
     bool ShowConfirm = false;
     std::string Confirm;
     bool ConfirmDisabled = false;
-    // The third button of the unsaved changes dialog.
+    // The third button, such as Don't Save.
     bool ShowDiscard = false;
     // String key of its label.
     std::string Discard = "editor.dialog.discard";
@@ -71,6 +71,7 @@ enum class EditorDialog : u8 {
     MakePrefabVariant,
     Recover,
     AddComponent,
+    PickEntity,
     SearchCommands,
     Unsaved
 };
@@ -111,7 +112,8 @@ public:
         return Kind != EditorDialog::None;
     }
     [[nodiscard]] bool IsSearch() const noexcept {
-        return Kind == EditorDialog::AddComponent || Kind == EditorDialog::SearchCommands || ShowsTiles();
+        return Kind == EditorDialog::AddComponent || Kind == EditorDialog::PickEntity ||
+            Kind == EditorDialog::SearchCommands || ShowsTiles();
     }
     // A search dialog whose choices are files with pictures.
     [[nodiscard]] bool ShowsTiles() const noexcept {
