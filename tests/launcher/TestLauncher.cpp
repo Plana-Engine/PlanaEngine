@@ -139,13 +139,13 @@ private:
     fs::path Folder;
 };
 
-const std::string SomeHash(64, 'a');
+constexpr std::string_view SomeHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 ReleaseManifest MakeRelease(std::string Version) {
     ReleaseManifest Manifest;
     Manifest.Version = std::move(Version);
     Manifest.ReleaseDate = "2030-01-02";
-    Manifest.Launcher = {.ReleaseTag = "v1", .FileName = "Setup.exe", .Size = 1, .Sha256 = SomeHash};
+    Manifest.Launcher = {.ReleaseTag = "v1", .FileName = "Setup.exe", .Size = 1, .Sha256 = std::string(SomeHash)};
     Manifest.Products = {
         {.Name = "editor", .DisplayName = "Editor", .Executable = "plana.exe", .DefaultScene = "engine://a.scene.json"}
     };
@@ -221,8 +221,12 @@ TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     Manifest.Notes = {"first", "second"};
     Manifest.Packs = {
         {.Name = "program",
-         .Archive = {.ReleaseTag = "v2", .FileName = "program.tar.gz", .Size = 5'000'000'000U, .Sha256 = SomeHash},
-         .Files = {{.Path = "a/b.txt", .Size = 3, .Sha256 = SomeHash}}}
+         .Archive =
+             {.ReleaseTag = "v2",
+              .FileName = "program.tar.gz",
+              .Size = 5'000'000'000U,
+              .Sha256 = std::string(SomeHash)},
+         .Files = {{.Path = "a/b.txt", .Size = 3, .Sha256 = std::string(SomeHash)}}}
     };
     const ReleaseManifest Read =
         test::ValueOf(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(Manifest)));
@@ -239,8 +243,8 @@ TEST_CASE("A release manifest cannot name a file outside the engine folder", "[l
         ReleaseManifest Manifest = MakeRelease("1");
         Manifest.Packs = {
             {.Name = "program",
-             .Archive = {.ReleaseTag = "v1", .FileName = "p", .Size = 1, .Sha256 = SomeHash},
-             .Files = {{.Path = std::string(Path), .Size = 3, .Sha256 = SomeHash}}}
+             .Archive = {.ReleaseTag = "v1", .FileName = "p", .Size = 1, .Sha256 = std::string(SomeHash)},
+             .Files = {{.Path = std::string(Path), .Size = 3, .Sha256 = std::string(SomeHash)}}}
         };
         INFO(Path);
         CHECK_FALSE(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(Manifest)));
