@@ -994,7 +994,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
              "content/particles/showcase/metal_shards.particle.json",
              "content/particles/showcase/falling_leaves.particle.json",
              "content/particles/showcase/earth_rubble.particle.json",
-             "content/particles/showcase/smoke_plume.particle.json",
+             "content/particles/showcase/smoke_column.particle.json",
              "content/particles/showcase/explosion.particle.json",
              "content/particles/showcase/blood_splatter.particle.json",
              "content/particles/showcase/light_ribbons.particle.json",
@@ -1006,16 +1006,25 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         REQUIRE(Root.IsObject());
         const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            const std::string& TexturePath = Emitter.Render.Texture.GetPath();
-            if (TexturePath.empty()) {
-                continue;
+            for (const core::TexturePath& Texture : {
+                     Emitter.Render.Texture,
+                     Emitter.Render.Flipbook.MotionTexture,
+                     Emitter.Render.SixWayLight.PositiveTexture,
+                     Emitter.Render.SixWayLight.NegativeTexture,
+                 }) {
+                const std::string& TexturePath = Texture.GetPath();
+                if (TexturePath.empty()) {
+                    continue;
+                }
+                INFO(TexturePath);
+                constexpr std::string_view EngineRoot = "engine://";
+                REQUIRE(TexturePath.starts_with(EngineRoot));
+                CHECK(
+                    std::filesystem::exists(
+                        test::GetContentDirectory() / (TexturePath.substr(EngineRoot.size()) + ".png")
+                    )
+                );
             }
-            INFO(TexturePath);
-            constexpr std::string_view EngineRoot = "engine://";
-            REQUIRE(TexturePath.starts_with(EngineRoot));
-            CHECK(
-                std::filesystem::exists(test::GetContentDirectory() / (TexturePath.substr(EngineRoot.size()) + ".png"))
-            );
         }
     }
 }

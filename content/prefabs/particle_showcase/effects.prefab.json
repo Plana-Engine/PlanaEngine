@@ -189,13 +189,13 @@
       }
     },
     {
-      "name": "smoke_plume",
+      "name": "smoke_column",
       "components": {
         "ChildOf": {
           "parent": "Effects"
         },
         "ParticleEffect": {
-          "effect_path": "engine://particles/showcase/smoke_plume.particle.json"
+          "effect_path": "engine://particles/showcase/smoke_column.particle.json"
         },
         "Tag": {
           "tag": "Effect"
