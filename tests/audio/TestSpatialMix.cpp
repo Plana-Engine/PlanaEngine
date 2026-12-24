@@ -42,7 +42,7 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     constexpr usize Samples = usize{Frames} * 2u;
     constexpr usize LastLeft = (usize{Frames} - 1u) * 2u;
     const core::Result<audio::AudioStreamHandle> Opened =
-        Engine.OpenStreamFromPcm(std::vector<f32>(Samples, 0.5f), 2u, "constant");
+        Engine.OpenStreamFromPcm(std::vector<f32>(Samples, 0.5f), 2u, audio::SoundCategory::Effects, "constant");
     REQUIRE(Opened);
     Engine.SetStreamMix(*Opened, 0.5f, 1.0f);
     Engine.Play(*Opened);
@@ -63,6 +63,35 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     Engine.Shutdown();
 }
 
+TEST_CASE("A category gain turns its own streams down and the master gain all of them", "[audio]") {
+    audio::AudioEngine Engine;
+    REQUIRE(Engine.Initialize({}));
+    constexpr u32 Frames = 800;
+    const auto Open = [&Engine](f32 Value, audio::SoundCategory Category) {
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Engine.OpenStreamFromPcm(std::vector<f32>(usize{Frames} * 8u, Value), 2u, Category, "constant");
+        REQUIRE(Opened);
+        Engine.Play(*Opened);
+        return *Opened;
+    };
+    const auto MixedLevel = [&Engine] {
+        std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
+        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        return Mixed.back();
+    };
+    Engine.SetCategoryGain(audio::SoundCategory::Music, 0.5f);
+    const audio::AudioStreamHandle Music = Open(0.4f, audio::SoundCategory::Music);
+    Open(0.1f, audio::SoundCategory::Effects);
+    CHECK(MixedLevel() == Catch::Approx(0.3f));
+    Engine.SetStreamMix(Music, 0.5f, 0.0f);
+    CHECK(MixedLevel() == Catch::Approx(0.2f));
+    Engine.SetCategoryGain(audio::SoundCategory::Music, 0.0f);
+    CHECK(MixedLevel() == Catch::Approx(0.1f));
+    Engine.SetMasterGain(0.5f);
+    CHECK(MixedLevel() == Catch::Approx(0.05f));
+    Engine.Shutdown();
+}
+
 TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one passes", "[audio]") {
     const auto Loudness = [](f32 PitchHz, f32 CutoffHz) {
         audio::AudioEngine Engine;
@@ -75,7 +104,8 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
             Tone[usize{Frame} * 2u] = Value;
             Tone[(usize{Frame} * 2u) + 1u] = Value;
         }
-        const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Tone), 2u, "tone");
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Engine.OpenStreamFromPcm(std::move(Tone), 2u, audio::SoundCategory::Effects, "tone");
         REQUIRE(Opened);
         if (CutoffHz > 0.0f) {
             Engine.SetStreamLowPass(*Opened, CutoffHz);
@@ -112,7 +142,8 @@ TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and
         std::vector<f32> Click(usize{Frames} * 2u, 0.0f);
         Click[0] = 1.0f;
         Click[1] = 1.0f;
-        const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Click), 2u, "click");
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Engine.OpenStreamFromPcm(std::move(Click), 2u, audio::SoundCategory::Effects, "click");
         REQUIRE(Opened);
         Engine.SetStreamThroughEffects(*Opened);
         Engine.SetEffectsReverb(DecaySec, WetGain);

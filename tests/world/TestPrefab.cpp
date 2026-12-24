@@ -359,6 +359,41 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     CHECK(World.GetAliveEntityCount() == 0u);
 }
 
+TEST_CASE("Prefab: commands take the EntityRef of a prefab spawned in the same tick", "[world][prefab][commands]") {
+    const PrefabContent Content;
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    plana::world::Commands& Queue = World.GetCommands();
+    const plana::world::EntityRef Gun = Queue.SpawnPrefab(GunPrefab());
+
+    SECTION("Despawn removes the whole instance") {
+        const plana::world::EntityRef Kept = Queue.SpawnPrefab(GunPrefab());
+        Queue.Despawn(Gun);
+        World.ApplyCommands();
+        CHECK_FALSE(World.Resolve(Gun).IsValid());
+        CHECK(World.Resolve(Kept).IsValid());
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
+    SECTION("Insert and Remove edit the root in order") {
+        Queue.Insert(Gun, plana::world::VisibilityComponent{.Value = plana::world::Visibility::Hidden});
+        Queue.Insert(Gun, plana::world::CameraComponent{});
+        Queue.Remove<plana::world::CameraComponent>(Gun);
+        World.ApplyCommands();
+        const plana::world::EntityId Root = World.Resolve(Gun);
+        REQUIRE(World.Has<plana::world::VisibilityComponent>(Root));
+        CHECK(World.Get<plana::world::VisibilityComponent>(Root).Value == plana::world::Visibility::Hidden);
+        CHECK_FALSE(World.Has<plana::world::CameraComponent>(Root));
+    }
+    SECTION("a refused spawn leaves its commands without effect") {
+        const plana::world::EntityRef Missing = Queue.SpawnPrefab(PrefabPath("game://prefabs/missing.prefab.json"));
+        Queue.Insert(Missing, plana::world::CameraComponent{});
+        Queue.Despawn(Missing);
+        World.ApplyCommands();
+        CHECK(World.GetAliveEntityCount() == 3u);
+    }
+}
+
 TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefab]") {
     const PrefabContent Content;
     ComponentWorld Components;
