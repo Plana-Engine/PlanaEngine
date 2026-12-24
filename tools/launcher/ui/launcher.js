@@ -25,7 +25,7 @@ const FAILURES = {
 };
 
 // The programs with a picture (<name>.webp) and an icon (<name>_icon.webp) of their own; others show the Editor's.
-const PICTURED = ["editor", "first_person_sample", "third_person_sample", "horror_sample", "template_3d"];
+const PICTURED = ["editor", "first_person_sample", "third_person_sample", "template_3d"];
 
 const QUESTIONS = {
   repair: {

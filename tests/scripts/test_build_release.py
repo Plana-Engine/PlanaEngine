@@ -38,6 +38,9 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "content/models/mpfb2_human/clips/idle.json.gz", "only for making the model")
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
+        for name in build_release.UNRELEASED_GAMES:
+            write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"name": name}))
+            write(self.root / f"games/{name}/content/a.scene.json", "{}")
         subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)
         write(self.root / "content/untracked.txt", "left behind by someone")
@@ -77,6 +80,7 @@ class BuildReleaseTest(unittest.TestCase):
                 "sample": ["games/sample/content/a.scene.json", "games/sample/content/cooked/b.passet"],
             },
         )
+        self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
         self.assertEqual(manifest["notes"], ["one", "two"])
         self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:

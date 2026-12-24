@@ -26,6 +26,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_VERSION = 1
 LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
+UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
@@ -61,8 +62,10 @@ def files_below(folder: Path) -> list[Path]:
     return [path for path in folder.rglob("*") if path.is_file()]
 
 
-def read_games(root: Path) -> list[dict]:
-    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(root.glob("games/*/plana_project.json"))]
+def read_released_games(root: Path) -> list[dict]:
+    projects = sorted(root.glob("games/*/plana_project.json"))
+    games = [json.loads(path.read_text(encoding="utf-8")) for path in projects]
+    return [game for game in games if game["name"] not in UNRELEASED_GAMES]
 
 
 def game_product(game: dict) -> dict:
@@ -78,7 +81,7 @@ def game_product(game: dict) -> dict:
 
 def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) -> dict[str, dict[str, Path]]:
     """Pack name -> path in the engine folder -> source file. Files that change together share a pack."""
-    games = read_games(root)
+    games = read_released_games(root)
 
     program = ["plana.exe", "plana_cooker.exe", *(f"{game['executable']}.exe" for game in games)]
     packs = {"program": {name: bin_folder / name for name in program}}
@@ -168,7 +171,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
         "title": arguments.title,
         "notes": [note.strip() for note in arguments.notes.split(";") if note.strip()],
         "launcher": describe_asset(launcher, tag),
-        "products": [EDITOR_PRODUCT, *(game_product(game) for game in read_games(root))],
+        "products": [EDITOR_PRODUCT, *(game_product(game) for game in read_released_games(root))],
         "packs": [
             build_pack(name, files, previous_packs.get(name), tag, arguments.output) for name, files in packs.items()
         ],
