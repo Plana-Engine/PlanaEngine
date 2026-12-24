@@ -398,7 +398,6 @@ void Runtime::RunCaptureHooksAndUi() {
         .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
-        .RandomSeed = Self->Config.RandomSeed,
     };
     RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
     RunUiFrame(0.0);
