@@ -68,6 +68,7 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const bool HasToonHair = F.HairStencilInstanceCount > 0u;
 
     F.RunSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty();
+    F.RunFaceDepth = F.RunSeeThrough && !F.FaceDepthDraws.empty();
     F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
@@ -187,6 +188,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     if (F.RunDepthPrepass) {
         Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     }
+    if (F.RunFaceDepth) {
+        Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
+    }
     if (F.RunHairDepth) {
         Globals.ToonHairDepthBindless = Targets.ToonHairDepth.GetIndexForGpuTable();
     }
@@ -282,7 +286,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
         Toon.EyeParallaxDepthUv,
         Toon.EyeHighlightStrength,
         Toon.EyeHighlightExponent,
-        Toon.SeeThroughOpacity,
+        0.0f,
     };
     Globals.ToonSpecularParams = core::Vec4{
         Toon.SpecularStrength,
