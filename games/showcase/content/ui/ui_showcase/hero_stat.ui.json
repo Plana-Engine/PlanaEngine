@@ -1,0 +1,130 @@
+{
+  "schema_version": 5,
+  "screen": "hero_stat",
+  "entities": [
+    {
+      "name": "hero_stat",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "54px",
+          "width": "520px"
+        }
+      }
+    },
+    {
+      "name": "stat_name",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        },
+        "Text": {
+          "key": "stat.light",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stat_bonus",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Node": {
+          "margin_right": "16px"
+        },
+        "Text": {
+          "key": "hero_stat.stat_bonus",
+          "style": "hero_bonus",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.bonus",
+              "to": "Text.args.value"
+            },
+            {
+              "from": "item.raised",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stat_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Text": {
+          "key": "hero_stat.stat_value",
+          "style": "hero_value",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.value",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "rule",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/hair"
+        },
+        "Node": {
+          "height": "4px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "51px",
+          "width": "520px"
+        },
+        "UiOpacity": {
+          "value": 0.42
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "bonus": "+48",
+    "name_key": "stat.light",
+    "raised": true,
+    "value": "420"
+  }
+}

@@ -106,6 +106,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+    Self->TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
@@ -397,7 +398,6 @@ void Runtime::RunCaptureHooksAndUi() {
         .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
-        .RandomSeed = Self->Config.RandomSeed,
     };
     RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
     RunUiFrame(0.0);

@@ -22,6 +22,10 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
             .Field("Controlled", &PlayerComponent::Controlled)
             .Describe("Uuid of the entity this player steers now; unset = none")
+            .Field("InputContext", &PlayerComponent::InputContext)
+            .Describe(
+                "input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving"
+            )
             .Build();
     return Descriptor;
 }

@@ -4,7 +4,7 @@
 // regions (tab rows and splitters) and the status bar from engine://editor/ui/shell.ui.json. The 3D view fills the
 // center over the bottom panel (AI Chat, Content Browser, Output Log, Changes, Timeline, Profiler), which
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
-// Details / World Settings / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
+// Details / Env. Mixer / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
 // world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
 // TextureNode, and the dialogs, Editor Preferences and the engine help lie over the regions.
 
@@ -103,6 +103,9 @@ struct EditorContentItem {
     std::string Label;
     std::string Texture;
     std::string Mark;
+    // String key of what the file is and the panel style of its color strip.
+    std::string Kind = "editor.asset.prefab";
+    std::string KindStyle = "editor_asset_prefab";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -168,6 +171,8 @@ struct EditorShellResource {
     std::string UndoKeys;
     std::string RedoKeys;
     bool UndoDisabled = true;
+    // Nothing plays, so there is nothing to stop.
+    bool StopDisabled = true;
     bool RedoDisabled = true;
     // The capture button's shortcut, and the record button, which stops a running recording.
     std::string CaptureKeys;
@@ -218,7 +223,7 @@ struct EditorShellResource {
     bool InspectorCanAdd = false;
     bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
-    std::vector<EditorFieldItem> WorldSettingsRows;
+    std::vector<EditorFieldItem> EnvironmentMixerRows;
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
     bool ValueShown = false;

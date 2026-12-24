@@ -1,6 +1,7 @@
 #include "plana/platform/InputPrompt.h"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -140,18 +141,19 @@ const core::TexturePath* InputPromptParams::FindImage(InputDeviceKind Device, Ga
 
 InputNameMap<std::string> ResolveActionImages(
     const InputBindingsParams& Bindings,
+    core::StringId ContextName,
     const InputPromptParams& Images,
     InputDeviceKind Device,
     GamepadFamily Family
 ) {
     InputNameMap<std::string> ActionImages;
     const bool WantGamepad = Device == InputDeviceKind::Gamepad;
-    for (const auto& [ContextName, Context] : Bindings.Contexts) {
-        for (const auto& [Action, Keys] : Context.Actions) {
+    for (const InputContextBindings& Context : Bindings.Contexts | std::views::values) {
+        for (const core::StringId Action : Context.Actions | std::views::keys) {
             if (ActionImages.contains(Action)) {
                 continue;
             }
-            for (const KeyCode Key : Bindings.ListActionKeys(Action)) {
+            for (const KeyCode Key : Bindings.ListActionKeys(ContextName, Action)) {
                 if (IsGamepadKey(Key) != WantGamepad) {
                     continue;
                 }

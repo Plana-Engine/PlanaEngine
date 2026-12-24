@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "level_menu",
+  "entities": [
+    {
+      "name": "LevelMenu",
+      "components": {
+        "Camera": {},
+        "Exposure": {},
+        "Projection": {},
+        "Transform": {},
+        "LevelMenu": {
+          "screen": "game://ui/level_menu.ui.json",
+          "levels": [
+            {
+              "name": "ui",
+              "scene": "game://scenes/ui_showcase.scene.json"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schema_version": 5,
+  "screen": "bench_stat",
+  "entities": [
+    {
+      "name": "bench_stat",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "34px",
+          "width": "560px"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "bench_stat"
+        },
+        "Node": {
+          "width": "190px"
+        },
+        "Text": {
+          "key": "stat.light",
+          "style": "bench_stat"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "track",
+      "components": {
+        "ChildOf": {
+          "parent": "bench_stat"
+        },
+        "Node": {
+          "height": "6px",
+          "width": "370px"
+        },
+        "Panel": {
+          "style": "bench_track"
+        }
+      }
+    },
+    {
+      "name": "after",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "track"
+        },
+        "Node": {
+          "height": "6px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "60%"
+        },
+        "Panel": {
+          "style": "bench_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.after_fill",
+              "to": "Node.width"
+            },
+            {
+              "from": "item.grows",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseInOut",
+              "opacity": 0.35,
+              "time_sec": 0.7
+            },
+            {
+              "time_sec": 1.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "fill",
+      "components": {
+        "ChildOf": {
+          "parent": "track"
+        },
+        "Node": {
+          "height": "6px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "40%"
+        },
+        "Panel": {
+          "style": "bench_white"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.fill",
+              "to": "Node.width"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.4
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "after_fill": "60%",
+    "fill": "40%",
+    "grows": true,
+    "name_key": "stat.light"
+  }
+}

@@ -6,7 +6,9 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -18,12 +20,14 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, World Settings or Project Settings list")
+        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, Env. Mixer or Project Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("LabelStyle", &EditorFieldItem::LabelStyle)
             .Field("Tip", &EditorFieldItem::Tip)
+            .Field("Note", &EditorFieldItem::Note)
             .Field("Value", &EditorFieldItem::Value)
+            .Field("Unit", &EditorFieldItem::Unit)
             .Field("X", &EditorFieldItem::X)
             .Field("Y", &EditorFieldItem::Y)
             .Field("Z", &EditorFieldItem::Z)
@@ -138,8 +142,11 @@ struct Limits {
     f64 Maximum = 0.0;
 };
 
-// A number field's limits when it has both, so a slider can show it.
-std::optional<Limits> FindLimits(const core::FieldDescriptor& Field) {
+// What a number field's slider spans: the values people usually pick, else the field's limits when it has both.
+std::optional<Limits> FindSliderLimits(const core::FieldDescriptor& Field) {
+    if (Field.SliderMinimum.has_value() && Field.SliderMaximum.has_value()) {
+        return Limits{.Minimum = *Field.SliderMinimum, .Maximum = *Field.SliderMaximum};
+    }
     if (!Field.Minimum.has_value() || !Field.Maximum.has_value() || *Field.Maximum <= *Field.Minimum) {
         return std::nullopt;
     }
@@ -153,6 +160,53 @@ std::string_view GroupOf(const core::FieldDescriptor& Field) {
     return Dot == std::string_view::npos ? std::string_view{} : Name.substr(0, Dot);
 }
 
+// Unit words of field names and their signs.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 18> UnitSigns{{
+    {"M", "m"},
+    {"Mm", "mm"},
+    {"Sec", "s"},
+    {"Ms", "ms"},
+    {"Hz", "Hz"},
+    {"Deg", "°"},
+    {"Rad", "rad"},
+    {"Mps", "m/s"},
+    {"Mps2", "m/s²"},
+    {"Kg", "kg"},
+    {"Nm", "N·m"},
+    {"Lux", "lux"},
+    {"Lm", "lm"},
+    {"Nits", "nits"},
+    {"Ev", "EV"},
+    {"Db", "dB"},
+    {"Pixels", "px"},
+    {"Percent", "%"},
+}};
+
+std::string_view FindUnitSign(std::string_view Word) {
+    const auto Found = std::ranges::find(UnitSigns, Word, &std::pair<std::string_view, std::string_view>::first);
+    return Found != UnitSigns.end() ? Found->second : std::string_view{};
+}
+
+// Takes the last word off Spaced, a name with spaces; empty when only one word is left.
+std::string_view TakeLastWord(std::string_view& Spaced) {
+    const usize Space = Spaced.rfind(' ');
+    if (Space == std::string_view::npos) {
+        return {};
+    }
+    const std::string_view Word = Spaced.substr(Space + 1u);
+    Spaced = Spaced.substr(0, Space);
+    return Word;
+}
+
+constexpr std::string_view AdvancedGroup = "Advanced";
+
+// The closable row a field stands under. A plain advanced field joins the section's Advanced row, where a group named
+// Advanced also is.
+std::string_view RowGroupOf(const core::FieldDescriptor& Field) {
+    const std::string_view Group = GroupOf(Field);
+    return Group.empty() && core::HasFieldFlag(Field.Flags, core::FieldFlags::Advanced) ? AdvancedGroup : Group;
+}
+
 // A field's name without its group, which the group's row or the section's header shows.
 std::string_view NameInGroup(const core::FieldDescriptor& Field) {
     const std::string_view Name = Field.CppName;
@@ -162,11 +216,15 @@ std::string_view NameInGroup(const core::FieldDescriptor& Field) {
 
 EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current) {
     EditorFieldItem Item{
-        .Label = std::string(NameInGroup(Field)),
+        .Label = SpaceWords(NameInGroup(Field)),
         .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
         const bool Color = core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);
+        // The narrow fields of a vector have no room for the unit.
+        if (const NameAndUnit Split = SplitUnit(NameInGroup(Field)); !Split.Unit.empty()) {
+            Item.Label = std::format("{} ({})", Split.Name, Split.Unit);
+        }
         Item.Template = FieldRowFile(Color ? "color" : std::format("vector{}", Size));
         Item.Checked = Color && Size == 4u;
         std::array<std::string*, 4> Parts = {&Item.X, &Item.Y, &Item.Z, &Item.W};
@@ -204,15 +262,19 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         case core::FieldKind::Int64:
         case core::FieldKind::UInt64:
         case core::FieldKind::Float32:
-        case core::FieldKind::Float64:
+        case core::FieldKind::Float64: {
             Item.Value = ShowJsonNumber(Current, Field.Kind == core::FieldKind::Float32);
-            if (const std::optional<Limits> Range = FindLimits(Field); Range.has_value()) {
+            NameAndUnit Split = SplitUnit(NameInGroup(Field));
+            Item.Label = std::move(Split.Name);
+            Item.Unit = std::move(Split.Unit);
+            if (const std::optional<Limits> Range = FindSliderLimits(Field); Range.has_value()) {
                 Item.Template = FieldRowFile("range");
                 const f64 Span = Range->Maximum - Range->Minimum;
                 Item.Fraction =
                     static_cast<f32>(std::clamp((Current.AsF64().value_or(0.0) - Range->Minimum) / Span, 0.0, 1.0));
             }
             return Item;
+        }
         case core::FieldKind::Vector2:
         case core::FieldKind::Vector3:
         case core::FieldKind::Vector4:
@@ -224,7 +286,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
 }
 
 std::string_view Arrow(bool Open) {
-    return Open ? "▼" : "▶";
+    return Open ? "editor.icon.open" : "editor.icon.closed";
 }
 
 std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const std::string& Text) {
@@ -260,7 +322,30 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
     return std::nullopt;
 }
 
+// How deep a row that has rows under it stands, outermost 0; nothing for any other row.
+std::optional<usize> DepthOf(FieldRowKind Kind) {
+    switch (Kind) {
+        case FieldRowKind::Header:
+            return 0;
+        case FieldRowKind::Group:
+            return 1;
+        case FieldRowKind::Subgroup:
+            return 2;
+        case FieldRowKind::KeysHeading:
+            return 3;
+        case FieldRowKind::Field:
+        case FieldRowKind::Keys:
+        case FieldRowKind::Button:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 }  // namespace
+
+bool FieldRowSource::OpensRows() const noexcept {
+    return Kind == FieldRowKind::Header || Kind == FieldRowKind::Group || Kind == FieldRowKind::Subgroup;
+}
 
 bool FieldRowSource::IsColor() const noexcept {
     return Kind == FieldRowKind::Field && Field != nullptr &&
@@ -284,6 +369,41 @@ f64 KeepThreeDigits(f64 Value) {
     const f64 Unit = std::pow(10.0, std::floor(std::log10(std::abs(Value))) - 2.0);
     // Dividing by a whole number keeps 0.3 from becoming 0.30000000000000004.
     return Unit < 1.0 ? std::round(Value / Unit) / std::round(1.0 / Unit) : std::round(Value / Unit) * Unit;
+}
+
+std::string SpaceWords(std::string_view Name) {
+    const auto IsUpper = [](char Letter) {
+        return Letter >= 'A' && Letter <= 'Z';
+    };
+    std::string Spaced;
+    for (usize Index = 0; Index < Name.size(); ++Index) {
+        // The last capital of a run starts the next word: "UIScale" is "UI Scale".
+        const bool StartsWord = Index > 0u && IsUpper(Name[Index]) &&
+            (!IsUpper(Name[Index - 1u]) || (Index + 1u < Name.size() && !IsUpper(Name[Index + 1u])));
+        if (StartsWord) {
+            Spaced += ' ';
+        }
+        Spaced += Name[Index];
+    }
+    return Spaced;
+}
+
+NameAndUnit SplitUnit(std::string_view CppName) {
+    std::string Spaced = SpaceWords(CppName);
+    std::string_view Name = Spaced;
+    const std::string_view Sign = FindUnitSign(TakeLastWord(Name));
+    if (Sign.empty()) {
+        return {.Name = std::move(Spaced)};
+    }
+    std::string Unit(Sign);
+    std::string_view BeforePer = Name;
+    if (TakeLastWord(BeforePer) == "Per") {
+        std::string_view BeforeUnit = BeforePer;
+        const std::string_view Upper = FindUnitSign(TakeLastWord(BeforeUnit));
+        Unit = std::format("{}/{}", Upper.empty() ? "1" : Upper, Sign);
+        Name = Upper.empty() ? BeforePer : BeforeUnit;
+    }
+    return {.Name = std::string(Name), .Unit = std::move(Unit)};
 }
 
 std::string ShowNumber(f32 Value) {
@@ -343,31 +463,60 @@ void FieldRows::AddSection(
     if (!Open) {
         return;
     }
-    const auto AddGroupFields = [&](std::string_view Group) {
-        for (const core::FieldDescriptor& Field : Type.Fields) {
-            if (IsShownField(Field) && GroupOf(Field) == Group) {
-                AddField(Section, Field, Instance);
-            }
-        }
-    };
     std::vector<std::string_view> Groups;
     for (const core::FieldDescriptor& Field : Type.Fields) {
-        if (IsShownField(Field) && !std::ranges::contains(Groups, GroupOf(Field))) {
-            Groups.push_back(GroupOf(Field));
+        if (IsShownField(Field) && !std::ranges::contains(Groups, RowGroupOf(Field))) {
+            Groups.push_back(RowGroupOf(Field));
         }
     }
     if (Groups.size() == 1u) {
-        AddGroupFields(Groups.front());
+        AddGroupFields(Section, Type, Instance, Groups.front(), Sections);
         return;
     }
-    AddGroupFields({});
+    std::ranges::stable_partition(Groups, [](std::string_view Group) {
+        return Group != AdvancedGroup;
+    });
+    AddGroupFields(Section, Type, Instance, {}, Sections);
     for (const std::string_view Group : Groups) {
         if (Group.empty()) {
             continue;
         }
-        if (AddGroup(std::format("{}/{}", Section.Section, Group), Group, Sections)) {
-            AddGroupFields(Group);
+        if (AddGroup(std::format("{}/{}", Section.Section, Group), SpaceWords(Group), Sections)) {
+            AddGroupFields(Section, Type, Instance, Group, Sections);
         }
+    }
+}
+
+void FieldRows::AddGroupFields(
+    const FieldSection& Section,
+    const core::TypeDescriptor& Type,
+    const void* Instance,
+    std::string_view Group,
+    const FieldSections& Sections
+) {
+    const auto IsUnderSubgroup = [Group](const core::FieldDescriptor& Field) {
+        return Group != AdvancedGroup && core::HasFieldFlag(Field.Flags, core::FieldFlags::Advanced);
+    };
+    const auto AddThose = [&](bool UnderSubgroup) {
+        for (const core::FieldDescriptor& Field : Type.Fields) {
+            if (IsShownField(Field) && RowGroupOf(Field) == Group && IsUnderSubgroup(Field) == UnderSubgroup) {
+                AddField(Section, Field, Instance);
+            }
+        }
+    };
+    AddThose(false);
+    const bool HasSubgroup = std::ranges::any_of(Type.Fields, [&](const core::FieldDescriptor& Field) {
+        return IsShownField(Field) && RowGroupOf(Field) == Group && IsUnderSubgroup(Field);
+    });
+    if (!HasSubgroup) {
+        return;
+    }
+    const std::string Name = std::format("{}/{}/{}", Section.Section, Group, AdvancedGroup);
+    const bool Open = AddGroup(Name, AdvancedGroup, Sections);
+    Items.back().Template = FieldRowFile("subgroup");
+    Sources.back().Kind = FieldRowKind::Subgroup;
+    if (Open) {
+        AddThose(true);
     }
 }
 
@@ -443,44 +592,44 @@ void FieldRows::KeepMatching(std::string_view Search) {
     if (Search.empty()) {
         return;
     }
-    // The header or group rows above the current row that are not kept yet: the first row kept under them adds them.
-    std::optional<usize> PendingHeader;
-    std::optional<usize> PendingGroup;
-    std::optional<usize> PendingKeysHeading;
-    bool WholeSection = false;
-    bool WholeGroup = false;
+    // Per depth (DepthOf), the row above the current one that is not kept yet, and whether its name matches. The first
+    // row kept under such rows adds them.
+    std::array<std::optional<usize>, 4> Pending;
+    std::array<bool, 4> Whole{};
     FieldRows Kept;
-    const auto Keep = [&](std::optional<usize>& Row) {
-        if (Row.has_value()) {
-            Kept.Items.push_back(Items[*Row]);
-            Kept.Sources.push_back(Sources[*Row]);
-            Row.reset();
-        }
+    const auto Keep = [&](usize Row) {
+        Kept.Items.push_back(Items[Row]);
+        Kept.Sources.push_back(Sources[Row]);
     };
     for (usize Index = 0; Index < Items.size(); ++Index) {
-        // A field is also found by its full name, "Group.Field".
-        const core::FieldDescriptor* Field = Sources[Index].Field;
-        const bool Matches =
-            MatchesSearch(Items[Index].Label, Search) || (Field != nullptr && MatchesSearch(Field->CppName, Search));
-        std::optional<usize> Row = Index;
-        if (Sources[Index].Kind == FieldRowKind::Header) {
-            WholeSection = Matches;
-            WholeGroup = false;
-            PendingHeader = std::exchange(Row, std::nullopt);
-            PendingGroup.reset();
-            PendingKeysHeading.reset();
-        } else if (Sources[Index].Kind == FieldRowKind::Group) {
-            WholeGroup = Matches;
-            PendingGroup = std::exchange(Row, std::nullopt);
-            PendingKeysHeading.reset();
-        } else if (Sources[Index].Kind == FieldRowKind::KeysHeading) {
-            PendingKeysHeading = std::exchange(Row, std::nullopt);
+        // A field is also found by its full name, "Group.Field", and a header by its component's name.
+        const FieldRowSource& Source = Sources[Index];
+        std::string_view ExactName;
+        if (Source.Field != nullptr) {
+            ExactName = Source.Field->CppName;
+        } else if (Source.Kind == FieldRowKind::Header) {
+            ExactName = std::string_view(Source.Owner).substr(Source.Owner.rfind('/') + 1u);
         }
-        if (Matches || WholeSection || WholeGroup) {
-            Keep(PendingHeader);
-            Keep(PendingGroup);
-            Keep(PendingKeysHeading);
-            Keep(Row);
+        const bool Matches = MatchesSearch(Items[Index].Label, Search) || MatchesSearch(ExactName, Search) ||
+            MatchesSearch(SpaceWords(ExactName), Search) || MatchesSearch(Items[Index].Note, Search);
+        const std::optional<usize> Depth = DepthOf(Source.Kind);
+        if (Depth.has_value()) {
+            std::ranges::fill(std::span(Pending).subspan(*Depth), std::nullopt);
+            std::ranges::fill(std::span(Whole).subspan(*Depth), false);
+            Pending[*Depth] = Index;
+            Whole[*Depth] = Matches && Source.OpensRows();
+        }
+        if (!Matches && !std::ranges::contains(Whole, true)) {
+            continue;
+        }
+        for (std::optional<usize>& Row : Pending) {
+            if (Row.has_value()) {
+                Keep(*Row);
+                Row.reset();
+            }
+        }
+        if (!Depth.has_value()) {
+            Keep(Index);
         }
     }
     *this = std::move(Kept);
@@ -524,7 +673,7 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         return core::Json(Action.Input != 0.0f);
     }
     if (Action.Action == "editor.field_slider"_id) {
-        const std::optional<Limits> Range = FindLimits(Field);
+        const std::optional<Limits> Range = FindSliderLimits(Field);
         return Range.has_value()
             ? NumberValue(Field, Range->Minimum + (static_cast<f64>(Action.Input) * (Range->Maximum - Range->Minimum)))
             : std::nullopt;

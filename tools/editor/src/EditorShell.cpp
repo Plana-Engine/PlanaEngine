@@ -89,6 +89,8 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
             .Field("Label", &EditorContentItem::Label)
             .Field("Texture", &EditorContentItem::Texture)
             .Field("Mark", &EditorContentItem::Mark)
+            .Field("Kind", &EditorContentItem::Kind)
+            .Field("KindStyle", &EditorContentItem::KindStyle)
             .Build();
     return Descriptor;
 }
@@ -146,6 +148,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("RecordIconStyle", &EditorShellResource::RecordIconStyle)
             .Field("RecordTip", &EditorShellResource::RecordTip)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
+            .Field("StopDisabled", &EditorShellResource::StopDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
             .Field("GizmoRotateOn", &EditorShellResource::GizmoRotateOn)
@@ -182,7 +185,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
             .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
-            .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
+            .Field("EnvironmentMixerRows", &EditorShellResource::EnvironmentMixerRows)
             .Field("ValueShown", &EditorShellResource::ValueShown)
             .Field("ValueTitle", &EditorShellResource::ValueTitle)
             .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)
@@ -477,8 +480,8 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
         ? static_cast<f32>(Renderer.GetTargetHeight()) / static_cast<f32>(Window.GetWindowHeight())
         : 1.0f;
     using platform::KeyCode;
-    Self->PointerPresent = !Window.IsMouseLocked();
-    Self->PointerPixels = core::Vec2{Input.PointerPosition.x * ScaleX, Input.PointerPosition.y * ScaleY};
+    Self->PointerPresent = !Window.IsMouseLocked() && Input.PointerPosition.has_value();
+    Self->PointerPixels = Input.PointerPosition.value_or(core::Vec2{0.0f, 0.0f}) * core::Vec2{ScaleX, ScaleY};
     const bool Pressed = Input.WasKeyPressed(KeyCode::MouseLeft);
     ui::UiInput Frame{
         .PointerPresent = Self->PointerPresent,
