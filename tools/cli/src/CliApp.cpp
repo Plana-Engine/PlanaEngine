@@ -333,6 +333,9 @@ enum class ExitCode : i32 {
     [[maybe_unused]] std::optional<platform::ProcessLaunchRequest>& OutHandoff
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
+    if (Options.CheckContent) {
+        return static_cast<ExitCode>(launch::ReportContentCheck(Commands.CheckContent()));
+    }
     // Before the Editor, whose rebuild-and-restart keeps this port so a relay holding it finds the engine again.
     std::unique_ptr<agent::AgentIpcServer> AgentServer;
     if (Options.AgentPort.has_value()) {

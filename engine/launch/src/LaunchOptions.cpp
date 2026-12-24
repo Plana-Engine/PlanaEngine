@@ -12,6 +12,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Uuid.h"
 #include "plana/launch/Launch.h"
 
 namespace plana::launch {
@@ -303,6 +304,15 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--check-content",
+        .ValueName = "",
+        .Help = "Read every JSON file of engine:// and game:// as the game would, print each wrong one with the\n"
+                "field and the names it may have, and exit (1 when a file is wrong). Loads no scene",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply = TurnOn<&LaunchOptions::CheckContent>,
+    },
+    LaunchFlag{
         .Name = "--frames",
         .ValueName = "<N>",
         .Help = "Run N frames and exit; 0 runs until the window closes\n"
@@ -366,11 +376,13 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--seed",
         .ValueName = "<U64>",
-        .Help = "Seed of the deterministic simulation (decimal or 0x hex)",
+        .Help = "Seed of the simulation's random numbers (decimal or 0x hex).\n"
+                "Without it a window start draws a new one; headless runs and runs at a set frame rate repeat one "
+                "fixed seed",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            return ReadNumber("--seed", Value, Options.Seed);
+            return ReadNumber("--seed", Value, Options.Seed.emplace());
         },
     },
     LaunchFlag{
@@ -537,6 +549,12 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
 }
 
 core::Result<void> ResolveOptions(LaunchOptions& Options) {
+    if (Options.CheckContent) {
+        Options.Mode = runtime::RuntimeMode::Headless;
+        // A wrong start scene is one of the files to report, not a reason to stop before the check.
+        Options.SceneFilePath.clear();
+        Options.UiScreenPath.clear();
+    }
     const bool WritesImages =
         !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
     if (WritesImages) {
@@ -703,6 +721,18 @@ void ApplyLogLevels(const LaunchOptions& Options) {
     }
 }
 
+namespace {
+
+[[nodiscard]] u64 ChooseRandomSeed(const LaunchOptions& Options) {
+    if (Options.Seed.has_value()) {
+        return *Options.Seed;
+    }
+    const bool Played = Options.Mode == runtime::RuntimeMode::Window && Options.FrameRateHz == 0u;
+    return Played ? core::Uuid::NewRandom().Low : runtime::DefaultRandomSeed;
+}
+
+}  // namespace
+
 runtime::RuntimeConfig BuildRuntimeConfig(
     const LaunchOptions& Options,
     gameplay::IGameModule* GameModule,
@@ -733,7 +763,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.Window.Width = Options.Width;
     Config.Window.Height = Options.Height;
     Config.Window.Maximized = Options.Maximized;
-    Config.RandomSeed = Options.Seed;
+    Config.RandomSeed = ChooseRandomSeed(Options);
     Config.WorkerThreads = Options.WorkerThreads;
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;

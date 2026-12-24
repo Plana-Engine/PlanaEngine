@@ -14,82 +14,106 @@ plana_enable_exceptions(plana_test_crash_probe)
 # CLI and the cooker. The CI clang-tidy jobs build one third of the objects each and rely on that not happening.
 # Every Test*.cpp under tests/ (support/TestGpu.cpp included) is a test source: a new file joins on the next build.
 file(GLOB_RECURSE PLANA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp")
+
+# The include folders, paths and libraries a test source needs; the games after TARGET are the ones it links.
+function(plana_configure_test_sources TARGET)
+    plana_enable_exceptions(${TARGET})
+    target_include_directories(${TARGET} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/support"
+        "${CMAKE_SOURCE_DIR}/engine/render/src"
+        "${CMAKE_SOURCE_DIR}/engine/agent/src"
+        "${CMAKE_SOURCE_DIR}/engine/anim/src"
+        "${CMAKE_SOURCE_DIR}/engine/physics/src"
+        "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
+        "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
+        "${CMAKE_SOURCE_DIR}/engine/runtime/src"
+        "${CMAKE_SOURCE_DIR}/tools/editor/src"
+    )
+
+    target_compile_definitions(${TARGET}
+        PRIVATE
+            $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>
+            PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+            PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+            PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+            PLANA_TEST_PLAYER_INPUT_GAME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/support/player_input_game"
+            PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
+            PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
+            PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
+            PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
+            PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
+            PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
+            PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
+            PLANA_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
+            $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
+    )
+
+    target_link_libraries(${TARGET}
+        PUBLIC
+            plana::compiler_options
+            Catch2::Catch2WithMain
+            plana::core
+            plana::platform
+            plana::asset
+            plana::rhi
+            plana::render
+            plana::world
+            plana::particles
+            plana::physics
+            plana::anim
+            plana::audio
+            plana::video
+            plana::ui
+            plana::gameplay
+            plana::render_extract
+            plana::navigation
+            plana::ai
+            plana::runtime
+            plana::launch
+            plana::agent
+            plana::cli_lib
+            plana::launcher_lib
+            $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
+            $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
+    )
+    # TestGamepad.cpp plugs SDL's virtual gamepads into the real Platform.
+    if(NOT PLANA_HEADLESS_ONLY)
+        target_link_libraries(${TARGET} PUBLIC SDL3::SDL3)
+    endif()
+    plana_link_game_modules(${TARGET} ${ARGN})
+endfunction()
+
+get_property(PLANA_TEST_GAMES GLOBAL PROPERTY PLANA_GAME_PROJECTS)
 add_library(plana_tests_objects OBJECT ${PLANA_TEST_SOURCES})
-plana_enable_exceptions(plana_tests_objects)
+plana_configure_test_sources(plana_tests_objects ${PLANA_TEST_GAMES})
 
 add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
-
-target_include_directories(plana_tests_objects PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/support"
-    "${CMAKE_SOURCE_DIR}/engine/render/src"
-    "${CMAKE_SOURCE_DIR}/engine/agent/src"
-    "${CMAKE_SOURCE_DIR}/engine/anim/src"
-    "${CMAKE_SOURCE_DIR}/engine/physics/src"
-    "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
-    "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
-    "${CMAKE_SOURCE_DIR}/engine/runtime/src"
-    "${CMAKE_SOURCE_DIR}/tools/editor/src"
-)
-
-target_compile_definitions(plana_tests_objects
-    PRIVATE
-        $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>
-        PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
-        PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
-        PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
-        PLANA_TEST_PLAYER_INPUT_GAME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/support/player_input_game"
-        PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
-        PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
-        PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
-        PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
-        PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
-        PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
-        PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
-        PLANA_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
-        $<$<BOOL:${PLANA_BUILD_COOKER}>:PLANA_HAS_COOKER=1>
-)
-
-target_link_libraries(plana_tests_objects
-    PUBLIC
-        plana::compiler_options
-        Catch2::Catch2WithMain
-        plana::core
-        plana::platform
-        plana::asset
-        plana::rhi
-        plana::render
-        plana::world
-        plana::particles
-        plana::physics
-        plana::anim
-        plana::audio
-        plana::video
-        plana::ui
-        plana::gameplay
-        plana::render_extract
-        plana::navigation
-        plana::ai
-        plana::runtime
-        plana::launch
-        plana::agent
-        plana::cli_lib
-        plana::launcher_lib
-        $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
-        $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
-)
-# TestGamepad.cpp plugs SDL's virtual gamepads into the real Platform.
-if(NOT PLANA_HEADLESS_ONLY)
-    target_link_libraries(plana_tests_objects PUBLIC SDL3::SDL3)
-endif()
-plana_link_all_game_modules(plana_tests_objects)
 
 add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
 endif()
+
+# `ninja plana_<game>_tests` builds and links the tests of one game alone, for work on that game; CTest and CI run them
+# as a part of plana_tests.
+foreach(PLANA_TEST_GAME IN LISTS PLANA_TEST_GAMES)
+    file(GLOB PLANA_TEST_GAME_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/games/${PLANA_TEST_GAME}/Test*.cpp")
+    add_executable(plana_${PLANA_TEST_GAME}_tests EXCLUDE_FROM_ALL
+        games/TestGameSystemOrder.cpp
+        support/TestGpu.cpp
+        ${PLANA_TEST_GAME_SOURCES}
+    )
+    plana_configure_test_sources(plana_${PLANA_TEST_GAME}_tests ${PLANA_TEST_GAME})
+    # The CI clang-tidy jobs take every source from compile_commands.json, where plana_tests has these already.
+    set_target_properties(plana_${PLANA_TEST_GAME}_tests PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    if(TARGET plana_cook_default_assets)
+        add_dependencies(plana_${PLANA_TEST_GAME}_tests plana_cook_default_assets)
+    endif()
+endforeach()
 
 catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
 catch_discover_tests(plana_tests TEST_SPEC "[perf]~[benchmark]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)

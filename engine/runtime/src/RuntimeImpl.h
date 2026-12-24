@@ -44,6 +44,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/water/Water.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/PlayerSettings.h"
 #include "plana/world/SceneEditSet.h"
@@ -208,6 +209,7 @@ struct Runtime::Impl {
     SoundPlayer Sounds{Vfs};
     navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
+    water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
     bool GameQuitPending = false;
@@ -301,6 +303,10 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
+
+// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// defaults.
+[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 

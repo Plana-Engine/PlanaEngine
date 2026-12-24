@@ -60,8 +60,9 @@ core::Json TuningFileJson(const World& Source, std::string_view Name) {
     };
 }
 
-core::Result<void> ReplaceTuningFromFileJson(
-    World& Target,
+namespace {
+
+[[nodiscard]] core::Result<core::Json> ReadTuningValues(
     std::string_view Name,
     core::Json FileJson,
     std::span<const core::SchemaUpgradeStep> UpgradeSteps
@@ -76,8 +77,28 @@ core::Result<void> ReplaceTuningFromFileJson(
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    if (core::Result<void> Written = Target.ReplaceTuning(Name, Values != nullptr ? *Values : core::Json::MakeObject());
-        !Written) {
+    return Values != nullptr ? *Values : core::Json::MakeObject();
+}
+
+}  // namespace
+
+core::Result<void> CheckTuningFileJson(const TuningSlot& Slot, core::Json FileJson) {
+    const core::Result<core::Json> Values =
+        ReadTuningValues(Slot.Name, std::move(FileJson), GetTuningFileUpgradeSteps());
+    return Values ? Slot.Check(*Values) : core::Fail(Values.error());
+}
+
+core::Result<void> ReplaceTuningFromFileJson(
+    World& Target,
+    std::string_view Name,
+    core::Json FileJson,
+    std::span<const core::SchemaUpgradeStep> UpgradeSteps
+) {
+    const core::Result<core::Json> Values = ReadTuningValues(Name, std::move(FileJson), UpgradeSteps);
+    if (!Values) {
+        return core::Fail(Values.error());
+    }
+    if (core::Result<void> Written = Target.ReplaceTuning(Name, *Values); !Written) {
         return core::Fail(std::move(Written).error().WithContext(std::format("{} tuning 'values'", Name)));
     }
     return {};

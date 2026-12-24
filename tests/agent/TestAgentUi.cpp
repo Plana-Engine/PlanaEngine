@@ -83,17 +83,18 @@ core::Json Call(agent::AgentDispatcher& Dispatcher, std::string_view Method, cor
 
 }  // namespace
 
-TEST_CASE("Without graphics the agent's UI queries say there is no UI", "[agent][ui]") {
+TEST_CASE("Without graphics the agent's UI queries still read the UI", "[agent][ui]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-agent-ui-headless")));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
 
-    CHECK(Call(Dispatcher, "world_query", {{"world", "ui"}}).Contains("error"));
+    CHECK(Call(Dispatcher, "world_query", {{"world", "ui"}}).Contains("result"));
     const core::Json State = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     REQUIRE(State.Contains("result"));
-    CHECK(State["result"]["initialized"] == false);
+    CHECK_FALSE(State["result"].Contains("initialized"));
+    CHECK(State["result"].Contains("screens"));
     Engine.Shutdown();
 }
 

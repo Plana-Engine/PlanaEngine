@@ -13,6 +13,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -381,6 +382,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleTuningSave(const TuningSav
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{{"domain", Params.Domain}, {"path", Path}};
+}
+
+const core::TypeDescriptor& ContentCheckParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ContentCheckParams>().Build();
+    return Descriptor;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleContentCheck(const ContentCheckParams&) {
+    const runtime::ContentCheck Check = CheckContent();
+    core::Json Problems = core::Json::MakeArray();
+    for (const runtime::ContentProblem& Problem : Check.Problems) {
+        Problems.PushBack(core::Json{{"path", Problem.Path}, {"error", Problem.Message}});
+    }
+    return core::Json{{"checked_files", Check.CheckedFiles}, {"problems", std::move(Problems)}};
 }
 
 const core::TypeDescriptor& ContentReloadParams::DescribeType() {
