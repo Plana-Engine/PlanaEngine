@@ -260,12 +260,14 @@ ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its wind
 ROOMS_END_M = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05  # From the facade to the building's body behind the rooms.
 
 
-# x and z on the wall, and the yaw of the wall: two over the alley and one across each of the streets at its ends.
+# x and z on the wall, and the yaw of the wall: two over the alley, then those across the streets at its ends.
 STREET_LAMPS = (
     (-kit.HALF_ALLEY_M + 0.02, -4.4, -90.0),
     (kit.HALF_ALLEY_M - 0.02, 8.6, 90.0),
     (-2.2, -22.98, 180.0),
     (2.35, 21.98, 0.0),
+    (-16.5, -22.98, 180.0),
+    (16.5, 21.98, 0.0),
 )
 
 
@@ -330,6 +332,61 @@ APARTMENT_WINDOWS = (
     "window_centered_small",
 )
 FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_centered_double", "window_centered_large")
+
+
+STREET_GROUND_FLOORS = {
+    APARTMENTS: ("window_centered_large_02", "door_centered_small_01", "window_centered_double_02",
+                 "door_centered_large_01", "window_centered_large_02", "window_centered_double_02"),
+    FACTORY: ("window_centered_double_02", "door_garage_centered_01", "door_recessed_small_01",
+              "window_centered_large_02", "window_centered_double_02"),
+}  # fmt: skip
+
+
+def street_house(level, asset, bays, floors, position, yaw, generator):
+    """A house along the streets at the alley's ends: a facade as facade() places it, and the body behind its rooms."""
+    ground = []
+    for piece in STREET_GROUND_FLOORS[asset]:
+        if sum(map(bay_width, ground)) < bays * BAY_M:
+            ground.append(piece)
+    windows, variants = (APARTMENT_WINDOWS, 3) if asset == APARTMENTS else (FACTORY_WINDOWS, 2)
+    first = generator.randrange(4)
+    upper = [
+        [f"{windows[(bay + floor + first) % 4]}_{(floor - 1) % variants + 1:02}" for bay in range(bays)]
+        for floor in range(1, floors)
+    ]
+    facade(level, asset, [ground, *upper], position, yaw, generator, 0.0)
+    turn = rotation_matrix(0, yaw, 0)
+    width, top = bays * BAY_M, floors * FLOOR_M + 0.1 - position[1]
+    for name, low, high in (
+        ("Body", (-width, -position[1], ROOMS_END_M), (0.0, top, 6.0)),
+        ("Eaves", (-width, top - 0.05, 0.02), (0.0, top, ROOMS_END_M)),
+        ("Gable", (-width, -position[1], 0.02), (0.01 - width, top, ROOMS_END_M)),
+        ("Gable", (-0.01, -position[1], 0.02), (0.0, top, ROOMS_END_M)),
+    ):
+        corners = zip(transform(turn, low), transform(turn, high), position, strict=True)
+        sides = [sorted((a + at, b + at)) for a, b, at in corners]
+        level.box(f"Street{name}", [side[0] for side in sides], [side[1] for side in sides], (0.3, 0.28, 0.26))
+
+
+def build_cross_streets(level, generator):
+    """The streets go on past the alley's own houses, and a house across each of their ends closes the view."""
+    curb = kit.KERB_HEIGHT_M
+    end = kit.STREET_END_M
+    for alley_z, wall_z, yaw, opposite, floors in (
+        (kit.ALLEY_FAR_Z, -23.0, 180.0, FACTORY, 4),
+        (kit.ALLEY_NEAR_Z, 22.0, 0.0, APARTMENTS, 3),
+    ):
+        back = 1 if yaw else -1  # Toward the alley.
+        for side in (-1, 1):
+            # A facade begins at its left end as seen from the street.
+            start = 9.0 if side * back > 0 else 9.0 + 4 * BAY_M
+            street_house(level, opposite, 4, floors, (side * start, curb, wall_z), yaw, generator)
+            beside, beside_floors = (FACTORY, 4) if side < 0 else (APARTMENTS, 3)
+            start = end if side * back > 0 else end - 3 * BAY_M
+            street_house(level, beside, 3, beside_floors, (side * start, 0.0, alley_z), 180.0 - yaw, generator)
+            low_z, high_z = sorted((alley_z, wall_z))
+            across = low_z if side > 0 else high_z
+            street_house(level, APARTMENTS, 3, 4, (side * end, curb, across), side * 90.0, generator)
 
 
 def build_street(level):
@@ -398,6 +455,7 @@ def build_street(level):
         level.box("Eaves", [x0, top - 0.05, far], [x1, top, near], wall)
     for z0, z1, top in ((-23.0 - ROOMS_END_M, -23.02, 12.1), (22.02, 22.0 + ROOMS_END_M, 9.1)):
         level.box("Eaves", [-9.0, top - 0.05, z0], [9.0, top, z1], wall)
+    build_cross_streets(level, generator)
 
 
 def fire_escape(level, z):
@@ -676,6 +734,19 @@ def build_lighting(level):
             "Transform": {"position": [0.0, 6.3, -0.5]},
         },
     )
+    # The streets are seen from afar, so their probes stand further apart. Where volumes overlap, the smaller one wins.
+    for alley_z, wall_z in ((kit.ALLEY_FAR_Z, -23.0), (kit.ALLEY_NEAR_Z, 22.0)):
+        half_z = abs(wall_z - alley_z) / 2 + ROOMS_END_M
+        level.add(
+            "StreetGi",
+            {
+                "GiVolume": {
+                    "half_extents_m": [kit.STREET_END_M + ROOMS_END_M, 6.6, half_z],
+                    "probe_spacing_m": 3.0,
+                },
+                "Transform": {"position": [0.0, 6.3, (alley_z + wall_z) / 2]},
+            },
+        )
     # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
     for z in (8.5, -0.5, -9.5):
         level.add(

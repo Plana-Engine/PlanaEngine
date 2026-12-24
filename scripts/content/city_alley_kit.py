@@ -14,6 +14,7 @@ HALF_ROAD_M = 2.1
 HALF_ALLEY_M = 2.9
 ALLEY_NEAR_Z = 13.0
 ALLEY_FAR_Z = -14.0
+STREET_END_M = 20.9  # From the alley to the houses that close the streets across its ends.
 KERB_HEIGHT_M = 0.12
 WATER_Y = -0.009
 MANHOLE = (0.55, 3.4)  # x and z
@@ -208,12 +209,25 @@ def flat(part, material, low, high, y, tile_m):
 
 
 def cross_streets():
+    """The streets across the alley's ends. Their ground goes on under the walls, whose doors stand back."""
     part = Part()
-    for low, high in ((-21.0, ALLEY_FAR_Z), (ALLEY_NEAR_Z, 20.0)):
-        flat(part, "asphalt", (-14.0, low), (14.0, high), 0.0, ASPHALT_TILE_M)
-    for low, high, kerb in ((-23.0, -21.0, -21.0), (20.0, 22.0, 20.0)):
-        flat(part, "pavement", (-14.0, low), (14.0, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
-        part.box("concrete", (-14.0, -0.05, kerb - 0.08), (14.0, KERB_HEIGHT_M + 0.004, kerb + 0.08), 0.6)
+    end = STREET_END_M
+    kerb_x = end - 2.0
+    kerb_top = KERB_HEIGHT_M + 0.004
+    beside_x = HALF_ALLEY_M + 9.0
+    for alley_z, kerb_z, away in ((ALLEY_FAR_Z, -21.0, -1), (ALLEY_NEAR_Z, 20.0, 1)):
+        z0, z1 = sorted((alley_z, kerb_z))
+        flat(part, "asphalt", (-kerb_x, z0), (kerb_x, z1), 0.0, ASPHALT_TILE_M)
+        low, high = sorted((kerb_z, kerb_z + 2.6 * away))
+        flat(part, "pavement", (-end, low), (end, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+        part.box("concrete", (-kerb_x, -0.05, kerb_z - 0.08), (kerb_x, kerb_top, kerb_z + 0.08), 0.6)
+        low, high = sorted((alley_z, alley_z - 0.6 * away))
+        for side in (-1, 1):
+            x0, x1 = sorted((side * kerb_x, side * (end + 0.6)))
+            flat(part, "pavement", (x0, z0), (x1, z1), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+            part.box("concrete", (side * kerb_x - 0.08, -0.05, z0), (side * kerb_x + 0.08, kerb_top, z1), 0.6)
+            x0, x1 = sorted((side * beside_x, side * end))
+            flat(part, "asphalt", (x0, low), (x1, high), 0.0, ASPHALT_TILE_M)
     return part
 
 
