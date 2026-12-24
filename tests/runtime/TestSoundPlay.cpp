@@ -7,6 +7,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -364,5 +365,41 @@ TEST_CASE(
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
     CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
     CHECK(Reverb()["decay_sec"].AsF32() == 1.0f);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A paused game holds the sounds of its world and plays those of its menu", "[runtime][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-pause-test")));
+    world::World& World = Engine.GetWorld();
+    REQUIRE(gameplay::SetGameStates(World, {"Playing"_id}, "Playing"_id));
+    REQUIRE(gameplay::SetPauseStates(World, {"Menu"_id}));
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    World.SendRequest(gameplay::GameStateChangeRequest{.Next = "Playing"_id});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Camera)});
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    REQUIRE(OnlyStream(Engine)["playing"] == true);
+
+    World.SendRequest(gameplay::GamePauseRequest{.Next = "Menu"_id});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(Engine.IsGamePaused());
+    const core::Json Held = OnlyStream(Engine);
+    CHECK(Held["playing"] == false);
+
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Spatial = false});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 2u);
+    REQUIRE(Engine.StepFrames(120) == 120ULL);
+    CHECK(OnlyStream(Engine)["cursor_frames"] == Held["cursor_frames"]);
+
+    World.SendRequest(gameplay::ResumeGame());
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(OnlyStream(Engine)["playing"] == true);
+    CHECK(test::ValueOf(OnlyStream(Engine)["cursor_frames"].AsF32()) > test::ValueOf(Held["cursor_frames"].AsF32()));
     Engine.Shutdown();
 }

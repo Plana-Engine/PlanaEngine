@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "name": "showcase",
+  "default_language": "ko",
+  "default_scene": "game://scenes/main.scene.json",
+  "description": "",
+  "display_name": "쇼케이스",
+  "executable": "plana_showcase",
+  "fixed_tick_hz": 60,
+  "gravity_mps2": 9.81,
+  "languages": ["ko"],
+  "max_contacts": 10240,
+  "max_physics_bodies": 65536,
+  "module_class": "plana::games::showcase::ShowcaseModule",
+  "module_header": "plana/games/showcase/ShowcaseModule.h",
+  "module_target": "plana_showcase_lib",
+  "ui_reference_height_pixels": 1080,
+  "ui_reference_width_pixels": 1920
+}

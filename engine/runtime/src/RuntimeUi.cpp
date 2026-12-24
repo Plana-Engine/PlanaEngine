@@ -90,6 +90,7 @@ void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
 }
 
 void Runtime::HandleUiInput(platform::InputFrame& Input) {
+    Self->PointerOverUi = false;
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
@@ -101,10 +102,11 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
+    const std::optional<core::Vec2> Pointer = FindPointerInGameView(Input);
+    const platform::KeySet OfferedPresses = Input.KeysPressed;
     ui::UiInput UiFrameInput{
-        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() &&
-            (Self->RendererLayer == nullptr || !Self->RendererLayer->IsViewportCompositionMode()),
-        .PointerPixels = Input.PointerPosition,
+        .PointerPresent = Pointer.has_value(),
+        .PointerPixels = Pointer.value_or(core::Vec2{0.0f, 0.0f}),
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
@@ -124,6 +126,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
     }
     Self->UiTakesAllInput = Used.AllInputUsed;
+    Self->PointerOverUi = Used.PointerOverUi;
     if (Used.PointerUsed) {
         Input.ConsumeKeyPress(KeyCode::MouseLeft);
     }
@@ -140,6 +143,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
             platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
         }
     }
+    Self->TakenKeys.AddAll(OfferedPresses.Without(Input.KeysPressed));
     for (const ui::UiRequestedAction& Action : Used.Actions) {
         SendUiAction(
             gameplay::UiActionRequest{
@@ -168,19 +172,17 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
         }
         return;
     }
+    const core::Vec2 ViewSize = GetGameViewSizePixels();
     ui::UiFrameOptions Options{
         .DeltaSec = DeltaSec,
-        .DisplayWidthPixels = Self->PlatformLayer.GetWindowWidth(),
-        .DisplayHeightPixels = Self->PlatformLayer.GetWindowHeight(),
+        .DisplayWidthPixels = static_cast<u32>(ViewSize.x),
+        .DisplayHeightPixels = static_cast<u32>(ViewSize.y),
         .ImageRevision = Self->Assets.GetManifestRevision(),
     };
     if (Target != nullptr) {
-        const bool OnViewport = Target->IsViewportCompositionMode();
         const platform::WindowSafeArea Safe =
-            OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
+            Target->IsViewportCompositionMode() ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
         const render::CameraData& Camera = Target->GetRenderCamera();
-        Options.DisplayWidthPixels = OnViewport ? Target->GetViewportWidth() : Target->GetTargetWidth();
-        Options.DisplayHeightPixels = OnViewport ? Target->GetViewportHeight() : Target->GetTargetHeight();
         Options.SafeArea = ui::UiSafeArea{
             .LeftPixels = static_cast<f32>(Safe.LeftPixels),
             .TopPixels = static_cast<f32>(Safe.TopPixels),

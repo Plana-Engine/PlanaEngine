@@ -126,6 +126,7 @@ struct UiWorld::Impl {
     std::vector<ScreenFile> Screens;
     core::Json StackScene;
     const world::World* Game = nullptr;
+    std::optional<core::Json> PreviewItem;
     UiListTemplates Templates;
     std::vector<core::StringId> ActionNames;
 
@@ -227,7 +228,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     }
 
     if (auto* Frame = Entities.TryGetResource<UiBindingFrame>(); Frame != nullptr) {
-        Frame->Begin(Self->Game);
+        Frame->Begin(Self->Game, Self->PreviewItem);
         if (Self->Game != nullptr) {
             SyncListItems(Entities, Self->Templates, *Frame);
         }
@@ -404,13 +405,13 @@ void MoveFocusToTop(const UiScreens& Before, std::vector<UiScreenLayer>& After, 
 }  // namespace
 
 core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
-    std::optional<core::Json> PreviewItem;
+    std::optional<core::Json> NextPreview;
     for (const ScreenFile& Open : Next) {
-        if (Open.PreviewItem.has_value() && PreviewItem.has_value()) {
+        if (Open.PreviewItem.has_value() && NextPreview.has_value()) {
             return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a preview_item");
         }
         if (Open.PreviewItem.has_value()) {
-            PreviewItem = Open.PreviewItem;
+            NextPreview = Open.PreviewItem;
         }
     }
     core::Json Scene = MergeScenes(Next);
@@ -432,7 +433,7 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
     auto& Shown = *Entities.TryGetResource<UiScreens>();
     MoveFocusToTop(Shown, Layers, *Entities.TryGetResource<InputFocus>());
     Shown.Layers = std::move(Layers);
-    Entities.TryGetResource<UiPreviewItem>()->Value = std::move(PreviewItem);
+    PreviewItem = std::move(NextPreview);
     *Entities.TryGetResource<UiFileOrder>() = ReadFileOrder(Entities, Scene);
     Screens = std::move(Next);
     StackScene = std::move(Scene);
@@ -744,7 +745,6 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiStringTable{});
     Entities.SetResource(UiStyles{});
     Entities.SetResource(UiBindingFrame{});
-    Entities.SetResource(UiPreviewItem{});
     Entities.SetResource(UiFileOrder{});
     Entities.SetResource(UiTextures{});
     Entities.SetResource(UiDrawings{});
