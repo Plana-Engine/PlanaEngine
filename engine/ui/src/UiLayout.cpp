@@ -544,16 +544,14 @@ core::Vec2 MeasureContent(const LayoutEntry& Item) {
 }
 
 void ClipChildren(const NodeComponent& Style, const NodeRuntimeComponent& Placed, PlaceFrame& Child) {
-    const core::Vec2 PaddingMin = Placed.PositionPixels + core::Vec2{Placed.BorderPixels.x, Placed.BorderPixels.y};
-    const core::Vec2 PaddingMax =
-        Placed.PositionPixels + Placed.SizePixels - core::Vec2{Placed.BorderPixels.z, Placed.BorderPixels.w};
+    const NodeArea View = Placed.InsideBorder();
     if (Style.OverflowX != UiOverflow::Visible) {
-        Child.ClipMinPixels.x = std::max(Child.ClipMinPixels.x, PaddingMin.x);
-        Child.ClipMaxPixels.x = std::min(Child.ClipMaxPixels.x, PaddingMax.x);
+        Child.ClipMinPixels.x = std::max(Child.ClipMinPixels.x, View.MinPixels.x);
+        Child.ClipMaxPixels.x = std::min(Child.ClipMaxPixels.x, View.MaxPixels().x);
     }
     if (Style.OverflowY != UiOverflow::Visible) {
-        Child.ClipMinPixels.y = std::max(Child.ClipMinPixels.y, PaddingMin.y);
-        Child.ClipMaxPixels.y = std::min(Child.ClipMaxPixels.y, PaddingMax.y);
+        Child.ClipMinPixels.y = std::max(Child.ClipMinPixels.y, View.MinPixels.y);
+        Child.ClipMaxPixels.y = std::min(Child.ClipMaxPixels.y, View.MaxPixels().y);
     }
 }
 
@@ -566,9 +564,7 @@ core::Vec2 ApplyScroll(
     if (Scroll == nullptr) {
         return core::Vec2{0.0f, 0.0f};
     }
-    const core::Vec2 Visible = Placed.SizePixels -
-        core::Vec2{Placed.BorderPixels.x + Placed.BorderPixels.z, Placed.BorderPixels.y + Placed.BorderPixels.w};
-    const core::Vec2 Reach = glm::max(Placed.ContentSizePixels - Visible, core::Vec2{0.0f, 0.0f});
+    const core::Vec2 Reach = Placed.ScrollReachPixels();
     const core::Vec2 Wanted = Scroll->OffsetPixels * Factor;
     return core::Vec2{
         Style.OverflowX == UiOverflow::Scroll ? std::clamp(Wanted.x, 0.0f, Reach.x) : 0.0f,

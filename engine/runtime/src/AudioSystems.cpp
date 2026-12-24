@@ -116,21 +116,16 @@ bool IsBehindWall(
     const core::WorldPosition64& Emitter,
     world::EntityId EmitterEntity
 ) {
-    const core::Vec3 Offset{Emitter.OffsetFrom(Listener)};
-    const f64 Distance = glm::length(Offset);
-    if (Distance <= OcclusionEmitterClearanceM) {
-        return false;
-    }
     const physics::RaycastHit Hit = Physics.RaycastClosest(
-        physics::RaycastQuery{
-            .Origin = Listener,
-            .Direction = Offset / static_cast<f32>(Distance),
-            .MaxDistance = Distance - OcclusionEmitterClearanceM,
-            .Filter = {
+        physics::RaycastQuery::Between(
+            Listener,
+            Emitter,
+            OcclusionEmitterClearanceM,
+            {
                 .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
                 .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
-            },
-        }
+            }
+        )
     );
     return Hit.Hit;
 }

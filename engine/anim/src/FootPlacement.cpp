@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Math.h"
 #include "plana/world/Components.h"
 
 namespace plana::anim {
@@ -29,7 +30,7 @@ struct FootPositions {
     }
     const auto FootXz = [&](asset::HumanoidBoneId Bone, core::Vec3& OutXz) {
         const i32 Index = Pose.Avatar->FindJointIndex(Bone);
-        if (Index >= 0 && std::cmp_less(Index, Pose.ModelMatrices.size())) {
+        if (IsValidJointIndex(Index, Pose.ModelMatrices.size())) {
             const core::Mat4& Matrix = Pose.ModelMatrices[static_cast<usize>(Index)];
             OutXz = core::Vec3{Matrix[3].x, 0.0f, Matrix[3].z};
         }
@@ -137,7 +138,7 @@ void UpdateFootPlacement(
     const f32 RightDeltaY = Right.Hit ? Right.DeltaY : 0.0f;
     const f32 LowestFootDelta = std::min({0.0f, LeftDeltaY, RightDeltaY});
     const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
-    const f32 InterpAlpha = 1.0f - std::exp(-Foot.PelvisInterpPerSec * StepDeltaSec);
+    const f32 InterpAlpha = core::SmoothingBlend(Foot.PelvisInterpPerSec, StepDeltaSec);
     FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
     FootRun.LeftFootTargetModelM = core::Vec3{Feet.LeftXz.x, (LeftDeltaY / ScaleY) + Foot.SoleHeightM, Feet.LeftXz.z};
     FootRun.RightFootTargetModelM =
