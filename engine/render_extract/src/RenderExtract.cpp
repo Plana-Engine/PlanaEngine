@@ -359,7 +359,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
                     .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
                     .SortOrder = Decal.SortOrder,
-                    .EntityId = Entity.Pack64(),
                 }
             );
         }
@@ -1290,7 +1289,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = From.FramesExecuted;
     Scene.SimTick = From.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);

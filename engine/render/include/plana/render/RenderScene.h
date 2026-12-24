@@ -152,7 +152,6 @@ struct RenderDecal {
     f32 CosFadeStart = 0.5f;
     f32 CosFadeEnd = 0.17f;
     i32 SortOrder = 0;
-    u64 EntityId = 0;
 };
 
 inline constexpr usize RenderParticleCurveMaxKeys = 8;
@@ -258,7 +257,6 @@ struct RenderGiVolume {
 using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
 struct RenderScene {
-    u64 FrameIndex = 0;
     u64 SimTick = 0;
     f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f32 ElapsedSec = 0.0f;

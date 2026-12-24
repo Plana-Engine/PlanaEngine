@@ -1228,10 +1228,6 @@ world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
     return Self->SceneEdits;
 }
 
-void Runtime::SetSceneEdits(world::SceneEditSet Edits) {
-    Self->SceneEdits = std::move(Edits);
-}
-
 const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
     return Self->SceneEdits;
 }
