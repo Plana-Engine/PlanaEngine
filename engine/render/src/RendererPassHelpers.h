@@ -1,6 +1,6 @@
 #pragma once
 
-// Draw item records, frustum and shadow-cascade math, and the ring storage buffer the Renderer's passes share.
+// Draw item records, frustum and shadow-cascade math, and the draw calls the Renderer's passes share.
 
 #include <algorithm>
 #include <array>
@@ -99,17 +99,12 @@ struct SelectedOutlineDrawItem {
     u32 InstanceIndex = 0;
 };
 
-struct TransparentDrawItem {
+// One instance that the CPU draws itself: transparent, custom-shader and see-through surfaces.
+struct ExplicitDraw {
     u32 InstanceIndex = 0;
     bool DoubleSided = false;
-    f32 CameraDepthSquared = 0.0f;
+    f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
-    std::string CustomShaderPath;
-};
-
-struct CustomOpaqueDrawItem {
-    u32 InstanceIndex = 0;
-    bool DoubleSided = false;
     std::string CustomShaderPath;
 };
 
@@ -257,68 +252,30 @@ inline void ComputeCascadedShadowMatrices(
     }
 }
 
-template <u32 SlotCount>
-struct RingStorageBuffer {
-    std::array<rhi::BufferHandle, SlotCount> Buffers{};
-    std::array<u32, SlotCount> Bindless{};
-    usize CapacityBytes = 0;
+template <typename PushType>
+void DrawFullscreen(
+    rhi::CommandList& PassCommand,
+    rhi::GraphicsPipelineHandle Pipeline,
+    u32 Width,
+    u32 Height,
+    const PushType& Push
+) {
+    PassCommand.SetFullscreenViewport(Width, Height);
+    PassCommand.BindGraphicsPipeline(Pipeline);
+    PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+    PassCommand.Draw(3, 1, 0, 0);
+}
 
-    RingStorageBuffer() {
-        Bindless.fill(rhi::Device::InvalidBindlessIndex);
-    }
-
-    [[nodiscard]] bool Ensure(rhi::Device& Device, usize NeededBytes, const char* DebugName) {
-        const usize Required = std::max<usize>(NeededBytes, 256u);
-        if (Required <= CapacityBytes && Buffers[0].IsValid()) {
-            return true;
-        }
-        Release(Device);
-        const usize NewCap = std::max<usize>(Required * 2u, 4096u);
-        for (u32 Slot = 0; Slot < SlotCount; ++Slot) {
-            Buffers[Slot] = Device.CreateBuffer(
-                rhi::BufferDescription{
-                    .SizeBytes = NewCap,
-                    .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                    .Memory = rhi::MemoryUsage::CpuToGpu,
-                    .DebugName = DebugName,
-                }
-            );
-            if (!Buffers[Slot].IsValid()) {
-                return false;
-            }
-            Bindless[Slot] = Device.RegisterBindlessStorageBuffer(Buffers[Slot]);
-        }
-        CapacityBytes = NewCap;
-        return true;
-    }
-
-    void Upload(rhi::Device& Device, u32 Slot, const void* Data, usize Bytes) {
-        if (Bytes == 0u || !Buffers[Slot].IsValid()) {
-            return;
-        }
-        if (void* Mapped = Device.MapBuffer(Buffers[Slot]); Mapped != nullptr) {
-            std::memcpy(Mapped, Data, Bytes);
-            Device.UnmapBuffer(Buffers[Slot]);
-        }
-    }
-
-    void Release(rhi::Device& Device) {
-        for (u32 Slot = 0; Slot < SlotCount; ++Slot) {
-            if (Bindless[Slot] != rhi::Device::InvalidBindlessIndex) {
-                Device.UnregisterBindlessStorageBuffer(Bindless[Slot]);
-            }
-            if (Buffers[Slot].IsValid()) {
-                Device.DestroyBuffer(Buffers[Slot]);
-            }
-        }
-        Reset();
-    }
-
-    void Reset() {
-        Buffers = {};
-        Bindless.fill(rhi::Device::InvalidBindlessIndex);
-        CapacityBytes = 0;
-    }
-};
+template <typename PushType>
+void DispatchCompute(
+    rhi::CommandList& PassCommand,
+    rhi::ComputePipelineHandle Pipeline,
+    core::UVec3 Groups,
+    const PushType& Push
+) {
+    PassCommand.BindComputePipeline(Pipeline);
+    PassCommand.PushComputeConstants(Pipeline, &Push, sizeof(Push), 0);
+    PassCommand.Dispatch(Groups.x, Groups.y, Groups.z);
+}
 
 }  // namespace plana::render

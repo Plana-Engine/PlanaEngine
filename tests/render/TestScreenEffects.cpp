@@ -40,7 +40,7 @@ constexpr u32 ImageHeight = 240;
     REQUIRE(TargetRenderer.RenderFrame(true));
     REQUIRE(TargetRenderer.RenderFrame(true));
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     REQUIRE(Image.IsValid());
     return Image;
 }

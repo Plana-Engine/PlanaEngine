@@ -22,6 +22,12 @@ BONE_LOCAL_AXIS = 0x0800
 BONE_AFTER_PHYSICS = 0x1000
 BONE_EXTERNAL_PARENT = 0x2000
 
+DEFORM_BDEF1 = 0
+DEFORM_BDEF2 = 1
+DEFORM_BDEF4 = 2
+DEFORM_SDEF = 3
+DEFORM_QDEF = 4
+
 MORPH_GROUP = 0
 MORPH_VERTEX = 1
 MORPH_BONE = 2
@@ -363,6 +369,98 @@ def _read_morph(reader, path, sizes):
     return morph
 
 
+def _read_vertex(reader, path, extra_uv_count, bone_size):
+    position = reader.unpack("<3f")
+    normal = reader.unpack("<3f")
+    uv = reader.unpack("<2f")
+    reader.offset += 16 * extra_uv_count
+    deform = reader.one("<B")
+    if deform == DEFORM_BDEF1:
+        bones, weights = (reader.index(bone_size),), (1.0,)
+    elif deform in (DEFORM_BDEF2, DEFORM_SDEF):
+        bones = (reader.index(bone_size), reader.index(bone_size))
+        weight = reader.one("<f")
+        weights = (weight, 1.0 - weight)
+        if deform == DEFORM_SDEF:
+            reader.offset += 36  # C / R0 / R1: read as a linear BDEF2
+    elif deform in (DEFORM_BDEF4, DEFORM_QDEF):
+        bones = tuple(reader.index(bone_size) for _ in range(4))
+        weights = reader.unpack("<4f")
+    else:
+        raise ValueError(f"{path}: unknown vertex deform type {deform}")
+    return PmxVertex(position, normal, uv, bones, weights, edge_scale=reader.one("<f"))
+
+
+def _read_material(reader, texture_size):
+    name, name_en = reader.text(), reader.text()
+    diffuse = reader.unpack("<4f")
+    specular = reader.unpack("<3f")
+    shininess = reader.one("<f")
+    ambient = reader.unpack("<3f")
+    flags = reader.one("<B")
+    edge_color = reader.unpack("<4f")
+    edge_size = reader.one("<f")
+    texture_index = reader.index(texture_size)
+    sphere_index = reader.index(texture_size)
+    sphere_mode = reader.one("<B")
+    toon_shared = reader.one("<B")
+    return PmxMaterial(
+        name=name,
+        name_en=name_en,
+        diffuse=diffuse,
+        specular=specular,
+        shininess=shininess,
+        ambient=ambient,
+        flags=flags,
+        edge_color=edge_color,
+        edge_size=edge_size,
+        texture_index=texture_index,
+        sphere_index=sphere_index,
+        sphere_mode=sphere_mode,
+        toon_shared=toon_shared,
+        toon_index=reader.one("<B") if toon_shared else reader.index(texture_size),
+        memo=reader.text(),
+        index_count=reader.one("<i"),
+    )
+
+
+def _read_display_frame(reader, bone_size, morph_size):
+    frame = PmxDisplayFrame(reader.text(), reader.text(), reader.one("<B") != 0)
+    for _ in range(reader.one("<i")):
+        target = reader.one("<B")
+        frame.elements.append((target, reader.index(morph_size if target == 1 else bone_size)))
+    return frame
+
+
+# Arguments are evaluated in the order written, which is the order of the fields in the file.
+def _read_rigid_body(reader, bone_size):
+    return PmxRigidBody(
+        name=reader.text(),
+        name_en=reader.text(),
+        bone=reader.index(bone_size),
+        group=reader.one("<B"),
+        collision_mask=reader.one("<H"),
+        shape=reader.one("<B"),
+        size=reader.unpack("<3f"),
+        position=reader.unpack("<3f"),
+        rotation=reader.unpack("<3f"),
+        mass=reader.one("<f"),
+        linear_damping=reader.one("<f"),
+        angular_damping=reader.one("<f"),
+        restitution=reader.one("<f"),
+        friction=reader.one("<f"),
+        mode=reader.one("<B"),
+    )
+
+
+def _read_joint(reader, rigid_size):
+    name, name_en = reader.text(), reader.text()
+    kind = reader.one("<B")
+    rigid_a, rigid_b = reader.index(rigid_size), reader.index(rigid_size)
+    vectors = [reader.unpack("<3f") for _ in range(8)]
+    return PmxJoint(name, name_en, kind, rigid_a, rigid_b, *vectors)
+
+
 def read_pmx(path):
     with open(path, "rb") as handle:
         reader = _Reader(handle.read())
@@ -378,129 +476,25 @@ def read_pmx(path):
     reader.encoding = "utf-8" if settings[0] == 1 else "utf-16-le"
     extra_uv_count, vertex_size, texture_size, material_size, bone_size, morph_size, rigid_size = settings[1:8]
 
+    def read_list(read_item):
+        return [read_item() for _ in range(reader.one("<i"))]
+
     model = PmxModel(version=version)
     model.name = reader.text()
     model.name_en = reader.text()
     model.comment = reader.text()
     reader.text()  # English comment
-
-    for _ in range(reader.one("<i")):
-        position = reader.unpack("<3f")
-        normal = reader.unpack("<3f")
-        uv = reader.unpack("<2f")
-        reader.offset += 16 * extra_uv_count
-        deform = reader.one("<B")
-        if deform == 0:
-            bones, weights = (reader.index(bone_size),), (1.0,)
-        elif deform == 1:
-            first, second = reader.index(bone_size), reader.index(bone_size)
-            weight = reader.one("<f")
-            bones, weights = (first, second), (weight, 1.0 - weight)
-        elif deform in (2, 4):
-            bones = tuple(reader.index(bone_size) for _ in range(4))
-            weights = reader.unpack("<4f")
-        elif deform == 3:
-            first, second = reader.index(bone_size), reader.index(bone_size)
-            weight = reader.one("<f")
-            reader.offset += 36  # SDEF C / R0 / R1 (treated as linear BDEF2)
-            bones, weights = (first, second), (weight, 1.0 - weight)
-        else:
-            raise ValueError(f"{path}: unknown vertex deform type {deform}")
-        edge_scale = reader.one("<f")
-        model.vertices.append(PmxVertex(position, normal, uv, bones, weights, edge_scale))
-
-    index_count = reader.one("<i")
-    model.indices = [reader.index(vertex_size, signed=False) for _ in range(index_count)]
-
-    model.textures = [reader.text() for _ in range(reader.one("<i"))]
-
-    for _ in range(reader.one("<i")):
-        name, name_en = reader.text(), reader.text()
-        diffuse = reader.unpack("<4f")
-        specular = reader.unpack("<3f")
-        shininess = reader.one("<f")
-        ambient = reader.unpack("<3f")
-        flags = reader.one("<B")
-        edge_color = reader.unpack("<4f")
-        edge_size = reader.one("<f")
-        texture_index = reader.index(texture_size)
-        sphere_index = reader.index(texture_size)
-        sphere_mode = reader.one("<B")
-        toon_shared = reader.one("<B")
-        toon_index = reader.one("<B") if toon_shared else reader.index(texture_size)
-        memo = reader.text()
-        surface_count = reader.one("<i")
-        model.materials.append(
-            PmxMaterial(
-                name,
-                name_en,
-                diffuse,
-                specular,
-                shininess,
-                ambient,
-                flags,
-                edge_color,
-                edge_size,
-                texture_index,
-                sphere_index,
-                sphere_mode,
-                toon_shared,
-                toon_index,
-                memo,
-                surface_count,
-            )
-        )
-
-    model.bones = [_read_bone(reader, bone_size) for _ in range(reader.one("<i"))]
-
-    sizes = (vertex_size, bone_size, material_size, morph_size, rigid_size)
-    model.morphs = [_read_morph(reader, path, sizes) for _ in range(reader.one("<i"))]
-
-    for _ in range(reader.one("<i")):
-        frame = PmxDisplayFrame(reader.text(), reader.text(), reader.one("<B") != 0)
-        for _ in range(reader.one("<i")):
-            target = reader.one("<B")
-            frame.elements.append((target, reader.index(morph_size if target == 1 else bone_size)))
-        model.display_frames.append(frame)
-
-    if reader.at_end():  # Some exporters stop after the display frames.
-        return model
-    for _ in range(reader.one("<i")):
-        name, name_en = reader.text(), reader.text()
-        bone = reader.index(bone_size)
-        group = reader.one("<B")
-        mask = reader.one("<H")
-        shape = reader.one("<B")
-        size, position, rotation = reader.unpack("<3f"), reader.unpack("<3f"), reader.unpack("<3f")
-        mass, linear_damping, angular_damping, restitution, friction = reader.unpack("<5f")
-        mode = reader.one("<B")
-        model.rigid_bodies.append(
-            PmxRigidBody(
-                name,
-                name_en,
-                bone,
-                group,
-                mask,
-                shape,
-                size,
-                position,
-                rotation,
-                mass,
-                linear_damping,
-                angular_damping,
-                restitution,
-                friction,
-                mode,
-            )
-        )
-
-    if reader.at_end():
-        return model
-    for _ in range(reader.one("<i")):
-        name, name_en = reader.text(), reader.text()
-        kind = reader.one("<B")
-        rigid_a, rigid_b = reader.index(rigid_size), reader.index(rigid_size)
-        vectors = [reader.unpack("<3f") for _ in range(8)]
-        model.joints.append(PmxJoint(name, name_en, kind, rigid_a, rigid_b, *vectors))
-
+    model.vertices = read_list(lambda: _read_vertex(reader, path, extra_uv_count, bone_size))
+    model.indices = read_list(lambda: reader.index(vertex_size, signed=False))
+    model.textures = read_list(reader.text)
+    model.materials = read_list(lambda: _read_material(reader, texture_size))
+    model.bones = read_list(lambda: _read_bone(reader, bone_size))
+    morph_sizes = (vertex_size, bone_size, material_size, morph_size, rigid_size)
+    model.morphs = read_list(lambda: _read_morph(reader, path, morph_sizes))
+    model.display_frames = read_list(lambda: _read_display_frame(reader, bone_size, morph_size))
+    # Some exporters stop after the display frames or after the rigid bodies.
+    if not reader.at_end():
+        model.rigid_bodies = read_list(lambda: _read_rigid_body(reader, bone_size))
+    if not reader.at_end():
+        model.joints = read_list(lambda: _read_joint(reader, rigid_size))
     return model

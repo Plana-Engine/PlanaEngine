@@ -209,7 +209,7 @@ TEST_CASE("Rewinding keeps the graphics quality the player chose last", "[render
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     const auto Choose = [&Engine](const char* Quality) {
-        REQUIRE(Engine.SendRequestJson("GraphicsSettingsRequest", {{"quality", Quality}}));
+        REQUIRE(Engine.SendRecordedRequest("GraphicsSettingsRequest", {{"quality", Quality}}));
     };
     const f64 TickSec = Config.GetFixedTimestepSec();
     REQUIRE(Engine.StepFrames(140) == 140u);

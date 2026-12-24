@@ -106,19 +106,19 @@ const core::TypeDescriptor& HorrorHudResource::DescribeType() {
             "the screens bind."
         )
             .Field("PromptShown", &HorrorHudResource::PromptShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("PromptDisabled", &HorrorHudResource::PromptDisabled)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Prompt", &HorrorHudResource::Prompt)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("PromptPosition", &HorrorHudResource::PromptPosition)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MemoShown", &HorrorHudResource::MemoShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MemoText", &HorrorHudResource::MemoText)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Keys", &HorrorHudResource::Keys)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
