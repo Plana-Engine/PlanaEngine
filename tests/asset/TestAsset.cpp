@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <latch>
 #include <limits>
 #include <memory>
@@ -51,6 +52,65 @@ TEST_CASE("Cooked mip sizes: texel formats by texel, block-compressed formats by
     CHECK(GetCookedMipBytes(CookedPixelFormat::BC5Unorm, 5, 1) == 32u);
     CHECK(GetCookedMipBytes(CookedPixelFormat::BC7Unorm, 1, 1) == 16u);
     CHECK(GetCookedMipBytes(CookedPixelFormat::Undefined, 4, 4) == 0u);
+}
+
+TEST_CASE("A 3ds Max Biped skeleton maps to the humanoid by its bone names", "[asset][humanoid]") {
+    using plana::asset::HumanoidBoneId;
+    const auto AvatarOf = [](std::initializer_list<const char*> JointNames) {
+        plana::asset::SkeletonAssetData Skeleton;
+        for (const char* Name : JointNames) {
+            Skeleton.Joints.push_back({.Name = Name});
+        }
+        return plana::asset::BuildHeuristicAvatarFromSkeleton(Skeleton);
+    };
+    const auto JointOf = [](const plana::asset::HumanoidAvatarData& Avatar, HumanoidBoneId Bone) {
+        return Avatar.Bones[static_cast<plana::usize>(Bone)].JointName;
+    };
+
+    const plana::asset::HumanoidAvatarData Biped = AvatarOf({
+        "Bip001",
+        "Bip001 Pelvis",
+        "Bip001 Spine",
+        "Bip001 Spine1",
+        "Bip001 Neck",
+        "Bip001 Head",
+        "Bip001 HeadNub",
+        "Bip001 L Thigh",
+        "Bip001 L Calf",
+        "Bip001 L Foot",
+        "Bip001 L Toe0",
+        "Bip001 L Toe0Nub",
+        "Bip001 R Thigh",
+        "Bip001 R Calf",
+        "Bip001 R Foot",
+        "Bip001 L Clavicle",
+        "Bip001 L UpperArm",
+        "Bip001 L Forearm",
+        "Bip001 L Hand",
+        "Bip001 R UpperArm",
+        "Bip001 R Forearm",
+        "Bip001 R Hand",
+        "Bip001 L Finger0",
+        "Bip001 L Finger02",
+        "Bip001 L Finger0Nub",
+        "Bip001 R Finger1",
+        "Bip001 R Finger11",
+        "Bip001 R Finger42",
+    });
+    CHECK(Biped.HasRequiredHumanoidBones());
+    CHECK(JointOf(Biped, HumanoidBoneId::Hips) == "Bip001 Pelvis");
+    CHECK(JointOf(Biped, HumanoidBoneId::Head) == "Bip001 Head");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftShoulder) == "Bip001 L Clavicle");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftToes) == "Bip001 L Toe0");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightLowerLeg) == "Bip001 R Calf");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftThumbMetacarpal) == "Bip001 L Finger0");
+    CHECK(JointOf(Biped, HumanoidBoneId::LeftThumbDistal) == "Bip001 L Finger02");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightIndexProximal) == "Bip001 R Finger1");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightIndexIntermediate) == "Bip001 R Finger11");
+    CHECK(JointOf(Biped, HumanoidBoneId::RightLittleDistal) == "Bip001 R Finger42");
+
+    CHECK(JointOf(AvatarOf({"Bip01_L_UpperArm"}), HumanoidBoneId::LeftUpperArm) == "Bip01_L_UpperArm");
+    CHECK(JointOf(AvatarOf({"finger1-1.L"}), HumanoidBoneId::LeftIndexIntermediate).empty());
 }
 
 TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[asset][humanoid]") {
