@@ -1,0 +1,1 @@
+for t in "[guardrails]" "[tuning]" "[world]" "[cooker]" "[toon]" "[render]"; do echo "$t"; build/windows-release/bin/plana_tests.exe "$t" 2>&1 | grep -E "^(All tests|test cases|assertions)|FAILED|\.cpp\([0-9]+\)" | sort | uniq -c | head -20; done; date
