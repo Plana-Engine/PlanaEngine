@@ -393,6 +393,7 @@ GpuInstanceData Renderer::ImplState::MakeParticleMeshInstance(const GpuSubmeshDr
     if (Material != nullptr && Material->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
         Flags |= interop::InstanceFlagToon;
     }
+    Flags |= AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex) ? interop::InstanceFlagShadedCaster : 0u;
     GpuInstanceData Instance{};
     Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
     Instance.FirstIndex = Slice.Lods[0].FirstIndex;
