@@ -17,6 +17,11 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-b` | Image quality and speed: white specks, prepass depth, wires, arms, hair rim, lamp and sun shadow filters, mip bias, far side of toon characters |
 | `claude/next-main2-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 | `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
+| `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
+
+The toon thread uses the free z and w of `ToonFabricParams` (branch `claude/project-thread-4yyyhl`, `174a5af3`): these
+bundles must not take them. It merged A and B locally without conflicts. Its fix for single fringe strands that turn dark
+under the far-side shade stays in its branch and goes in after these bundles.
 
 Rounds 13 to 16 are folded in: puddle shores in A, box clusters, wires in the anti-aliasing history and the depth
 prepass changes in B.
@@ -212,11 +217,11 @@ New ranking (round 22, by eye, seven cameras by day and night and the ends of th
    rim around stones up close by day, texels of 4 mm.)
 3. Lamp shadows are equally sharp near and far from what casts them.
    Tried in round 25, see `next-lamp-penumbra-kept`: advised against.
-4. The cross streets end after one house on each side.
+4. DONE (round 28, bundle E): the cross streets ended after one house on each side.
 5. Surfaces look flat up close.
    (Done in round 27, bundle D. Up to 0.07 ms. Edges that looked smeared from the side were the steep walls of missing
    bricks: neither more steps, nor flat-surface derivatives, nor smoother heights helped, filling the holes did.
-   Lavapipe on `ee76c5b14`: 1656 of 1656.
+   Lavapipe on the final `a8401a0de`: 1656 of 1656.
    Its second commit was amended afterwards: only the brick's dirt, 0.35 to 0.25.)
 
 End walls cost about 0.07 ms at night (shadows and geometry).
@@ -279,3 +284,17 @@ Scripts expect the worktree root as the current folder, and many hold the path `
 
 The comparison page's source is `page/index.html`; its pictures are only on the page itself.
 `stash-toon-gi-wip.patch` is an old unfinished change to toon clothes lighting, replaced by 72ba8808e.
+
+## Round 28: cross streets
+
+Houses along the streets at the alley's ends, to 21 m from its middle, two more lamps and two coarse GI volumes.
+GPU, engine of bundle D, reflections high: alley views +0.10 to +0.17 ms (worst night view about 5.5), views along a
+street +0.6 to +0.8 ms (night 3.9).
+In the alley the picture stays, but the house at the far end is a little darker by day: the new houses hide open sky.
+
+Parked in `claude/next-surface-groups-kept` (`228847125`): custom shader surfaces culled and drawn by the GPU in groups.
+Draw calls 709 to 381, but the GPU time differs by at most 0.04 ms, so it stays out. Its new test also still fails,
+because no instance counts as culled in the test scene.
+
+A trap: compare only with a scene built by the scripts of the commit before. The copies of the alley's scenes in
+`content/local` were older than bundle D, which made the streets look 0.2 ms dearer than they are.
