@@ -24,6 +24,8 @@
           "parent": "row"
         },
         "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",

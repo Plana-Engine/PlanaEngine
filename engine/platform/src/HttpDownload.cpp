@@ -30,6 +30,9 @@ namespace plana::platform {
 
 namespace {
 
+// By default a broken network holds the caller for minutes.
+constexpr i32 TimeoutSec = 15;
+
 u64 GetPresentSize(const std::filesystem::path& File) {
     std::error_code Error;
     const u64 Size = std::filesystem::file_size(File, Error);
@@ -110,6 +113,8 @@ core::Result<Response> SendRequest(std::string_view Url, std::string_view Range)
     if (Out.Session == nullptr) {
         return FailWithLastError("WinHttpOpen");
     }
+    constexpr i32 TimeoutMs = TimeoutSec * 1000;
+    WinHttpSetTimeouts(Out.Session.get(), TimeoutMs, TimeoutMs, TimeoutMs, TimeoutMs);
     Out.Connection.reset(WinHttpConnect(Out.Session.get(), Host.c_str(), Parts.nPort, 0));
     if (Out.Connection == nullptr) {
         return FailWithLastError("WinHttpConnect");
@@ -246,6 +251,8 @@ namespace {
 ProcessLaunchRequest MakeCurlRequest(std::string_view Url, std::vector<std::string> Options) {
     // Redirects stay on https, as WinHTTP keeps them.
     Options.insert(Options.begin(), {"--fail", "--silent", "--show-error", "--location", "--proto-redir", "=https"});
+    const std::string Timeout = std::format("{}", TimeoutSec);
+    Options.insert(Options.end(), {"--connect-timeout", Timeout, "--speed-time", Timeout, "--speed-limit", "1"});
     Options.emplace_back(Url);
     return ProcessLaunchRequest{.ExecutablePath = FindExecutableOnPath("curl"), .Arguments = std::move(Options)};
 }

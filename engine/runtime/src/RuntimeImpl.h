@@ -58,8 +58,10 @@ struct PendingSceneLoad {
 };
 
 struct PendingSaveGame {
+    std::vector<core::StringId> DeleteSlots;
     std::optional<core::StringId> SaveSlot;
     std::optional<core::StringId> LoadSlot;
+    std::vector<gameplay::SaveSlotResultMessage> Results;
 };
 
 struct PendingUiScreens {
@@ -133,6 +135,8 @@ struct Runtime::Impl {
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
     bool UiTextEditing = false;
+    bool PointerOverUi = false;
+    std::optional<GameViewArea> ViewArea = GameViewArea{};
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     core::Json LoadedSave;
@@ -173,8 +177,12 @@ struct Runtime::Impl {
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
     std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
+    std::optional<platform::PointerState> Pointer;
+    // Keys whose press the UI or the mouse lock used: the game does not see them held or let go either.
+    platform::KeySet TakenKeys;
     InputLatch Latch;
     platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
+    core::StringId InputPromptContext;
     u64 InputPromptBindingsRevision = 0;
     u64 InputPromptImagesRevision = 0;
     bool RightMouseLooking = false;
@@ -212,6 +220,8 @@ struct Runtime::Impl {
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
+    bool SaveSlotsAreRecorded = false;
     bool GameQuitPending = false;
     world::PlayerSettings SettingsInFile;
     PendingUiScreens UiScreenChanges;
@@ -261,6 +271,9 @@ struct Runtime::Impl {
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
         core::Json Result = core::Json::MakeObject();
+        // While rewinding: the tuning as people set it, by domain. The replayed ticks run with the values of their
+        // time, and these come back after them.
+        core::Json LiveTuning = core::Json::MakeObject();
 
         [[nodiscard]] bool IsRunning() const noexcept {
             return Phase == ReplayPhase::Playing || Phase == ReplayPhase::Rewinding;

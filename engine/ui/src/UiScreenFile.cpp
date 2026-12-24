@@ -593,7 +593,7 @@ core::Result<UiListTemplates> ReadListTemplates(
         const UiListItemKind* Item = PreviewItem.has_value() ? &*PreviewItem : nullptr;
         core::Result<void> Read = CheckEntityBindings(Entity["components"], Rules.Game, Item);
         if (Read && Has<UiListComponent>(Entity)) {
-            Read = ReadList(Rules, Entity, nullptr, Templates);
+            Read = ReadList(Rules, Entity, Item, Templates);
         }
         if (!Read) {
             return core::Fail(std::move(Read).error());

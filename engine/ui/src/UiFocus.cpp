@@ -992,6 +992,8 @@ void FocusSystem(FocusWorld& World) {
     }
     Navigate(World, Targets, Input, Focus, Use);
     WriteInteractions(World, Held, Pointed);
+    Use.PointerOverUi = Use.PointerUsed || Held.IsValid() || Pointed.IsValid() || !Targets.OpenPopupChain.empty() ||
+        Targets.Menu != nullptr;
 }
 
 using ButtonLookWorld = world::SystemWorld<

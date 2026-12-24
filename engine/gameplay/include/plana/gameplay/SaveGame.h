@@ -2,6 +2,8 @@
 
 #include <span>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "plana/core/AssetPath.h"
@@ -13,6 +15,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/GameResource.h"
+#include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
 class World;
@@ -32,6 +35,60 @@ struct LoadGameRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct DeleteSaveRequest {
+    core::StringId Slot;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class SaveSlotOperation : u8 {
+    Save,
+    Load,
+    Delete,
+};
+
+// The answer to a SaveGameRequest, LoadGameRequest or DeleteSaveRequest, readable on the next tick. After a load that
+// is the loaded scene's first tick, so an OnEnter system can tell a loaded game from a new one.
+struct SaveSlotResultMessage {
+    using IsMessage = std::true_type;
+
+    core::StringId Slot;
+    SaveSlotOperation Operation = SaveSlotOperation::Save;
+    std::string Error;  // empty when it worked
+
+    [[nodiscard]] bool Succeeded() const noexcept {
+        return Error.empty();
+    }
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SaveSlotItem {
+    core::StringId Slot;
+    i64 WrittenUnixSec = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The save files the player has, in order of their names; the engine keeps it up to date.
+struct SaveSlotsResource {
+    static constexpr std::string_view ResourceName = "SaveSlots";
+
+    std::vector<SaveSlotItem> Slots;
+
+    [[nodiscard]] const SaveSlotItem* Find(core::StringId Slot) const;
+};
+
+// How the runtime, which alone touches the save files, hands what it found to the simulation. A request, so a replay
+// repeats the recorded answer instead of reading or writing the player's files.
+struct SaveSlotsUpdateRequest {
+    std::vector<SaveSlotItem> Slots;
+    core::StringId AnsweredSlot;  // empty when only the list changed
+    SaveSlotOperation Operation = SaveSlotOperation::Save;
+    std::string Error;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SavedComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -40,6 +97,9 @@ struct SavedComponent {
 [[nodiscard]] i32 GetSaveSchemaVersion() noexcept;
 
 [[nodiscard]] core::Result<std::string> GetSaveSlotPath(core::StringId Slot);
+inline constexpr std::string_view SaveSlotFileSuffix = ".save.json";
+// Empty for a file that is no save slot.
+[[nodiscard]] core::StringId FindSlotOfSaveFile(std::string_view Path);
 
 enum class SaveScope : u8 {
     Game,
@@ -69,6 +129,7 @@ struct SaveGameContents {
     SaveScope Scope = SaveScope::Game;
     core::ScenePath Scene;
     core::StringId GameState;
+    core::StringId GamePause;  // only a Fast Restart comes back paused
     std::vector<world::GameResourceSetter> GameResources;
 
     struct Entity {
@@ -105,5 +166,7 @@ struct SaveGameContents {
 );
 
 void RegisterSaveGameTypes(world::World& TargetWorld);
+
+[[nodiscard]] core::Result<void> AddSaveGameSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::gameplay

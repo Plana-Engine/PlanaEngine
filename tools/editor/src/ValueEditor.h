@@ -1,6 +1,6 @@
 #pragma once
 
-// The panel under the Details, World Settings and Project Settings lists that edits one color, curve or gradient with
+// The panel under the Details, Env. Mixer and Project Settings lists that edits one color, curve or gradient with
 // the pointer. It works on what the field's row shows (a color, or a list of [life, value] keys) and only says what the
 // value should become; the Editor sends that through the same command as any other row's edit.
 

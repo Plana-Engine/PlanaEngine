@@ -318,7 +318,12 @@ document.addEventListener("keydown", (event) => {
 });
 
 host.addEventListener("message", (event) => {
+  const isFirst = state === null;
   state = event.data;
   draw();
+  if (isFirst) {
+    // The second frame starts when the first is on screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => send("drawn")));
+  }
 });
 send("loaded");

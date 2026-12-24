@@ -103,9 +103,11 @@ void ClipSystem(ClipWorld& World) {
         if (State == nullptr) {
             return;
         }
-        if (!State->Started) {
+        if (!State->Started || State->PlayCount != Clip.PlayCount) {
+            const bool Waits = !State->Started && !Clip.Autoplay && !Clip.Keys.empty();
             State->Started = true;
-            State->StartSec = Now;
+            State->PlayCount = Clip.PlayCount;
+            State->StartSec = Waits ? Now - static_cast<f64>(Clip.Keys.back().TimeSec) : Now;
         }
         Evaluate(*State, Clip.Keys, ClipTime(Clip, Now - State->StartSec));
     });
