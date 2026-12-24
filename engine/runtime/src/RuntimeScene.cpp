@@ -534,12 +534,15 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithEdits(
     return Skipped;
 }
 
-UnsavedScene Runtime::GetUnsavedScene() const {
-    const Impl::PlayStartState& Start = Self->PlayStart;
-    if (Start.Started && Start.ScenePath != Self->WatchedSceneLogicalPath && !Start.SceneEdits.IsEmpty()) {
-        return {.Path = Start.ScenePath, .Edits = Start.SceneEdits};
+std::vector<UnsavedScene> Runtime::ListUnsavedScenes() const {
+    std::vector<UnsavedScene> Scenes;
+    if (HasPlayLeftItsScene() && !Self->PlayStart.SceneEdits.IsEmpty()) {
+        Scenes.push_back({.Path = Self->PlayStart.ScenePath, .Edits = Self->PlayStart.SceneEdits});
     }
-    return {.Path = Self->WatchedSceneLogicalPath, .Edits = Self->SceneEdits};
+    if (!Self->SceneEdits.IsEmpty()) {
+        Scenes.push_back({.Path = Self->WatchedSceneLogicalPath, .Edits = Self->SceneEdits});
+    }
+    return Scenes;
 }
 
 void Runtime::TakeTickEndRequests() {
@@ -1252,6 +1255,10 @@ bool Runtime::HasPlayStarted() const noexcept {
     return Self->PlayStart.Started;
 }
 
+bool Runtime::HasPlayLeftItsScene() const noexcept {
+    return Self->PlayStart.Started && Self->PlayStart.ScenePath != Self->WatchedSceneLogicalPath;
+}
+
 core::Result<core::Json> Runtime::StopPlay() {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
@@ -1260,10 +1267,10 @@ core::Result<core::Json> Runtime::StopPlay() {
         return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
-    const std::string ScenePath = Self->PlayStart.Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
-    const u64 StartTick = Self->PlayStart.Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
-    const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
-    const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
+    const bool Started = Self->PlayStart.Started;
+    const std::string ScenePath = Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
+    const u64 StartTick = Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
+    const usize DiscardedEditedEntities = HasPlayLeftItsScene() ? Self->SceneEdits.GetEntityCount() : 0u;
     const core::Result<std::vector<core::Uuid>> Skipped = LoadSceneWithUnsavedEdits(ScenePath, nullptr);
     if (!Skipped) {
         return core::Fail(Skipped.error().WithContext("stop"));

@@ -40,7 +40,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
             .Run =
                 [this] {
-                    AskAboutUnsaved(false, [this] {
+                    AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this] {
                         if (!Editor.InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
                             return;
                         }

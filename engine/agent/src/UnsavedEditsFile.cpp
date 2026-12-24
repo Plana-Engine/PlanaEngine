@@ -5,7 +5,7 @@
 #include <system_error>
 #include <utility>
 
-#include "plana/agent/UndoStack.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
@@ -50,19 +50,19 @@ namespace {
     return Read;
 }
 
-[[nodiscard]] core::Json DescribeTunings(
-    const runtime::Runtime& SourceRuntime,
-    const std::set<std::string, std::less<>>& Names
-) {
-    const world::World& World = SourceRuntime.GetWorld();
+[[nodiscard]] core::Json Describe(const runtime::Runtime& SourceRuntime, const UnsavedWork& Work) {
     core::Json Tunings = core::Json::MakeObject();
-    for (const std::string& Name : Names) {
-        const world::TuningSlot* const Slot = World.FindTuning(Name);
-        if (Slot != nullptr && !world::FindUnsavedTuningFields(World, *Slot).IsEmpty()) {
-            Tunings[Name] = world::TuningFileJson(World, Name);
-        }
+    for (const std::string& Name : Work.Tunings) {
+        Tunings[Name] = world::TuningFileJson(SourceRuntime.GetWorld(), Name);
     }
-    return Tunings;
+    const bool SceneChanged = !Work.Scenes.empty();
+    return core::Json{
+        {"scene_path", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
+        {"scene_edits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
+        {"tunings", std::move(Tunings)},
+        {"materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
+        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
+    };
 }
 
 }  // namespace
@@ -101,12 +101,7 @@ void UnsavedEditsFile::Close() {
     *this = {};
 }
 
-void UnsavedEditsFile::Update(
-    const runtime::Runtime& SourceRuntime,
-    const UndoStack& Undo,
-    u64 CommandsRun,
-    TimePoint Now
-) {
+void UnsavedEditsFile::Update(const runtime::Runtime& SourceRuntime, u64 CommandsRun, TimePoint Now) {
     if (File.empty() || Found.has_value()) {
         return;
     }
@@ -122,40 +117,22 @@ void UnsavedEditsFile::Update(
     }
     Changed = false;
     NextWrite = Now + WriteInterval;
-    WriteEdits(SourceRuntime, Undo);
+    WriteUnsaved(SourceRuntime);
 }
 
-void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
+void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime) {
     if (!File.empty() && !Found.has_value()) {
-        WriteEdits(SourceRuntime, Undo);
+        WriteUnsaved(SourceRuntime);
     }
     *this = {};
 }
 
-void UnsavedEditsFile::WriteEdits(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
-    for (const UndoStep& Step : Undo.GetSteps()) {
-        for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
-            ChangedTunings.insert(Name);
-        }
-    }
-    const core::Json Edits = Describe(SourceRuntime);
-    const bool NothingUnsaved = SourceRuntime.GetUnsavedScene().Edits.IsEmpty() && Edits["tunings"].IsEmpty() &&
-        Edits["materials"].IsEmpty() && Edits["particle_effects"].IsEmpty();
-    const std::string Text = NothingUnsaved ? std::string() : core::ToCanonicalJsonText(Edits);
+void UnsavedEditsFile::WriteUnsaved(const runtime::Runtime& SourceRuntime) {
+    const UnsavedWork Work = FindUnsavedWork(SourceRuntime, WorkLostBy::Quitting);
+    const std::string Text = Work.IsEmpty() ? std::string() : core::ToCanonicalJsonText(Describe(SourceRuntime, Work));
     if (Text != Written) {
         Write(Text);
     }
-}
-
-core::Json UnsavedEditsFile::Describe(const runtime::Runtime& SourceRuntime) const {
-    const runtime::UnsavedScene Scene = SourceRuntime.GetUnsavedScene();
-    return core::Json{
-        {"scene_path", Scene.Path},
-        {"scene_edits", Scene.Edits.ToJson()},
-        {"tunings", DescribeTunings(SourceRuntime, ChangedTunings)},
-        {"materials", runtime::CaptureMaterialOverrides(SourceRuntime)},
-        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
-    };
 }
 
 void UnsavedEditsFile::Write(const std::string& Text) {
@@ -194,7 +171,6 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
     core::Json Problems = core::Json::MakeArray();
     for (const auto& [Name, FileJson] : std::as_const(Found->Tunings).Members()) {
         if (const core::Result<void> Replaced = TargetRuntime.ReplaceTuning(Name, FileJson); Replaced) {
-            ChangedTunings.insert(Name);
             TuningNames.PushBack(Name);
         } else {
             Problems.PushBack(Replaced.error().Message);

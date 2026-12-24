@@ -139,12 +139,17 @@ public:
     void Update(bool Shown, const AiChatContextInfo& Info);
     // The page's buttons, answer buttons, opened details and the field's Enter.
     void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info);
+    // This run took over where the one before the restart was, with its unsaved edits.
+    [[nodiscard]] bool WentOnAfterRestart() const noexcept {
+        return PendingRestartResult.has_value() && !PendingRestartResult->FastRestartPath.empty() &&
+            PendingRestartResult->RestoreError.empty();
+    }
     // New game code is built and waits for SwapGameCode, which the Editor calls between frames.
     [[nodiscard]] bool IsSwapReady() const noexcept {
         return SwapBuild.has_value();
     }
     // Lost: what the Editor knows the swap loses, reported with what the new code could not take over.
-    [[nodiscard]] bool SwapGameCode(std::vector<std::string> Lost);
+    [[nodiscard]] bool SwapGameCode();
     // True once after a row was opened or closed: the conversation keeps its place then.
     [[nodiscard]] bool TakeRowToggled() noexcept {
         return std::exchange(RowToggled, false);

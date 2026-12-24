@@ -35,6 +35,9 @@ struct EngineRebuildRestartParams {
 };
 
 core::Result<core::Json> HandleEngineQuit(EditorCommandRegistry& Commands, const EngineQuitParams&) {
+    if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::Quitting); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     Commands.RequestQuit();
     Commands.GetRuntime().GetPlatform().RequestQuit();
     PLANA_LOG_INFO("Received engine_quit request");

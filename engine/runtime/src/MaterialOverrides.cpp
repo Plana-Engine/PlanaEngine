@@ -56,6 +56,17 @@ core::Json CaptureMaterialOverrides(const Runtime& SourceRuntime) {
     return Overrides;
 }
 
+core::Json CaptureUnsavedMaterials(const Runtime& SourceRuntime) {
+    const core::Json Overrides = CaptureMaterialOverrides(SourceRuntime);
+    core::Json Unsaved = core::Json::MakeObject();
+    for (const auto& [Path, Look] : Overrides.Members()) {
+        if (SourceRuntime.GetSavedMaterialLook(Path) != Look) {
+            Unsaved[Path] = Look;
+        }
+    }
+    return Unsaved;
+}
+
 core::Json DescribeMaterialLook(Runtime& TargetRuntime, std::string_view MaterialPath) {
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
     if (Current && Current->contains(MaterialPath)) {

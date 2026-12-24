@@ -366,9 +366,9 @@ public:
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    // The unsaved edits to keep if this run ended now: those of the scene Play began in when the game went on to
-    // another one, as Stop keeps them.
-    [[nodiscard]] UnsavedScene GetUnsavedScene() const;
+    void SetSceneEdits(world::SceneEditSet Edits);
+    // Two when the game went on to another scene than Play began in and both have edits; the one Stop returns to first.
+    [[nodiscard]] std::vector<UnsavedScene> ListUnsavedScenes() const;
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
@@ -472,6 +472,9 @@ public:
 
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
+    // The look a material had when it was last saved to the file it is cooked from.
+    void SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look);
+    [[nodiscard]] core::Json GetSavedMaterialLook(std::string_view MaterialPath) const;
 
     [[nodiscard]] gameplay::IGameModule* TryGetGameModule() const noexcept;
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
@@ -513,6 +516,8 @@ public:
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] bool HasPlayStarted() const noexcept;
+    // The game went on to another scene, whose edits Stop drops.
+    [[nodiscard]] bool HasPlayLeftItsScene() const noexcept;
     // Ends a play or a sequence preview.
     [[nodiscard]] core::Result<core::Json> StopPlay();
     // Only while editing. It lasts until StopPlay, a loaded scene, or the first tick of a play: the world is then

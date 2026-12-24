@@ -143,6 +143,10 @@ core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot) 
     core::Json Unsaved = core::Json::MakeObject();
     const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
     for (const auto& [Key, Value] : Live.Members()) {
+        const core::FieldDescriptor* const Field = Slot.Descriptor->FindField(Key);
+        if (Field != nullptr && core::HasFieldFlag(Field->Flags, core::FieldFlags::ViewOption)) {
+            continue;
+        }
         if (const core::Json* const InFile = Slot.Saved.Find(Key); InFile == nullptr || *InFile != Value) {
             Unsaved[Key] = Value;
         }

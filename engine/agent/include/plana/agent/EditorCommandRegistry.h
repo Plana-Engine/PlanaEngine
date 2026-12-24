@@ -11,6 +11,7 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/agent/UnsavedEditsFile.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -138,6 +139,13 @@ public:
         return *RunningSource;
     }
 
+    // While a person works in the Editor, no agent takes unsaved work away.
+    void SetPersonPresent(bool Present) noexcept {
+        PersonPresent = Present;
+    }
+    // Only for a command's handler: refuses an agent's command whose Step would lose unsaved work.
+    [[nodiscard]] core::Result<void> CheckNoWorkLost(WorkLostBy Step) const;
+
     [[nodiscard]] UndoStack& GetUndoStack() noexcept {
         return Undo;
     }
@@ -165,11 +173,11 @@ public:
     }
     // Called every frame by the Editor.
     void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
-        UnsavedEdits.Update(TargetRuntime, Undo, CommandsRun, Now);
+        UnsavedEdits.Update(TargetRuntime, CommandsRun, Now);
     }
-    // The run ended without asking the person about their edits, so the next Editor offers them.
+    // The run ends without asking the person about their edits, so the next Editor offers them.
     void KeepUnsavedEditsForNextRun() {
-        UnsavedEdits.LeaveForNextRun(TargetRuntime, Undo);
+        UnsavedEdits.LeaveForNextRun(TargetRuntime);
     }
 
 private:
@@ -180,6 +188,7 @@ private:
     u64 CommandsRun = 0;
     u64 CommandsFailed = 0;
     bool QuitRequested = false;
+    bool PersonPresent = false;
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
     std::unique_ptr<SceneRecorder> Recorder;

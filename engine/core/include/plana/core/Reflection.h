@@ -39,6 +39,8 @@ enum class FieldFlags : u32 {
     LinearColor = 1u << 3,
     // A person seldom changes it: the Editor lists it under a closed Advanced row.
     Advanced = 1u << 4,
+    // How the person looks at the world, not a part of it: changing it leaves nothing to save.
+    ViewOption = 1u << 5,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -609,6 +611,12 @@ public:
     TypeBuilder& Transient() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient;
+        return *this;
+    }
+
+    TypeBuilder& ViewOption() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::ViewOption;
         return *this;
     }
 

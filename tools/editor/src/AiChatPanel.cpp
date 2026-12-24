@@ -937,9 +937,7 @@ void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
         std::exchange(Rebuilding, std::nullopt).value_or(agent::RebuildRestartOptions{});
     if (Build.ExitCode != 0) {
         EngineNotice = agent::BuildAiChatBuildFailedMessage(Build);
-    } else if (
-        Library != nullptr && !Build.EngineChanged && !Options.Fresh && !RuntimePtr->GetLoadedScenePath().empty()
-    ) {
+    } else if (Library != nullptr && !Build.EngineChanged && !Options.Fresh) {
         SwapBuild = std::move(Build);
     } else {
         RestartEngine(Options);
@@ -952,24 +950,23 @@ void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options) {
     }
 }
 
-bool AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
+bool AiChatPanel::SwapGameCode() {
     const agent::AiChatRebuildResult Build =
         std::exchange(SwapBuild, std::nullopt).value_or(agent::AiChatRebuildResult{});
     const auto Start = std::chrono::steady_clock::now();
-    const core::Result<std::vector<std::string>> Dropped = Library->Reload(*RuntimePtr);
-    if (!Dropped) {
-        EngineNotice = agent::BuildAiChatSwapFailedMessage(Dropped.error().Message);
+    const core::Result<std::vector<std::string>> Lost = Library->Reload(*RuntimePtr);
+    if (!Lost) {
+        EngineNotice = agent::BuildAiChatSwapFailedMessage(Lost.error().Message);
         return false;
     }
     const f64 SwapMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
-    Lost.insert(Lost.end(), Dropped->begin(), Dropped->end());
     PLANA_LOG_INFO(
         "Game code swapped in: build {:.1f} s, swap {:.0f} ms, {} dropped",
         Build.BuildSec,
         SwapMs,
-        Lost.size()
+        Lost->size()
     );
-    EngineNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
+    EngineNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, *Lost);
     return true;
 }
 
@@ -1060,6 +1057,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
     }
     PLANA_LOG_INFO("AI chat: quitting to restart '{}'", ExecutablePath);
     Chat.Stop();
+    Commands.KeepUnsavedEditsForNextRun();
     RuntimePtr->GetPlatform().RequestQuit();
     return true;
 }

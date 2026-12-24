@@ -29,6 +29,9 @@ u32 ResetMaterialOverrides(Runtime& TargetRuntime, std::string_view MaterialPath
 [[nodiscard]] core::Json CaptureMaterialOverrides(const Runtime& SourceRuntime);
 [[nodiscard]] std::vector<std::string> RestoreMaterialOverrides(Runtime& TargetRuntime, const core::Json& Overrides);
 
+// The same without those that are saved and only wait for a cook.
+[[nodiscard]] core::Json CaptureUnsavedMaterials(const Runtime& SourceRuntime);
+
 [[nodiscard]] core::Json DescribeMaterialLook(Runtime& TargetRuntime, std::string_view MaterialPath);
 [[nodiscard]] core::Result<void> RestoreMaterialLook(
     Runtime& TargetRuntime,

@@ -196,6 +196,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     if (core::Result<void> Written = Vfs.WriteTextAtomic(File, core::ToCanonicalJsonText(*Document)); !Written) {
         return core::Fail(std::move(Written).error());
     }
+    TargetRuntime.SetSavedMaterialLook(MaterialPath, Values);
     return core::Json{{"path", std::string(MaterialPath)}, {"file", File}, {"saved", std::move(Changed)}};
 }
 
