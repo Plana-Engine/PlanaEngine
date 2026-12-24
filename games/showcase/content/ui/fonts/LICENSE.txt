@@ -1,4 +1,4 @@
-The fonts in this folder are unchanged copies, each under the SIL Open Font License 1.1 below.
+The fonts in this folder are unchanged copies, except that Gowun Batang only keeps the glyphs of KS X 1001 and ASCII, each under the SIL Open Font License 1.1 below.
 
 GasoekOne-Regular.ttf
   Copyright 2022 The Gasoek Project Authors (https://github.com/JAMO-TYPEFACE/Gasoek)
@@ -17,6 +17,13 @@ SongMyung-Regular.ttf
 
 Orbit-Regular.ttf
   Copyright 2022 The Orbit Project Authors (https://github.com/JAMO-TYPEFACE/Orbit)
+
+GowunBatang-Regular.ttf, GowunBatang-Bold.ttf
+  Copyright 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang)
+
+GildaDisplay-Regular.ttf
+  Copyright 2012 The Gilda Display Project Authors (https://github.com/etunni/gilda-display)
+  with Reserved Font Name 'Gilda'
 
 ChakraPetch-Medium.ttf
   Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)

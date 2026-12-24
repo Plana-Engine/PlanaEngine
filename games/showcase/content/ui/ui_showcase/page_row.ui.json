@@ -106,7 +106,7 @@
         },
         "Text": {
           "key": "style.poster",
-          "style": "bar_text"
+          "style": "poster_tag"
         },
         "TextLayout": {
           "line_break": "NoWrap"

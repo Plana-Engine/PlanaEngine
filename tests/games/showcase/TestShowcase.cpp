@@ -11,6 +11,7 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
@@ -299,6 +300,29 @@ TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][g
         CHECK(Face.HappyWeight == Catch::Approx(Line.Happy).margin(0.02));
         CHECK(Face.AaWeight == 0.0f);
     });
+}
+
+TEST_CASE("Showcase: a hero greets once when it steps into view", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    const auto StateOf = [&Game](u32 Order) {
+        core::StringId State;
+        Game.Engine.GetWorld().Each<HeroComponent, anim::AnimatorRuntimeComponent>(
+            [&](world::EntityId /*Entity*/, const HeroComponent& Hero, const anim::AnimatorRuntimeComponent& Animator) {
+                State = Hero.Order == Order ? Animator.ActiveCustomStateName : State;
+            }
+        );
+        return State;
+    };
+    CHECK(StateOf(0u) != "Greeting"_id);
+    Game.OpenPage("character"_id);
+    REQUIRE(Game.Engine.StepFrames(10) == 10u);
+    CHECK(StateOf(0u) == "Greeting"_id);
+    CHECK(StateOf(1u) != "Greeting"_id);
+    Game.Send({.Action = "ui_showcase.select_hero"_id, .Item = 1u});
+    REQUIRE(Game.Engine.StepFrames(10) == 10u);
+    CHECK(StateOf(1u) == "Greeting"_id);
+    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    CHECK(StateOf(1u) != "Greeting"_id);
 }
 
 TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", "[showcase][game_project]") {

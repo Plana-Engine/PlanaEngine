@@ -43,6 +43,14 @@ struct HeroFaceComponent {
     f32 FollowPerSec = 6.0f;
     f32 MouthPerSec = 5.0f;
     f32 MouthOpen = 0.55f;
+    f32 Smile = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct HeroGreetingComponent {
+    core::StringId StateName;
+    bool OnStage = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -29,7 +29,7 @@
 | `document_settings` | 문서와 소품 | 슬라이더, 체크박스, 드롭다운, 한글 입력 |
 | `material_storage` | 실물 모방 | 끌어서 놓기, 줄바꿈 격자 |
 | `scan_hud` | SF | 물체를 따라가는 틀, 나침반 띠, 화면 전체의 피격 효과(Meta UI) |
-| `hero_window` | 서브컬처 | 3D 캐릭터와 겹친 캐릭터창, 탭마다 움직이는 카메라, 선으로 이어진 기술 나무, 대사에 맞춘 표정 |
+| `hero_window` | 서브컬처 | 3D 캐릭터와 겹친 캐릭터창, 탭마다 움직이는 카메라, 선으로 이어진 기술 나무, 대사에 맞춘 표정, 화면에 들어올 때의 인사 |
 | `workbench` | 콘솔 게임 | 길게 눌러 채우는 둥근 게이지, 부품마다 다가가는 카메라, 개조한 만큼 밝아지는 랜턴 |
 
 ### 조작법
@@ -56,7 +56,8 @@
 - 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiClip.play_count`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 배 시간표는 모두 프리팹의 컴포넌트 값입니다.
-- 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열과 초상화만 넣습니다.
+- 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
+- 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
 
 ## 구성
@@ -64,5 +65,5 @@
 - `LevelMenu`가 첫 화면과 레벨 이동을 맡습니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
-- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Departures`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정), `Workbench`.
+- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Departures`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
 - 폰트(`content/ui/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

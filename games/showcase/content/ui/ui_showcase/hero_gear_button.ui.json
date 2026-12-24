@@ -6,18 +6,18 @@
       "name": "hero_gear_button",
       "components": {
         "Button": {
-          "style": "hero_row"
+          "style": "hero_round"
         },
         "Node": {
-          "height": "178px",
-          "padding_bottom": "4px",
-          "padding_left": "4px",
-          "padding_right": "4px",
-          "padding_top": "4px",
-          "width": "124px"
+          "height": "170px",
+          "padding_bottom": "6px",
+          "padding_left": "6px",
+          "padding_right": "6px",
+          "padding_top": "6px",
+          "width": "118px"
         },
         "Panel": {
-          "style": "hero_strip"
+          "style": "hero_clear"
         },
         "UiAction": {
           "name": "ui_showcase.select_hero_gear"
@@ -37,8 +37,8 @@
           "image": "game://ui/ui_showcase/cards/keeper_lantern"
         },
         "Node": {
-          "height": "170px",
-          "width": "116px"
+          "height": "158px",
+          "width": "106px"
         },
         "UiBind": {
           "bindings": [
@@ -57,19 +57,15 @@
         "ChildOf": {
           "parent": "hero_gear_button"
         },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/card_frame"
+        },
         "Node": {
-          "border_bottom_pixels": 3,
-          "border_left_pixels": 3,
-          "border_right_pixels": 3,
-          "border_top_pixels": 3,
-          "height": "178px",
+          "height": "170px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
-          "width": "124px"
-        },
-        "Panel": {
-          "style": "hero_frame_gold"
+          "width": "118px"
         },
         "UiBind": {
           "bindings": [
@@ -89,11 +85,11 @@
           "parent": "hero_gear_button"
         },
         "Node": {
-          "height": "46px",
-          "left": "74px",
+          "height": "40px",
+          "left": "70px",
           "position_type": "Absolute",
-          "top": "128px",
-          "width": "46px"
+          "top": "122px",
+          "width": "40px"
         },
         "UiBind": {
           "bindings": [
@@ -115,8 +111,8 @@
           "image": "game://ui/ui_showcase/heroes/mora"
         },
         "Node": {
-          "height": "46px",
-          "width": "46px"
+          "height": "40px",
+          "width": "40px"
         },
         "UiBind": {
           "bindings": [

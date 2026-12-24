@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "spray",
+      "max_particles": 160,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              5.0,
+              8.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 2.3
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180.0,
+          "speed_mps": {
+            "random": [
+              0.02,
+              0.1
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.018,
+              0.045
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 13.0,
+        "texture": "game://particles/textures/mote"
+      },
+      "spawn": {
+        "rate_per_sec": 12.0
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            -0.1,
+            -0.05,
+            0.0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [
+                  0.72,
+                  1.0,
+                  0.96,
+                  0.0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  0.72,
+                  1.0,
+                  0.96,
+                  0.75
+                ]
+              ],
+              [
+                0.7,
+                [
+                  0.72,
+                  1.0,
+                  0.96,
+                  0.75
+                ]
+              ],
+              [
+                1.0,
+                [
+                  0.72,
+                  1.0,
+                  0.96,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "glints",
+      "max_particles": 32,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.6,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.9
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180.0,
+          "speed_mps": {
+            "random": [
+              0.0,
+              0.04
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.1
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 16.0,
+        "texture": "game://particles/textures/glint"
+      },
+      "spawn": {
+        "rate_per_sec": 3.0
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0.0,
+            0.01,
+            0.0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0.0,
+                0.0
+              ],
+              [
+                0.3,
+                1.0
+              ],
+              [
+                0.5,
+                0.35
+              ],
+              [
+                0.7,
+                1.0
+              ],
+              [
+                1.0,
+                0.0
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [
+                  0.85,
+                  1.0,
+                  1.0,
+                  0.0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  0.85,
+                  1.0,
+                  1.0,
+                  0.9
+                ]
+              ],
+              [
+                0.7,
+                [
+                  0.85,
+                  1.0,
+                  1.0,
+                  0.9
+                ]
+              ],
+              [
+                1.0,
+                [
+                  0.85,
+                  1.0,
+                  1.0,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

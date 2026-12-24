@@ -9,8 +9,8 @@
         "Animator": {},
         "Expression": {},
         "Transform": {},
-        "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_flora.animgraph.json"
         },
         "Hero": {
           "name": "flora",
@@ -138,7 +138,11 @@
           ]
         },
         "HeroFace": {
+          "smile": 0.35,
           "yaw": 174.0
+        },
+        "HeroGreeting": {
+          "state_name": "Greeting"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/avatar_flora/avatar_flora"
@@ -148,7 +152,7 @@
           "skeleton_asset_path": "game://models/avatar_flora/avatar_flora/skeleton"
         },
         "SpringBone": {
-          "wind_scale": 0.4
+          "wind_scale": 0.8
         }
       }
     }

@@ -5,23 +5,12 @@
     {
       "name": "document_row",
       "components": {
-        "Node": {
-          "flex_direction": "Column"
-        }
-      }
-    },
-    {
-      "name": "row_button",
-      "components": {
         "Button": {
           "style": "doc_row"
         },
-        "ChildOf": {
-          "parent": "document_row"
-        },
         "Node": {
-          "align_items": "Center",
-          "height": "66px"
+          "height": "62px",
+          "width": "700px"
         },
         "Panel": {
           "style": "doc_none"
@@ -39,17 +28,17 @@
       "components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "row_button"
+          "parent": "document_row"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/paper/pen_oval"
         },
         "Node": {
-          "height": "48px",
-          "left": "-6px",
+          "height": "60px",
+          "left": "82px",
           "position_type": "Absolute",
-          "top": "9px",
-          "width": "700px"
-        },
-        "Panel": {
-          "style": "doc_mark"
+          "top": "0px",
+          "width": "176px"
         },
         "UiBind": {
           "bindings": [
@@ -58,21 +47,32 @@
               "to": "Visibility.value"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "cell_number_place",
+      "components": {
+        "ChildOf": {
+          "parent": "document_row"
         },
-        "UiTransform": {
-          "rotation": -0.4
+        "Node": {
+          "align_items": "Center",
+          "height": "62px",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "70px"
         }
       }
     },
     {
       "name": "cell_number",
       "components": {
+        "Node": {},
         "ChildOf": {
-          "parent": "row_button"
-        },
-        "Node": {
-          "padding_left": "14px",
-          "width": "94px"
+          "parent": "cell_number_place"
         },
         "Text": {
           "key": "document_row.cell_number",
@@ -95,14 +95,28 @@
       }
     },
     {
-      "name": "cell_name",
+      "name": "cell_name_place",
       "components": {
         "ChildOf": {
-          "parent": "row_button"
+          "parent": "document_row"
         },
         "Node": {
-          "padding_left": "14px",
-          "width": "370px"
+          "align_items": "Center",
+          "height": "62px",
+          "left": "70px",
+          "padding_left": "34px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "386px"
+        }
+      }
+    },
+    {
+      "name": "cell_name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "cell_name_place"
         },
         "Text": {
           "key": "item.compass",
@@ -122,14 +136,28 @@
       }
     },
     {
-      "name": "cell_count",
+      "name": "cell_count_place",
       "components": {
         "ChildOf": {
-          "parent": "row_button"
+          "parent": "document_row"
         },
         "Node": {
-          "padding_left": "14px",
+          "align_items": "Center",
+          "height": "62px",
+          "justify_content": "Center",
+          "left": "456px",
+          "position_type": "Absolute",
+          "top": "0px",
           "width": "110px"
+        }
+      }
+    },
+    {
+      "name": "cell_count",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "cell_count_place"
         },
         "Text": {
           "key": "document_row.cell_count",
@@ -152,14 +180,28 @@
       }
     },
     {
-      "name": "cell_mass",
+      "name": "cell_mass_place",
       "components": {
         "ChildOf": {
-          "parent": "row_button"
+          "parent": "document_row"
         },
         "Node": {
-          "padding_left": "14px",
-          "width": "116px"
+          "align_items": "Center",
+          "height": "62px",
+          "justify_content": "Center",
+          "left": "566px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "134px"
+        }
+      }
+    },
+    {
+      "name": "cell_mass",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "cell_mass_place"
         },
         "Text": {
           "key": "document_row.cell_mass",
@@ -178,21 +220,6 @@
               "to": "Text.args.value"
             }
           ]
-        }
-      }
-    },
-    {
-      "name": "row_rule",
-      "components": {
-        "ChildOf": {
-          "parent": "document_row"
-        },
-        "Node": {
-          "height": "1px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
         }
       }
     }

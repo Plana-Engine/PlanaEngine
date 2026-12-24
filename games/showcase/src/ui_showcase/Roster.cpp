@@ -213,6 +213,7 @@ void DescribeLists(const Carried& Found, const RosterComponent& Roster, RosterRe
                 .Portrait = PictureOf("heroes", Hero->Name),
                 .NameKey = std::format("hero.{}", Hero->Name.GetText()),
                 .Current = Shown.Heroes.size() == Shown.Hero,
+                .Other = Shown.Heroes.size() != Shown.Hero,
             }
         );
     }
@@ -221,8 +222,8 @@ void DescribeLists(const Carried& Found, const RosterComponent& Roster, RosterRe
         Shown.Tabs.push_back(
             RosterTabItem{
                 .NameKey = std::format("hero_tab.{}", Tab.GetText()),
-                .Icon = PictureOf("icons", Tab),
                 .Current = Shown.Tabs.size() == Shown.Tab,
+                .Other = Shown.Tabs.size() != Shown.Tab,
             }
         );
     }
@@ -241,10 +242,11 @@ void DescribeHero(
 ) {
     Shown.NameKey = std::format("hero.{}", Hero.Name.GetText());
     Shown.TitleKey = std::format("hero.{}.title", Hero.Name.GetText());
+    Shown.LatinKey = std::format("hero.{}.latin", Hero.Name.GetText());
+    Shown.QuoteKey = std::format("hero.{}.quote", Hero.Name.GetText());
     Shown.PathKey = std::format("path.{}", Hero.Path.GetText());
-    Shown.PathIcon = PictureOf("icons", Hero.Path);
     Shown.ElementKey = std::format("element.{}", Hero.Element.GetText());
-    Shown.ElementIcon = PictureOf("icons", Hero.Element);
+    Shown.ElementSeal = PictureOf("seals", Hero.Element);
     Shown.Stars = StarItems(Hero.Stars);
     Shown.MaxLevel = Hero.MaxLevel;
     Shown.ExperienceFill = Percent(Shown.ExperienceShown);
@@ -263,7 +265,6 @@ void DescribeHero(
         Shown.Stats.push_back(
             RosterStatItem{
                 .NameKey = std::format("stat.{}", Stat.Name.GetText()),
-                .Icon = PictureOf("icons", Stat.Name),
                 .Value = ValueText(Stat.Base + (Stat.PerLevel * static_cast<f32>(Shown.Level - 1)), Stat.Percent),
                 .Bonus = Bonus > 0.0f ? "+" + ValueText(Bonus, Stat.Percent) : std::string{},
                 .Raised = Bonus > 0.0f,
@@ -378,7 +379,8 @@ void UpdateRoster(UpdateRosterWorld& World) {
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     FollowExperience(Shown, Hero, Roster.FillPerSec * DeltaSec);
     DescribeLists(Found, Roster, Shown);
-    const bool Reading = Shown.ShowsRecord && World.GetResource<UiPagesResource>().Title == RosterPage;
+    Shown.Open = World.GetResource<UiPagesResource>().Title == RosterPage;
+    const bool Reading = Shown.Open && Shown.ShowsRecord;
     Shown.LineSec = Reading ? Shown.LineSec + DeltaSec : 0.0f;
     DescribeHero(Found, Roster, Hero, Shown);
     DescribeGear(Found, Hero, Shown);
@@ -495,6 +497,7 @@ const core::TypeDescriptor& RosterHeroItem::DescribeType() {
                                                        .Field("Portrait", &RosterHeroItem::Portrait)
                                                        .Field("NameKey", &RosterHeroItem::NameKey)
                                                        .Field("Current", &RosterHeroItem::Current)
+                                                       .Field("Other", &RosterHeroItem::Other)
                                                        .Build();
     return Descriptor;
 }
@@ -502,8 +505,8 @@ const core::TypeDescriptor& RosterHeroItem::DescribeType() {
 const core::TypeDescriptor& RosterTabItem::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<RosterTabItem>("UI showcase: a tab")
                                                        .Field("NameKey", &RosterTabItem::NameKey)
-                                                       .Field("Icon", &RosterTabItem::Icon)
                                                        .Field("Current", &RosterTabItem::Current)
+                                                       .Field("Other", &RosterTabItem::Other)
                                                        .Build();
     return Descriptor;
 }
@@ -512,7 +515,6 @@ const core::TypeDescriptor& RosterStatItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RosterStatItem>("UI showcase: a value with what the gear adds")
             .Field("NameKey", &RosterStatItem::NameKey)
-            .Field("Icon", &RosterStatItem::Icon)
             .Field("Value", &RosterStatItem::Value)
             .Field("Bonus", &RosterStatItem::Bonus)
             .Field("Raised", &RosterStatItem::Raised)
@@ -577,6 +579,8 @@ const core::TypeDescriptor& RosterLineItem::DescribeType() {
 const core::TypeDescriptor& RosterResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RosterResource>("UI showcase: the hero that the character window shows")
+            .Field("Open", &RosterResource::Open)
+            .Describe("The character window is the page on the screen")
             .Field("Hero", &RosterResource::Hero)
             .ReadOnly()
             .Field("Tab", &RosterResource::Tab)
@@ -609,14 +613,15 @@ const core::TypeDescriptor& RosterResource::DescribeType() {
             .Field("NameKey", &RosterResource::NameKey)
             .ReadOnly()
             .Field("TitleKey", &RosterResource::TitleKey)
+            .Field("LatinKey", &RosterResource::LatinKey)
+            .Field("QuoteKey", &RosterResource::QuoteKey)
             .ReadOnly()
             .Field("PathKey", &RosterResource::PathKey)
             .ReadOnly()
-            .Field("PathIcon", &RosterResource::PathIcon)
             .ReadOnly()
             .Field("ElementKey", &RosterResource::ElementKey)
             .ReadOnly()
-            .Field("ElementIcon", &RosterResource::ElementIcon)
+            .Field("ElementSeal", &RosterResource::ElementSeal)
             .ReadOnly()
             .Field("Stars", &RosterResource::Stars)
             .ReadOnly()

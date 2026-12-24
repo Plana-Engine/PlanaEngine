@@ -94,21 +94,21 @@ struct RosterHeroItem {
     std::string Portrait;
     std::string NameKey;
     bool Current = false;
+    bool Other = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct RosterTabItem {
     std::string NameKey;
-    std::string Icon;
     bool Current = false;
+    bool Other = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct RosterStatItem {
     std::string NameKey;
-    std::string Icon;
     std::string Value;
     std::string Bonus;
     bool Raised = false;
@@ -165,6 +165,7 @@ struct RosterLineItem {
 struct RosterResource {
     static constexpr std::string_view ResourceName = "Roster";
 
+    bool Open = false;
     u32 Hero = 0;
     u32 Tab = 0;
     u32 Skill = 0;
@@ -183,10 +184,11 @@ struct RosterResource {
 
     std::string NameKey;
     std::string TitleKey;
+    std::string LatinKey;
+    std::string QuoteKey;
     std::string PathKey;
-    std::string PathIcon;
     std::string ElementKey;
-    std::string ElementIcon;
+    std::string ElementSeal;
     std::vector<RosterStarItem> Stars;
     u32 Level = 0;
     u32 MaxLevel = 0;

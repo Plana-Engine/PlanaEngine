@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "petals",
+      "max_particles": 96,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              6.0,
+              9.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 2.4
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180.0,
+          "speed_mps": {
+            "random": [
+              0.05,
+              0.25
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.085
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0.0,
+              360.0
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -60.0,
+              60.0
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "emissive_nits": 24.0,
+        "texture": "game://particles/textures/petal",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4,
+          "frames_per_sec": 9.0,
+          "random_start_frame": true
+        }
+      },
+      "spawn": {
+        "rate_per_sec": 5.0
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            -0.3,
+            -0.26,
+            0.05
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [
+                  1.0,
+                  1.0,
+                  1.0,
+                  0.0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  1.0,
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              ],
+              [
+                0.7,
+                [
+                  1.0,
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              ],
+              [
+                1.0,
+                [
+                  1.0,
+                  1.0,
+                  1.0,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "motes",
+      "max_particles": 96,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              5.0,
+              8.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 2.2
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180.0,
+          "speed_mps": {
+            "random": [
+              0.02,
+              0.1
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.02,
+              0.05
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 12.0,
+        "texture": "game://particles/textures/mote"
+      },
+      "spawn": {
+        "rate_per_sec": 6.0
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            -0.04,
+            0.04,
+            0.0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0.0,
+                [
+                  1.0,
+                  0.86,
+                  0.7,
+                  0.0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  1.0,
+                  0.86,
+                  0.7,
+                  0.6
+                ]
+              ],
+              [
+                0.7,
+                [
+                  1.0,
+                  0.86,
+                  0.7,
+                  0.6
+                ]
+              ],
+              [
+                1.0,
+                [
+                  1.0,
+                  0.86,
+                  0.7,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

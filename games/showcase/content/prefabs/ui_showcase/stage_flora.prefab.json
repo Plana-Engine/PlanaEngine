@@ -46,7 +46,7 @@
           "cast_shadows": true,
           "color": [1.0, 0.94, 0.9],
           "inner_cone_deg": 14.0,
-          "intensity_lm": 1500.0,
+          "intensity_lm": 1850.0,
           "outer_cone_deg": 30.0,
           "range_m": 9.0,
           "toon_key_light": true,
@@ -75,6 +75,20 @@
         "Transform": {
           "position": [-1.5, 2.2, -1.9],
           "rotation": [-22.445, -141.71, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Air",
+      "components": {
+        "ChildOf": {
+          "parent": "StageFlora"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/air_flora.particle.json"
+        },
+        "Transform": {
+          "position": [0.3, 1.3, 0]
         }
       }
     }

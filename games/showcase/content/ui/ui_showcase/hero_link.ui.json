@@ -7,7 +7,7 @@
       "components": {
         "UiTransform": {},
         "Node": {
-          "height": "3px",
+          "height": "2px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
@@ -42,7 +42,7 @@
           "parent": "hero_link"
         },
         "Node": {
-          "height": "2px",
+          "height": "1px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
@@ -61,7 +61,7 @@
           "parent": "hero_link"
         },
         "Node": {
-          "height": "3px",
+          "height": "2px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",

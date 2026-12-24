@@ -43,7 +43,7 @@ void DescribeSelected(BagResource& Bag, const CarriedThing& Thing) {
     Bag.SortKey = std::format("sort.{}", Thing.Item.Sort.GetText());
     Bag.ItemWeight = std::format("{:.1f}", Thing.Item.WeightKg);
     Bag.Picture = std::format("game://ui/ui_showcase/items/{}", Kind);
-    Bag.InkPicture = std::format("game://ui/ui_showcase/items_ink/{}", Kind);
+    Bag.Photo = std::format("game://ui/ui_showcase/paper/photo_{}", Kind);
     Bag.Position = Thing.Position;
 }
 
@@ -151,7 +151,7 @@ const core::TypeDescriptor& BagResource::DescribeType() {
             .ReadOnly()
             .Field("Picture", &BagResource::Picture)
             .ReadOnly()
-            .Field("InkPicture", &BagResource::InkPicture)
+            .Field("Photo", &BagResource::Photo)
             .ReadOnly()
             .Field("Position", &BagResource::Position)
             .ReadOnly()

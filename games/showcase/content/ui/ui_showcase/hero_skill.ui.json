@@ -34,14 +34,14 @@
           "parent": "hero_skill"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring_thin"
+          "image": "game://ui/ui_showcase/hero/node_here"
         },
         "Node": {
-          "height": "124px",
-          "left": "-62px",
+          "height": "144px",
+          "left": "-72px",
           "position_type": "Absolute",
-          "top": "-62px",
-          "width": "124px"
+          "top": "-72px",
+          "width": "144px"
         },
         "UiBind": {
           "bindings": [
@@ -55,17 +55,12 @@
           "loop": true,
           "keys": [
             {
-              "easing": "EaseInOut",
-              "scale": [1.0, 1.0],
+              "rotation": 0.0,
               "time_sec": 0
             },
             {
-              "easing": "EaseInOut",
-              "scale": [1.08, 1.08],
-              "time_sec": 0.9
-            },
-            {
-              "time_sec": 1.8
+              "rotation": 360.0,
+              "time_sec": 24.0
             }
           ]
         }
@@ -82,11 +77,6 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_radius_pixels": [46, 46, 46, 46],
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
           "height": "92px",
           "justify_content": "Center",
           "left": "-46px",
@@ -95,7 +85,7 @@
           "width": "92px"
         },
         "Panel": {
-          "style": "hero_node_box"
+          "style": "hero_node"
         },
         "UiAction": {
           "name": "ui_showcase.select_hero_skill"
@@ -112,20 +102,15 @@
         "ChildOf": {
           "parent": "node"
         },
-        "Node": {
-          "border_bottom_pixels": 3,
-          "border_left_pixels": 3,
-          "border_radius_pixels": [46, 46, 46, 46],
-          "border_right_pixels": 3,
-          "border_top_pixels": 3,
-          "height": "92px",
-          "left": "-2px",
-          "position_type": "Absolute",
-          "top": "-2px",
-          "width": "92px"
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/node_known"
         },
-        "Panel": {
-          "style": "hero_frame_gold"
+        "Node": {
+          "height": "92px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "92px"
         },
         "UiBind": {
           "bindings": [
@@ -147,8 +132,8 @@
           "image": "game://ui/ui_showcase/icons/beam"
         },
         "Node": {
-          "height": "50px",
-          "width": "50px"
+          "height": "48px",
+          "width": "48px"
         },
         "UiBind": {
           "bindings": [
@@ -168,20 +153,12 @@
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
-          "border_radius_pixels": [14, 14, 14, 14],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
-          "height": "28px",
+          "height": "24px",
           "justify_content": "Center",
           "left": "-34px",
           "position_type": "Absolute",
-          "top": "40px",
+          "top": "50px",
           "width": "68px"
-        },
-        "Panel": {
-          "style": "hero_node_box"
         }
       }
     },

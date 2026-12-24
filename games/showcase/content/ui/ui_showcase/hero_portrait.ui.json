@@ -6,14 +6,14 @@
       "name": "hero_portrait",
       "components": {
         "Button": {
-          "style": "hero_plain"
+          "style": "hero_round"
         },
         "Node": {
           "align_items": "Center",
-          "border_radius_pixels": [54, 54, 54, 54],
-          "height": "108px",
+          "border_radius_pixels": [48, 48, 48, 48],
+          "height": "96px",
           "justify_content": "Center",
-          "width": "108px"
+          "width": "96px"
         },
         "Panel": {
           "style": "hero_clear"
@@ -27,33 +27,6 @@
       }
     },
     {
-      "name": "ring",
-      "components": {
-        "Visibility": {},
-        "ChildOf": {
-          "parent": "hero_portrait"
-        },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/ring"
-        },
-        "Node": {
-          "height": "108px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "108px"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.current",
-              "to": "Visibility.value"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "face",
       "components": {
         "ChildOf": {
@@ -63,8 +36,8 @@
           "image": "game://ui/ui_showcase/heroes/mora"
         },
         "Node": {
-          "height": "88px",
-          "width": "88px"
+          "height": "74px",
+          "width": "74px"
         },
         "UiBind": {
           "bindings": [
@@ -75,11 +48,66 @@
           ]
         }
       }
+    },
+    {
+      "name": "veil",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_portrait"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/veil"
+        },
+        "Node": {
+          "height": "74px",
+          "left": "11px",
+          "position_type": "Absolute",
+          "top": "11px",
+          "width": "74px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.other",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ring",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_portrait"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/portrait_ring"
+        },
+        "Node": {
+          "height": "92px",
+          "left": "2px",
+          "position_type": "Absolute",
+          "top": "2px",
+          "width": "92px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
     }
   ],
   "preview_item": {
     "current": true,
     "name_key": "hero.mora",
+    "other": false,
     "portrait": "game://ui/ui_showcase/heroes/mora"
   }
 }

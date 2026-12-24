@@ -7,41 +7,8 @@
       "components": {
         "Node": {
           "align_items": "Center",
-          "column_gap": "14px",
-          "height": "56px",
-          "padding_left": "18px",
-          "padding_right": "18px",
-          "row_gap": "14px",
-          "width": "540px"
-        },
-        "Panel": {
-          "style": "hero_strip"
-        }
-      }
-    },
-    {
-      "name": "icon",
-      "components": {
-        "ChildOf": {
-          "parent": "hero_stat"
-        },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/light"
-        },
-        "Node": {
-          "height": "30px",
-          "width": "30px"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.icon",
-              "to": "ImageNode.image"
-            }
-          ]
-        },
-        "UiOpacity": {
-          "value": 0.8
+          "height": "54px",
+          "width": "520px"
         }
       }
     },
@@ -66,6 +33,40 @@
             {
               "from": "item.name_key",
               "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stat_bonus",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Node": {
+          "margin_right": "16px"
+        },
+        "Text": {
+          "key": "hero_stat.stat_bonus",
+          "style": "hero_bonus",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.bonus",
+              "to": "Text.args.value"
+            },
+            {
+              "from": "item.raised",
+              "to": "Visibility.value"
             }
           ]
         }
@@ -99,41 +100,29 @@
       }
     },
     {
-      "name": "stat_bonus",
+      "name": "rule",
       "components": {
-        "Node": {},
-        "Visibility": {},
         "ChildOf": {
           "parent": "hero_stat"
         },
-        "Text": {
-          "key": "hero_stat.stat_bonus",
-          "style": "hero_bonus",
-          "args": {
-            "value": ""
-          }
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/hair"
         },
-        "TextLayout": {
-          "line_break": "NoWrap"
+        "Node": {
+          "height": "4px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "51px",
+          "width": "520px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.bonus",
-              "to": "Text.args.value"
-            },
-            {
-              "from": "item.raised",
-              "to": "Visibility.value"
-            }
-          ]
+        "UiOpacity": {
+          "value": 0.42
         }
       }
     }
   ],
   "preview_item": {
     "bonus": "+48",
-    "icon": "game://ui/ui_showcase/icons/light",
     "name_key": "stat.light",
     "raised": true,
     "value": "420"

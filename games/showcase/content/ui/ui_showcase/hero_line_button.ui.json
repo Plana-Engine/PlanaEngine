@@ -6,52 +6,21 @@
       "name": "hero_line_button",
       "components": {
         "Button": {
-          "style": "hero_row"
+          "style": "hero_plain"
         },
         "Node": {
           "align_items": "Center",
-          "column_gap": "18px",
           "height": "76px",
-          "padding_left": "24px",
-          "padding_right": "24px",
-          "row_gap": "18px",
-          "width": "540px"
+          "width": "520px"
         },
         "Panel": {
-          "style": "hero_strip"
+          "style": "hero_clear"
         },
         "UiAction": {
           "name": "ui_showcase.play_hero_line"
         },
         "UiTransition": {
           "duration_sec": 0.12
-        }
-      }
-    },
-    {
-      "name": "mark",
-      "components": {
-        "Visibility": {},
-        "ChildOf": {
-          "parent": "hero_line_button"
-        },
-        "Node": {
-          "height": "76px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "4px"
-        },
-        "Panel": {
-          "style": "hero_gold"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.current",
-              "to": "Visibility.value"
-            }
-          ]
         }
       }
     },
@@ -66,7 +35,7 @@
         },
         "Text": {
           "key": "line.hello",
-          "style": "hero_tab_on"
+          "style": "hero_label"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -82,18 +51,18 @@
       }
     },
     {
-      "name": "icon",
+      "name": "mark",
       "components": {
         "Visibility": {},
         "ChildOf": {
           "parent": "hero_line_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/record"
+          "image": "game://ui/ui_showcase/hero/star_mark"
         },
         "Node": {
-          "height": "32px",
-          "width": "32px"
+          "height": "40px",
+          "width": "40px"
         },
         "UiBind": {
           "bindings": [
@@ -102,6 +71,27 @@
               "to": "Visibility.value"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "rule",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_line_button"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/hair"
+        },
+        "Node": {
+          "height": "4px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "72px",
+          "width": "520px"
+        },
+        "UiOpacity": {
+          "value": 0.42
         }
       }
     }

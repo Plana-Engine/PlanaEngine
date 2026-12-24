@@ -9,6 +9,8 @@ Gameplay showcase.film_bench
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.film_hero
     <- showcase.act_hero (After in showcase.film_hero)
+Gameplay showcase.greet_hero
+    <- showcase.update_roster (reads Roster, Hero)
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.turn_page

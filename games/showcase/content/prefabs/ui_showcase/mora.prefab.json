@@ -9,8 +9,8 @@
         "Animator": {},
         "Expression": {},
         "Transform": {},
-        "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_mora.animgraph.json"
         },
         "Hero": {
           "name": "mora",
@@ -137,7 +137,11 @@
           ]
         },
         "HeroFace": {
+          "smile": 0.2,
           "yaw": 172.0
+        },
+        "HeroGreeting": {
+          "state_name": "Greeting"
         },
         "Mesh": {
           "mesh_asset_path": "game://models/avatar_mora/avatar_mora"
@@ -147,7 +151,7 @@
           "skeleton_asset_path": "game://models/avatar_mora/avatar_mora/skeleton"
         },
         "SpringBone": {
-          "wind_scale": 0.4
+          "wind_scale": 0.8
         }
       }
     }

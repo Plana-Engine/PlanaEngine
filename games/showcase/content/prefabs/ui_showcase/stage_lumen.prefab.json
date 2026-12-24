@@ -46,7 +46,7 @@
           "cast_shadows": true,
           "color": [1.0, 0.97, 0.93],
           "inner_cone_deg": 14.0,
-          "intensity_lm": 1500.0,
+          "intensity_lm": 1850.0,
           "outer_cone_deg": 30.0,
           "range_m": 9.0,
           "toon_key_light": true,
@@ -75,6 +75,20 @@
         "Transform": {
           "position": [-1.5, 2.2, -1.9],
           "rotation": [-22.445, -141.71, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Air",
+      "components": {
+        "ChildOf": {
+          "parent": "StageLumen"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/air_lumen.particle.json"
+        },
+        "Transform": {
+          "position": [0.3, 1.3, 0]
         }
       }
     }

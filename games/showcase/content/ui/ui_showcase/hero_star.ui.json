@@ -6,8 +6,8 @@
       "name": "hero_star",
       "components": {
         "Node": {
-          "height": "30px",
-          "width": "30px"
+          "height": "24px",
+          "width": "24px"
         }
       }
     },
@@ -18,17 +18,14 @@
           "parent": "hero_star"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/star4"
+          "image": "game://ui/ui_showcase/hero/star_rank_off"
         },
         "Node": {
-          "height": "30px",
+          "height": "24px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
-          "width": "30px"
-        },
-        "UiOpacity": {
-          "value": 0.2
+          "width": "24px"
         }
       }
     },
@@ -40,14 +37,14 @@
           "parent": "hero_star"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/star_gold"
+          "image": "game://ui/ui_showcase/hero/star_rank"
         },
         "Node": {
-          "height": "30px",
+          "height": "24px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
-          "width": "30px"
+          "width": "24px"
         },
         "UiBind": {
           "bindings": [

@@ -42,215 +42,110 @@
         },
         "Node": {
           "height": "860px",
-          "left": "250px",
+          "left": "240px",
           "position_type": "Absolute",
-          "top": "80px",
+          "top": "84px",
           "width": "1320px"
         },
         "UiClip": {
           "keys": [
             {
               "easing": "EaseOut",
-              "rotation": 5.0,
+              "rotation": 4.0,
               "time_sec": 0,
               "translation_pixels": [0, 1000]
             },
             {
-              "time_sec": 0.4
+              "time_sec": 0.45
             }
           ]
         }
       }
     },
     {
-      "name": "shadow",
+      "name": "papers",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/paper/settings"
+        },
+        "Node": {
+          "height": "1070px",
+          "left": "-90px",
+          "position_type": "Absolute",
+          "top": "-80px",
+          "width": "1620px"
+        }
+      }
+    },
+    {
+      "name": "tab_sound",
       "components": {
         "ChildOf": {
           "parent": "stack"
         },
         "Node": {
-          "height": "874px",
-          "left": "14px",
+          "left": "1394px",
           "position_type": "Absolute",
-          "top": "30px",
-          "width": "1364px"
-        },
-        "Panel": {
-          "style": "doc_shadow"
-        },
-        "UiTransform": {
-          "rotation": -0.6
-        }
-      }
-    },
-    {
-      "name": "copy_blue",
-      "components": {
-        "ChildOf": {
-          "parent": "stack"
-        },
-        "Node": {
-          "height": "860px",
-          "left": "27px",
-          "position_type": "Absolute",
-          "top": "24px",
-          "width": "1356px"
-        },
-        "Panel": {
-          "style": "doc_blue"
-        },
-        "UiTransform": {
-          "rotation": 1.1
-        }
-      }
-    },
-    {
-      "name": "tab_blue",
-      "components": {
-        "ChildOf": {
-          "parent": "copy_blue"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "150px",
-          "justify_content": "Center",
-          "left": "1346px",
-          "position_type": "Absolute",
-          "top": "400px",
-          "width": "74px"
-        },
-        "Panel": {
-          "style": "doc_blue"
-        }
-      }
-    },
-    {
-      "name": "tab_blue_text",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "tab_blue"
+          "top": "102px"
         },
         "Text": {
-          "key": "document_settings.tab_blue_text",
+          "key": "document_settings.tab_sound",
           "style": "doc_tab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiTransform": {
+          "rotation": 0.5
         }
       }
     },
     {
-      "name": "copy_yellow",
+      "name": "tab_view",
       "components": {
         "ChildOf": {
           "parent": "stack"
         },
         "Node": {
-          "height": "860px",
-          "left": "18px",
+          "left": "1394px",
           "position_type": "Absolute",
-          "top": "16px",
-          "width": "1356px"
-        },
-        "Panel": {
-          "style": "doc_yellow"
-        },
-        "UiTransform": {
-          "rotation": -0.5
-        }
-      }
-    },
-    {
-      "name": "tab_yellow",
-      "components": {
-        "ChildOf": {
-          "parent": "copy_yellow"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "150px",
-          "justify_content": "Center",
-          "left": "1346px",
-          "position_type": "Absolute",
-          "top": "230px",
-          "width": "74px"
-        },
-        "Panel": {
-          "style": "doc_yellow"
-        }
-      }
-    },
-    {
-      "name": "tab_yellow_text",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "tab_yellow"
+          "top": "266px"
         },
         "Text": {
-          "key": "document_settings.tab_yellow_text",
+          "key": "document_settings.tab_view",
           "style": "doc_tab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiTransform": {
+          "rotation": -0.7
         }
       }
     },
     {
-      "name": "copy_pink",
+      "name": "tab_controls",
       "components": {
         "ChildOf": {
           "parent": "stack"
         },
         "Node": {
-          "height": "860px",
-          "left": "9px",
+          "left": "1394px",
           "position_type": "Absolute",
-          "top": "8px",
-          "width": "1356px"
-        },
-        "Panel": {
-          "style": "doc_pink"
-        },
-        "UiTransform": {
-          "rotation": 0.7
-        }
-      }
-    },
-    {
-      "name": "tab_pink",
-      "components": {
-        "ChildOf": {
-          "parent": "copy_pink"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "150px",
-          "justify_content": "Center",
-          "left": "1346px",
-          "position_type": "Absolute",
-          "top": "60px",
-          "width": "74px"
-        },
-        "Panel": {
-          "style": "doc_pink"
-        }
-      }
-    },
-    {
-      "name": "tab_pink_text",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "tab_pink"
+          "top": "462px"
         },
         "Text": {
-          "key": "document_settings.tab_pink_text",
+          "key": "document_settings.tab_controls",
           "style": "doc_tab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiTransform": {
+          "rotation": 1.0
         }
       }
     },
@@ -261,68 +156,31 @@
           "parent": "stack"
         },
         "Node": {
-          "flex_direction": "Column",
           "height": "860px",
           "left": "0px",
-          "padding_bottom": "34px",
-          "padding_left": "56px",
-          "padding_right": "56px",
-          "padding_top": "34px",
           "position_type": "Absolute",
           "top": "0px",
           "width": "1320px"
         },
-        "Panel": {
-          "style": "doc_paper"
+        "UiTransform": {
+          "rotation": -0.6
         }
       }
     },
     {
-      "name": "grain",
-      "components": {
-        "ChildOf": {
-          "parent": "sheet"
-        },
-        "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_grain"
-        }
-      }
-    },
-    {
-      "name": "lamplight",
-      "components": {
-        "ChildOf": {
-          "parent": "sheet"
-        },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/paper_light"
-        },
-        "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
-        }
-      }
-    },
-    {
-      "name": "head",
+      "name": "title_place",
       "components": {
         "ChildOf": {
           "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "column_gap": "56px",
-          "height": "92px"
+          "height": "90px",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "58px",
+          "width": "1320px"
         }
       }
     },
@@ -331,7 +189,7 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "head"
+          "parent": "title_place"
         },
         "Text": {
           "key": "document_settings.title",
@@ -345,9 +203,13 @@
     {
       "name": "number",
       "components": {
-        "Node": {},
         "ChildOf": {
-          "parent": "head"
+          "parent": "sheet"
+        },
+        "Node": {
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "128px"
         },
         "Text": {
           "key": "document_settings.number",
@@ -359,81 +221,158 @@
       }
     },
     {
-      "name": "head_space",
-      "components": {
-        "ChildOf": {
-          "parent": "head"
-        },
-        "Node": {
-          "flex_grow_factor": 1.0
-        }
-      }
-    },
-    {
-      "name": "barcode",
-      "components": {
-        "ChildOf": {
-          "parent": "head"
-        },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/barcode"
-        },
-        "Node": {
-          "height": "64px",
-          "width": "400px"
-        }
-      }
-    },
-    {
-      "name": "head_rule",
-      "components": {
-        "ChildOf": {
-          "parent": "sheet"
-        },
-        "Node": {
-          "height": "3px",
-          "margin_bottom": "14px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
-        }
-      }
-    },
-    {
-      "name": "form",
-      "components": {
-        "ChildOf": {
-          "parent": "sheet"
-        },
-        "Node": {
-          "flex_direction": "Column"
-        }
-      }
-    },
-    {
       "name": "music_row",
       "components": {
         "ChildOf": {
-          "parent": "form"
+          "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "height": "100px"
+          "height": "104px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "176px",
+          "width": "206px"
         }
       }
     },
     {
       "name": "music_label",
       "components": {
+        "Node": {},
         "ChildOf": {
           "parent": "music_row"
         },
-        "Node": {
-          "width": "230px"
-        },
         "Text": {
           "key": "document_settings.music_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "effects_row",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "104px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "280px",
+          "width": "206px"
+        }
+      }
+    },
+    {
+      "name": "effects_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "effects_row"
+        },
+        "Text": {
+          "key": "document_settings.effects_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "sight_row",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "104px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "384px",
+          "width": "206px"
+        }
+      }
+    },
+    {
+      "name": "sight_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "sight_row"
+        },
+        "Text": {
+          "key": "document_settings.sight_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "quality_row",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "104px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "488px",
+          "width": "206px"
+        }
+      }
+    },
+    {
+      "name": "quality_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "quality_row"
+        },
+        "Text": {
+          "key": "document_settings.quality_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "name_row",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "104px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "592px",
+          "width": "206px"
+        }
+      }
+    },
+    {
+      "name": "name_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "name_row"
+        },
+        "Text": {
+          "key": "document_settings.name_label",
           "style": "doc_print"
         },
         "TextLayout": {
@@ -448,11 +387,14 @@
           "style": "doc_plain"
         },
         "ChildOf": {
-          "parent": "music_row"
+          "parent": "sheet"
         },
         "Node": {
-          "height": "48px",
-          "width": "640px"
+          "height": "56px",
+          "left": "308px",
+          "position_type": "Absolute",
+          "top": "214px",
+          "width": "644px"
         },
         "Panel": {
           "style": "doc_none"
@@ -484,10 +426,12 @@
       "name": "music_value",
       "components": {
         "ChildOf": {
-          "parent": "music_row"
+          "parent": "sheet"
         },
         "Node": {
-          "margin_left": "50px"
+          "left": "1010px",
+          "position_type": "Absolute",
+          "top": "194px"
         },
         "Text": {
           "key": "document_settings.music_value",
@@ -506,51 +450,9 @@
               "to": "Text.args.value"
             }
           ]
-        }
-      }
-    },
-    {
-      "name": "music_rule",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
         },
-        "Node": {
-          "height": "1px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
-        }
-      }
-    },
-    {
-      "name": "effects_row",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "100px"
-        }
-      }
-    },
-    {
-      "name": "effects_label",
-      "components": {
-        "ChildOf": {
-          "parent": "effects_row"
-        },
-        "Node": {
-          "width": "230px"
-        },
-        "Text": {
-          "key": "document_settings.effects_label",
-          "style": "doc_print"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
+        "UiTransform": {
+          "rotation": -3
         }
       }
     },
@@ -561,11 +463,14 @@
           "style": "doc_plain"
         },
         "ChildOf": {
-          "parent": "effects_row"
+          "parent": "sheet"
         },
         "Node": {
-          "height": "48px",
-          "width": "640px"
+          "height": "56px",
+          "left": "308px",
+          "position_type": "Absolute",
+          "top": "318px",
+          "width": "644px"
         },
         "Panel": {
           "style": "doc_none"
@@ -597,10 +502,12 @@
       "name": "effects_value",
       "components": {
         "ChildOf": {
-          "parent": "effects_row"
+          "parent": "sheet"
         },
         "Node": {
-          "margin_left": "50px"
+          "left": "1010px",
+          "position_type": "Absolute",
+          "top": "298px"
         },
         "Text": {
           "key": "document_settings.effects_value",
@@ -619,51 +526,24 @@
               "to": "Text.args.value"
             }
           ]
+        },
+        "UiTransform": {
+          "rotation": 2
         }
       }
     },
     {
-      "name": "effects_rule",
+      "name": "sight",
       "components": {
         "ChildOf": {
-          "parent": "form"
+          "parent": "sheet"
         },
         "Node": {
-          "height": "1px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
-        }
-      }
-    },
-    {
-      "name": "sight_row",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "100px"
-        }
-      }
-    },
-    {
-      "name": "sight_label",
-      "components": {
-        "ChildOf": {
-          "parent": "sight_row"
-        },
-        "Node": {
-          "width": "230px"
-        },
-        "Text": {
-          "key": "document_settings.sight_label",
-          "style": "doc_print"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
+          "column_gap": "50px",
+          "left": "320px",
+          "position_type": "Absolute",
+          "row_gap": "50px",
+          "top": "404px"
         }
       }
     },
@@ -677,14 +557,13 @@
           "style": "doc_checkbox"
         },
         "ChildOf": {
-          "parent": "sight_row"
+          "parent": "sight"
         },
         "Node": {
           "align_items": "Center",
-          "column_gap": "18px",
-          "height": "60px",
-          "margin_right": "70px",
-          "padding_left": "60px"
+          "height": "64px",
+          "padding_left": "68px",
+          "padding_right": "14px"
         },
         "Panel": {
           "style": "doc_none"
@@ -714,7 +593,7 @@
         },
         "Text": {
           "key": "document_settings.subtitles_text",
-          "style": "doc_pen"
+          "style": "doc_print"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -731,14 +610,13 @@
           "style": "doc_checkbox"
         },
         "ChildOf": {
-          "parent": "sight_row"
+          "parent": "sight"
         },
         "Node": {
           "align_items": "Center",
-          "column_gap": "18px",
-          "height": "60px",
-          "margin_right": "70px",
-          "padding_left": "60px"
+          "height": "64px",
+          "padding_left": "68px",
+          "padding_right": "14px"
         },
         "Panel": {
           "style": "doc_none"
@@ -768,51 +646,6 @@
         },
         "Text": {
           "key": "document_settings.invert_look_text",
-          "style": "doc_pen"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
-      "name": "sight_rule",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "height": "1px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
-        }
-      }
-    },
-    {
-      "name": "quality_row",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "100px"
-        }
-      }
-    },
-    {
-      "name": "quality_label",
-      "components": {
-        "ChildOf": {
-          "parent": "quality_row"
-        },
-        "Node": {
-          "width": "230px"
-        },
-        "Text": {
-          "key": "document_settings.quality_label",
           "style": "doc_print"
         },
         "TextLayout": {
@@ -825,23 +658,22 @@
       "components": {
         "Dropdown": {},
         "Button": {
-          "style": "doc_button"
+          "style": "doc_plain"
         },
         "ChildOf": {
-          "parent": "quality_row"
+          "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
           "height": "64px",
-          "justify_content": "Center",
-          "width": "320px"
+          "left": "320px",
+          "padding_left": "30px",
+          "position_type": "Absolute",
+          "top": "508px",
+          "width": "300px"
         },
         "Panel": {
-          "style": "doc_frame"
+          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.set_quality"
@@ -876,6 +708,26 @@
       }
     },
     {
+      "name": "quality_hint",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "left": "660px",
+          "position_type": "Absolute",
+          "top": "532px"
+        },
+        "Text": {
+          "key": "document_settings.quality_hint",
+          "style": "doc_fine"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
       "name": "quality_popup",
       "components": {
         "Popup": {},
@@ -886,18 +738,22 @@
           "value": 1
         },
         "Node": {
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
           "flex_direction": "Column",
-          "left": "0px",
+          "height": "236px",
+          "left": "-20px",
+          "padding_bottom": "26px",
+          "padding_left": "24px",
+          "padding_right": "24px",
+          "padding_top": "26px",
           "position_type": "Absolute",
-          "top": "100%",
-          "width": "100%"
+          "top": "92%",
+          "width": "330px"
         },
         "Panel": {
-          "style": "doc_paper_frame"
+          "style": "doc_slip"
+        },
+        "UiTransform": {
+          "rotation": 1.2
         }
       }
     },
@@ -1016,62 +872,6 @@
       }
     },
     {
-      "name": "quality_rule",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "height": "1px",
-          "width": "100%"
-        },
-        "Panel": {
-          "style": "doc_rule"
-        }
-      }
-    },
-    {
-      "name": "name_row",
-      "components": {
-        "ChildOf": {
-          "parent": "form"
-        },
-        "Node": {
-          "align_items": "Center",
-          "height": "100px"
-        }
-      }
-    },
-    {
-      "name": "name_label",
-      "components": {
-        "ChildOf": {
-          "parent": "name_row"
-        },
-        "Node": {
-          "width": "230px"
-        },
-        "Text": {
-          "key": "document_settings.name_label",
-          "style": "doc_print"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
-      "name": "name_box",
-      "components": {
-        "ChildOf": {
-          "parent": "name_row"
-        },
-        "Node": {
-          "flex_direction": "Column"
-        }
-      }
-    },
-    {
       "name": "name",
       "components": {
         "ScrollPosition": {},
@@ -1079,13 +879,17 @@
           "style": "doc_plain"
         },
         "ChildOf": {
-          "parent": "name_box"
+          "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "height": "66px",
+          "height": "64px",
+          "left": "330px",
           "overflow_x": "Scroll",
-          "width": "640px"
+          "padding_left": "16px",
+          "position_type": "Absolute",
+          "top": "612px",
+          "width": "600px"
         },
         "Panel": {
           "style": "doc_none"
@@ -1129,55 +933,31 @@
       }
     },
     {
-      "name": "name_line",
-      "components": {
-        "ChildOf": {
-          "parent": "name_box"
-        },
-        "Node": {
-          "height": "2px",
-          "width": "640px"
-        },
-        "Panel": {
-          "style": "doc_pen"
-        }
-      }
-    },
-    {
-      "name": "buttons",
-      "components": {
-        "ChildOf": {
-          "parent": "sheet"
-        },
-        "Node": {
-          "column_gap": "22px",
-          "left": "56px",
-          "position_type": "Absolute",
-          "row_gap": "22px",
-          "top": "740px"
-        }
-      }
-    },
-    {
       "name": "save",
       "components": {
         "Button": {
           "style": "doc_submit"
         },
         "ChildOf": {
-          "parent": "buttons"
+          "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "height": "76px",
+          "height": "84px",
           "justify_content": "Center",
-          "width": "260px"
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "724px",
+          "width": "280px"
         },
         "Panel": {
-          "style": "doc_rule"
+          "style": "doc_press"
         },
         "UiAction": {
           "name": "ui_showcase.save_settings"
+        },
+        "UiTransform": {
+          "rotation": -1.6
         },
         "UiTransition": {
           "duration_sec": 0.12
@@ -1193,7 +973,7 @@
         },
         "Text": {
           "key": "document_settings.save_text",
-          "style": "doc_paper_text"
+          "style": "doc_stamp"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -1204,23 +984,22 @@
       "name": "reset",
       "components": {
         "Button": {
-          "style": "doc_button"
+          "style": "doc_words"
         },
         "ChildOf": {
-          "parent": "buttons"
+          "parent": "sheet"
         },
         "Node": {
           "align_items": "Center",
-          "border_bottom_pixels": 2,
-          "border_left_pixels": 2,
-          "border_right_pixels": 2,
-          "border_top_pixels": 2,
-          "height": "76px",
+          "height": "64px",
           "justify_content": "Center",
-          "width": "230px"
+          "left": "410px",
+          "position_type": "Absolute",
+          "top": "734px",
+          "width": "220px"
         },
         "Panel": {
-          "style": "doc_frame"
+          "style": "doc_none"
         },
         "UiAction": {
           "name": "ui_showcase.reset_settings"
@@ -1247,6 +1026,24 @@
       }
     },
     {
+      "name": "wear",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/paper/wear"
+        },
+        "Node": {
+          "height": "860px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "1320px"
+        }
+      }
+    },
+    {
       "name": "stamp_place",
       "components": {
         "Visibility": {},
@@ -1254,11 +1051,11 @@
           "parent": "sheet"
         },
         "Node": {
-          "height": "143px",
-          "left": "850px",
+          "height": "264px",
+          "left": "950px",
           "position_type": "Absolute",
-          "top": "640px",
-          "width": "400px"
+          "top": "560px",
+          "width": "264px"
         },
         "UiBind": {
           "bindings": [
@@ -1269,7 +1066,7 @@
           ]
         },
         "UiTransform": {
-          "rotation": -11
+          "rotation": -13
         }
       }
     },
@@ -1280,11 +1077,11 @@
           "parent": "stamp_place"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/stamp_accepted"
+          "image": "game://ui/ui_showcase/paper/accepted"
         },
         "Node": {
-          "height": "143px",
-          "width": "400px"
+          "height": "264px",
+          "width": "264px"
         },
         "UiBind": {
           "bindings": [

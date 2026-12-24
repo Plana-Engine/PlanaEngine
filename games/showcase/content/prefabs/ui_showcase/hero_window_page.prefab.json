@@ -31,6 +31,8 @@
           "near_plane_m": 0.02
         },
         "RosterCamera": {
+          "arrive_scale": 1.32,
+          "follow_per_sec": 3.2,
           "views": [
             {
               "eye": [0.3, 1.22, 3.7],
@@ -48,8 +50,8 @@
               "tab": "skills"
             },
             {
-              "eye": [0.16, 1.42, 1.25],
-              "look_at": [0.19, 1.385, 0.0],
+              "eye": [0.19, 1.44, 1.45],
+              "look_at": [0.23, 1.405, 0.0],
               "tab": "record"
             }
           ]

@@ -60,7 +60,7 @@ struct BagResource {
     std::string SortKey;
     std::string ItemWeight;
     std::string Picture;
-    std::string InkPicture;
+    std::string Photo;
     core::WorldPosition64 Position{};
     std::string Weight;
     std::string Limit;

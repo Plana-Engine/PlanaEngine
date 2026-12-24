@@ -2,19 +2,19 @@
   "button_styles": {
     "bar": {
       "disabled": {
-        "panel": "black_soft",
+        "panel": "bar_clear",
         "text": "bar_text"
       },
       "hovered": {
-        "panel": "yellow",
+        "panel": "white_panel",
         "text": "bar_text_on"
       },
       "normal": {
-        "panel": "black_soft",
+        "panel": "bar_clear",
         "text": "bar_text"
       },
       "pressed": {
-        "panel": "yellow",
+        "panel": "white_panel",
         "text": "bar_text_on"
       }
     },
@@ -34,24 +34,6 @@
       "pressed": {
         "panel": "bench_row",
         "text": "bench_label_on"
-      }
-    },
-    "doc_button": {
-      "disabled": {
-        "panel": "doc_frame",
-        "text": "doc_print"
-      },
-      "hovered": {
-        "panel": "doc_tint",
-        "text": "doc_print"
-      },
-      "normal": {
-        "panel": "doc_frame",
-        "text": "doc_print"
-      },
-      "pressed": {
-        "panel": "doc_tint",
-        "text": "doc_print"
       }
     },
     "doc_plain": {
@@ -92,56 +74,56 @@
     },
     "doc_submit": {
       "disabled": {
-        "panel": "doc_rule",
-        "text": "doc_paper_text"
+        "panel": "doc_press",
+        "text": "doc_stamp"
       },
       "hovered": {
-        "panel": "doc_ink",
-        "text": "doc_paper_text"
+        "panel": "doc_press_on",
+        "text": "doc_stamp_on"
       },
       "normal": {
-        "panel": "doc_rule",
-        "text": "doc_paper_text"
+        "panel": "doc_press",
+        "text": "doc_stamp"
       },
       "pressed": {
-        "panel": "doc_ink",
-        "text": "doc_paper_text"
+        "panel": "doc_press_on",
+        "text": "doc_stamp_on"
+      }
+    },
+    "doc_words": {
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_print"
+      },
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_print"
+      },
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_print"
+      },
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_print"
       }
     },
     "hero_node": {
       "disabled": {
-        "panel": "hero_node_box",
+        "panel": "hero_node",
         "text": "hero_tab"
       },
       "hovered": {
         "panel": "hero_node_known",
-        "text": "hero_tab_on"
+        "text": "hero_tab"
       },
       "normal": {
-        "panel": "hero_node_box",
+        "panel": "hero_node",
         "text": "hero_tab"
       },
       "pressed": {
         "panel": "hero_node_known",
-        "text": "hero_tab_on"
-      }
-    },
-    "hero_pill": {
-      "disabled": {
-        "panel": "hero_off",
-        "text": "hero_button_off"
-      },
-      "hovered": {
-        "panel": "hero_gold",
-        "text": "hero_button"
-      },
-      "normal": {
-        "panel": "hero_pill",
-        "text": "hero_button"
-      },
-      "pressed": {
-        "panel": "hero_gold",
-        "text": "hero_button"
+        "text": "hero_tab"
       }
     },
     "hero_plain": {
@@ -150,8 +132,44 @@
         "text": "hero_tab"
       },
       "hovered": {
+        "panel": "hero_glow",
+        "text": "hero_tab"
+      },
+      "normal": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
+      },
+      "pressed": {
+        "panel": "hero_glow",
+        "text": "hero_tab"
+      }
+    },
+    "hero_plate": {
+      "disabled": {
+        "panel": "hero_plate_off",
+        "text": "hero_button_off"
+      },
+      "hovered": {
+        "panel": "hero_plate_lit",
+        "text": "hero_button_on"
+      },
+      "normal": {
+        "panel": "hero_plate",
+        "text": "hero_button"
+      },
+      "pressed": {
+        "panel": "hero_plate_lit",
+        "text": "hero_button_on"
+      }
+    },
+    "hero_round": {
+      "disabled": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
+      },
+      "hovered": {
         "panel": "hero_strip",
-        "text": "hero_tab_on"
+        "text": "hero_tab"
       },
       "normal": {
         "panel": "hero_clear",
@@ -159,25 +177,7 @@
       },
       "pressed": {
         "panel": "hero_strip",
-        "text": "hero_tab_on"
-      }
-    },
-    "hero_row": {
-      "disabled": {
-        "panel": "hero_strip",
         "text": "hero_tab"
-      },
-      "hovered": {
-        "panel": "hero_track",
-        "text": "hero_tab_on"
-      },
-      "normal": {
-        "panel": "hero_strip",
-        "text": "hero_tab"
-      },
-      "pressed": {
-        "panel": "hero_track",
-        "text": "hero_tab_on"
       }
     },
     "min_label": {
@@ -381,15 +381,18 @@
   },
   "checkbox_styles": {
     "doc_checkbox": {
-      "border_pixels": 3,
-      "box": "doc_frame",
-      "box_size_pixels": 42,
-      "check": "doc_pen",
-      "check_inset_pixels": 9,
+      "border_pixels": 0,
+      "box": "doc_box",
+      "box_size_pixels": 54,
+      "check": "doc_check",
+      "check_inset_pixels": 0,
       "corner_radius_pixels": 0
     }
   },
   "palette": {
+    "bar_clear": [0.0627, 0.0745, 0.1098, 0.0],
+    "bar_glass": [0.0627, 0.0745, 0.1098, 0.72],
+    "bar_white": [0.9569, 0.9451, 0.9176, 1],
     "bench_clear": [0.9569, 0.9451, 0.9176, 0.0],
     "bench_disc": [0.0471, 0.0431, 0.0392, 0.6],
     "bench_faint": [0.9569, 0.9451, 0.9176, 0.3],
@@ -406,33 +409,26 @@
     "blue": [0.1098, 0.2745, 0.7843, 1.0],
     "blue_deep": [0.0902, 0.2314, 0.6706, 1.0],
     "clear": [0.0, 0.0, 0.0, 0],
-    "doc_blue": [0.6627, 0.7961, 0.8784, 1],
-    "doc_desk": [0.1843, 0.2902, 0.2706, 1],
+    "doc_cream": [0.9529, 0.9137, 0.8235, 1],
     "doc_dusk": [0.0392, 0.0235, 0.0157, 0.18],
-    "doc_ink": [0.1686, 0.1765, 0.2, 1],
-    "doc_mark": [1.0, 0.8863, 0.2392, 0.62],
-    "doc_paper": [0.9647, 0.9647, 0.9451, 1],
-    "doc_pen": [0.1373, 0.251, 0.6039, 1],
-    "doc_pen_soft": [0.1373, 0.251, 0.6039, 0.45],
-    "doc_pink": [0.9412, 0.7255, 0.7059, 1],
-    "doc_rule": [0.8353, 0.251, 0.1647, 1],
-    "doc_shadow": [0.0235, 0.0157, 0.0118, 0.5],
-    "doc_tint": [0.8353, 0.251, 0.1647, 0.12],
-    "doc_yellow": [0.9529, 0.8627, 0.5137, 1],
+    "doc_mark": [0.8784, 0.6902, 0.251, 0.4],
+    "doc_pen": [0.1294, 0.1882, 0.4235, 0.94],
+    "doc_pen_soft": [0.1294, 0.1882, 0.4235, 0.45],
+    "doc_print": [0.4784, 0.1725, 0.1255, 0.95],
+    "doc_red": [0.6902, 0.149, 0.1176, 0.95],
+    "doc_tab": [0.1725, 0.1412, 0.1098, 0.86],
+    "doc_tint": [0.4784, 0.1725, 0.1255, 0.1],
     "flap": [0.2118, 0.2118, 0.2118, 1.0],
-    "hero_clear": [1.0, 1.0, 1.0, 0.0],
-    "hero_dark": [0.0431, 0.0549, 0.0863, 0.82],
-    "hero_faint": [1.0, 1.0, 1.0, 0.34],
-    "hero_gold": [0.949, 0.8118, 0.5529, 1],
-    "hero_gold_soft": [0.949, 0.8118, 0.5529, 0.5],
-    "hero_ink": [0.0706, 0.0824, 0.1137, 1],
-    "hero_line": [1.0, 1.0, 1.0, 0.42],
-    "hero_node": [0.0784, 0.102, 0.149, 0.96],
-    "hero_off": [1.0, 1.0, 1.0, 0.18],
-    "hero_soft": [1.0, 1.0, 1.0, 0.74],
-    "hero_strip": [1.0, 1.0, 1.0, 0.07],
-    "hero_track": [1.0, 1.0, 1.0, 0.16],
-    "hero_white": [1.0, 1.0, 1.0, 1],
+    "hero_clear": [0.9137, 0.9255, 0.9608, 0.0],
+    "hero_dim": [0.9137, 0.9255, 0.9608, 0.6],
+    "hero_gold": [0.9255, 0.851, 0.6784, 1],
+    "hero_gold_soft": [0.9255, 0.851, 0.6784, 0.42],
+    "hero_ink": [0.2902, 0.2196, 0.0902, 1],
+    "hero_line": [0.9137, 0.9255, 0.9608, 0.3],
+    "hero_night": [0.0902, 0.1059, 0.2, 1],
+    "hero_soft": [0.9137, 0.9255, 0.9608, 0.84],
+    "hero_strip": [0.9137, 0.9255, 0.9608, 0.1],
+    "hero_white": [0.9137, 0.9255, 0.9608, 1],
     "hinge": [0.0745, 0.0745, 0.0745, 0.55],
     "ivory": [0.9843, 0.9686, 0.9176, 1.0],
     "min_line": [0.9255, 0.902, 0.8549, 0.28],
@@ -457,6 +453,12 @@
     "yellow_deep": [0.9412, 0.6902, 0.0, 1.0]
   },
   "panel_styles": {
+    "bar_clear": {
+      "background_color": "bar_clear"
+    },
+    "bar_glass": {
+      "background_color": "bar_glass"
+    },
     "bench_clear": {
       "background_color": "bench_clear"
     },
@@ -505,23 +507,17 @@
     "clear": {
       "background_color": "clear"
     },
-    "doc_blue": {
-      "background_color": "doc_blue"
+    "doc_box": {
+      "image": "game://ui/ui_showcase/paper/box"
     },
-    "doc_desk": {
-      "background_color": "doc_desk"
+    "doc_check": {
+      "image": "game://ui/ui_showcase/paper/pen_check"
     },
     "doc_dusk": {
       "background_color": "doc_dusk"
     },
-    "doc_frame": {
-      "border_color": "doc_rule"
-    },
-    "doc_grain": {
-      "image": "game://ui/ui_showcase/grain"
-    },
-    "doc_ink": {
-      "background_color": "doc_ink"
+    "doc_line": {
+      "image": "game://ui/ui_showcase/paper/pen_line"
     },
     "doc_mark": {
       "background_color": "doc_mark"
@@ -529,61 +525,35 @@
     "doc_none": {
       "background_color": "clear"
     },
-    "doc_paper": {
-      "background_color": "doc_paper"
-    },
-    "doc_paper_frame": {
-      "background_color": "doc_paper",
-      "border_color": "doc_rule"
-    },
     "doc_pen": {
       "background_color": "doc_pen"
     },
-    "doc_pen_soft": {
-      "background_color": "doc_pen_soft"
+    "doc_press": {
+      "image": "game://ui/ui_showcase/paper/press"
     },
-    "doc_pink": {
-      "background_color": "doc_pink"
+    "doc_press_on": {
+      "image": "game://ui/ui_showcase/paper/press_on"
     },
-    "doc_rule": {
-      "background_color": "doc_rule"
-    },
-    "doc_shadow": {
-      "background_color": "doc_shadow"
+    "doc_slip": {
+      "image": "game://ui/ui_showcase/paper/slip"
     },
     "doc_thumb": {
-      "background_color": "doc_pen"
+      "image": "game://ui/ui_showcase/paper/pen_mark"
     },
     "doc_tint": {
       "background_color": "doc_tint"
     },
-    "doc_track": {
-      "background_color": "doc_pen_soft"
-    },
-    "doc_yellow": {
-      "background_color": "doc_yellow"
-    },
     "flap": {
       "background_color": "flap"
-    },
-    "hero_card": {
-      "background_color": "hero_dark",
-      "border_color": "hero_line"
     },
     "hero_clear": {
       "background_color": "hero_clear"
     },
-    "hero_dark": {
-      "background_color": "hero_dark"
+    "hero_dim": {
+      "background_color": "hero_dim"
     },
-    "hero_faint": {
-      "background_color": "hero_faint"
-    },
-    "hero_frame": {
-      "border_color": "hero_faint"
-    },
-    "hero_frame_gold": {
-      "border_color": "hero_gold"
+    "hero_glow": {
+      "image": "game://ui/ui_showcase/row_fade"
     },
     "hero_gold": {
       "background_color": "hero_gold"
@@ -597,31 +567,29 @@
     "hero_line": {
       "background_color": "hero_line"
     },
-    "hero_node": {
-      "background_color": "hero_node"
+    "hero_night": {
+      "background_color": "hero_night"
     },
-    "hero_node_box": {
-      "background_color": "hero_node",
-      "border_color": "hero_faint"
+    "hero_node": {
+      "image": "game://ui/ui_showcase/hero/node"
     },
     "hero_node_known": {
-      "background_color": "hero_node",
-      "border_color": "hero_gold"
+      "image": "game://ui/ui_showcase/hero/node_known"
     },
-    "hero_off": {
-      "background_color": "hero_off"
+    "hero_plate": {
+      "image": "game://ui/ui_showcase/hero/plate"
     },
-    "hero_pill": {
-      "background_color": "hero_white"
+    "hero_plate_lit": {
+      "image": "game://ui/ui_showcase/hero/plate_lit"
+    },
+    "hero_plate_off": {
+      "image": "game://ui/ui_showcase/hero/plate_off"
     },
     "hero_soft": {
       "background_color": "hero_soft"
     },
     "hero_strip": {
       "background_color": "hero_strip"
-    },
-    "hero_track": {
-      "background_color": "hero_track"
     },
     "hero_white": {
       "background_color": "hero_white"
@@ -674,6 +642,9 @@
     "scan_warn": {
       "background_color": "scan_warn"
     },
+    "white_panel": {
+      "background_color": "bar_white"
+    },
     "wood_brass": {
       "background_color": "wood_brass"
     },
@@ -707,20 +678,20 @@
   },
   "slider_styles": {
     "doc_slider": {
-      "corner_radius_pixels": 1,
-      "fill": "doc_pen",
+      "corner_radius_pixels": 0,
+      "fill": "doc_line",
       "thumb": "doc_thumb",
-      "thumb_size_pixels": [12, 40],
-      "track": "doc_track",
-      "track_thickness_pixels": 4
+      "thumb_size_pixels": [44, 56],
+      "track": "doc_none",
+      "track_thickness_pixels": 9
     },
     "hero_slider": {
-      "corner_radius_pixels": 2,
-      "fill": "hero_track",
-      "thumb": "hero_white",
-      "thumb_size_pixels": [44, 6],
-      "track": "hero_track",
-      "track_thickness_pixels": 2
+      "corner_radius_pixels": 6,
+      "fill": "hero_line",
+      "thumb": "hero_gold",
+      "thumb_size_pixels": [12, 12],
+      "track": "hero_line",
+      "track_thickness_pixels": 1
     }
   },
   "text_input_styles": {
@@ -738,19 +709,19 @@
       "size_pixels": 18
     },
     "bar_number": {
-      "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 24
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bar_text": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 22
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bar_text_on": {
       "color": "black",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 22
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 18
     },
     "bench_cost": {
       "color": "bench_white",
@@ -818,30 +789,25 @@
       "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
       "size_pixels": 60
     },
-    "doc_check": {
-      "color": "doc_pen",
-      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
-      "size_pixels": 96
-    },
     "doc_field": {
       "color": "doc_pen",
       "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
       "size_pixels": 58
     },
+    "doc_fine": {
+      "color": "doc_print",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 20
+    },
     "doc_head": {
-      "color": "doc_rule",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 64
+      "color": "doc_print",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 70
     },
     "doc_no": {
-      "color": "doc_rule",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 34
-    },
-    "doc_paper_text": {
-      "color": "doc_paper",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 30
+      "color": "doc_print",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 27
     },
     "doc_pen": {
       "color": "doc_pen",
@@ -851,7 +817,7 @@
     "doc_pen_body": {
       "color": "doc_pen",
       "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
-      "line_height_factor": 1.25,
+      "line_height_factor": 1.24,
       "size_pixels": 42
     },
     "doc_placeholder": {
@@ -860,100 +826,126 @@
       "size_pixels": 46
     },
     "doc_print": {
-      "color": "doc_rule",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 23
+      "color": "doc_print",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 26
+    },
+    "doc_stamp": {
+      "color": "doc_red",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 36
+    },
+    "doc_stamp_on": {
+      "color": "doc_cream",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 36
     },
     "doc_tab": {
-      "color": "doc_ink",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 26
+      "color": "doc_tab",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 27
     },
     "hero_big": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 40
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 46
     },
     "hero_bonus": {
       "color": "hero_gold",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 30
-    },
-    "hero_button": {
-      "color": "hero_ink",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 30
-    },
-    "hero_button_off": {
-      "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 30
-    },
-    "hero_head": {
-      "color": "hero_gold",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 24
     },
-    "hero_label": {
+    "hero_button": {
+      "color": "hero_gold",
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
+    },
+    "hero_button_off": {
+      "color": "hero_dim",
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
+    },
+    "hero_button_on": {
+      "color": "hero_ink",
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 28
+    },
+    "hero_head": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 26
+      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "size_pixels": 25
+    },
+    "hero_label": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 25
+    },
+    "hero_latin": {
+      "color": "hero_gold",
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 21
     },
     "hero_level": {
       "color": "hero_white",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 58
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 84
     },
     "hero_level_max": {
-      "color": "hero_soft",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 30
+      "color": "hero_dim",
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 28
     },
     "hero_line_text": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
-      "line_height_factor": 1.5,
-      "size_pixels": 34
+      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "line_height_factor": 1.6,
+      "size_pixels": 35
     },
     "hero_name": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 62
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 80
     },
     "hero_node_level": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "size_pixels": 18
+    },
+    "hero_quote": {
       "color": "hero_white",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 20
+      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "line_height_factor": 1.6,
+      "size_pixels": 27
     },
     "hero_small": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 21
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 20
     },
     "hero_tab": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 27
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 25
     },
     "hero_tab_on": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 27
+      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "size_pixels": 31
     },
     "hero_text": {
       "color": "hero_white",
       "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
-      "line_height_factor": 1.55,
-      "size_pixels": 25
+      "line_height_factor": 1.7,
+      "size_pixels": 24
     },
     "hero_title": {
       "color": "hero_soft",
       "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
-      "size_pixels": 25
+      "size_pixels": 24
     },
     "hero_value": {
       "color": "hero_white",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 30
     },
     "min_body": {
@@ -1164,6 +1156,11 @@
       "size_pixels": 22
     },
     "poster_style_on": {
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "poster_tag": {
       "color": "ivory",
       "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
       "size_pixels": 22

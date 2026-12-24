@@ -23,13 +23,13 @@
         "Node": {
           "align_items": "Center",
           "column_gap": "2px",
-          "height": "44px",
+          "height": "36px",
           "left": "36px",
           "position_type": "Absolute",
-          "top": "1014px"
+          "top": "1024px"
         },
         "Panel": {
-          "style": "black"
+          "style": "bar_glass"
         }
       }
     },
@@ -44,12 +44,12 @@
         },
         "Node": {
           "align_items": "Center",
-          "height": "44px",
+          "height": "36px",
           "justify_content": "Center",
-          "width": "76px"
+          "width": "64px"
         },
         "Panel": {
-          "style": "black_soft"
+          "style": "bar_clear"
         },
         "UiAction": {
           "name": "ui_showcase.previous_page"
@@ -170,12 +170,12 @@
         },
         "Node": {
           "align_items": "Center",
-          "height": "44px",
+          "height": "36px",
           "justify_content": "Center",
-          "width": "76px"
+          "width": "64px"
         },
         "Panel": {
-          "style": "black_soft"
+          "style": "bar_clear"
         },
         "UiAction": {
           "name": "ui_showcase.next_page"
@@ -212,12 +212,12 @@
         },
         "Node": {
           "align_items": "Center",
-          "height": "44px",
+          "height": "36px",
           "justify_content": "Center",
-          "width": "76px"
+          "width": "64px"
         },
         "Panel": {
-          "style": "black_soft"
+          "style": "bar_clear"
         },
         "UiAction": {
           "name": "ui_showcase.open_menu"
