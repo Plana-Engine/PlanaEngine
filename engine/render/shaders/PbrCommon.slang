@@ -74,6 +74,8 @@ public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
 public static const uint InstanceFlagLightSource = 524288u;
+// Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
+public static const uint InstanceFlagShadedCaster = 1048576u;
 // The prepass adds this to the roughness of a mesh that a light shines from.
 public static const float LightSourceRoughnessOffset = 2.0;
 

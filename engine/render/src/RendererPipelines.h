@@ -117,9 +117,13 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle LocalExposureBuildPipeline{};
     rhi::ComputePipelineHandle LocalExposureResolvePipeline{};
     rhi::GraphicsPipelineHandle CsmShadowPipeline{};
-    rhi::GraphicsPipelineHandle LocalShadowPipeline{};
+    rhi::GraphicsPipelineHandle CsmShadowDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle CsmShadowWithCasterPipeline{};
+    rhi::GraphicsPipelineHandle CsmShadowWithCasterDepthOnlyPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle LocalShadowWithCasterPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowWithCasterDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};

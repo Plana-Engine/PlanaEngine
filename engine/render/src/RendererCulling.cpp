@@ -134,6 +134,12 @@ void Renderer::ImplState::RecordViewCulling(
         PassCommand.Dispatch(InstanceCullGroups(F.PbrInstanceCount), 1, 1);
     };
 
+    const auto CullCasters =
+        [&](u32 DepthOnlyView, u32 ShadedView, const std::array<core::Vec4, 6>& FrustumPlanes, u32 FilterFlags) {
+            CullView(DepthOnlyView, FrustumPlanes, FilterFlags | interop::CullFilterDepthOnlyCasters);
+            CullView(ShadedView, FrustumPlanes, FilterFlags | interop::CullFilterShadedCasters);
+        };
+
     for (u32 Face = 0; Probes.Capture.Active && Face < interop::ProbeFaceViewCount; ++Face) {
         CullView(
             interop::IndirectViewProbeFace0 + Face,
@@ -145,11 +151,17 @@ void Renderer::ImplState::RecordViewCulling(
         std::array<core::Vec4, 6> Planes = ExtractFrustumPlanesZo(F.CascadeMatrices[Cascade]);
         // Casters between the sun and the cascade still throw their shadow into it, so nothing is cut at its near side.
         Planes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
-        CullView(interop::IndirectViewShadowCascade0 + Cascade, Planes, interop::CullFilterShadowCasters);
+        CullCasters(
+            interop::IndirectViewShadowCascade0 + Cascade,
+            interop::IndirectViewShadedCascade0 + Cascade,
+            Planes,
+            interop::CullFilterShadowCasters
+        );
     }
     for (u32 Tile = 0; Tile < Shadows.LocalShadowViews.size(); ++Tile) {
-        CullView(
+        CullCasters(
             interop::IndirectViewLocalShadow0 + Tile,
+            interop::IndirectViewShadedLocalShadow0 + Tile,
             ExtractFrustumPlanesZo(Shadows.LocalShadowViews[Tile].ViewProj),
             interop::CullFilterShadowCasters |
                 (Shadows.LocalShadowViews[Tile].SkipLightSources ? interop::CullFilterWithoutLightSources : 0u)
