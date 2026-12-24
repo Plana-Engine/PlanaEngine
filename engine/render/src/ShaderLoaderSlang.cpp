@@ -198,12 +198,6 @@ namespace {
     std::ranges::sort(Files);
 
     u32 Written = 0;
-    constexpr std::array<std::string_view, 4> EntryPoints = {
-        "FragmentMain",
-        "FragmentMainTransparent",
-        "FragmentMainNormalRoughness",
-        "FragmentMainGlassNormalRoughness",
-    };
     for (const std::filesystem::path& File : Files) {
         std::ifstream Input(File, std::ios::binary);
         if (!Input.is_open()) {
@@ -217,7 +211,7 @@ namespace {
         const std::string LogicalPath =
             std::format("{}{}", LogicalPrefix, platform::PathToUtf8(Relative.generic_string()));
 
-        for (const std::string_view EntryPoint : EntryPoints) {
+        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
             std::string Diagnostics;
             const std::vector<u32> Spirv = CompileCustomSurfaceSource(
                 Compiler,

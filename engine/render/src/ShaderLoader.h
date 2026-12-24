@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -23,6 +24,14 @@ namespace plana::render {
 [[nodiscard]] inline std::string CookedShaderFileName(const ShaderRecipe& Recipe) {
     return std::format("{}.{}.{}.spv", Recipe.ModuleName, Recipe.EntryPoint, core::EnumName(Recipe.Stage));
 }
+
+// Every function that a custom surface shader is compiled for; each becomes one cooked file.
+inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>({
+    "FragmentMain",
+    "FragmentMainTransparent",
+    "FragmentMainNormalRoughness",
+    "FragmentMainGlassNormalRoughness",
+});
 
 [[nodiscard]] inline std::string CookedCustomShaderFileName(
     std::string_view CustomShaderPath,
