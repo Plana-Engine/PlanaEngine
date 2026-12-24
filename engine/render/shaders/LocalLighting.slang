@@ -143,26 +143,8 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
-    // Nine bilinear taps that weigh 5x5 texels like a smooth hill (Castano, "Shadow Mapping Summary"), so that the
-    // texel steps of an edge blend into each other.
-    const float2 Position = AtlasUv / Texel;
-    const float2 Base = floor(Position + 0.5);
-    const float2 T = Position + 0.5 - Base;
-    const float2 TapWeight[3] = {4.0 - 3.0 * T, float2(7.0, 7.0), 1.0 + 3.0 * T};
-    const float2 TapOffset[3] = {(3.0 - 2.0 * T) / TapWeight[0] - 2.0, (3.0 + T) / 7.0, T / TapWeight[2] + 2.0};
-    float Sum = 0.0;
-    [unroll]
-    for (int Y = 0; Y < 3; ++Y) {
-        [unroll]
-        for (int X = 0; X < 3; ++X) {
-            const float2 Tap = Base + float2(TapOffset[X].x, TapOffset[Y].y) - 0.5;
-            const float2 SampleUv = clamp(lerp(Position, Tap, FilterScale) * Texel, TileMin, TileMax);
-            Sum += TapWeight[X].x * TapWeight[Y].y *
-                   SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
-                                   RefDepth, ReceiverCharacter);
-        }
-    }
-    return Sum / 144.0;
+    return SampleShadowSmooth(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, AtlasUv, Texel,
+                              FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
 }
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
