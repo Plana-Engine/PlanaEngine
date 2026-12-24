@@ -68,7 +68,7 @@ flowchart TD
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
     Gameplay --> AI & Anim & Water
-    RenderExtract --> Render & Physics & Anim & Particles
+    RenderExtract --> Render & Water & Anim & Particles
     AI --> Navigation --> Physics
     Water --> Physics
     Physics & Anim --> World & Asset
@@ -104,9 +104,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
 | `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
@@ -389,6 +389,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
   래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
+- **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
+  게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
+  물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.

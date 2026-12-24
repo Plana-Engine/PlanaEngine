@@ -46,6 +46,8 @@ struct Renderer::ImplState {
 
     ParticleGpuState Particles{};
 
+    WaterRippleState Ripples{};
+
     RenderTargetState Targets{};
 
     LookTextureState LookTextures{};
@@ -378,6 +380,11 @@ struct Renderer::ImplState {
     ) const;
     void RecordParticleSort(rhi::CommandList& PassCommand, ParticleSimulatePushConstants Push) const;
     void AddTransparentSurfacePass(FrameState& F, std::vector<ExplicitDraw> Draws);
+    [[nodiscard]] bool PrepareWaterRipples(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool CreateWaterRippleTargets();
+    [[nodiscard]] bool UploadWaterContacts(std::span<const RenderWaterStep> Steps, u32 RingSlot);
+    void MoveWaterRippleWindow(const core::WorldPosition64& Center);
+    void AddWaterRipplePasses(const FrameState& F);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

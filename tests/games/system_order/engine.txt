@@ -65,6 +65,8 @@ Animation audio.play_sounds
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation render_extract.particles_step
     <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
+Animation water.find_contacts
+    <- world.sync_animated_transforms (reads GlobalTransform)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)
 StateTransition audio.sound_settings
