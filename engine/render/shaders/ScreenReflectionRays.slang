@@ -88,11 +88,11 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
 [shader("fragment")]
 ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
-    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy));
+    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), true);
     if (!Ray.Valid) {
         return NoReflection();
     }
     ReflectionOutput Out = TraceSceneReflection(Globals, Ray);
-    Out.Color.a = Ray.RoughnessFade;
+    Out.Color.a = 1.0;
     return Out;
 }

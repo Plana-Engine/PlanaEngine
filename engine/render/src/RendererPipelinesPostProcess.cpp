@@ -90,6 +90,14 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ScreenReflectionResolveFS",
             &Shaders::ScreenReflectionResolveFs
         ),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "ResolveRaysMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionResolveRaysFS",
+            &Shaders::ScreenReflectionResolveRaysFs
+        ),
         RayQueryStage(
             "SunVisibility",
             "SunVisibility.slang",
@@ -317,6 +325,21 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return Description;
         })
     );
+    Out.push_back(Graphics(
+        "ScreenReflectionResolveRaysPipeline",
+        &Pipes::ScreenReflectionResolveRaysPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionResolveRaysFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionResolveRaysPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
+            return Description;
+        }
+    ));
     Out.push_back(Graphics("SunVisibilityTracePipeline", &Pipes::SunVisibilityTracePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.SunVisibilityVs,
