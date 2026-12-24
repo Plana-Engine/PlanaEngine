@@ -14,6 +14,9 @@ $Repository = "Plana-Engine/PlanaEngine"
 if (-not (Test-Path $KeyFile)) {
     throw "$KeyFile 이 없습니다. 복사해 둔 키 파일을 이 자리에 놓아 주세요."
 }
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    throw "GitHub CLI가 없습니다. winget install GitHub.cli 로 설치하고, 새 창에서 gh auth login 을 한 번 실행해 주세요."
+}
 $run = gh run list --repo $Repository --workflow release.yml --branch main --status success --limit 1 `
     --json databaseId | ConvertFrom-Json | Select-Object -First 1
 if ($LASTEXITCODE -or -not $run) {
