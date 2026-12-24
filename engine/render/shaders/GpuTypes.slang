@@ -251,7 +251,8 @@ struct GpuSceneGlobals {
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
-    u32 ReservedA = 0;
+    // Added to the mip level of every material texture on a visible surface.
+    f32 MaterialMipBias = 0.0f;
     u32 ReservedB = 0;
     u32 ReservedC = 0;
 

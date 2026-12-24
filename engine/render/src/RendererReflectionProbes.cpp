@@ -220,6 +220,7 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.SunVisibilityBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.VisualizationMode = 0;
+        FaceGlobals.MaterialMipBias = 0.0f;
         FaceGlobals.LightSourceShare = 0.0f;
         FaceGlobals.ClusterTilesX = 0;
         FaceGlobals.ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;

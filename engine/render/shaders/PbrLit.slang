@@ -442,13 +442,14 @@ float3 DecodeNormalMap(float4 Texel) {
     return float3(Xy, sqrt(saturate(1.0 - dot(Xy, Xy))));
 }
 
-float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
+float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv, float MipBias) {
     float3 NormalMapSample =
-        DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv));
+        DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)]
+            .SampleBias(Uv, MipBias));
     NormalMapSample.xy *= Material.EmissiveNitsAndNormalScale.w;
     if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
         float3 Detail = DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
-                                            .Sample(Uv * Material.DetailUvScale));
+                                            .SampleBias(Uv * Material.DetailUvScale, MipBias));
         Detail.xy *= Material.DetailNormalScale;
         float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
         float3 Reoriented = normalize(Detail) * float3(-1.0, -1.0, 1.0);
@@ -457,8 +458,8 @@ float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 
     return normalize(Frame.T * NormalMapSample.x + Frame.B * NormalMapSample.y + Frame.GeomN * NormalMapSample.z);
 }
 
-float SampleRoughness(GpuMaterialData Material, float2 Uv) {
-    float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Uv).g;
+float SampleRoughness(GpuMaterialData Material, float2 Uv, float MipBias) {
+    float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].SampleBias(Uv, MipBias).g;
     return clamp(OrmRoughness * Material.GetRoughnessFactor(), 0.045, 1.0);
 }
 
@@ -568,9 +569,11 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     Surface.Footprint = MeasurePixelFootprint(GeomNDx, GeomNDy, Surface.V);
 
     float3 OrmSample =
-        BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).rgb;
+        BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)]
+            .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb;
     float3 EmissiveNits =
-        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
+        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
+            .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb *
         Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale;
     if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
         EmissiveNits *= Globals.LightSourceShare;
@@ -580,18 +583,19 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = Surface.Frame.GeomN;
-    EvaluationInput.ShadingNormal = SampleShadingNormal(Material, Surface.Frame, Input.Uv0);
+    EvaluationInput.ShadingNormal = SampleShadingNormal(Material, Surface.Frame, Input.Uv0, Globals.MaterialMipBias);
     EvaluationInput.ViewDirection = Surface.V;
     EvaluationInput.Uv0 = Input.Uv0;
     EvaluationInput.Uv1 = Input.Uv1;
     EvaluationInput.VertexColor = Input.VertexColor;
     EvaluationInput.ShaderParams = Instance.ShaderParams;
     EvaluationInput.BaseColor =
-        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Surface.AlbedoUv) *
+        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+            .SampleBias(Surface.AlbedoUv, Globals.MaterialMipBias) *
         Material.BaseColorFactor * Input.VertexColor;
     EvaluationInput.EmissiveNits = EmissiveNits;
     EvaluationInput.Metallic = saturate(OrmSample.b * Material.GetMetallicFactor());
-    EvaluationInput.Roughness = SampleRoughness(Material, Input.Uv0);
+    EvaluationInput.Roughness = SampleRoughness(Material, Input.Uv0, Globals.MaterialMipBias);
     EvaluationInput.Ao = lerp(1.0, OrmSample.r, saturate(Material.GetOcclusionStrength()));
     EvaluationInput.DielectricF0 = Material.DielectricSpecular.rgb;
     EvaluationInput.TimeSec = Globals.PatternOriginAndTime.w;
@@ -715,7 +719,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =
-            BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].Sample(AlbedoUv).rgb;
+            BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)]
+                .SampleBias(AlbedoUv, Globals.MaterialMipBias).rgb;
         float3 ShadeRatio = saturate(Surface.ShadeTextureColor / max(SurfaceBaseColor, float3(1e-3, 1e-3, 1e-3)));
         Surface.ShadeTextureColor = lerp(Surface.ShadeTextureColor, Decals.Color * ShadeRatio, Decals.Coverage) *
                                     WetDarkening;
@@ -985,7 +990,8 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
         const float2 AlbedoUv =
             ComputeAlbedoUv(Input, Globals, Material, ComputeSurfaceFrame(Input, Material, IsFrontFace));
         float Alpha =
-            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(AlbedoUv).a *
+            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+                .SampleBias(AlbedoUv, Globals.MaterialMipBias).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
         if (Alpha < Material.GetAlphaCutoff()) {
             discard;
@@ -1066,21 +1072,24 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
     float4 AlbedoSample =
-        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0);
+        BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+            .SampleBias(Input.Uv0, Globals.MaterialMipBias);
     float4 BaseColor = AlbedoSample * Material.BaseColorFactor * float4(Input.VertexColor.rgb, 1.0);
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.GetAlphaCutoff()) {
         discard;
     }
     if (Material.ToonControlBindlessIndex != 0xFFFFFFFFu) {
         float OutlineMask =
-            BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)].Sample(Input.Uv0).a;
+            BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)]
+                .SampleBias(Input.Uv0, Globals.MaterialMipBias).a;
         if (OutlineMask < 0.02) {
             discard;
         }
     }
 
     float3 Emissive =
-        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
+        BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
+            .SampleBias(Input.Uv0, Globals.MaterialMipBias).rgb *
         Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
     float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);
     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
