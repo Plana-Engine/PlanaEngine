@@ -1,4 +1,4 @@
-Everything in this folder is CC0 1.0 (public domain) or was made for Plana Engine.
+Everything in this folder is CC0 1.0 (public domain) or was made for Plana Engine, except toon_2a7 (CC BY 4.0, below).
 
 From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh, set on the ground and exported as a .glb.
   seadogs_compass, Lantern_01, vintage_binocular, vintage_pocket_watch, vintage_lighter, signal_flashlight,
@@ -14,5 +14,8 @@ Some textures were made smaller.
 
 Made for Plana Engine
   backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame
-  toon_flora: avatar_flora with a finer mesh, a normal and a metal map for the dress, and its toon maps
-    (face_sdf.png, dress_control.png)
+
+2A-7/2ERO by NEFCO (gaku2_sigehiro), https://booth.pm/ja/items/1197108
+Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  toon_2a7: modified. The everyday outfit of the tall version with a finer mesh, plain shorts and top under the dress,
+    and new normal, metal, control and face shadow maps. Its idle clips come from avatar_flora (CC0 1.0).

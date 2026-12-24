@@ -1,23 +1,23 @@
 {
   "schema_version": 5,
   "required_game_module": "showcase",
-  "scene_name": "flora",
+  "scene_name": "toon_2a7",
   "entities": [
     {
-      "name": "Flora",
+      "name": "2A7",
       "components": {
         "Animator": {},
         "Expression": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "game://animation_graphs/hero_flora.animgraph.json"
+          "graph": "game://animation_graphs/toon_2a7.animgraph.json"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/toon_flora/toon_flora"
+          "mesh_asset_path": "game://models/toon_2a7/toon_2a7"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/toon_flora/toon_flora/avatar",
-          "skeleton_asset_path": "game://models/toon_flora/toon_flora/skeleton"
+          "avatar_asset_path": "game://models/toon_2a7/toon_2a7/avatar",
+          "skeleton_asset_path": "game://models/toon_2a7/toon_2a7/skeleton"
         },
         "SpringBone": {
           "wind_scale": 0.8

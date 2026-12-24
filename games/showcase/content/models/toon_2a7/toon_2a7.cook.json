@@ -1,0 +1,62 @@
+{
+  "outline_normals": true,
+  "materials": [
+    {
+      "match": "*",
+      "shading_model": "Toon"
+    },
+    {
+      "face_sdf": "face_sdf.png",
+      "match": "Face_SKIN",
+      "role": "Face"
+    },
+    {
+      "match": "Ear_SKIN",
+      "role": "Skin"
+    },
+    {
+      "match": "Body_SKIN",
+      "role": "Skin"
+    },
+    {
+      "match": "Hair",
+      "role": "Hair"
+    },
+    {
+      "match": "Brow",
+      "role": "Brow"
+    },
+    {
+      "match": "EyeIris",
+      "role": "Eye"
+    },
+    {
+      "match": "EyeHighlight",
+      "role": "Eye"
+    },
+    {
+      "match": "EyeWhite",
+      "role": "Eye"
+    },
+    {
+      "match": "Boots_CLOTH",
+      "role": "Cloth",
+      "toon_control": "boots_control.png"
+    },
+    {
+      "match": "Coat_CLOTH",
+      "role": "Cloth",
+      "toon_control": "etc_control.png"
+    },
+    {
+      "match": "Dress_CLOTH",
+      "role": "Cloth",
+      "toon_control": "etc_control.png"
+    },
+    {
+      "match": "Hat_CLOTH",
+      "role": "Cloth",
+      "toon_control": "etc_control.png"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "locomotion_blend_space_2d": [
+    {
+      "clip": "game://models/toon_2a7/toon_2a7/anim_Presence",
+      "velocity": [0.0, 0.0]
+    }
+  ],
+  "states": {
+    "Greeting": {
+      "clip": "game://models/toon_2a7/toon_2a7/anim_Greeting",
+      "enter_half_life_sec": 0.12,
+      "looping": false
+    }
+  }
+}

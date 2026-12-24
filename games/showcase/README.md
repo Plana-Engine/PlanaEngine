@@ -20,7 +20,9 @@
 
 - 빛과 시점은 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
   한 줄을 더하고 `ko.json`에 `toon_light.<이름>`이나 `toon_view.<이름>`을 넣으면 단추가 생깁니다.
-- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `toon_flora.cook.json`에 있습니다.
+- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `toon_2a7.cook.json`에 있습니다.
+- 캐릭터는 NEFCO의 [2A-7/2ERO](https://booth.pm/ja/items/1197108)(CC BY 4.0)를 고친 것입니다.
+  이 레벨을 배포할 때 제작자 표기를 함께 넣습니다.
 
 ## UI Showcase
 

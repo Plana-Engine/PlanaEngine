@@ -4,10 +4,10 @@
   "scene_name": "toon_showcase",
   "entities": [
     {
-      "name": "Flora",
+      "name": "2A7",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/toon_showcase/flora.prefab.json"
+          "path": "game://prefabs/toon_showcase/character.prefab.json"
         },
         "Transform": {
           "position": [0, 0, 0],
