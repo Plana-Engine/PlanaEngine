@@ -22,6 +22,7 @@ enum class ParticleStartModule : u8 {
 enum class ParticleUpdateModule : u8 {
     Acceleration,
     Drag,
+    Turbulence,
     SizeOverLife,
     ColorOverLife,
     DepthCollision,

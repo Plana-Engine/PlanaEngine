@@ -1,7 +1,9 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Render)
 add_library(plana_render STATIC
     src/DecalPlan.cpp
+    src/FrameRingBuffer.cpp
     src/GoldenImage.cpp
+    src/GpuArena.cpp
     src/GpuAssetCache.cpp
     src/GpuAssetCacheMaterials.cpp
     src/GpuAssetCacheMeshes.cpp
@@ -21,7 +23,11 @@ add_library(plana_render STATIC
     src/RendererDeform.cpp
     src/RendererDebugOverlay.cpp
     src/RendererFrame.cpp
+    src/RendererIbl.cpp
     src/RendererInitialize.cpp
+    src/RendererLocalLights.cpp
+    src/RendererLookTextures.cpp
+    src/RendererObjects.cpp
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPipelinesEffects.cpp
@@ -32,12 +38,14 @@ add_library(plana_render STATIC
     src/RendererPostProcess.cpp
     src/RendererProbeGi.cpp
     src/RendererRayScene.cpp
+    src/RendererReflectionProbes.cpp
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp
-    src/RendererShadowsAndProbes.cpp
+    src/RendererShadows.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
+    src/SampledTexture.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp
 )

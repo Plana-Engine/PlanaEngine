@@ -26,6 +26,15 @@ struct PlayerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Everyone on this machine, each with their own gamepad; player 0 also has the keyboard and mouse. More players join
+// (GameSystemRegistrar::AddOnPlayerJoined); fewer leave, and the entities they steered stay. A new scene file starts
+// with 1.
+struct LocalPlayersRequest {
+    u32 Count = 1;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct PlayerInputs {
     static constexpr std::string_view ResourceName = "PlayerInputs";
 

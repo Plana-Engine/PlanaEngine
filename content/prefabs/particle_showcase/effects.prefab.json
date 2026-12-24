@@ -9,24 +9,6 @@
       }
     },
     {
-      "name": "campfire",
-      "components": {
-        "ChildOf": {
-          "parent": "Effects"
-        },
-        "ParticleEffect": {
-          "effect_path": "engine://particles/showcase/campfire.particle.json"
-        },
-        "Tag": {
-          "tag": "Effect"
-        },
-        "Transform": {
-          "position": [5.0, 0.12, 0.0],
-          "rotation": [90.0, 0.0, 0.0]
-        }
-      }
-    },
-    {
       "name": "welding_sparks",
       "components": {
         "ChildOf": {

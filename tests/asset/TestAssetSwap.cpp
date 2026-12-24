@@ -48,7 +48,7 @@ struct SwapFixture {
         Header.SubmeshCount = 1u;
         asset::SubmeshBinaryDescription Submesh{};
         Submesh.VertexCount = Corners;
-        Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = Corners, .ScreenError = 0.0f};
+        Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = Corners, .SimplifyErrorRelative = 0.0f};
         const std::vector<asset::PbrStaticVertex> Vertices(Corners);
         std::vector<u32> Indices(Corners);
         std::ranges::iota(Indices, 0u);

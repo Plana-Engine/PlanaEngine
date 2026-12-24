@@ -298,7 +298,6 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     auto NewSim = std::make_unique<JoltSimulationState>(&Impl->CompiledLayers);
     NewSim->Jobs = &InJobSystem;
     NewSim->Assets = InAssetManager;
-    NewSim->AppliedLayersRevision = Impl->LayersRevision;
 
     for (u8 SurfIndex = 0; SurfIndex < static_cast<u8>(SurfaceType::Count); ++SurfIndex) {
         NewSim->JoltMaterials[SurfIndex] = new SurfacePhysicsMaterial(static_cast<SurfaceType>(SurfIndex));

@@ -12,6 +12,7 @@ struct SoundPlayRequest {
     core::SoundCuePath Cue;
     EntityRef Emitter{};
     bool Spatial = true;
+    f32 VolumeDb = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

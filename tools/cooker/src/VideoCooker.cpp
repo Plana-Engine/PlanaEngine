@@ -44,32 +44,40 @@ struct IvfVideo {
     std::vector<IvfFrame> Frames;
 };
 
+struct IvfHeader {
+    u32 Signature = 0;
+    u16 Version = 0;
+    u16 HeaderBytes = 0;
+    u32 FourCC = 0;
+    u16 Width = 0;
+    u16 Height = 0;
+    u32 TimebaseDenominator = 0;
+    u32 TimebaseNumerator = 0;
+    u32 FrameCount = 0;
+    u32 Unused = 0;
+};
+static_assert(sizeof(IvfHeader) == IvfHeaderBytes);
+
 [[nodiscard]] core::Result<IvfVideo> ReadIvf(std::span<const u8> Bytes) {
-    const std::optional<u32> Signature = core::ReadPod<u32>(Bytes, 0);
-    const std::optional<u16> HeaderSize = core::ReadPod<u16>(Bytes, 6);
-    const std::optional<u32> FourCC = core::ReadPod<u32>(Bytes, 8);
-    const std::optional<u16> Width = core::ReadPod<u16>(Bytes, 12);
-    const std::optional<u16> Height = core::ReadPod<u16>(Bytes, 14);
-    const std::optional<u32> Denominator = core::ReadPod<u32>(Bytes, 16);
-    const std::optional<u32> Numerator = core::ReadPod<u32>(Bytes, 20);
-    if (!Signature || *Signature != IvfSignature || !HeaderSize || *HeaderSize < IvfHeaderBytes || !FourCC || !Width ||
-        !Height || !Denominator || !Numerator || *Denominator == 0u || *Numerator == 0u) {
+    const IvfHeader Header = core::ReadPod<IvfHeader>(Bytes, 0).value_or(IvfHeader{});
+    if (Header.Signature != IvfSignature || Header.HeaderBytes < IvfHeaderBytes || Header.TimebaseDenominator == 0u ||
+        Header.TimebaseNumerator == 0u) {
         return core::Fail(core::ErrorCode::InvalidData, "not an IVF file");
     }
-    if (*FourCC != IvfAv1FourCC) {
+    if (Header.FourCC != IvfAv1FourCC) {
         return core::Fail(
             core::ErrorCode::Unsupported,
-            std::format("IVF holds {}, not AV1", asset::FourCCText(*FourCC))
+            std::format("IVF holds {}, not AV1", asset::FourCCText(Header.FourCC))
         );
     }
     IvfVideo Video{
-        .Width = *Width,
-        .Height = *Height,
-        .TimebaseNumerator = *Numerator,
-        .TimebaseDenominator = *Denominator,
+        .Width = Header.Width,
+        .Height = Header.Height,
+        .TimebaseNumerator = Header.TimebaseNumerator,
+        .TimebaseDenominator = Header.TimebaseDenominator,
         .Frames = {},
     };
-    usize Offset = *HeaderSize;
+    usize Offset = Header.HeaderBytes;
     while (Offset < Bytes.size()) {
         const std::optional<u32> Size = core::ReadPod<u32>(Bytes, Offset);
         const std::optional<u64> Pts = core::ReadPod<u64>(Bytes, Offset + 4u);
@@ -218,33 +226,6 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
     return DecodeAudioSource(*Bytes, ".wav");
 }
 
-[[nodiscard]] std::optional<std::string> FindCookedPathMadeFrom(
-    const std::filesystem::path& OutputDirectory,
-    std::string_view Key,
-    const core::Uuid& SourceHash
-) {
-    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
-    if (!Manifest) {
-        return std::nullopt;
-    }
-    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
-    if (CookedPath == nullptr) {
-        return std::nullopt;
-    }
-    std::ifstream In(OutputDirectory / Utf8ToPath(*CookedPath).filename(), std::ios::binary);
-    std::array<char, sizeof(asset::AssetContainerHeader)> HeaderText{};
-    if (!In.read(HeaderText.data(), HeaderText.size())) {
-        return std::nullopt;
-    }
-    const auto HeaderBytes = std::bit_cast<std::array<u8, sizeof(asset::AssetContainerHeader)>>(HeaderText);
-    const std::optional<asset::AssetContainerHeader> Header = core::ReadPod<asset::AssetContainerHeader>(HeaderBytes);
-    if (!Header || Header->Kind != asset::AssetKind::Video || Header->SourceHashHigh != SourceHash.High ||
-        Header->SourceHashLow != SourceHash.Low) {
-        return std::nullopt;
-    }
-    return *CookedPath;
-}
-
 }  // namespace
 
 bool IsVideoSourceExtension(std::string_view Extension) {
@@ -328,6 +309,59 @@ core::Result<CookedVideo> CookVideoData(
     };
 }
 
+namespace {
+
+[[nodiscard]] core::Result<CookedVideo> ConvertAndCookIn(
+    const std::filesystem::path& Scratch,
+    const std::string& Ffmpeg,
+    const std::filesystem::path& InPath,
+    const core::Uuid& SourceHash
+) {
+    const std::filesystem::path Ivf = Scratch / "video.ivf";
+    if (core::Result<void> Encoded = EncodeAv1(Ffmpeg, PathToUtf8(InPath), PathToUtf8(Ivf)); !Encoded) {
+        return core::Fail(std::move(Encoded).error());
+    }
+    const core::Result<DecodedAudio> Sound = ExtractSound(Ffmpeg, PathToUtf8(InPath), Scratch / "sound.wav");
+    if (!Sound) {
+        return core::Fail(Sound.error());
+    }
+    const core::Result<std::vector<u8>> IvfBytes = platform::ReadFileBytes(Ivf);
+    if (!IvfBytes) {
+        return core::Fail(IvfBytes.error());
+    }
+    return CookVideoData(*IvfBytes, *Sound, SourceHash);
+}
+
+[[nodiscard]] core::Result<CookedVideo> ConvertAndCook(
+    const std::filesystem::path& InPath,
+    const core::Uuid& SourceHash
+) {
+    const std::string Ffmpeg = platform::FindExecutableOnPath("ffmpeg");
+    if (Ffmpeg.empty()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            "cooking a video needs ffmpeg on PATH (Windows: `winget install ffmpeg`, then open a new terminal; Linux: "
+            "`apt install ffmpeg`); the game itself does not"
+        );
+    }
+    std::error_code Error;
+    // One folder per cook: two cooks of the same source (parallel builds or tests) must not share ffmpeg's files.
+    const std::filesystem::path Scratch =
+        std::filesystem::temp_directory_path(Error) / ("plana_video_" + core::Uuid::NewRandom().ToString());
+    std::filesystem::create_directories(Scratch, Error);
+    if (Error) {
+        return core::Fail(core::ErrorCode::IoFailed, "cannot make the scratch folder " + PathToUtf8(Scratch));
+    }
+    core::Result<CookedVideo> Cooked = ConvertAndCookIn(Scratch, Ffmpeg, InPath, SourceHash);
+    std::filesystem::remove_all(Scratch, Error);
+    if (!Cooked) {
+        return core::Fail(std::move(Cooked).error().WithContext(PathToUtf8(InPath)));
+    }
+    return Cooked;
+}
+
+}  // namespace
+
 core::Result<VideoCookSummary> CookVideoFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
@@ -349,7 +383,7 @@ core::Result<VideoCookSummary> CookVideoFile(
     const core::Uuid SourceHash = asset::ComputeContentHash128(*Source);
     if (!Options.ForceRecook) {
         if (std::optional<std::string> CookedPath =
-                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, SourceHash)) {
+                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, asset::AssetKind::Video, SourceHash)) {
             Summary.SkippedUpToDate = true;
             Summary.CookedRelativePath = std::move(*CookedPath);
             Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
@@ -357,41 +391,9 @@ core::Result<VideoCookSummary> CookVideoFile(
         }
     }
 
-    const std::string Ffmpeg = platform::FindExecutableOnPath("ffmpeg");
-    if (Ffmpeg.empty()) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            "cooking a video needs ffmpeg on PATH (Windows: `winget install ffmpeg`, then open a new terminal; Linux: "
-            "`apt install "
-            "ffmpeg`); the game itself does not"
-        );
-    }
-    std::error_code Ec;
-    // One folder per cook: two cooks of the same source (parallel builds or tests) must not share ffmpeg's files.
-    const std::filesystem::path Scratch =
-        std::filesystem::temp_directory_path(Ec) / ("plana_video_" + core::Uuid::NewRandom().ToString());
-    std::filesystem::create_directories(Scratch, Ec);
-    if (Ec) {
-        return core::Fail(core::ErrorCode::IoFailed, "cannot make the scratch folder " + PathToUtf8(Scratch));
-    }
-    const auto Cooked = [&]() -> core::Result<CookedVideo> {
-        const std::filesystem::path Ivf = Scratch / "video.ivf";
-        if (core::Result<void> Encoded = EncodeAv1(Ffmpeg, PathToUtf8(InPath), PathToUtf8(Ivf)); !Encoded) {
-            return core::Fail(Encoded.error());
-        }
-        const core::Result<DecodedAudio> Sound = ExtractSound(Ffmpeg, PathToUtf8(InPath), Scratch / "sound.wav");
-        if (!Sound) {
-            return core::Fail(Sound.error());
-        }
-        const core::Result<std::vector<u8>> IvfBytes = platform::ReadFileBytes(Ivf);
-        if (!IvfBytes) {
-            return core::Fail(IvfBytes.error());
-        }
-        return CookVideoData(*IvfBytes, *Sound, SourceHash);
-    }();
-    std::filesystem::remove_all(Scratch, Ec);
+    const core::Result<CookedVideo> Cooked = ConvertAndCook(InPath, SourceHash);
     if (!Cooked) {
-        return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
+        return core::Fail(Cooked.error());
     }
 
     const core::Result<CookedFile> Written = WriteCookedAsset(

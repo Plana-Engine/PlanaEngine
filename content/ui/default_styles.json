@@ -271,6 +271,7 @@
     "editor_playing": [0.25, 0.7, 0.3, 1.0],
     "editor_popup": [0.17, 0.175, 0.185, 1.0],
     "editor_question": [1.0, 0.8, 0.3, 1.0],
+    "editor_recording": [0.95, 0.27, 0.25, 1.0],
     "editor_selected": [0.16, 0.32, 0.55, 1.0],
     "editor_text": [0.88, 0.89, 0.91, 1.0],
     "editor_text_disabled": [0.36, 0.37, 0.39, 1.0],
@@ -554,6 +555,11 @@
     },
     "editor_icon_muted": {
       "color": "editor_text_muted",
+      "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
+      "size_pixels": 15
+    },
+    "editor_icon_recording": {
+      "color": "editor_recording",
       "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
       "size_pixels": 15
     },

@@ -66,6 +66,8 @@ inline constexpr u32 ChunkVideoHeader = MakeFourCC('V', 'D', 'H', 'D');
 inline constexpr u32 ChunkVideoFrames = MakeFourCC('V', 'F', 'R', 'M');
 inline constexpr u32 ChunkVideoData = MakeFourCC('V', 'D', 'A', 'T');
 inline constexpr u32 ChunkVideoSound = MakeFourCC('V', 'S', 'N', 'D');
+inline constexpr u32 ChunkWaterFlowHeader = MakeFourCC('W', 'F', 'H', 'D');
+inline constexpr u32 ChunkWaterFlowCells = MakeFourCC('W', 'F', 'C', 'L');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -77,6 +79,7 @@ enum class AssetKind : u8 {
     Animation = 6,
     Audio = 7,
     Video = 8,
+    WaterFlow = 9,
 };
 
 enum class CookedPixelFormat : u8 {
@@ -200,7 +203,7 @@ static_assert(sizeof(MorphDeltaVertexBinary) == 32, "MorphDeltaVertexBinary must
 struct MeshLodSliceBinary {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 ScreenError = 0.0f;
+    f32 SimplifyErrorRelative = 0.0f;
     u32 Reserved = 0;
 };
 static_assert(sizeof(MeshLodSliceBinary) == 16, "MeshLodSliceBinary must be 16 bytes");
@@ -286,8 +289,8 @@ struct MaterialBinaryDescription {
 };
 static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
 
-inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
-static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
+inline constexpr u32 MaterialBinaryDescriptionFirstLayoutBytes = 248u;
+static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionFirstLayoutBytes);
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
