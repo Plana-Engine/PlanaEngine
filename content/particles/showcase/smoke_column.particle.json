@@ -114,7 +114,7 @@
         {
           "type": "Lifetime",
           "sec": {
-            "random": [4.6, 6.0]
+            "random": [4.6, 6]
           }
         },
         {
@@ -147,8 +147,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [6.138, 5.947, 5.627, 1],
-              [6.778, 6.587, 6.266, 1]
+              [14.117, 13.678, 12.942, 1],
+              [15.589, 15.15, 14.412, 1]
             ]
           }
         }
@@ -163,11 +163,11 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 6
+          "self_shadow": 14
         }
       },
       "spawn": {
-        "rate_per_sec": 6.0
+        "rate_per_sec": 6
       },
       "update": [
         {
@@ -200,11 +200,15 @@
             "gradient": [
               [
                 0,
-                [1, 1, 1, 0.12]
+                [0.6, 0.6, 0.6, 0.12]
               ],
               [
                 0.04,
-                [1, 1, 1, 0.24]
+                [0.77, 0.77, 0.77, 0.24]
+              ],
+              [
+                0.094,
+                [1, 1, 1, 0.247]
               ],
               [
                 0.12,
@@ -285,8 +289,8 @@
           "type": "Color",
           "color": {
             "random": [
-              [6.138, 5.947, 5.627, 1],
-              [6.778, 6.587, 6.266, 1]
+              [14.117, 13.678, 12.942, 1],
+              [15.589, 15.15, 14.412, 1]
             ]
           }
         }
@@ -301,11 +305,11 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 6
+          "self_shadow": 14
         }
       },
       "spawn": {
-        "rate_per_sec": 8.0
+        "rate_per_sec": 8
       },
       "update": [
         {
@@ -337,10 +341,14 @@
             "gradient": [
               [
                 0,
-                [1, 1, 1, 0.082]
+                [0.6, 0.6, 0.6, 0.082]
               ],
               [
                 0.125,
+                [0.77, 0.77, 0.77, 0.163]
+              ],
+              [
+                0.294,
                 [1, 1, 1, 0.163]
               ],
               [
@@ -349,7 +357,7 @@
               ],
               [
                 1,
-                [1, 1, 1, 0.0]
+                [1, 1, 1, 0]
               ]
             ]
           }
