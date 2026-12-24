@@ -118,14 +118,19 @@ Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
         return Refuse(std::format("its file name must end in {}", Suffix));
     }
     if (Kind == AssetPathKind::Prefab) {
-        const std::optional<std::string_view> File =
-            TextAfterAnyPrefix(Path, {"engine://prefabs/", "game://prefabs/", "engine://local/prefabs/"});
+        const std::optional<std::string_view> File = TextAfterAnyPrefix(
+            Path,
+            {"engine://prefabs/", "game://prefabs/", "engine://local/prefabs/", "engine://editor/prefabs/"}
+        );
         if (!File || File->size() <= Suffix.size()) {
-            return Refuse("prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/");
+            return Refuse(
+                "prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ "
+                "(the Editor's own in engine://editor/prefabs/)"
+            );
         }
     }
     if (Kind == AssetPathKind::UiScreen && IsEditorUiPath(Path)) {
-        return Refuse("engine://ui/editor/... holds Editor UI screens, not runtime ones");
+        return Refuse("engine://editor/ui/... holds Editor UI screens, not runtime ones");
     }
     return {};
 }

@@ -106,6 +106,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+    Self->TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {

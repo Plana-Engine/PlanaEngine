@@ -411,7 +411,7 @@ core::Result<void> CheckScreenPurpose(UiPurpose Purpose, std::string_view Path, 
             if (core::IsEditorUiPath(Path)) {
                 return core::Fail(
                     core::ErrorCode::Refused,
-                    std::format("{} '{}' is for Editor UI (engine://ui/editor/...), not runtime UI", Kind, Path)
+                    std::format("{} '{}' is for Editor UI (engine://editor/ui/...), not runtime UI", Kind, Path)
                 );
             }
             return {};

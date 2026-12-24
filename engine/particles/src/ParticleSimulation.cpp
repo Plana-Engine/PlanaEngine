@@ -71,7 +71,7 @@ void EmitBursts(ParticleEffectInstance& Instance) {
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        if ((Emitter.Spawn.RatePerSec > 0.0f) || (Emitter.Spawn.BurstIntervalSec > 0.0f)) {
+        if (Emitter.Spawn.SpawnsOverTime()) {
             EndSec = std::max(EndSec, Emitter.Spawn.DurationSec);
         }
     }

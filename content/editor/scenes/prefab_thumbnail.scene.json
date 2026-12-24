@@ -6,7 +6,7 @@
       "name": "ThumbnailCamera",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
+          "path": "engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.0, -4.0],
@@ -18,7 +18,7 @@
       "name": "SunAndSky",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
+          "path": "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
         },
         "Transform": {
           "rotation": [-44.5681, 140.7106, 0.0]

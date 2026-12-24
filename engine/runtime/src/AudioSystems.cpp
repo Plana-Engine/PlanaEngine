@@ -64,7 +64,7 @@ void UpdateAudio(AudioUpdateWorld& World) {
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
         Audio.ReadFrames(Chunk, {});
-        Clock.Frames += Chunk;
+        Clock.Frames += Time.PausedByGame ? 0u : Chunk;
         Frames -= Chunk;
     }
 }
@@ -116,21 +116,16 @@ bool IsBehindWall(
     const core::WorldPosition64& Emitter,
     world::EntityId EmitterEntity
 ) {
-    const core::Vec3 Offset{Emitter.OffsetFrom(Listener)};
-    const f64 Distance = glm::length(Offset);
-    if (Distance <= OcclusionEmitterClearanceM) {
-        return false;
-    }
     const physics::RaycastHit Hit = Physics.RaycastClosest(
-        physics::RaycastQuery{
-            .Origin = Listener,
-            .Direction = Offset / static_cast<f32>(Distance),
-            .MaxDistance = Distance - OcclusionEmitterClearanceM,
-            .Filter = {
+        physics::RaycastQuery::Between(
+            Listener,
+            Emitter,
+            OcclusionEmitterClearanceM,
+            {
                 .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
                 .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
-            },
-        }
+            }
+        )
     );
     return Hit.Hit;
 }
@@ -195,6 +190,7 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     if (!Audio.IsInitialized()) {
         return;
     }
+    HoldWorldSounds(Audio, World.GetResource<world::FixedTime>().PausedByGame);
     CloseEndedVoices(Audio);
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
@@ -210,6 +206,22 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
     UpdateReverb(Audio, Zone, DeltaSec);
     UpdateVoices(World, Listener, DeltaSec);
+}
+
+void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
+    if (std::exchange(WorldSoundsHeld, Held) == Held) {
+        return;
+    }
+    for (const SoundVoice& Voice : Voices) {
+        if (!Voice.Spatial) {
+            continue;
+        }
+        if (Held) {
+            Audio.Pause(Voice.Stream);
+        } else {
+            Audio.Play(Voice.Stream);
+        }
+    }
 }
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
@@ -329,7 +341,9 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
         Audio.SetStreamThroughEffects(*Opened);
     }
     Audio.SetStreamLooping(*Opened, Start.Looping);
-    Audio.Play(*Opened);
+    if (!WorldSoundsHeld || !Request.Spatial) {
+        Audio.Play(*Opened);
+    }
     Voices.push_back(
         SoundVoice{
             .Stream = *Opened,

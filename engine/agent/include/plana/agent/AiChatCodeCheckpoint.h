@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +33,8 @@ struct AiChatCodeCheckpoint {
         std::string Hash;
     };
     std::vector<DirtyFile> DirtyBefore;
+    // A folder ends in '/' and stands for all it holds.
+    std::set<std::string> IgnoredBefore;
     std::vector<AiChatChangedFile> Changed;
 };
 

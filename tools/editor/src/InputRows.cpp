@@ -13,10 +13,10 @@ namespace plana::editor {
 
 namespace {
 
-constexpr std::string_view KeysRow = "engine://ui/editor/field_rows/keys.ui.json";
-constexpr std::string_view KeysHeadingRow = "engine://ui/editor/field_rows/keys_heading.ui.json";
+constexpr std::string_view KeysRow = "engine://editor/ui/field_rows/keys.ui.json";
+constexpr std::string_view KeysHeadingRow = "engine://editor/ui/field_rows/keys_heading.ui.json";
 constexpr std::string_view StickNote = " (the gamepad's left stick always moves too)";
-constexpr std::string_view ImageRow = "engine://ui/editor/field_rows/image.ui.json";
+constexpr std::string_view ImageRow = "engine://editor/ui/field_rows/image.ui.json";
 
 std::string WithoutSpaces(std::string_view Text) {
     std::string Result = core::ToLowerAscii(Text);
@@ -121,6 +121,14 @@ private:
         AddKeysHeading();
         AddKeys("Positive Keys", Under(Path, "positive_keys"), Axis.PositiveKeys);
         AddKeys("Negative Keys", Under(Path, "negative_keys"), Axis.NegativeKeys);
+        const core::TypeDescriptor& Type = platform::InputAxisBinding::DescribeType();
+        if (const core::FieldDescriptor* const Sources = Type.FindField("sources"); Sources != nullptr) {
+            Rows.AddField(
+                FieldSection{.Owner = std::string(platform::InputBindingsParams::TuningName), .Path = Path},
+                *Sources,
+                &Axis
+            );
+        }
         AddPlainFields(platform::InputAxisBinding::DescribeType(), &Axis, Path);
     }
 
@@ -168,7 +176,7 @@ std::string KeyText(platform::KeyCode Key) {
     }
     std::string Text;
     for (const char Letter : Name) {
-        if (!Text.empty() && Letter >= 'A' && Letter <= 'Z') {
+        if (!Text.empty() && core::IsAsciiUpper(Letter)) {
             Text += ' ';
         }
         Text += Letter;

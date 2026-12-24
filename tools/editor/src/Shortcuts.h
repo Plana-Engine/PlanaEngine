@@ -336,6 +336,10 @@ static_assert(ShortcutRowsAreUnique(), "two EditorShortcuts rows share a key or 
 
 // The first key bound to a game input action (InputBindingsParams::ListActionKeys) as text: "Space", or
 // "KeyW KeyA KeyS KeyD" for move; empty when no context binds it.
-[[nodiscard]] std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action);
+[[nodiscard]] std::string DescribeActionKeys(
+    const platform::InputBindingsParams& Inputs,
+    core::StringId ContextName,
+    core::StringId Action
+);
 
 }  // namespace plana::editor

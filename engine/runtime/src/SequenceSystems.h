@@ -17,6 +17,7 @@
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
+#include "plana/world/Time.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -50,6 +51,7 @@ class SequenceService;
 using SequenceWorld = world::SystemWorld<
     world::Reads<
         world::AudioClock,
+        world::FixedTime,
         world::SequencePlayerComponent,
         world::GlobalTransformComponent,
         world::DirectionalLightComponent>,

@@ -1,4 +1,4 @@
-// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
+// The Editor shell (engine://editor/ui/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <array>
@@ -1242,8 +1242,8 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     const test::ScopedTemporaryDirectory Sources("plana_editor_import_sources");
     const std::filesystem::path Sound = Sources.Path / "Door Creak.wav";
     std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Sound);
-    const std::filesystem::path Fbx = Sources.Path / "tree.fbx";
-    std::ofstream(Fbx) << "Kaydara";
+    const std::filesystem::path Blend = Sources.Path / "tree.blend";
+    std::ofstream(Blend) << "Kaydara";
     ShellTestEditor Test(GameRoot.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1253,7 +1253,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
     Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
-    Test.Engine.GetPlatform().InjectOpenedFile(Fbx.string());
+    Test.Engine.GetPlatform().InjectOpenedFile(Blend.string());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK(Test.Session.FindShellNode("dialog_field").has_value());
