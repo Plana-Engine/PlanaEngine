@@ -61,7 +61,9 @@ ROAD_WETNESS = {False: "road_puddles", True: "road_after_rain"}  # by whether it
 APARTMENTS = "modular_urban_apartments_facade"
 FACTORY = "modular_factory_facade"
 # The "dirt" of LayeredSurface.slang on the walls: marks them, and hides that the scans repeat every three meters.
-WALL_DIRT = {(APARTMENTS, "plaster"): 0.12, (FACTORY, "brick"): 0.5}
+WALL_DIRT = {(APARTMENTS, "plaster"): 0.12, (FACTORY, "brick"): 0.25}
+# Walls whose scan gets a relief: the meters its texture spans, and the radius under which the normal map keeps detail.
+WALL_RELIEF = {(FACTORY, "brick"): (3.0, 0.005)}
 
 MODELS = {
     asset: PolyHavenModel(asset, files)
@@ -731,30 +733,46 @@ def build_scene(night):
     }
 
 
-def write_wall(asset, name, dirt):
-    """A wall material of a model with LayeredSurface.slang over the scan's textures. Returns the file and its key."""
+def cook_wall(cooker, asset, name, dirt):
+    """Puts LayeredSurface.slang over the scan's textures, in place of the model's own material."""
+    from height_from_normal import write_color_with_height  # noqa: PLC0415  (only building the level needs numpy)
+
     gltf = json.loads(gltf_path(asset).read_text(encoding="utf-8"))
     model_key = f"engine://models/{asset}"
     index = next(i for i, material in enumerate(gltf["materials"]) if material["name"] == f"{asset}_{name}")
     material = gltf["materials"][index]
+    color_index = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    normal_index = material["normalTexture"]["index"]
+    albedo_key = f"{model_key}/tex_{color_index}_albedo"
+    relief = {}
+    if (asset, name) in WALL_RELIEF:
+        color, normal = (
+            gltf_path(asset).parent / gltf["images"][gltf["textures"][texture]["source"]]["uri"]
+            for texture in (color_index, normal_index)
+        )
+        image = TEXTURES_DIRECTORY / f"{name}_color_height.png"
+        relief["relief_depth_m"] = round(write_color_with_height(image, color, normal, *WALL_RELIEF[asset, name]), 4)
+        albedo_key = f"{TEXTURES_KEY}/{image.stem}"
+        cook(cooker, image, albedo_key, "--compress-textures")
     path = MODELS_DIRECTORY / asset / f"{name}.material.json"
     write_canonical(
         path,
         {
             "schema_version": 1,
-            "albedo_texture": f"{model_key}/tex_{material['pbrMetallicRoughness']['baseColorTexture']['index']}_albedo",
+            "albedo_texture": albedo_key,
             "base_color": [1.0, 1.0, 1.0, 1.0],
             "custom_params": [0.0, dirt, 0.0, 0.0],
             "custom_shader": "engine://shaders/LayeredSurface.slang",
             "custom_texture": f"{TEXTURES_KEY}/layer_noise",
             "double_sided": True,
             "metallic": 0.0,
-            "normal_texture": f"{model_key}/tex_{material['normalTexture']['index']}_normal",
+            "normal_texture": f"{model_key}/tex_{normal_index}_normal",
             "orm_texture": f"{model_key}/orm_mat_{index}",
             "roughness": 1.0,
+            **relief,
         },
     )
-    return path, f"{model_key}/mat_{index}"
+    cook(cooker, path, f"{model_key}/mat_{index}")
 
 
 def cook_content(cooker):
@@ -785,7 +803,7 @@ def cook_content(cooker):
     write_layer_noise(noise)
     cook(cooker, noise, f"{TEXTURES_KEY}/layer_noise")
     for (asset, name), dirt in WALL_DIRT.items():
-        cook(cooker, *write_wall(asset, name, dirt))  # Takes the place of the model's own material.
+        cook_wall(cooker, asset, name, dirt)
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
     cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
