@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -53,7 +54,9 @@ private:
         bool UiOverlayActive = false;
         std::vector<core::StringId> Down;
         std::vector<core::StringId> Pressed;
+        std::vector<core::StringId> Released;
         std::vector<std::pair<core::StringId, f32>> Axes;
+        std::optional<platform::PointerState> Pointer;
 
         bool operator==(const TickInput&) const = default;
     };

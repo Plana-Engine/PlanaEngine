@@ -121,6 +121,14 @@ private:
         AddKeysHeading();
         AddKeys("Positive Keys", Under(Path, "positive_keys"), Axis.PositiveKeys);
         AddKeys("Negative Keys", Under(Path, "negative_keys"), Axis.NegativeKeys);
+        const core::TypeDescriptor& Type = platform::InputAxisBinding::DescribeType();
+        if (const core::FieldDescriptor* const Sources = Type.FindField("sources"); Sources != nullptr) {
+            Rows.AddField(
+                FieldSection{.Owner = std::string(platform::InputBindingsParams::TuningName), .Path = Path},
+                *Sources,
+                &Axis
+            );
+        }
         AddPlainFields(platform::InputAxisBinding::DescribeType(), &Axis, Path);
     }
 

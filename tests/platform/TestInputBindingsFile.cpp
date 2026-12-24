@@ -39,7 +39,6 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
 
     platform::InputBindingsParams Bindings{};
     REQUIRE(PatchError(Bindings, R"({
-            "active_context": "Walk",
             "contexts": {"Walk": {
                 "camera_look": false,
                 "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
@@ -48,7 +47,6 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
                                   "use_signed_axis_curve": true, "min_value": -2.0, "max_value": 2.0}}
             }}
         })") == "<accepted>");
-    CHECK(Bindings.ActiveContext == "Walk"_id);
     // The patch adds Walk beside the engine's contexts instead of replacing them.
     CHECK(Bindings.ListContextNames().size() == 4u);
     CHECK(Bindings.FindContext(platform::DefaultInputContext) != nullptr);
@@ -61,13 +59,13 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
     const platform::InputMoveBinding Move = Walk->Move.value_or(platform::InputMoveBinding{});
     CHECK(Move.Forward.Keys == std::vector<KeyCode>{KeyCode::KeyW});
     CHECK(Move.Right.Keys == std::vector<KeyCode>{KeyCode::KeyD});
-    CHECK(Bindings.ListActionKeys("jump"_id) == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
+    CHECK(Bindings.ListActionKeys("Walk"_id, "jump"_id) == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
     // An action only another context binds is looked up there; an unbound one has no keys.
     CHECK(
-        Bindings.ListActionKeys(platform::UiConfirmAction) ==
+        Bindings.ListActionKeys("Walk"_id, platform::UiConfirmAction) ==
         std::vector<KeyCode>{KeyCode::Enter, KeyCode::Space, KeyCode::GamepadSouth}
     );
-    CHECK(Bindings.ListActionKeys("not_bound"_id).empty());
+    CHECK(Bindings.ListActionKeys("Walk"_id, "not_bound"_id).empty());
     CHECK(Walk->Actions.at("jump"_id).Keys == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
     const platform::InputAxisBinding& Zoom = Walk->Axes.at("zoom"_id);
     CHECK(Zoom.PositiveKeys.Keys == std::vector<KeyCode>{KeyCode::Equals});
@@ -134,8 +132,8 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
                 .find("max_value") != std::string::npos
         );
         CHECK(
-            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"use_left_trigger": 1}}}}})")
-                .find("use_left_trigger") != std::string::npos
+            PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"sources": ["LeftTriger"]}}}}})")
+                .find("sources") != std::string::npos
         );
         CHECK(
             PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"speed": 1}}}}})").find("speed") !=
@@ -181,7 +179,7 @@ TEST_CASE("A game binds function keys like any other key", "[input]") {
     platform::InputFrame Frame{};
     Frame.SetKeyDown(platform::KeyCode::F12, true);
     platform::InputActionMap ActionMap;
-    CHECK(ActionMap.Evaluate(Bindings, 1, Frame).IsActionDown("map"_id));
+    CHECK(ActionMap.Evaluate(Bindings, 1, "Default"_id, Frame).IsActionDown("map"_id));
 }
 
 TEST_CASE("Engine input actions have names of their own that no game action shares", "[input]") {
@@ -199,27 +197,32 @@ TEST_CASE("Engine input actions have names of their own that no game action shar
 TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce", "[input][agent]") {
     using namespace plana;
     platform::InputBindingsParams Bindings{};
-    REQUIRE(PatchError(Bindings, R"({"active_context": "Walk", "contexts": {"Walk": {"axes": {
+    REQUIRE(PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {
         "zoom": {"positive_keys": ["Equals"], "min_value": -1.0, "max_value": 1.0},
         "turn": {"positive_keys": ["KeyD"], "negative_keys": ["KeyA"]}}}}})") == "<accepted>");
 
     platform::InputFrame Frame{};
-    const core::Result<core::StringId> NotFinite =
-        platform::InputActionMap::ApplyAxisToFrame(Bindings, "zoom"_id, std::numeric_limits<f32>::quiet_NaN(), Frame);
+    const core::Result<core::StringId> NotFinite = platform::InputActionMap::ApplyAxisToFrame(
+        Bindings,
+        "Walk"_id,
+        "zoom"_id,
+        std::numeric_limits<f32>::quiet_NaN(),
+        Frame
+    );
     REQUIRE_FALSE(NotFinite);
     CHECK(NotFinite.error().Code == core::ErrorCode::InvalidData);
 
     const core::Result<core::StringId> NoKey =
-        platform::InputActionMap::ApplyAxisToFrame(Bindings, "zoom"_id, -0.5f, Frame);
+        platform::InputActionMap::ApplyAxisToFrame(Bindings, "Walk"_id, "zoom"_id, -0.5f, Frame);
     REQUIRE_FALSE(NoKey);
     CHECK(NoKey.error().Code == core::ErrorCode::Unsupported);
     CHECK(NoKey.error().Message.find("no binding") != std::string::npos);
 
     const core::Result<core::StringId> Zero =
-        platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, 0.0f, Frame);
+        platform::InputActionMap::ApplyAxisToFrame(Bindings, "Walk"_id, "turn"_id, 0.0f, Frame);
     REQUIRE(Zero);
     CHECK(*Zero == "Walk"_id);
-    REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, -1.0f, Frame));
+    REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Walk"_id, "turn"_id, -1.0f, Frame));
     CHECK(Frame.IsKeyDown(platform::KeyCode::KeyA));
 }
 
@@ -227,14 +230,14 @@ TEST_CASE("On an axis with keys and a stick the largest magnitude wins", "[input
     using namespace plana;
     platform::InputBindingsParams Bindings{};
     REQUIRE(
-        PatchError(Bindings, R"({"active_context": "Walk", "contexts": {"Walk": {"axes": {
-        "turn": {"positive_keys": ["KeyD"], "use_move_axis_x": true, "min_value": -1.0, "max_value": 1.0}}}}})") ==
+        PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {
+        "turn": {"positive_keys": ["KeyD"], "sources": ["MoveAxisX"], "min_value": -1.0, "max_value": 1.0}}}}})") ==
         "<accepted>"
     );
     platform::InputActionMap Map;
     platform::InputFrame Frame{};
     Frame.MoveAxis.x = -0.2f;
-    CHECK(Map.Evaluate(Bindings, 1u, Frame).Axes.at("turn"_id) == -0.2f);
+    CHECK(Map.Evaluate(Bindings, 1u, "Walk"_id, Frame).Axes.at("turn"_id) == -0.2f);
     Frame.SetKeyDown(platform::KeyCode::KeyD, true);
-    CHECK(Map.Evaluate(Bindings, 1u, Frame).Axes.at("turn"_id) == 1.0f);
+    CHECK(Map.Evaluate(Bindings, 1u, "Walk"_id, Frame).Axes.at("turn"_id) == 1.0f);
 }

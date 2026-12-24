@@ -30,7 +30,8 @@ namespace {
     GamepadFamily Family,
     core::StringId Action
 ) {
-    const platform::InputNameMap<std::string> Found = platform::ResolveActionImages(Bindings, Images, Device, Family);
+    const platform::InputNameMap<std::string> Found =
+        platform::ResolveActionImages(Bindings, "Default"_id, Images, Device, Family);
     const auto It = Found.find(Action);
     return It != Found.end() ? It->second : std::string("<none>");
 }

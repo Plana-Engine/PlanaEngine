@@ -54,15 +54,22 @@ struct FieldCodec<platform::InputKeyList> {
 
 namespace plana::platform {
 
+enum class InputAxisSource : u8 {
+    MoveAxisX,
+    MoveAxisY,
+    LeftTrigger,
+    RightTrigger,
+    LeftStickX,
+    LeftStickY,
+    RightStickX,
+    RightStickY,
+    MouseWheel,
+};
+
 struct InputAxisBinding {
     InputKeyList PositiveKeys;
     InputKeyList NegativeKeys;
-    bool UseMoveAxisX = false;
-    bool UseMoveAxisY = false;
-    bool UseLeftTrigger = false;
-    bool UseRightTrigger = false;
-    bool UseLeftStickX = false;
-    bool UseLeftStickY = false;
+    std::vector<InputAxisSource> Sources;
     bool UseSignedAxisCurve = false;
     f32 MinValue = -1.0f;
     f32 MaxValue = 1.0f;
@@ -92,8 +99,15 @@ inline constexpr core::StringId UiCancelAction = "ui_cancel"_id;
 template <typename ValueType>
 using InputNameMap = std::unordered_map<core::StringId, ValueType, core::StringIdHasher>;
 
+enum class InputMouseMode : u8 {
+    FollowsCamera,
+    Locked,
+    Free,
+};
+
 struct InputContextBindings {
     bool CameraLook = true;
+    InputMouseMode MouseMode = InputMouseMode::FollowsCamera;
     std::optional<InputMoveBinding> Move;
     InputNameMap<InputKeyList> Actions;
     InputNameMap<InputAxisBinding> Axes;
@@ -104,7 +118,6 @@ struct InputContextBindings {
 struct InputBindingsParams {
     static constexpr std::string_view TuningName = "input_bindings";
 
-    core::StringId ActiveContext = DefaultInputContext;
     InputNameMap<InputContextBindings> Contexts = MakeEngineInputContexts();
     GamepadCurveParams Gamepad{};
 
@@ -114,12 +127,22 @@ struct InputBindingsParams {
     [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
     [[nodiscard]] const InputKeyList* FindActionKeys(core::StringId ContextName, core::StringId Action) const;
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
-    [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId Action) const;
+    // The keys of Action in ContextName, or in the first other context that has it.
+    [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId ContextName, core::StringId Action) const;
 };
 
 struct InputNameCatalog {
     std::unordered_set<core::StringId, core::StringIdHasher> Actions;
     std::unordered_set<core::StringId, core::StringIdHasher> Axes;
+};
+
+struct PointerState {
+    core::Vec2 Pixels{0.0f, 0.0f};
+    core::WorldPosition64 RayOrigin;
+    core::Vec3 RayDirection = core::Axis::Forward;
+    bool OverUi = false;
+
+    [[nodiscard]] bool operator==(const PointerState&) const = default;
 };
 
 struct ResolvedInputActions {
@@ -133,7 +156,11 @@ struct ResolvedInputActions {
 
     InputNameMap<bool> ActionDown;
     InputNameMap<bool> ActionPressed;
+    InputNameMap<bool> ActionReleased;
     InputNameMap<f32> Axes;
+
+    // Empty while the mouse is locked or outside the game's view, and for every player but the first.
+    std::optional<PointerState> Pointer;
 
     std::shared_ptr<const InputNameCatalog> KnownNames;
 
@@ -147,6 +174,12 @@ struct ResolvedInputActions {
         CheckKnownAction(Name);
         const auto It = ActionPressed.find(Name);
         return It != ActionPressed.end() && It->second;
+    }
+
+    [[nodiscard]] bool WasActionReleased(core::StringId Name) const {
+        CheckKnownAction(Name);
+        const auto It = ActionReleased.find(Name);
+        return It != ActionReleased.end() && It->second;
     }
 
     [[nodiscard]] f32 GetAxis(core::StringId Name, f32 DefaultValue = 0.0f) const {
@@ -197,17 +230,25 @@ public:
     [[nodiscard]] ResolvedInputActions Evaluate(
         const InputBindingsParams& Bindings,
         u64 BindingsRevision,
+        core::StringId ContextName,
+        const InputFrame& Frame,
+        const std::optional<PointerState>& Pointer = std::nullopt
+    );
+    [[nodiscard]] static core::Vec2 ResolveLookDelta(
+        const InputBindingsParams& Bindings,
+        core::StringId ContextName,
         const InputFrame& Frame
     );
-    [[nodiscard]] static core::Vec2 ResolveLookDelta(const InputBindingsParams& Bindings, const InputFrame& Frame);
 
     [[nodiscard]] static core::Result<core::StringId> ApplyActionToFrame(
         const InputBindingsParams& Bindings,
+        core::StringId ContextName,
         core::StringId ActionName,
         InputFrame& Frame
     );
     [[nodiscard]] static core::Result<core::StringId> ApplyAxisToFrame(
         const InputBindingsParams& Bindings,
+        core::StringId ContextName,
         core::StringId AxisName,
         f32 Value,
         InputFrame& Frame
@@ -219,6 +260,7 @@ private:
     ResolvedInputActions LastResolved{};
     std::shared_ptr<const InputNameCatalog> NameCatalog;
     u64 NameCatalogRevision = 0;
+    core::StringId ReportedMissingContext;
 };
 
 }  // namespace plana::platform

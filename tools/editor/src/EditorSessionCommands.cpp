@@ -149,12 +149,13 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
     // changes made from outside.
     const runtime::RecordedPlay Recorded = RuntimePtr->DescribeRecordedPlay();
     const auto& Bindings = RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>();
+    const core::StringId PlayerContext = RuntimePtr->GetInputContext();
     std::vector<core::StringId> TrackActions;
     for (const runtime::InputActionSpan& Span : Recorded.Inputs) {
         auto Found = std::ranges::find(TrackActions, Span.Action);
         if (Found == TrackActions.end()) {
             TrackActions.push_back(Span.Action);
-            const std::string Keys = DescribeActionKeys(Bindings, Span.Action);
+            const std::string Keys = DescribeActionKeys(Bindings, PlayerContext, Span.Action);
             View.Tracks.push_back(
                 TimelineTrack{
                     .Name = Keys.empty() ? std::string(Span.Action.GetText())

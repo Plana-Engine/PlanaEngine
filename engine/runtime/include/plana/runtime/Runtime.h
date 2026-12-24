@@ -252,6 +252,12 @@ struct ViewerCameraInfo {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// Where the game's view is drawn, in fractions of the window.
+struct GameViewArea {
+    core::Vec2 Min{0.0f, 0.0f};
+    core::Vec2 Size{1.0f, 1.0f};
+};
+
 // A scene file (empty path: none) and the edits it does not have yet.
 struct UnsavedScene {
     std::string Path;
@@ -287,6 +293,13 @@ public:
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    // The input_bindings context the first player's input is read in.
+    [[nodiscard]] core::StringId GetInputContext() const;
+
+    // For a tool that draws the game in part of its window; empty while it shows no game view.
+    void SetGameViewArea(const std::optional<GameViewArea>& Area) noexcept;
+    // The InputFrame::PointerPosition over this pixel of the game's view.
+    [[nodiscard]] core::Vec2 GameViewToWindow(core::Vec2 ViewPixels) const noexcept;
 
     [[nodiscard]] bool SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions);
 
@@ -622,6 +635,10 @@ private:
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
+    // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
+    [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
+    [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
 
     [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(
         std::string_view LogicalOrPhysicalPath,

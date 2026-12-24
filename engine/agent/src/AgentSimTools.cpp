@@ -11,11 +11,27 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/platform/InputPrompt.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
+
+const core::TypeDescriptor& SimGamepadParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimGamepadParams>()
+                                                       .Field("Keys", &SimGamepadParams::Keys)
+                                                       .Describe("Gamepad KeyCode names held this frame")
+                                                       .Field("LeftStick", &SimGamepadParams::LeftStick)
+                                                       .Describe("[right, up], each -1 to 1, before the deadzone")
+                                                       .Field("RightStick", &SimGamepadParams::RightStick)
+                                                       .Field("LeftTrigger", &SimGamepadParams::LeftTrigger)
+                                                       .Range(0.0, 1.0)
+                                                       .Field("RightTrigger", &SimGamepadParams::RightTrigger)
+                                                       .Range(0.0, 1.0)
+                                                       .Build();
+    return Descriptor;
+}
 
 const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -24,13 +40,15 @@ const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
             .Describe("[right, forward], each -1 to 1")
             .Field("LookDelta", &SimInputFrameParams::LookDelta)
             .Field("Pointer", &SimInputFrameParams::Pointer)
-            .Describe("[x, y] display pixels")
+            .Describe("[x, y] pixels of the game view, from its top left; left out = no pointer")
             .Field("Keys", &SimInputFrameParams::Keys)
             .Describe("KeyCode names held this frame")
             .Field("Actions", &SimInputFrameParams::Actions)
             .Describe("Input action names")
             .Field("Axes", &SimInputFrameParams::Axes)
             .Describe("Input axis name -> value")
+            .Field("Gamepads", &SimInputFrameParams::Gamepads)
+            .Describe("Each local player's gamepad, player 0 first; keys, actions and axes above are player 0's")
             .Field("Repeat", &SimInputFrameParams::Repeat)
             .Range(1.0, 10000.0)
             .Build();
@@ -101,28 +119,95 @@ struct StagedInputs {
     core::Json AxisContexts = core::Json::MakeObject();
 };
 
-[[nodiscard]] core::Result<platform::InputFrame> MakeInputFrame(
-    const SimInputFrameParams& Input,
-    const platform::InputBindingsParams& Bindings,
-    StagedInputs& Staged
+[[nodiscard]] core::Result<void> HoldKeys(
+    const std::vector<std::string>& KeyNames,
+    std::string_view Where,
+    platform::KeySet& Held
 ) {
-    platform::InputFrame Frame;
-    Frame.MoveAxis = Input.MoveAxis;
-    Frame.LookDelta = Input.LookDelta;
-    Frame.PointerPosition = Input.Pointer;
-    for (const std::string& KeyName : Input.Keys) {
+    for (const std::string& KeyName : KeyNames) {
         const std::optional<platform::KeyCode> Key = core::EnumFromName<platform::KeyCode>(KeyName);
         if (!Key) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("unknown KeyCode name '{}' in 'inputs.keys'", KeyName)
+                std::format("unknown KeyCode name '{}' in '{}'", KeyName, Where)
             );
         }
-        Frame.SetKeyDown(*Key, true);
+        Held.Add(*Key);
+    }
+    return {};
+}
+
+// Gives each player a gamepad as the platform does: player 0's is what the frame already does on one.
+[[nodiscard]] core::Result<void> HoldGamepads(
+    const std::vector<SimGamepadParams>& Gamepads,
+    platform::InputFrame& Frame
+) {
+    if (Gamepads.size() > Frame.PlayerGamepads.size()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "{} entries in 'inputs.gamepads', but at most {} can play",
+                Gamepads.size(),
+                Frame.PlayerGamepads.size()
+            )
+        );
+    }
+    platform::GamepadFrame& First = Frame.PlayerGamepads[0];
+    First = platform::GamepadFrame{
+        .Connected = Frame.HasGamepadAnalog,
+        .RawLeftStick = Frame.RawLeftStick,
+        .RawRightStick = Frame.RawRightStick,
+    };
+    for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
+        if (platform::IsGamepadKey(Key) && Frame.IsKeyDown(Key)) {
+            First.KeysDown.Add(Key);
+        }
+    }
+    for (usize Player = 0; Player < Gamepads.size(); ++Player) {
+        const SimGamepadParams& Given = Gamepads[Player];
+        platform::GamepadFrame& Gamepad = Frame.PlayerGamepads[Player];
+        Gamepad.Connected = true;
+        Gamepad.RawLeftStick += Given.LeftStick;
+        Gamepad.RawRightStick += Given.RightStick;
+        Gamepad.RawLeftTrigger = Given.LeftTrigger;
+        Gamepad.RawRightTrigger = Given.RightTrigger;
+        if (core::Result<void> Held = HoldKeys(Given.Keys, "inputs.gamepads", Gamepad.KeysDown); !Held) {
+            return Held;
+        }
+        Frame.KeysDown.AddAll(Gamepad.KeysDown);
+    }
+    // A single player reads the frame itself.
+    Frame.HasGamepadAnalog = First.Connected;
+    Frame.RawLeftStick = First.RawLeftStick;
+    Frame.RawRightStick = First.RawRightStick;
+    Frame.RawLeftTrigger = First.RawLeftTrigger;
+    Frame.RawRightTrigger = First.RawRightTrigger;
+    return {};
+}
+
+[[nodiscard]] core::Result<platform::InputFrame> MakeInputFrame(
+    const SimInputFrameParams& Input,
+    const runtime::Runtime& Engine,
+    StagedInputs& Staged
+) {
+    const auto& Bindings = Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
+    const core::StringId PlayerContext = Engine.GetInputContext();
+    platform::InputFrame Frame;
+    Frame.MoveAxis = Input.MoveAxis;
+    Frame.LookDelta = Input.LookDelta;
+    if (Input.Pointer.has_value()) {
+        Frame.PointerPosition = Engine.GameViewToWindow(*Input.Pointer);
+    }
+    if (core::Result<void> Held = HoldKeys(Input.Keys, "inputs.keys", Frame.KeysDown); !Held) {
+        return core::Fail(std::move(Held).error());
     }
     for (const std::string& ActionName : Input.Actions) {
-        const core::Result<core::StringId> Context =
-            platform::InputActionMap::ApplyActionToFrame(Bindings, core::StringId::FromText(ActionName), Frame);
+        const core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
+            Bindings,
+            PlayerContext,
+            core::StringId::FromText(ActionName),
+            Frame
+        );
         if (!Context) {
             return core::Fail(core::ErrorCode::NotFound, std::format("inputs.actions: {}", Context.error().Message));
         }
@@ -130,23 +215,26 @@ struct StagedInputs {
     }
     for (const auto& [AxisName, AxisValue] : Input.Axes) {
         const core::Result<core::StringId> Context =
-            platform::InputActionMap::ApplyAxisToFrame(Bindings, AxisName, AxisValue, Frame);
+            platform::InputActionMap::ApplyAxisToFrame(Bindings, PlayerContext, AxisName, AxisValue, Frame);
         if (!Context) {
             return core::Fail(core::ErrorCode::NotFound, std::format("inputs.axes: {}", Context.error().Message));
         }
         Staged.AxisContexts[AxisName.GetText()] = Context->GetText();
+    }
+    if (core::Result<void> Held = HoldGamepads(Input.Gamepads, Frame); !Held) {
+        return core::Fail(std::move(Held).error());
     }
     return Frame;
 }
 
 [[nodiscard]] core::Result<StagedInputs> StageInputs(
     const std::vector<SimInputFrameParams>& Inputs,
-    const platform::InputBindingsParams& Bindings
+    const runtime::Runtime& Engine
 ) {
     constexpr usize MaxFrames = 100000;
     StagedInputs Staged;
     for (const SimInputFrameParams& Input : Inputs) {
-        core::Result<platform::InputFrame> Frame = MakeInputFrame(Input, Bindings, Staged);
+        core::Result<platform::InputFrame> Frame = MakeInputFrame(Input, Engine, Staged);
         if (!Frame) {
             return core::Fail(std::move(Frame).error());
         }
@@ -180,8 +268,7 @@ struct StagedInputs {
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
-    core::Result<StagedInputs> Staged =
-        StageInputs(Params.Inputs, TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>());
+    core::Result<StagedInputs> Staged = StageInputs(Params.Inputs, TargetRuntime);
     if (!Staged) {
         return core::Fail(std::move(Staged).error());
     }

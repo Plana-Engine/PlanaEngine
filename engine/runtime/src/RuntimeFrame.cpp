@@ -65,6 +65,14 @@ void WaitForRecordedFrame(FrameRecordingState& Recording) {
     Recording.NextFrame = std::max(Recording.NextFrame + Step, std::chrono::steady_clock::now());
 }
 
+// A key stays taken until the frame that lets it go has passed, or until it is pressed again.
+void ForgetTakenKeys(const platform::InputFrame& Input, platform::KeySet& Taken) {
+    platform::KeySet HeldOrLetGo = Input.KeysDown;
+    HeldOrLetGo.AddAll(Input.KeysReleased);
+    const platform::KeySet Gone = Taken.Without(HeldOrLetGo);
+    Taken = Taken.Without(Gone).Without(Input.KeysPressed);
+}
+
 }  // namespace
 
 struct Runtime::FrameClock {
@@ -202,8 +210,10 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
     Self->ActiveWorld.ApplyCommands();
     UpdateInputPrompts(Context.Input);
+    ForgetTakenKeys(Context.Input, Self->TakenKeys);
     HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
+    Self->Pointer = FindPointer(Context.Input);
     Stages.Lap(world::SystemStage::Input);
     return Context;
 }
@@ -211,13 +221,15 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
 void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
     Self->LastInputDevice = platform::ResolveInputDevice(Input, Self->LastInputDevice);
     const platform::GamepadFamily Family = Self->PlatformLayer.GetGamepadFamily();
+    const core::StringId Context = GetInputContext();
     const u64 BindingsRevision = Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
     const u64 ImagesRevision = Self->ActiveWorld.GetTuningRevision<platform::InputPromptParams>();
     if (const auto* Built = Self->ActiveWorld.TryGetResource<world::InputPrompts>(); Built != nullptr &&
-        Built->Device == Self->LastInputDevice && Built->Family == Family &&
+        Built->Device == Self->LastInputDevice && Built->Family == Family && Self->InputPromptContext == Context &&
         Self->InputPromptBindingsRevision == BindingsRevision && Self->InputPromptImagesRevision == ImagesRevision) {
         return;
     }
+    Self->InputPromptContext = Context;
     Self->InputPromptBindingsRevision = BindingsRevision;
     Self->InputPromptImagesRevision = ImagesRevision;
     world::InputPrompts Prompts{
@@ -226,6 +238,7 @@ void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
     };
     for (auto& [Action, Image] : platform::ResolveActionImages(
              Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+             Context,
              Self->ActiveWorld.GetTuning<platform::InputPromptParams>(),
              Self->LastInputDevice,
              Family
@@ -293,6 +306,7 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     }
 
     UpdateMouseLock(Input);
+    Input.HideHeldKeys(Self->TakenKeys);
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
     const world::EntityId Camera = UpdateActiveCamera();
     const bool FreeCameraLooking = Self->FreeCameraEnabled &&
@@ -446,7 +460,13 @@ gameplay::PlayerInputs Runtime::EvaluatePlayerInputs(const platform::InputFrame&
     for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
         platform::InputFrame Own = Self->LocalPlayers > 1u ? Input.ForLocalPlayer(Slot) : Input;
         Own.LookDelta = Slot == 0u ? RigLookDelta : core::Vec2{0.0f, 0.0f};
-        Inputs.Slots[Slot] = Self->InputActions[Slot].Evaluate(Bindings, Revision, Own);
+        Inputs.Slots[Slot] = Self->InputActions[Slot].Evaluate(
+            Bindings,
+            Revision,
+            gameplay::InputContextOf(Self->ActiveWorld, Slot),
+            Own,
+            Slot == 0u ? Self->Pointer : std::nullopt
+        );
         InputTickLog::ClearNegativeZeros(Inputs.Slots[Slot]);
     }
     return Inputs;
@@ -614,6 +634,7 @@ void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 Inte
         LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
         Drawn.PendingLook = platform::InputActionMap::ResolveLookDelta(
             Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+            GetInputContext(),
             LookInput
         );
     }
