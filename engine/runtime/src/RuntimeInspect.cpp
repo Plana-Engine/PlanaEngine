@@ -97,7 +97,8 @@ core::Json Runtime::Impl::InspectHotReload() const {
     }
     return core::Json{
         {"failed", std::move(Failed)},
-        {"asset_cooking", Recooker != nullptr ? Recooker->Inspect() : core::Json()},
+        {"asset_cooking", GameRecooker != nullptr ? GameRecooker->Inspect() : core::Json()},
+        {"engine_asset_cooking", EngineRecooker != nullptr ? EngineRecooker->Inspect() : core::Json()},
     };
 }
 

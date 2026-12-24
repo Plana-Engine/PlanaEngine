@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "DeviceInternal.h"
+#include "ValidationLayerDirectory.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -39,9 +40,9 @@ void SetEnvironmentVar(const char* Name, const std::string& Value) {
 
 void ConfigureValidationLayerSearchPath() {
     std::vector<std::filesystem::path> CandidateDirs;
-#if defined(PLANA_VCPKG_VALIDATION_LAYER_DIR)
-    CandidateDirs.emplace_back(PLANA_VCPKG_VALIDATION_LAYER_DIR);
-#endif
+    if (const char* Installed = FindInstalledValidationLayerDirectory()) {
+        CandidateDirs.emplace_back(Installed);
+    }
     std::error_code Ec;
     const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
     if (!Ec) {

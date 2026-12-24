@@ -673,16 +673,14 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     const std::vector<core::Uuid> SourceVertexMorphHashes =
         Layout.HasMorph ? HashMorphDeltasPerVertex(Input, Layout.MorphTargetCount) : std::vector<core::Uuid>{};
 
-    std::vector<RawSubmeshInput> SubmeshInputs = Input.Submeshes;
-    if (SubmeshInputs.empty()) {
-        SubmeshInputs.push_back(
-            RawSubmeshInput{
-                .FirstIndex = 0,
-                .IndexCount = static_cast<u32>(Input.Indices.size()),
-                .MaterialSlot = 0,
-            }
-        );
-    }
+    const RawSubmeshInput WholeMesh{
+        .FirstIndex = 0,
+        .IndexCount = static_cast<u32>(Input.Indices.size()),
+        .MaterialSlot = 0,
+    };
+    const std::span<const RawSubmeshInput> SubmeshInputs = Input.Submeshes.empty()
+        ? std::span<const RawSubmeshInput>(&WholeMesh, 1u)
+        : std::span<const RawSubmeshInput>(Input.Submeshes);
 
     MergedMesh Merged;
     Merged.Submeshes.reserve(SubmeshInputs.size());
