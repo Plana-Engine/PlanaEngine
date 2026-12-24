@@ -35,7 +35,9 @@ public:
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             return Found->second.Loaded;
         }
-        return Entries.emplace(Path, ReadEntry(Path)).first->second.Loaded;
+        Entry& Added = Entries[std::string(Path)];
+        ReadEntry(Path, Added);
+        return Added.Loaded;
     }
 
     [[nodiscard]] core::Result<void> FromJson(std::string_view Path, const core::Json& Root) {
@@ -61,7 +63,7 @@ public:
     void ReadAppearedFiles() {
         for (auto& [Path, Asked] : Entries) {
             if (Asked.FileMissing && Files->Exists(Path)) {
-                Asked = ReadEntry(Path);
+                ReadEntry(Path, Asked);
             }
         }
     }
@@ -97,26 +99,29 @@ private:
         bool FileMissing = false;
     };
 
-    [[nodiscard]] Entry ReadEntry(std::string_view Path) {
+    void ReadEntry(std::string_view Path, Entry& Target) {
+        Target = {};
         if (Files == nullptr) {
-            return Entry{.Error = "no file system"};
+            Target.Error = "no file system";
+            return;
         }
         const core::Result<core::Json> Root = Files->ReadJson(Path);
-        const bool FileMissing = !Root && Root.error().Code == core::ErrorCode::NotFound;
-        if (!FileMissing) {
+        Target.FileMissing = !Root && Root.error().Code == core::ErrorCode::NotFound;
+        if (!Target.FileMissing) {
             NewlyReadPaths.emplace_back(Path);
         }
         if (!Root) {
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Root.error().Message);
-            return Entry{.Error = Root.error().Message, .FileMissing = FileMissing};
+            Target.Error = Root.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Target.Error);
+            return;
         }
         core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
         if (!Parsed) {
-            const std::string& Error = Parsed.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Error);
-            return Entry{.Error = Error};
+            Target.Error = Parsed.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Target.Error);
+            return;
         }
-        return Entry{.Loaded = std::make_shared<const Document>(std::move(*Parsed))};
+        Target.Loaded = std::make_shared<const Document>(std::move(*Parsed));
     }
 
     std::map<std::string, Entry, std::less<>> Entries;
