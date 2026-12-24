@@ -152,6 +152,8 @@ public:
 
     void WaitIdle();
     [[nodiscard]] u64 GetWaitIdleCount() const noexcept;
+    // Copies of new data into GPU-only buffers and textures. Writes to mapped memory do not count.
+    [[nodiscard]] u64 GetUploadCount() const noexcept;
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept;

@@ -214,6 +214,7 @@ struct DeviceImplState {
     std::vector<PendingRelease> PendingReleases;
     u64 TotalGarbageCollected = 0;
     u64 WaitIdleCount = 0;
+    u64 UploadCount = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
     Format SwapchainFormat = Format::Undefined;
