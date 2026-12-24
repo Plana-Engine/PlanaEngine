@@ -81,6 +81,9 @@ C, after B, these commits only (its branch still sits on `d0bc86324`, which does
 - `15ec1a25e` Stain the plaster of the alley where water runs and splashes
 - `4855c7987` Light the alley's rooms with probes instead of the open sky
 - `19e80f86d` Let the alley's road show its age
+- `e63819fd3` Draw the shore of the alley's puddles smoothly up close
+- `2cb4fb0c6` Hang lamps where the alley's cross streets were lit from nowhere
+- `7e7b78ee4` Narrow the bright rim at the shore of the alley's puddles
 
 Golden images, measured on Lavapipe against those in main:
 
@@ -176,9 +179,16 @@ Ranking of round 19, by eye, from 7 cameras by day and night with everything mer
 2. (Done, `19e80f86d`: the road was empty and even.)
 3. (Left as it is: dark doors in day shade. Their paint reflects 0.042, and probes every 0.25 m instead of 1 m give the
    same brightness; not compared with a path traced picture.)
-4. The night fog is even, and the two `CrossStreetLamp` point lights glow in it without a lamp model.
-   Next.
-5. (Done, `19e80f86d`: the edge of a puddle looked cut out. Close up, the shore still has steps of 1 to 2 cm.)
+4. (Done, `2cb4fb0c6`: even night fog, two point lights without a lamp. No GPU cost. The two new lamps cast no shadow.)
+5. (Done, `19e80f86d`, `e63819fd3`, `7e7b78ee4`: puddle edges looked cut out, and close up the mask's pixels showed.)
+
+Left at the shore: a hard step from water, 0.45 of dry on screen, to soaked asphalt, 0.8.
+It needs a height texture in the
+material, compared per pixel with the water level, and materials have none.
+
+All five are handled: take the pictures again and rank anew.
+Seen in round 21: the buildings' end walls on the cross
+streets are bare gray.
 
 Checked in round 20 and right: day glass at the brick windows (a camera at the pane, looking along the mirrored ray with the
 Fresnel share as exposure, expects 1 to 4 of 255 and the pane shows 6 to 13), and soaked asphalt (0.55 to 0.65 of dry, found
