@@ -155,7 +155,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDi
         }
         Ibl.CubeSizes = Sizes;
     }
-    const bool Baked = RhiDevice.ImmediateSubmit([&](rhi::CommandList& Command) {
+    const bool Baked = RhiDevice.RecordBeforeFrame([&](rhi::CommandList& Command) {
         BakeSkyCube(Command, Inputs);
         BakeSkyLighting(Command, Inputs);
         if (!Ibl.BrdfLutBaked) {

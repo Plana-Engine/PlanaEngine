@@ -1,8 +1,9 @@
 ﻿param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
     # DoF), Horror (Stage 3 Horror Sample full escape playtest + indoor flashlight GI, chaser AI, 3D audio and HUD),
-    # Ui (the "[ui][perf]" tests' CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Horror", "Ui", "World")]
+    # Ui (the "[ui][perf]" tests' CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities),
+    # Upload (frame times while new models and textures load during play), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Horror", "Ui", "World", "Upload")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
     # Measured frames per scene; 0 uses the benchmark's own count.
@@ -157,6 +158,19 @@ function Invoke-UiBenchmark {
     Write-Host "[benchmark] Ui PASS" -ForegroundColor Green
 }
 
+# Upload report: the frame times of tests/render/TestGpuUploadPerf.cpp. It has no budget: compare two builds.
+function Invoke-UploadBenchmark {
+    $TestsExe = "build/$Preset/bin/plana_tests.exe"
+    Write-Host "[benchmark] Upload: frame times while models and textures load during play..." -ForegroundColor Cyan
+    $Output = (& $TestsExe "Frame times while new models and textures load during play") -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_tests.exe GPU upload timing exited with code $LASTEXITCODE"
+    }
+    foreach ($Line in [regex]::Matches($Output, 'GPU upload perf: [^\r\n]*')) {
+        Write-Host "  $($Line.Value)" -ForegroundColor Green
+    }
+}
+
 # World report: plana_tests.exe "[world][perf]" logs the best CPU times of spawning, going over, ticking and despawning
 # 1k, 10k and 100k entities (tests/world/TestWorldScalePerf.cpp). It has no budget yet: it is the ECS scale baseline,
 # and budgets come from its first reference PC run.
@@ -262,6 +276,10 @@ try {
     }
     if ($Benchmark -eq "All" -or $Benchmark -eq "World") {
         Invoke-WorldBenchmark
+    }
+
+    if ($Benchmark -eq "All" -or $Benchmark -eq "Upload") {
+        Invoke-UploadBenchmark
     }
 
     if ($Benchmark -eq "All" -or $Benchmark -eq "Horror") {

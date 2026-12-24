@@ -514,51 +514,17 @@ struct AdapterLimits {
     return {};
 }
 
-// A pool with the one command buffer that is recorded from it.
-[[nodiscard]] core::Result<void> CreateCommands(
-    const DeviceImplState& State,
-    VkCommandPool& OutPool,
-    VkCommandBuffer& OutCommand
-) {
-    const VkCommandPoolCreateInfo PoolInfo{
-        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
-        .queueFamilyIndex = State.GraphicsQueueFamily,
-    };
-    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &OutPool) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
-    }
-    const VkCommandBufferAllocateInfo CommandInfo{
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = OutPool,
-        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1,
-    };
-    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandInfo, &OutCommand) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
-    }
-    return {};
-}
-
-[[nodiscard]] core::Result<void> CreateFence(
-    const DeviceImplState& State,
-    VkFenceCreateFlags Flags,
-    VkFence& OutFence
-) {
-    const VkFenceCreateInfo FenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = Flags};
-    if (vkCreateFence(State.LogicalDevice, &FenceInfo, nullptr, &OutFence) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
-    }
-    return {};
-}
-
 [[nodiscard]] core::Result<void> CreateFrameSyncSlot(DeviceImplState& State, FrameSyncSlot& Frame) {
     if (core::Result<void> Created = CreateCommands(State, Frame.CommandPool, Frame.CommandBuffer); !Created) {
         return Created;
     }
     // Signaled, because the first frame waits for it as if an earlier frame had used the slot.
-    if (core::Result<void> Created = CreateFence(State, VK_FENCE_CREATE_SIGNALED_BIT, Frame.InFlightFence); !Created) {
-        return Created;
+    const VkFenceCreateInfo FenceInfo{
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT,
+    };
+    if (vkCreateFence(State.LogicalDevice, &FenceInfo, nullptr, &Frame.InFlightFence) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
     }
     Frame.ImageAvailableSemaphore = CreateBinarySemaphore(State);
     if (Frame.ImageAvailableSemaphore == VK_NULL_HANDLE) {
@@ -577,13 +543,6 @@ struct AdapterLimits {
 }
 
 [[nodiscard]] core::Result<void> CreateCommandAndSyncObjects(DeviceImplState& State) {
-    if (core::Result<void> Created = CreateCommands(State, State.ImmediatePool, State.ImmediateCommand); !Created) {
-        return Created;
-    }
-    if (core::Result<void> Created = CreateFence(State, 0, State.ImmediateFence); !Created) {
-        return Created;
-    }
-
     const VkSemaphoreTypeCreateInfo TimelineType{
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
         .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
@@ -771,13 +730,35 @@ void DestroyLogicalDevice(DeviceImplState& State) {
         vkDestroyCommandPool(LogicalDevice, Frame.CommandPool, nullptr);
     }
     vkDestroySemaphore(LogicalDevice, State.TimelineSemaphore, nullptr);
-    vkDestroyFence(LogicalDevice, State.ImmediateFence, nullptr);
-    vkDestroyCommandPool(LogicalDevice, State.ImmediatePool, nullptr);
+    for (const PreFrameBatch& Batch : State.PreFrameBatches) {
+        vkDestroyCommandPool(LogicalDevice, Batch.Pool, nullptr);
+    }
     vmaDestroyAllocator(State.Allocator);
     vkDestroyDevice(LogicalDevice, nullptr);
 }
 
 }  // namespace
+
+core::Result<void> CreateCommands(const DeviceImplState& State, VkCommandPool& OutPool, VkCommandBuffer& OutCommand) {
+    const VkCommandPoolCreateInfo PoolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = State.GraphicsQueueFamily,
+    };
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &OutPool) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
+    }
+    const VkCommandBufferAllocateInfo CommandInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = OutPool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandInfo, &OutCommand) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
+    }
+    return {};
+}
 
 Device::Device()
     : Impl(std::make_unique<ImplState>()) {}
