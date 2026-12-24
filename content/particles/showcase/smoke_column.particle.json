@@ -13,19 +13,19 @@
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.23
+          "radius_m": 0.21
         },
         {
           "type": "ConeVelocity",
           "angle_deg": 3,
           "speed_mps": {
-            "random": [0.4, 0.8]
+            "random": [0.3, 0.6]
           }
         },
         {
           "type": "Size",
           "m": {
-            "random": [0.42, 0.62]
+            "random": [0.34, 0.46]
           }
         },
         {
@@ -34,15 +34,15 @@
             "random": [0, 360]
           },
           "speed_deg_per_sec": {
-            "random": [-10, 10]
+            "random": [-14, 14]
           }
         },
         {
           "type": "Color",
           "color": {
             "random": [
-              [1.824, 1.767, 1.672, 1],
-              [2.014, 1.957, 1.862, 1]
+              [3.379, 3.274, 3.098, 1],
+              [3.731, 3.626, 3.45, 1]
             ]
           }
         }
@@ -57,7 +57,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 2.4
+          "self_shadow": 7
         }
       },
       "spawn": {
@@ -74,7 +74,7 @@
         },
         {
           "type": "Turbulence",
-          "scale_m": 1.0,
+          "scale_m": 1.15,
           "strength_mps2": 0.25
         },
         {
@@ -96,7 +96,7 @@
               ],
               [
                 0.25,
-                [1, 1, 1, 0.2]
+                [1, 1, 1, 0.4]
               ],
               [
                 1,
@@ -109,7 +109,7 @@
     },
     {
       "name": "smoke",
-      "max_particles": 92,
+      "max_particles": 59,
       "init": [
         {
           "type": "Lifetime",
@@ -119,7 +119,7 @@
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.15
+          "radius_m": 0.08
         },
         {
           "type": "ConeVelocity",
@@ -131,7 +131,7 @@
         {
           "type": "Size",
           "m": {
-            "random": [1.3, 2.0]
+            "random": [1.4, 2.3]
           }
         },
         {
@@ -140,15 +140,15 @@
             "random": [0, 360]
           },
           "speed_deg_per_sec": {
-            "random": [-10, 10]
+            "random": [-14, 14]
           }
         },
         {
           "type": "Color",
           "color": {
             "random": [
-              [1.824, 1.767, 1.672, 1],
-              [2.014, 1.957, 1.862, 1]
+              [4.224, 4.092, 3.872, 1],
+              [4.664, 4.532, 4.312, 1]
             ]
           }
         }
@@ -163,11 +163,11 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 2.4
+          "self_shadow": 7
         }
       },
       "spawn": {
-        "rate_per_sec": 14
+        "rate_per_sec": 9
       },
       "update": [
         {
@@ -180,17 +180,18 @@
         },
         {
           "type": "Turbulence",
-          "scale_m": 1.0,
-          "strength_mps2": 0.55
+          "scale_m": 1.15,
+          "strength_mps2": 0.7
         },
         {
           "type": "SizeOverLife",
           "scale": {
             "over_life": [
-              [0, 0.4],
-              [0.12, 0.68],
-              [0.5, 1.75],
-              [1, 3.1]
+              [0, 0.3],
+              [0.1, 0.54],
+              [0.22, 0.86],
+              [0.5, 1.65],
+              [1, 2.9]
             ]
           }
         },
@@ -200,19 +201,19 @@
             "gradient": [
               [
                 0,
-                [1, 1, 1, 0.07]
+                [1, 1, 1, 0.1]
               ],
               [
                 0.04,
-                [1, 1, 1, 0.14]
+                [1, 1, 1, 0.2]
               ],
               [
                 0.25,
-                [1, 1, 1, 0.1008]
+                [1, 1, 1, 0.144]
               ],
               [
                 0.6,
-                [1, 1, 1, 0.042]
+                [1, 1, 1, 0.06]
               ],
               [
                 1,

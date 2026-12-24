@@ -34,16 +34,16 @@ FRAME_PIXELS = 256
 STEPS_PER_FRAME = 4
 # Lengths are in widths of the simulated box, which is one frame of the flipbook.
 LENGTH_SEC = 4.0
-START_RADIUS = 0.165
-LUMPINESS = 0.12
-BUOYANCY = 0.28
+START_RADIUS = 0.16
+LUMPINESS = 0.16
+BUOYANCY = 0.35
 COOLING_PER_SEC = 0.45
-STIR_SPEED = 0.16
+STIR_SPEED = 0.2
 STIR_FORCE = 0.45
-VORTICITY_BOOST = 0.3
+VORTICITY_BOOST = 0.28
 VELOCITY_LOSS_PER_SEC = 0.25
 DENSITY_LOSS_PER_SEC = 0.1
-THIN_SMOKE_LOSS_PER_SEC = 0.06
+THIN_SMOKE_LOSS_PER_SEC = 0.1
 
 EXTINCTION = 80.0
 # Opacity is stored for thinner smoke than the light sees, or most of a puff would be fully opaque and look flat.
@@ -54,8 +54,8 @@ MANY_TIMES_SCATTERED = ((0.24, 0.45, 1.0), (0.08, 0.13, 3.0))
 # Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
 VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
 # Without this blur the fine curls of many puffs add up to grain, and old smoke, which has mixed with air, to wool.
-FRESH_SMOKE_BLUR_PIXELS = 1.4
-OLD_SMOKE_BLUR_PIXELS = 5.0
+FRESH_SMOKE_BLUR_PIXELS = 0.6
+OLD_SMOKE_BLUR_PIXELS = 2.0
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -189,9 +189,9 @@ def simulate(cells, seed):
     density *= np.clip(0.85 + 0.35 * box.noise(6, 40, -1.2), 0.2, 1.6)
     heat = density.copy()
     calm_outside = np.exp(-((radius / 0.24) ** 4))
-    velocity = [STIR_SPEED * box.noise(2.5, 14, -1.9) * calm_outside for _ in range(3)]
+    velocity = [STIR_SPEED * box.noise(2, 16, -1.75) * calm_outside for _ in range(3)]
     velocity, curl = box.make_incompressible(velocity)
-    stir, _ = box.make_incompressible([box.noise(3, 9, -1.0) for _ in range(3)])
+    stir, _ = box.make_incompressible([box.noise(2, 7, -1.0) for _ in range(3)])
     farthest = np.maximum(np.maximum(np.abs(right), np.abs(up)), np.abs(depth))
     inside = np.clip((0.485 - farthest) / 0.05, 0.0, 1.0).astype(np.float32)
 
@@ -314,7 +314,7 @@ def save_sheet(frames, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cells", type=int, default=176, help="cells along each side of the simulated box")
+    parser.add_argument("--cells", type=int, default=160, help="cells along each side of the simulated box")
     parser.add_argument("--seed", type=int, default=11, help="another seed is another puff")
     parser.add_argument("--name", default="smoke_billow_8x8", help="start of the file names")
     parser.add_argument("--output", default=OUTPUT_DIRECTORY, help="folder to write to")
