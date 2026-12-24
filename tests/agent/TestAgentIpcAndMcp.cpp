@@ -1044,6 +1044,76 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     std::filesystem::remove_all(TokenDirectory, Ec);
 }
 
+TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[agent][ipc][security]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize({
+        .InstanceName = "ipc-http",
+        .Mode = plana::runtime::RuntimeMode::Headless,
+        .Graphics = plana::runtime::GraphicsMode::Disabled,
+    }));
+    const plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_http");
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentIpcServer Server(Commands, "test");
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = Tokens.Path.string()}));
+    std::thread OwnerPump([&] {
+        Server.ServeUntilShutdown();
+    });
+
+    // The first line of the answer; empty when the server hangs up instead.
+    const auto Request = [&](std::string_view FirstLine, std::string_view Token, std::string Body) {
+        Body += '\n';  // SendRawRequest ends with one
+        plana::agent::AgentIpcClient Client;
+        REQUIRE(Client.ConnectUnauthenticated(Server.GetBoundPort()));
+        std::string Line = Client
+                               .SendRawRequest(
+                                   std::format(
+                                       "{} HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: Bearer {}\r\nContent-Length: "
+                                       "{}\r\n\r\n{}",
+                                       FirstLine,
+                                       Token,
+                                       Body.size(),
+                                       Body
+                                   )
+                               )
+                               .value_or("");
+        while (Line.ends_with('\r') || Line.ends_with('\n')) {
+            Line.pop_back();
+        }
+        return Line;
+    };
+    const auto SpawnCall = [](std::string_view Name) {
+        return std::format(
+            R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"entity_spawn","arguments":{{"name":"{}"}}}}}})",
+            Name
+        );
+    };
+    const std::string& Token = Server.GetAuthToken();
+    CHECK(Request("POST /mcp", Token, SpawnCall("Box")) == "HTTP/1.1 200 OK");
+    CHECK(Request("POST /mcp", Token, SpawnCall(std::string(100'000, 'n'))) == "HTTP/1.1 200 OK");
+    CHECK(
+        Request("POST /mcp", Token, R"({"jsonrpc":"2.0","method":"notifications/initialized"})") ==
+        "HTTP/1.1 202 Accepted"
+    );
+    CHECK(Request("GET /mcp", Token, "{}") == "HTTP/1.1 405 Method Not Allowed");
+    CHECK(Request("POST /other", Token, SpawnCall("Elsewhere")) == "HTTP/1.1 404 Not Found");
+    CHECK(Request("POST /mcp", std::string(64, 'f'), SpawnCall("WrongToken")).empty());
+    CHECK(Request("POST /mcp", Token + "\r\nOrigin: https://example.invalid", SpawnCall("WebPage")).empty());
+
+    plana::agent::AgentIpcClient Client;
+    Client.SetTokenDirectory(Tokens.Path.string());
+    REQUIRE(Client.Connect(Server.GetBoundPort()));
+    const plana::core::Json World = RequireCall(Client, "world_query", {{"include_components", false}});
+    CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
+    CHECK(Server.Inspect()["rejected_connections"] == 2);
+
+    RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
+    OwnerPump.join();
+    Client.Disconnect();
+    Server.Stop();
+    Engine.Shutdown();
+}
+
 TEST_CASE("Agent IPC stops while another client stays connected and idle", "[agent][ipc]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

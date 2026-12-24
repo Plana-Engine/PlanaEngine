@@ -5,7 +5,6 @@ add_library(plana_launcher_lib STATIC
     src/Installation.cpp
     src/LauncherSession.cpp
     src/ReleaseManifest.cpp
-    src/Sha256.cpp
 )
 add_library(plana::launcher_lib ALIAS plana_launcher_lib)
 
@@ -93,5 +92,4 @@ target_link_libraries(plana_launcher
         ole32
         shell32
         shlwapi
-        winhttp
 )

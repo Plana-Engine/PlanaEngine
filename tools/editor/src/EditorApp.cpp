@@ -299,6 +299,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         std::move(StateDirectory),
         Config.AgentPort,
         Config.ConnectAiChatAtStart,
+        Config.AiAgents,
         Config.GameLibrary,
         Config.CrashedProcess
     );

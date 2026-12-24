@@ -16,8 +16,9 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
+class AiAgentInstaller;
 class EditorCommandRegistry;
-}
+}  // namespace plana::agent
 
 namespace plana::runtime {
 class GameLibrary;
@@ -29,6 +30,8 @@ struct EditorConfig {
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
+    // Downloads the AI chat's agents; null = from the internet into ai_agents beside the program.
+    std::shared_ptr<agent::AiAgentInstaller> AiAgents;
     // Keep the edits not saved yet in a file beside the AI chat's state, for the next start after a crash.
     bool KeepUnsavedEdits = false;
     // Start this program again when it crashes, once per crash: a restarted run that crashes soon stays closed.
