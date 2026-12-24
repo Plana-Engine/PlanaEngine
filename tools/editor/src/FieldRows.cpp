@@ -73,7 +73,7 @@ bool IsNumberKind(core::FieldKind Kind) {
         case core::FieldKind::Vector4:
         case core::FieldKind::Quaternion:
         case core::FieldKind::WorldPosition64:
-        case core::FieldKind::Uuid:
+        case core::FieldKind::EntityRef:
         case core::FieldKind::Enum:
         case core::FieldKind::Array:
         case core::FieldKind::Object:
@@ -106,7 +106,7 @@ usize VectorSize(core::FieldKind Kind) {
         case core::FieldKind::Float32:
         case core::FieldKind::Float64:
         case core::FieldKind::String:
-        case core::FieldKind::Uuid:
+        case core::FieldKind::EntityRef:
         case core::FieldKind::Enum:
         case core::FieldKind::Array:
         case core::FieldKind::Object:
@@ -192,7 +192,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
             return Item;
         case core::FieldKind::String:
         case core::FieldKind::StringId:
-        case core::FieldKind::Uuid:
+        case core::FieldKind::EntityRef:
             Item.Value = Current.IsString() ? *Current.AsString() : "";
             return Item;
         case core::FieldKind::Array:
@@ -235,7 +235,7 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
     switch (Field.Kind) {
         case core::FieldKind::String:
         case core::FieldKind::StringId:
-        case core::FieldKind::Uuid:
+        case core::FieldKind::EntityRef:
             return core::Json(Text);
         case core::FieldKind::Array:
         case core::FieldKind::Object: {

@@ -209,25 +209,6 @@ void MapHumanoidBonesByName(
     }
 }
 
-void MeasureAvatarHeights(const std::vector<core::Mat4>& BindModel, HumanoidAvatarData& Avatar) {
-    const auto JointHeightM = [&](HumanoidBoneId Bone) -> std::optional<f32> {
-        const i32 JointIndex = Avatar.FindJointIndex(Bone);
-        return JointIndex >= 0 ? std::optional(BindModel[static_cast<usize>(JointIndex)][3].y) : std::nullopt;
-    };
-    f32 GroundY = 0.0f;
-    for (const HumanoidBoneId Foot :
-         {HumanoidBoneId::LeftToes, HumanoidBoneId::RightToes, HumanoidBoneId::LeftFoot, HumanoidBoneId::RightFoot}) {
-        GroundY = std::min(GroundY, JointHeightM(Foot).value_or(0.0f));
-    }
-    if (const std::optional<f32> HipsY = JointHeightM(HumanoidBoneId::Hips)) {
-        Avatar.ReferenceHipsHeightM = std::max(0.15f, *HipsY - GroundY);
-    }
-    if (const std::optional<f32> HeadY = JointHeightM(HumanoidBoneId::Head)) {
-        constexpr f32 HeadJointToCrownM = 0.18f;
-        Avatar.TotalHeightM = std::max(Avatar.ReferenceHipsHeightM + 0.3f, *HeadY + HeadJointToCrownM - GroundY);
-    }
-}
-
 }  // namespace
 
 HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton) {
@@ -240,7 +221,7 @@ HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Ske
     std::vector<core::Mat4> BindModel;
     ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
     MapHumanoidBonesByName(Skeleton, BindModel, Avatar);
-    MeasureAvatarHeights(BindModel, Avatar);
+    MeasureHumanoidHeights(BindModel, Avatar);
     CalibrateHumanoidTPoseRotations(BindModel, Avatar);
     PopulateDefaultHumanoidSockets(Avatar);
     return Avatar;

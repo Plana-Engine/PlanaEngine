@@ -371,18 +371,18 @@ void GltfCookJob::AppendMorphWeightChannel(
     asset::AnimationAssetData& AnimationData
 ) {
     const i32 NodeMesh = NodeToMeshIndex[Source.TargetNode];
-    if (NodeMesh < 0 || std::cmp_greater_equal(NodeMesh, CookedMeshMorphNames.size())) {
+    if (NodeMesh < 0 || std::cmp_greater_equal(NodeMesh, CookedMeshes.size())) {
         return;
     }
-    const auto MeshIndex = static_cast<usize>(NodeMesh);
-    const usize MorphCount = CookedMeshMorphNames[MeshIndex].size();
+    const CookedGltfMesh& Mesh = CookedMeshes[static_cast<usize>(NodeMesh)];
+    const usize MorphCount = Mesh.MorphNames.size();
     const usize KeyCount = Source.Times.count;
     if (MorphCount == 0u || MorphCount > 512u || Source.Values.type != fastgltf::AccessorType::Scalar ||
         Source.Values.count != KeyCount * MorphCount * Source.ValuesPerKey()) {
         PLANA_LOG_WARN(
             "A morph channel of '{}' for '{}' is left out: its values do not fit {} morphs (1 to 512)",
             AnimationData.LogicalPath,
-            CookedMeshPaths[MeshIndex],
+            Mesh.LogicalPath,
             MorphCount
         );
         return;
@@ -403,14 +403,14 @@ void GltfCookJob::AppendMorphWeightChannel(
             .insert(AnimationData.KeyframeValues.end(), First, First + static_cast<std::ptrdiff_t>(MorphCount));
     }
 
-    const u16 NameIndex = RegisterTargetName(AnimationData, CookedMeshPaths[MeshIndex]);
+    const u16 NameIndex = RegisterTargetName(AnimationData, Mesh.LogicalPath);
     u8 ChannelFlags = asset::AnimationChannelFlags::None;
     if (NameIndex != 0xFFFFu) {
         ChannelFlags |= asset::AnimationChannelFlags::HasTargetName;
     }
     AnimationData.Channels.push_back(
         asset::AnimationChannelBinaryDescription{
-            .TargetJointIndex = static_cast<u32>(MeshIndex),
+            .TargetJointIndex = static_cast<u32>(NodeMesh),
             .TargetProperty = asset::AnimationTargetProperty::MorphWeights,
             .Interpolation = ToCookedInterpolation(Source.Interpolation),
             .ChannelFlags = ChannelFlags,

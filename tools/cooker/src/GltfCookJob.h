@@ -38,6 +38,7 @@
 #include <array>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -178,7 +179,7 @@ private:
     std::vector<std::string> NodeNames;
     std::vector<core::Mat4> NodeLocalBindMatrices;
     std::vector<i32> NodeToMeshIndex;
-    std::vector<i32> MeshToSkinIndex;
+    std::vector<std::optional<usize>> MeshToSkinIndex;
     std::vector<core::Mat4> NodeGlobalBindMatrices;
     bool TurnedToEngineForward = false;
     core::Mat4 CoordinateFix{1.0f};
@@ -196,14 +197,15 @@ private:
     CookSidecar Sidecar;
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
-    std::vector<std::string> MaterialResultPaths;
-    std::vector<bool> MaterialResultIsToon;
+    struct CookedGltfMaterial {
+        std::string LogicalPath;
+        bool IsToon = false;
+    };
+    std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;
 
-    std::vector<std::string> CookedMeshPaths;
-    std::vector<std::vector<std::string>> CookedMeshMorphNames;
+    std::vector<CookedGltfMesh> CookedMeshes;
 
-    std::vector<std::string> CookedSkinPaths;
     // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
     asset::HumanoidAvatarData CookedAvatar{};

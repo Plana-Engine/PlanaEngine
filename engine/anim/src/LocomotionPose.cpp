@@ -15,7 +15,7 @@ void SampleMotionMatchingClip(
     const usize Source = Item.MotionDatabasePtr->Clips[ClipIndex].SourceIndex;
     SampleResolvedClip(Skeleton, Item.MotionClips[Source], TimeSec, false, OutPose, Scratch, nullptr);
     const i32 Hips = Item.State->Joints.Hips;
-    if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
+    if (!IsValidJointIndex(Hips, OutPose.size())) {
         return;
     }
     ComputeModelMatrices(Skeleton, OutPose, Scratch.SourceModelMatrices);
@@ -71,7 +71,7 @@ void EmitMotionMatchingFootsteps(
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const f32 SwitchMarginM = Item.MotionSettings->FootstepMarginM;
     const std::array<i32, 2> Feet{Item.State->Joints.LeftFoot, Item.State->Joints.RightFoot};
-    if (Feet[0] < 0 || Feet[1] < 0 || std::cmp_greater_equal(std::max(Feet[0], Feet[1]), ModelMatrices.size())) {
+    if (!IsValidJointIndex(Feet[0], ModelMatrices.size()) || !IsValidJointIndex(Feet[1], ModelMatrices.size())) {
         return;
     }
     const f32 LeftHeightM = ModelMatrices[static_cast<usize>(Feet[0])][3].y;
