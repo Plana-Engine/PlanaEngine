@@ -65,24 +65,24 @@ void MarkUndrawnEntity(world::World& WorldRef, world::EntityId Entity) {
 
 void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& FrameContext) {
     PLANA_PROFILE_SCOPE("EditorSession::OnBeforeRender");
-    if (!Initialized || RuntimePtr == nullptr || RuntimePtr->TryGetRenderer() == nullptr) {
+    if (!Initialized || Editor.RuntimePtr == nullptr || Editor.RuntimePtr->TryGetRenderer() == nullptr) {
         return;
     }
 
-    Selection.ForgetDead(RuntimePtr->GetWorld());
-    const bool HasFocus = RuntimePtr->GetPlatform().HasWindowFocus();
+    Editor.Selection.ForgetDead(Editor.RuntimePtr->GetWorld());
+    const bool HasFocus = Editor.RuntimePtr->GetPlatform().HasWindowFocus();
     if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus); HasFocus && !HadFocus) {
-        ReadPreferences();
+        PreferencesWindow.Read();
     }
     AskAboutLeftoverEdits();
     UpdateImports();
-    if (RuntimePtr->GetPlatform().TakeCloseRequest()) {
+    if (Editor.RuntimePtr->GetPlatform().TakeCloseRequest()) {
         AskAboutUnsaved(true, [this] {
-            RuntimePtr->GetPlatform().RequestQuit();
+            Editor.RuntimePtr->GetPlatform().RequestQuit();
         });
     }
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
-        if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
+        if (!Editor.Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
             RunShellAction(Action);
         }
     }
@@ -92,23 +92,29 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);
-    const bool BottomShown = Shell.GetResource().BottomPanelShown;
-    const core::StringId BottomTab = Shell.GetSelectedTab("tools");
+    const bool BottomShown = Editor.Shell.GetResource().BottomPanelShown;
+    const core::StringId BottomTab = Editor.Shell.GetSelectedTab("tools");
     if (BottomShown && BottomTab == "output_log"_id) {
-        UpdateOutputLogRows();
+        OutputLog.Update();
     }
-    UnsavedChanges.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "changes"_id);
+    UnsavedChanges.Update(
+        *Editor.Commands,
+        Editor.Shell.GetResource<EditorChangesResource>(),
+        BottomShown && BottomTab == "changes"_id
+    );
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
     const bool GamePlaysWithInput = GameHasInput();
     // While the right mouse button flies the viewer camera, the keys that move it are not shortcuts.
     const bool Flying = !GamePlaysWithInput && Keys.IsKeyDown(platform::KeyCode::MouseRight);
-    const bool Capturing = TakeCapturedKey(Keys) || TakeAddedKey(Keys);
+    const bool LeftKeyRow = ViewportFocused || Typing || Dialog.IsOpen();
+    const bool Capturing = PreferencesWindow.TakeCapturedKey(Keys, LeftKeyRow) ||
+        ProjectSettings.TakeAddedKey(Keys, LeftKeyRow || Editor.OpenWindow != EditorWindow::ProjectSettings);
     for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
         const EditorShortcut& Shortcut = EditorShortcuts[Row];
-        const KeyChord Chord = Preferences.Keys.GetChord(Row);
-        const bool Blocked = Typing || Dialog != EditorDialog::None;
+        const KeyChord Chord = Editor.Preferences.Keys.GetChord(Row);
+        const bool Blocked = Typing || Dialog.IsOpen();
         const bool Allowed = !Capturing && (!Blocked || Shortcut.InTextInput) &&
             (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && IsPlainChord(Chord));
         const bool Fired = Shortcut.Repeat ? ShortcutRepeats[Row].Fires(Keys, Chord, FrameContext.FrameDeltaSec)
@@ -117,59 +123,59 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
             RunCommand(Shortcut.Command);
         }
     }
-    const bool Running = !RuntimePtr->IsSimulationPaused();
+    const bool Running = !Editor.RuntimePtr->IsSimulationPaused();
     if (Running && !WasRunning) {
-        Selection.Clear();
-        InitialSelectionDone = true;
+        Editor.Selection.Clear();
+        Outliner.SelectFirstEntity(false);
     }
     WasRunning = Running;
-    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
+    Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
 
-    world::World& WorldRef = RuntimePtr->GetWorld();
+    world::World& WorldRef = Editor.RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
         if (WorldRef.IsAlive(Entity)) {
             Outlined.push_back(Entity.Pack64());
         }
     }
-    RuntimePtr->TryGetRenderer()->SetSelectedEntityIds(std::move(Outlined));
+    Editor.RuntimePtr->TryGetRenderer()->SetSelectedEntityIds(std::move(Outlined));
 
     // Immersive, the shell shows only the 3D view.
-    const render::Renderer& Renderer = *RuntimePtr->TryGetRenderer();
-    Shell.GetResource().Immersive = Immersive;
+    const render::Renderer& Renderer = *Editor.RuntimePtr->TryGetRenderer();
+    Editor.Shell.GetResource().Immersive = Immersive;
     // The conversation and the Output Log follow new rows while they are scrolled to their end.
     const bool ChatRowToggled = ChatPanel != nullptr && ChatPanel->TakeRowToggled();
-    const bool ChatAtEnd = !ChatRowToggled && Shell.IsScrolledToEnd("chat_rows");
-    const bool LogAtEnd = Shell.IsScrolledToEnd("output_log_rows");
-    Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
+    const bool ChatAtEnd = !ChatRowToggled && Editor.Shell.IsScrolledToEnd("chat_rows");
+    const bool LogAtEnd = Editor.Shell.IsScrolledToEnd("output_log_rows");
+    Editor.Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
     if (ChatAtEnd) {
-        Shell.ScrollToEnd("chat_rows");
+        Editor.Shell.ScrollToEnd("chat_rows");
     }
     if (LogAtEnd) {
-        Shell.ScrollToEnd("output_log_rows");
+        Editor.Shell.ScrollToEnd("output_log_rows");
     }
     PlaceViewport();
-    core::UiDrawList DrawList = Shell.GetDrawList();
+    core::UiDrawList DrawList = Editor.Shell.GetDrawList();
     DrawGizmo(DrawList);
-    RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
+    Editor.RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     ++BuiltFrames;
-    Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
+    Editor.Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
 }
 
 AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     AiChatContextInfo Info;
     Info.GameProject = std::string(GetActiveGameName());
-    Info.ScenePath = RuntimePtr->GetLoadedScenePath();
-    if (const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
-        Info.PrefabRootUuid = RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
+    Info.ScenePath = Editor.RuntimePtr->GetLoadedScenePath();
+    if (const world::EntityId PrefabRoot = Editor.RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
+        Info.PrefabRootUuid = Editor.RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
     }
-    Info.ParticleEffectOpen = !EffectPath.empty();
-    Info.SelectedEmitter = SelectedEmitter;
-    Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
-    Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
-    Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
-    const world::World& WorldRef = RuntimePtr->GetWorld();
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    Info.ParticleEffectOpen = !Effect.Path.empty();
+    Info.SelectedEmitter = Effect.SelectedEmitter;
+    Info.SimTick = Editor.RuntimePtr->GetStats().SimTicksExecuted;
+    Info.SimulationPaused = Editor.RuntimePtr->IsSimulationPaused();
+    Info.PlaySpeed = Editor.RuntimePtr->GetPlaySpeed();
+    const world::World& WorldRef = Editor.RuntimePtr->GetWorld();
+    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
         if (WorldRef.IsAlive(Entity)) {
             const auto* const Name = WorldRef.TryGet<world::NameComponent>(Entity);
             Info.Selected.push_back(
@@ -181,32 +187,33 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
 }
 
 void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) {
-    if (!Initialized || RuntimePtr == nullptr) {
+    if (!Initialized || Editor.RuntimePtr == nullptr) {
         return;
     }
     // Before the ticks, so an edit that makes one crash is already kept.
     const auto Now = std::chrono::steady_clock::now();
-    Commands->KeepUnsavedEdits(Now);
-    Relaunch.Update(RuntimePtr->GetLoadedScenePath(), Now);
+    Editor.Commands->KeepUnsavedEdits(Now);
+    Relaunch.Update(Editor.RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
-    if (Dialog != EditorDialog::None) {
+    if (Dialog.IsOpen()) {
         // Escape cancels the dialog and Enter confirms it, unless Enter ends typing in its field (which asks for
         // the field's action itself).
         if (Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_cancel"_id});
-        } else if (Frame.Input.WasKeyPressed(platform::KeyCode::Enter) && !Shell.IsEditingText()) {
+        } else if (Frame.Input.WasKeyPressed(platform::KeyCode::Enter) && !Editor.Shell.IsEditingText()) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
-        MoveDialogPick(Frame.Input);
+        Dialog.MovePick(Frame.Input);
     } else if (
-        OpenWindow != EditorWindow::None && !CapturingKey.has_value() && !AddingKeyTo.has_value() && !GameHasInput() &&
-        !Shell.IsEditingText() && WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
+        Editor.OpenWindow != EditorWindow::None && !PreferencesWindow.IsWaitingForKey() &&
+        !ProjectSettings.IsWaitingForKey() && !GameHasInput() && !Editor.Shell.IsEditingText() &&
+        WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
     ) {
         PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.window_close"_id});
     }
     if (!Immersive) {
-        std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
+        std::vector<ui::UiRequestedAction> Pressed = Editor.Shell.HandleInput(Frame.Input);
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
@@ -222,15 +229,16 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         const EditorShortcut& Shortcut = EditorShortcuts[Row];
         const bool TakesKey =
             Shortcut.WhileGameHasInput || (!GameHasInput() && Shortcut.Command == ShortcutCommand::SaveScene);
-        EditorChordHeld = EditorChordHeld || (TakesKey && IsChordHeld(Frame.Input, Preferences.Keys.GetChord(Row)));
+        EditorChordHeld =
+            EditorChordHeld || (TakesKey && IsChordHeld(Frame.Input, Editor.Preferences.Keys.GetChord(Row)));
     }
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || EditorChordHeld;
-    RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
-    RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
-    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
-    world::World& WorldRef = RuntimePtr->GetWorld();
-    const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    Editor.RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
+    Editor.RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
+    Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
+    world::World& WorldRef = Editor.RuntimePtr->GetWorld();
+    const world::EntityId PrefabRoot = Editor.RuntimePtr->FindOpenPrefabRoot();
+    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
         if (WorldRef.IsAlive(Entity) && Entity != PrefabRoot) {
             MarkUndrawnEntity(WorldRef, Entity);
         }
@@ -254,15 +262,14 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         return false;
     }
 
-    if (const core::Result<void> ShellUp = Impl->Shell.Initialize(TargetRuntime); !ShellUp) {
+    if (const core::Result<void> ShellUp = Impl->Editor.Shell.Initialize(TargetRuntime); !ShellUp) {
         PLANA_LOG_ERROR("Editor shell: {}", ShellUp.error().Message);
-        Impl->Shell.Shutdown();
+        Impl->Editor.Shell.Shutdown();
         return false;
     }
-    Impl->Commands = &Commands;
-    Impl->RuntimePtr = &TargetRuntime;
+    Impl->Editor.Commands = &Commands;
+    Impl->Editor.RuntimePtr = &TargetRuntime;
     TargetRuntime.GetPlatform().SetCloseAsks(true);
-    Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
     Impl->PauseIfEditorStart();
     ShowDefaultEditorGuides(TargetRuntime);
@@ -271,10 +278,11 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->SavedOperationsCount = 0;
     Impl->FrameKeys = {};
     Impl->ShortcutRepeats = {};
-    Impl->OpenWindow = ImplState::EditorWindow::None;
-    Impl->PreferencesFile = platform::Utf8ToPath(Config.PreferencesFile);
-    Impl->ReadPreferences();
-    Impl->DirtyTuningDomains.clear();
+    Impl->Editor.OpenWindow = EditorWindow::None;
+    Impl->ProjectSettings.StopWaitingForKey();
+    Impl->PreferencesWindow.SetFile(platform::Utf8ToPath(Config.PreferencesFile));
+    Impl->PreferencesWindow.Read();
+    Impl->Editor.DirtyTuningDomains.clear();
 
     ClaimedAiChatDirectory StateDirectory = ClaimAiChatStateDirectory(
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
@@ -349,41 +357,42 @@ void EditorSession::Shutdown() {
 
     Impl->Relaunch.Stop();
     Impl->EndPointerDrag();
-    Impl->Commands->GetUnsavedEditsFile().Close();
+    Impl->Editor.Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();
     }
     Impl->ContentBrowser.reset();
 
-    if (Impl->RuntimePtr != nullptr) {
-        Impl->RuntimePtr->GetPlatform().SetCloseAsks(false);
-        Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
-        Impl->RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
-        Impl->RuntimePtr->UnregisterFrameBoundaryHook(Impl->BetweenFramesCallbackId);
+    if (Impl->Editor.RuntimePtr != nullptr) {
+        Impl->Editor.RuntimePtr->GetPlatform().SetCloseAsks(false);
+        Impl->Editor.RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
+        Impl->Editor.RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
+        Impl->Editor.RuntimePtr->UnregisterFrameBoundaryHook(Impl->BetweenFramesCallbackId);
         Impl->InputCallbackId = 0;
         Impl->BeforeRenderCallbackId = 0;
         Impl->BetweenFramesCallbackId = 0;
-        Impl->Shell.Shutdown();
+        Impl->Editor.Shell.Shutdown();
         Impl->SetImmersive(false);
-        Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
-        Impl->RuntimePtr->SetFreeCameraEnabled(true);
-        Impl->RuntimePtr->SetViewerCameraEnabled(false);
-        Impl->RuntimePtr->SetSimulationInputSuppressed(false);
-        Impl->RuntimePtr->SetGameViewArea(runtime::GameViewArea{});
-        Impl->RuntimePtr->SetSimulationPaused(false);
-        if (Impl->RuntimePtr->TryGetRenderer() != nullptr && Impl->RuntimePtr->TryGetRenderer()->IsInitialized()) {
-            Impl->RuntimePtr->TryGetRenderer()->SetSelectedEntityIds({});
-            Impl->RuntimePtr->TryGetRenderer()->SetViewportCompositionMode(false);
+        Impl->Editor.RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
+        Impl->Editor.RuntimePtr->SetFreeCameraEnabled(true);
+        Impl->Editor.RuntimePtr->SetViewerCameraEnabled(false);
+        Impl->Editor.RuntimePtr->SetSimulationInputSuppressed(false);
+        Impl->Editor.RuntimePtr->SetGameViewArea(runtime::GameViewArea{});
+        Impl->Editor.RuntimePtr->SetSimulationPaused(false);
+        if (Impl->Editor.RuntimePtr->TryGetRenderer() != nullptr &&
+            Impl->Editor.RuntimePtr->TryGetRenderer()->IsInitialized()) {
+            Impl->Editor.RuntimePtr->TryGetRenderer()->SetSelectedEntityIds({});
+            Impl->Editor.RuntimePtr->TryGetRenderer()->SetViewportCompositionMode(false);
             if (Impl->UiLinearSampler.IsValid()) {
-                Impl->RuntimePtr->TryGetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
+                Impl->Editor.RuntimePtr->TryGetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
                 Impl->UiLinearSampler = {};
             }
         }
     }
 
-    Impl->RuntimePtr = nullptr;
-    Impl->Commands = nullptr;
+    Impl->Editor.RuntimePtr = nullptr;
+    Impl->Editor.Commands = nullptr;
     Impl->Initialized = false;
 }
 
@@ -393,16 +402,16 @@ bool EditorSession::IsInitialized() const noexcept {
 
 void EditorSession::SelectEntity(world::EntityId Entity) noexcept {
     if (Impl) {
-        Impl->Selection.Set(Entity);
+        Impl->Editor.Selection.Set(Entity);
     }
 }
 
 world::EntityId EditorSession::GetSelectedEntity() const noexcept {
-    return Impl ? Impl->Selection.GetActive() : world::EntityId{};
+    return Impl ? Impl->Editor.Selection.GetActive() : world::EntityId{};
 }
 
 std::span<const world::EntityId> EditorSession::GetSelectedEntities() const noexcept {
-    return Impl ? Impl->Selection.GetAll() : std::span<const world::EntityId>{};
+    return Impl ? Impl->Editor.Selection.GetAll() : std::span<const world::EntityId>{};
 }
 
 std::vector<std::string> EditorSession::ListLoadableScenes() const {
@@ -465,7 +474,7 @@ bool EditorSession::IsViewportFocused() const noexcept {
 }
 
 std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {
-    return Impl ? Impl->Shell.FindNode(Name) : std::nullopt;
+    return Impl ? Impl->Editor.Shell.FindNode(Name) : std::nullopt;
 }
 
 bool EditorSession::IsImmersive() const noexcept {
@@ -473,15 +482,15 @@ bool EditorSession::IsImmersive() const noexcept {
 }
 
 bool EditorSession::IsPreferencesOpen() const noexcept {
-    return Impl && Impl->OpenWindow == ImplState::EditorWindow::Preferences;
+    return Impl && Impl->Editor.OpenWindow == EditorWindow::Preferences;
 }
 
 bool EditorSession::IsProjectSettingsOpen() const noexcept {
-    return Impl && Impl->OpenWindow == ImplState::EditorWindow::ProjectSettings;
+    return Impl && Impl->Editor.OpenWindow == EditorWindow::ProjectSettings;
 }
 
 bool EditorSession::IsHelpOpen() const noexcept {
-    return Impl && Impl->OpenWindow == ImplState::EditorWindow::Help;
+    return Impl && Impl->Editor.OpenWindow == EditorWindow::Help;
 }
 
 std::vector<ShortcutInfo> EditorSession::ListShortcuts() const {
@@ -491,7 +500,7 @@ std::vector<ShortcutInfo> EditorSession::ListShortcuts() const {
             const EditorShortcut& Shortcut = EditorShortcuts[Row];
             Rows.push_back(
                 {.Name = std::string(Shortcut.Name),
-                 .Keys = KeyChordLabel(Impl->Preferences.Keys.GetChord(Row)),
+                 .Keys = KeyChordLabel(Impl->Editor.Preferences.Keys.GetChord(Row)),
                  .Action = Shortcut.Action}
             );
         }
@@ -509,7 +518,7 @@ usize EditorSession::CountShownPrefabThumbnails() const noexcept {
 
 void EditorSession::BringContentBrowserToFront() noexcept {
     if (Impl) {
-        Impl->Shell.SelectPage("page_content_browser");
+        Impl->Editor.Shell.SelectPage("page_content_browser");
     }
 }
 

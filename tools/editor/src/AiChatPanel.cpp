@@ -1,6 +1,7 @@
 #include "AiChatPanel.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -30,6 +31,71 @@
 #include "plana/runtime/Runtime.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorChatItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
+                                                       .Field("Template", &EditorChatItem::Template)
+                                                       .Field("Title", &EditorChatItem::Title)
+                                                       .Field("Text", &EditorChatItem::Text)
+                                                       .Field("Style", &EditorChatItem::Style)
+                                                       .Field("Choice0", &EditorChatItem::Choice0)
+                                                       .Field("Choice1", &EditorChatItem::Choice1)
+                                                       .Field("Choice2", &EditorChatItem::Choice2)
+                                                       .Field("Choice3", &EditorChatItem::Choice3)
+                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
+                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
+                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
+                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorChatResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatResource>("What the AI Chat page shows")
+                                                       .Field("Agent", &EditorChatResource::Agent)
+                                                       .Field("ShowAgent", &EditorChatResource::ShowAgent)
+                                                       .Field("Mode", &EditorChatResource::Mode)
+                                                       .Field("ShowMode", &EditorChatResource::ShowMode)
+                                                       .Field("Status", &EditorChatResource::Status)
+                                                       .Field("StatusStyle", &EditorChatResource::StatusStyle)
+                                                       .Field("Button", &EditorChatResource::Button)
+                                                       .Field("ButtonTip", &EditorChatResource::ButtonTip)
+                                                       .Field("ShowButton", &EditorChatResource::ShowButton)
+                                                       .Field("UndoDisabled", &EditorChatResource::UndoDisabled)
+                                                       .Field("UndoTip", &EditorChatResource::UndoTip)
+                                                       .Field("ShowContext", &EditorChatResource::ShowContext)
+                                                       .Field("ContextPercent", &EditorChatResource::ContextPercent)
+                                                       .Field("ShowLog", &EditorChatResource::ShowLog)
+                                                       .Field("LogErrors", &EditorChatResource::LogErrors)
+                                                       .Field("LogWarnings", &EditorChatResource::LogWarnings)
+                                                       .Field("LogStyle", &EditorChatResource::LogStyle)
+                                                       .Field("Rows", &EditorChatResource::Rows)
+                                                       .Build();
+    return Descriptor;
+}
+
+ShellPanel AiChatPanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.chat_agent"_id,
+        "editor.chat_mode"_id,
+        "editor.chat_button"_id,
+        "editor.chat_new"_id,
+        "editor.chat_undo"_id,
+        "editor.chat_log"_id,
+        "editor.chat_input"_id,
+        "editor.chat_toggle"_id,
+        "editor.chat_choice_0"_id,
+        "editor.chat_choice_1"_id,
+        "editor.chat_choice_2"_id,
+        "editor.chat_choice_3"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/ai_chat.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorChatResource>,
+        .Actions = Actions,
+    };
+}
 
 namespace {
 
@@ -971,7 +1037,7 @@ std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
     return Rows;
 }
 
-void AiChatPanel::UpdateRows(EditorShellResource& State) {
+void AiChatPanel::UpdateRows(EditorChatResource& State) {
     const u64 Revision = Chat.GetEntriesRevision();
     if (ShownEntriesRevision == Revision) {
         return;
@@ -979,10 +1045,10 @@ void AiChatPanel::UpdateRows(EditorShellResource& State) {
     ShownEntriesRevision = Revision;
 
     ShownRows = ListRows();
-    State.ChatRows.clear();
-    State.ChatRows.reserve(ShownRows.size());
+    State.Rows.clear();
+    State.Rows.reserve(ShownRows.size());
     for (const ChatRow& Row : ShownRows) {
-        State.ChatRows.push_back(MakeRow(Row));
+        State.Rows.push_back(MakeRow(Row));
     }
 }
 
@@ -1073,54 +1139,54 @@ EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool O
     return Row;
 }
 
-void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
+void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
     LoadAgents();
-    State.ChatShowAgent = !Agents.empty();
-    State.ChatAgent = Agents.empty() ? std::string() : Agents[SelectedAgent].DisplayName;
+    State.ShowAgent = !Agents.empty();
+    State.Agent = Agents.empty() ? std::string() : Agents[SelectedAgent].DisplayName;
 
     const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
-    State.ChatShowMode = Chat.IsRunning() && !Modes.empty();
+    State.ShowMode = Chat.IsRunning() && !Modes.empty();
     const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
-    State.ChatMode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
+    State.Mode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
 
-    State.ChatShowButton = false;
+    State.ShowButton = false;
     if (Chat.IsWaitingForPermission()) {
-        State.ChatStatus = "editor.chat.waiting";
-        State.ChatStatusStyle = "editor_question";
+        State.Status = "editor.chat.waiting";
+        State.StatusStyle = "editor_question";
     } else if (Chat.IsBusy()) {
-        State.ChatStatus = "editor.chat.working";
-        State.ChatStatusStyle = "editor_muted";
-        State.ChatShowButton = true;
-        State.ChatButton = "editor.chat.stop";
-        State.ChatButtonTip = "editor.chat.stop_tip";
+        State.Status = "editor.chat.working";
+        State.StatusStyle = "editor_muted";
+        State.ShowButton = true;
+        State.Button = "editor.chat.stop";
+        State.ButtonTip = "editor.chat.stop_tip";
     } else if (Chat.IsRunning()) {
-        State.ChatStatus = "editor.field.empty";
-        State.ChatStatusStyle = "editor_muted";
+        State.Status = "editor.field.empty";
+        State.StatusStyle = "editor_muted";
     } else {
-        State.ChatStatus = "editor.chat.not_connected";
-        State.ChatStatusStyle = "editor_question";
-        State.ChatShowButton = true;
-        State.ChatButton = "editor.chat.connect";
-        State.ChatButtonTip = "editor.chat.connect_tip";
+        State.Status = "editor.chat.not_connected";
+        State.StatusStyle = "editor_question";
+        State.ShowButton = true;
+        State.Button = "editor.chat.connect";
+        State.ButtonTip = "editor.chat.connect_tip";
     }
 
     const std::optional<agent::AiChatContextUse> Context = Chat.TryGetContextUse();
-    State.ChatShowContext = Context.has_value();
+    State.ShowContext = Context.has_value();
     if (Context.has_value()) {
-        State.ChatContextPercent = std::min<u64>(100u, (Context->UsedTokens * 100u) / Context->WindowTokens);
+        State.ContextPercent = std::min<u64>(100u, (Context->UsedTokens * 100u) / Context->WindowTokens);
     }
 
     const UndoTurn* const ToUndo = TryGetTurnToUndo();
-    State.ChatUndoDisabled = ToUndo == nullptr || Chat.IsBusy() || IsUnderNewerEdit(*ToUndo);
-    State.ChatUndoTip =
+    State.UndoDisabled = ToUndo == nullptr || Chat.IsBusy() || IsUnderNewerEdit(*ToUndo);
+    State.UndoTip =
         ToUndo == nullptr ? std::string("Takes back the AI's last reply (nothing to undo yet)") : DescribeUndo(*ToUndo);
 
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
-    State.ChatLogErrors = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Error) +
+    State.LogErrors = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Error) +
         History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Fatal);
-    State.ChatLogWarnings = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Warn);
-    State.ChatShowLog = State.ChatLogErrors + State.ChatLogWarnings > 0u;
-    State.ChatLogStyle = State.ChatLogErrors > 0u ? "editor_error" : "editor_question";
+    State.LogWarnings = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Warn);
+    State.ShowLog = State.LogErrors + State.LogWarnings > 0u;
+    State.LogStyle = State.LogErrors > 0u ? "editor_error" : "editor_question";
 }
 
 void AiChatPanel::ConnectIfWanted() {
@@ -1142,7 +1208,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();
-    EditorShellResource& State = Shell.GetResource();
+    auto& State = Shell.GetResource<EditorChatResource>();
     UpdateToolbar(State);
     if (Shown) {
         UpdateRows(State);

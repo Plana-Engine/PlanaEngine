@@ -9,12 +9,14 @@
 #include <utility>
 #include <vector>
 
+#include "ShellPanel.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatReloadNotice.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -28,8 +30,52 @@ class Runtime;
 namespace plana::editor {
 
 class EditorShell;
-struct EditorChatItem;
-struct EditorShellResource;
+// One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
+// or error with details or a finished reply's steps (detail, detail_open: Title shown, Text once opened) or a
+// permission question (Title the question, up to four answer buttons). Style is the text style of the line or Title.
+struct EditorChatItem {
+    std::string Template;
+    std::string Title;
+    std::string Text;
+    std::string Style = "editor_body";
+    std::string Choice0;
+    std::string Choice1;
+    std::string Choice2;
+    std::string Choice3;
+    bool ShowChoice0 = false;
+    bool ShowChoice1 = false;
+    bool ShowChoice2 = false;
+    bool ShowChoice3 = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EditorChatResource {
+    static constexpr std::string_view ResourceName = "EditorChat";
+
+    // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
+    // Undo, how full the agent's context is, the new log errors and warnings, and the conversation rows.
+    std::string Agent;
+    bool ShowAgent = false;
+    std::string Mode;
+    bool ShowMode = false;
+    std::string Status = "editor.chat.not_connected";
+    std::string StatusStyle = "editor_question";
+    std::string Button = "editor.chat.connect";
+    std::string ButtonTip = "editor.chat.connect_tip";
+    bool ShowButton = true;
+    bool UndoDisabled = true;
+    std::string UndoTip;
+    bool ShowContext = false;
+    u64 ContextPercent = 0;
+    bool ShowLog = false;
+    u64 LogErrors = 0;
+    u64 LogWarnings = 0;
+    std::string LogStyle = "editor_question";
+    std::vector<EditorChatItem> Rows;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 struct AiChatSelectedEntity {
     std::string Name;
@@ -67,6 +113,8 @@ struct ClaimedAiChatDirectory {
 
 class AiChatPanel {
 public:
+    [[nodiscard]] static ShellPanel DescribePanel();
+
     static constexpr std::size_t MaxShownRows = 120;
 
     AiChatPanel(
@@ -111,7 +159,7 @@ private:
     void StartNewChat();
     void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
-    void UpdateToolbar(EditorShellResource& State);
+    void UpdateToolbar(EditorChatResource& State);
     enum class ChatRowKind : u8 { Entry, Steps, Omitted };
     // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out.
     struct ChatRow {
@@ -121,7 +169,7 @@ private:
     [[nodiscard]] std::vector<ChatRow> ListRows() const;
     [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
     [[nodiscard]] static EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Open);
-    void UpdateRows(EditorShellResource& State);
+    void UpdateRows(EditorChatResource& State);
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuild();
     void FinishRebuild(agent::AiChatRebuildResult Build);

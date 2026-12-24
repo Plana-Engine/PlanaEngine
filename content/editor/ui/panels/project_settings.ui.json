@@ -1,0 +1,267 @@
+{
+  "schema_version": 5,
+  "screen": "editor_project_settings",
+  "entities": [
+    {
+      "name": "project_settings_layer",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "FlexEnd",
+          "left": "0px",
+          "padding_right": "10px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorProjectSettings.shown",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "project_settings_window",
+      "components": {
+        "Button": {
+          "style": "editor_popup"
+        },
+        "ChildOf": {
+          "parent": "project_settings_layer"
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [6, 6, 6, 6],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_direction": "Column",
+          "height": "860px",
+          "max_height": "92%",
+          "max_width": "94%",
+          "padding_bottom": "8px",
+          "padding_left": "10px",
+          "padding_right": "10px",
+          "width": "860px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "project_settings_title_row",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_window"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "32px"
+        }
+      }
+    },
+    {
+      "name": "project_settings_title",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_title_row"
+        },
+        "Node": {
+          "flex_grow_factor": 1
+        },
+        "Text": {
+          "key": "editor.panel.project_settings",
+          "style": "editor_heading"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "project_settings_search",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "project_settings_title_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin_right": "8px",
+          "overflow_x": "Scroll",
+          "padding_left": "6px",
+          "padding_right": "6px",
+          "width": "260px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 256,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.project_search"
+        }
+      }
+    },
+    {
+      "name": "project_settings_search_text",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_search"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.preferences.search",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "project_settings_close",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "project_settings_title_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "justify_content": "Center",
+          "width": "26px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.window_close"
+        }
+      }
+    },
+    {
+      "name": "project_settings_close_text",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_close"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.close",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "project_settings_body",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_window"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1
+        }
+      }
+    },
+    {
+      "name": "project_categories",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_body"
+        },
+        "Node": {
+          "flex_basis": "150px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 0,
+          "flex_shrink_factor": 0,
+          "margin_right": "14px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorProjectSettings.categories",
+          "template": "engine://editor/ui/category_row.ui.json"
+        }
+      }
+    },
+    {
+      "name": "project_settings_page",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_body"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1
+        }
+      }
+    },
+    {
+      "name": "project_settings_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "project_settings_page"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorProjectSettings.rows",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/keys.ui.json", "engine://editor/ui/field_rows/keys_heading.ui.json", "engine://editor/ui/field_rows/image.ui.json", "engine://editor/ui/field_rows/color.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    }
+  ]
+}

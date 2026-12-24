@@ -1,0 +1,178 @@
+{
+  "schema_version": 5,
+  "screen": "editor_outliner",
+  "entities": [
+    {
+      "name": "page_outliner",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "4px",
+          "padding_top": "6px"
+        },
+        "TabPage": {
+          "name": "outliner"
+        }
+      }
+    },
+    {
+      "name": "outliner_bar",
+      "components": {
+        "ChildOf": {
+          "parent": "page_outliner"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px"
+        }
+      }
+    },
+    {
+      "name": "outliner_search",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "outliner_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "height": "22px",
+          "overflow_x": "Scroll",
+          "padding_left": "6px",
+          "padding_right": "6px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 256,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.outliner_search"
+        }
+      }
+    },
+    {
+      "name": "outliner_search_text",
+      "components": {
+        "ChildOf": {
+          "parent": "outliner_search"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.outliner.search",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "deselect",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "outliner_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "22px",
+          "justify_content": "Center",
+          "margin_left": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.deselect"
+        }
+      }
+    },
+    {
+      "name": "deselect_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "deselect"
+        },
+        "Text": {
+          "key": "editor.deselect",
+          "style": "editor_body"
+        }
+      }
+    },
+    {
+      "name": "outliner_count",
+      "components": {
+        "ChildOf": {
+          "parent": "page_outliner"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_bottom": "2px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorOutliner.count",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "outliner_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "page_outliner"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorOutliner.entities",
+          "template": "engine://editor/ui/entity_row.ui.json",
+          "virtual": true
+        }
+      }
+    }
+  ]
+}

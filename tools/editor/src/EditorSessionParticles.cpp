@@ -32,69 +32,44 @@ constexpr u32 EffectRecordingSec = 3;
 }  // namespace
 
 bool EditorSession::ImplState::ReadOpenEffect() {
-    const std::string Path = RuntimePtr->FindOpenParticleEffect();
-    if (Path != EffectPath) {
-        EffectPath = Path;
-        SelectedEmitter.clear();
+    const std::string Path = Editor.RuntimePtr->FindOpenParticleEffect();
+    if (Path != Effect.Path) {
+        Effect.Path = Path;
+        Effect.SelectedEmitter.clear();
         Particles.Close();
     }
     if (Path.empty()) {
         return false;
     }
-    core::Result<runtime::ParticleEffectState> State = RuntimePtr->ReadParticleEffect(Path);
+    core::Result<runtime::ParticleEffectState> State = Editor.RuntimePtr->ReadParticleEffect(Path);
     if (!State) {
         return false;
     }
     if (!Particles.IsOpen()) {
         Particles.Open(
             runtime::Runtime::DescribeParticleEffectValues(),
-            ListParticleTextures(std::as_const(*RuntimePtr).GetVfs())
+            ListParticleTextures(std::as_const(*Editor.RuntimePtr).GetVfs())
         );
     }
-    Effect = runtime::Runtime::KeyParticleEffectByName(State->Root);
-    HiddenEmitters = std::move(State->HiddenEmitters);
-    EffectUnsaved = State->Unsaved;
-    if (!SelectedEmitter.empty() && !Effect["emitters"].Contains(SelectedEmitter)) {
-        SelectedEmitter.clear();
+    Effect.Root = runtime::Runtime::KeyParticleEffectByName(State->Root);
+    Effect.HiddenEmitters = std::move(State->HiddenEmitters);
+    Effect.Unsaved = State->Unsaved;
+    if (!Effect.SelectedEmitter.empty() && !Effect.Root["emitters"].Contains(Effect.SelectedEmitter)) {
+        Effect.SelectedEmitter.clear();
     }
     return true;
 }
 
-void EditorSession::ImplState::UpdateEmitterRows() {
-    EditorShellResource& State = Shell.GetResource();
-    State.Entities.clear();
-    for (const core::Json& Ordered : Effect["emitter_order"].Elements()) {
-        const std::string Name = Ordered.IsString() ? *Ordered.AsString() : std::string();
-        if (!MatchesSearch(Name, OutlinerSearch)) {
-            continue;
-        }
-        State.Entities.push_back(
-            EditorEntityItem{
-                .Name = Name,
-                .Text = Name,
-                .Style = Name == SelectedEmitter ? "editor_selected" : "row",
-                .VisibilityIcon =
-                    std::ranges::contains(HiddenEmitters, Name) ? "editor.icon.eye_off" : "editor.icon.eye",
-            }
-        );
-    }
-    State.OutlinerCount = std::format(
-        "{}  ·  {} emitters",
-        std::string_view(EffectPath).substr(EffectPath.find_last_of('/') + 1u),
-        Effect["emitter_order"].Size()
-    );
-}
-
 void EditorSession::ImplState::UpdateEffectRows() {
-    EditorShellResource& State = Shell.GetResource();
-    InspectorRows = FieldRows{};
-    State.InspectorCanAdd = false;
-    State.InspectorCanOpenPrefab = false;
-    State.InspectorTitle = std::string(std::string_view(EffectPath).substr(EffectPath.find_last_of('/') + 1u));
-    State.InspectorNote = EffectUnsaved ? "Particle effect  ·  not saved yet" : "Particle effect";
-    InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Play, "Play from the start");
-    const agent::SceneRecorder& Recorder = Commands->GetRecorder();
-    InspectorRows.AddButton(
+    auto& State = Editor.Shell.GetResource<EditorDetailsResource>();
+    FieldRows Shown;
+    State.CanAdd = false;
+    State.CanOpenPrefab = false;
+    State.Title = std::string(std::string_view(Effect.Path).substr(Effect.Path.find_last_of('/') + 1u));
+    State.Note = Effect.Unsaved ? "Particle effect  ·  not saved yet" : "Particle effect";
+    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Play, "Play from the start");
+    const agent::SceneRecorder& Recorder = Editor.Commands->GetRecorder();
+    Shown.AddButton(
         FieldOwnerKind::Particle,
         {},
         FieldButton::Record,
@@ -102,18 +77,16 @@ void EditorSession::ImplState::UpdateEffectRows() {
             ? std::format("Record {} seconds", EffectRecordingSec)
             : std::format("Recording... {:.0f}%", Recorder.GetProgress() * 100.0f)
     );
-    InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, "Add an emitter");
-    if (EffectUnsaved) {
-        InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Reset, "Reset to the file");
+    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, "Add an emitter");
+    if (Effect.Unsaved) {
+        Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Reset, "Reset to the file");
     }
-    Particles.AddRows(Effect, SelectedEmitter, Sections, InspectorRows);
-    InspectorRows.KeepMatching(DetailsSearch);
-    DrawValuePreviews("details", InspectorRows, Shell);
-    State.InspectorRows = std::move(InspectorRows.Items);
+    Particles.AddRows(Effect.Root, Effect.SelectedEmitter, Details.GetSections(), Shown);
+    Details.ShowRows(std::move(Shown));
 }
 
 void EditorSession::ImplState::PatchEffect(core::Json Patch) {
-    RunAsPerson("particle_patch", {{"path", EffectPath}, {"patch", std::move(Patch)}});
+    Editor.RunAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", std::move(Patch)}});
 }
 
 void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
@@ -122,7 +95,7 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             SaveSceneAndModifiedTuning();
             return;
         case FieldButton::Reset:
-            RunAsPerson("particle_reset", {{"path", EffectPath}});
+            Editor.RunAsPerson("particle_reset", {{"path", Effect.Path}});
             return;
         case FieldButton::Play:
             ShowOnlyEmitters(ListShownEmitters());
@@ -133,9 +106,9 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             return;
         case FieldButton::Add:
             if (Row.Owner.empty()) {
-                PatchEffect(ParticlePanel::MakeNewEmitter(Effect).Patch);
+                PatchEffect(ParticlePanel::MakeNewEmitter(Effect.Root).Patch);
             } else {
-                SelectedEmitter = Row.Owner;
+                Effect.SelectedEmitter = Row.Owner;
                 OpenDialog(EditorDialog::AddComponent);
             }
             return;
@@ -148,7 +121,7 @@ void EditorSession::ImplState::RecordEffect() {
     StartRecording(std::move(Wanted));
 }
 
-std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
+std::vector<DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
     std::vector<DialogChoice> Choices;
     const auto Offer = [&](ParticlePanel::Addition Addition) {
         Choices.push_back(
@@ -161,19 +134,19 @@ std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::Li
             }
         );
     };
-    if (!SelectedEmitter.empty()) {
-        for (ParticlePanel::Addition& Addition : Particles.ListAdditions(Effect, SelectedEmitter)) {
+    if (!Effect.SelectedEmitter.empty()) {
+        for (ParticlePanel::Addition& Addition : Particles.ListAdditions(Effect.Root, Effect.SelectedEmitter)) {
             Offer(std::move(Addition));
         }
     }
-    Offer(ParticlePanel::MakeNewEmitter(Effect));
+    Offer(ParticlePanel::MakeNewEmitter(Effect.Root));
     return Choices;
 }
 
 std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {
     std::vector<std::string> Shown;
-    for (const auto& [Name, Unused] : Effect["emitters"].Members()) {
-        if (!std::ranges::contains(HiddenEmitters, Name)) {
+    for (const auto& [Name, Unused] : Effect.Root["emitters"].Members()) {
+        if (!std::ranges::contains(Effect.HiddenEmitters, Name)) {
             Shown.push_back(Name);
         }
     }
@@ -182,10 +155,10 @@ std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {
 
 void EditorSession::ImplState::ShowOnlyEmitters(const std::vector<std::string>& Names) {
     if (Names.empty()) {
-        StatusBanner = "At least one emitter stays shown";
+        Editor.StatusBanner = "At least one emitter stays shown";
         return;
     }
-    RunAsPerson("particle_play", {{"path", EffectPath}, {"only_emitters", Names}});
+    Editor.RunAsPerson("particle_play", {{"path", Effect.Path}, {"only_emitters", Names}});
 }
 
 void EditorSession::ImplState::ToggleEmitter(const std::string& Name) {
