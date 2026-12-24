@@ -148,7 +148,7 @@ struct RenderScreenEffectSettings {
 };
 
 struct RenderAdvancedSettings {
-    f32 SunShadowFilterScale = 1.25f;
+    f32 SunShadowFilterScale = 1.0f;
     f32 LocalShadowFilterScale = 1.0f;
 
     u32 ContactShadowSteps = 24;

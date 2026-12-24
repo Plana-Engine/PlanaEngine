@@ -348,7 +348,6 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
         return 1.0;
     }
 
-    float TexelRadius = Globals.ShadowPcfRadius;
     float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPosition + LightDirection, 1.0));
     float3 Across =
         normalize(cross(LightDirection, (abs(LightDirection.y) < 0.99) ? float3(0.0, 1.0, 0.0)
@@ -356,23 +355,15 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPosition + Across, 1.0));
     float DepthPerMeter = abs(ClipAlongLight.z - ShadowClip.z);
     float UvPerMeter = 0.5 * length(ClipAcross.xy - ShadowClip.xy);
-    float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
+    float TexelMeters = Globals.SunShadowTexel * Globals.SunShadowFilterScale / max(UvPerMeter, 1e-6);
     float NdotL = saturate(dot(GeomNormal, LightDirection));
     float TangentAngle = min(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 1e-3), 5.0);
     float SlopeBiasMeters = TexelMeters * (0.5 + 2.0 * TangentAngle);
     float RefDepth = saturate(ShadowNdc.z - SlopeBiasMeters * DepthPerMeter);
 
-    float Sum = 0.0;
-    [unroll]
-    for (int Dy = -1; Dy <= 1; ++Dy) {
-        [unroll]
-        for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 Offset = float2(float(Dx), float(Dy)) * TexelRadius;
-            Sum += SampleShadowTap(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex],
-                                   ShadowUv + Offset, float(CascadeIndex), RefDepth, ReceiverCharacter);
-        }
-    }
-    return Sum / 9.0;
+    return SampleShadowSmooth(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex], ShadowUv,
+                              Globals.SunShadowTexel, Globals.SunShadowFilterScale, float2(0.0, 0.0),
+                              float2(1.0, 1.0), float(CascadeIndex), RefDepth, ReceiverCharacter);
 }
 
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
