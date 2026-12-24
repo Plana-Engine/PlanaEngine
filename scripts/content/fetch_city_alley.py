@@ -267,6 +267,9 @@ def facing(yaw):
     return transform(rotation_matrix(0.0, yaw, 0.0), (0.0, 0.0, -1.0))
 
 
+HOUSE_DEPTH_M = 3 * BAY_M
+
+
 def bay_width(piece):
     return 2 * BAY_M if "garage" in piece else BAY_M
 
@@ -366,14 +369,23 @@ def build_street(level):
              "window_centered_double_02", "window_centered_large_02"]]  # fmt: skip
     ends += [[f"{FACTORY_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2)]
     facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
+    # The ends of the alley's houses on those streets have no windows: their rooms would lie across the alley's rooms.
+    for side, asset, floors in ((-1, "modular_urban_apartments_facade", 4), (1, "modular_factory_facade", 3)):
+        for z, yaw in ((far, 0.0), (near, 180.0)):
+            plain = "standard_standard_01"
+            rows = [[plain, "door_centered_small_01", plain]] + [[plain] * 3] * (floors - 1)
+            left = half if side > 0 else -half - HOUSE_DEPTH_M
+            start = left if yaw else left + HOUSE_DEPTH_M
+            facade(level, asset, rows, (start, 0.0, z), yaw, generator, 0.0)
     # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
     wall = (0.3, 0.28, 0.26)
-    level.box("BodyLeft", [-12.0, 0.0, far], [-half - ROOMS_END_M, 12.1, near], wall)
-    level.box("BodyRight", [half + ROOMS_END_M, 0.0, far], [12.0, 9.1, near], wall)
+    outer = half + HOUSE_DEPTH_M
+    level.box("BodyLeft", [-outer, 0.0, far + 0.3], [-half - ROOMS_END_M, 12.1, near - 0.3], wall)
+    level.box("BodyRight", [half + ROOMS_END_M, 0.0, far + 0.3], [outer, 9.1, near - 0.3], wall)
     level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - ROOMS_END_M], wall)
     level.box("BodyNear", [-9.0, 0.0, 22.0 + ROOMS_END_M], [9.0, 9.1, 28.0], wall)
     for side, top in ((-1, 12.1), (1, 9.1)):  # Gable ends, which also close the rooms off from the sky.
-        for z0, z1 in ((far, far + 0.02), (near - 0.02, near)):
+        for z0, z1 in ((far + 0.01, far + 0.02), (near - 0.02, near - 0.01)):
             x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
             level.box("Gable", [x0, 0.0, z0], [x1, top, z1], wall)
         x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
