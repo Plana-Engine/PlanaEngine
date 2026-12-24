@@ -37,7 +37,7 @@ bool IsLanguageCode(std::string_view Code) {
 
 std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
     if (Purpose == UiPurpose::Editor) {
-        return {std::format("engine://editor/localization/{}.json", Language)};
+        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
     }
     return {
         std::format("engine://localization/engine_{}.json", Language),

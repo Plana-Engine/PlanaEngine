@@ -289,6 +289,8 @@ enum class UiPurpose : u8 {
     Editor,
 };
 
+inline constexpr std::string_view EditorStringTableFolder = "engine://editor/localization/";
+
 struct UiWorldConfig {
     UiPurpose Purpose = UiPurpose::Runtime;
     UiFileReader ReadFile;

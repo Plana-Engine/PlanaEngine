@@ -145,7 +145,7 @@ ContentCheck Runtime::CheckContent() const {
                 Checked = Kind->Check(Path, *Json);
             } else if (Path.contains("://config/")) {
                 Checked = CheckTuning(Active, Path, *Json);
-            } else if (Path.contains("://localization/")) {
+            } else if (Path.contains("://localization/") || Path.starts_with(ui::EditorStringTableFolder)) {
                 Checked = CheckStringTable(*Json);
             } else if (!std::ranges::contains(ui::UiStyleFiles, std::string_view(Path))) {
                 Checked = core::Fail(
