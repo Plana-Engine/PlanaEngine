@@ -1,0 +1,156 @@
+{
+  "schema_version": 5,
+  "cancel_action": "showcase.open_level",
+  "input_mode": "menu",
+  "screen": "level_menu",
+  "entities": [
+    {
+      "name": "level_menu",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "slab",
+      "components": {
+        "ChildOf": {
+          "parent": "level_menu"
+        },
+        "Node": {
+          "height": "900px",
+          "left": "-200px",
+          "position_type": "Absolute",
+          "top": "700px",
+          "width": "2400px"
+        },
+        "Panel": {
+          "style": "ivory"
+        },
+        "UiTransform": {
+          "rotation": -7
+        }
+      }
+    },
+    {
+      "name": "title_block",
+      "components": {
+        "ChildOf": {
+          "parent": "level_menu"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "60px",
+          "position_type": "Absolute",
+          "top": "70px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-260, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -7
+        }
+      }
+    },
+    {
+      "name": "engine",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "title_block"
+        },
+        "Text": {
+          "key": "level_menu.engine",
+          "style": "poster_cover"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "showcase",
+      "components": {
+        "ChildOf": {
+          "parent": "title_block"
+        },
+        "Node": {
+          "margin_left": "170px",
+          "margin_top": "-70px"
+        },
+        "Text": {
+          "key": "level_menu.showcase",
+          "style": "poster_cover"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "levels",
+      "components": {
+        "ChildOf": {
+          "parent": "level_menu"
+        },
+        "Node": {
+          "column_gap": "16px",
+          "flex_direction": "Column",
+          "left": "830px",
+          "position_type": "Absolute",
+          "row_gap": "16px",
+          "top": "800px",
+          "width": "1010px"
+        },
+        "UiList": {
+          "from": "LevelMenu.levels",
+          "template": "game://ui/level_row.ui.json"
+        },
+        "UiTransform": {
+          "rotation": -7
+        }
+      }
+    },
+    {
+      "name": "hint",
+      "components": {
+        "ChildOf": {
+          "parent": "level_menu"
+        },
+        "Node": {
+          "left": "290px",
+          "position_type": "Absolute",
+          "top": "935px"
+        },
+        "Text": {
+          "key": "level_menu.hint",
+          "style": "poster_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiTransform": {
+          "rotation": -7
+        }
+      }
+    }
+  ]
+}

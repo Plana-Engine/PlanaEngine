@@ -96,7 +96,7 @@ public:
     [[nodiscard]] Entry* Find(world::EntityId Entity) noexcept;
     void Prune(u64 Frame);
 
-    [[nodiscard]] const UiAtlasGlyph* FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex);
+    [[nodiscard]] const UiAtlasGlyph* FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, f32 EmPixels);
     void ClearAtlas();
     [[nodiscard]] u64 GetAtlasGeneration() const noexcept;
     [[nodiscard]] UiGlyphAtlasInfo GetAtlas() const noexcept;
