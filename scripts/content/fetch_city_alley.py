@@ -276,6 +276,7 @@ class Level:
 
 BAY_M = 3.0
 FLOOR_M = 3.0
+ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its window.
 
 
 def bay_width(piece):
@@ -307,8 +308,10 @@ def facade(level, asset, floors, position, yaw, generator, crown_height):
             if "window" in piece:
                 lit = level.night and generator.random() < 0.42
                 room = generator.choice(("room_warm", "room_warm", "room_cool")) if lit else "room_dark"
-                center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, 0.55))
-                level.kit(room, [position[i] + center[i] for i in range(3)], yaw)
+                curtains = "half" if round(along / BAY_M + 2 * floor) % 3 == 0 else "open"
+                center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, ROOM_FRONT_M))
+                # The facade and the building's body already keep the sun out.
+                level.kit(f"{room}_{curtains}", [position[i] + center[i] for i in range(3)], yaw, cast_shadows=False)
             for bay in range(round(width / BAY_M)):
                 bay_end = along + (bay + 1) * BAY_M
                 if floor + 1 < len(floors):
@@ -377,7 +380,7 @@ def build_street(level):
     facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
     # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
     wall = (0.3, 0.28, 0.26)
-    inside = 0.75
+    inside = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05
     level.box("BodyLeft", [-12.0, 0.0, far], [-half - inside, 12.1, near], wall)
     level.box("BodyRight", [half + inside, 0.0, far], [12.0, 9.1, near], wall)
     level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - inside], wall)
