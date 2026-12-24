@@ -25,7 +25,8 @@ struct GpuMaterialData;
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 SimplifyErrorRelative = 0.0f;
+    // How far the level strays from the full mesh before the object is scaled.
+    f32 SimplifyErrorM = 0.0f;
 };
 
 struct GpuSubmeshDrawSlice {
