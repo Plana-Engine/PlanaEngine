@@ -344,6 +344,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+- **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도를 저장합니다.
+  화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
+  안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
@@ -389,6 +392,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 배포본 공개 | 키를 가진 사람이 자기 PC에서 `scripts/release/publish_release.ps1` 실행 (서명이 곧 승인이고, 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받음) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
+| 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
