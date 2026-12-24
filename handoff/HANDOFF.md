@@ -16,7 +16,20 @@ Each becomes its own pull request; none may be opened, and none of these branche
 | `claude/next-bundle-b` | Image quality and speed: white specks, prepass depth, wires, arms, hair rim, lamp and sun shadow filters, mip bias, far side of toon characters |
 | `claude/next-bundle-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 
-Newer rounds sit on top of `claude/next-bundle-c`.
+Newer rounds sit on top of `claude/next-bundle-c`, newest tip `claude/next-decal-clusters`:
+
+- `claude/next-puddle-rim`: no bright line at the shore of puddles (belongs with the reflections of bundle A).
+- `claude/next-decal-clusters`: a decal is listed only in the clusters its box reaches (belongs in bundle B).
+
+Golden images, measured on Lavapipe against those in main:
+
+| After | What fails its limit |
+|---|---|
+| A | nothing; `lookdev_day_medium_taa` is already recorded in A, as approved |
+| A + B + C | `lookdev_day_medium`, `lookdev_day_medium_fxaa`, `lookdev_day_medium_taa`, `lookdev_night_face`, `cli_point_shadow`: exactly the approved five |
+
+C changes scripts only, so all of these come from B. `horror_lobby_flashlight` and `agent_scene` move a little, within their limits.
+
 `claude/next-rough-ray-noise` is the main line before the port, for lookup only.
 
 15cd593ed "Shade the side of toon characters away from the light": the owner picked option 2 (strong shade) on a card,
@@ -77,8 +90,9 @@ A custom shader's load time was not measured.
 
 ## GPU time (RTX 5080, 1920x1080, reflections High, alley wide view)
 
-Night limit 5.7 ms. Now: day 3.48, night 5.52 to 5.58.
-Close view: day 2.87, night 4.55 to 4.69.
+Night limit 5.7 ms. Night wide view on the newest tip: 5.69 to 5.74.
+The stains of bundle C cost 0.12 (0.07 of it in the depth prepass) and its window rooms 0.1; box clusters win back 0.05.
+Reading the noise of LayeredSurface.slang for one axis only won nothing.
 Largest night passes: main surface pass 1.6 (0.95 of it local lights, 0.33 of that shadow filtering), reflection trace
 0.74, depth prepass 0.36, lamp shadow atlas 0.27, ray scene update 0.22.
 
@@ -91,10 +105,7 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 
 ## Gaps still open, roughly by how much a player notices
 
-1. A bright line, one pixel wide, at the shore of puddles while the camera walks (reflections High).
-   Cause found: the
-   smooth water takes in the reflection history of the rough road beside it.
-   Next in work, on `claude/next-bundle-c`.
+1. (Done: the bright line at the shore of puddles.)
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
 3. (Done: thin bars and pipes reflect the right light since "Trace a ray for thin parts", in bundle A.)
 4. The mesh of air conditioners sparkles in motion.
