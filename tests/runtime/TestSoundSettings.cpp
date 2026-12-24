@@ -44,6 +44,13 @@ TEST_CASE("The sound section keeps only changed volumes and refuses one outside 
     REQUIRE(Read);
     CHECK(*Read == Quieter);
 
+    const world::SoundSettingsResource Headphones{.Headphones = true};
+    CHECK(world::SoundSettingsToJson(Headphones) == core::Json{{"headphones", true}});
+    const core::Result<world::SoundSettingsResource> ReadHeadphones =
+        world::SoundSettingsFromJson(core::Json{{"headphones", true}});
+    REQUIRE(ReadHeadphones);
+    CHECK(*ReadHeadphones == Headphones);
+
     CHECK_FALSE(world::SoundSettingsFromJson(core::Json{{"music_volume", 1.5f}}));
     CHECK_FALSE(world::SoundSettingsFromJson(core::Json{{"music_volume", -0.1f}}));
     CHECK_FALSE(world::SoundSettingsFromJson(core::Json{{"noise_volume", 0.5f}}));
@@ -77,6 +84,12 @@ TEST_CASE(
             ReadJsonFile(Saves.Path / "settings.json")["sound"] ==
             core::Json{{"music_volume", 0.75f}, {"effects_volume", 0.5f}}
         );
+        CHECK(Engine.GetAudioEngine().Inspect()["headphones"] == false);
+        World.SendRequest(world::SoundSettingsRequest{.Headphones = true});
+        REQUIRE(Engine.StepFrames(2) == 2u);
+        CHECK(Engine.GetAudioEngine().Inspect()["headphones"] == true);
+        World.SendRequest(world::SoundSettingsRequest{.Headphones = false});
+        REQUIRE(Engine.StepFrames(1) == 1u);
         Engine.ClearWorldScene("next");
         REQUIRE(Engine.StepFrames(1) == 1u);
         CHECK(VolumesOf(Engine).EffectsVolume == 0.5f);

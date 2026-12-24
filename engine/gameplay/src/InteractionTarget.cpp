@@ -53,18 +53,10 @@ template <typename VectorType>
     world::EntityId Target
 ) {
     constexpr f64 ClearanceM = 1.0e-3;
-    const core::DVec3 Delta = Point.OffsetFrom(Origin);
-    const f64 LengthM = glm::length(Delta);
-    if (LengthM <= ClearanceM) {
-        return true;
-    }
     const std::array Ignored{Interactor, Target};
-    const physics::RaycastHit Blocker = Physics.RaycastClosest({
-        .Origin = Origin,
-        .Direction = core::Vec3{Delta / LengthM},
-        .MaxDistance = LengthM - ClearanceM,
-        .Filter = {.IgnoreSensors = true, .IgnoreEntities = Ignored},
-    });
+    const physics::RaycastHit Blocker = Physics.RaycastClosest(
+        physics::RaycastQuery::Between(Origin, Point, ClearanceM, {.IgnoreSensors = true, .IgnoreEntities = Ignored})
+    );
     return !Blocker.Hit;
 }
 

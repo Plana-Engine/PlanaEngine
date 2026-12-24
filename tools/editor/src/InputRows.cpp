@@ -13,10 +13,10 @@ namespace plana::editor {
 
 namespace {
 
-constexpr std::string_view KeysRow = "engine://ui/editor/field_rows/keys.ui.json";
-constexpr std::string_view KeysHeadingRow = "engine://ui/editor/field_rows/keys_heading.ui.json";
+constexpr std::string_view KeysRow = "engine://editor/ui/field_rows/keys.ui.json";
+constexpr std::string_view KeysHeadingRow = "engine://editor/ui/field_rows/keys_heading.ui.json";
 constexpr std::string_view StickNote = " (the gamepad's left stick always moves too)";
-constexpr std::string_view ImageRow = "engine://ui/editor/field_rows/image.ui.json";
+constexpr std::string_view ImageRow = "engine://editor/ui/field_rows/image.ui.json";
 
 std::string WithoutSpaces(std::string_view Text) {
     std::string Result = core::ToLowerAscii(Text);
@@ -168,7 +168,7 @@ std::string KeyText(platform::KeyCode Key) {
     }
     std::string Text;
     for (const char Letter : Name) {
-        if (!Text.empty() && Letter >= 'A' && Letter <= 'Z') {
+        if (!Text.empty() && core::IsAsciiUpper(Letter)) {
             Text += ' ';
         }
         Text += Letter;

@@ -17,6 +17,7 @@ import datetime
 import gzip
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_VERSION = 1
+MAX_NEWS_LINES = 8
 LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 EDITOR_PRODUCT = {
@@ -146,6 +148,18 @@ def describe_contents(manifest: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def list_changes(root: Path, previous_version: str) -> list[str]:
+    """The newest merged changes since a release, without the numbers of their pull requests."""
+    log = subprocess.run(
+        ["git", "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"v{previous_version}..HEAD"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return [re.sub(r" \(#\d+\)$", "", subject) for subject in log.stdout.splitlines()]
+
+
 def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict:
     local_only = find_local_only_content(root)
     if local_only:
@@ -162,14 +176,17 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     empty = [name for name, files in packs.items() if not files]
     if empty:
         raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
+    notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
+    if not notes and arguments.previous:
+        notes = list_changes(root, previous["version"])
     launcher = arguments.output / LAUNCHER_FILE_NAME
     shutil.copyfile(arguments.launcher, launcher)
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "version": arguments.version,
         "release_date": datetime.date.today().isoformat(),
-        "title": arguments.title,
-        "notes": [note.strip() for note in arguments.notes.split(";") if note.strip()],
+        "title": arguments.title or f"새 버전 {arguments.version}",
+        "notes": notes,
         "launcher": describe_asset(launcher, tag),
         "products": [EDITOR_PRODUCT, *(game_product(game) for game in read_released_games(root))],
         "packs": [
@@ -186,8 +203,10 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", required=True, help="such as 0.1.12; the release's tag is v0.1.12")
-    parser.add_argument("--title", required=True, help="headline of the launcher's news")
-    parser.add_argument("--notes", default="", help="lines of the launcher's news, separated by ';'")
+    parser.add_argument("--title", default="", help="headline of the launcher's news, the version when empty")
+    parser.add_argument(
+        "--notes", default="", help="lines of the news, separated by ';'; the changes since --previous when empty"
+    )
     parser.add_argument("--bin", type=Path, required=True, help="bin folder of the windows-release build")
     parser.add_argument("--launcher", type=Path, required=True, help="plana_launcher.exe of the windows-launcher build")
     parser.add_argument("--libraries", type=Path, required=True, help="x64-windows folder of that build")

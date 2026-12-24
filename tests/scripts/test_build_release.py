@@ -53,11 +53,11 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.folder / "runtime/vcruntime140.dll", "runtime")
         write(self.folder / "launcher.exe", "launcher")
 
-    def build(self, version: str, previous: Path | None = None) -> dict:
+    def build(self, version: str, previous: Path | None = None, notes: str = "one; two ;") -> dict:
         arguments = argparse.Namespace(
             version=version,
             title="title",
-            notes="one; two ;",
+            notes=notes,
             bin=self.folder / "bin",
             launcher=self.folder / "launcher.exe",
             libraries=self.folder / "libraries",
@@ -82,7 +82,6 @@ class BuildReleaseTest(unittest.TestCase):
         )
         self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
         self.assertEqual(manifest["notes"], ["one", "two"])
-        self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
             self.assertEqual(archive.getnames(), paths["sample"])
 
@@ -94,6 +93,18 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(tags, {"program": "v1", "libraries": "v1", "content": "v2", "cooked": "v1", "sample": "v1"})
         self.assertTrue((self.folder / "2/content.tar.gz").exists())
         self.assertFalse((self.folder / "2/program.tar.gz").exists())
+
+    def test_news_are_the_changes_since_the_last_release(self) -> None:
+        def git(*arguments: str) -> None:
+            identity = ["-c", "user.name=test", "-c", "user.email=test"]
+            subprocess.run(["git", *identity, *arguments], cwd=self.root, check=True, capture_output=True)
+
+        self.build("1")
+        git("commit", "--message", "Released (#1)")
+        git("tag", "v1")
+        git("commit", "--allow-empty", "--message", "문 여는 소리 추가 (#2)")
+        manifest = self.build("2", self.folder / "1/manifest.json", notes="")
+        self.assertEqual(manifest["notes"], ["문 여는 소리 추가"])
 
     def test_same_files_give_the_same_archive(self) -> None:
         first = self.build("1")

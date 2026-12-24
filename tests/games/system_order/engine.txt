@@ -7,6 +7,7 @@ Input runtime.sequences
     <- audio.update (After in runtime.sequences)
     <- gameplay.end_player_joins (After in runtime.sequences)
     <- runtime.record_tick_start_poses (After in runtime.sequences)
+Input water.load_flows
 Input world.sync_tick_start_transforms
 PrePhysics gameplay.kinematic_mover
     <- gameplay.ragdoll_activation (Before in gameplay.ragdoll_activation)
@@ -14,6 +15,7 @@ PrePhysics gameplay.ragdoll_activation
     <- gameplay.root_motion_handoff (reads Transform)
 PrePhysics gameplay.root_motion_handoff
 PrePhysics navigation.follow_paths
+PrePhysics water.float_bodies
 Physics anim.ragdoll_pose
     <- gameplay.humanoid_post_physics (Before in gameplay.humanoid_post_physics)
     <- gameplay.humanoid_post_physics (takes AnimationRagdollPoseRequest)

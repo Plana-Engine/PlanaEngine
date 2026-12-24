@@ -200,7 +200,7 @@ private:
     runtime::GameLibrary* Library = nullptr;
     std::optional<agent::RebuildRestartOptions> RestartRequested;
     // The build that runs now and what was asked for it.
-    agent::AiChatRebuild Rebuild;
+    agent::AiChatRebuild Rebuild{platform::Utf8ToPath(platform::GetCurrentExecutablePath())};
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
     std::string EngineNotice;

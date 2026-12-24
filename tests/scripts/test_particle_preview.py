@@ -76,9 +76,12 @@ class SceneTest(unittest.TestCase):
                 scene = json.load(handle)
         entities = {entity["name"]: entity["components"] for entity in scene["entities"]}
         self.assertEqual(
-            entities["PreviewCamera"]["Prefab"]["path"], "engine://prefabs/particle_preview/day_camera.prefab.json"
+            entities["PreviewCamera"]["Prefab"]["path"],
+            "engine://editor/prefabs/particle_preview/day_camera.prefab.json",
         )
-        self.assertEqual(entities["Stage"]["Prefab"]["path"], "engine://prefabs/particle_preview/day_stage.prefab.json")
+        self.assertEqual(
+            entities["Stage"]["Prefab"]["path"], "engine://editor/prefabs/particle_preview/day_stage.prefab.json"
+        )
         self.assertEqual(
             entities["Effect"]["ParticleEffect"],
             {"effect_path": "game://particles/fire.particle.json", "playback": "Once"},
@@ -88,7 +91,9 @@ class SceneTest(unittest.TestCase):
     def test_stage_prefabs_exist(self):
         for stage in particle_preview.STAGES:
             for kind in ("camera", "stage"):
-                path = os.path.join(ROOT, "content", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json")
+                path = os.path.join(
+                    ROOT, "content", "editor", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json"
+                )
                 self.assertTrue(os.path.isfile(path), path)
 
     def test_looping_effect_leaves_once_out(self):

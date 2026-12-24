@@ -55,12 +55,12 @@ constexpr f32 PreviewMeshRadiusM = 0.35f;
 asset::MeshLease RegisterCameraPreviewMesh(runtime::Runtime& Engine) {
     asset::MeshAssetData Mesh;
     Mesh.Header.BoundingSphere = {0.0f, 0.0f, 0.0f, PreviewMeshRadiusM};
-    return Engine.GetAssetManager().RegisterMemoryMesh("engine://models/editor_camera/mesh_0", std::move(Mesh));
+    return Engine.GetAssetManager().RegisterMemoryMesh("engine://editor/models/editor_camera/mesh_0", std::move(Mesh));
 }
 
 usize CountCameraPreviews(const render::RenderScene& Scene) {
     return static_cast<usize>(std::ranges::count_if(Scene.Objects, [](const render::RenderObject& Object) {
-        return Object.CookedMeshPath.starts_with("engine://models/editor_camera");
+        return Object.CookedMeshPath.starts_with("engine://editor/models/editor_camera");
     }));
 }
 

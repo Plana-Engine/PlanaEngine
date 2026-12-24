@@ -1,41 +1,49 @@
 name: Release
 
-# Builds the engine people without the source get, and the installer (tools/launcher) that fetches it. Started by hand
-# only, and publishes nothing: the run's `release-preview` artifact holds the installer and contents.txt, the list of
-# every file a release would hand out. The key holder signs that preview with sign_release.ps1
-# (scripts/release), and publish_release.yml publishes the run with that signature.
+# Builds what people without the source get and makes it this repository's latest release, where every installed launcher
+# finds it, each time main changes something they receive. One release runs at a time, and the next one takes everything
+# that was merged meanwhile.
+# To take a bad release back, revert on main and start this: launchers accept no older version. Never delete a release:
+# later ones point to the packs that did not change since.
 on:
+  push:
+    branches: [main]
+    paths: ["**", "!.github/**", "!docs/**", "!tests/**", "!**/*.md", "!scripts/**", "scripts/release/**"]
   workflow_dispatch:
     inputs:
       title:
-        description: Headline of the launcher's news
-        required: true
+        description: Headline of the launcher's news, the version when empty
+        default: ""
       notes:
-        description: Lines of the launcher's news, separated by ';'. Everyone can read them
-        required: false
+        description: Lines of the launcher's news, separated by ';'. The changes since the last release when empty
         default: ""
 
-# Compilers, package managers and actions of others run here, so this job may change nothing on GitHub.
 permissions:
   contents: read
 
-concurrency:
+concurrency: # A waiting run gives way to a newer one.
   group: release
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
-  release:
+  # Compilers, package managers and actions of others run here, so this job may change nothing and sees no key.
+  build:
     name: Build
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     timeout-minutes: 240
     env:
       VERSION: 0.1.${{ github.run_number }}
-      RELEASES_REPOSITORY: ${{ github.repository }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # The news names the changes since the last release.
 
       - name: Install ffmpeg
         shell: pwsh
@@ -88,7 +96,7 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP "release"
           $previous = Join-Path $env:RUNNER_TEMP "previous.json"
           $arguments = @()
-          $latest = "https://github.com/$env:RELEASES_REPOSITORY/releases/latest/download/manifest.json"
+          $latest = "https://github.com/$env:GH_REPO/releases/latest/download/manifest.json"
           curl.exe -fsSL -o $previous $latest
           if ($LASTEXITCODE -eq 0) {
             # The new manifest repeats the entries of packs that did not change, so they must be ours too.
@@ -116,7 +124,7 @@ jobs:
         run: |
           $release = Join-Path $env:RUNNER_TEMP "release"
           $engine = Join-Path $env:RUNNER_TEMP "engine"
-          $repository = "https://github.com/$env:RELEASES_REPOSITORY"
+          $repository = "https://github.com/$env:GH_REPO"
           New-Item -ItemType Directory $engine | Out-Null
           $manifest = Get-Content "$release/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
           foreach ($pack in $manifest.packs) {
@@ -137,21 +145,75 @@ jobs:
             }
           }
 
-      - name: Upload the preview
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-preview
-          path: |
-            ${{ runner.temp }}/release/PlanaEngineSetup.exe
-            ${{ runner.temp }}/release/manifest.json
-            ${{ runner.temp }}/release/contents.txt
-          retention-days: 30
-
-      # What publish_release.yml hands out once it is signed.
       - name: Upload the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
           path: ${{ runner.temp }}/release
-          retention-days: 30
+          retention-days: 7
           compression-level: 0
+
+      - name: Upload the manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: manifest
+          path: ${{ runner.temp }}/release/manifest.json
+          retention-days: 7
+
+  # The only job that sees the key: nothing of the build and no code of others runs next to it.
+  sign:
+    name: Sign
+    needs: build
+    environment: release
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      signature: ${{ steps.sign.outputs.signature }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Download the manifest
+        shell: pwsh
+        run: gh run download $env:GITHUB_RUN_ID --name manifest --dir $env:RUNNER_TEMP
+
+      - name: Sign the manifest
+        id: sign
+        shell: pwsh
+        env:
+          PLANA_RELEASE_KEY: ${{ secrets.PLANA_RELEASE_KEY }}
+          PLANA_RELEASE_KEY_PASSWORD: ${{ secrets.PLANA_RELEASE_KEY_PASSWORD }}
+        run: |
+          $signature = & scripts/release/sign_release.ps1 -ManifestFile (Join-Path $env:RUNNER_TEMP "manifest.json")
+          "signature=$signature" >> $env:GITHUB_OUTPUT
+
+  publish:
+    name: Publish
+    needs: [build, sign]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check and publish
+        shell: pwsh
+        env:
+          SIGNATURE: ${{ needs.sign.outputs.signature }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $release = Join-Path $env:RUNNER_TEMP "release"
+          gh run download $env:GITHUB_RUN_ID --name release --dir $release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & scripts/release/verify_release.ps1 -Folder $release -Signature $env:SIGNATURE
+          Set-Content (Join-Path $release "manifest.json.sig") $env:SIGNATURE -Encoding ascii
+          $manifest = Get-Content (Join-Path $release "manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
+          $files = @(Get-ChildItem $release -File | Where-Object Name -ne contents.txt | ForEach-Object FullName)
+          gh release create "v$($manifest.version)" $files --target $env:GITHUB_SHA --title $manifest.title --notes "" --latest
+          exit $LASTEXITCODE

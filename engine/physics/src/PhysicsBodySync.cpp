@@ -6,6 +6,7 @@
 #include <format>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -869,6 +870,83 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
     );
 }
 
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    JPH::BodyID BodyId,
+    std::optional<f32> FixedDensityKgPerCubicM,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    constexpr f32 WaterDensityKgPerCubicM = 1000.0f;
+    constexpr f32 LinearDrag = 0.5f;
+    constexpr f32 AngularDrag = 0.5f;
+    constexpr f32 WaveDampingPerSec = 1.0f;
+    JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+    // A body at rest stays asleep, or everything that floats would be simulated for ever.
+    if (!Lock.Succeeded() || !Lock.GetBody().IsDynamic() || !Lock.GetBody().IsActive()) {
+        return;
+    }
+    JPH::Body& Body = Lock.GetBody();
+    f32 VolumeCubicM = 0.0f;
+    f32 SubmergedCubicM = 0.0f;
+    JPH::Vec3 CenterOfBuoyancy = JPH::Vec3::sZero();
+    Body.GetSubmergedVolume(
+        ToJoltRVec3(Water.WaterSurface),
+        JPH::Vec3::sAxisY(),
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy
+    );
+    if (SubmergedCubicM <= 0.0f) {
+        return;
+    }
+    const f32 InverseMass = Body.GetMotionProperties()->GetInverseMass();
+    const f32 DensityKgPerCubicM = FixedDensityKgPerCubicM.value_or(1.0f / (InverseMass * VolumeCubicM));
+    const f32 WaterToBodyDensity = WaterDensityKgPerCubicM / DensityKgPerCubicM;
+    const f32 SubmergedFraction = SubmergedCubicM / VolumeCubicM;
+    const JPH::Vec3 WaterVelocity = ToJoltVec3(Water.WaterVelocityMps);
+    // On its way up a body can hang almost still for a moment, which Jolt takes for rest.
+    if (WaterToBodyDensity > 1.0f && SubmergedFraction > 0.99f) {
+        Body.ResetSleepTimer();
+    }
+    // Jolt drags the whole body however little of it is in the water, so the drag is scaled to the part that is.
+    Body.ApplyBuoyancyImpulse(
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy,
+        WaterToBodyDensity,
+        LinearDrag * SubmergedFraction,
+        AngularDrag,
+        WaterVelocity,
+        ToJoltVec3(GravityMps2),
+        DeltaSec
+    );
+    // That drag fades with the square of the speed. The waves a body makes also stop its slow bobbing.
+    const f32 Damping = std::min(WaveDampingPerSec * DeltaSec * WaterToBodyDensity * SubmergedFraction, 1.0f);
+    Body.AddImpulse((WaterVelocity - Body.GetLinearVelocity()) * (Damping / InverseMass));
+}
+
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    const auto Ragdoll = Sim.RagdollsByEntity.find(Entity);
+    if (Ragdoll == Sim.RagdollsByEntity.end()) {
+        ApplyBuoyancy(Sim, Sim.FindBodyId(Entity), std::nullopt, Water, GravityMps2, DeltaSec);
+        return;
+    }
+    // The capsules of a ragdoll are thinner than the person, so their volume does not say how it floats. Lighter
+    // than a person is, for the air in lungs and clothes.
+    constexpr f32 PersonDensityKgPerCubicM = 850.0f;
+    for (const JPH::BodyID Limb : Ragdoll->second->RagdollInstance->GetBodyIDs()) {
+        ApplyBuoyancy(Sim, Limb, PersonDensityKgPerCubicM, Water, GravityMps2, DeltaSec);
+    }
+}
+
 }  // namespace
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
@@ -883,6 +961,9 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
 
     for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
+    }
+    for (const BodyBuoyancyRequest& Water : TargetWorld.TakeRequests<BodyBuoyancyRequest>()) {
+        ApplyBuoyancy(Sim, TargetWorld.Resolve(Water.Target), Water, Impl->Config.Gravity, FixedDeltaSec);
     }
     StepCharacters(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
