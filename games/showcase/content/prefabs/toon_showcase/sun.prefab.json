@@ -19,6 +19,19 @@
         },
         "Tag": {
           "tag": "Environment"
+        },
+        "Toon": {
+          "ramp_hair_deep_shadow_tint": [0.5, 0.44, 0.7],
+          "ramp_hair_shadow_tint": [0.7, 0.62, 0.84],
+          "shading_ambient_scale": 0.7,
+          "shading_hair_specular_strength": 0.34,
+          "shading_hair_spherical_blend": 0.85,
+          "shading_hair_view_lock_blend": 0.45,
+          "shading_light_max_ratio": 0.92,
+          "shading_rim_dark_strength": 0.0,
+          "shading_rim_shadow_side_scale": 0.9,
+          "shading_rim_strength": 2.2,
+          "shading_rim_width_pixels": 4.0
         }
       }
     }
