@@ -367,7 +367,7 @@ struct RenderVolumetricSettings {
     core::Vec3 AmbientRadianceNits{0.0f, 0.0f, 0.0f};
     f32 MaxDistanceM = 64.0f;
     u32 FroxelTileSizePixels = 8;
-    u32 FroxelSlices = 64;
+    u32 FroxelSlices = 48;
     f32 TemporalBlend = 0.85f;
     bool SpotBeamsEnabled = false;
     u32 BeamMaxLights = 8;
