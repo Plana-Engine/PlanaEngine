@@ -6,7 +6,7 @@
       "name": "row",
       "components": {
         "Button": {
-          "style": "editor_header"
+          "style": "editor_subheader"
         },
         "Node": {
           "align_items": "Center",
@@ -16,10 +16,28 @@
           "padding_right": "4px"
         },
         "Panel": {
-          "style": "editor_tab_row"
+          "style": "editor_subheader"
         },
         "UiAction": {
           "name": "editor.field_header"
+        }
+      }
+    },
+    {
+      "name": "line",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "bottom": "0px",
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "right": "0px"
+        },
+        "Panel": {
+          "style": "editor_line"
         }
       }
     },
@@ -31,16 +49,28 @@
         },
         "Node": {
           "flex_shrink_factor": 0,
-          "width": "16px"
+          "width": "18px"
+        }
+      }
+    },
+    {
+      "name": "arrow_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "arrow"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text"
+          "key": "editor.icon.closed",
+          "style": "editor_icon_muted"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "item.value",
-              "to": "Text.args.text"
+              "to": "Text.key"
             }
           ]
         }

@@ -42,6 +42,7 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
@@ -774,6 +775,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
+        .RandomSeed = Self->ActiveWorld.GetDeterministicSeed(),
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
         .SceneEdits = Self->SceneEdits.ToJson(),
@@ -834,6 +836,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
         Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    Self->SetRandomSeed(Contents->Run.RandomSeed);
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
         .Started = Contents->Run.Played,
@@ -849,7 +852,7 @@ core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
 }
 
 core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved) {
-    world::World Trial(Self->Config.RandomSeed);
+    world::World Trial(Self->ActiveWorld.GetDeterministicSeed());
     world::SystemScheduler TrialSystems;
     RegisterEngineComponents(Trial);
     Trial.GetPrefabs().SetFileSystem(&Self->Vfs);
@@ -1182,6 +1185,7 @@ core::Result<core::Json> Runtime::StopPlay() {
     }
     ResetRuntimeSession();
     Self->Stats.SimTicksExecuted = Self->PlayStart.Tick;
+    Self->ChooseRandomSeed();
     Self->Rewind = {};
     Self->PlayStart = {};
     Self->SimulationPaused = true;
@@ -1268,6 +1272,17 @@ void Runtime::ResetRuntimeSession() {
         State->PauseExited = {};
         State->PauseEntered = {};
     }
+}
+
+void Runtime::Impl::SetRandomSeed(u64 Seed) {
+    ActiveWorld.SetDeterministicSeed(Seed);
+    platform::SetCrashReportNote(std::format("random seed: {}", Seed));
+    PLANA_LOG_INFO("Random seed {} (--seed {} starts with it again)", Seed, Seed);
+}
+
+void Runtime::Impl::ChooseRandomSeed() {
+    // 32 bits stay exact in every JSON reader and are short to type.
+    SetRandomSeed(Config.RandomSeed.value_or(static_cast<u32>(core::Uuid::NewRandom().Low)));
 }
 
 void Runtime::Impl::ResetAfterWorldReplacement() {

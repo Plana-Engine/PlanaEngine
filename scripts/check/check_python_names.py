@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that Python names spell words out (AGENTS.md rule `names`), with the same banned list the C++ and Slang check
 uses: `BANNED_ABBREVIATIONS` and `EXTERNAL_NAMES` live in scripts/check/check_style.py, so the list has one home. Run by
-scripts/check/format.sh --check and scripts/check/format.ps1 -Check; standard library only.
+scripts/check/format_code.py; standard library only.
 
     python3 -B scripts/check/check_python_names.py               # every tracked .py file
     python3 -B scripts/check/check_python_names.py -- <files...>  # only these files

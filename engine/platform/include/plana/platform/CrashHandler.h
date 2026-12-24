@@ -26,6 +26,9 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 
 [[nodiscard]] std::string GetCrashReportDirectory();
 
+// One line every later crash report holds.
+void SetCrashReportNote(std::string Note);
+
 // What to start once a crash is reported; nullopt: nothing. Not started under a debugger.
 void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request);
 

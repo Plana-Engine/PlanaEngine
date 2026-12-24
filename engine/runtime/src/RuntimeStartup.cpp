@@ -72,6 +72,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (core::Result<void> SimulationUp = StartSimulationServices(Started); !SimulationUp) {
         return AbortInitialize(std::move(SimulationUp).error());
     }
+    Self->ChooseRandomSeed();
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return AbortInitialize(std::move(Prepared).error());
     }
@@ -124,14 +125,13 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
-        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s, seed=0x{:X})",
+        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s)",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
         Self->BackgroundJobs.GetWorkerCount(),
-        Self->Config.GetFixedTimestepSec(),
-        Self->Config.RandomSeed
+        Self->Config.GetFixedTimestepSec()
     );
     return {};
 }
@@ -242,7 +242,6 @@ void Runtime::WatchTuningConfigs() {
 core::Result<void> Runtime::PrepareWorld() {
     world::World& Active = Self->ActiveWorld;
     Active.Clear();
-    Active.SetDeterministicSeed(Self->Config.RandomSeed);
     Active.GetPrefabs().Clear();
     Active.GetPrefabs().SetFileSystem(&Self->Vfs);
     Active.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
