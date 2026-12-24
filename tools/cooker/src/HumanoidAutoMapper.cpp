@@ -21,50 +21,53 @@ namespace plana::cooker {
 
 namespace {
 
+// Morph names of common exporters, without case and separators: whole names are looked up first, then the first row
+// with a word that the name holds.
+struct MorphNameRule {
+    asset::ExpressionPresetId Preset = asset::ExpressionPresetId::Invalid;
+    std::vector<std::string_view> Names;
+    std::vector<std::string_view> Words;
+};
+
+const std::vector<MorphNameRule>& MorphNameRules() {
+    using Preset = asset::ExpressionPresetId;
+    static const std::vector<MorphNameRule> Rules{
+        {.Preset = Preset::BlinkLeft, .Names = {"eyeblinkleft", "blinkl", "winkleft"}, .Words = {}},
+        {.Preset = Preset::BlinkRight, .Names = {"eyeblinkright", "blinkr", "winkright"}, .Words = {}},
+        {.Preset = Preset::Happy, .Names = {}, .Words = {"smile", "happy", "joy"}},
+        {.Preset = Preset::Angry, .Names = {}, .Words = {"angry", "browdown"}},
+        {.Preset = Preset::Sad, .Names = {}, .Words = {"sad", "frown", "sorrow"}},
+        {.Preset = Preset::Surprised, .Names = {}, .Words = {"surprise", "wide"}},
+        {.Preset = Preset::Aa, .Names = {"jawopen", "vrcva", "visemeaa", "mouthopen"}, .Words = {}},
+        {.Preset = Preset::Ih, .Names = {"vrcvih", "visemeih"}, .Words = {}},
+        {.Preset = Preset::Ou, .Names = {"vrcvou", "visemeou"}, .Words = {}},
+        {.Preset = Preset::Ee, .Names = {"vrcvee", "visemeee"}, .Words = {}},
+        {.Preset = Preset::Oh, .Names = {"vrcvoh", "visemeoh"}, .Words = {}},
+    };
+    return Rules;
+}
+
 asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphName) {
-    const std::string Clean = core::ToLowerAsciiLettersAndDigits(MorphName);
-    const asset::ExpressionPresetId Direct = asset::ParseExpressionPresetId(Clean);
-    if (Direct != asset::ExpressionPresetId::Invalid) {
+    const std::string Name = core::ToLowerAsciiLettersAndDigits(MorphName);
+    if (const asset::ExpressionPresetId Direct = asset::ParseExpressionPresetId(Name);
+        Direct != asset::ExpressionPresetId::Invalid) {
         return Direct;
     }
-    const auto HasSubstr = [](std::string_view Haystack, std::string_view Needle) noexcept {
-        return Haystack.find(Needle) != std::string_view::npos;
-    };
-    if (HasSubstr(Clean, "blink") && !HasSubstr(Clean, "left") && !HasSubstr(Clean, "right")) {
+    for (const MorphNameRule& Rule : MorphNameRules()) {
+        if (std::ranges::contains(Rule.Names, Name)) {
+            return Rule.Preset;
+        }
+    }
+    if (Name.contains("blink") && !Name.contains("left") && !Name.contains("right")) {
         return asset::ExpressionPresetId::Blink;
     }
-    if (Clean == "eyeblinkleft" || Clean == "blinkl" || Clean == "winkleft") {
-        return asset::ExpressionPresetId::BlinkLeft;
-    }
-    if (Clean == "eyeblinkright" || Clean == "blinkr" || Clean == "winkright") {
-        return asset::ExpressionPresetId::BlinkRight;
-    }
-    if (HasSubstr(Clean, "smile") || HasSubstr(Clean, "happy") || HasSubstr(Clean, "joy")) {
-        return asset::ExpressionPresetId::Happy;
-    }
-    if (HasSubstr(Clean, "angry") || HasSubstr(Clean, "browdown")) {
-        return asset::ExpressionPresetId::Angry;
-    }
-    if (HasSubstr(Clean, "sad") || HasSubstr(Clean, "frown") || HasSubstr(Clean, "sorrow")) {
-        return asset::ExpressionPresetId::Sad;
-    }
-    if (HasSubstr(Clean, "surprise") || HasSubstr(Clean, "wide")) {
-        return asset::ExpressionPresetId::Surprised;
-    }
-    if (Clean == "jawopen" || Clean == "vrcva" || Clean == "visemeaa" || Clean == "mouthopen") {
-        return asset::ExpressionPresetId::Aa;
-    }
-    if (Clean == "vrcvih" || Clean == "visemeih") {
-        return asset::ExpressionPresetId::Ih;
-    }
-    if (Clean == "vrcvou" || Clean == "visemeou") {
-        return asset::ExpressionPresetId::Ou;
-    }
-    if (Clean == "vrcvee" || Clean == "visemeee") {
-        return asset::ExpressionPresetId::Ee;
-    }
-    if (Clean == "vrcvoh" || Clean == "visemeoh") {
-        return asset::ExpressionPresetId::Oh;
+    for (const MorphNameRule& Rule : MorphNameRules()) {
+        const bool HasWord = std::ranges::any_of(Rule.Words, [&Name](std::string_view Word) {
+            return Name.contains(Word);
+        });
+        if (HasWord) {
+            return Rule.Preset;
+        }
     }
     return asset::ExpressionPresetId::Invalid;
 }
@@ -167,7 +170,7 @@ void ApplyMeshMorphs(std::span<const GltfMeshMorphs> Meshes, VrmExtractedMetadat
 void SetShadeColor(VrmMaterialHint& Hint, const core::Vec3& LinearColor) {
     Hint.HasShadeColor = true;
     Hint.ShadeColor = {LinearColor.x, LinearColor.y, LinearColor.z};
-    Hint.CustomParams[2] = Luminance(LinearColor);
+    Hint.ShadeLuminance = Luminance(LinearColor);
 }
 
 // glTF `materials[].extensions.VRMC_materials_mtoon` (VRM 1.0).
@@ -175,9 +178,9 @@ void ReadVrm1MaterialHint(core::JsonObjectReader& Reader, VrmMaterialHint& Out) 
     Reader.ReadObject("extensions", [&Out](core::JsonObjectReader& Extensions) {
         Extensions.ReadObject("VRMC_materials_mtoon", [&Out](core::JsonObjectReader& Mtoon) {
             Out.IsMToon = true;
-            Out.CustomParams[1] = 0.9f;
-            Mtoon.Read("shadingShiftFactor", Out.CustomParams[0]);
-            Mtoon.Read("shadingToonyFactor", Out.CustomParams[1]);
+            Out.ShadingToony = 0.9f;
+            Mtoon.Read("shadingShiftFactor", Out.ShadingShift);
+            Mtoon.Read("shadingToonyFactor", Out.ShadingToony);
             std::optional<core::Vec3> ShadeColor;
             Mtoon.Read("shadeColorFactor", ShadeColor);
             if (ShadeColor) {
@@ -284,8 +287,8 @@ struct Vrm0ShadeStep {
 void StoreAsVrm1ShadeStep(const Vrm0ShadeStep& Source, VrmMaterialHint& Hint) {
     const f32 FullyShaded = Source.ShadeShift;
     const f32 FullyLit = std::lerp(1.0f, Source.ShadeShift, Source.ShadeToony);
-    Hint.CustomParams[0] = std::clamp(-(FullyLit + FullyShaded) * 0.5f, -1.0f, 1.0f);
-    Hint.CustomParams[1] = std::clamp((2.0f - (FullyLit - FullyShaded)) * 0.5f, 0.0f, 1.0f);
+    Hint.ShadingShift = std::clamp(-(FullyLit + FullyShaded) * 0.5f, -1.0f, 1.0f);
+    Hint.ShadingToony = std::clamp((2.0f - (FullyLit - FullyShaded)) * 0.5f, 0.0f, 1.0f);
 }
 
 // `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.
@@ -473,30 +476,22 @@ bool HumanoidFacesNegativeZ(
         return false;  // BuildCookedHumanoidAvatar reports the wrong name.
     }
 
-    auto CheckLeftRightPair = [&](asset::HumanoidBoneId LeftBone, asset::HumanoidBoneId RightBone) -> i32 {
-        const i32 LIndex = Heuristic.FindJointIndex(LeftBone);
-        const i32 RIndex = Heuristic.FindJointIndex(RightBone);
-        if (LIndex >= 0 && RIndex >= 0 && std::cmp_less(LIndex, NodeGlobalBindMatrices.size()) &&
-            std::cmp_less(RIndex, NodeGlobalBindMatrices.size())) {
-            const f32 LeftX = NodeGlobalBindMatrices[static_cast<usize>(LIndex)][3].x;
-            const f32 RightX = NodeGlobalBindMatrices[static_cast<usize>(RIndex)][3].x;
-            const f32 DiffX = LeftX - RightX;
-            if (DiffX < -0.02f) {
-                return -1;  // Facing -Z (Left is on -X)
-            }
-            if (DiffX > 0.02f) {
-                return 1;  // Facing +Z (Left is on +X)
-            }
+    // How far the left bone is on +X of the right one: positive for a model that faces +Z.
+    const auto LeftToRightX = [&](asset::HumanoidBoneId LeftBone, asset::HumanoidBoneId RightBone) {
+        const i32 Left = Heuristic.FindJointIndex(LeftBone);
+        const i32 Right = Heuristic.FindJointIndex(RightBone);
+        if (Left < 0 || Right < 0) {
+            return 0.0f;
         }
-        return 0;
+        return NodeGlobalBindMatrices[static_cast<usize>(Left)][3].x -
+            NodeGlobalBindMatrices[static_cast<usize>(Right)][3].x;
     };
-
-    const i32 ArmVote = CheckLeftRightPair(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm);
-    if (ArmVote != 0) {
-        return ArmVote < 0;
+    constexpr f32 ClearlyApartM = 0.02f;
+    const f32 Arms = LeftToRightX(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm);
+    if (std::abs(Arms) > ClearlyApartM) {
+        return Arms < 0.0f;
     }
-    const i32 LegVote = CheckLeftRightPair(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg);
-    return LegVote < 0;
+    return LeftToRightX(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg) < -ClearlyApartM;
 }
 
 namespace {

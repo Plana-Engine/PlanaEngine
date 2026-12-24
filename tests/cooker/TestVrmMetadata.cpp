@@ -69,11 +69,11 @@ TEST_CASE("VRM 1.0 metadata: morph names, MToon hints, humanoid bones and expres
     REQUIRE(Meta.MaterialHints.size() == 2u);
     const cooker::VrmMaterialHint& Skin = Meta.MaterialHints[0];
     CHECK(Skin.IsMToon);
-    CHECK(Skin.CustomParams[0] == Approx(-0.1f));
-    CHECK(Skin.CustomParams[1] == Approx(0.9f));
+    CHECK(Skin.ShadingShift == Approx(-0.1f));
+    CHECK(Skin.ShadingToony == Approx(0.9f));
     CHECK(Skin.HasShadeColor);
     CHECK(Skin.ShadeColor[2] == Approx(1.0f));
-    CHECK(Skin.CustomParams[2] == Approx(0.2126f * 0.5f + 0.7152f * 0.25f + 0.0722f));
+    CHECK(Skin.ShadeLuminance == Approx(0.2126f * 0.5f + 0.7152f * 0.25f + 0.0722f));
     CHECK(Skin.ShadeMultiplyTextureIndex == 3);
     CHECK_FALSE(Meta.MaterialHints[1].IsMToon);
 
@@ -138,8 +138,8 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
     const cooker::VrmMaterialHint& Hair = Meta.MaterialHints[0];
     CHECK(Hair.IsMToon);
     // VRM 0.x shades from 0.2 and is fully lit from 0.28; as VRM 1.0 that is a shift of -0.24.
-    CHECK(Hair.CustomParams[0] == Approx(-0.24f));
-    CHECK(Hair.CustomParams[1] == Approx(0.96f));
+    CHECK(Hair.ShadingShift == Approx(-0.24f));
+    CHECK(Hair.ShadingToony == Approx(0.96f));
     CHECK(Hair.OverrideAlphaMode);
     CHECK(Hair.AlphaMode == asset::MaterialAlphaMode::Mask);
     CHECK(Hair.AlphaCutoff == Approx(0.3f));
@@ -149,8 +149,8 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
     CHECK(Hair.ShadeColor[0] == Approx(std::pow(0.5f, 2.2f)));
     CHECK(Hair.ShadeMultiplyTextureIndex == 7);
     const cooker::VrmMaterialHint& Cloth = Meta.MaterialHints[1];
-    CHECK(Cloth.CustomParams[0] == Approx(-0.05f));
-    CHECK(Cloth.CustomParams[1] == Approx(0.95f));
+    CHECK(Cloth.ShadingShift == Approx(-0.05f));
+    CHECK(Cloth.ShadingToony == Approx(0.95f));
     CHECK(Cloth.AlphaMode == asset::MaterialAlphaMode::Blend);
     CHECK_FALSE(Cloth.DoubleSided);
     CHECK_FALSE(Meta.MaterialHints[2].IsMToon);
@@ -166,8 +166,8 @@ TEST_CASE("A VRM 0.x material that is always lit stays always lit", "[cooker][vr
     })"));
     REQUIRE(Extracted);
     REQUIRE(Extracted->MaterialHints.size() == 1u);
-    CHECK(Extracted->MaterialHints[0].CustomParams[0] == Approx(1.0f));
-    CHECK(Extracted->MaterialHints[0].CustomParams[1] == Approx(1.0f));
+    CHECK(Extracted->MaterialHints[0].ShadingShift == Approx(1.0f));
+    CHECK(Extracted->MaterialHints[0].ShadingToony == Approx(1.0f));
 }
 
 TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][vrm]") {

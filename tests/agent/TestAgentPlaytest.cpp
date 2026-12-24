@@ -268,7 +268,7 @@ TEST_CASE("playtest_run: LookAt then interact opens only the entity the player l
         };
     };
     const Json Start = Json::MakeArray({
-        {{"do", "Step"}, {"duration_sec", 0.1}, {"press", Json::MakeArray({"interact"})}},
+        {{"do", "Step"}, {"duration_sec", 0.1}, {"press_repeatedly", Json::MakeArray({"interact"})}},
         {{"do", "Check"}, {"check", StateIs("equals", "Playing")}},
         {{"do", "MoveTo"},
          {"position", Json::MakeArray({0.0, 0.0, 7.5})},

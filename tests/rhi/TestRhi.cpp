@@ -16,6 +16,7 @@
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/rhi/GraphicsSupport.h"
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
 
@@ -141,6 +142,15 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     Compiler.Shutdown();
 }
 
+TEST_CASE("CanRunEngine says yes only where a Device starts", "[rhi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    if (!plana::rhi::CanRunEngine()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 driver on this machine");
+    }
+    plana::rhi::Device Started;
+    CHECK(Started.Initialize(plana::rhi::DeviceConfig{.EnableValidation = false}).has_value());
+}
+
 TEST_CASE(
     "Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
     "[rhi][render][golden]"
@@ -197,7 +207,7 @@ TEST_CASE(
     OffscreenRenderer.SetRenderScene(MakeLwcScene({0.0, 0.0, 0.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 OriginImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImage));
+    REQUIRE(OffscreenRenderer.ReadLastFrameImage(OriginImage));
     REQUIRE(OriginImage.IsValid());
     bool HasVariation = false;
     for (plana::usize Index = 4; Index < OriginImage.Pixels.size(); ++Index) {
@@ -211,7 +221,7 @@ TEST_CASE(
     OffscreenRenderer.SetRenderScene(MakeLwcScene({1000000.0, -500000.0, 750000.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 FarWorldImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(FarWorldImage));
+    REQUIRE(OffscreenRenderer.ReadLastFrameImage(FarWorldImage));
 
     const auto LwcDiff = plana::render::CompareGoldenImage(FarWorldImage, OriginImage);
     REQUIRE(LwcDiff.MaxChannelDelta == 0);
@@ -396,7 +406,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         Device.WaitIdle();
         Device.CollectGarbage();
         REQUIRE(Device.GetPendingDeletionCount() == 0u);
-        REQUIRE(Device.GetFreeBindlessTextureSlotCount() == 1u);
+        REQUIRE(Device.GetRecycledBindlessTextureSlotCount() == 1u);
     }
 
     {

@@ -23,8 +23,6 @@ inline constexpr std::string_view GameAssetManifestPath = "game://cooked/asset_m
 // The models plana_cooker reads.
 inline constexpr std::array<std::string_view, 4> ModelExtensions = {".gltf", ".glb", ".vrm", ".fbx"};
 
-[[nodiscard]] bool IsModelSource(std::string_view ContentPath);
-
 // The key a file of a game's content folder cooks to, the same one the build gives it (cmake/PlanaGameProject.cmake).
 [[nodiscard]] std::optional<std::string> FindGameCookKey(std::string_view ContentPath);
 

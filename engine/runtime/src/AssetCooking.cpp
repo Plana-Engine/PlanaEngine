@@ -47,10 +47,6 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 
 }  // namespace
 
-bool IsModelSource(std::string_view ContentPath) {
-    return std::ranges::contains(ModelExtensions, LowerExtension(ContentPath));
-}
-
 std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return std::nullopt;

@@ -99,7 +99,7 @@ TEST_CASE("A rough metal seen at a shallow angle reflects as much sky as its mic
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return plana::test::MeanLuma(Image, 78, 58, 82, 62);
     };
 

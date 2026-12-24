@@ -3,6 +3,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -476,8 +477,7 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
             const core::Vec2 Position = Placed.PositionPixels;
-            const bool Earlier =
-                Position.y < FirstPosition.y || (Position.y == FirstPosition.y && Position.x < FirstPosition.x);
+            const bool Earlier = std::tie(Position.y, Position.x) < std::tie(FirstPosition.y, FirstPosition.x);
             if (CanFocus(World, Targets, Entity) && (!First.IsValid() || Earlier)) {
                 First = Entity;
                 FirstPosition = Position;

@@ -19,7 +19,8 @@ namespace {
 
 constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
-constexpr std::string_view ModelSidecarSuffix = ".cook.json";
+// A file beside a model or an image, named like it, that its cook reads.
+constexpr std::string_view SidecarSuffix = ".cook.json";
 
 struct FileStamp {
     std::filesystem::file_time_type WriteTime{};
@@ -89,10 +90,10 @@ void AddSourcesReading(
         OutSources.insert(Changed);
     }
     for (const auto& [File, Stamp] : Files) {
-        if (IsModelSource(File)) {
+        if (!File.ends_with(MaterialSuffix) && FindGameCookKey(File).has_value()) {
             const std::string Stem = File.substr(0, File.rfind('.'));
-            const bool Sidecar = Changed.size() == Stem.size() + ModelSidecarSuffix.size() &&
-                Changed.starts_with(Stem) && Changed.ends_with(ModelSidecarSuffix);
+            const bool Sidecar = Changed.size() == Stem.size() + SidecarSuffix.size() && Changed.starts_with(Stem) &&
+                Changed.ends_with(SidecarSuffix);
             const bool Companion =
                 (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed)) ||
                 (core::ToLowerAscii(File).ends_with(".fbx") && FbxMayRead(File, Changed));
