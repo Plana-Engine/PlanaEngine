@@ -231,16 +231,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     }
     const usize EditedEntities = Picked->empty() ? TargetRuntime.GetSceneEdits().GetEntityCount() : Picked->size();
     UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource);
-    const std::vector<std::string> PrefabFiles =
-        Step != nullptr ? ListPrefabFilesOfSave(TargetRuntime, *Picked) : std::vector<std::string>{};
-    for (const std::string& File : PrefabFiles) {
-        Step->BeforePrefabFileWrite(TargetRuntime.GetVfs(), File);
+    std::vector<std::string> PrefabFiles;
+    if (Step != nullptr) {
+        PrefabFiles = ListPrefabFilesOfSave(TargetRuntime, *Picked);
+        for (const std::string& File : PrefabFiles) {
+            Step->BeforePrefabFileWrite(TargetRuntime.GetVfs(), File);
+        }
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
     core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs, *Picked);
-    for (const std::string& File : PrefabFiles) {
-        Step->AfterPrefabFileWrite(TargetRuntime.GetVfs(), File);
+    if (Step != nullptr) {
+        for (const std::string& File : PrefabFiles) {
+            Step->AfterPrefabFileWrite(TargetRuntime.GetVfs(), File);
+        }
     }
     if (!Saved) {
         return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
