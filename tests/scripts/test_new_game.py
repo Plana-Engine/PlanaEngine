@@ -35,7 +35,7 @@ class NewGameTest(unittest.TestCase):
         self.assertIn(target / "src" / "SpaceRaceModule.cpp", files)
         for path in files:
             text = path.read_text(encoding="utf-8")
-            for old in ("template_3d", "Template3d", "빈 3D 템플릿"):
+            for old in ("template_3d", "Template3d", "빈 게임"):
                 self.assertNotIn(old, path.as_posix())
                 self.assertNotIn(old, text, path)
         project = json.loads((target / "plana_project.json").read_text(encoding="utf-8"))

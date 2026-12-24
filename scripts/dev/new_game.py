@@ -20,7 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_NAME = "template_3d"
 TEMPLATE_CLASS_PREFIX = "Template3d"
-TEMPLATE_DISPLAY_NAME = "빈 3D 템플릿"
+TEMPLATE_DISPLAY_NAME = "빈 게임"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
