@@ -471,6 +471,28 @@ TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays"
     CHECK(Floor.Darkest > 100);
     CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
 }
+TEST_CASE("A rough floor reflects a wall outside the picture without grain", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The roughness is above the limit of the settings, where one pixel in four traces a ray.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = 0.7f, .CameraPitchDegrees = -45.0f, .WallHeightM = 80.0f, .Quality = "High"}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping rough reflection test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    test::SaveTestImage("screen_reflections_rough_floor", Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Grain = FloorGrain(Result->Image);
+    INFO("grain " << Grain << ", darkest floor red " << FloorRed(Result->Image).Darkest);
+    CHECK(FloorRed(Result->Image).Darkest > 60);
+    CHECK(Grain < 0.05);
+}
 #endif
 
 TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {

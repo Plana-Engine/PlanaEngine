@@ -46,6 +46,8 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 struct ScreenReflectionTraceShape {
     u32 ResolutionDivisor = 1;
     u32 StepCount = 0;
+    // Rays also trace for surfaces above the roughness limit, at one pixel in four.
+    bool RaysTraceRoughSurfaces = false;
 };
 
 [[nodiscard]] constexpr ScreenReflectionTraceShape ScreenReflectionTraceShapeFor(ScreenReflectionQuality Quality) {
@@ -57,7 +59,7 @@ struct ScreenReflectionTraceShape {
         case ScreenReflectionQuality::Medium:
             return {.ResolutionDivisor = 2, .StepCount = 32};
         case ScreenReflectionQuality::High:
-            return {.ResolutionDivisor = 1, .StepCount = 48};
+            return {.ResolutionDivisor = 1, .StepCount = 48, .RaysTraceRoughSurfaces = true};
     }
     return {.ResolutionDivisor = 1, .StepCount = 0};
 }
