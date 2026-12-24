@@ -286,6 +286,55 @@ TEST_CASE("Without rays or TAA the sun shadow comes from the shadow maps", "[ren
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("The edge of a sun shadow map shows no steps of its texels", "[render][shadow]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sun shadow step test");
+    }
+    render::RenderScene Scene = MakeScene();
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.Environment.ShadowMapResolution = 256u;
+    render::RenderObject Caster = MakeCaster(0.6f);
+    Caster.Rotation = glm::angleAxis(0.2f, core::Axis::Up);
+    Scene.Objects.push_back(Caster);
+    const render::ImageRgba8 Image = Stage.Draw(Scene);
+
+    test::SaveTestImage("sun_shadow_map_edge", Image);
+    // Where each row reaches a tenth of the sun. On a straight edge these points lie on a line.
+    std::vector<double> EdgeX;
+    for (u32 Y = 0; Y < ViewHeight; ++Y) {
+        const auto LightAt = [&](u32 X) {
+            return std::pow(test::MeanLuma(Image, X, Y, X + 1u, Y + 1u), 2.2);
+        };
+        const double Shade = LightAt(0u);
+        const double Threshold = Shade + 0.1 * (LightAt(ViewWidth - 1u) - Shade);
+        REQUIRE(Threshold > Shade);
+        u32 X = 1u;
+        while (LightAt(X) < Threshold) {
+            ++X;
+        }
+        const double Before = LightAt(X - 1u);
+        EdgeX.push_back(X - 1.0 + (Threshold - Before) / (LightAt(X) - Before));
+    }
+    const double MiddleX = MeanOf(EdgeX, 0u, ViewHeight);
+    const double MiddleY = 0.5 * (ViewHeight - 1.0);
+    double SumXY = 0.0;
+    double SumYY = 0.0;
+    for (u32 Y = 0; Y < ViewHeight; ++Y) {
+        SumXY += (EdgeX[Y] - MiddleX) * (Y - MiddleY);
+        SumYY += (Y - MiddleY) * (Y - MiddleY);
+    }
+    double SquaredError = 0.0;
+    for (u32 Y = 0; Y < ViewHeight; ++Y) {
+        SquaredError += std::pow(EdgeX[Y] - MiddleX - SumXY / SumYY * (Y - MiddleY), 2.0);
+    }
+    const double OffLinePixels = std::sqrt(SquaredError / ViewHeight);
+    INFO("the edge is " << OffLinePixels << " pixels off a straight line");
+    CHECK(OffLinePixels < 0.75);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("The edge of a panel's shadow is as wide as the panel looks from the caster", "[render][shadow][lights]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ShadowStage Stage;
