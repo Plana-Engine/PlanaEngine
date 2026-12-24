@@ -1,3 +1,5 @@
+#include <ranges>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -52,8 +54,8 @@ bool Renderer::ImplState::PrepareOcclusionCulling(const FrameState& F) {
     Params.DepthPyramidLevelCount = Occlusion.LevelCount;
     Params.DepthSize = F.ViewSize;
     Params.DepthPyramidBaseSize = Occlusion.LevelSizes[0];
-    Params.FirstEarlyView = interop::IndirectViewMain0;
-    Params.FirstLateView = interop::IndirectViewMainLate0;
+    Params.FirstEarlyView = interop::IndirectViewSurfaceGroup0;
+    Params.FirstLateView = F.GetFirstLateView();
     for (u32 Level = 0; Level < Occlusion.LevelOffsets.size(); ++Level) {
         Params.DepthPyramidLevelOffsets[Level / 4u][static_cast<i32>(Level % 4u)] = Occlusion.LevelOffsets[Level];
     }
@@ -63,13 +65,6 @@ bool Renderer::ImplState::PrepareOcclusionCulling(const FrameState& F) {
 }
 
 namespace {
-
-[[nodiscard]] constexpr u32 MainViewCullFilter(u32 MainView) noexcept {
-    const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
-    const bool Toon = (MainView & interop::MainViewToonBit) != 0u;
-    return (DoubleSided ? interop::CullFilterDoubleSided : interop::CullFilterSingleSided) |
-        (Toon ? interop::CullFilterToon : interop::CullFilterWithoutToon);
-}
 
 [[nodiscard]] constexpr u32 InstanceCullGroups(u32 InstanceCount) noexcept {
     return (InstanceCount + 63u) / 64u;
@@ -89,9 +84,9 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
         },
         [this, &F, NeedsZeroIndirect](rhi::CommandList& PassCommand) {
             const rhi::BufferHandle DrawCounts = FrameBuffers.DrawCountBuffers[F.RingSlot].GetHandle();
-            PassCommand.FillBufferU32(DrawCounts, 0, interop::IndirectViewCount * sizeof(u32), 0u);
+            PassCommand.FillBufferU32(DrawCounts, 0, F.GetIndirectViewCount() * sizeof(u32), 0u);
             if (NeedsZeroIndirect && F.PbrInstanceCount > 0u) {
-                const u64 IndirectBytes = static_cast<u64>(F.PbrInstanceCount) * interop::IndirectViewCount *
+                const u64 IndirectBytes = static_cast<u64>(F.PbrInstanceCount) * F.GetIndirectViewCount() *
                     sizeof(rhi::DrawIndexedIndirectCommand);
                 PassCommand.FillBufferU32(FrameBuffers.IndirectBuffers[F.RingSlot].GetHandle(), 0, IndirectBytes, 0u);
             }
@@ -128,7 +123,6 @@ void Renderer::ImplState::RecordViewCulling(
     const auto CullView = [&](u32 ViewSlot, const std::array<core::Vec4, 6>& FrustumPlanes, u32 FilterFlags) {
         Push.FrustumPlanes = FrustumPlanes;
         Push.CountElementIndex = ViewSlot;
-        Push.IndirectBaseOffset = ViewSlot * F.PbrInstanceCount;
         Push.FilterFlags = FilterFlags;
         PassCommand.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
         PassCommand.Dispatch(InstanceCullGroups(F.PbrInstanceCount), 1, 1);
@@ -156,9 +150,10 @@ void Renderer::ImplState::RecordViewCulling(
         );
     }
 
-    for (u32 MainView = 0; !F.RunOcclusionCulling && MainView < interop::MainViewCount; ++MainView) {
-        if (F.MainViewHasInstances[MainView]) {
-            CullView(interop::IndirectViewMain0 + MainView, F.CameraPlanes, MainViewCullFilter(MainView));
+    if (!F.RunOcclusionCulling) {
+        for (const u32 Group : F.SurfaceGroups | std::views::values) {
+            Push.SurfaceGroup = Group;
+            CullView(interop::IndirectViewSurfaceGroup0 + Group, F.CameraPlanes, interop::CullFilterSurfaceGroup);
         }
     }
     if (F.OutlineInstanceCount > 0u) {
@@ -261,7 +256,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, interop::IndirectViewMainLate0);
+            DrawPrepassViews(PassCommand, F, Push, F.GetFirstLateView());
             DrawPrepassHairStencil(PassCommand, F, Push);
         }
     );
@@ -281,14 +276,8 @@ void Renderer::ImplState::DrawPrepassViews(
     u32 FirstView
 ) {
     PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-    const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
-    for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
-        if (F.MainViewHasInstances[MainView]) {
-            const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
-            const rhi::GraphicsPipelineHandle Pipeline =
-                DoubleSided ? PrepassPipelines.DoubleSided : PrepassPipelines.SingleSided;
-            DrawIndirectView(PassCommand, F, Pipeline, Push, FirstView + MainView);
-        }
+    for (const auto& [Group, Index] : F.SurfaceGroups) {
+        DrawIndirectView(PassCommand, F, PrepassPipelineOf(F, Group), Push, FirstView + Index);
     }
 }
 
@@ -316,8 +305,7 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, interop::IndirectViewMain0);
-            DrawPrepassCustomSurfaces(PassCommand, F, Push);
+            DrawPrepassViews(PassCommand, F, Push, interop::IndirectViewSurfaceGroup0);
             // With occlusion culling, the late prepass still adds depth.
             if (!F.RunOcclusionCulling) {
                 DrawPrepassHairStencil(PassCommand, F, Push);

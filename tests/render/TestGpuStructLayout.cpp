@@ -275,6 +275,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuInstanceData, DeformedVertexBase),
             PLANA_CPP_FIELD(GpuInstanceData, EmissionScale),
             PLANA_CPP_FIELD(GpuInstanceData, SourceOfLight),
+            PLANA_CPP_FIELD(GpuInstanceData, SurfaceGroup),
             PLANA_CPP_FIELD(GpuInstanceData, FaceCenterAndRadius),
             PLANA_CPP_FIELD(GpuInstanceData, FaceForward),
             PLANA_CPP_FIELD(GpuInstanceData, FaceRight),

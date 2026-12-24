@@ -66,28 +66,21 @@ inline constexpr u32 VisualizationModeLightComplexity = 20u;
 inline constexpr u32 VisualizationModeScreenReflections = 21u;
 
 inline constexpr u32 CullFilterShadowCasters = 1u;
-inline constexpr u32 CullFilterSingleSided = 2u;
-inline constexpr u32 CullFilterDoubleSided = 4u;
+inline constexpr u32 CullFilterSurfaceGroup = 2u;
 inline constexpr u32 CullFilterOutline = 8u;
 inline constexpr u32 CullFilterHairStencil = 16u;
 inline constexpr u32 CullFilterStaticOnly = 32u;
-inline constexpr u32 CullFilterToon = 64u;
-inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterWithoutLightSources = 256u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
-inline constexpr u32 IndirectViewMain0 = 4u;
-inline constexpr u32 MainViewDoubleSidedBit = 1u;
-inline constexpr u32 MainViewToonBit = 2u;
-inline constexpr u32 MainViewCount = 4u;
-inline constexpr u32 IndirectViewOutline = IndirectViewMain0 + MainViewCount;
+inline constexpr u32 IndirectViewOutline = 4u;
 inline constexpr u32 IndirectViewHairStencil = IndirectViewOutline + 1u;
 inline constexpr u32 IndirectViewLocalShadow0 = IndirectViewHairStencil + 1u;
 inline constexpr u32 LocalShadowViewCount = 32u;
 inline constexpr u32 IndirectViewProbeFace0 = IndirectViewLocalShadow0 + LocalShadowViewCount;
 inline constexpr u32 ProbeFaceViewCount = 6u;
-inline constexpr u32 IndirectViewMainLate0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
-inline constexpr u32 IndirectViewCount = IndirectViewMainLate0 + MainViewCount;
+// From here on, one view per surface group of the frame, and one more for what occlusion culling adds late.
+inline constexpr u32 IndirectViewSurfaceGroup0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
 
 inline constexpr u32 GiRayGroupSize = 32u;
 inline constexpr u32 GiMaxRaysPerProbe = 256u;

@@ -472,13 +472,12 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
-    std::array<bool, interop::MainViewCount> MainViewHasInstances{};
+    std::map<SurfaceGroup, u32> SurfaceGroups{};  // With the index that the instances carry.
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<DeformPushConstants> DeformJobs{};
     u32 DeformedVertexCount = 0;
     std::vector<ExplicitDraw> TransparentDraws{};
-    std::vector<ExplicitDraw> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};
     std::vector<ExplicitDraw> SeeThroughDraws{};
     std::vector<ExplicitDraw> FaceDepthDraws{};
@@ -527,7 +526,24 @@ struct FrameState {
     // Whether the depth prepass also writes the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
         // Custom surfaces enter the prepass with the shader that writes it.
-        return RunScreenReflections || RunPanelVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup || HasCustomSurfaces();
+    }
+
+    [[nodiscard]] bool HasCustomSurfaces() const noexcept {
+        return !SurfaceGroups.empty() && !SurfaceGroups.rbegin()->first.CustomShaderPath.empty();
+    }
+
+    [[nodiscard]] u32 FindOrAddSurfaceGroup(SurfaceGroup Group) {
+        return SurfaceGroups.try_emplace(std::move(Group), static_cast<u32>(SurfaceGroups.size())).first->second;
+    }
+
+    // Occlusion culling fills the first of these views early, and the late ones with what came into sight.
+    [[nodiscard]] u32 GetFirstLateView() const noexcept {
+        return interop::IndirectViewSurfaceGroup0 + static_cast<u32>(SurfaceGroups.size());
+    }
+
+    [[nodiscard]] u32 GetIndirectViewCount() const noexcept {
+        return GetFirstLateView() + static_cast<u32>(SurfaceGroups.size());
     }
 };
 

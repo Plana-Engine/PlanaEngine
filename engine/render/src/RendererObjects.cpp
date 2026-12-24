@@ -461,7 +461,13 @@ void Renderer::ImplState::AppendSliceInstance(
     F.OutlineInstanceCount += (Flags & interop::InstanceFlagOutline) != 0u ? 1u : 0u;
     F.HairStencilInstanceCount += (Flags & interop::InstanceFlagHairStencil) != 0u ? 1u : 0u;
     if (!Slice.AlphaBlend) {
-        F.MainViewHasInstances[MainViewOf(Flags)] = true;
+        Instance.SurfaceGroup = F.FindOrAddSurfaceGroup(
+            SurfaceGroup{
+                .CustomShaderPath = std::string(CustomShaderPath),
+                .Toon = Shading.IsToon,
+                .DoubleSided = Slice.DoubleSided,
+            }
+        );
     }
 
     const auto InstanceIndex = static_cast<u32>(F.CpuInstances.size());
@@ -474,7 +480,6 @@ void Renderer::ImplState::AppendSliceInstance(
             .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
                 (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
-            .Toon = Shading.IsToon,
             .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
@@ -493,7 +498,7 @@ void Renderer::ImplState::AppendSliceInstance(
     }
 }
 
-// The GPU culls and draws ordinary opaque instances. The rest is culled here and drawn one by one.
+// The GPU culls and draws opaque instances. The rest is culled here and drawn one by one.
 void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const {
     const GpuInstanceData& Instance = F.CpuInstances[Draw.InstanceIndex];
     if (ActiveScene.PostProcess.GpuCullingEnabled && !IsSphereInCpuFrustum(F.CameraPlanes, Instance.BoundingSphere)) {
@@ -501,8 +506,6 @@ void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw
     }
     if ((Instance.Flags & interop::InstanceFlagAlphaBlend) != 0u) {
         F.TransparentDraws.push_back(Draw);
-    } else if (!Draw.CustomShaderPath.empty()) {
-        F.CustomOpaqueDraws.push_back(Draw);
     }
     if (Draw.OpaqueFacePart) {
         F.FaceDepthDraws.push_back(Draw);

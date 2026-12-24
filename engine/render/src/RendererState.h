@@ -132,14 +132,16 @@ struct Renderer::ImplState {
         std::string_view ShaderPath,
         bool HasDebugViews
     );
-    [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
+    [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const SurfaceGroup& Group);
+    [[nodiscard]] rhi::GraphicsPipelineHandle PrepassPipelineOf(const FrameState& F, const SurfaceGroup& Group);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw);
     void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
-    [[nodiscard]] bool EnsureInstanceAndIndirectCapacity(usize NeededInstances);
+    [[nodiscard]] bool EnsureInstanceCapacity(usize NeededInstances);
+    [[nodiscard]] bool EnsureIndirectCapacity(usize NeededInstances, usize NeededViews);
 
     [[nodiscard]] bool EnsureLocalShadowAtlas(u32 Resolution);
 
@@ -265,7 +267,6 @@ struct Renderer::ImplState {
     [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy);
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateInitialGpuResources(core::UVec2 TargetSize);
-    [[nodiscard]] bool CreateDrawCountBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
     [[nodiscard]] bool NeedsLocalCasterMap() const;
@@ -316,7 +317,6 @@ struct Renderer::ImplState {
     void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void AddDepthPrepass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
-    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;

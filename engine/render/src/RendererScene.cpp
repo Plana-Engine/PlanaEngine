@@ -58,7 +58,8 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         return false;
     }
     AssetCache.SyncMaterialBuffer();
-    return EnsureInstanceAndIndirectCapacity(F.PbrInstanceCount);
+    return EnsureInstanceCapacity(F.PbrInstanceCount) &&
+        EnsureIndirectCapacity(F.PbrInstanceCount, F.GetIndirectViewCount());
 }
 
 void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {

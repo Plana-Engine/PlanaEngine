@@ -6,6 +6,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <compare>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -102,13 +103,12 @@ struct SelectedOutlineDrawItem {
     u32 InstanceIndex = 0;
 };
 
-// One instance that the CPU draws itself: transparent, custom-shader and see-through surfaces.
+// One instance that the CPU draws itself: transparent and see-through surfaces.
 struct ExplicitDraw {
     u32 InstanceIndex = 0;
     bool DoubleSided = false;
     bool OpaqueFacePart = false;
     f32 SeeThroughOpacity = 0.0f;  // How strongly it shows through the hair; 0 = not at all.
-    bool Toon = false;
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
@@ -118,18 +118,22 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
     Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
 
-[[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
-    return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |
-        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
-}
+// Opaque instances that share their pipelines, so that the GPU draws those it did not cull at once.
+struct SurfaceGroup {
+    std::string CustomShaderPath;  // Empty: the engine's own surface shader.
+    bool Toon = false;
+    bool DoubleSided = false;
+
+    [[nodiscard]] auto operator<=>(const SurfaceGroup&) const = default;
+};
 
 struct CustomSurfacePassPipelines {
     rhi::ShaderHandle FragmentShader{};
     rhi::GraphicsPipelineHandle SingleSided{};
     rhi::GraphicsPipelineHandle DoubleSided{};
 
-    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
-        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(bool IsDoubleSided) const noexcept {
+        return IsDoubleSided ? DoubleSided : SingleSided;
     }
 };
 

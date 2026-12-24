@@ -120,6 +120,8 @@ struct GpuInstanceData {
     Vec3 EmissionScale = {1.0f, 1.0f, 1.0f};
     // Index of the light that shines from this mesh.
     u32 SourceOfLight = 0xFFFFFFFFu;
+    // Which of the frame's pipelines draws it.
+    u32 SurfaceGroup = 0;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -329,7 +331,7 @@ struct CullPushConstants {
     u32 IndirectBufferBindless = 0;
     u32 CountBufferBindless = 0;
     u32 CountElementIndex = 0;
-    u32 IndirectBaseOffset = 0;
+    u32 SurfaceGroup = 0;
     u32 FilterFlags = 0;
     u32 CullingEnabled = 1;
 };

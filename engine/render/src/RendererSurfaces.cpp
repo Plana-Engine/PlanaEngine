@@ -134,18 +134,32 @@ void Renderer::ImplState::DestroySurfaceVariants() {
     CustomSurfacePipelines = {};
 }
 
-rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
-    const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
+rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const SurfaceGroup& Group) {
+    const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Group.CustomShaderPath);
     if (Custom != nullptr) {
-        return (Draw.Toon ? Custom->Opaque : Custom->OpaqueWithoutToon).For(Draw);
+        return (Group.Toon ? Custom->Opaque : Custom->OpaqueWithoutToon).For(Group.DoubleSided);
     }
-    return Draw.DoubleSided ? F.SurfacePipelines->PbrDoubleSidedPipeline : F.SurfacePipelines->PbrSingleSidedPipeline;
+    const RendererPipelines& Default = *F.SurfacePipelines;
+    if (Group.Toon) {
+        return Group.DoubleSided ? Default.PbrDoubleSidedPipeline : Default.PbrSingleSidedPipeline;
+    }
+    return Group.DoubleSided ? Default.PbrWithoutToonDoubleSidedPipeline : Default.PbrWithoutToonSingleSidedPipeline;
+}
+
+// A custom shader decides its own mask, normal and roughness, so the prepass has to run it too.
+rhi::GraphicsPipelineHandle Renderer::ImplState::PrepassPipelineOf(const FrameState& F, const SurfaceGroup& Group) {
+    const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Group.CustomShaderPath);
+    if (Custom != nullptr) {
+        return Custom->NormalRoughness.For(Group.DoubleSided);
+    }
+    const PrepassPipelineSet Default = SelectPrepassPipelines(F);
+    return Group.DoubleSided ? Default.DoubleSided : Default.SingleSided;
 }
 
 rhi::GraphicsPipelineHandle Renderer::ImplState::TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
     const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
     if (Custom != nullptr) {
-        return Custom->Transparent.For(Draw);
+        return Custom->Transparent.For(Draw.DoubleSided);
     }
     return Draw.DoubleSided ? F.SurfacePipelines->PbrTransparentDoubleSidedPipeline
                             : F.SurfacePipelines->PbrTransparentSingleSidedPipeline;
@@ -154,7 +168,7 @@ rhi::GraphicsPipelineHandle Renderer::ImplState::TransparentPipelineOf(const Fra
 rhi::GraphicsPipelineHandle Renderer::ImplState::GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw) {
     const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
     if (Custom != nullptr) {
-        return Custom->GlassNormalRoughness.For(Draw);
+        return Custom->GlassNormalRoughness.For(Draw.DoubleSided);
     }
     return Draw.DoubleSided ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
                             : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
@@ -179,26 +193,6 @@ void Renderer::ImplState::ReadShadowMaps(const FrameState& F, RenderGraph::PassB
     Builder.ReadTexture(Shadows.ShadowArray);
     if (F.LocalShadowAtlas != nullptr) {
         Builder.ReadTexture(*F.LocalShadowAtlas);
-    }
-}
-
-// A custom shader decides its own mask, normal and roughness, so the prepass has to run it too.
-void Renderer::ImplState::DrawPrepassCustomSurfaces(
-    rhi::CommandList& PassCommand,
-    const FrameState& F,
-    const PbrPushConstants& Push
-) {
-    if (F.CustomOpaqueDraws.empty()) {
-        return;
-    }
-    BindMeshBuffers(PassCommand);
-    const PrepassPipelineSet DefaultPipelines = SelectPrepassPipelines(F);
-    for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
-        const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
-        const rhi::GraphicsPipelineHandle Default =
-            Draw.DoubleSided ? DefaultPipelines.DoubleSided : DefaultPipelines.SingleSided;
-        const rhi::GraphicsPipelineHandle Pipeline = Custom != nullptr ? Custom->NormalRoughness.For(Draw) : Default;
-        DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
     }
 }
 
@@ -268,9 +262,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             BindMeshBuffers(PassCommand);
             DrawOpaqueViews(PassCommand, F, Push);
-            for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
-                DrawExplicitInstance(PassCommand, F, OpaquePipelineOf(F, Draw), Push, Draw.InstanceIndex);
-            }
             SkyboxPushConstants SkyPush{};
             SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
             DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, F.ViewW, F.ViewH, SkyPush);
@@ -284,32 +275,22 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
-        F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
-        F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
-        F.SurfacePipelines->PbrSingleSidedPipeline,
-        F.SurfacePipelines->PbrDoubleSidedPipeline,
-    };
-    const auto ForEachMainView = [&F](const auto& Draw) {
-        for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
-            if (F.MainViewHasInstances[MainView]) {
-                Draw(MainView, interop::IndirectViewMain0 + MainView);
-                if (F.RunOcclusionCulling) {
-                    Draw(MainView, interop::IndirectViewMainLate0 + MainView);
-                }
-            }
+    const auto DrawGroup = [&](rhi::GraphicsPipelineHandle Pipeline, const PbrPushConstants& GroupPush, u32 Index) {
+        DrawIndirectView(PassCommand, F, Pipeline, GroupPush, interop::IndirectViewSurfaceGroup0 + Index);
+        if (F.RunOcclusionCulling) {
+            DrawIndirectView(PassCommand, F, Pipeline, GroupPush, F.GetFirstLateView() + Index);
         }
     };
-    ForEachMainView([&](u32 MainView, u32 ViewSlot) {
-        DrawIndirectView(PassCommand, F, MainViewPipelines[MainView], Push, ViewSlot);
-    });
+    for (const auto& [Group, Index] : F.SurfaceGroups) {
+        DrawGroup(OpaquePipelineOf(F, Group), Push, Index);
+    }
     if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {
         PbrPushConstants WireframePush = Push;
         WireframePush.PassFlags = interop::PassFlagWireframe;
-        ForEachMainView([&](u32, u32 ViewSlot) {
-            DrawIndirectView(PassCommand, F, F.SurfacePipelines->PbrWireframePipeline, WireframePush, ViewSlot);
-        });
+        for (const u32 Index : F.SurfaceGroups | std::views::values) {
+            DrawGroup(F.SurfacePipelines->PbrWireframePipeline, WireframePush, Index);
+        }
     }
 }
 

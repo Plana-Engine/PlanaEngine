@@ -24,12 +24,12 @@ rhi::TextureDescription CopyableColorTargetDescription(u32 Width, u32 Height, co
 
 }  // namespace
 
-bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstances) {
+bool Renderer::ImplState::EnsureInstanceCapacity(usize NeededInstances) {
     const usize Required = std::max<usize>(NeededInstances, 1u);
     if (Required <= FrameBuffers.InstanceCapacity) {
         return true;
     }
-    PLANA_PROFILE_SCOPE("Renderer::EnsureInstanceAndIndirectCapacity::Grow");
+    PLANA_PROFILE_SCOPE("Renderer::EnsureInstanceCapacity::Grow");
 
     const usize NewCap = std::max<usize>(Required * 2ULL, InitialMaxInstances);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
@@ -41,22 +41,37 @@ bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstance
                     .Memory = rhi::MemoryUsage::CpuToGpu,
                     .DebugName = "PbrInstanceBuffer",
                 }
-            ) ||
-            !FrameBuffers.IndirectBuffers[Slot].Create(
-                RhiDevice,
-                rhi::BufferDescription{
-                    .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
-                    .Usage =
-                        rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
-                    .Memory = rhi::MemoryUsage::GpuOnly,
-                    .DebugName = "PbrIndirectCommandBuffer",
-                }
             )) {
             return false;
         }
     }
 
     FrameBuffers.InstanceCapacity = NewCap;
+    return true;
+}
+
+bool Renderer::ImplState::EnsureIndirectCapacity(usize NeededInstances, usize NeededViews) {
+    const auto Ensure = [&](GraphBuffer& Buffer, usize SizeBytes, const char* DebugName) {
+        return SizeBytes <= Buffer.GetSizeBytes() ||
+            Buffer.Create(
+                RhiDevice,
+                rhi::BufferDescription{
+                    .SizeBytes = SizeBytes * 2u,
+                    .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect |
+                        rhi::BufferUsage::StagingDestination | rhi::BufferUsage::ShaderDeviceAddress,
+                    .Memory = rhi::MemoryUsage::GpuOnly,
+                    .DebugName = DebugName,
+                }
+            );
+    };
+    const usize CommandBytes =
+        std::max<usize>(NeededInstances, 1u) * NeededViews * sizeof(rhi::DrawIndexedIndirectCommand);
+    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
+        if (!Ensure(FrameBuffers.IndirectBuffers[Slot], CommandBytes, "PbrIndirectCommandBuffer") ||
+            !Ensure(FrameBuffers.DrawCountBuffers[Slot], NeededViews * sizeof(u32), "PbrIndirectDrawCounts")) {
+            return false;
+        }
+    }
     return true;
 }
 

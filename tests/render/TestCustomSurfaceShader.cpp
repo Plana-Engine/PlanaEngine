@@ -511,4 +511,81 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
+
+TEST_CASE("Custom surfaces are culled and drawn like all others", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_culling");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+    WriteTextFile(
+        GameContentRoot / "shaders" / "SameSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        return DefaultSurfaceMaterial().EvaluateSurface(Input);
+    }
+};
+)"
+    );
+    const auto CookSurface = [&](const std::string& Name, const std::string& Fields) {
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(MaterialFile, R"({"schema_version": 1, "base_color": [0.8, 0.3, 0.2, 1.0])" + Fields + "}");
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                CookedDirectory,
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookSurface("engine", "");
+    CookSurface("custom", R"(, "custom_shader": "game://shaders/SameSurface.slang")");
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-culling", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface culling test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    struct Result {
+        render::ImageRgba8 Image;
+        render::RenderFrameStats Stats;
+    };
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    const auto Draw = [&](const std::string& Material, f64 HeightM) {
+        World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+            core::MaterialPath("game://materials/" + Material);
+        auto Transform = World.Get<world::TransformComponent>(Box);
+        Transform.Position = core::WorldPosition64{0.0, HeightM, 0.0};
+        World.Set(Box, Transform);
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        Result Drawn{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Drawn.Image, true));
+        Drawn.Stats = Engine.TryGetRenderer()->GetLastFrameStats();
+        return Drawn;
+    };
+    const Result EngineSeen = Draw("engine", 1.0);
+    const Result CustomSeen = Draw("custom", 1.0);
+    const Result EngineBelowGround = Draw("engine", -2.0);
+    const Result CustomBelowGround = Draw("custom", -2.0);
+
+    CHECK(EngineBelowGround.Stats.OcclusionCulledInstances > EngineSeen.Stats.OcclusionCulledInstances);
+    CHECK(CustomSeen.Stats.OcclusionCulledInstances == EngineSeen.Stats.OcclusionCulledInstances);
+    CHECK(CustomBelowGround.Stats.OcclusionCulledInstances == EngineBelowGround.Stats.OcclusionCulledInstances);
+    CHECK(plana::test::MeanAbsoluteDifference(EngineSeen.Image, EngineBelowGround.Image) > 0.005);
+    CHECK(plana::test::MeanAbsoluteDifference(CustomSeen.Image, EngineSeen.Image) < 0.0005);
+    CHECK(plana::test::MeanAbsoluteDifference(CustomBelowGround.Image, EngineBelowGround.Image) < 0.0005);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
 #endif

@@ -439,8 +439,13 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
             .Particles = Capacity,
         };
         RayInstanceCount += Capacity;
-        for (const GpuInstanceData& Instance : OneParticle) {
-            F.MainViewHasInstances[MainViewOf(Instance.Flags)] = true;
+        for (GpuInstanceData& Instance : OneParticle) {
+            Instance.SurfaceGroup = F.FindOrAddSurfaceGroup(
+                SurfaceGroup{
+                    .Toon = (Instance.Flags & interop::InstanceFlagToon) != 0u,
+                    .DoubleSided = (Instance.Flags & interop::InstanceFlagDoubleSided) != 0u,
+                }
+            );
         }
         for (u32 Particle = 0; Particle < Capacity; ++Particle) {
             F.CpuInstances.insert(F.CpuInstances.end(), OneParticle.begin(), OneParticle.end());

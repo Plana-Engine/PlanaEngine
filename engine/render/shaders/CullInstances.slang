@@ -1,13 +1,10 @@
 import PbrCommon;
 
 static const uint CullFilterShadowCasters = 1u;
-static const uint CullFilterSingleSided = 2u;
-static const uint CullFilterDoubleSided = 4u;
+static const uint CullFilterSurfaceGroup = 2u;
 static const uint CullFilterOutline = 8u;
 static const uint CullFilterHairStencil = 16u;
 static const uint CullFilterStaticOnly = 32u;
-static const uint CullFilterToon = 64u;
-static const uint CullFilterWithoutToon = 128u;
 static const uint CullFilterWithoutLightSources = 256u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -46,7 +43,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterShadowCasters) == 0u &&
+    if ((Push.FilterFlags & (CullFilterShadowCasters | CullFilterSurfaceGroup)) == 0u &&
         (Instance.Flags & InstanceFlagCustomShader) != 0u) {
         return;
     }
@@ -55,11 +52,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterSingleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) != 0u) {
-        return;
-    }
-
-    if ((Push.FilterFlags & CullFilterDoubleSided) != 0u && (Instance.Flags & InstanceFlagDoubleSided) == 0u) {
+    if ((Push.FilterFlags & CullFilterSurfaceGroup) != 0u && Instance.SurfaceGroup != Push.SurfaceGroup) {
         return;
     }
 
@@ -73,14 +66,6 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     if ((Push.FilterFlags & CullFilterStaticOnly) != 0u &&
         (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) != 0u) {
-        return;
-    }
-
-    if ((Push.FilterFlags & CullFilterToon) != 0u && (Instance.Flags & InstanceFlagToon) == 0u) {
-        return;
-    }
-
-    if ((Push.FilterFlags & CullFilterWithoutToon) != 0u && (Instance.Flags & InstanceFlagToon) != 0u) {
         return;
     }
 
@@ -105,5 +90,5 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Command.FirstInstance = InstanceIndex;
 
     OutIndirectBuffers[NonUniformResourceIndex(Push.IndirectBufferBindless)]
-                      [Push.IndirectBaseOffset + Slot] = Command;
+                      [Push.CountElementIndex * Push.InstanceCount + Slot] = Command;
 }

@@ -58,23 +58,8 @@ void Renderer::ImplState::CreateSharedSamplers() {
 bool Renderer::ImplState::CreateInitialGpuResources(core::UVec2 TargetSize) {
     const rhi::SamplerHandle MaterialSampler = EnsureMaterialSampler(RenderPostProcessSettings{}.TextureMaxAnisotropy);
     return RecreateRenderTargets(TargetSize.x, TargetSize.y) && EnsureShadowMapArray(Shadows.ShadowMapResolution) &&
-        AssetCache.Initialize(RhiDevice, MaterialSampler) && CreateIblTextures() && CreateDrawCountBuffers() &&
-        CreateAutoExposureBuffers() && EnsureInstanceAndIndirectCapacity(InitialMaxInstances);
-}
-
-bool Renderer::ImplState::CreateDrawCountBuffers() {
-    return std::ranges::all_of(FrameBuffers.DrawCountBuffers, [this](GraphBuffer& DrawCounts) {
-        return DrawCounts.Create(
-            RhiDevice,
-            rhi::BufferDescription{
-                .SizeBytes = interop::IndirectViewCount * sizeof(u32),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
-                    rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::GpuOnly,
-                .DebugName = "PbrIndirectDrawCounts",
-            }
-        );
-    });
+        AssetCache.Initialize(RhiDevice, MaterialSampler) && CreateIblTextures() && CreateAutoExposureBuffers() &&
+        EnsureInstanceCapacity(InitialMaxInstances);
 }
 
 bool Renderer::ImplState::CreateAutoExposureBuffers() {

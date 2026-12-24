@@ -16,7 +16,7 @@ struct DebugLineGpuVertex {
 };
 
 static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
-static_assert(sizeof(GpuInstanceData) == 276, "GpuInstanceData must be 276 bytes");
+static_assert(sizeof(GpuInstanceData) == 280, "GpuInstanceData must be 280 bytes");
 
 static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
