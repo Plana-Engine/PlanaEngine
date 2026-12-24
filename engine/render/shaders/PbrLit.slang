@@ -860,7 +860,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
         float3 DiffuseIrradiance =
             ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy, Irradiance)
-                             : BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance);
+                             : BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V,
+                                                 length(Input.CameraRelativePosition), Irradiance);
 
         float3 R = reflect(-V, N);
         float3 PrefilteredSpecular =

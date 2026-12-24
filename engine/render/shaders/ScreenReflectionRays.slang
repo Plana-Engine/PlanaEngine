@@ -77,7 +77,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
                                                Reflection.Roughness);
         }
         bool BackFace;
-        const float3 Lit = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod, InstanceIndex,
+        const float3 Lit = ShadeHit(Globals, Ray.Direction, Out.HitDistance, ReflectionTextureLod, InstanceIndex,
                                     Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), SourceShare,
                                     BackFace);
         Out.Color.rgb = lerp(Lit, Out.Color.rgb, Out.Color.a);

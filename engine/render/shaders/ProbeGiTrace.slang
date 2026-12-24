@@ -53,7 +53,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
         if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
             float HitDistance = Query.CommittedRayT();
             bool BackFace;
-            float3 Radiance = ShadeHit(Globals, Direction, GiTextureLod,
+            float3 Radiance = ShadeHit(Globals, Direction, HitDistance, GiTextureLod,
                                        Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
                                        Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(),
                                        0.0, BackFace);
