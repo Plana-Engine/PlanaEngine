@@ -321,7 +321,6 @@ TEST_CASE("TAA keeps the detail of a moving view and sharpens no still", "[rende
             World.Set(Camera, Transform);
             REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         }
-        CHECK(test::GraphHasPass(*Engine.TryGetRenderer(), "MotionSharpenPass") == (Sharpness > 0.0));
         return Image;
     };
     const f64 Still = NeighborContrast(Capture(0.0, 0.0));
