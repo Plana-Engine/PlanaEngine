@@ -592,6 +592,19 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     CHECK(Test.ItemKeys() == std::vector<std::string>{"potion"});
 }
 
+TEST_CASE("A list template opened alone shows the lists of its preview item", "[ui][bind][preview]") {
+    BindTestWorld Test;
+    core::Json Bag = Parse(R"({"schema_version": 5, "screen": "bag", "preview_item": {"things": ["sword", "shield"]},
+        "entities": [{"name": "bag", "components": {"Node": {}}}]})");
+    core::Json List = Parse(R"({"components": {"Node": {}, "ChildOf": {"parent": "bag"},
+        "UiList": {"from": "item.things", "template": "game://ui/slot.ui.json"}}})");
+    List["name"] = BindTestWorld::InventoryName;
+    Bag["entities"].PushBack(std::move(List));
+    REQUIRE(Test.Ui.LoadScreen("game://ui/bag.ui.json", Bag));
+    Test.Update();
+    CHECK(Test.ItemKeys() == std::vector<std::string>{"sword", "shield"});
+}
+
 namespace {
 
 struct MeterResource {

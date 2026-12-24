@@ -115,10 +115,8 @@ std::optional<ListArray> ReadListArray(
     const UiBindSource& From
 ) {
     if (From.Resource == UiListItemSource) {
-        const world::EntityId Row = FindUp(Ui, List, [&Frame](world::EntityId At) {
-            return Frame.Rows.contains(At.Pack64());
-        });
-        return Row.IsValid() ? WholeArray(Frame.Rows.at(Row.Pack64())->Find(From.Field)) : std::nullopt;
+        const core::Json* Item = FindItem(Ui, Frame, List);
+        return Item != nullptr ? WholeArray(Item->Find(From.Field)) : std::nullopt;
     }
     const std::optional<UiGameField> Found = FindGameField(*Frame.Game, From);
     if (!Found || Found->Field->Kind != core::FieldKind::Array) {

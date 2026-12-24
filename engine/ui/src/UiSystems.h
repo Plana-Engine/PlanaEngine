@@ -179,21 +179,32 @@ struct UiBindingFrame {
     UiBindingFrame(UiBindingFrame&&) = default;
     UiBindingFrame& operator=(UiBindingFrame&&) = default;
 
-    void Begin(const world::World* InGame) {
+    void Begin(const world::World* InGame, const std::optional<core::Json>& InPreviewItem) {
         Rows.clear();
         Fields.clear();
         ArrayElements.clear();
         Game = InGame;
+        PreviewItem = InPreviewItem.has_value() ? &*InPreviewItem : nullptr;
     }
 
     // Null when the game has no such field, or no value of its resource.
     [[nodiscard]] const core::Json* ReadGameValue(const UiBindSource& Source);
 
     const world::World* Game = nullptr;
+    const core::Json* PreviewItem = nullptr;
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
     std::unordered_map<const core::FieldDescriptor*, std::unordered_map<usize, core::Json>> ArrayElements;
     std::unordered_map<u64, const core::Json*> Rows;
 };
+
+// The list item the entity shows: its row's, or the preview item of a template opened alone.
+template <typename WorldType>
+[[nodiscard]] const core::Json* FindItem(WorldType& World, const UiBindingFrame& Frame, world::EntityId Entity) {
+    const world::EntityId Row = FindUp(World, Entity, [&Frame](world::EntityId At) {
+        return Frame.Rows.contains(At.Pack64());
+    });
+    return Row.IsValid() ? Frame.Rows.at(Row.Pack64()) : Frame.PreviewItem;
+}
 
 struct UiTextures {
     static constexpr std::string_view ResourceName = "UiTextures";
@@ -233,12 +244,6 @@ struct UiFileOrder {
     static constexpr std::string_view ResourceName = "UiFileOrder";
 
     std::unordered_map<u64, usize> PlaceOf;
-};
-
-struct UiPreviewItem {
-    static constexpr std::string_view ResourceName = "UiPreviewItem";
-
-    std::optional<core::Json> Value;
 };
 
 struct UiListItemKind {
