@@ -42,6 +42,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "a UI screen";
         case AssetPathKind::Sequence:
             return "a sequence";
+        case AssetPathKind::WaterFlow:
+            return "a water flow";
     }
     return "a content";
 }
@@ -74,6 +76,7 @@ namespace {
         case AssetPathKind::Avatar:
         case AssetPathKind::ParticleEffect:
         case AssetPathKind::Scene:
+        case AssetPathKind::WaterFlow:
             return {};
     }
     return {};

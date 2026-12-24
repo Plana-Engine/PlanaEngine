@@ -44,6 +44,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/water/Water.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/PlayerSettings.h"
 #include "plana/world/SceneEditSet.h"
@@ -210,6 +211,7 @@ struct Runtime::Impl {
     SoundPlayer Sounds{Vfs};
     navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
+    water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
     // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.

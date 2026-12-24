@@ -46,6 +46,7 @@ void ApplySoundSettings(const world::SoundSettingsResource& Settings, audio::Aud
     Audio.SetCategoryGain(audio::SoundCategory::Music, VolumeToGain(Settings.MusicVolume));
     Audio.SetCategoryGain(audio::SoundCategory::Ambience, VolumeToGain(Settings.AmbienceVolume));
     Audio.SetCategoryGain(audio::SoundCategory::Ui, VolumeToGain(Settings.UiVolume));
+    Audio.SetHeadphones(Settings.Headphones);
 }
 
 void UpdateAudio(AudioUpdateWorld& World) {
@@ -82,6 +83,7 @@ void TakeSoundSettings(SoundSettingsWorld& World) {
         Settings.EffectsVolume = Request.EffectsVolume.value_or(Settings.EffectsVolume);
         Settings.AmbienceVolume = Request.AmbienceVolume.value_or(Settings.AmbienceVolume);
         Settings.UiVolume = Request.UiVolume.value_or(Settings.UiVolume);
+        Settings.Headphones = Request.Headphones.value_or(Settings.Headphones);
     }
 }
 
@@ -432,7 +434,7 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
     for (SoundVoice& Voice : Voices) {
         if (!Voice.Spatial) {
-            Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
+            Audio.SetStreamMix(Voice.Stream, {.Gain = Voice.VolumeGain});
             continue;
         }
         const world::EntityId EmitterEntity = World.Resolve(Voice.Emitter);
@@ -452,7 +454,10 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
             }
         }
         const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
-        Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
+        Audio.SetStreamMix(
+            Voice.Stream,
+            {.Gain = Mix.Gain * Voice.VolumeGain * OcclusionGain, .Direction = Mix.Direction}
+        );
     }
 }
 
