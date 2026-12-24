@@ -74,10 +74,11 @@ namespace {
     Info.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
     Info.type = Type;
     // A structure that moves is refitted every frame, which costs more than its rays gain from a better one.
-    Info.flags = AllowRefit
-        ? VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR |
-            VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR
-        : VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+    Info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+    if (AllowRefit) {
+        Info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR |
+            VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+    }
     Info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
     Info.geometryCount = static_cast<u32>(Geometries.size());
     Info.pGeometries = Geometries.data();

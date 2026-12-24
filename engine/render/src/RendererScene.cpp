@@ -81,11 +81,6 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
                            });
     F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
-
-    const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
-    const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
-    F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunSunVisibility || F.NeedsNormalRoughness();
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -187,9 +182,7 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
 // The images that other passes of this frame render and the surface shaders read. They stay invalid when the pass
 // does not run.
 void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
-    if (F.RunDepthPrepass) {
-        Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
-    }
+    Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     if (F.RunFaceDepth) {
         Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
     }
