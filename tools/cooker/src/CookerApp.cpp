@@ -343,6 +343,7 @@ i32 RunWaterFlowCook(const CookerCliOptions& Options, const std::filesystem::pat
         core::Json Report{
             {"ok", true},
             {"water_flow_key", Water.LogicalKey},
+            {"surface_mesh_key", Water.SurfaceMeshKey},
             {"cooked_path", Water.CookedRelativePath},
             {"skipped_up_to_date", Water.SkippedUpToDate},
             {"manifest_path", Water.ManifestPath},
