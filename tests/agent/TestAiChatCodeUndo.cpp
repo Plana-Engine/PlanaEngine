@@ -73,6 +73,7 @@ struct Repository {
         }
         std::filesystem::create_directories(Directory);
         Git(Directory, {"init", "-q"});
+        Git(Directory, {"config", "core.autocrlf", "false"});  // Windows machines often set it for all repositories.
         WriteText(Directory / ".gitignore", "/local/\n");
         WriteText(Directory / "level.txt", "before the reply");
         Git(Directory, {"add", "-A"});
