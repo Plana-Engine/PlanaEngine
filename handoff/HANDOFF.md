@@ -298,3 +298,6 @@ because no instance counts as culled in the test scene.
 
 A trap: compare only with a scene built by the scripts of the commit before. The copies of the alley's scenes in
 `content/local` were older than bundle D, which made the streets look 0.2 ms dearer than they are.
+
+Lavapipe on the final `8ed99b376`: 1656 of 1656, no golden file touched. `lookdev_day_medium_taa` differs by at most
+1/255 in 20 pixels between two runs of the same engine code, so that much is noise between runs.
