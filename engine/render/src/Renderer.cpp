@@ -108,10 +108,6 @@ GpuAssetCache& Renderer::GetGpuAssetCache() noexcept {
     return Impl->AssetCache;
 }
 
-const GpuAssetCache& Renderer::GetGpuAssetCache() const noexcept {
-    return Impl->AssetCache;
-}
-
 void Renderer::SetRenderScene(RenderScene Scene) {
     const u32 ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
     const u32 ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;

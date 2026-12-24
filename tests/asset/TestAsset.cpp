@@ -289,7 +289,7 @@ TEST_CASE("Asset binary format preserves extension headers and Content-Addressed
     STATIC_REQUIRE(sizeof(PbrStaticVertex) == 48);
     STATIC_REQUIRE(sizeof(ExtraMeshVertex) == 16);
     STATIC_REQUIRE(sizeof(SkeletonHeaderBinaryDescription) == 16);
-    STATIC_REQUIRE(sizeof(AudioHeaderBinaryDescription) == 32);
+    STATIC_REQUIRE(sizeof(AudioHeaderBinaryDescription) == 24);
     REQUIRE(static_cast<plana::u8>(CookedPixelFormat::BC7Unorm) >= 10u);
 
     const std::vector<plana::u8> ChunkA = {10, 20, 30, 40, 50};

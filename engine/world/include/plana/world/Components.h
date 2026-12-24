@@ -391,10 +391,6 @@ struct ReflectionProbeComponent {
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
 
-    void MarkRecapture() noexcept {
-        ++RecaptureSerial;
-    }
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

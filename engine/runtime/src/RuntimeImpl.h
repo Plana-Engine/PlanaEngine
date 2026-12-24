@@ -200,7 +200,6 @@ struct Runtime::Impl {
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
-        .FramesExecuted = Stats.FramesExecuted,
         .SimTicksExecuted = Stats.SimTicksExecuted,
         .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,

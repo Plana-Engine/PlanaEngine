@@ -290,19 +290,6 @@ InteractionActionItem* FindInteractionAction(
     return nullptr;
 }
 
-const InteractionActionItem* FindInteractionAction(
-    const InteractableComponent& Interactable,
-    core::StringId Action,
-    core::StringId Slot
-) noexcept {
-    for (const InteractionActionItem& Entry : Interactable.Actions) {
-        if (Entry.Action == Action && (Slot.IsEmpty() || Entry.Slot == Slot)) {
-            return &Entry;
-        }
-    }
-    return nullptr;
-}
-
 void SetInteractionActionAvailability(
     InteractableComponent& Interactable,
     core::StringId Action,

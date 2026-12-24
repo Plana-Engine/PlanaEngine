@@ -134,7 +134,6 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
                 .LogicalPath = File.LogicalPath,
                 .PhysicalPath = PathToUtf8(File.PhysicalPath),
                 .Content = std::string(core::AsText(*Content)),
-                .ContentHash = NewHash,
                 .Revision = File.Revision,
             }
         );

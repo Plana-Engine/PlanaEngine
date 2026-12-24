@@ -127,7 +127,6 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
-    [[nodiscard]] const GpuAssetCache& GetGpuAssetCache() const noexcept;
 
     void SetRenderScene(RenderScene Scene);
     [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;

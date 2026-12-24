@@ -493,7 +493,6 @@ class TypeDescriptor {
 public:
     std::string Name;
     std::string Description;
-    u64 TypeHash = 0;
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
     bool RootOnly = false;
@@ -530,7 +529,6 @@ public:
     explicit TypeBuilder(std::string_view TypeDescription = {}) {
         Descriptor.Name = std::string(ReflectedName<ClassType>());
         Descriptor.Description = std::string(TypeDescription);
-        Descriptor.TypeHash = HashString64(Descriptor.Name);
         Descriptor.RuntimeOnly = requires { typename ClassType::RuntimeOf; };
         Descriptor.SizeBytes = sizeof(ClassType);
         if constexpr (std::is_copy_constructible_v<ClassType> && std::is_move_assignable_v<ClassType>) {

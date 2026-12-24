@@ -56,7 +56,6 @@ extern template class BasicSystemScheduler<ui::UiStage>;
 namespace plana::ui {
 
 using UiScheduler = world::BasicSystemScheduler<UiStage>;
-using UiSystemDescription = world::BasicSystemDescription<UiStage>;
 
 struct UiTime {
     static constexpr std::string_view ResourceName = "UiTime";

@@ -15,7 +15,6 @@ struct WatchedFileEvent {
     std::string LogicalPath;
     std::string PhysicalPath;
     std::string Content;
-    u64 ContentHash = 0;
     u64 Revision = 0;
 };
 

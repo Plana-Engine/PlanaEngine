@@ -706,7 +706,6 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     Result.Header.TotalVertexCount = static_cast<u32>(Merged.Vertices.Base.size());
     Result.Header.TotalIndexCount = static_cast<u32>(Merged.Indices.size());
     Result.Header.SubmeshCount = static_cast<u32>(Merged.Submeshes.size());
-    Result.Header.MaterialSlotCount = static_cast<u32>(Input.MaterialSlotPaths.size());
     Result.Header.VertexFlags = FindCookedVertexFlags(Input, Layout);
     Result.Header.MorphTargetCount = Layout.HasMorph ? Layout.MorphTargetCount : 0u;
     std::vector<asset::SubmeshBinaryDescription> CookedSubmeshes = Merged.Submeshes;

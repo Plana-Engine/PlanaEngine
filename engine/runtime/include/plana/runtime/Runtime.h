@@ -334,7 +334,6 @@ public:
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    void SetSceneEdits(world::SceneEditSet Edits);
     // The unsaved edits to keep if this run ended now: those of the scene Play began in when the game went on to
     // another one, as Stop keeps them.
     [[nodiscard]] UnsavedScene GetUnsavedScene() const;
