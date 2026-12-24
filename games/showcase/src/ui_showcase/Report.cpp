@@ -108,19 +108,19 @@ const core::TypeDescriptor& ReportResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReportResource>("UI showcase: the results that have come in so far")
             .Field("PlayedSec", &ReportResource::PlayedSec)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Lines", &ReportResource::Lines)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Score", &ReportResource::Score)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GradeKey", &ReportResource::GradeKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ScoreShown", &ReportResource::ScoreShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GradeShown", &ReportResource::GradeShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GradePlays", &ReportResource::GradePlays)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

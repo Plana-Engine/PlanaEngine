@@ -721,9 +721,6 @@ bool PlaceGlyphs(
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measured.LineBreak);
     const f32 FirstBaseline =
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
-    const auto VisibleGlyphs = static_cast<u32>(
-        std::ceil(std::clamp(Placed.VisibleRatio, 0.0f, 1.0f) * static_cast<f32>(Item.Shaped.Glyphs.size()))
-    );
     bool AllFit = true;
     f32 WidestPixels = 0.0f;
     f32 PenX = 0.0f;
@@ -740,10 +737,9 @@ bool PlaceGlyphs(
             if (Glyph.ClusterStart) {
                 Out.CaretStops.push_back(UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = LineIndex});
             }
-            const UiAtlasGlyph* Atlas = Glyph.Space || Index >= VisibleGlyphs
-                ? nullptr
-                : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, Em);
-            if (!Glyph.Space && Index < VisibleGlyphs && Atlas == nullptr) {
+            const UiAtlasGlyph* Atlas =
+                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, Em);
+            if (!Glyph.Space && Atlas == nullptr) {
                 AllFit = false;
                 if (Full == WhenAtlasFull::Stop) {
                     return false;
@@ -795,7 +791,6 @@ bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Fu
             .AtlasGeneration = Service.GetAtlasGeneration(),
             .WidthPixels = std::max(0.0f, Node.SizePixels.x - InsetPixels),
             .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
-            .VisibleRatio = Layout != nullptr ? Layout->VisibleRatio : 1.0f,
         };
         if (Item->Placed == Wanted) {
             return;

@@ -27,6 +27,7 @@ using StackWorld = world::SystemWorld<
         GlobalZIndexComponent,
         TextComponent,
         TextRuntimeComponent,
+        TextLayoutComponent,
         ImageNodeComponent,
         TextureNodeComponent,
         UiTextures,
@@ -580,6 +581,7 @@ void DrawText(
         return;
     }
     const std::optional<EditMarks> Marks = FindEditMarks(World, Entity, *Text);
+    const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
     }
@@ -596,6 +598,7 @@ void DrawText(
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
                 .Transform = Place.Transform(),
                 .Scissor = Scissor,
+                .VisibleRatio = Layout != nullptr ? Layout->VisibleRatio : 1.0f,
             }
         );
     }

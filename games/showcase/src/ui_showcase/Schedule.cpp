@@ -171,7 +171,7 @@ const core::TypeDescriptor& ScheduleResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ScheduleResource>("UI showcase: the board as it hangs now")
             .Field("Rows", &ScheduleResource::Rows)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

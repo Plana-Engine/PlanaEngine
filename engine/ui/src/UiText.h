@@ -78,7 +78,6 @@ public:
         u64 AtlasGeneration = 0;
         f32 WidthPixels = 0.0f;
         UiJustifyText Justify = UiJustifyText::Left;
-        f32 VisibleRatio = 1.0f;
 
         bool operator==(const Placement&) const = default;
     };

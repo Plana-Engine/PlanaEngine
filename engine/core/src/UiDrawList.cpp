@@ -181,7 +181,11 @@ void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
 }
 
 void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
-    if (Options.Quads.empty()) {
+    const auto Visible = static_cast<usize>(
+        std::ceil(std::clamp(Options.VisibleRatio, 0.0f, 1.0f) * static_cast<f32>(Options.Quads.size()))
+    );
+    const std::span<const UiQuad> Quads = Options.Quads.first(Visible);
+    if (Quads.empty()) {
         return;
     }
     const VertexPlacer Place(Options.Transform);
@@ -189,7 +193,7 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     const auto FirstIndex = static_cast<u32>(Indices.size());
     const u32 Color = Options.ColorRgba8;
     u32 Base = 0;
-    for (const UiQuad& Quad : Options.Quads) {
+    for (const UiQuad& Quad : Quads) {
         const Vec2 Min = Quad.Min + Options.Offset;
         const Vec2 Max = Min + Quad.Size;
         Vertices.push_back(UiVertex{.Position = Place.Apply(Min), .Uv = Quad.UvMin, .ColorRgba8 = Color});
@@ -214,7 +218,7 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     Commands.push_back(
         UiDrawCommand{
             .FirstIndex = FirstIndex,
-            .IndexCount = static_cast<u32>(Options.Quads.size() * 6u),
+            .IndexCount = static_cast<u32>(Quads.size() * 6u),
             .VertexOffset = FirstVertex,
             .Scissor = Options.Scissor.value_or(UiScissor{.Width = DisplayWidth, .Height = DisplayHeight}),
             .BindlessTextureIndex = Options.BindlessTextureIndex,

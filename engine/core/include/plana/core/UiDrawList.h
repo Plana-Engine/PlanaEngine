@@ -86,6 +86,8 @@ struct UiSdfTextDrawOptions {
     u32 BindlessTextureIndex = UiNoTexture;
     UiDrawTransform Transform{};
     std::optional<UiScissor> Scissor;
+    // The share of Quads drawn, from the first.
+    f32 VisibleRatio = 1.0f;
 };
 
 struct UiRectDrawOptions {

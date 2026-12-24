@@ -345,22 +345,22 @@ TEST_CASE(
     CHECK(Row.front() < 32u);
 }
 
-TEST_CASE("A text shown in part keeps the place of its lines", "[ui][text]") {
+TEST_CASE("A text shown in part keeps the place of its letters", "[ui][text]") {
     TextTestWorld Test;
     Test.SetStrings(R"({"line": "가나다라"})");
     const world::EntityId Label = Test.SpawnText("line");
-    Test.Update();
-    const core::Vec2 Whole = Test.Laid(Label).SizePixels;
-    const f32 First = Test.Laid(Label).Glyphs.front().Min.x;
-    REQUIRE(Test.Laid(Label).Glyphs.size() == 4u);
-    Test.Entities().Get<ui::TextLayoutComponent>(Label).VisibleRatio = 0.5f;
-    Test.Update();
-    REQUIRE(Test.Laid(Label).Glyphs.size() == 2u);
-    CHECK(Test.Laid(Label).SizePixels == Whole);
-    CHECK(Test.Laid(Label).Glyphs.front().Min.x == First);
-    Test.Entities().Get<ui::TextLayoutComponent>(Label).VisibleRatio = 0.0f;
-    Test.Update();
-    CHECK(Test.Laid(Label).Glyphs.empty());
+    const auto DrawAt = [&](f32 VisibleRatio) {
+        Test.Entities().Get<ui::TextLayoutComponent>(Label).VisibleRatio = VisibleRatio;
+        Test.Update();
+        return Test.Ui.GetDrawList().Vertices;
+    };
+    const std::vector<core::UiVertex> Whole = DrawAt(1.0f);
+    const std::vector<core::UiVertex> Half = DrawAt(0.5f);
+    REQUIRE(Whole.size() == 16u);
+    REQUIRE(Half.size() == 8u);
+    CHECK(Half.front().Position == Whole.front().Position);
+    CHECK(Half.back().Position == Whole[7].Position);
+    CHECK(DrawAt(0.0f).empty());
 }
 
 TEST_CASE("Large text takes a finer glyph than small text and is as wide for its size", "[ui][text]") {

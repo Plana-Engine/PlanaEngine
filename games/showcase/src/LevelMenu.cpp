@@ -89,9 +89,9 @@ const core::TypeDescriptor& LevelMenuResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<LevelMenuResource>("Showcase: the rows of the level menu")
             .Field("Opened", &LevelMenuResource::Opened)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Levels", &LevelMenuResource::Levels)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
