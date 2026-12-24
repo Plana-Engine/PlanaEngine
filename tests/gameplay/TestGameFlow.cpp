@@ -335,7 +335,7 @@ TEST_CASE("The game learns which save slots there are and how each request went"
         CHECK(Session.Get<SlotEventsResource>().SlotCount == 2u);
     }
     SECTION("loaded: the state starts again and its OnEnter sees that a save was loaded") {
-        (void)Session.TakeFlowEvents();
+        Session.Get<FlowEventsResource>().Text.clear();
         Session.Send("SaveGameRequest", {{"slot", "run"}});
         REQUIRE(Session.Engine.StepFrame());
         Session.Get<RoundScoreResource>().Points = 0;
@@ -356,7 +356,7 @@ TEST_CASE("The game learns which save slots there are and how each request went"
         Session.Pause(RoundPause::Paused);
         Session.Send("SaveGameRequest", {{"slot", "run"}});
         REQUIRE(Session.Engine.StepFrame());
-        (void)Session.TakeFlowEvents();
+        Session.Get<FlowEventsResource>().Text.clear();
         Session.Send("LoadGameRequest", {{"slot", "run"}});
         REQUIRE(Session.Engine.StepFrames(2) == 2u);
         CHECK_FALSE(Session.Engine.IsGamePaused());
