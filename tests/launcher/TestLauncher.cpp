@@ -466,11 +466,13 @@ TEST_CASE("Uninstalling keeps what the user made", "[launcher]") {
     const launcher::Installation& Install = Engine.Session.GetInstallation();
     WriteText(Install.GetEngineFolder() / "content/a.json", "my a");
     WriteText(Install.GetEngineFolder() / "content/new.json", "my new scene");
+    WriteText(Install.GetEngineFolder() / "shader_cache/a.spv", "made again when missing");
     Engine.Session.Uninstall();
     Engine.Session.WaitUntilIdle();
     CHECK(Engine.Session.GetState().Phase == LauncherPhase::Uninstalled);
     CHECK(Engine.Session.GetState().KeptChangeCount == 1);
     CHECK_FALSE(fs::exists(Install.GetEngineFolder() / "plana.exe"));
+    CHECK_FALSE(fs::exists(Install.GetEngineFolder() / "shader_cache"));
     CHECK(Engine.ReadEngineFile("content/new.json") == "my new scene");
     CHECK(Engine.ReadKeptChanges() == std::vector<std::string>{"my a"});
     CHECK_FALSE(test::ValueOf(Install.ReadInstalled()).has_value());

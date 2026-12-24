@@ -359,6 +359,7 @@ core::Result<u32> Installation::RemoveInstalledFiles() const {
     }
     std::error_code Error;
     fs::remove_all(GetDownloadFolder(), Error);
+    fs::remove_all(GetEngineFolder() / "shader_cache", Error);
     if (core::Result<void> Removed = RemoveFile(Root / "installed.json"); !Removed) {
         return core::Fail(std::move(Removed).error());
     }
