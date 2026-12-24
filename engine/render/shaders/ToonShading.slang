@@ -177,6 +177,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float3 Strand = LocalStrand;
     float StrandShift = 0.0;
     float ToothLength = 0.0;
+    float OnCrown = 0.0;
     float Split = 0.0;
 
     if (HasFaceFrame) {
@@ -194,9 +195,10 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         Split = Globals.GetHairSpecularStrandSplit();
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward));
         const float Lock = StrandNoise(Around * 5.0 + 64.0);
-        const float Tooth = 1.0 - abs(frac(Around * 9.0 + StrandNoise(Around * 6.0 + 256.0) * 2.0) * 2.0 - 1.0);
-        StrandShift = (Lock - 0.5) * 0.08 * Split;
-        ToothLength = 0.03 + 0.17 * Tooth * lerp(0.35, 1.0, StrandNoise(Around * 13.0 + 128.0));
+        const float Tooth = 1.0 - abs(frac(Around * 12.0 + StrandNoise(Around * 6.0 + 256.0) * 0.9) * 2.0 - 1.0);
+        StrandShift = (Lock - 0.5) * 0.04 * Split;
+        OnCrown = smoothstep(0.0, 0.12, dot(SphereNormal, HeadUp));
+        ToothLength = 0.015 + 0.19 * Tooth * lerp(0.15, 1.0, StrandNoise(Around * 13.0 + 128.0));
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
@@ -211,7 +213,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
     // Smooth toward the crown and toothed toward the tips, where TdotH1 grows.
     const float ToothedBand =
-        smoothstep(-0.07, -0.045, TdotH1) * (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
+        OnCrown * smoothstep(-0.035, -0.015, TdotH1) * (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
     AngelRing = lerp(AngelRing, ToothedBand, Split);
     float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
     float3 RingColor = lerp(float3(1.0, 1.0, 1.0), S.BaseColor / max(HairPeak, 1e-3), 0.5);

@@ -31,7 +31,7 @@
           "shading_fabric_sheen_strength": 0.6,
           "shading_face_shaped_shade_blend": 1.0,
           "shading_hair_specular_strand_split": 0.8,
-          "shading_hair_specular_strength": 0.34,
+          "shading_hair_specular_strength": 0.42,
           "shading_hair_spherical_blend": 0.85,
           "shading_hair_spherical_normal_blend": 0.65,
           "shading_hair_view_lock_blend": 0.45,
