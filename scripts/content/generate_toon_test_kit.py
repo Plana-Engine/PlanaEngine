@@ -16,42 +16,21 @@ the renderer's default (object-transform) face frame matches the FaceSdf texture
 Usage: python scripts/content/generate_toon_test_kit.py
 """
 
-import json
 import math
 import os
-import struct
 import sys
-import zlib
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "check"))
 from format_json import write_canonical  # noqa: E402
+from gltf_kit import WHITE, MeshBuilder, write_gltf  # noqa: E402
+from png_writer import write_png  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "toon_test_kit")
 
 HEAD_RADIUS = 0.11
-
-
-def write_png(path, width, height, pixels_rgba):
-    """pixels_rgba: bytes of length width * height * 4 (row-major, top row first)."""
-
-    def chunk(tag, payload):
-        return (
-            struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
-        )
-
-    raw = bytearray()
-    stride = width * 4
-    for row in range(height):
-        raw.append(0)
-        raw.extend(pixels_rgba[row * stride : (row + 1) * stride])
-    data = b"\x89PNG\r\n\x1a\n"
-    data += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-    data += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-    data += chunk(b"IEND", b"")
-    with open(path, "wb") as handle:
-        handle.write(data)
 
 
 def to_byte(value):
@@ -183,24 +162,9 @@ def build_iris(size=64):
     return size, size, bytes(pixels)
 
 
-class MeshBuilder:
-    def __init__(self):
-        self.positions = []
-        self.normals = []
-        self.uvs = []
-        self.colors = []
-        self.indices = []
-
-    def add_vertex(self, position, normal, uv, color=(1.0, 1.0, 1.0, 1.0)):
-        self.positions.append(tuple(float(c) for c in position))
-        length = math.sqrt(sum(c * c for c in normal)) or 1.0
-        self.normals.append(tuple(float(c) / length for c in normal))
-        self.uvs.append((float(uv[0]), float(uv[1])))
-        self.colors.append(tuple(float(c) for c in color))
-        return len(self.positions) - 1
-
-    def add_triangle(self, a, b, c):
-        self.indices.extend((a, b, c))
+def normalized(vector):
+    length = math.sqrt(sum(c * c for c in vector))
+    return tuple(c / length for c in vector)
 
 
 def face_uv(position):
@@ -208,7 +172,7 @@ def face_uv(position):
     return (0.5 + position[0] / (2.0 * HEAD_RADIUS), 0.5 - position[1] / (2.0 * HEAD_RADIUS))
 
 
-def add_sphere(mesh, center, radii, segments, rings, uv_function=None, keep_function=None, color_function=None):
+def add_ellipsoid(mesh, center, radii, segments, rings, uv_function=None, keep_function=None, color_function=None):
     """UV sphere (CCW outward). keep_fn(unit_dir) drops triangles; color_fn(unit_dir) -> rgba."""
     grid = []
     for ring in range(rings + 1):
@@ -218,10 +182,10 @@ def add_sphere(mesh, center, radii, segments, rings, uv_function=None, keep_func
             phi = 2.0 * math.pi * segment / segments
             direction = (math.sin(theta) * math.sin(phi), math.cos(theta), math.sin(theta) * math.cos(phi))
             position = tuple(center[i] + direction[i] * radii[i] for i in range(3))
-            normal = tuple(direction[i] / radii[i] for i in range(3))
+            normal = normalized(tuple(direction[i] / radii[i] for i in range(3)))
             uv = uv_function(position) if uv_function else (segment / segments, ring / rings)
-            color = color_function(direction) if color_function else (1.0, 1.0, 1.0, 1.0)
-            row.append((mesh.add_vertex(position, normal, uv, color), direction))
+            color = color_function(direction) if color_function else WHITE
+            row.append((mesh.vertex(position, normal, uv, color), direction))
         grid.append(row)
     for ring in range(rings):
         for segment in range(segments):
@@ -232,9 +196,9 @@ def add_sphere(mesh, center, radii, segments, rings, uv_function=None, keep_func
             if keep_function and not all(keep_function(direction) for direction in (da, db, dc, dd)):
                 continue
             if ring != 0:
-                mesh.add_triangle(a, b, d)
+                mesh.indices.extend((a, b, d))
             if ring != rings - 1:
-                mesh.add_triangle(b, c, d)
+                mesh.indices.extend((b, c, d))
 
 
 def add_cylinder(mesh, y_top, y_bottom, radius_top, radius_bottom, segments):
@@ -245,33 +209,33 @@ def add_cylinder(mesh, y_top, y_bottom, radius_top, radius_bottom, segments):
             phi = 2.0 * math.pi * segment / segments
             direction = (math.sin(phi), 0.0, math.cos(phi))
             slope = (radius_bottom - radius_top) / max(y_top - y_bottom, 1e-6)
-            normal = (direction[0], slope, direction[2])
+            normal = normalized((direction[0], slope, direction[2]))
             position = (direction[0] * radius, y, direction[2] * radius)
-            row.append(mesh.add_vertex(position, normal, (segment / segments, 0.0 if y == y_top else 1.0)))
+            row.append(mesh.vertex(position, normal, (segment / segments, 0.0 if y == y_top else 1.0)))
         rows.append(row)
     for segment in range(segments):
         a, b = rows[0][segment], rows[1][segment]
         c, d = rows[1][segment + 1], rows[0][segment + 1]
-        mesh.add_triangle(a, b, d)
-        mesh.add_triangle(b, c, d)
+        mesh.indices.extend((a, b, d))
+        mesh.indices.extend((b, c, d))
 
 
 def add_disc(mesh, center, radius, segments):
     """Disc facing +Z with radial UVs centered at (0.5, 0.5)."""
-    hub = mesh.add_vertex(center, (0.0, 0.0, 1.0), (0.5, 0.5))
+    hub = mesh.vertex(center, (0.0, 0.0, 1.0), (0.5, 0.5))
     rim = []
     for segment in range(segments + 1):
         phi = 2.0 * math.pi * segment / segments
         offset = (math.cos(phi) * radius, math.sin(phi) * radius)
         rim.append(
-            mesh.add_vertex(
+            mesh.vertex(
                 (center[0] + offset[0], center[1] + offset[1], center[2]),
                 (0.0, 0.0, 1.0),
                 (0.5 + 0.5 * math.cos(phi), 0.5 - 0.5 * math.sin(phi)),
             )
         )
     for segment in range(segments):
-        mesh.add_triangle(hub, rim[segment], rim[segment + 1])
+        mesh.indices.extend((hub, rim[segment], rim[segment + 1]))
 
 
 def add_quad(mesh, center, half_width, half_height, tilt):
@@ -284,26 +248,26 @@ def add_quad(mesh, center, half_width, half_height, tilt):
     ids = []
     for cx, cy in corners:
         ids.append(
-            mesh.add_vertex(
+            mesh.vertex(
                 (center[0] + cx, center[1] + cy + cx * tilt, center[2]),
                 (0.0, 0.0, 1.0),
                 (0.5 + cx / (2.0 * half_width), 0.5 - cy / (2.0 * half_height)),
             )
         )
-    mesh.add_triangle(ids[0], ids[1], ids[2])
-    mesh.add_triangle(ids[0], ids[2], ids[3])
+    mesh.indices.extend((ids[0], ids[1], ids[2]))
+    mesh.indices.extend((ids[0], ids[2], ids[3]))
 
 
-def build_parts():
-    parts = []
+def build_meshes():
+    meshes = []
 
     face = MeshBuilder()
-    add_sphere(face, (0.0, 0.0, 0.0), (HEAD_RADIUS, HEAD_RADIUS * 1.08, HEAD_RADIUS), 48, 32, uv_function=face_uv)
-    parts.append(("Face", "Kit_Face_SKIN", face))
+    add_ellipsoid(face, (0.0, 0.0, 0.0), (HEAD_RADIUS, HEAD_RADIUS * 1.08, HEAD_RADIUS), 48, 32, uv_function=face_uv)
+    meshes.append(("Face", [("Kit_Face_SKIN", face)]))
 
     skin = MeshBuilder()
     add_cylinder(skin, -0.095, -0.155, 0.036, 0.042, 24)
-    parts.append(("Neck", "Kit_Body_SKIN", skin))
+    meshes.append(("Neck", [("Kit_Body_SKIN", skin)]))
 
     hair = MeshBuilder()
 
@@ -317,7 +281,7 @@ def build_parts():
         return (1.0, 1.0, 1.0, 1.0 - 0.65 * tip)
 
     hair_radius = HEAD_RADIUS * 1.07
-    add_sphere(
+    add_ellipsoid(
         hair,
         (0.0, 0.004, -0.002),
         (hair_radius, hair_radius * 1.10, hair_radius),
@@ -326,30 +290,29 @@ def build_parts():
         keep_function=hair_keep,
         color_function=hair_color,
     )
-    parts.append(("Hair", "Kit_Hair_HAIR", hair))
+    meshes.append(("Hair", [("Kit_Hair_HAIR", hair)]))
 
     eyes = MeshBuilder()
     for side in (-1.0, 1.0):
         add_disc(eyes, (side * 0.040, 0.004, 0.1035), 0.021, 24)
-    parts.append(("Eyes", "Kit_EyeIris_EYE", eyes))
+    meshes.append(("Eyes", [("Kit_EyeIris_EYE", eyes)]))
 
     brows = MeshBuilder()
     for side in (-1.0, 1.0):
         add_quad(brows, (side * 0.040, 0.036, 0.1010), 0.019, 0.0035, -side * 0.12)
-    parts.append(("Brows", "Kit_FaceBrow_FACE", brows))
+    meshes.append(("Brows", [("Kit_FaceBrow_FACE", brows)]))
 
     cloth = MeshBuilder()
     add_cylinder(cloth, -0.150, -0.200, 0.050, 0.118, 32)
     add_cylinder(cloth, -0.200, -0.470, 0.118, 0.104, 32)
-    parts.append(("Tops", "Kit_Tops_CLOTH", cloth))
+    meshes.append(("Tops", [("Kit_Tops_CLOTH", cloth)]))
 
     metal = MeshBuilder()
-    add_sphere(metal, (0.0, -0.285, 0.118), (0.028, 0.028, 0.016), 24, 16)
-    parts.append(("Buckle", "Kit_Buckle_METAL", metal))
-    return parts
+    add_ellipsoid(metal, (0.0, -0.285, 0.118), (0.028, 0.028, 0.016), 24, 16)
+    meshes.append(("Buckle", [("Kit_Buckle_METAL", metal)]))
+    return meshes
 
 
-# ----------------------------------------------------------------------------- glTF writer
 MATERIALS = {
     "Kit_Face_SKIN": {
         "pbrMetallicRoughness": {
@@ -401,91 +364,11 @@ MATERIALS = {
 }
 
 
-def write_gltf(parts):
-    binary = bytearray()
-    buffer_views = []
-    accessors = []
-    meshes = []
-    nodes = []
-    material_names = list(MATERIALS.keys())
-
-    def push_view(payload, target):
-        while len(binary) % 4 != 0:
-            binary.append(0)
-        buffer_views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(payload), "target": target})
-        binary.extend(payload)
-        return len(buffer_views) - 1
-
-    def push_accessor(view, component_type, count, accessor_type, extra=None):
-        accessor = {"bufferView": view, "componentType": component_type, "count": count, "type": accessor_type}
-        if extra:
-            accessor.update(extra)
-        accessors.append(accessor)
-        return len(accessors) - 1
-
-    for name, material_name, mesh in parts:
-        vertex_count = len(mesh.positions)
-        mins = [min(p[i] for p in mesh.positions) for i in range(3)]
-        maxs = [max(p[i] for p in mesh.positions) for i in range(3)]
-        position_accessor = push_accessor(
-            push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
-            5126,
-            vertex_count,
-            "VEC3",
-            {"min": mins, "max": maxs},
-        )
-        normal_accessor = push_accessor(
-            push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, vertex_count, "VEC3"
-        )
-        uv_accessor = push_accessor(
-            push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, vertex_count, "VEC2"
-        )
-        attributes = {"POSITION": position_accessor, "NORMAL": normal_accessor, "TEXCOORD_0": uv_accessor}
-        if any(color != (1.0, 1.0, 1.0, 1.0) for color in mesh.colors):
-            attributes["COLOR_0"] = push_accessor(
-                push_view(b"".join(struct.pack("<4f", *c) for c in mesh.colors), 34962), 5126, vertex_count, "VEC4"
-            )
-        index_accessor = push_accessor(
-            push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR"
-        )
-        meshes.append(
-            {
-                "name": name,
-                "primitives": [
-                    {
-                        "attributes": attributes,
-                        "indices": index_accessor,
-                        "material": material_names.index(material_name),
-                    }
-                ],
-            }
-        )
-        nodes.append({"name": name, "mesh": len(meshes) - 1})
-
-    gltf = {
-        "asset": {
-            "version": "2.0",
-            "generator": "PlanaEngine scripts/content/generate_toon_test_kit.py",
-            "copyright": "CC0-1.0",
-        },
-        "scene": 0,
-        "scenes": [{"name": "ToonTestKit", "nodes": list(range(len(nodes)))}],
-        "nodes": nodes,
-        "meshes": meshes,
-        "materials": [dict(name=name, **MATERIALS[name]) for name in material_names],
-        "textures": [{"source": 0, "sampler": 0}],
-        "images": [{"uri": "iris.png"}],
-        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
-        "buffers": [{"uri": "toon_test_kit.bin", "byteLength": len(binary)}],
-        "bufferViews": buffer_views,
-        "accessors": accessors,
-    }
-    with open(os.path.join(MODEL_DIRECTORY, "toon_test_kit.bin"), "wb") as handle:
-        handle.write(bytes(binary))
-    with open(os.path.join(MODEL_DIRECTORY, "toon_test_kit.gltf"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(gltf, handle, indent=1)
-        handle.write("\n")
-
+TEXTURE_KEYS = {
+    "textures": [{"source": 0, "sampler": 0}],
+    "images": [{"uri": "iris.png"}],
+    "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
+}
 
 COOK_SIDECAR = {
     "outline_normals": True,
@@ -521,7 +404,7 @@ def main():
     write_png(os.path.join(MODEL_DIRECTORY, "toon_control_cloth.png"), *build_toon_control_cloth())
     write_png(os.path.join(MODEL_DIRECTORY, "matcap_gold.png"), *build_matcap_gold())
     write_png(os.path.join(MODEL_DIRECTORY, "iris.png"), *build_iris())
-    write_gltf(build_parts())
+    write_gltf(MODEL_DIRECTORY, "toon_test_kit", "ToonTestKit", build_meshes(), MATERIALS, TEXTURE_KEYS)
     write_canonical(os.path.join(MODEL_DIRECTORY, "toon_test_kit.cook.json"), COOK_SIDECAR)
     print(f"[generate_toon_test_kit] wrote {MODEL_DIRECTORY}")
 
