@@ -319,6 +319,15 @@ float RelightProbeReflection(float3 ProbeIrradiance, float3 LocalIrradiance, flo
     return lerp(1.0, min(Ratio, MaxProbeRelight), saturate(Roughness / FullProbeRelightRoughness));
 }
 
+// What occlusion leaves of the light once light from the occluders themselves is counted, fitted to path traced scenes:
+// J. Jimenez et al., "Practical Real-Time Strategies for Accurate Indirect Occlusion" (SIGGRAPH 2016).
+float3 ComputeMultiBounceOcclusion(float Ao, float3 Albedo) {
+    const float3 A = 2.0404 * Albedo - 0.3324;
+    const float3 B = -4.7951 * Albedo + 0.6417;
+    const float3 C = 2.7552 * Albedo + 0.6903;
+    return max(float3(Ao, Ao, Ao), ((Ao * A + B) * Ao + C) * Ao);
+}
+
 float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
     return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
 }
@@ -822,7 +831,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         }
         const bool HasClearcoat = Surface.ClearcoatFactor > 0.0;
         float BaseScreenReflection = HasClearcoat ? 0.0 : ScreenReflection.a;
-        float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
+        float3 DiffuseOcclusion = ComputeMultiBounceOcclusion(ScreenAo, Surface.DiffuseAlbedo);
+        float3 Ambient = (AmbientDiffuse * DiffuseOcclusion + AmbientSpecular *
                                                           ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) *
                                                           (1.0 - BaseScreenReflection)) *
                              Ao +
