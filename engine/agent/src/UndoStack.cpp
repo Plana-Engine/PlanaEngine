@@ -68,6 +68,15 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Value != nullptr ? core::ToCompactJsonText(*Value) : "-";
 }
 
+[[nodiscard]] std::optional<std::vector<u8>> ReadPrefabFileBytes(
+    const platform::VirtualFileSystem& Vfs,
+    const std::string& LogicalPath
+) {
+    core::Result<std::vector<u8>> Bytes =
+        platform::ReadFileBytes(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(LogicalPath)));
+    return Bytes ? std::optional(*std::move(Bytes)) : std::nullopt;
+}
+
 core::Result<void> RestoreFile(const std::filesystem::path& Physical, const std::optional<std::vector<u8>>& Before) {
     if (Before.has_value()) {
         return platform::WriteFileAtomic(Physical, *Before);
@@ -222,16 +231,18 @@ void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& 
 }
 
 void UndoStep::BeforePrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
-    if (!PrefabFilesBefore.contains(LogicalPath)) {
-        const std::string Physical = Vfs.ResolveMountedWritePath(LogicalPath);
-        core::Result<std::vector<u8>> Before = platform::ReadFileBytes(platform::Utf8ToPath(Physical));
-        PrefabFilesBefore.emplace(LogicalPath, Before ? std::optional(std::move(*Before)) : std::nullopt);
+    if (!PrefabFileEdits.contains(LogicalPath)) {
+        PrefabFileEdits.emplace(LogicalPath, PrefabFileEdit{.Before = ReadPrefabFileBytes(Vfs, LogicalPath)});
     }
+}
+
+void UndoStep::AfterPrefabFileWrite(const platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
+    PrefabFileEdits.at(LogicalPath).After = ReadPrefabFileBytes(Vfs, LogicalPath);
 }
 
 bool UndoStep::IsEmpty() const noexcept {
     return Entities.empty() && TuningFieldsBefore.empty() && LookFieldsBefore.empty() && ParticleEffectEdits.empty() &&
-        PrefabFilesBefore.empty();
+        PrefabFileEdits.empty();
 }
 
 bool UndoStep::IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept {
@@ -260,8 +271,8 @@ UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
         .TuningDomainCount = static_cast<u32>(TuningFieldsBefore.size()),
         .ChangedMaterials = !LookFieldsBefore.empty(),
         .ParticleEffectCount = static_cast<u32>(ParticleEffectEdits.size()),
-        .PrefabFileCount = static_cast<u32>(PrefabFilesBefore.size()),
-        .SceneReplaced = !Entities.empty() && !IsOfCurrentScene(TargetRuntime),
+        .PrefabFileCount = static_cast<u32>(PrefabFileEdits.size()),
+        .SceneReplaced = ChangesScene() && !IsOfCurrentScene(TargetRuntime),
     };
 }
 
@@ -339,9 +350,12 @@ std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) c
     for (const auto& [Path, Edit] : ParticleEffectEdits) {
         Changes.push_back({.Target = "particle effect", .What = Path, .Before = "before", .Now = "changed"});
     }
-    for (const auto& [Path, Before] : PrefabFilesBefore) {
+    for (const auto& [Path, Edit] : PrefabFileEdits) {
         Changes.push_back(
-            {.Target = "prefab file", .What = Path, .Before = Before.has_value() ? "written" : "-", .Now = "changed"}
+            {.Target = "prefab file",
+             .What = Path,
+             .Before = Edit.Before.has_value() ? "written" : "-",
+             .Now = "changed"}
         );
     }
     return Changes;
@@ -390,7 +404,7 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
     for (const auto& [Path, Fields] : LookFieldsBefore) {
         Inverse.LookFieldsBefore.emplace(Path, SelectFields(DescribeMaterialLook(TargetRuntime, Path), Fields));
     }
-    for (const auto& [Path, Before] : PrefabFilesBefore) {
+    for (const auto& [Path, Edit] : PrefabFileEdits) {
         Inverse.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path);
     }
     return Inverse;
@@ -444,50 +458,42 @@ void UndoStep::RestoreComponent(
     }
 }
 
-void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result) {
-    world::World& TargetWorld = TargetRuntime.GetWorld();
-    world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
-    if (!Before.Existed) {
-        if (TargetWorld.IsAlive(Entity)) {
-            TargetWorld.Despawn(Entity);
-            ++Result.EntitiesRemoved;
-        }
+void UndoStep::SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result) {
+    core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
+    std::string Name;
+    core::Json Components;
+    DestroyedReader.Read("name", Name);
+    DestroyedReader.Read("components", Components);
+    const world::EntityId Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
+    if (!Entity.IsValid()) {
+        Result.Problems.push_back(
+            std::format("Entity {} cannot come back: another entity has its uuid now", Before.Id.ToString())
+        );
         return;
     }
+    if (Before.SpawnedAtRuntime) {
+        TargetWorld.AddOrReplace<world::RuntimeSpawnedComponent>(Entity);
+    }
+    if (!Components.IsNull()) {
+        if (const core::Result<void> Applied =
+                TargetWorld.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
+            !Applied) {
+            Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Applied.error().Message));
+        }
+    }
+}
 
+void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result) {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!TargetWorld.IsAlive(Entity)) {
         if (Before.Destroyed.IsNull()) {
             Result.Problems.push_back(
                 std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
             );
-            return;
         }
-        core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
-        std::string Name;
-        core::Json Components;
-        DestroyedReader.Read("name", Name);
-        DestroyedReader.Read("components", Components);
-        Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
-        if (!Entity.IsValid()) {
-            Result.Problems.push_back(
-                std::format("Entity {} cannot come back: another entity has its uuid now", Before.Id.ToString())
-            );
-            return;
-        }
-        if (Before.SpawnedAtRuntime) {
-            TargetWorld.AddOrReplace<world::RuntimeSpawnedComponent>(Entity);
-        }
-        if (!Components.IsNull()) {
-            if (const core::Result<void> Applied =
-                    TargetWorld.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
-                !Applied) {
-                Result.Problems.push_back(
-                    std::format("Entity {} came back incomplete: {}", Name, Applied.error().Message)
-                );
-            }
-        }
+        return;
     }
-
     for (const auto& [Component, Values] : Before.Components) {
         RestoreComponent(TargetRuntime, Entity, Component, Values, Result);
     }
@@ -497,34 +503,80 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
     ++Result.EntitiesRestored;
 }
 
+// A despawn takes the children along, also those put under the entity after the step.
+void UndoStep::RemoveWithDescendants(runtime::Runtime& TargetRuntime, world::EntityId Root, UndoResult& Result) const {
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Root)) {
+        const bool OfStep = std::ranges::contains(Entities, TargetWorld.GetUuid(Member), &EntityBefore::Id);
+        if (!OfStep && world::IsPrefabInstanceMember(TargetWorld, Member)) {
+            continue;
+        }
+        TargetRuntime.GetSceneEdits().RecordDestroyed(TargetWorld, Member);
+        if (!OfStep) {
+            const auto* const Name = std::as_const(TargetWorld).TryGet<world::NameComponent>(Member);
+            Result.Problems.push_back(
+                std::format(
+                    "Entity '{}' ({}) was put under a removed entity later, so it is gone as well",
+                    Name != nullptr ? Name->Name : std::string{},
+                    TargetWorld.GetUuid(Member).ToString()
+                )
+            );
+        }
+    }
+    TargetWorld.Despawn(Root);
+}
+
+// What the step spawned goes last: by then every entity that was there before hangs under its old parent again.
 void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    RecordRemovalsAsSceneEdits(TargetRuntime);
+    for (const EntityBefore& Before : Entities) {
+        const bool GameRemovedIt = !TargetWorld.IsAlive(TargetWorld.FindEntityByUuid(Before.Id));
+        if (GameRemovedIt && !Before.Existed && !Before.SpawnedAtRuntime) {
+            TargetRuntime.GetSceneEdits().RecordDestroyed(Before.Id, {});
+        }
+    }
     for (const EntityBefore& Before : Entities) {
         const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
         if (!Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
-            TargetWorld.Despawn(Replacement);
+            RemoveWithDescendants(TargetRuntime, Replacement, Result);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
-        RestoreEntity(TargetRuntime, Before, Result);
+        if (!Before.Destroyed.IsNull()) {
+            SpawnDestroyedAgain(TargetWorld, Before, Result);
+        }
+    }
+    for (const EntityBefore& Before : std::views::reverse(Entities)) {
+        if (Before.Existed) {
+            RestoreEntity(TargetRuntime, Before, Result);
+        }
+    }
+    for (const EntityBefore& Before : std::views::reverse(Entities)) {
+        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
+        if (!Before.Existed && TargetWorld.IsAlive(Entity)) {
+            RemoveWithDescendants(TargetRuntime, Entity, Result);
+            ++Result.EntitiesRemoved;
+        }
     }
     TargetWorld.SyncTransforms();
 }
 
-// Runs before the first despawn, which takes the children along.
-void UndoStep::RecordRemovalsAsSceneEdits(runtime::Runtime& TargetRuntime) const {
-    const world::World& TargetWorld = TargetRuntime.GetWorld();
-    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-    for (const EntityBefore& Before : Entities) {
-        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
-        const bool GameRemovedIt = !TargetWorld.IsAlive(Entity);
-        if (!GameRemovedIt && (!Before.Existed || !Before.Destroyed.IsNull())) {
-            SceneEdits.RecordDestroyed(TargetWorld, Entity);
-        } else if (GameRemovedIt && !Before.Existed && !Before.SpawnedAtRuntime) {
-            SceneEdits.RecordDestroyed(Before.Id, {});
-        }
+void UndoStep::RecordRevivedAsSceneEdit(
+    const world::World& RestoredWorld,
+    world::EntityId Entity,
+    world::SceneEditSet& SceneEdits
+) const {
+    const core::Uuid& Id = RestoredWorld.GetUuid(Entity);
+    const world::SceneEditSet::EntityEdits* const Now = SceneEdits.FindEntityEdits(Id);
+    const bool RemovalIsUnsaved =
+        (Now != nullptr && Now->Destroyed) || SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision();
+    // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the scene.
+    if (!RemovalIsUnsaved && !world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
+        SceneEdits.RecordSpawn(RestoredWorld, Entity);
+        return;
     }
+    const world::SceneEditSet::EntityEdits* const Before = SceneEditsBefore.FindEntityEdits(Id);
+    SceneEdits.SetEntityEdits(Id, Before != nullptr ? *Before : world::SceneEditSet::EntityEdits{});
 }
 
 void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const {
@@ -536,9 +588,7 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
             continue;
         }
         if (!Before.Destroyed.IsNull()) {
-            if (!world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
-                SceneEdits.RecordSpawn(RestoredWorld, Entity);
-            }
+            RecordRevivedAsSceneEdit(RestoredWorld, Entity, SceneEdits);
             continue;
         }
         for (const auto& [Component, Values] : Before.Components) {
@@ -584,41 +634,60 @@ core::Result<void> UndoStep::RevertParticleEffect(
     return {};
 }
 
-void UndoStep::RestorePrefabFiles(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
-    for (const auto& [Path, Before] : PrefabFilesBefore) {
-        const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path);
-        if (const core::Result<void> Restored = RestoreFile(platform::Utf8ToPath(Physical), Before); Restored) {
-            ++Result.PrefabFilesRestored;
-        } else {
-            Result.Problems.push_back(
-                std::format("Prefab file '{}' could not be put back: {}", Path, Restored.error().Message)
-            );
-        }
+core::Result<void> UndoStep::RestorePrefabFile(
+    runtime::Runtime& TargetRuntime,
+    const std::string& Path,
+    const PrefabFileEdit& Edit
+) const {
+    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    if (ReadPrefabFileBytes(Vfs, Path) != Edit.After) {
+        return core::Fail(core::ErrorCode::Refused, "it was changed since, so it stays as it is");
     }
+    const bool SavedSince = SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision();
+    if (!Edit.Before.has_value() && SavedSince) {
+        return core::Fail(core::ErrorCode::Refused, "it stays, because a scene saved since may use it");
+    }
+    if (core::Result<void> Restored = RestoreFile(platform::Utf8ToPath(Vfs.ResolveMountedWritePath(Path)), Edit.Before);
+        !Restored) {
+        return Restored;
+    }
+    world::World& TargetWorld = TargetRuntime.GetWorld();
+    const core::PrefabPath Prefab(Path);
+    if (!Edit.Before.has_value()) {
+        TargetWorld.GetPrefabs().Forget(Prefab);
+        return {};
+    }
+    const core::Result<core::Json> File = Vfs.ReadJson(Path);
+    return File ? TargetWorld.GetPrefabs().Reload(TargetWorld, Prefab, *File) : core::Fail(File.error());
 }
 
-// Which entities are parts of a prefab instance, and so not of the scene file, is known only from the loaded prefab.
-void UndoStep::ReadRestoredPrefabs(world::World& TargetWorld, UndoResult& Result) const {
-    world::PrefabLibrary& Prefabs = TargetWorld.GetPrefabs();
-    for (const auto& [Path, Before] : PrefabFilesBefore) {
-        const core::PrefabPath Prefab(Path);
-        Prefabs.Forget(Prefab);
-        const bool FileIsBack = Before.has_value();
-        if (!FileIsBack) {
+// Which entities are parts of a prefab instance, and so not of the scene file, is known only from the loaded prefab. So
+// the files that come back are there before the entities, and the files that go away stay until after them.
+void UndoStep::RestorePrefabFiles(
+    runtime::Runtime& TargetRuntime,
+    bool ExistedBefore,
+    UndoStep& Inverse,
+    UndoResult& Result
+) const {
+    for (const auto& [Path, Edit] : PrefabFileEdits) {
+        if (Edit.Before.has_value() != ExistedBefore) {
             continue;
         }
-        if (const auto Loaded = Prefabs.GetOrLoad(TargetWorld, Prefab); !Loaded) {
-            Result.Problems.push_back(std::format("Prefab '{}': {}", Path, Loaded.error().Message));
+        if (const core::Result<void> Restored = RestorePrefabFile(TargetRuntime, Path, Edit); Restored) {
+            ++Result.PrefabFilesRestored;
+        } else {
+            Result.Problems.push_back(std::format("Prefab file '{}': {}", Path, Restored.error().Message));
         }
+        Inverse.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path);
     }
 }
 
 UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     UndoStep Inverse = MakeInverse(TargetRuntime);
-    RestorePrefabFiles(TargetRuntime, Result);
+    RestorePrefabFiles(TargetRuntime, true, Inverse, Result);
     RestoreEntities(TargetRuntime, Result);
-    ReadRestoredPrefabs(TargetRuntime.GetWorld(), Result);
     RecordRestoredAsSceneEdits(TargetRuntime);
+    RestorePrefabFiles(TargetRuntime, false, Inverse, Result);
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
@@ -719,7 +788,8 @@ UndoResult UndoStack::Revert(usize Index, runtime::Runtime& TargetRuntime, const
     UndoResult Result;
     if (Steps[Index].Summarize(TargetRuntime).SceneReplaced) {
         Result.Problems.emplace_back(
-            "A scene was loaded, reloaded or cleared since, so the entity changes of that edit cannot be taken back"
+            "A scene was loaded, reloaded or cleared since, so the entity and prefab changes of that edit cannot be "
+            "taken back"
         );
         return Result;
     }
@@ -748,13 +818,13 @@ UndoResult UndoStack::RestoreNewest(
     UndoResult Result;
     if (Step.Summarize(TargetRuntime).SceneReplaced) {
         Result.Problems.emplace_back(
-            "A scene was loaded, reloaded or cleared, so entity changes made before that cannot be undone"
+            "A scene was loaded, reloaded or cleared, so entity and prefab changes made before that cannot be undone"
         );
-        Step.ForgetEntities();
+        Step.ForgetScene();
         for (std::vector<UndoStep>* const Others : {&From, &To}) {
             for (UndoStep& Other : *Others) {
                 if (!Other.IsOfCurrentScene(TargetRuntime)) {
-                    Other.ForgetEntities();
+                    Other.ForgetScene();
                 }
             }
             std::erase_if(*Others, [](const UndoStep& Other) {
@@ -766,7 +836,7 @@ UndoResult UndoStack::RestoreNewest(
         To.push_back(Step.Restore(TargetRuntime, Result));
         world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
         if (!Step.Entities.empty() && Step.SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision()) {
-            SceneEdits = Step.SceneEditsBefore;
+            SceneEdits.GoBackTo(Step.SceneEditsBefore);
         }
     }
     return Result;
