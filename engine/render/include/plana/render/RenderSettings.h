@@ -261,6 +261,8 @@ struct ToonShadingParams {
     // How far ambient light on the face and hair is evened out: toward light from above, and toward the camera.
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;
+    // Share of the ramp's shadow color that the side away from the light may show at most.
+    f32 FarSideShadowRatio = 0.35f;
     f32 IndirectCameraPullBlend = 0.35f;
     f32 IndirectHeadSphericalBlend = 1.0f;
     f32 IndirectMaxSaturation = 0.45f;
