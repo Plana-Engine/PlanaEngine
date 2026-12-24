@@ -743,6 +743,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     using Self = ToonComponent;
     Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
+        .Field("Shading.FaceShapedShadeBlend", &Self::Shading, &render::ToonShadingParams::FaceShapedShadeBlend)
+        .Range(0.0, 1.0)
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)
         .Range(0.0, 1.0)
         .Field("Shading.HairSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalNormalBlend)

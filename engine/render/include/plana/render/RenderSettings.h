@@ -283,6 +283,8 @@ struct ToonShadingParams {
 
     f32 FaceSdfSoftnessRatio = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;
+    // How far a face without a shadow map takes the drawn shade of an average face instead of its normals.
+    f32 FaceShapedShadeBlend = 0.0f;
     f32 FaceCenterHeightM = 0.085f;
     f32 FaceRadiusM = 0.13f;
     f32 FaceNoseLineStrength = 0.45f;

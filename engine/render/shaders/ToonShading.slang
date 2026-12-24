@@ -193,9 +193,9 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         const float Split = Globals.GetHairSpecularStrandSplit();
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward));
         const float Lock = StrandNoise(Around * 14.0 + 64.0);
-        const float Fiber = StrandNoise(Around * 55.0 + 256.0);
-        StrandShift = (Lock - 0.5 + (Fiber - 0.5) * 0.6) * 0.22 * Split;
-        StrandShine = lerp(1.0, smoothstep(0.15, 0.75, Lock * 0.5 + Fiber * 0.5) * 1.35, Split);
+        const float Fiber = StrandNoise(Around * 38.0 + 256.0);
+        StrandShift = (Lock - 0.5 + (Fiber - 0.5) * 0.3) * 0.26 * Split;
+        StrandShine = lerp(1.0, smoothstep(0.15, 0.75, Lock * 0.7 + Fiber * 0.3) * 1.35, Split);
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
@@ -229,6 +229,28 @@ float SceneExposure(GpuSceneGlobals Globals) {
 float ToonLightMax(GpuSceneGlobals Globals) {
     const float DisplayWhiteLight = ExposureBuffers[NonUniformResourceIndex(Globals.ExposureBufferBindless)][1];
     return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
+}
+
+float InsideTriangle(float2 P, float2 A, float2 B, float2 C, float Soft) {
+    const float2 Ab = normalize(B - A);
+    const float2 Bc = normalize(C - B);
+    const float2 Ca = normalize(A - C);
+    const float3 Sides = float3(dot(P - A, float2(-Ab.y, Ab.x)), dot(P - B, float2(-Bc.y, Bc.x)),
+                                dot(P - C, float2(-Ca.y, Ca.x)));
+    return smoothstep(-Soft, Soft, min(Sides.x, min(Sides.y, Sides.z)));
+}
+
+// What a face shadow map would hold here for an average anime face: how far round the light can go before this point
+// falls into shade. The far cheek keeps a triangle of light under the eye.
+float AverageFaceSdf(float3 HeadOffset, float LightSide, float3 FaceForward, float3 FaceRight, float3 FaceUp,
+                     float ModelScale) {
+    const float3 P = float3(dot(HeadOffset, FaceRight) * LightSide, dot(HeadOffset, FaceUp),
+                            dot(HeadOffset, FaceForward)) / ModelScale;
+    float LimitDegrees = 90.0 + degrees(atan2(P.x, max(P.z - 0.012, 1e-4))) * 0.78;
+    const float Triangle = InsideTriangle(P.xy, float2(-0.013, -0.045), float2(-0.052, -0.041),
+                                          float2(-0.031, -0.088), 0.006);
+    LimitDegrees = lerp(LimitDegrees, max(LimitDegrees, 82.0), Triangle);
+    return 0.5 - 0.5 * cos(radians(clamp(LimitDegrees, 3.0, 177.0)));
 }
 
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
@@ -270,7 +292,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float NoseLineMask = 0.0;
     float CheekBlushMask = 0.0;
-    if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
+    const bool HasFaceSdfMap = Material.FaceSdfBindlessIndex != 0xFFFFFFFFu;
+    const float FaceSdfBlend = HasFaceSdfMap ? 1.0 : Globals.GetFaceShapedShadeBlend();
+    if (Role == PartRoleFace && HasFaceFrame && FaceSdfBlend > 0.0) {
         float3 FaceUp = normalize(cross(FaceRight, FaceForward));
         float3 Lh = S.L - FaceUp * dot(S.L, FaceUp);
         float LhLength = length(Lh);
@@ -279,19 +303,21 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float FdotL = dot(FaceForward, Lh);
             float RdotL = dot(FaceRight, Lh);
             float2 SdfUv = (RdotL <= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
-            float Sdf =
-                BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
-                    .SampleLevel(SdfUv, 0.0)
-                    .r;
+            const float3 HeadOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
+            float Sdf = HasFaceSdfMap ? BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
+                                            .SampleLevel(SdfUv, 0.0)
+                                            .r
+                                      : AverageFaceSdf(HeadOffset, RdotL < 0.0 ? -1.0 : 1.0, FaceForward, FaceRight,
+                                                       FaceUp, ModelScale);
             float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
-            BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
+            BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5) * FaceSdfBlend);
             if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf) {
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
         }
-        if ((Material.ToonFlags & ToonFlagFaceFeatureMap) != 0u) {
+        if (HasFaceSdfMap && (Material.ToonFlags & ToonFlagFaceFeatureMap) != 0u) {
             float4 FaceFeatures =
                 BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
                     .SampleLevel(S.Uv0, 0.0);
