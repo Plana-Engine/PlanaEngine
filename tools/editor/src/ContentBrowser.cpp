@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -12,9 +13,11 @@
 #include "EditorShell.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
+#include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
@@ -47,7 +50,6 @@ const core::TypeDescriptor& EditorContentResource::DescribeType() {
 
 ShellPanel ContentBrowserPanel::DescribePanel() {
     static constexpr std::array Actions = {
-        "editor.content_refresh"_id,
         "editor.content_engine"_id,
         "editor.content_tile"_id,
     };
@@ -66,6 +68,7 @@ constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://editor/scenes/prefab_thumbnail.scene.json";
 constexpr ThumbnailSize PictureSize{.WidthPixels = 128, .HeightPixels = 128};
 constexpr f64 LongestThumbnailWaitSec = 2.0;
+constexpr f64 ScanIntervalSec = 0.5;
 
 [[nodiscard]] bool IsParticleEffect(std::string_view Path) {
     return Path.ends_with(core::ParticleEffectFileSuffix);
@@ -117,6 +120,41 @@ constexpr f64 LongestThumbnailWaitSec = 2.0;
 
 }  // namespace
 
+// A look at the content folders on a job, which reads no file's content.
+struct ContentBrowserPanel::FileScan {
+    struct File {
+        std::string Path;
+        platform::FileStamp Stamp;
+
+        [[nodiscard]] bool operator==(const File&) const = default;
+    };
+
+    const platform::VirtualFileSystem& Vfs;
+    bool WithEngineContent = false;
+    std::vector<File> Known;
+    std::vector<File> Found;
+
+    void Run() {
+        PLANA_PROFILE_SCOPE("ContentBrowser::Scan");
+        Found.clear();
+        for (const core::PrefabPath& Prefab : world::ListPrefabPaths(Vfs)) {
+            Add(Prefab.GetPath());
+        }
+        for (const std::string_view Folder : {"game://particles", "engine://particles"}) {
+            for (const std::string& Effect : Vfs.ListFiles(Folder, core::ParticleEffectFileSuffix, true)) {
+                Add(Effect);
+            }
+        }
+    }
+
+    void Add(const std::string& Path) {
+        if (WithEngineContent || !Path.starts_with("engine://")) {
+            const std::filesystem::path Loose = platform::Utf8ToPath(Vfs.MountedLooseFilePath(Path));
+            Found.push_back({.Path = Path, .Stamp = platform::ReadFileStamp(Loose).value_or(platform::FileStamp{})});
+        }
+    }
+};
+
 std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetRuntime, f32 NdcX, f32 NdcY) {
     const render::Renderer* const TargetRenderer = TargetRuntime.TryGetRenderer();
     if (TargetRenderer == nullptr) {
@@ -141,49 +179,63 @@ ContentBrowserPanel::ContentBrowserPanel(
     : Commands(InCommands)
     , Shell(InShell)
     , RuntimePtr(&InCommands.GetRuntime())
-    , Thumbnails(InCommands.GetRuntime(), InThumbnailSampler, std::move(ExecutablePath), PictureSize) {}
+    , Thumbnails(InCommands.GetRuntime(), InThumbnailSampler, std::move(ExecutablePath), PictureSize)
+    , Scan(std::make_shared<FileScan>(InCommands.GetRuntime().GetVfs())) {}
 
-void ContentBrowserPanel::Refresh() {
-    Files.clear();
-    for (const core::PrefabPath& Prefab : world::ListPrefabPaths(RuntimePtr->GetVfs())) {
-        Files.push_back(Prefab.GetPath());
-    }
-    for (const std::string_view Folder : {"game://particles", "engine://particles"}) {
-        for (std::string& Effect : RuntimePtr->GetVfs().ListFiles(Folder, core::ParticleEffectFileSuffix, true)) {
-            Files.push_back(std::move(Effect));
-        }
-    }
-    if (!ShowEngineContent) {
-        std::erase_if(Files, [](const std::string& Path) {
-            return Path.starts_with("engine://");
-        });
-    }
-    Listed = true;
-
-    std::vector<ThumbnailSource> Sources;
-    Sources.reserve(Files.size());
-    for (const std::string& Path : Files) {
-        Sources.push_back(DescribeThumbnail(*RuntimePtr, Path));
-    }
-    Thumbnails.SetSources(std::move(Sources));
+ContentBrowserPanel::~ContentBrowserPanel() {
+    RuntimePtr->GetJobSystem().Wait(ScanJob);
 }
 
-// Hot reload took a new version of a listed prefab, such as one saved in its own window.
-bool ContentBrowserPanel::HasChangedPrefab() const {
+void ContentBrowserPanel::UpdateFiles(bool Shown) {
+    if (!ScanJob.IsComplete()) {
+        return;
+    }
+    if (ScanJob.IsValid()) {
+        ScanJob = {};
+        ShowFoundFiles();
+    }
+    const bool First = NextScanSec == 0.0;
+    if ((Shown || First) && NowSec >= NextScanSec) {
+        NextScanSec = NowSec + ScanIntervalSec;
+        Scan->WithEngineContent = ShowEngineContent;
+        ScanJob = RuntimePtr->GetJobSystem().Dispatch([Shared = Scan] {
+            Shared->Run();
+        });
+    }
+}
+
+void ContentBrowserPanel::ShowFoundFiles() {
+    if (Scan->Found == Scan->Known) {
+        return;
+    }
+    Files.clear();
+    for (const FileScan::File& File : Scan->Found) {
+        Files.push_back(File.Path);
+        if (!std::ranges::contains(Scan->Known, File)) {
+            Thumbnails.SetSource(DescribeThumbnail(*RuntimePtr, File.Path));
+        }
+    }
+    Thumbnails.KeepOnly(Files);
+    Scan->Known = std::exchange(Scan->Found, {});
+}
+
+// Hot reload takes a changed prefab, or one whose base changed, some time after the write.
+void ContentBrowserPanel::TakeReloadedPrefabs() {
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
-    return std::ranges::any_of(Files, [&](const std::string& Path) {
+    for (const std::string& Path : Files) {
         const std::shared_ptr<const world::PrefabTemplate> Template =
             IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(Path));
-        return Template != nullptr && Thumbnails.FindContentHash(Path) != Template->ContentHash;
-    });
+        if (Template != nullptr && Thumbnails.FindContentHash(Path) != Template->ContentHash) {
+            Thumbnails.SetSource(DescribeThumbnail(*RuntimePtr, Path));
+        }
+    }
 }
 
 void ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     NowSec += FrameDeltaSec;
     Windows.ShowLoadedFile(*RuntimePtr);
-    if (!Listed || HasChangedPrefab()) {
-        Refresh();
-    }
+    UpdateFiles(Shown);
+    TakeReloadedPrefabs();
     // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
     Thumbnails.Update(Files);
     ShowingContents = Shown;
@@ -214,11 +266,9 @@ void ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
 }
 
 void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
-    if (Action.Action == "editor.content_refresh"_id) {
-        Refresh();
-    } else if (Action.Action == "editor.content_engine"_id) {
+    if (Action.Action == "editor.content_engine"_id) {
         ShowEngineContent = Action.Input != 0.0f;
-        Refresh();
+        NextScanSec = NowSec;
     } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Files.size()) {
         ClickTile(*Action.Item);
     }

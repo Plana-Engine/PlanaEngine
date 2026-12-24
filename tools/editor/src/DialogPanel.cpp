@@ -90,12 +90,13 @@ void DialogPanel::EditText() {
 void DialogPanel::SetChoices(std::vector<DialogChoice> All) {
     Choices = std::move(All);
     if (ShowsTiles()) {
-        std::vector<ThumbnailSource> Sources;
-        Sources.reserve(Choices.size());
+        std::vector<std::string> Names;
+        Names.reserve(Choices.size());
         for (const DialogChoice& Choice : Choices) {
-            Sources.push_back(Choice.Tile.Picture);
+            Names.push_back(Choice.Tile.Picture.Name);
+            Pictures->SetSource(Choice.Tile.Picture);
         }
-        Pictures->SetSources(std::move(Sources));
+        Pictures->KeepOnly(Names);
     }
     PickFirst();
     Text.clear();

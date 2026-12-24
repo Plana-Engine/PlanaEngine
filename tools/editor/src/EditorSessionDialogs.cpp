@@ -111,9 +111,6 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
     }
     Editor.Selection.Set(World.FindEntityByUuid(Id));
     Editor.StatusBanner = Editor.Translate("editor.status.made_prefab", {{"path", Dialog.Text}});
-    if (ContentBrowser != nullptr) {
-        ContentBrowser->Refresh();
-    }
 }
 
 void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
@@ -284,9 +281,6 @@ void EditorSession::ImplState::UpdateImports() {
             : Editor.Translate("editor.status.imported", {{"path", Dialog.Text}});
         ImportQueue.pop_front();
         Dialog.Kind = EditorDialog::None;
-        if (ContentBrowser != nullptr) {
-            ContentBrowser->Refresh();
-        }
     }
     if (!Dialog.IsOpen() && !ImportQueue.empty()) {
         OpenDialog(EditorDialog::Import);

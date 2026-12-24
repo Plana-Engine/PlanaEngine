@@ -81,7 +81,6 @@
   "editor.content.open_already": "'{path}' is already open in another window",
   "editor.content.opening": "Opening {name} in its own window",
   "editor.content.opening_already": "'{path}' is already opening in its own window",
-  "editor.content.refresh": "Refresh",
   "editor.content.show_engine": "Show engine content",
   "editor.content.spawn_failed": "Spawn failed: {reason}",
   "editor.content.spawned": "Spawned {name} at {position}",

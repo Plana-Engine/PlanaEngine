@@ -81,7 +81,6 @@
   "editor.content.open_already": "'{path}'은(는) 이미 다른 창에서 열려 있습니다",
   "editor.content.opening": "{name}을(를) 새 창에서 여는 중",
   "editor.content.opening_already": "'{path}'을(를) 이미 새 창에서 열고 있습니다",
-  "editor.content.refresh": "새로고침",
   "editor.content.show_engine": "엔진 콘텐츠 표시",
   "editor.content.spawn_failed": "배치 실패: {reason}",
   "editor.content.spawned": "{name}을(를) {position}에 배치함",

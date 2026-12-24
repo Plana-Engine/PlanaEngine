@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 #include "FileWindow.h"
 #include "ShellPanel.h"
 #include "ThumbnailCache.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -75,18 +77,21 @@ public:
         rhi::SamplerHandle InThumbnailSampler,
         std::string ExecutablePath
     );
+    ~ContentBrowserPanel();
 
-    // Renders missing thumbnails one at a time and writes the page's tiles into the shell; Shown: its tab is selected.
+    ContentBrowserPanel(const ContentBrowserPanel&) = delete;
+    ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
+
+    // Takes added, deleted and changed files, renders missing thumbnails one at a time and writes the page's tiles into
+    // the shell; Shown: its tab is selected.
     void Update(bool Shown, f64 FrameDeltaSec);
-    // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the file).
+    // The page's "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
     // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
     void OpenFileWindow(const std::string& Path);
     [[nodiscard]] const std::string& GetStatus() const noexcept {
         return StatusLine;
     }
-    // Lists the files again (after an import adds one).
-    void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept {
         return Thumbnails.CountReady();
     }
@@ -96,8 +101,12 @@ public:
     void SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY);
 
 private:
+    struct FileScan;
+
     void ClickTile(usize Index);
-    [[nodiscard]] bool HasChangedPrefab() const;
+    void UpdateFiles(bool Shown);
+    void ShowFoundFiles();
+    void TakeReloadedPrefabs();
 
     agent::EditorCommandRegistry& Commands;
     EditorShell& Shell;
@@ -105,7 +114,10 @@ private:
     ThumbnailCache Thumbnails;
     // The prefabs, then the particle effects.
     std::vector<std::string> Files;
-    bool Listed = false;
+    std::shared_ptr<FileScan> Scan;
+    core::JobHandle ScanJob;
+    // On the NowSec clock.
+    f64 NextScanSec = 0.0;
     bool ShowEngineContent = false;
     bool ShowingContents = false;
     std::string StatusLine;

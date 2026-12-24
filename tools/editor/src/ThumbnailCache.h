@@ -66,8 +66,10 @@ public:
     ThumbnailCache(const ThumbnailCache&) = delete;
     ThumbnailCache& operator=(const ThumbnailCache&) = delete;
 
-    // The files that have pictures now. A changed one shows its old picture until the new one is rendered.
-    void SetSources(std::vector<ThumbnailSource> Sources);
+    // Adds a file, or takes what it holds now: it shows its old picture until the new one is rendered.
+    void SetSource(ThumbnailSource Source);
+    // Forgets every other file.
+    void KeepOnly(std::span<const std::string> Names);
     // Loads the saved pictures of the files named Wanted and renders the first one that has none; one at a time.
     void Update(std::span<const std::string> Wanted);
     [[nodiscard]] ShownThumbnail Show(const std::string& Name, EditorShell& Shell) const;

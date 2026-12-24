@@ -77,32 +77,31 @@ ThumbnailCache::~ThumbnailCache() {
     }
 }
 
-void ThumbnailCache::SetSources(std::vector<ThumbnailSource> Sources) {
-    std::map<std::string, Picture, std::less<>> Previous = std::exchange(Pictures, {});
-    for (ThumbnailSource& Source : Sources) {
-        Picture Entry;
-        if (const auto Found = Previous.find(Source.Name); Found != Previous.end()) {
-            Entry = std::move(Found->second);
-            Previous.erase(Found);
-        }
-        const std::string ImagePath = Source.ContentHash.has_value()
-            ? Engine.GetVfs().ResolveMountedWritePath(
-                  std::format("{}/{}{:016x}.png", ThumbnailFolder, PicturePrefix(Source.Name), *Source.ContentHash)
-              )
-            : std::string();
-        if (ImagePath.empty()) {
-            Release(Entry);
-            Entry.State = PictureState::Failed;
-        } else if (ImagePath != Entry.ImagePath) {
-            Entry.State = PictureState::New;
-        }
-        Entry.ImagePath = ImagePath;
-        Entry.Source = std::move(Source);
-        Pictures.emplace(Entry.Source.Name, std::move(Entry));
-    }
-    for (auto& [Name, Entry] : Previous) {
+void ThumbnailCache::SetSource(ThumbnailSource Source) {
+    Picture& Entry = Pictures[Source.Name];
+    const std::string ImagePath = Source.ContentHash.has_value()
+        ? Engine.GetVfs().ResolveMountedWritePath(
+              std::format("{}/{}{:016x}.png", ThumbnailFolder, PicturePrefix(Source.Name), *Source.ContentHash)
+          )
+        : std::string();
+    if (ImagePath.empty()) {
         Release(Entry);
+        Entry.State = PictureState::Failed;
+    } else if (ImagePath != Entry.ImagePath) {
+        Entry.State = PictureState::New;
     }
+    Entry.ImagePath = ImagePath;
+    Entry.Source = std::move(Source);
+}
+
+void ThumbnailCache::KeepOnly(std::span<const std::string> Names) {
+    std::erase_if(Pictures, [&](auto& Item) {
+        const bool Forgotten = !std::ranges::contains(Names, Item.first);
+        if (Forgotten) {
+            Release(Item.second);
+        }
+        return Forgotten;
+    });
 }
 
 void ThumbnailCache::Update(std::span<const std::string> Wanted) {
