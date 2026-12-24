@@ -48,13 +48,14 @@ THIN_SMOKE_LOSS_PER_SEC = 0.06
 EXTINCTION = 80.0
 # Opacity is stored for thinner smoke than the light sees, or most of a puff would be fully opaque and look flat.
 OPACITY_EXTINCTION_SHARE = 0.25
-SCATTER_FORWARD = 0.35
+SCATTER_FORWARD = 0.45
 # Light that has scattered many times reaches deeper: (share, extinction left, spread in 1/128 of the box).
-MANY_TIMES_SCATTERED = ((0.34, 0.45, 1.0), (0.14, 0.13, 3.0))
+MANY_TIMES_SCATTERED = ((0.24, 0.45, 1.0), (0.08, 0.13, 3.0))
 # Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
 VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
-# Old smoke has mixed with the air: without this blur its fine curls stay sharp and it looks like wool.
-OLD_SMOKE_BLUR_PIXELS = 9.0
+# Without this blur the fine curls of many puffs add up to grain, and old smoke, which has mixed with air, to wool.
+FRESH_SMOKE_BLUR_PIXELS = 1.4
+OLD_SMOKE_BLUR_PIXELS = 5.0
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -289,11 +290,13 @@ def spread_past_edges(image):
 
 def soften_with_age(image, age):
     """Blurs light and opacity, age 0 to 1."""
-    reach = OLD_SMOKE_BLUR_PIXELS * age**0.8
     opacity = image[..., 6:7] + 1e-4
-    softer = gaussian_filter(opacity, (reach, reach, 0), mode="nearest")
-    light = gaussian_filter(image[..., :6] * opacity, (reach, reach, 0), mode="nearest") / softer
-    return np.concatenate([light, softer - 1e-4, image[..., 7:]], -1)
+    reach = FRESH_SMOKE_BLUR_PIXELS + (OLD_SMOKE_BLUR_PIXELS - FRESH_SMOKE_BLUR_PIXELS) * age**0.6
+
+    def blur(field):
+        return gaussian_filter(field, (reach, reach, 0), mode="nearest")
+
+    return np.concatenate([blur(image[..., :6] * opacity) / blur(opacity), blur(opacity) - 1e-4, image[..., 7:]], -1)
 
 
 def to_srgb(linear):
