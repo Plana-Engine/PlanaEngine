@@ -1,0 +1,274 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "poster_gear",
+  "entities": [
+    {
+      "name": "poster_gear",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "slab",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "height": "1700px",
+          "left": "1180px",
+          "position_type": "Absolute",
+          "top": "-300px",
+          "width": "1400px"
+        },
+        "Panel": {
+          "style": "ivory"
+        },
+        "UiTransform": {
+          "rotation": 12
+        }
+      }
+    },
+    {
+      "name": "name_place",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "left": "620px",
+          "position_type": "Absolute",
+          "top": "30px"
+        },
+        "UiTransform": {
+          "rotation": -8
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "name_place"
+        },
+        "Text": {
+          "key": "item.compass",
+          "style": "poster_giant"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.name_key",
+              "to": "Text.key"
+            },
+            {
+              "from": "Bag.selections",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [420, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "picture_place",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "height": "860px",
+          "left": "1000px",
+          "position_type": "Absolute",
+          "top": "190px",
+          "width": "860px"
+        },
+        "UiTransform": {
+          "rotation": 14
+        }
+      }
+    },
+    {
+      "name": "picture",
+      "components": {
+        "ChildOf": {
+          "parent": "picture_place"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/items/compass"
+        },
+        "Node": {
+          "height": "860px",
+          "width": "860px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.picture",
+              "to": "ImageNode.image"
+            },
+            {
+              "from": "Bag.selections",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "rotation": -30.0,
+              "scale": [0.7, 0.7],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseInOut",
+              "rotation": 4.0,
+              "scale": [1.05, 1.05],
+              "time_sec": 0.2
+            },
+            {
+              "time_sec": 0.34
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "weight",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "left": "96px",
+          "position_type": "Absolute",
+          "top": "70px"
+        },
+        "Text": {
+          "key": "poster_gear.weight",
+          "style": "poster_small",
+          "args": {
+            "limit": "",
+            "weight": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.weight",
+              "to": "Text.args.weight"
+            },
+            {
+              "from": "Bag.limit",
+              "to": "Text.args.limit"
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -8
+        }
+      }
+    },
+    {
+      "name": "things",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "-60px",
+          "position_type": "Absolute",
+          "top": "170px",
+          "width": "720px"
+        },
+        "UiList": {
+          "from": "Bag.items",
+          "template": "game://ui/ui_showcase/poster_gear_row.ui.json"
+        },
+        "UiTransform": {
+          "rotation": -8
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_gear"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "170px",
+          "left": "930px",
+          "padding_left": "56px",
+          "padding_right": "56px",
+          "position_type": "Absolute",
+          "top": "850px",
+          "width": "1050px"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiTransform": {
+          "rotation": -3
+        }
+      }
+    },
+    {
+      "name": "note_text",
+      "components": {
+        "ChildOf": {
+          "parent": "note"
+        },
+        "Node": {
+          "width": "820px"
+        },
+        "Text": {
+          "key": "item.compass.note",
+          "style": "poster_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
