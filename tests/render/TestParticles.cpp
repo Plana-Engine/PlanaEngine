@@ -2176,6 +2176,7 @@ TEST_CASE(
     CHECK(Emitter.Render.UvDistortion.Scroll == core::Vec2{0.1f, 0.0f});
     CHECK(Emitter.Render.AlphaMask.GetPath() == "engine://particles/textures/soft_circle");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
+    CHECK_FALSE(Emitter.Dissolve.Aligned);
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
         return OneEmitterEffect(
@@ -2308,7 +2309,56 @@ namespace {
     return Count;
 }
 
+[[nodiscard]] core::Vec2 BrightCenter(const render::ImageRgba8& Image) {
+    core::Vec2 Sum{0.0f, 0.0f};
+    f32 Count = 0.0f;
+    for (u32 Y = 0; Y < Image.Height; ++Y) {
+        for (u32 X = 0; X < Image.Width; ++X) {
+            if (Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 120u) {
+                Sum += core::Vec2{static_cast<f32>(X), static_cast<f32>(Y)};
+                Count += 1.0f;
+            }
+        }
+    }
+    return Sum / std::max(Count, 1.0f);
+}
+
 }  // namespace
+
+TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_aligned_mask");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle"}};
+    const auto RoundMask = [](bool Aligned) {
+        return core::Json::MakeArray({{
+            {"type", "Dissolve"},
+            {"texture", "engine://particles/textures/arcane_glow"},
+            {"amount", 0.05},
+            {"aligned", Aligned},
+        }});
+    };
+    render::ImageRgba8 Whole{};
+    if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Soft), Whole)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping aligned dissolve test");
+    }
+    render::ImageRgba8 Aligned{};
+    render::ImageRgba8 Shifted{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(RoundMask(true), Soft), Aligned));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(RoundMask(false), Soft), Shifted));
+    test::SaveTestImage("particles_dissolve_aligned", Aligned);
+    test::SaveTestImage("particles_dissolve_shifted", Shifted);
+    const f32 AlignedOffset = glm::length(BrightCenter(Aligned) - BrightCenter(Whole));
+    const f32 ShiftedOffset = glm::length(BrightCenter(Shifted) - BrightCenter(Whole));
+    UNSCOPED_INFO("center moved by " << AlignedOffset << " px aligned, " << ShiftedOffset << " px shifted");
+    CHECK(BrightPixelCount(Aligned, 120u, 0u) > 500u);
+    CHECK(BrightPixelCount(Aligned, 120u, 0u) < BrightPixelCount(Whole, 120u, 0u));
+    CHECK(AlignedOffset < 2.0f);
+    CHECK(ShiftedOffset > AlignedOffset + 3.0f);
+}
 
 TEST_CASE(
     "Particles: dissolve eats a sprite with a glowing edge; UV scroll moves its texture",
