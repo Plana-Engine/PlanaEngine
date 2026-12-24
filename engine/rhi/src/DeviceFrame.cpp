@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <format>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -69,12 +71,12 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State) {
     State.SwapchainNeedsRecreate = true;
 }
 
-[[nodiscard]] bool BeginOneTimeCommands(VkCommandBuffer Command) {
+[[nodiscard]] VkResult BeginOneTimeCommands(VkCommandBuffer Command) {
     const VkCommandBufferBeginInfo BeginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    return vkBeginCommandBuffer(Command, &BeginInfo) == VK_SUCCESS;
+    return vkBeginCommandBuffer(Command, &BeginInfo);
 }
 
 [[nodiscard]] VkSemaphoreSubmitInfo MakeSemaphoreSubmit(
@@ -92,7 +94,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State) {
 
 // Runs the commands after all work submitted before them and moves the timeline one step on. ToPresent is the
 // swapchain image they draw to, if any.
-[[nodiscard]] bool SubmitCommands(
+[[nodiscard]] core::Result<void> SubmitCommands(
     DeviceImplState& State,
     VkCommandBuffer Command,
     VkFence Fence,
@@ -127,29 +129,27 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State) {
         .pSignalSemaphoreInfos = Signals.data(),
     };
     vkResetFences(State.LogicalDevice, 1, &Fence);
-    if (vkQueueSubmit2(State.GraphicsQueue, 1, &Submit, Fence) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vkQueueSubmit2 failed; the device submits no more work");
-        State.DeviceLost = true;
-        return false;
+    if (const VkResult Submitted = vkQueueSubmit2(State.GraphicsQueue, 1, &Submit, Fence); Submitted != VK_SUCCESS) {
+        return core::Fail(LoseDevice(State, "vkQueueSubmit2", Submitted));
     }
     State.NextTimelineValue = TimelineValue;
-    return true;
+    return {};
 }
 
-// False while the window is minimized.
-[[nodiscard]] bool FitSwapchainToWindow(Device& Owner, const DeviceImplState& State) {
+[[nodiscard]] core::Result<SwapchainBuild> FitSwapchainToWindow(Device& Owner, DeviceImplState& State) {
     const u32 Width = State.Config.TargetPlatform->GetWindowWidth();
     const u32 Height = State.Config.TargetPlatform->GetWindowHeight();
     if (Width == 0 || Height == 0) {
-        return false;
+        return SwapchainBuild::TryAgain;
     }
     if (!State.SwapchainNeedsRecreate && Width == State.SwapchainWidth && Height == State.SwapchainHeight) {
-        return true;
+        return SwapchainBuild::Ready;
     }
-    return Owner.ResizeSwapchain(Width, Height) && State.SwapchainWidth != 0 && State.SwapchainHeight != 0;
+    Owner.WaitIdle();
+    return CreateOrRecreateSwapchain(State, Width, Height);
 }
 
-[[nodiscard]] bool AcquireSwapchainImage(DeviceImplState& State) {
+[[nodiscard]] core::Result<FrameStart> AcquireSwapchainImage(DeviceImplState& State) {
     u32 ImageIndex = 0;
     const VkResult Result = vkAcquireNextImageKHR(
         State.LogicalDevice,
@@ -162,12 +162,15 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State) {
     if (Result == VK_ERROR_OUT_OF_DATE_KHR || Result == VK_SUBOPTIMAL_KHR) {
         State.SwapchainNeedsRecreate = true;
     }
+    if (Result == VK_ERROR_OUT_OF_DATE_KHR) {
+        return FrameStart::Skipped;
+    }
     if (Result != VK_SUCCESS && Result != VK_SUBOPTIMAL_KHR) {
-        return false;
+        return core::Fail(LoseDevice(State, "vkAcquireNextImageKHR", Result));
     }
     State.AcquiredSwapchainImage = ImageIndex;
     State.AcquiredImageReadyToPresent = false;
-    return true;
+    return FrameStart::Recording;
 }
 
 // Queries 0 and 1 are the start and the end of the frame; the scopes come after them.
@@ -182,7 +185,7 @@ void BeginFrameTimestamps(const DeviceImplState& State, FrameSyncSlot& Frame) {
     }
 }
 
-[[nodiscard]] bool Present(DeviceImplState& State, const SwapchainImage& Image, u32 ImageIndex) {
+[[nodiscard]] core::Result<void> Present(DeviceImplState& State, const SwapchainImage& Image, u32 ImageIndex) {
     const VkPresentInfoKHR PresentInfo{
         .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
         .waitSemaphoreCount = 1,
@@ -194,12 +197,21 @@ void BeginFrameTimestamps(const DeviceImplState& State, FrameSyncSlot& Frame) {
     const VkResult Result = vkQueuePresentKHR(State.GraphicsQueue, &PresentInfo);
     if (Result == VK_ERROR_OUT_OF_DATE_KHR || Result == VK_SUBOPTIMAL_KHR) {
         State.SwapchainNeedsRecreate = true;
-        return true;
+    } else if (Result != VK_SUCCESS) {
+        return core::Fail(LoseDevice(State, "vkQueuePresentKHR", Result));
     }
-    return Result == VK_SUCCESS;
+    return {};
 }
 
 }  // namespace
+
+core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason) {
+    State.DeviceLost = true;
+    std::string Message =
+        std::format("{} failed (VkResult {}); the device submits no more work", FailedCall, static_cast<i32>(Reason));
+    PLANA_LOG_ERROR("{}", Message);
+    return core::Error{.Code = core::ErrorCode::DeviceLost, .Message = std::move(Message)};
+}
 
 VkSemaphore CreateBinarySemaphore(const DeviceImplState& State) {
     const VkSemaphoreCreateInfo SemaphoreInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -214,7 +226,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
         return false;
     }
     if (vkResetCommandPool(Impl->LogicalDevice, Impl->ImmediatePool, 0) != VK_SUCCESS ||
-        !BeginOneTimeCommands(Impl->ImmediateCommand)) {
+        BeginOneTimeCommands(Impl->ImmediateCommand) != VK_SUCCESS) {
         return false;
     }
     CommandList Command(*this, Impl->ImmediateCommand);
@@ -234,50 +246,66 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
         }
     }
 
-    const bool Finished =
-        vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
-    CollectGarbage();
-    return Finished;
-}
-
-bool Device::BeginFrame(CommandList& OutCommand) {
-    PLANA_PROFILE_SCOPE("Rhi::BeginFrame");
-    OutCommand = CommandList{};
-    if (!IsInitialized() || Impl->DeviceLost || Impl->FrameActive) {
+    if (const VkResult Waited = vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE, UINT64_MAX);
+        Waited != VK_SUCCESS) {
+        LoseDevice(*Impl, "vkWaitForFences in ImmediateSubmit", Waited);
         return false;
     }
-    if (Impl->Config.EnableSwapchain && !FitSwapchainToWindow(*this, *Impl)) {
-        return false;
+    CollectGarbage();
+    return true;
+}
+
+core::Result<FrameStart> Device::BeginFrame(CommandList& OutCommand) {
+    PLANA_PROFILE_SCOPE("Rhi::BeginFrame");
+    OutCommand = CommandList{};
+    if (!IsInitialized() || Impl->FrameActive) {
+        return core::Fail(core::ErrorCode::Internal, "a frame needs an initialized device with no other frame open");
+    }
+    if (Impl->DeviceLost) {
+        return core::Fail(core::ErrorCode::DeviceLost, "the GPU device is lost");
+    }
+    if (Impl->Config.EnableSwapchain) {
+        core::Result<SwapchainBuild> Fitted = FitSwapchainToWindow(*this, *Impl);
+        if (!Fitted) {
+            return core::Fail(std::move(Fitted).error());
+        }
+        if (*Fitted == SwapchainBuild::TryAgain) {
+            return FrameStart::Skipped;
+        }
     }
 
     FrameSyncSlot& Frame = Impl->CurrentFrame();
     {
         PLANA_PROFILE_SCOPE("Rhi::WaitInFlightFence");
-        if (vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX) != VK_SUCCESS) {
-            return false;
+        if (const VkResult Waited = vkWaitForFences(Impl->LogicalDevice, 1, &Frame.InFlightFence, VK_TRUE, UINT64_MAX);
+            Waited != VK_SUCCESS) {
+            return core::Fail(LoseDevice(*Impl, "vkWaitForFences in BeginFrame", Waited));
         }
     }
     HarvestFrameTimestamps(*Impl, Frame);
     CollectGarbage();
 
-    if (Impl->Swapchain != VK_NULL_HANDLE && !AcquireSwapchainImage(*Impl)) {
-        return false;
+    if (Impl->Swapchain != VK_NULL_HANDLE) {
+        core::Result<FrameStart> Acquired = AcquireSwapchainImage(*Impl);
+        if (!Acquired || *Acquired == FrameStart::Skipped) {
+            return Acquired;
+        }
     }
     vkResetCommandPool(Impl->LogicalDevice, Frame.CommandPool, 0);
-    if (!BeginOneTimeCommands(Frame.CommandBuffer)) {
+    if (const VkResult Begun = BeginOneTimeCommands(Frame.CommandBuffer); Begun != VK_SUCCESS) {
         AbandonAcquiredSwapchainImage(*Impl);
-        return false;
+        return core::Fail(LoseDevice(*Impl, "vkBeginCommandBuffer in BeginFrame", Begun));
     }
     BeginFrameTimestamps(*Impl, Frame);
     Impl->FrameActive = true;
     OutCommand = CommandList(*this, Frame.CommandBuffer);
-    return true;
+    return FrameStart::Recording;
 }
 
-bool Device::EndFrame(CommandList& Command) {
+core::Result<void> Device::EndFrame(CommandList& Command) {
     PLANA_PROFILE_SCOPE("Rhi::EndFrame");
     if (!IsInitialized() || !Impl->FrameActive || !Command.IsValid()) {
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "EndFrame needs the command list of the open frame");
     }
 
     FrameSyncSlot& Frame = Impl->CurrentFrame();
@@ -301,22 +329,25 @@ bool Device::EndFrame(CommandList& Command) {
     }
 
     Impl->FrameActive = false;
-    if (vkEndCommandBuffer(Frame.CommandBuffer) != VK_SUCCESS) {
+    if (const VkResult Ended = vkEndCommandBuffer(Frame.CommandBuffer); Ended != VK_SUCCESS) {
         Frame.HasUnreadTimestamps = false;
         AbandonAcquiredSwapchainImage(*Impl);
-        return false;
+        return core::Fail(LoseDevice(*Impl, "vkEndCommandBuffer in EndFrame", Ended));
     }
     const std::optional<u32> PresentedImage = std::exchange(Impl->AcquiredSwapchainImage, std::nullopt);
-    if (!SubmitCommands(*Impl, Frame.CommandBuffer, Frame.InFlightFence, ToPresent)) {
+    if (core::Result<void> Submitted = SubmitCommands(*Impl, Frame.CommandBuffer, Frame.InFlightFence, ToPresent);
+        !Submitted) {
         Frame.HasUnreadTimestamps = false;
-        return false;
+        return Submitted;
     }
-    if (ToPresent != nullptr && !Present(*Impl, *ToPresent, *PresentedImage)) {
-        return false;
+    if (ToPresent != nullptr) {
+        if (core::Result<void> Presented = Present(*Impl, *ToPresent, *PresentedImage); !Presented) {
+            return Presented;
+        }
     }
     Impl->LastSubmittedFrameSlot = Impl->CurrentFrameSlot;
     Impl->CurrentFrameSlot = (Impl->CurrentFrameSlot + 1u) % ImplState::MaxFramesInFlight;
-    return true;
+    return {};
 }
 
 void Device::WaitIdle() {

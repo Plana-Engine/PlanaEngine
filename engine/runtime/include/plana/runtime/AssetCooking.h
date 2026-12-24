@@ -49,14 +49,18 @@ public:
     CookProcess& operator=(CookProcess&&) noexcept;
     ~CookProcess();
 
-    // The cooker's report once it ended; empty while it runs.
+    // The cooker's report once it ended; empty while it runs. Logs the warnings the report carries.
     [[nodiscard]] std::optional<core::Result<core::Json>> TryGetReport();
 
 private:
-    [[nodiscard]] static core::Result<CookProcess> StartCooker(std::vector<std::string> Arguments);
-    explicit CookProcess(std::unique_ptr<platform::ChildProcess> InProcess);
+    [[nodiscard]] static core::Result<CookProcess> StartCooker(
+        std::vector<std::string> Arguments,
+        std::string_view Key
+    );
+    CookProcess(std::unique_ptr<platform::ChildProcess> InProcess, std::string_view InKey);
 
     std::unique_ptr<platform::ChildProcess> Process;
+    std::string Key;
     std::chrono::steady_clock::time_point Deadline;
 };
 

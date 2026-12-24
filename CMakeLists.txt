@@ -80,6 +80,17 @@ if(VCPKG_MANIFEST_FEATURES)
     list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
 endif()
 
+# vcpkg reads the compiler of the ports from CC and CXX. Clang and GCC pass Jolt's DVec3 differently, so engine code
+# that calls a Jolt built by the other one crashes.
+if(NOT CMAKE_HOST_WIN32)
+    if(CMAKE_C_COMPILER)
+        set(ENV{CC} "${CMAKE_C_COMPILER}")
+    endif()
+    if(CMAKE_CXX_COMPILER)
+        set(ENV{CXX} "${CMAKE_CXX_COMPILER}")
+    endif()
+endif()
+
 set(VCPKG_OVERLAY_PORTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vcpkg-overlays/ports"
     CACHE STRING "PlanaEngine local vcpkg overlay ports")
 

@@ -653,3 +653,47 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
     }
     Engine.Shutdown();
 }
+
+TEST_CASE("A part deleted from a prefab instance before Play stays deleted after Stop", "[agent][play_stop]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_deleted_part");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << core::ToCanonicalJsonText(MakeLampPrefab());
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-deleted-part");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("deleted_part");
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Request = [&](const char* Method, const core::Json& Params) {
+        return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});
+    };
+
+    const core::Json Lamp = Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}});
+    REQUIRE(Lamp.Contains("result"));
+    const std::string Bulb = *Lamp["result"]["entity_uuids"][1].AsString();
+    const core::Uuid BulbUuid = test::ValueOf(core::Uuid::Parse(Bulb));
+    REQUIRE(Request("scene_save", {{"path", "game://scenes/lamp.scene.json"}}).Contains("result"));
+    REQUIRE(Engine.LoadScene("game://scenes/lamp.scene.json"));
+    REQUIRE(Engine.GetWorld().FindEntityByUuid(BulbUuid).IsValid());
+
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    REQUIRE(Request("entity_despawn", {{"uuid", Bulb}}).Contains("result"));
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(5) == 5u);
+    REQUIRE(Engine.HasPlayStarted());
+
+    const core::Json Stopped = Request("sim_stop", core::Json::MakeObject());
+    REQUIRE(Stopped.Contains("result"));
+    REQUIRE(Stopped["result"]["stopped"] == true);
+    CHECK(Stopped["result"]["skipped_edit_entities"].IsEmpty());
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    CHECK_FALSE(Engine.GetWorld().FindEntityByUuid(BulbUuid).IsValid());
+
+    Engine.Shutdown();
+}

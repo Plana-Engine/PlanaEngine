@@ -40,7 +40,6 @@ struct SpringBoneTuningParams {
 
     f32 InertiaClampSpeedMps = 15.0f;
     f32 InertiaClampTurnRateDegPerSec = 1500.0f;
-    f32 TeleportResetSpeedMps = 120.0f;
     f32 MaxTailSpeedMps = 12.0f;
     f32 AnchorInertiaScale = 0.2f;
 

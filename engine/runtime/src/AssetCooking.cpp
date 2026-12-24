@@ -9,6 +9,7 @@
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/Log.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -108,8 +109,9 @@ std::filesystem::path FindCooker() {
         platform::Utf8ToPath(CookerFileName);
 }
 
-CookProcess::CookProcess(std::unique_ptr<platform::ChildProcess> InProcess)
+CookProcess::CookProcess(std::unique_ptr<platform::ChildProcess> InProcess, std::string_view InKey)
     : Process(std::move(InProcess))
+    , Key(InKey)
     , Deadline(std::chrono::steady_clock::now() + CookTimeLimit) {}
 
 CookProcess::CookProcess(CookProcess&&) noexcept = default;
@@ -121,22 +123,26 @@ core::Result<CookProcess> CookProcess::Start(
     const std::filesystem::path& CookedDirectory,
     std::string_view Key
 ) {
-    return StartCooker({
-        "--input",
-        platform::PathToUtf8(Source),
-        "--output",
-        platform::PathToUtf8(CookedDirectory),
-        "--prefix",
-        std::string(Key),
-        "--json",
-    });
+    return StartCooker(
+        {
+            "--input",
+            platform::PathToUtf8(Source),
+            "--output",
+            platform::PathToUtf8(CookedDirectory),
+            "--prefix",
+            std::string(Key),
+            "--json",
+        },
+        Key
+    );
 }
 
 core::Result<CookProcess> CookProcess::StartFbxTextureList(const std::filesystem::path& Fbx) {
-    return StartCooker({"--input", platform::PathToUtf8(Fbx), "--list-textures"});
+    const std::string File = platform::PathToUtf8(Fbx);
+    return StartCooker({"--input", File, "--list-textures"}, File);
 }
 
-core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Arguments) {
+core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Arguments, std::string_view Key) {
     const std::filesystem::path Cooker = FindCooker();
     std::error_code Error;
     if (!std::filesystem::is_regular_file(Cooker, Error)) {
@@ -157,7 +163,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
         return core::Fail(std::move(Started).error().WithContext("plana_cooker did not start"));
     }
     Process->CloseInput();
-    return CookProcess(std::move(Process));
+    return CookProcess(std::move(Process), Key);
 }
 
 std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
@@ -188,6 +194,9 @@ std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
     core::Result<core::Json> Report = core::Json::Parse(Output);
     if (!Report) {
         return core::Fail(std::move(Report).error().WithContext("plana_cooker's report is not JSON"));
+    }
+    for (const core::Json& Warning : std::as_const(*Report)["warnings"].Elements()) {
+        PLANA_LOG_WARN("Cooking '{}': {}", Key, Warning.AsString() != nullptr ? *Warning.AsString() : std::string());
     }
     return Report;
 }

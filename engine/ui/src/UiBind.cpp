@@ -245,7 +245,7 @@ TargetRule RuleOf(UiBindTarget Target) {
     std::unreachable();
 }
 
-// A list item that is an object can hold any kind, which is known only when it is read.
+// An object without a described type can hold any kind, which is known only when it is read.
 bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
     return Kind == core::FieldKind::Object || RuleOf(Target).Accepts(Kind);
 }
@@ -303,12 +303,22 @@ core::Result<void> CheckBindingSource(
                 std::format("source '{}' names a list item outside a UiList template", Written)
             );
         }
-        const core::FieldKind Kind = Source.Field.empty() ? Item->ElementKind : core::FieldKind::Object;
         if (!Source.Field.empty() && Item->ElementKind != core::FieldKind::Object) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("source '{}': the list's items are not objects", Written)
             );
+        }
+        core::FieldKind Kind = Item->ElementKind;
+        if (!Source.Field.empty() && Item->Type != nullptr) {
+            const core::FieldDescriptor* Field = Item->Type->FindField(Source.Field);
+            if (Field == nullptr) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("source '{}': a {} has no such field", Written, Item->Type->Name)
+                );
+            }
+            Kind = Field->Kind;
         }
         if (!FitsTarget(Target, Kind)) {
             return core::Fail(

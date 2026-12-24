@@ -220,6 +220,10 @@ public:
     void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
         UnsavedEdits.Update(TargetRuntime, Undo, CommandsRun, Now);
     }
+    // The run ended without asking the person about their edits, so the next Editor offers them.
+    void KeepUnsavedEditsForNextRun() {
+        UnsavedEdits.LeaveForNextRun(TargetRuntime, Undo);
+    }
 
 private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);

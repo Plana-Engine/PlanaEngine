@@ -691,6 +691,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
+        .AudioClockFrames = std::as_const(Self->ActiveWorld).TryGetResource<world::AudioClock>()->Frames,
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
         .SceneEdits = Self->SceneEdits.ToJson(),
@@ -751,6 +752,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
         Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    Self->ActiveWorld.TryGetResource<world::AudioClock>()->Frames = Contents->Run.AudioClockFrames;
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
         .Started = Contents->Run.Played,
