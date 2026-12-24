@@ -142,11 +142,8 @@ Result<void> FieldDescriptor::WriteJson(void* Instance, const Json& Value) const
     const std::string* Text = Value.AsString();
     if (!AllowedStrings.empty() && Text != nullptr &&
         std::ranges::find(AllowedStrings, *Text) == AllowedStrings.end()) {
-        std::string Known;
-        for (const std::string& Name : AllowedStrings) {
-            Known += Known.empty() ? Name : ", " + Name;
-        }
-        return Fail(ErrorCode::InvalidData, std::format("unknown value '{}' (known: {})", *Text, Known));
+        const std::vector<std::string_view> Known(AllowedStrings.begin(), AllowedStrings.end());
+        return Fail(ErrorCode::InvalidData, DescribeUnknownName("value", *Text, Known));
     }
     if (Result<void> Within = CheckLimits(Minimum, Maximum, Value); !Within) {
         return Within;
@@ -259,17 +256,13 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     for (const auto& [Key, Value] : PatchJson.Members()) {
         const FieldDescriptor* Field = FindField(Key);
         if (Field == nullptr) {
-            std::string Known;
+            std::vector<std::string_view> Known;
             for (const FieldDescriptor& Candidate : Fields) {
                 if (Candidate.PassesFilter(Filter)) {
-                    Known += Known.empty() ? "" : ", ";
-                    Known += Candidate.JsonKey;
+                    Known.push_back(Candidate.JsonKey);
                 }
             }
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format("{}: unknown field '{}' (known: {})", Name, Key, Known.empty() ? "none" : Known)
-            );
+            return Fail(ErrorCode::InvalidData, std::format("{}: {}", Name, DescribeUnknownName("field", Key, Known)));
         }
         if (!Field->PassesFilter(Filter)) {
             return Fail(

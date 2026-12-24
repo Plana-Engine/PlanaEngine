@@ -163,6 +163,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   쓰는 시스템이 먼저, 읽는 시스템이 나중이고, 엔진과 게임이 같은 규칙을 씁니다.
   둘 다 쓰거나 서로가 쓰는 것을 읽어 접근만으로 정할 수 없으면 `After`·`Before`를 적고, 없으면 스케줄이 만들어지지 않으며 오류가 두 시스템과 그 데이터를 말합니다.
   지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `Before`를 적습니다.
+  엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `WritesOnly`로 그 컴포넌트를 선언합니다(카메라 리그는 카메라의 `Transform`만).
+  그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `After`·`Before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
   실제 순서와 이유는 `engine_state`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
@@ -380,6 +382,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
+| 게임 JSON 검사 | `<게임 실행 파일> --check-content` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| 게임 하나의 테스트만 빌드 | `cmake --build --preset <프리셋> --target plana_<게임>_tests` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |

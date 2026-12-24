@@ -13,19 +13,21 @@
 #include "AgentToolParams.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Angle.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::agent {
 
 namespace {
 
-constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 constexpr u32 PlaytestSchemaVersion = 1;
 constexpr f64 ResteerIntervalSec = 0.1;
 
@@ -843,6 +845,25 @@ private:
 
 }  // namespace
 
+runtime::ContentCheck EditorCommandRegistry::CheckContent() {
+    runtime::ContentCheck Check = TargetRuntime.CheckContent();
+    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    for (const std::string_view Root : {"engine://", "game://"}) {
+        for (const std::string& Path : Vfs.ListFiles(Root, core::PlaytestFileSuffix, true)) {
+            ++Check.CheckedFiles;
+            const core::Result<core::Json> Json = Vfs.ReadJson(Path);
+            if (!Json) {
+                Check.Problems.push_back({.Path = Path, .Message = Json.error().Message});
+                continue;
+            }
+            if (const core::Result<PlaytestScenario> Read = ParseScenario(*Json, Path, ListCommands()); !Read) {
+                Check.Problems.push_back({.Path = Path, .Message = Read.error().Message});
+            }
+        }
+    }
+    return Check;
+}
+
 const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PlaytestRunParams>()
@@ -858,10 +879,10 @@ const core::TypeDescriptor& PlaytestRunParams::DescribeType() {
 
 core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const PlaytestRunParams& Params) {
     const std::string& Path = Params.Path;
-    if (!Path.ends_with(PlaytestFileSuffix)) {
+    if (!Path.ends_with(core::PlaytestFileSuffix)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("'path' must end in {} (got '{}')", PlaytestFileSuffix, Path)
+            std::format("'path' must end in {} (got '{}')", core::PlaytestFileSuffix, Path)
         );
     }
     core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);

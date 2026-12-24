@@ -10,6 +10,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/UnknownName.h"
 
 namespace plana::ui {
 
@@ -38,14 +39,7 @@ core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const
         for (const auto& [Key, Value] : File.Members()) {
             const auto Found = std::ranges::find(Sections, Key);
             if (Found == Sections.end()) {
-                return core::Fail(
-                    core::ErrorCode::InvalidData,
-                    std::format(
-                        "unknown key '{}' (known: palette, text_styles, panel_styles, button_styles, "
-                        "checkbox_styles, slider_styles, text_input_styles, scroll_bar_styles)",
-                        Key
-                    )
-                );
+                return core::Fail(core::ErrorCode::InvalidData, core::DescribeUnknownName("key", Key, Sections));
             }
             if (!Value.IsObject()) {
                 return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is an object of names", Key));

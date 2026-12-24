@@ -228,7 +228,7 @@ struct EntityFilter {
 core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQueryParams& Params) {
     const world::World* const Source = Params.World == "ui" ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
     if (Source == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
+        return core::Fail(core::ErrorCode::Refused, "this runtime has not started its UI");
     }
     core::Result<std::vector<const world::IComponentPool*>> Required =
         FindPools(*Source, "with_components", Params.WithComponents);
