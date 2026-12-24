@@ -67,6 +67,19 @@ const core::TypeDescriptor& BodyImpulseRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& BodyBuoyancyRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<BodyBuoyancyRequest>("Lifts and drags a dynamic body by the water it is in, for one step")
+            .Field("Target", &BodyBuoyancyRequest::Target)
+            .Describe("Body entity")
+            .Field("WaterSurface", &BodyBuoyancyRequest::WaterSurface)
+            .Describe("A point of the level water surface; the body is in the water below it")
+            .Field("WaterVelocityMps", &BodyBuoyancyRequest::WaterVelocityMps)
+            .Describe("World-space velocity of the water")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& TeleportRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<TeleportRequest>("Puts an entity physics moves at a new place, stopped")

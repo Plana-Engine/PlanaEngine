@@ -869,6 +869,56 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
     );
 }
 
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    JPH::BodyID BodyId,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    constexpr f32 WaterDensityKgPerCubicM = 1000.0f;
+    constexpr f32 LinearDrag = 0.5f;
+    constexpr f32 AngularDrag = 0.5f;
+    constexpr f32 WaveDampingPerSec = 1.0f;
+    JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+    // A body at rest stays asleep, or everything that floats would be simulated for ever.
+    if (!Lock.Succeeded() || !Lock.GetBody().IsDynamic() || !Lock.GetBody().IsActive()) {
+        return;
+    }
+    JPH::Body& Body = Lock.GetBody();
+    f32 VolumeCubicM = 0.0f;
+    f32 SubmergedCubicM = 0.0f;
+    JPH::Vec3 CenterOfBuoyancy = JPH::Vec3::sZero();
+    Body.GetSubmergedVolume(
+        ToJoltRVec3(Water.WaterSurface),
+        JPH::Vec3::sAxisY(),
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy
+    );
+    if (SubmergedCubicM <= 0.0f) {
+        return;
+    }
+    const f32 InverseMass = Body.GetMotionProperties()->GetInverseMass();
+    const JPH::Vec3 WaterVelocity = ToJoltVec3(Water.WaterVelocityMps);
+    // Jolt drags the whole body however little of it is in the water, so the drag is scaled to the part that is.
+    Body.ApplyBuoyancyImpulse(
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy,
+        WaterDensityKgPerCubicM * VolumeCubicM * InverseMass,
+        LinearDrag * SubmergedCubicM / VolumeCubicM,
+        AngularDrag,
+        WaterVelocity,
+        ToJoltVec3(GravityMps2),
+        DeltaSec
+    );
+    // That drag fades with the square of the speed. The waves a body makes also stop its slow bobbing.
+    const f32 DampedMassKg =
+        std::min(WaveDampingPerSec * DeltaSec * WaterDensityKgPerCubicM * SubmergedCubicM, 1.0f / InverseMass);
+    Body.AddImpulse((WaterVelocity - Body.GetLinearVelocity()) * DampedMassKg);
+}
+
 }  // namespace
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
@@ -883,6 +933,15 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
 
     for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
+    }
+    for (const BodyBuoyancyRequest& Water : TargetWorld.TakeRequests<BodyBuoyancyRequest>()) {
+        ApplyBuoyancy(
+            Sim,
+            Sim.FindBodyId(TargetWorld.Resolve(Water.Target)),
+            Water,
+            Impl->Config.Gravity,
+            FixedDeltaSec
+        );
     }
     StepCharacters(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
