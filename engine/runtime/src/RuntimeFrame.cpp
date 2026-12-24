@@ -204,7 +204,6 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
         .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Clock.FrameDeltaSec,
         .InterpolationAlpha = 0.0,
-        .RandomSeed = Self->Config.RandomSeed,
         .Input = Input,
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);

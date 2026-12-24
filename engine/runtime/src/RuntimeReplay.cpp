@@ -394,7 +394,9 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         GameState->PauseExited = {};
         GameState->PauseEntered = {};
     }
-    Self->ActiveWorld.SetDeterministicSeed(Start.WorldSeed);
+    if (Self->ActiveWorld.GetDeterministicSeed() != Start.WorldSeed) {
+        Self->SetRandomSeed(Start.WorldSeed);
+    }
     Self->Stats.SimTicksExecuted = Start.SimTick;
     return Warnings;
 }

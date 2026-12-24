@@ -379,6 +379,10 @@ u64 Device::GetWaitIdleCount() const noexcept {
     return Impl->WaitIdleCount;
 }
 
+u64 Device::GetUploadCount() const noexcept {
+    return Impl->UploadCount;
+}
+
 u64 Device::GetCompletedTimelineValue() const noexcept {
     return Impl->GetCompletedTimelineValue();
 }

@@ -7,11 +7,8 @@
       "name": "Floor",
       "components": {
         "Transform": {},
-        "MaterialOverride": {
-          "material_asset_path": "game://materials/toon_showcase/floor"
-        },
         "Mesh": {
-          "mesh_asset_path": "game://models/compass_floor/compass_floor/mesh_0"
+          "mesh_asset_path": "game://models/star_chart_floor/star_chart_floor/mesh_0"
         }
       }
     }

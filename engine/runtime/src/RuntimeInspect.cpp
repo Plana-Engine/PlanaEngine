@@ -76,7 +76,7 @@ core::Json Runtime::InspectSelf() const {
                    Self->ViewerCamera.Pose.Position.Z}
               )},
          }},
-        {"random_seed", Self->Config.RandomSeed},
+        {"random_seed", Self->ActiveWorld.GetDeterministicSeed()},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",
          {

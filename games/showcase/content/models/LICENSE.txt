@@ -13,7 +13,7 @@ Some textures were made smaller.
   avatar_mora (AvatarSample_D_Darkness), avatar_lumen (AvatarSample_F), avatar_flora (AvatarSample_G)
 
 Made for Plana Engine
-  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, armillary_rings, lantern_flame
+  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, star_chart_floor, armillary_rings, lantern_flame
 
 2A-7/2ERO by NEFCO (gaku2_sigehiro), https://booth.pm/ja/items/1197108
 Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/

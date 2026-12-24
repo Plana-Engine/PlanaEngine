@@ -342,7 +342,7 @@ public static class RealtimeRecorder {
 
     Write-Step ("Launching $SceneName (${Width}x${Height}, agent port $AgentPort); display {0:F3} Hz, capture $FpsArg fps" -f $RefreshHz)
     $PlanaArgs = @("--window", "--no-validation", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
-        "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort")
+        "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort", "--seed", "1")
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
     $Agent = Connect-Agent $AgentPort $Plana 120
 
