@@ -95,8 +95,9 @@ public extension GpuMaterialData {
     public float GetSpecularScale() { return ToonParams.z; }
     public float GetShadowScale() { return ToonParams.w; }
     public float GetShadingShift() { return CustomParams.x; }
-    public float GetClearcoatFactor() { return ClearcoatParams.x; }
-    public float GetClearcoatRoughness() { return ClearcoatParams.y; }
+    public float GetClearcoatFactor() { return ClearcoatAndRelief.x; }
+    public float GetClearcoatRoughness() { return ClearcoatAndRelief.y; }
+    public float GetReliefDepthM() { return ClearcoatAndRelief.z; }
 }
 
 public extension GpuInstanceData {

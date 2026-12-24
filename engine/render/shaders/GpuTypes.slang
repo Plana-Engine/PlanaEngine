@@ -85,7 +85,7 @@ struct GpuMaterialData {
     u32 MatCapBindlessIndex = InvalidBindlessIndex;
     u32 ToonFlags = 0;
     Vec4 DielectricSpecular = {0.04f, 0.04f, 0.04f, 1.0f};
-    Vec4 ClearcoatParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ClearcoatAndRelief = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 DetailNormalBindlessIndex = InvalidBindlessIndex;
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;

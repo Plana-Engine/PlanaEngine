@@ -538,6 +538,55 @@ PixelFootprint MeasurePixelFootprint(float3 GeomNDx, float3 GeomNDy, float3 V) {
     return Footprint;
 }
 
+// Where the line of sight meets the relief of a scanned surface (N. Tatarchuk, "Practical Parallax Occlusion Mapping",
+// 2006). Only what the lit, normal and roughness passes read from textures follows the relief. Depth, and with it
+// ambient occlusion, shadows, decals and what a traced ray hits, stays that of the flat mesh.
+float2 TraceRelief(PbrVertexOutput Input, GpuMaterialData Material, float3 GeomN, float3 V) {
+    const float3 PositionDx = ddx(Input.CameraRelativePosition);
+    const float3 PositionDy = ddy(Input.CameraRelativePosition);
+    const float2 UvDx = ddx(Input.Uv0);
+    const float2 UvDy = ddy(Input.Uv0);
+    const float DepthM = Material.GetReliefDepthM();
+    if (DepthM <= 0.0) {
+        return Input.Uv0;
+    }
+    // How the texture moves along the surface while the line of sight sinks from the mesh to the bottom of the relief.
+    const float NdotV = dot(GeomN, V);
+    const float3 AlongM = (GeomN * NdotV - V) / max(NdotV, 0.12) * DepthM;
+    const float Xx = dot(PositionDx, PositionDx);
+    const float Xy = dot(PositionDx, PositionDy);
+    const float Yy = dot(PositionDy, PositionDy);
+    const float AlongX = dot(AlongM, PositionDx);
+    const float AlongY = dot(AlongM, PositionDy);
+    const float2 DeepestOffset =
+        ((Yy * AlongX - Xy * AlongY) * UvDx + (Xx * AlongY - Xy * AlongX) * UvDy) / max(Xx * Yy - Xy * Xy, 1e-20);
+
+    Sampler2D AlbedoAndHeight = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)];
+    float2 SizeTexels;
+    AlbedoAndHeight.GetDimensions(SizeTexels.x, SizeTexels.y);
+    const float2 TexelsDx = UvDx * SizeTexels;
+    const float2 TexelsDy = UvDy * SizeTexels;
+    const float Lod = max(0.5 * log2(max(dot(TexelsDx, TexelsDx), dot(TexelsDy, TexelsDy))), 0.0);
+    const float OffsetTexels = length(DeepestOffset * SizeTexels) * exp2(-Lod);
+    // Flattens with distance and is gone where the whole depth moves nothing by more than a texel of the drawn mip.
+    const float Strength = saturate(OffsetTexels - 1.0);
+    if (Strength <= 0.0) {
+        return Input.Uv0;
+    }
+    const uint StepCount = uint(clamp(OffsetTexels * 0.7, 4.0, 32.0));
+    const float StepDepth = 1.0 / float(StepCount);
+    float RayDepth = 0.0;
+    float Gap = 1.0 - AlbedoAndHeight.SampleLevel(Input.Uv0, Lod).a;
+    float PreviousGap = Gap;
+    for (uint Step = 0u; Step < StepCount && Gap > 0.0; ++Step) {
+        PreviousGap = Gap;
+        RayDepth += StepDepth;
+        Gap = 1.0 - AlbedoAndHeight.SampleLevel(Input.Uv0 + DeepestOffset * RayDepth, Lod).a - RayDepth;
+    }
+    const float HitDepth = RayDepth - StepDepth * saturate(Gap / min(Gap - PreviousGap, -1e-5));
+    return Input.Uv0 + DeepestOffset * (saturate(HitDepth) * Strength);
+}
+
 struct MaterialSurface {
     SurfaceFrame Frame;
     float2 AlbedoUv;
@@ -554,7 +603,7 @@ struct MaterialSurface {
 
 // The lit passes and the normal and roughness passes all read a surface here, so they always agree about it.
 MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
-    PbrVertexOutput Input,
+    PbrVertexOutput MeshInput,
     bool IsFrontFace,
     GpuSceneGlobals Globals,
     GpuInstanceData Instance,
@@ -562,13 +611,15 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     TSurface SurfaceShader
 ) {
     MaterialSurface Surface;
-    Surface.Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
+    Surface.Frame = ComputeSurfaceFrame(MeshInput, Material, IsFrontFace);
     const float3 GeomNDx = ddx(Surface.Frame.GeomN);
     const float3 GeomNDy = ddy(Surface.Frame.GeomN);
-    Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
     Surface.V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
-        : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+        : normalize(Globals.ShadingEyePosition.xyz - MeshInput.CameraRelativePosition);
+    PbrVertexOutput Input = MeshInput;
+    Input.Uv0 = TraceRelief(MeshInput, Material, Surface.Frame.GeomN, Surface.V);
+    Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
     Surface.Footprint = MeasurePixelFootprint(GeomNDx, GeomNDy, Surface.V);
 
     float3 OrmSample =
