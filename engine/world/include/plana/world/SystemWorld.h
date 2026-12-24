@@ -51,17 +51,17 @@ public:
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
         return Target->SpawnPrefab(Prefab, std::move(Options));
     }
-    void Despawn(EntityId Entity) {
+    void Despawn(const CommandTarget& Entity) {
         Target->Despawn(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires(std::is_same_v<ComponentType, WriteTypes> || ...)
-    void Insert(EntityId Entity, ComponentType Value) {
+    void Insert(const CommandTarget& Entity, ComponentType Value) {
         Target->Insert(Entity, std::move(Value));
     }
     template <ReflectableComponent ComponentType>
         requires(std::is_same_v<ComponentType, WriteTypes> || ...)
-    void Remove(EntityId Entity) {
+    void Remove(const CommandTarget& Entity) {
         Target->template Remove<ComponentType>(Entity);
     }
 

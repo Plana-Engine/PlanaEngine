@@ -298,25 +298,32 @@ private:
         std::string Reason;
     };
 
+    // The system indices of each stage in the order they run.
+    using StageOrders = std::vector<std::vector<usize>>;
+    // Two systems of one stage that share data and have no order, first and second as they run now.
+    struct UnorderedPair;
+
     [[nodiscard]] core::Result<void> AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
-    void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
+    void AddAccessEdges(const StageOrders& Order, std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddScopeEdges(std::vector<OrderEdge>& OutEdges) const;
-    // The system indices of each stage in the order they run.
-    using StageOrders = std::vector<std::vector<usize>>;
+    [[nodiscard]] std::vector<usize> ListSystemsIn(StageType Stage) const;
     [[nodiscard]] core::Result<StageOrders> SortStages(const std::vector<OrderEdge>& UsedEdges) const;
     [[nodiscard]] std::string DescribeCycle(
-        usize Waiting,
-        const std::vector<bool>& Placed,
+        const std::vector<usize>& Waiting,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] std::vector<std::vector<bool>> FindRunsBefore(
-        const std::vector<std::vector<usize>>& Order,
+        const StageOrders& Order,
+        const std::vector<OrderEdge>& UsedEdges
+    ) const;
+    [[nodiscard]] std::vector<UnorderedPair> ListUnorderedPairs(
+        const StageOrders& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] core::Result<void> CheckSharersAreOrdered(
-        const std::vector<std::vector<usize>>& Order,
+        const StageOrders& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] core::Json DescribeRunsAfter(usize Index, const std::vector<std::vector<bool>>& RunsBefore) const;

@@ -334,6 +334,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
         Impl->SwapGameCodeIfBuilt();
+        Impl->CaptureIfAsked();
     });
 
     Impl->Initialized = true;

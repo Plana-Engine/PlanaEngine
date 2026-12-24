@@ -82,16 +82,13 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
 }
 
 void InputTickLog::KeepFirst(u64 Ticks) {
-    if (Ticks >= TickCount) {
-        return;
-    }
-    while (!Runs.empty() && Runs.back().FirstTick >= Ticks) {
-        Runs.pop_back();
-    }
+    TickCount = std::min(TickCount, Ticks);
+    std::erase_if(Runs, [this](const Run& Source) {
+        return Source.FirstTick >= TickCount;
+    });
     if (!Runs.empty()) {
-        Runs.back().Count = Ticks - Runs.back().FirstTick;
+        Runs.back().Count = TickCount - Runs.back().FirstTick;
     }
-    TickCount = Ticks;
 }
 
 void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const {

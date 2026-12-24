@@ -47,6 +47,13 @@ enum class CheckCompare : u8 {
     AtMost,
 };
 
+constexpr std::array<std::pair<std::string_view, CheckCompare>, 4> CompareKeys = {{
+    {"equals", CheckCompare::Equals},
+    {"not_equals", CheckCompare::NotEquals},
+    {"at_least", CheckCompare::AtLeast},
+    {"at_most", CheckCompare::AtMost},
+}};
+
 struct PlaytestCheck {
     std::string Tool;
     core::Json Params = core::Json::MakeObject();
@@ -60,7 +67,7 @@ struct PlaytestStep {
     std::string Label;
     f64 DurationSec = 0.0;
     core::Json Input = core::Json::MakeObject();
-    std::vector<std::string> Press;
+    std::vector<std::string> PressRepeatedly;
     std::optional<core::Vec3> Position;
     std::string Entity;
     f32 WithinM = 0.3f;
@@ -107,14 +114,8 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
         Reader.Fail("path", R"(must be a JSON Pointer starting with '/' ("/game_state", "/entities/0/name"))");
         return;
     }
-    constexpr std::array<std::pair<std::string_view, CheckCompare>, 4> Compares = {{
-        {"equals", CheckCompare::Equals},
-        {"not_equals", CheckCompare::NotEquals},
-        {"at_least", CheckCompare::AtLeast},
-        {"at_most", CheckCompare::AtMost},
-    }};
     i32 Found = 0;
-    for (const auto& [Key, Compare] : Compares) {
+    for (const auto& [Key, Compare] : CompareKeys) {
         if (Reader.Has(Key)) {
             ++Found;
             Out.Compare = Compare;
@@ -129,49 +130,54 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
     }
 }
 
+void ReadHeldInput(core::JsonObjectReader& Reader, PlaytestStep& Out) {
+    if (const core::Json* Input = Reader.Find("input")) {
+        if (!Input->IsObject() || Input->Contains("repeat")) {
+            Reader.Fail("input", "must be one sim_step inputs[] object without 'repeat' (the step sets it)");
+            return;
+        }
+        Out.Input = *Input;
+    }
+    Reader.Read("press_repeatedly", Out.PressRepeatedly);
+}
+
+void ReadTarget(core::JsonObjectReader& Reader, PlaytestStep& Out) {
+    Reader.Read("position", Out.Position);
+    Reader.Read("entity", Out.Entity);
+    if (Out.Position.has_value() == !Out.Entity.empty()) {
+        Reader.Fail("position", "give either position [x, y, z] or entity (a Name)");
+    }
+}
+
 void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vector<EditorCommand>& Tools) {
     Reader.ReadRequired("do", Out.Do);
     Reader.Read("label", Out.Label);
-    const auto ReadInput = [&Reader, &Out] {
-        if (const core::Json* Input = Reader.Find("input")) {
-            if (!Input->IsObject() || Input->Contains("repeat")) {
-                Reader.Fail("input", "must be one sim_step inputs[] object without 'repeat' (the step sets it)");
-                return;
-            }
-            Out.Input = *Input;
-        }
-        Reader.Read("press", Out.Press);
-    };
-    const auto ReadTarget = [&Reader, &Out] {
-        Reader.Read("position", Out.Position);
-        Reader.Read("entity", Out.Entity);
-        if (Out.Position.has_value() == !Out.Entity.empty()) {
-            Reader.Fail("position", "give either position [x, y, z] or entity (a Name)");
-        }
+    const auto ReadCondition = [&] {
+        Reader.ReadRequiredObject("check", [&](core::JsonObjectReader& Check) {
+            ReadCheck(Check, Out.Condition, Tools);
+        });
     };
     switch (Out.Do) {
         case PlaytestAction::Step:
             Reader.ReadRequired("duration_sec", Out.DurationSec);
-            ReadInput();
+            ReadHeldInput(Reader, Out);
             break;
         case PlaytestAction::MoveTo:
-            ReadTarget();
-            ReadInput();
+            ReadTarget(Reader, Out);
+            ReadHeldInput(Reader, Out);
             Reader.Read("within_m", Out.WithinM);
             Reader.Read("max_sec", Out.MaxSec);
             break;
         case PlaytestAction::LookAt:
-            ReadTarget();
+            ReadTarget(Reader, Out);
             break;
         case PlaytestAction::WaitUntil:
+            ReadCondition();
+            ReadHeldInput(Reader, Out);
+            Reader.Read("max_sec", Out.MaxSec);
+            break;
         case PlaytestAction::Check:
-            Reader.ReadRequiredObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
-                ReadCheck(Check, Out.Condition, Tools);
-            });
-            if (Out.Do == PlaytestAction::WaitUntil) {
-                ReadInput();
-                Reader.Read("max_sec", Out.MaxSec);
-            }
+            ReadCondition();
             break;
         case PlaytestAction::Call:
             Reader.ReadRequired("tool", Out.Tool);
@@ -250,29 +256,21 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
     return At;
 }
 
-[[nodiscard]] std::string_view CompareName(CheckCompare Compare) noexcept {
-    switch (Compare) {
-        case CheckCompare::Equals:
-            return "equals";
-        case CheckCompare::NotEquals:
-            return "not_equals";
-        case CheckCompare::AtLeast:
-            return "at_least";
-        case CheckCompare::AtMost:
-            return "at_most";
-    }
-    return "equals";
+[[nodiscard]] std::string CompareName(CheckCompare Compare) {
+    return std::string(
+        std::ranges::find(CompareKeys, Compare, &std::pair<std::string_view, CheckCompare>::second)->first
+    );
 }
 
 [[nodiscard]] core::Json BuildFrameBudgetJson(const core::Json& Performance, f64 FrameSec) {
     const core::Json* const Wall = Performance.Find("frame_wall_time_ms");
     const core::Json* const Ticks = Performance.Find("ticks");
     const auto ReadNumber = [](const core::Json* Object, std::string_view Key) {
-        const core::Json* const Found = (Object != nullptr && Object->IsObject()) ? Object->Find(Key) : nullptr;
+        const core::Json* const Found = Object != nullptr ? Object->Find(Key) : nullptr;
         return Found != nullptr ? Found->AsF64().value_or(0.0) : 0.0;
     };
     const auto ReadCount = [](const core::Json* Object, std::string_view Key) {
-        const core::Json* const Found = (Object != nullptr && Object->IsObject()) ? Object->Find(Key) : nullptr;
+        const core::Json* const Found = Object != nullptr ? Object->Find(Key) : nullptr;
         return Found != nullptr ? Found->AsU64().value_or(0u) : 0u;
     };
     return core::Json{
@@ -302,77 +300,28 @@ public:
     [[nodiscard]] core::Json PlayOnce(const PlaytestScenario& Scenario, std::string_view ReloadScene) {
         FramesRun = 0;
         const auto WallStart = std::chrono::steady_clock::now();
+        FailIf = Scenario.FailIf;
         core::Json Steps = core::Json::MakeArray();
-        std::optional<std::string> Failure;
-        usize FailedStep = 0;
-        const std::string_view SceneToLoad = !ReloadScene.empty() ? ReloadScene : std::string_view(Scenario.Scene);
-        if (!SceneToLoad.empty()) {
-            if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", std::string(SceneToLoad)}}); !Loaded) {
-                Failure = std::format("scene_load: {}", Loaded.error().Message);
-            } else if (!ReloadScene.empty()) {
-                if (core::Result<core::Json> Game = Call("engine_state", {{"subsystem", "game"}})) {
-                    const std::string InitialState = Game->StringOr("initial_game_state");
-                    const std::string CurrentState = Game->StringOr("game_state");
-                    if (!InitialState.empty() && !CurrentState.empty() && CurrentState != InitialState) {
-                        if (core::Result<core::Json> ResetState = Call(
-                                "world_send_request",
-                                {{"type", "GameStateChangeRequest"}, {"fields", {{"next", InitialState}}}}
-                            );
-                            !ResetState) {
-                            Failure = std::format("GameStateChangeRequest: {}", ResetState.error().Message);
-                        }
-                    }
-                }
-            }
+        core::Json Failure;
+        if (const core::Result<void> Prepared = PrepareScene(Scenario, ReloadScene); !Prepared) {
+            Failure = core::Json{{"step", 0u}, {"reason", Prepared.error().Message}};
         }
-        FailIf = &Scenario.FailIf;
-        for (usize Index = 0; Index < Scenario.Steps.size() && !Failure.has_value(); ++Index) {
-            const PlaytestStep& Step = Scenario.Steps[Index];
-            const u64 FramesBefore = FramesRun;
-            core::Result<void> Done = RunStep(Step);
-            if (Done) {
-                Done = CheckFailIf();
-            }
-            core::Json Entry{
-                {"step", Index},
-                {"do", std::string(core::EnumName(Step.Do))},
-                {"ok", Done.has_value()},
-                {"sim_sec", static_cast<f64>(FramesRun - FramesBefore) * FrameSec},
-            };
-            if (!Step.Label.empty()) {
-                Entry["label"] = Step.Label;
-            }
-            if (!Done) {
-                Failure = Done.error().Message;
-                FailedStep = Index;
-                Entry["reason"] = *Failure;
+        for (usize Index = 0; Index < Scenario.Steps.size() && Failure.IsNull(); ++Index) {
+            core::Json Entry = RunAndReportStep(Index, Scenario.Steps[Index]);
+            if (const core::Json* const Reason = Entry.Find("reason")) {
+                Failure = core::Json{{"step", Index}, {"reason", *Reason}};
             }
             Steps.PushBack(std::move(Entry));
         }
-
-        core::Json Goal = core::Json::MakeArray();
-        bool GoalMet = !Failure.has_value();
-        for (const PlaytestCheck& Check : Scenario.Goal) {
-            core::Json Actual;
-            const core::Result<bool> Met = Evaluate(Check, Actual);
-            const bool Ok = Met.has_value() && *Met;
-            GoalMet = GoalMet && Ok;
-            core::Json Entry{
-                {"tool", Check.Tool},
-                {"path", Check.Path},
-                {std::string(CompareName(Check.Compare)), Check.Value},
-                {"actual", std::move(Actual)},
-                {"ok", Ok},
-            };
-            if (!Met) {
-                Entry["reason"] = Met.error().Message;
-            }
-            Goal.PushBack(std::move(Entry));
+        bool GoalMet = true;
+        core::Json Goal = CheckGoal(Scenario.Goal, GoalMet);
+        if (Failure.IsNull() && !GoalMet) {
+            Failure = core::Json{{"reason", "the steps ran but the goal was not reached"}};
         }
 
         core::Json Report{
             {"title", Scenario.Title},
-            {"passed", GoalMet},
+            {"passed", Failure.IsNull()},
             {"frames", FramesRun},
             {"sim_sec", static_cast<f64>(FramesRun) * FrameSec},
             {"wall_sec", std::chrono::duration<f64>(std::chrono::steady_clock::now() - WallStart).count()},
@@ -380,10 +329,8 @@ public:
             {"steps", std::move(Steps)},
             {"goal", std::move(Goal)},
         };
-        if (Failure.has_value()) {
-            Report["failure"] = core::Json{{"step", FailedStep}, {"reason", *Failure}};
-        } else if (!GoalMet) {
-            Report["failure"] = core::Json{{"reason", "the steps ran but the goal was not reached"}};
+        if (!Failure.IsNull()) {
+            Report["failure"] = std::move(Failure);
         }
         if (core::Result<core::Json> Performance = Call("perf_inspect", core::Json::MakeObject())) {
             Report["frame_budget"] = BuildFrameBudgetJson(*Performance, FrameSec);
@@ -465,10 +412,85 @@ public:
     }
 
 private:
+    // Loads ReloadScene (a repeated run) or the scenario's own scene; with neither, the scene that is open is played.
+    [[nodiscard]] core::Result<void> PrepareScene(const PlaytestScenario& Scenario, std::string_view ReloadScene) {
+        const std::string Scene(!ReloadScene.empty() ? ReloadScene : std::string_view(Scenario.Scene));
+        if (Scene.empty()) {
+            return {};
+        }
+        if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scene}}); !Loaded) {
+            return core::Fail(std::move(Loaded).error());
+        }
+        return ReloadScene.empty() ? core::Result<void>{} : ReturnToInitialGameState();
+    }
+
+    // A scene load keeps the game state the last run ended in.
+    [[nodiscard]] core::Result<void> ReturnToInitialGameState() {
+        const core::Result<core::Json> Game = Call("engine_state", {{"subsystem", "game"}});
+        if (!Game) {
+            return {};
+        }
+        const std::string Initial = Game->StringOr("initial_game_state");
+        const std::string Current = Game->StringOr("game_state");
+        if (Initial.empty() || Current.empty() || Current == Initial) {
+            return {};
+        }
+        const core::Json Request{{"type", "GameStateChangeRequest"}, {"fields", {{"next", Initial}}}};
+        if (core::Result<core::Json> Sent = Call("world_send_request", Request); !Sent) {
+            return core::Fail(std::move(Sent).error().WithContext("GameStateChangeRequest"));
+        }
+        return {};
+    }
+
+    // The report holds "reason" only when the step failed.
+    [[nodiscard]] core::Json RunAndReportStep(usize Index, const PlaytestStep& Step) {
+        const u64 FramesBefore = FramesRun;
+        core::Result<void> Done = RunStep(Step);
+        if (Done) {
+            Done = CheckFailIf();
+        }
+        core::Json Entry{
+            {"step", Index},
+            {"do", std::string(core::EnumName(Step.Do))},
+            {"ok", Done.has_value()},
+            {"sim_sec", static_cast<f64>(FramesRun - FramesBefore) * FrameSec},
+        };
+        if (!Step.Label.empty()) {
+            Entry["label"] = Step.Label;
+        }
+        if (!Done) {
+            Entry["reason"] = Done.error().Message;
+        }
+        return Entry;
+    }
+
+    [[nodiscard]] core::Json CheckGoal(const std::vector<PlaytestCheck>& Checks, bool& OutAllMet) {
+        core::Json Goal = core::Json::MakeArray();
+        OutAllMet = true;
+        for (const PlaytestCheck& Check : Checks) {
+            core::Json Actual;
+            const core::Result<bool> Met = Evaluate(Check, Actual);
+            const bool Ok = Met.value_or(false);
+            OutAllMet = OutAllMet && Ok;
+            core::Json Entry{
+                {"tool", Check.Tool},
+                {"path", Check.Path},
+                {CompareName(Check.Compare), Check.Value},
+                {"actual", std::move(Actual)},
+                {"ok", Ok},
+            };
+            if (!Met) {
+                Entry["reason"] = Met.error().Message;
+            }
+            Goal.PushBack(std::move(Entry));
+        }
+        return Goal;
+    }
+
     [[nodiscard]] core::Result<core::Json> Call(std::string_view Tool, const core::Json& Params) {
         core::Result<core::Json> Result = Commands.Invoke(Tool, Params, Source);
         if (!Result) {
-            return core::Fail(Result.error().Code, std::format("{}: {}", Tool, Result.error().Message));
+            return core::Fail(std::move(Result).error().WithContext(std::string(Tool)));
         }
         return Result;
     }
@@ -497,7 +519,7 @@ private:
 
     [[nodiscard]] static core::Json PressFrame(const PlaytestStep& Step) {
         core::Json Frame = Step.Input;
-        for (const std::string& Action : Step.Press) {
+        for (const std::string& Action : Step.PressRepeatedly) {
             Frame["actions"].PushBack(Action);
         }
         return Frame;
@@ -557,9 +579,10 @@ private:
     }
 
     [[nodiscard]] core::Result<void> CheckFailIf() {
-        for (usize Index = 0; FailIf != nullptr && Index < FailIf->size(); ++Index) {
+        for (usize Index = 0; Index < FailIf.size(); ++Index) {
+            const PlaytestCheck& Check = FailIf[Index];
             core::Json Actual;
-            core::Result<bool> Met = Evaluate((*FailIf)[Index], Actual);
+            core::Result<bool> Met = Evaluate(Check, Actual);
             if (!Met) {
                 return core::Fail(std::move(Met).error());
             }
@@ -569,8 +592,8 @@ private:
                     std::format(
                         "fail_if[{}] is true ({} {} is {})",
                         Index,
-                        (*FailIf)[Index].Tool,
-                        (*FailIf)[Index].Path,
+                        Check.Tool,
+                        Check.Path,
                         core::ToCompactJsonText(Actual)
                     )
                 );
@@ -817,7 +840,7 @@ private:
     const runtime::Runtime& Engine;
     const f64 FrameSec;
     u64 FramesRun = 0;
-    const std::vector<PlaytestCheck>* FailIf = nullptr;
+    std::vector<PlaytestCheck> FailIf;
 };
 
 }  // namespace

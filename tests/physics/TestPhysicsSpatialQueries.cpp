@@ -364,7 +364,7 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     Quad.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
     const plana::asset::MeshLease QuadLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/physics_collider_quad", std::move(Quad));
-    REQUIRE(QuadLease.IsValid());
+    REQUIRE(QuadLease.HoldsSlot());
 
     const plana::world::EntityId Wall = Harness.World.Spawn("AssetMeshWall");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
@@ -420,6 +420,53 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     Harness.World.Get<plana::physics::RigidBodyComponent>(Entity).GravityFactor = 1.0f;
     Harness.StepTicks(30);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
+}
+
+TEST_CASE("Queries pass through an entity from the moment it is despawned", "[physics][queries]") {
+    PhysicsTestHarness Harness;
+    const auto SpawnAt = [&](const char* Name, f64 X) {
+        const plana::world::EntityId Entity = Harness.World.Spawn(Name);
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Entity,
+            plana::world::TransformComponent{.Position = {X, 0.0, 0.0}}
+        );
+        return Entity;
+    };
+    const plana::world::EntityId Front = SpawnAt("Front", 0.0);
+    SECTION("a collider") {
+        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Front);
+    }
+    SECTION("a character") {
+        Harness.World.AddOrReplace<plana::physics::CharacterControllerComponent>(Front);
+    }
+    const plana::world::EntityId Behind = SpawnAt("Behind", 5.0);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Behind);
+    Harness.StepTicks();
+
+    constexpr plana::core::WorldPosition64 Start{-5.0, 0.3, 0.0};
+    constexpr plana::core::WorldPosition64 End{10.0, 0.3, 0.0};
+    const auto Ray = [&] {
+        return Harness.Physics.RaycastClosest(
+            {.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0}
+        );
+    };
+    REQUIRE(Ray().Entity == Front);
+
+    Harness.World.GetCommands().Despawn(Front);
+    Harness.World.ApplyCommands();
+
+    CHECK(Ray().Entity == Behind);
+    const auto RayHits =
+        Harness.Physics.RaycastAll({.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0});
+    REQUIRE(RayHits.size() == 1u);
+    CHECK(RayHits.front().Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereClosest({.Start = Start, .End = End, .Radius = 0.1f}).Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereAll({.Start = Start, .End = End, .Radius = 0.1f}).size() == 1u);
+    CHECK(Harness.Physics.OverlapSphere({.Center = {0.0, 0.3, 0.0}, .Radius = 1.0f}).empty());
+
+    const usize TrianglesBeforeSync = Harness.Physics.CollectNavigationGeometry().Triangles.size();
+    Harness.StepTicks();
+    CHECK(Harness.Physics.CollectNavigationGeometry().Triangles.size() == TrianglesBeforeSync);
 }
 
 TEST_CASE("A sleeping body falls once what it rests on is removed or moved away", "[physics]") {
@@ -549,7 +596,7 @@ TEST_CASE("A convex hull reaches every corner of a mesh with many vertices", "[p
     Dense.Indices = {0u, 1u, 2u};
     const plana::asset::MeshLease DenseLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/dense_spike", std::move(Dense));
-    REQUIRE(DenseLease.IsValid());
+    REQUIRE(DenseLease.HoldsSlot());
     const plana::world::EntityId Spike = Harness.World.Spawn("Spike");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(Spike);
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Spike);

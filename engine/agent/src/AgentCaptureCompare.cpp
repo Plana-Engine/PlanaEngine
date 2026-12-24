@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -234,6 +235,31 @@ void CopyPart(const render::ImageRgba8& Source, const PixelRect& Part, u32 ToX, 
     }
 }
 
+struct ComparisonSheet {
+    render::ImageRgba8 Image;
+    bool SideBySide = false;
+};
+
+// The same part of the three images next to each other, or below each other when the part is wide.
+[[nodiscard]] ComparisonSheet MakeComparisonSheet(
+    const std::array<const render::ImageRgba8*, 3>& Images,
+    const PixelRect& Part
+) {
+    constexpr u32 GapPixels = 8;
+    const bool SideBySide = Part.Width <= Part.Height * 2u;
+    const u32 StepX = SideBySide ? Part.Width + GapPixels : 0u;
+    const u32 StepY = SideBySide ? 0u : Part.Height + GapPixels;
+    ComparisonSheet Sheet{
+        .Image = {.Width = Part.Width + 2u * StepX, .Height = Part.Height + 2u * StepY},
+        .SideBySide = SideBySide,
+    };
+    Sheet.Image.Pixels.resize(static_cast<usize>(Sheet.Image.Width) * Sheet.Image.Height * 4u, 255u);
+    for (u32 Index = 0; Index < Images.size(); ++Index) {
+        CopyPart(*Images[Index], Part, Index * StepX, Index * StepY, Sheet.Image);
+    }
+    return Sheet;
+}
+
 [[nodiscard]] core::Json ToJson(const PixelRect& Rect) {
     return core::Json{{"x", Rect.X}, {"y", Rect.Y}, {"width", Rect.Width}, {"height", Rect.Height}};
 }
@@ -314,24 +340,17 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
     const VisibleChange Change = FindVisibleChange(Before->Image, After->Image);
     const PixelRect Shown = ChooseShownPart(Change, Before->Image);
 
-    constexpr u32 GapPixels = 8;
-    const bool SideBySide = Shown.Width <= Shown.Height * 2u;
-    const u32 StepX = SideBySide ? Shown.Width + GapPixels : 0u;
-    const u32 StepY = SideBySide ? 0u : Shown.Height + GapPixels;
-    render::ImageRgba8 Sheet{.Width = Shown.Width + 2u * StepX, .Height = Shown.Height + 2u * StepY};
-    Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u, 255u);
-    CopyPart(Before->Image, Shown, 0u, 0u, Sheet);
-    CopyPart(After->Image, Shown, StepX, StepY, Sheet);
-    CopyPart(Difference, Shown, 2u * StepX, 2u * StepY, Sheet);
-    if (core::Result<void> Saved = render::SavePng(*OutputPath, Sheet); !Saved) {
+    const ComparisonSheet Sheet = MakeComparisonSheet({&Before->Image, &After->Image, &Difference}, Shown);
+    if (core::Result<void> Saved = render::SavePng(*OutputPath, Sheet.Image); !Saved) {
         return core::Fail(std::move(Saved).error());
     }
 
     core::Json Response{
         {"path", *OutputPath},
-        {"width", Sheet.Width},
-        {"height", Sheet.Height},
-        {"order", SideBySide ? "left to right: before, after, difference" : "top to bottom: before, after, difference"},
+        {"width", Sheet.Image.Width},
+        {"height", Sheet.Image.Height},
+        {"order",
+         Sheet.SideBySide ? "left to right: before, after, difference" : "top to bottom: before, after, difference"},
         {"shown_part", ToJson(Shown)},
         {"changed_pixel_ratio",
          static_cast<f64>(Change.Pixels) / (static_cast<f64>(Before->Image.Width) * Before->Image.Height)},
