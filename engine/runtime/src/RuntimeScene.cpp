@@ -202,23 +202,6 @@ struct SceneFile {
     return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
 }
 
-template <typename RequestType, typename DescribeFunction>
-[[nodiscard]] std::optional<RequestType> TakeLastRequest(world::World& Source, DescribeFunction&& Describe) {
-    std::vector<RequestType> Requests = Source.TakeRequests<RequestType>();
-    if (Requests.empty()) {
-        return std::nullopt;
-    }
-    if (Requests.size() > 1) {
-        PLANA_LOG_WARN(
-            "{} {}s in one tick; the last one ({}) wins",
-            Requests.size(),
-            RequestType::DescribeType().Name,
-            Describe(Requests.back())
-        );
-    }
-    return std::move(Requests.back());
-}
-
 [[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
     const world::World& TargetWorld,
     gameplay::SaveScope Scope
@@ -532,22 +515,16 @@ UnsavedScene Runtime::GetUnsavedScene() const {
 
 void Runtime::TakeTickEndRequests() {
     world::World& Source = Self->ActiveWorld;
-    const auto SlotText = [](const auto& Request) {
-        return std::format("slot '{}'", Request.Slot.GetText());
-    };
     for (const gameplay::DeleteSaveRequest& Delete : Source.TakeRequests<gameplay::DeleteSaveRequest>()) {
         Self->SaveGame.DeleteSlots.push_back(Delete.Slot);
     }
-    if (std::optional<gameplay::SaveGameRequest> Save = TakeLastRequest<gameplay::SaveGameRequest>(Source, SlotText)) {
+    if (const auto Save = Source.TakeLastRequest<gameplay::SaveGameRequest>()) {
         Self->SaveGame.SaveSlot = Save->Slot;
     }
-    if (std::optional<gameplay::LoadGameRequest> Load = TakeLastRequest<gameplay::LoadGameRequest>(Source, SlotText)) {
+    if (const auto Load = Source.TakeLastRequest<gameplay::LoadGameRequest>()) {
         Self->SaveGame.LoadSlot = Load->Slot;
     }
-    if (std::optional<gameplay::SceneLoadRequest> Load =
-            TakeLastRequest<gameplay::SceneLoadRequest>(Source, [](const gameplay::SceneLoadRequest& Request) {
-                return std::format("'{}'", Request.Path.IsSet() ? Request.Path.GetPath() : "current scene");
-            })) {
+    if (auto Load = Source.TakeLastRequest<gameplay::SceneLoadRequest>()) {
         Self->SceneLoad.Request = std::move(Load);
     }
     if (!Source.TakeRequests<gameplay::GameQuitRequest>().empty()) {
@@ -557,10 +534,7 @@ void Runtime::TakeTickEndRequests() {
             Self->GameQuitPending = true;
         }
     }
-    if (const std::optional<gameplay::LocalPlayersRequest> Players =
-            TakeLastRequest<gameplay::LocalPlayersRequest>(Source, [](const gameplay::LocalPlayersRequest& Request) {
-                return std::format("{} players", Request.Count);
-            })) {
+    if (const auto Players = Source.TakeLastRequest<gameplay::LocalPlayersRequest>()) {
         SetLocalPlayers(Players->Count);
     }
     for (gameplay::CloseScreenRequest& Request : Source.TakeRequests<gameplay::CloseScreenRequest>()) {
