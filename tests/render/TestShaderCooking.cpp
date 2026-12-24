@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "RendererPipelines.h"
@@ -35,8 +36,9 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
         if (Entry.path().extension() == ".slang") {
             const std::string LogicalPath =
                 "engine://shaders/" + std::filesystem::relative(Entry.path(), CustomShaders).generic_string();
-            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMain"));
-            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMainTransparent"));
+            for (const std::string_view EntryPoint : plana::render::CustomSurfaceEntryPoints) {
+                FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, EntryPoint));
+            }
         }
     }
     CHECK(*Cooked == Recipes.GetShaderRecipes().size() + FileNames.size() - RecipeFileCount);
