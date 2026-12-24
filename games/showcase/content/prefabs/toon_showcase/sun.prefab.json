@@ -21,8 +21,8 @@
           "tag": "Environment"
         },
         "Toon": {
-          "ramp_hair_deep_shadow_tint": [0.44, 0.39, 0.68],
-          "ramp_hair_shadow_tint": [0.6, 0.54, 0.8],
+          "ramp_hair_deep_shadow_tint": [0.36, 0.3, 0.62],
+          "ramp_hair_shadow_tint": [0.52, 0.45, 0.76],
           "ramp_skin_deep_shadow_tint": [0.72, 0.56, 0.7],
           "ramp_skin_shadow_tint": [0.86, 0.7, 0.77],
           "shading_ambient_scale": 0.7,
