@@ -246,7 +246,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 3,
-        "emissive_nits": 120,
+        "emissive_nits": 62,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [
@@ -336,9 +336,9 @@
     },
     {
       "name": "release_sparks",
-      "max_particles": 40,
+      "max_particles": 64,
       "spawn": {
-        "burst_count": 34,
+        "burst_count": 64,
         "delay_sec": 3.6
       },
       "init": [
@@ -353,11 +353,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 30,
+          "angle_deg": 48,
           "speed_mps": {
             "random": [
-              3,
-              12
+              1.0,
+              16
             ]
           }
         },
@@ -365,8 +365,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.005,
-              0.012
+              0.002,
+              0.007
             ]
           }
         }
@@ -375,10 +375,15 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 3,
-        "emissive_nits": 420,
-        "velocity_stretch_sec": 0.03
+        "emissive_nits": 240,
+        "velocity_stretch_sec": 0.012
       },
       "update": [
+        {
+          "type": "Turbulence",
+          "strength_mps2": 30.0,
+          "scale_m": 0.5
+        },
         {
           "type": "Acceleration",
           "mps2": [
@@ -508,9 +513,9 @@
     },
     {
       "name": "release_dust",
-      "max_particles": 6,
+      "max_particles": 9,
       "spawn": {
-        "burst_count": 6,
+        "burst_count": 9,
         "delay_sec": 3.6
       },
       "init": [
@@ -518,18 +523,18 @@
           "type": "Lifetime",
           "sec": {
             "random": [
-              1.0,
-              1.8
+              0.5,
+              1.0
             ]
           }
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 60,
+          "angle_deg": 26,
           "speed_mps": {
             "random": [
-              1,
-              4
+              3.0,
+              12.0
             ]
           }
         },
@@ -537,8 +542,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.9,
-              1.5
+              0.35,
+              0.8
             ]
           }
         },
@@ -550,13 +555,13 @@
                 0.26,
                 0.3,
                 0.4,
-                0.12
+                0.05
               ],
               [
                 0.36,
                 0.4,
                 0.5,
-                0.22
+                0.12
               ]
             ]
           }
@@ -1677,7 +1682,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 62,
+        "emissive_nits": 85,
         "texture": "engine://particles/textures/arcane_orb_4x4",
         "flipbook": {
           "columns": 4,
@@ -2638,6 +2643,87 @@
                 [
                   0.85,
                   0.93,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "push",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.2
+        },
+        {
+          "type": "Size",
+          "m": 2.4
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 48,
+        "texture": "engine://particles/textures/arcane_shockwave",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.15
+              ],
+              [
+                0.35,
+                0.8
+              ],
+              [
+                1,
+                1.25
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
                   1,
                   0
                 ]

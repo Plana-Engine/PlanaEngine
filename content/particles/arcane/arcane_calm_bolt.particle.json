@@ -59,7 +59,7 @@
       "max_particles": 8,
       "spawn": {
         "rate_per_sec": 60,
-        "delay_sec": 0.04
+        "delay_sec": 0.05
       },
       "init": [
         {
@@ -137,7 +137,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 4,
-        "emissive_nits": 330,
+        "emissive_nits": 210,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [
@@ -173,7 +173,8 @@
       "name": "trail",
       "max_particles": 150,
       "spawn": {
-        "rate_per_sec": 120
+        "rate_per_sec": 120,
+        "delay_sec": 0.05
       },
       "init": [
         {
@@ -676,7 +677,8 @@
       "name": "forks",
       "max_particles": 40,
       "spawn": {
-        "rate_per_sec": 75
+        "rate_per_sec": 75,
+        "delay_sec": 0.05
       },
       "init": [
         {
@@ -806,7 +808,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 5,
-        "emissive_nits": 430,
+        "emissive_nits": 300,
         "texture": "engine://particles/textures/arcane_glow",
         "velocity_stretch_sec": 0.05
       },
@@ -1141,7 +1143,8 @@
       "name": "scar",
       "max_particles": 190,
       "spawn": {
-        "rate_per_sec": 120
+        "rate_per_sec": 120,
+        "delay_sec": 0.05
       },
       "init": [
         {

@@ -1498,11 +1498,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 58,
+          "angle_deg": 46,
           "speed_mps": {
             "random": [
-              5,
-              19
+              4,
+              24
             ]
           }
         },
@@ -1510,8 +1510,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.35,
-              1.1
+              0.18,
+              1.25
             ]
           }
         },
@@ -1592,11 +1592,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 58,
+          "angle_deg": 46,
           "speed_mps": {
             "random": [
-              5,
-              19
+              4,
+              24
             ]
           }
         },
@@ -1604,8 +1604,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.35,
-              1.1
+              0.18,
+              1.25
             ]
           }
         },
@@ -1686,11 +1686,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 58,
+          "angle_deg": 46,
           "speed_mps": {
             "random": [
-              5,
-              19
+              4,
+              24
             ]
           }
         },
@@ -1698,8 +1698,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.35,
-              1.1
+              0.18,
+              1.25
             ]
           }
         },
@@ -1851,9 +1851,9 @@
     },
     {
       "name": "gravel_33",
-      "max_particles": 150,
+      "max_particles": 250,
       "spawn": {
-        "burst_count": 140,
+        "burst_count": 250,
         "delay_sec": 0.2
       },
       "init": [
@@ -1872,11 +1872,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 52,
+          "angle_deg": 44,
           "speed_mps": {
             "random": [
-              9,
-              32
+              6,
+              40
             ]
           }
         },
@@ -1884,8 +1884,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.035,
-              0.13
+              0.02,
+              0.15
             ]
           }
         },
@@ -1945,9 +1945,9 @@
     },
     {
       "name": "gravel_47",
-      "max_particles": 150,
+      "max_particles": 250,
       "spawn": {
-        "burst_count": 140,
+        "burst_count": 250,
         "delay_sec": 0.2
       },
       "init": [
@@ -1966,11 +1966,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 52,
+          "angle_deg": 44,
           "speed_mps": {
             "random": [
-              9,
-              32
+              6,
+              40
             ]
           }
         },
@@ -1978,8 +1978,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.035,
-              0.13
+              0.02,
+              0.15
             ]
           }
         },

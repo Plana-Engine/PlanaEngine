@@ -4,7 +4,7 @@
   "emitters": [
     {
       "name": "dust",
-      "max_particles": 130,
+      "max_particles": 85,
       "spawn": {
         "rate_per_sec": 170.0,
         "duration_sec": 0.42
@@ -21,7 +21,7 @@
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.18
+          "radius_m": 0.32
         },
         {
           "type": "ConeVelocity",
@@ -47,16 +47,16 @@
           "color": {
             "random": [
               [
-                0.44,
-                0.45,
-                0.48,
+                0.52,
+                0.53,
+                0.57,
                 0.2
               ],
               [
-                0.66,
-                0.66,
-                0.68,
-                0.4
+                0.74,
+                0.75,
+                0.79,
+                0.44
               ]
             ]
           }
@@ -98,6 +98,178 @@
             -0.3,
             0
           ]
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 7.0,
+          "scale_m": 0.9
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.6
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.8
+              ],
+              [
+                1,
+                2.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  1,
+                  1,
+                  1,
+                  0.5
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "wisps",
+      "max_particles": 45,
+      "spawn": {
+        "rate_per_sec": 42,
+        "duration_sec": 1.25,
+        "delay_sec": 0.38
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.45,
+              1.05
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.5
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              0.1,
+              0.9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.45,
+              1.15
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.44,
+                0.46,
+                0.52,
+                0.05
+              ],
+              [
+                0.66,
+                0.68,
+                0.74,
+                0.15
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              -24,
+              24
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -7,
+              7
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 0,
+        "texture": "engine://particles/textures/arcane_dust_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -0.3,
+            0
+          ]
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 9.0,
+          "scale_m": 0.9
         },
         {
           "type": "Drag",
@@ -165,10 +337,10 @@
     },
     {
       "name": "grit",
-      "max_particles": 40,
+      "max_particles": 30,
       "spawn": {
-        "rate_per_sec": 30,
-        "duration_sec": 0.6
+        "rate_per_sec": 36,
+        "duration_sec": 0.9
       },
       "init": [
         {

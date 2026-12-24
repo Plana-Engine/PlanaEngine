@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "channel",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.17
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 0,
+          "speed_mps": 1.0
+        },
+        {
+          "type": "Size",
+          "m": 2.3
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 5,
+        "emissive_nits": 115,
+        "texture": "engine://particles/textures/arcane_discharge_4x1",
+        "velocity_stretch_sec": 6.2,
+        "flipbook": {
+          "columns": 4,
+          "rows": 1,
+          "frames_per_sec": 24,
+          "random_start_frame": false
+        }
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
