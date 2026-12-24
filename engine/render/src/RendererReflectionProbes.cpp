@@ -260,7 +260,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             [this, &F, Face](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
                 const u32 ViewSlot = interop::IndirectViewProbeFace0 + Face;
-                DrawIndirectView(PassCommand, F, Pipelines.PbrDoubleSidedPipeline, Push, ViewSlot);
+                DrawIndirectView(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, ViewSlot);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
                 DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, Probes.Resolution, Probes.Resolution, SkyPush);
