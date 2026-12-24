@@ -71,7 +71,6 @@ target_link_libraries(plana_tests_objects
         plana::render_extract
         plana::navigation
         plana::ai
-        plana::water
         plana::runtime
         plana::launch
         plana::agent
