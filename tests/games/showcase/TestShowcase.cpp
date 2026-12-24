@@ -230,7 +230,7 @@ TEST_CASE("Showcase: a hero levels up while the materials last", "[showcase][gam
 
 TEST_CASE("Showcase: two heroes trade gear when one takes what the other holds", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     REQUIRE(Roster.Gears.size() == 4u);
     CHECK(Roster.GearEquipped);
     const std::string Mora = Roster.Gears[0].Holder;
@@ -249,7 +249,7 @@ TEST_CASE("Showcase: two heroes trade gear when one takes what the other holds",
 
 TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     REQUIRE(Roster.Skills.size() == 8u);
     REQUIRE(Roster.Links.size() == 7u);
     const u32 Points = Roster.SkillPoints;
@@ -267,7 +267,7 @@ TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showca
 TEST_CASE("Showcase: a voice line is read out and changes the face", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     Game.OpenPage("character"_id);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     Game.Send({.Action = "ui_showcase.select_hero_tab"_id, .Item = 3u});
     Game.Send({.Action = "ui_showcase.play_hero_line"_id, .Item = 2u});
     CHECK(Roster.LineRatio < 0.5f);
@@ -316,7 +316,7 @@ TEST_CASE("Showcase: a hero greets once when it steps into view", "[showcase][ga
 TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     Game.OpenPage("workbench"_id);
-    const WorkbenchResource& Bench = Game.Shown<WorkbenchResource>();
+    const auto& Bench = Game.Shown<WorkbenchResource>();
     const auto LightNow = [&Game] {
         f32 Lumens = 0.0f;
         Game.Engine.GetWorld().Each<BenchLightComponent, world::PointLightComponent>(
