@@ -232,6 +232,7 @@ bool Device::UploadBufferData(
     );
     const bool Uploaded =
         UploadBufferData(Staging, Data, SizeBytes) && RecordBeforeFrame([&](CommandList& Command) {
+            ++Impl->UploadCount;
             Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
             Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
         });
@@ -351,6 +352,7 @@ bool Device::UploadTextureSubresources(
     }
     if (Uploaded) {
         Uploaded = RecordBeforeFrame([&](CommandList& Command) {
+            ++Impl->UploadCount;
             Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
             for (usize Index = 0; Index < Slices.size(); ++Index) {
                 Command.CopyBufferToTextureSubresource(
