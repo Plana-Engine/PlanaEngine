@@ -54,10 +54,12 @@ MANY_TIMES_SCATTERED = ((0.24, 0.45, 1.0), (0.08, 0.13, 3.0))
 # Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
 VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
 # Without this blur the fine curls of many puffs add up to grain, and old smoke, which has mixed with air, to wool.
-FRESH_SMOKE_BLUR_PIXELS = 0.6
-OLD_SMOKE_BLUR_PIXELS = 2.0
-
+FRESH_SMOKE_BLUR_PIXELS = 0.5
+OLD_SMOKE_BLUR_PIXELS = 0.8
 STRAY_SMOKE_FADE = (2.1, 2.9)
+# Curls smaller than this many pixels stand out more; 0 strength leaves them as simulated.
+CURL_PIXELS = 6.0
+CURL_STRENGTH = 0.55
 # Smoke below about this optical depth is thinned, or the rim of a puff shows as a film with a sharp outline.
 THIN_SMOKE_DEPTH = 0.4
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
@@ -319,6 +321,21 @@ def soften_with_age(image, age):
     return np.concatenate([blur(image[..., :6] * opacity) / blur(opacity), blur(opacity) - 1e-4, image[..., 7:]], -1)
 
 
+def bring_out_curls(image):
+    """Raises depth and light against their local mean, because overlapping puffs average small curls away."""
+
+    def blur(field):
+        return gaussian_filter(field, (CURL_PIXELS, CURL_PIXELS, 0))
+
+    depth = -np.log(1 - np.clip(image[..., 6:7], 0.0, 0.996))
+    curls = np.clip((depth + 0.02) / (blur(depth) + 0.02), 0.25, 4.0) ** CURL_STRENGTH
+    opacity = 1 - np.exp(-depth * curls)
+    weight = opacity + 1e-3
+    mean_light = blur(image[..., :6] * weight) / blur(weight)
+    folds = np.clip((image[..., :6] + 0.01) / (mean_light + 0.01), 0.4, 2.5) ** CURL_STRENGTH
+    return np.concatenate([image[..., :6] * folds, opacity, image[..., 7:]], -1)
+
+
 def thin_the_rim(image):
     depth = -np.log(1 - np.clip(image[..., 6], 0.0, 0.996))
     thinned = image.copy()
@@ -350,7 +367,7 @@ def main():
     frames = []
     for state in simulate(args.cells, args.seed):
         puff = fade_stray_smoke(bake_frame(*state))
-        frames.append(thin_the_rim(soften_with_age(puff, len(frames) / (FRAMES - 1))))
+        frames.append(thin_the_rim(bring_out_curls(soften_with_age(puff, len(frames) / (FRAMES - 1)))))
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
     start = os.path.join(args.output, args.name)
