@@ -30,7 +30,7 @@ def run(mode,d):
     for v,(p,r) in ((k,q) for k,q in V.items() if not os.environ.get('ONLY') or k in os.environ['ONLY'].split(',')):
       call("entity_patch",{"uuid":cam,"components":{"Transform":{"position":p,"rotation":r}}}); call("sim_step",{"frames":70}); S=[]
       for _ in range(4): call("sim_step",{"frames":8}); S.append(c.passes(call("perf_inspect",{}),{}))
-      call("render_capture",{"output_path":"capture/s.png"}); f=max(glob.glob("**/captures/s.png",recursive=True),key=os.path.getmtime)
+      call("render_capture",{"path":"capture/s.png"}); f=max(glob.glob("**/captures/s.png",recursive=True),key=os.path.getmtime)
       Image.open(f).convert("RGB").save(f"scratch/glass_{d}_{v}_{mode}.png")
       print(mode,d,v,"all %.2f"%st.median(sum(x.values()) for x in S),"glass %.3f"%st.median(x.get("HdrTransparentPbrPass",0) for x in S),flush=True)
   finally: P.kill()

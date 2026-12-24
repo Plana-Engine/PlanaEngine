@@ -21,6 +21,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
 | `claude/next-main2-g` | Bundle G, on F: `78129d211` solid shadow casters without a fragment shader. Pull request B. Needs nothing from F, so it can go in without it. |
 | `claude/next-main2-h` | Bundle H, on G: `b2147da65` rough reflections without the outermost tenth of the lobe. Pull request B. Needs nothing from F or G. |
+| `claude/next-main2-i` | Bundle I, on H: `1adceb1fd` multi-bounce ambient occlusion with `tests/render/TestAmbientOcclusion.cpp`. Pull request B. Needs nothing from F, G or H. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -370,3 +371,16 @@ Lavapipe on `b2147da65`: the same 6 golden failures as F, nothing new.
 engine equal the picture before the change to the last bit.
 So the test itself varies now and then under load; not
 looked into yet.
+
+## Round 32: black corners between bright walls
+
+Found in `lookdev_materials.scene.json`, the first look outside the alley and the hotel.
+Round 29 had left this fit out
+because the hotel moves by 6 of 255 at most: its walls are dark.
+Between bright walls it is up to 24.
+Test: light left beside a block, bright floor 0.46 before and 0.85 after, dark floor 0.45 and 0.51.
+No GPU time.
+Alley: mean brightness within 0.5 %.
+`--capture <PNG>` with `--frames 120` shoots a scene in 2 s; `glass.py` now needs `path` instead of `output_path`.
+Lavapipe on `1adceb1fd`: the same 6 golden failures as F and no new one, 1653 of 1659 pass.
+Golden images move by at most 5 of 255 against G.
