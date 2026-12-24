@@ -1,9 +1,13 @@
 // Physics snapshots for rewinding play: the tracked bodies and characters and Jolt's own state, put back between two
 // ticks so the next steps run as they did the first time.
 
+#include <algorithm>
 #include <cfloat>
 #include <format>
 #include <map>
+#include <ranges>
+#include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,6 +29,7 @@ struct PhysicsSnapshot::Data {
     std::map<world::EntityId, JPH::RefConst<JPH::Shape>> BodyShapes;
     std::map<world::EntityId, Character> Characters;
     std::string JoltState;
+    std::vector<JPH::BodyID> FreeBodyIds;
     std::vector<CollisionMessage> LastContacts;
     u64 StepsExecuted = 0;
     f32 TickDeltaSec = 0.0f;
@@ -100,6 +105,75 @@ namespace {
     return {};
 }
 
+[[nodiscard]] JPH::BodyCreationSettings PlaceholderBody(const JoltSimulationState& Sim) {
+    return {
+        Sim.EmptyCharacterShape,
+        JPH::RVec3::sZero(),
+        JPH::Quat::sIdentity(),
+        JPH::EMotionType::Static,
+        JPH::ObjectLayer{0}
+    };
+}
+
+// Jolt solves bodies in an order that depends on their ids, and new bodies get the ids of the ones that are gone. So
+// new bodies move the same after a restore only if the free ids come out in the same order. Jolt does not show that
+// order: placeholder bodies take every free id, up to the first that was never used, and GiveBackBodyIds frees them.
+// Each id is returned as it was last used, with a sequence number of 0 when it never was.
+[[nodiscard]] std::vector<JPH::BodyID> TakeFreeBodyIds(JoltSimulationState& Sim) {
+    JPH::BodyIDVector Live;
+    Sim.JoltSystem.GetBodies(Live);
+    u32 HighestIndex = 0;
+    for (const JPH::BodyID Id : Live) {
+        HighestIndex = std::max(HighestIndex, Id.GetIndex());
+    }
+    std::vector<JPH::BodyID> Taken;
+    bool NeverUsed = false;
+    while (!NeverUsed) {
+        const JPH::Body* const Body = Sim.JoltSystem.GetBodyInterface().CreateBody(PlaceholderBody(Sim));
+        if (Body == nullptr) {
+            break;
+        }
+        const JPH::BodyID Id = Body->GetID();
+        HighestIndex = std::max(HighestIndex, Id.GetIndex());
+        NeverUsed = Id.GetSequenceNumber() == 1 && Id.GetIndex() == HighestIndex &&
+            Sim.JoltSystem.GetNumBodies() == HighestIndex + 1;
+        Taken.emplace_back(Id.GetIndex(), static_cast<JPH::uint8>(Id.GetSequenceNumber() - 1));
+    }
+    return Taken;
+}
+
+void GiveBackBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> Taken, std::span<const JPH::BodyID> Order) {
+    JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
+    for (const JPH::BodyID Id : Taken | std::views::reverse) {
+        Bodies.DestroyBody(JPH::BodyID(Id.GetIndex(), static_cast<JPH::uint8>(Id.GetSequenceNumber() + 1)));
+    }
+    // Making a body with a given id sets how often Jolt thinks its index was used; the last id freed is given out
+    // first.
+    for (const JPH::BodyID Id : Order) {
+        const JPH::Body* const Body = Bodies.CreateBodyWithID(Id, PlaceholderBody(Sim));
+        PLANA_VERIFY(Body != nullptr, "A free body id could not be taken");
+    }
+    for (const JPH::BodyID Id : Order | std::views::reverse) {
+        Bodies.DestroyBody(Id);
+    }
+}
+
+void RestoreFreeBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> Saved) {
+    const std::vector<JPH::BodyID> Taken = TakeFreeBodyIds(Sim);
+    std::set<u32> UsedSince;
+    for (const JPH::BodyID Id : Taken) {
+        UsedSince.insert(Id.GetIndex());
+    }
+    std::vector<JPH::BodyID> Order(Saved.begin(), Saved.end());
+    for (const JPH::BodyID Id : Saved) {
+        UsedSince.erase(Id.GetIndex());
+    }
+    for (const u32 Index : UsedSince) {
+        Order.emplace_back(Index, JPH::uint8{0});
+    }
+    GiveBackBodyIds(Sim, Taken, Order);
+}
+
 void PutCharacterBack(
     JoltSimulationState& Sim,
     TrackedCharacterRecord& Live,
@@ -144,7 +218,7 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
     if (!IsInitialized()) {
         return core::Fail(core::ErrorCode::Refused, "physics is not running");
     }
-    const JoltSimulationState& Sim = *Impl->Sim;
+    JoltSimulationState& Sim = *Impl->Sim;
     if (!Sim.RagdollsByEntity.empty() || !Sim.StartedRagdolls.empty()) {
         return core::Fail(core::ErrorCode::Refused, "a ragdoll is simulated; its bodies can't be made again");
     }
@@ -170,6 +244,8 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
     JPH::StateRecorderImpl Stream;
     Sim.JoltSystem.SaveState(Stream);
     Saved.JoltState = Stream.GetData();
+    Saved.FreeBodyIds = TakeFreeBodyIds(Sim);
+    GiveBackBodyIds(Sim, Saved.FreeBodyIds, Saved.FreeBodyIds);
     Saved.LastContacts = Sim.LastContacts;
     Saved.StepsExecuted = Sim.StepsExecuted;
     Saved.TickDeltaSec = Sim.TickDeltaSec;
@@ -205,6 +281,7 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     for (auto& [Entity, Record] : Sim.CharactersByEntity) {
         PutCharacterBack(Sim, *Record, Saved.Characters.at(Entity));
     }
+    RestoreFreeBodyIds(Sim, Saved.FreeBodyIds);
     Sim.ContactCollector.ClearPending();
     Sim.LastContacts = Saved.LastContacts;
     Sim.StepsExecuted = Saved.StepsExecuted;
