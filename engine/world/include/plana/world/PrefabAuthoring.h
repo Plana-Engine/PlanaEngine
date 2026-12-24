@@ -9,6 +9,7 @@
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/SceneEditSet.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -16,7 +17,6 @@ class VirtualFileSystem;
 
 namespace plana::world {
 
-class SceneEditSet;
 class World;
 
 [[nodiscard]] core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root);
@@ -78,7 +78,27 @@ struct PrefabPatchBack {
     const core::Json& NewBaseFile
 );
 
-[[nodiscard]] core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits);
-[[nodiscard]] core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits);
+// Takes out of Edits what the prefab files hold of the live instances.
+[[nodiscard]] SceneEditSet TakeInstanceEdits(
+    const World& Source,
+    const platform::VirtualFileSystem& Vfs,
+    SceneEditSet& Edits
+);
+[[nodiscard]] core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& InstanceEdits);
+
+struct EditedScene {
+    core::Json Scene;
+    // What the prefab files hold of the scene's instances, so the scene file cannot.
+    SceneEditSet InstanceEdits;
+    // The edited entities that neither the scene nor its instances have.
+    std::vector<core::Uuid> Skipped;
+};
+
+[[nodiscard]] EditedScene PutEditsIntoScene(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Vfs,
+    core::Json Scene,
+    SceneEditSet Edits
+);
 
 }  // namespace plana::world

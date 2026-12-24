@@ -149,21 +149,24 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadP
 namespace {
 
 // Saving the scene also writes the prefab files its edited instances come from.
-void RecordPrefabFilesOfSave(runtime::Runtime& TargetRuntime, std::span<const core::Uuid> Picked, UndoStep& Step) {
+[[nodiscard]] std::vector<std::string> ListPrefabFilesOfSave(
+    const runtime::Runtime& TargetRuntime,
+    std::span<const core::Uuid> Picked
+) {
     const world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     world::SceneEditSet Saved = Picked.empty() ? SceneEdits : world::SceneEditSet{};
     for (const core::Uuid& Id : Picked) {
         Saved.SetEntityEdits(Id, *SceneEdits.FindEntityEdits(Id));
     }
-    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const core::Result<std::vector<world::PrefabPatchBack>> Planned =
-        world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), Vfs, Saved);
-    if (!Planned) {
-        return;
+        world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Saved);
+    std::vector<std::string> Paths;
+    if (Planned) {
+        for (const world::PrefabPatchBack& Patch : *Planned) {
+            Paths.push_back(Patch.Prefab.GetPath());
+        }
     }
-    for (const world::PrefabPatchBack& Patch : *Planned) {
-        Step.BeforePrefabFileWrite(Vfs, Patch.Prefab.GetPath());
-    }
+    return Paths;
 }
 
 struct EntityEditLine {
@@ -228,12 +231,23 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
         return core::Fail(std::move(Picked).error());
     }
     const usize EditedEntities = Picked->empty() ? TargetRuntime.GetSceneEdits().GetEntityCount() : Picked->size();
-    if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
-        RecordPrefabFilesOfSave(TargetRuntime, *Picked, *Step);
+    UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource);
+    std::vector<std::string> PrefabFiles;
+    if (Step != nullptr) {
+        PrefabFiles = ListPrefabFilesOfSave(TargetRuntime, *Picked);
+        for (const std::string& File : PrefabFiles) {
+            Step->BeforePrefabFileWrite(TargetRuntime.GetVfs(), File);
+        }
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
-    if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs, *Picked); !Saved) {
+    core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs, *Picked);
+    if (Step != nullptr) {
+        for (const std::string& File : PrefabFiles) {
+            Step->AfterPrefabFileWrite(TargetRuntime.GetVfs(), File);
+        }
+    }
+    if (!Saved) {
         return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
     }
     if (!TargetRuntime.FindOpenParticleEffect().empty()) {

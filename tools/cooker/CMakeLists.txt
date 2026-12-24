@@ -21,7 +21,12 @@ add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
+    src/FbxAnimations.cpp
+    src/FbxMaterials.cpp
+    src/FbxMeshes.cpp
+    src/FbxToGltf.cpp
     src/GamePackager.cpp
+    src/GlbWriter.cpp
     src/MmdRigCooker.cpp
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
@@ -61,6 +66,7 @@ target_link_libraries(plana_cooker_lib
         plana::platform
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
+        ufbx::ufbx
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus

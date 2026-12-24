@@ -238,7 +238,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
         MakeCommand<EditorCommandKind::Control, AssetImportParams, &EditorCommandRegistry::HandleAssetImport>(
             "asset_import",
             "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
-            "<name>), cooks models (.gltf/.glb/.vrm) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
+            "<name>), cooks models (.gltf/.glb/.vrm/.fbx) and images (.png/.jpg/.jpeg/.tga) with plana_cooker to the "
             "asset key the game's build gives them, and copies sounds (.wav/.mp3/.flac) as they are. A model also "
             "gets game://prefabs/<name>.prefab.json (one entity showing it) to place with prefab_spawn. Existing "
             "files are refused, nothing is left behind on failure, and the new assets load at once. Returns the "

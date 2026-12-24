@@ -1,12 +1,14 @@
 #include "AssetRecooker.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/FileUtility.h"
@@ -70,6 +72,13 @@ using FileStamps = std::map<std::string, FileStamp, std::less<>>;
     });
 }
 
+// An .fbx finds its images by name in its folder and below, so any image there may be one of them.
+[[nodiscard]] bool FbxMayRead(std::string_view Fbx, std::string_view File) {
+    constexpr std::array<std::string_view, 4> ImageExtensions = {".png", ".jpg", ".jpeg", ".tga"};
+    const std::string Extension = core::ToLowerAscii(platform::PathToUtf8(platform::Utf8ToPath(File).extension()));
+    return std::ranges::contains(ImageExtensions, Extension) && File.starts_with(Fbx.substr(0, Fbx.rfind('/') + 1u));
+}
+
 // Every source whose cook reads Changed, itself included.
 void AddSourcesReading(
     const std::filesystem::path& Root,
@@ -85,7 +94,10 @@ void AddSourcesReading(
             const std::string Stem = File.substr(0, File.rfind('.'));
             const bool Sidecar = Changed.size() == Stem.size() + SidecarSuffix.size() && Changed.starts_with(Stem) &&
                 Changed.ends_with(SidecarSuffix);
-            if (Sidecar || (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed))) {
+            const bool Companion =
+                (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed)) ||
+                (core::ToLowerAscii(File).ends_with(".fbx") && FbxMayRead(File, Changed));
+            if (Sidecar || Companion) {
                 OutSources.insert(File);
             }
         } else if (

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -248,6 +249,60 @@ TEST_CASE(
     VerifyElbowLimitsAndProneSupine(Bravo, -4.0);
 
     Engine.Shutdown();
+}
+
+TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling ragdoll", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The largest turn of a knee or an elbow while the body falls down from standing.
+    const auto MeasureLargestBendDeg = [](bool StiffenWhileFalling) {
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-ragdoll-looseness";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        plana::test::UsePlayerInputGame(Config);
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        world::World& W = Engine.GetWorld();
+        const world::EntityId Mannequin = W.FindEntityByName("Mannequin");
+        REQUIRE(Mannequin.IsValid());
+        W.SendRequest(physics::RagdollActivateRequest{.Target = W.MakeRef(Mannequin)});
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        if (StiffenWhileFalling) {
+            W.Get<physics::RagdollComponent>(Mannequin).JointMaxFrictionTorqueNm = 10000.0f;
+        }
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+        const auto RotationInParent = [&](usize Limb) {
+            const auto Poses = Engine.GetPhysicsWorld().FindRagdollLimbPoses(Mannequin);
+            REQUIRE(Poses.size() == physics::RagdollLimbCount);
+            return glm::inverse(Poses[Limb - 1u].WorldRotation) * Poses[Limb].WorldRotation;
+        };
+        constexpr std::array<usize, 4> LowerLimbs{4u, 6u, 8u, 10u};
+        std::array<core::Quat, 4> Start{};
+        std::ranges::transform(LowerLimbs, Start.begin(), RotationInParent);
+        f32 LargestRad = 0.0f;
+        for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
+            REQUIRE(Engine.StepFrame());
+            for (usize Index = 0; Index < LowerLimbs.size(); ++Index) {
+                const core::Quat Turned = glm::inverse(Start[Index]) * RotationInParent(LowerLimbs[Index]);
+                LargestRad = std::max(LargestRad, 2.0f * std::acos(std::min(1.0f, std::abs(Turned.w))));
+            }
+        }
+        Engine.Shutdown();
+        return glm::degrees(LargestRad);
+    };
+
+    CHECK(MeasureLargestBendDeg(false) > 60.0f);
+    CHECK(MeasureLargestBendDeg(true) < 25.0f);
 }
 
 TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll]") {

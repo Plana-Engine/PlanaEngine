@@ -7,6 +7,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
+#include "plana/world/SceneEditSet.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -36,7 +37,12 @@ public:
         const core::Json& SerializedComponents
     );
 
-    [[nodiscard]] static core::Result<void> FromJson(World& TargetWorld, const core::Json& FileJson);
+    // Leaves TargetWorld as it was when the scene or an edit of its prefab instances does not load.
+    [[nodiscard]] static core::Result<void> FromJson(
+        World& TargetWorld,
+        const core::Json& FileJson,
+        const SceneEditSet& InstanceEdits = {}
+    );
 
     [[nodiscard]] static core::Result<void> HotReloadFromJson(
         World& TargetWorld,
