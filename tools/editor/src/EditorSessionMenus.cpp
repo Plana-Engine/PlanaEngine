@@ -355,7 +355,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         UpdateHierarchyRows();
         UpdateInspectorRows();
     }
-    UpdateWorldSettingsRows();
+    UpdateEnvironmentMixerRows();
     UpdateProjectSettingsWindow();
     UpdateOpenValue();
     // Runtime keeps the frame history independently of the graph's lifetime.
@@ -405,6 +405,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
     State.UndoDisabled = Commands->GetUndoStack().TryGetNextUndo() == nullptr;
     State.RedoDisabled = Commands->GetUndoStack().TryGetNextRedo() == nullptr;
+    State.StopDisabled = Play == EditorPlayState::Editing;
     switch (Play) {
         case EditorPlayState::Editing:
             State.PlayState = "editor.state.editing";
