@@ -16,6 +16,10 @@
             {
               "name": "ui",
               "scene": "game://scenes/ui_showcase.scene.json"
+            },
+            {
+              "name": "material",
+              "scene": "game://scenes/material_showcase.scene.json"
             }
           ]
         }

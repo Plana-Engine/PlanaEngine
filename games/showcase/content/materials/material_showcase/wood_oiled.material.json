@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "albedo_texture": "game://materials/library/old_planks/maps/tex_0_albedo",
+  "base_color": [2.3, 1.75, 1.25, 1.0],
+  "custom_params": [0, 0, 0, 2.0],
+  "custom_shader": "engine://shaders/LayeredSurface.slang",
+  "custom_texture": "game://materials/library/layer_noise",
+  "metallic": 1.0,
+  "normal_texture": "game://materials/library/old_planks/maps/tex_1_normal",
+  "orm_texture": "game://materials/library/old_planks/maps/orm_mat_0",
+  "roughness": 1.0
+}

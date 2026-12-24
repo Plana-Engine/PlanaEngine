@@ -3,17 +3,23 @@ Gameplay gameplay.camera_rig
 Gameplay showcase.act_hero
     <- showcase.film_bench (After in showcase.act_hero)
     <- showcase.update_roster (After in showcase.act_hero)
+Gameplay showcase.age_units
+    <- showcase.choose_unit (After in showcase.age_units)
 Gameplay showcase.choose_level
+Gameplay showcase.choose_unit
+    <- showcase.film_hero (reads Transform)
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.film_hero
     <- showcase.act_hero (After in showcase.film_hero)
+Gameplay showcase.film_unit
+    <- showcase.age_units (reads AgedUnit)
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
-    <- showcase.film_hero (reads Transform)
+    <- showcase.film_unit (reads Transform)
 Gameplay showcase.update_departures
     <- showcase.turn_page (After in showcase.update_departures)
 Gameplay showcase.update_report
@@ -27,4 +33,4 @@ Gameplay showcase.update_storage
 Gameplay showcase.update_workbench
     <- showcase.turn_page (After in showcase.update_workbench)
 Gameplay world.sync_camera_transforms
-    <- showcase.film_hero (reads Transform)
+    <- showcase.film_unit (reads Transform)

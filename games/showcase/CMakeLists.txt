@@ -1,6 +1,8 @@
 add_library(plana_showcase_lib STATIC
     src/ShowcaseModule.cpp
     src/LevelMenu.cpp
+    src/material_showcase/AgedUnits.cpp
+    src/material_showcase/UnitCamera.cpp
     src/ui_showcase/Bag.cpp
     src/ui_showcase/Departures.cpp
     src/ui_showcase/Numbers.cpp

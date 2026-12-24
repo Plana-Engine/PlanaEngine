@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 첫 화면에서 레벨을 고르면 그 씬이 열립니다.
-지금 있는 레벨은 UI 하나이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI와 재질이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -12,6 +12,23 @@
 2. `prefabs/level_menu.prefab.json`의 `LevelMenu.levels`에 이름과 씬을 한 줄 넣습니다.
 3. `ko.json`에 `level.<이름>`과 `level.<이름>.note`를 넣습니다.
 4. 게임 코드가 필요하면 `src/<레벨>/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
+
+## Material Showcase
+
+같은 작업장 건물 다섯 칸을 나란히 세우고, 칸마다 재질의 상태만 다르게 했습니다: 그대로, 젖음, 때, 마모, 칠.
+벽돌, 철, 나무, 콘크리트 스캔 네 가지와 셰이더 하나(`engine://shaders/LayeredSurface.slang`)로 만들며, 상태마다 텍스처를 더하지 않습니다.
+
+| 입력 | 동작 |
+| --- | --- |
+| 칸 이름, 또는 아래 `상태` | 칸 고르기; 보는 자리는 그대로 두고 옆 칸으로 옮겨 비교하기 |
+| 아래 `보기` | 전체, 한 칸, 재질마다 가까이 보기 |
+| `물기`, `때`, `마모` | 고른 칸을 직접 바꾸기 |
+| `Esc` (또는 패드 Start) | 레벨 고르기로 돌아가기 |
+
+- 칸 하나는 `AgedUnit`을 가진 프리팹이고, `AgedUnits`가 자식 메시의 `MaterialOverride.shader_params`에 물기, 때, 마모를 씁니다.
+- `UnitCamera.views`의 첫 자리는 줄 전체, 나머지는 칸을 기준으로 한 자리입니다.
+- 스캔은 `python scripts/content/material_library.py --game games/showcase --pick <재질>/<변형>`으로 넣고, 칠한 색처럼 이 레벨에만 있는 재질은 `content/materials/material_showcase/`에 둡니다.
+- 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
 ## UI Showcase
 

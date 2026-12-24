@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "base_color": [1, 1, 1, 1],
+  "emissive": [24000.0, 15000.0, 7000.0],
+  "roughness": 0.5
+}

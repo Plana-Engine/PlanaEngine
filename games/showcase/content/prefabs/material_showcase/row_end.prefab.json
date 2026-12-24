@@ -1,0 +1,71 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "row_end",
+  "entities": [
+    {
+      "name": "RowEnd",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "PierEnd",
+      "components": {
+        "ChildOf": {
+          "parent": "RowEnd"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/brick_whitewashed",
+          "shader_params": [0, 0.12, 0.2, 148.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/material_showcase/unit_brick_end/unit_brick_end"
+        },
+        "Transform": {
+          "rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "name": "CopingEnd",
+      "components": {
+        "ChildOf": {
+          "parent": "RowEnd"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/concrete_red",
+          "shader_params": [0, 0.12, 0.2, 0],
+          "uv_scale": [0.3, 0.3]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [2.33, 7.22, -0.045],
+          "scale": [0.72, 0.13, 0.81]
+        }
+      }
+    },
+    {
+      "name": "PlinthEnd",
+      "components": {
+        "ChildOf": {
+          "parent": "RowEnd"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/concrete_red",
+          "shader_params": [0, 0.12, 0.2, 0],
+          "uv_scale": [0.3, 0.3]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [2.28, 0.21, -0.1],
+          "scale": [0.56, 0.42, 0.6]
+        }
+      }
+    }
+  ]
+}

@@ -38,6 +38,7 @@ TEST_CASE("A game's source files get the keys its build gives them", "[runtime][
     CHECK(FindGameCookKey("models/rock.glb") == "game://models/rock");
     CHECK(FindGameCookKey("models/rock/rock.gltf") == "game://models/rock/rock");
     CHECK(FindGameCookKey("ui/Icon.PNG") == "game://ui/Icon");
+    CHECK(FindGameCookKey("skies/evening.hdr") == "game://skies/evening");
     CHECK(FindGameCookKey("materials/wet.stone.material.json") == "game://materials/wet.stone");
     CHECK(FindGameCookKey("audio/step.wav") == "game://audio/step.wav");
     CHECK(FindGameCookKey("videos/intro.mp4") == "game://videos/intro");

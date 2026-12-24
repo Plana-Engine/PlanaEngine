@@ -5,6 +5,7 @@
 // pattern by that many meters, so that two copies of a prop differ.
 // The base color's alpha is the scan's height, 0 low to 1 high. custom_texture is the layer noise: r broad patches,
 // g fine grain, b spots, a vertical streaks, each spread evenly over 0-1, so that a threshold is a coverage.
+// The vertex color's alpha is 1 in the open and falls to 0 where a model is sheltered: dirt gathers there.
 // The layers lie in world space: neighbouring walls continue each other, but a moving object slides through them.
 
 import SurfaceMaterial;
@@ -108,7 +109,7 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, float Wear, inout 
     if (Kind == KindPainted || Kind == KindBareMetal) {
         const float3 Coat = Input.Material.BaseColorFactor.rgb * Input.VertexColor.rgb;
         const float3 Under = Surface.Color / max(Coat, float3(1e-3, 1e-3, 1e-3));
-        const float Order = Spread(0.3 * Noise.Broad + 0.32 * Noise.Fine + 0.2 * Noise.Spots + 0.18 * (1.0 - Surface.Height));
+        const float Order = Spread(0.46 * Noise.Broad + 0.12 * Noise.Fine + 0.2 * Noise.Spots + 0.22 * (1.0 - Surface.Height));
         const float Peeled = Reveal(Order, Wear, 0.025);
         const float BesideRim = Peeled * (1.0 - Reveal(Order, Wear - 0.02, 0.07));
         // Rust bleeds around a chip and runs down from it.
@@ -151,15 +152,15 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, float Wear, inout 
         Surface.Roughness = lerp(Surface.Roughness, max(Surface.Roughness, 0.85), Rubbed);
         return;
     }
-    const float Order = Spread(0.3 * Noise.Broad + 0.45 * Noise.Fine + 0.25 * Surface.Height);
-    const float Chipped = Reveal(Order, 0.65 * Wear, 0.05);
+    const float Order = Spread(0.45 * Noise.Broad + 0.15 * Noise.Fine + 0.4 * Surface.Height);
+    const float Chipped = Reveal(Order, 0.65 * Wear, 0.12);
     const float BesideRim = Chipped * (1.0 - Reveal(Order, 0.65 * Wear - 0.02, 0.1));
     const float Grey = Luminance(Surface.Color);
     const float3 Inside = lerp(Surface.Color, float3(Grey, Grey * 0.97, Grey * 0.91), 0.25) *
                           lerp(0.8, 1.3, Noise.Fine) * (1.0 - 0.45 * BesideRim) + 0.01;
     Surface.Color = lerp(Surface.Color, Inside, Chipped);
     Surface.Roughness = lerp(Surface.Roughness, 0.92, Chipped);
-    Surface.N = BumpNormal(Surface.N, P, -0.003 * Chipped * lerp(0.6, 1.0, Noise.Fine));
+    Surface.N = BumpNormal(Surface.N, P, -0.0018 * Chipped);
     Surface.Height = lerp(Surface.Height, Surface.Height * 0.5, Chipped);
 }
 
@@ -168,10 +169,11 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, float Dirt, inout Laye
     const float Wall = 1.0 - abs(Input.GeomNormal.y);
     // Dirt settles in the low parts, runs down walls and thins out where feet and rain rub it off.
     const float Low = 1.0 - Surface.Height * Surface.Ao;
+    const float Amount = saturate(Dirt * (1.0 + 1.8 * (1.0 - Input.VertexColor.a)));
     const float Order = Spread(0.3 * Low + 0.45 * lerp(Noise.Broad, Noise.Streaks, 0.65 * Wall) +
                                0.25 * Noise.Fine);
-    const float Film = Reveal(Order, Dirt, 0.6);
-    const float Crust = Reveal(Order, Dirt * 0.7, 0.4);
+    const float Film = Reveal(Order, Amount, 0.6);
+    const float Crust = Reveal(Order, Amount * 0.7, 0.4);
     const float3 Stain = lerp(float3(1.0, 1.0, 1.0), float3(0.38, 0.31, 0.24), Film);
     const float3 DirtColor = DryDirtColor * lerp(0.7, 1.35, Noise.Fine);
     Surface.Color = lerp(Surface.Color * Stain, DirtColor, Crust * lerp(Input.Material.CustomParams.w == KindCloth ? 0.25 : 0.5, 0.8, Up));
@@ -186,14 +188,14 @@ void Wet(SurfaceEvaluationInput Input, LayerNoise Noise, float Wetness, inout La
     const float Up = saturate((Input.GeomNormal.y - 0.8) / 0.15);
     const float Wall = 1.0 - abs(Input.GeomNormal.y);
     const float Pattern = lerp(Noise.Broad, Noise.Streaks, 0.75 * Wall);
-    const float Soaked = Reveal(Spread(0.75 * Pattern + 0.25 * (1.0 - Surface.Height)), min(Wetness * 1.6, 1.0), 0.45);
+    const float Soaked = Reveal(Spread(0.75 * Pattern + 0.25 * (1.0 - Surface.Height)), min(Wetness * 1.25, 1.0), 0.45);
     const float Porosity = saturate((Surface.Roughness - 0.35) / 0.4) * (1.0 - Surface.Metallic);
     Surface.Color *= lerp(1.0, lerp(1.0, WetAlbedoShare, Porosity), Soaked);
     const float Film = Soaked * smoothstep(0.35, 0.9, Wetness);
-    Surface.Roughness = lerp(Surface.Roughness, lerp(0.34, 0.14, Film), Film);
+    Surface.Roughness = lerp(Surface.Roughness, lerp(0.34, 0.1, Film), Film);
     Surface.N = normalize(lerp(Surface.N, Input.GeomNormal, 0.45 * Film));
     const float Level = Spread(0.55 * Noise.Broad + 0.45 * (1.0 - Surface.Height));
-    const float Standing = Up * Reveal(Level, saturate((Wetness - 0.45) / 0.55) * 0.75, 0.03);
+    const float Standing = Up * Reveal(Level, saturate((Wetness - 0.4) / 0.5) * 0.75, 0.03);
     Surface.N = normalize(lerp(Surface.N, Input.GeomNormal, Standing));
     Surface.Roughness = lerp(Surface.Roughness, WaterRoughness, Standing);
     Surface.Metallic *= 1.0 - Standing;

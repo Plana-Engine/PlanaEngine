@@ -14,6 +14,8 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
+#include "plana/games/showcase/material_showcase/AgedUnits.h"
+#include "plana/games/showcase/material_showcase/UnitCamera.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Departures.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
@@ -34,6 +36,7 @@ using namespace plana::games::showcase;
 namespace {
 
 constexpr const char* UiLevel = "game://scenes/ui_showcase.scene.json";
+constexpr const char* MaterialLevel = "game://scenes/material_showcase.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -76,7 +79,7 @@ struct ShowcaseGame {
 
 TEST_CASE("Showcase: the first screen opens the UI level and the level's menu leads back", "[showcase][game_project]") {
     ShowcaseGame Game("game://scenes/main.scene.json");
-    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 1u);
+    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 2u);
     CHECK(Game.Shown<LevelMenuResource>().Levels[0].TitleKey == "level.ui");
 
     Game.Send({.Action = "showcase.open_level"_id, .Item = 7u});
@@ -329,4 +332,79 @@ TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", 
     Game.Send({.Action = "ui_showcase.build_part"_id});
     REQUIRE(Game.Engine.StepFrames(120) == 120u);
     CHECK(Bench.Builds == 1u);
+}
+
+TEST_CASE("Showcase: the first screen opens the material level", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/main.scene.json");
+    CHECK(Game.Shown<LevelMenuResource>().Levels[1].TitleKey == "level.material");
+    Game.Send({.Action = "showcase.open_level"_id, .Item = 1u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == "material_showcase");
+    REQUIRE(Game.Shown<AgedUnitsResource>().Units.size() == 5u);
+    CHECK(Game.Shown<AgedUnitsResource>().ShowsRow);
+}
+
+TEST_CASE("Showcase: a slider ages every part of the chosen unit and of no other", "[showcase][game_project]") {
+    ShowcaseGame Game(MaterialLevel);
+    Game.Send({.Action = "material_showcase.choose_unit"_id, .Item = 1u});
+    CHECK(Game.Shown<AgedUnitsResource>().TitleKey == "aged_unit.wet");
+    CHECK(Game.Shown<AgedUnitsResource>().ShowsUnit);
+    CHECK(Game.Shown<AgedUnitsResource>().Wetness > 0.0f);
+    Game.Send({.Action = "material_showcase.set_wetness"_id, .Input = 0.0f});
+    Game.Send({.Action = "material_showcase.set_wear"_id, .Input = 100.0f});
+    REQUIRE(Game.Engine.StepFrames(300) == 300u);
+
+    const world::World& World = Game.Engine.GetWorld();
+    u32 LayeredParts = 0;
+    World.Each<world::ChildOfComponent, world::MaterialOverrideComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::ChildOfComponent& ChildOf,
+            const world::MaterialOverrideComponent& Material) {
+            const auto* Unit = World.TryGet<AgedUnitComponent>(World.Resolve(ChildOf.Parent));
+            if (Unit == nullptr) {
+                return;
+            }
+            const core::Vec3 Wanted = Unit->Order == 1u ? core::Vec3{0.0f, Unit->Aging.y, 1.0f} : Unit->Aging;
+            CHECK(glm::distance(core::Vec3{Material.ShaderParams}, Wanted) < 1e-3f);
+            ++LayeredParts;
+        }
+    );
+    CHECK(LayeredParts == 25u);
+
+    Game.Send({.Action = "material_showcase.reset_unit"_id});
+    CHECK(Game.Shown<AgedUnitsResource>().Wear == 0.0f);
+}
+
+TEST_CASE("Showcase: changing the unit keeps the view on the same spot", "[showcase][game_project]") {
+    ShowcaseGame Game(MaterialLevel);
+    const auto EyeOf = [&](u32 Unit) {
+        Game.Send({.Action = "material_showcase.choose_view"_id, .Item = 3u});
+        Game.Send({.Action = "material_showcase.choose_unit"_id, .Item = Unit});
+        REQUIRE(Game.Engine.StepFrames(300) == 300u);
+        core::Vec3 Eye{0.0f, 0.0f, 0.0f};
+        Game.Engine.GetWorld().Each<UnitCameraComponent>([&](world::EntityId /*Entity*/,
+                                                             const UnitCameraComponent& Camera) {
+            Eye = Camera.Eye;
+        });
+        return Eye;
+    };
+    const core::Vec3 First = EyeOf(0u);
+    const core::Vec3 Last = EyeOf(4u);
+    CHECK(glm::distance(Last - First, core::Vec3{16.0f, 0.0f, 0.0f}) < 1e-2f);
+}
+
+TEST_CASE("Showcase: the material level opens its screen without an error", "[showcase][game_project][ui]") {
+    const test::ScopedConsoleSilence Silence;
+    ShowcaseModule Module;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-showcase-materials", MaterialLevel, 320, 180);
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the material level test");
+    }
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    REQUIRE(Engine.TryGetUi() != nullptr);
+    CHECK(
+        Engine.TryGetUi()->GetOpenScreens() ==
+        std::vector<std::string>{"game://ui/material_showcase/material_showcase.ui.json"}
+    );
 }

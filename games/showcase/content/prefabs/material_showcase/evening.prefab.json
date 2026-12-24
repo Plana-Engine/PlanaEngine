@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "evening",
+  "entities": [
+    {
+      "name": "Evening",
+      "components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "color": [1.0, 0.62, 0.34],
+          "contact_shadow_length_m": 0.12,
+          "illuminance_lux": 4800.0,
+          "shadow_max_distance_m": 45.0,
+          "shadow_normal_bias_m": 0.012
+        },
+        "Environment": {
+          "sky_luminance_nits": 270.0,
+          "sky_texture_path": "game://materials/material_showcase/cedar_bridge_sunset/cedar_bridge_sunset",
+          "sky_yaw_deg": -75.0
+        }
+      }
+    }
+  ]
+}

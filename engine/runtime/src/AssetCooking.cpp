@@ -20,8 +20,8 @@ namespace {
 constexpr std::chrono::minutes CookTimeLimit{10};
 constexpr std::string_view MaterialSuffix = ".material.json";
 constexpr std::array<std::string_view, 3> ModelExtensions = {".gltf", ".glb", ".vrm"};
-constexpr std::array<std::string_view, 8> ImageAndVideoExtensions =
-    {".png", ".jpg", ".jpeg", ".tga", ".mp4", ".mov", ".webm", ".mkv"};
+constexpr std::array<std::string_view, 9> ImageAndVideoExtensions =
+    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".mp4", ".mov", ".webm", ".mkv"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
 
 [[nodiscard]] std::string LowerExtension(std::string_view Path) {

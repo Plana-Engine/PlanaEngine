@@ -1,0 +1,110 @@
+{
+  "schema_version": 5,
+  "screen": "view_tab",
+  "entities": [
+    {
+      "name": "view_tab",
+      "components": {
+        "Button": {
+          "style": "material_view"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "52px",
+          "padding_left": "22px",
+          "padding_right": "22px"
+        },
+        "Panel": {
+          "style": "material_none"
+        },
+        "UiAction": {
+          "name": "material_showcase.choose_view"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "view_tab"
+        },
+        "Text": {
+          "key": "unit_view.brick",
+          "style": "material_view"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "current",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "view_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label_on",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "current"
+        },
+        "Text": {
+          "key": "unit_view.brick",
+          "style": "material_view_on"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": false,
+    "name_key": "unit_view.brick"
+  }
+}

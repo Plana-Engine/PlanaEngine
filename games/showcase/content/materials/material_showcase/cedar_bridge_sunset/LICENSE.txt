@@ -1,0 +1,6 @@
+cedar_bridge_sunset.hdr - "Cedar Bridge Sunset 1", an HDR panorama from Poly Haven.
+
+Source:  https://polyhaven.com/a/cedar_bridge_sunset_1
+File:    https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/cedar_bridge_sunset_1_2k.hdr (unchanged)
+sha256:  34ee46ff53c52ae91301911ce57ab27a66ed1f8bc4c806500270b04122b24093
+License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)

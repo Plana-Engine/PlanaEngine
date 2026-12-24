@@ -1,0 +1,115 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "material_showcase",
+  "entities": [
+    {
+      "name": "UnitPlain",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_plain.prefab.json"
+        },
+        "Transform": {
+          "position": [-8, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "UnitWet",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_wet.prefab.json"
+        },
+        "Transform": {
+          "position": [-4, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "UnitDirty",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_dirty.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "UnitWorn",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_worn.prefab.json"
+        },
+        "Transform": {
+          "position": [4, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "UnitPainted",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_painted.prefab.json"
+        },
+        "Transform": {
+          "position": [8, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "RowEnd",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/row_end.prefab.json"
+        },
+        "Transform": {
+          "position": [8, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Yard",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/yard.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "BounceLight",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/bounce_light.prefab.json"
+        },
+        "Transform": {
+          "position": [0.25, 4.0, 2.5]
+        }
+      }
+    },
+    {
+      "name": "Evening",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/evening.prefab.json"
+        },
+        "Transform": {
+          "rotation": [-15, 68, 0]
+        }
+      }
+    },
+    {
+      "name": "UnitCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/material_showcase/unit_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.25, 2.0, 19.5]
+        }
+      }
+    }
+  ]
+}
