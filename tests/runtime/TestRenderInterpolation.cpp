@@ -209,8 +209,7 @@ TEST_CASE(
         Lid,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
     );
-    World.AddOrReplace<world::MeshComponent>(Lid).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Lid, World.Get<world::MeshComponent>(Scene.Box));
     World.AddOrReplace<world::VisibilityComponent>(Scene.Box, world::VisibilityComponent{world::Visibility::Hidden});
     REQUIRE(Engine.StepFrames(6) == 6u);
 

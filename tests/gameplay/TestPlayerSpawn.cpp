@@ -216,9 +216,9 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence Silence;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(
-        test::MakeHeadlessConfig("plana-load-draw", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json")
-    ));
+    REQUIRE(
+        Engine.Initialize(test::MakeHeadlessConfig("plana-load-draw", "engine://scenes/default_sandbox.scene.json"))
+    );
     world::World& World = Engine.GetWorld();
     const test::ScopedTestSystem SpawnHero(
         Engine,
