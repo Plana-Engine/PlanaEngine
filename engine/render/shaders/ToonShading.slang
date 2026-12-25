@@ -536,7 +536,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float EffectiveShadow = lerp(Shadow, 1.0, HighlightProtect);
-    float PrimaryRampU = BaseRampU * EffectiveShadow * (1.0 - HairShadow) * PermanentShadow;
+    // The contact shadow fades with distance. Put through the hard step of the ramp, the fade becomes a ragged line,
+    // so it dims what the ramp gives instead.
+    float FormRampU = BaseRampU * (1.0 - HairShadow) * PermanentShadow;
+    float PrimaryRampU = FormRampU * EffectiveShadow;
     float SecondaryRampU = BaseRampU * PermanentShadow;
 
     if (ActiveVisualizationMode(Globals) == VisualizationModeToonRamp) {
@@ -550,7 +553,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     const float FabricSmoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
     const float RoughFabric = IsFabric ? Globals.GetFabricRoughnessLookBlend() * (1.0 - FabricSmoothness) : 0.0;
 
-    float RampLit = smoothstep(0.45, 0.55, PrimaryRampU);
+    float RampLit = smoothstep(0.45, 0.55, FormRampU) * EffectiveShadow;
     float DeepLit = smoothstep(0.10, 0.26, SecondaryRampU);
     float3 FallbackShadow = lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), DeepLit);
     float3 RampTint = lerp(FallbackShadow, float3(1.0, 1.0, 1.0), RampLit);
@@ -560,18 +563,18 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float SecondaryRowV = (RowIndex + 8.5) / 16.0;
         float4 PrimaryBand =
             BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
-                .SampleLevel(float2(PrimaryRampU, PrimaryRowV), 0.0);
+                .SampleLevel(float2(FormRampU, PrimaryRowV), 0.0);
         float4 SecondaryBand =
             BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
                 .SampleLevel(float2(SecondaryRampU, SecondaryRowV), 0.0);
         // A hard shade edge reads as gloss, so rough cloth gets a wide one.
-        RampLit = lerp(PrimaryBand.a, smoothstep(0.15, 0.85, PrimaryRampU), RoughFabric);
+        RampLit = lerp(PrimaryBand.a, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;
         RampTint = lerp(SecondaryBand.rgb, float3(1.0, 1.0, 1.0), RampLit);
     }
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
         float3 CustomPrimary =
             BindlessTextures[NonUniformResourceIndex(Material.RampBindlessIndex)]
-                .SampleLevel(float2(PrimaryRampU, 0.5), 0.0)
+                .SampleLevel(float2(FormRampU, 0.5), 0.0)
                 .rgb;
         float3 CustomShadowFloor =
             BindlessTextures[NonUniformResourceIndex(Material.RampBindlessIndex)]
