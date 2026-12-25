@@ -81,14 +81,14 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
-            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+            core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         return Entity;
     };
     const world::EntityId Still = SpawnCharacter("Still");
     const world::EntityId Running = SpawnCharacter("Running");
     World.AddOrReplace<anim::AnimationClipPlayerComponent>(Running).ClipAssetPath =
-        core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
+        core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
 
     for (i32 Tick = 0; Tick < 5; ++Tick) {
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
@@ -136,7 +136,7 @@ TEST_CASE("A character that has been standing for days still moves at its normal
     World.AddOrReplace<world::TransformComponent>(Guard);
     World.AddOrReplace<world::MeshComponent>(Guard);
     World.AddOrReplace<anim::SkinnedMeshComponent>(Guard).SkeletonAssetPath =
-        core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+        core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Guard).StartTimeSec = 600'000.0f;
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Guard).Graph =
         core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -163,10 +163,11 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Heroine = World.Spawn("Heroine");
     World.AddOrReplace<world::TransformComponent>(Heroine);
-    World.AddOrReplace<world::MeshComponent>(Heroine).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
+    World.AddOrReplace<world::MeshComponent>(Heroine).MeshAssetPath =
+        core::MeshPath("engine://models/vroid_sample_a/vroid_sample_a.vrm");
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Heroine);
-    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     World.AddOrReplace<anim::SpringBoneComponent>(Heroine);
 
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
@@ -205,7 +206,7 @@ TEST_CASE("A character driven by a timeline shows its clip alone, whatever it di
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
-            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+            core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -227,7 +228,8 @@ TEST_CASE("A character driven by a timeline shows its clip alone, whatever it di
             World.SendRequest(
                 anim::AnimationExternalDriveRequest{
                     .Target = World.MakeRef(Driven),
-                    .ClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_WaveUpperBody"),
+                    .ClipPath =
+                        core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_WaveUpperBody"),
                     .TimeSec = 0.5f,
                 }
             );

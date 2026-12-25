@@ -22,7 +22,7 @@ struct CookSidecarMaterialRule {
     core::Json LookFields = core::Json::MakeObject();
 };
 
-// `<model>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals, outline options and the
+// `<model file>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals, outline options and the
 // standard humanoid bones the cooker did not find itself: what the model file cannot express.
 struct CookSidecar {
     bool OutlineNormals = false;
@@ -32,7 +32,7 @@ struct CookSidecar {
 
 [[nodiscard]] core::Result<CookSidecar> ParseCookSidecar(std::string_view Text);
 
-// `<image>.cook.json`: what a standalone image holds, when it is not a color.
+// `<image file>.cook.json`: what a standalone image holds, when it is not a color.
 struct ImageCookSidecar {
     bool UnrelatedChannels = false;
 };

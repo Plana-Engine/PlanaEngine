@@ -51,7 +51,7 @@ def write_layer_noise(path):
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray((np.stack(channels, axis=-1) * 255.0 + 0.5).astype(np.uint8), "RGBA").save(path)
-    path.with_name(f"{path.stem}.cook.json").write_text('{"unrelated_channels": true}\n')
+    path.with_name(f"{path.name}.cook.json").write_text('{"unrelated_channels": true}\n')
 
 
 def pack_maps(sources, gain, is_dyed):

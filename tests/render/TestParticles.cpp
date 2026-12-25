@@ -371,7 +371,7 @@ TEST_CASE(
         }),
         core::Json::MakeArray(),
         {{"type", "Sprite"},
-         {"texture", "engine://particles/textures/smoke_puff_4x4"},
+         {"texture", "engine://particles/textures/smoke_puff_4x4.png"},
          {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
          {"velocity_stretch_sec", 0.02}}
     );
@@ -379,7 +379,7 @@ TEST_CASE(
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Rotation.AngleDeg.Max == Catch::Approx(360.0f));
     CHECK(Emitter.Rotation.SpeedDegPerSec.Min == Catch::Approx(-90.0f));
-    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/smoke_puff_4x4");
+    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/smoke_puff_4x4.png");
     CHECK(Emitter.Render.Flipbook.Columns == 4u);
     CHECK(Emitter.Render.Flipbook.Rows == 4u);
     CHECK(Emitter.Render.Flipbook.FramesPerSec == Catch::Approx(12.0f));
@@ -426,14 +426,14 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
         core::Json::MakeArray({{{"type", "Size"}, {"m", 0.2}}}),
         {{"type", "Ribbon"},
          {"blend_mode", "Additive"},
-         {"texture", "engine://particles/textures/spark_streak"},
+         {"texture", "engine://particles/textures/spark_streak.png"},
          {"sort_priority", 2}}
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Render.Type == particles::ParticleRendererType::Ribbon);
     CHECK(Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive);
-    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/spark_streak");
+    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/spark_streak.png");
     CHECK(Emitter.Render.SortPriority == 2);
     CHECK(particles::ParticleEmitterDescription{}.Render.Type == particles::ParticleRendererType::Sprite);
 
@@ -1013,9 +1013,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
             INFO(TexturePath);
             constexpr std::string_view EngineRoot = "engine://";
             REQUIRE(TexturePath.starts_with(EngineRoot));
-            CHECK(
-                std::filesystem::exists(test::GetContentDirectory() / (TexturePath.substr(EngineRoot.size()) + ".png"))
-            );
+            CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
         }
     }
 }
@@ -1590,7 +1588,7 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     Emitter.Key = 22u;
     const render::ImageRgba8 Spread = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To, 4u);
     Emitter.Key = 23u;
-    Emitter.TexturePath = "engine://particles/textures/spark_streak";
+    Emitter.TexturePath = "engine://particles/textures/spark_streak.png";
     const render::ImageRgba8 Textured = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
     test::SaveTestImage("particles_ribbon_without", Dots);
@@ -2033,7 +2031,7 @@ TEST_CASE(
 ) {
     const core::Json Dissolve = {
         {"type", "Dissolve"},
-        {"texture", "engine://particles/textures/noise_perlin"},
+        {"texture", "engine://particles/textures/noise_perlin.png"},
         {"amount", {{"over_life", {{0.0, 0.0}, {1.0, 1.0}}}}},
         {"edge_width", 0.1},
         {"edge_color", {1.0, 0.5, 0.2}},
@@ -2041,27 +2039,27 @@ TEST_CASE(
     };
     const core::Json Render = {
         {"type", "Sprite"},
-        {"texture", "engine://particles/textures/noise_perlin"},
+        {"texture", "engine://particles/textures/noise_perlin.png"},
         {"uv_scroll", {0.0, 0.5}},
         {"uv_distortion",
-         {{"texture", "engine://particles/textures/noise_voronoi"}, {"strength", 0.05}, {"scroll", {0.1, 0.0}}}},
-        {"alpha_mask", "engine://particles/textures/soft_circle"},
+         {{"texture", "engine://particles/textures/noise_voronoi.png"}, {"strength", 0.05}, {"scroll", {0.1, 0.0}}}},
+        {"alpha_mask", "engine://particles/textures/soft_circle.png"},
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(
         OneEmitterEffect({{"rate_per_sec", 4.0}}, core::Json::MakeArray(), core::Json::MakeArray({Dissolve}), Render)
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Dissolve.Enabled);
-    CHECK(Emitter.Dissolve.Texture.GetPath() == "engine://particles/textures/noise_perlin");
+    CHECK(Emitter.Dissolve.Texture.GetPath() == "engine://particles/textures/noise_perlin.png");
     CHECK(Emitter.Dissolve.Amount.Evaluate(0.5f) == Catch::Approx(0.5f));
     CHECK(Emitter.Dissolve.EdgeWidth == Catch::Approx(0.1f));
     CHECK(Emitter.Dissolve.EdgeColor == core::Vec3{1.0f, 0.5f, 0.2f});
     CHECK(Emitter.Dissolve.EdgeNits == Catch::Approx(800.0f));
     CHECK(Emitter.Render.UvScroll == core::Vec2{0.0f, 0.5f});
-    CHECK(Emitter.Render.UvDistortion.Texture.GetPath() == "engine://particles/textures/noise_voronoi");
+    CHECK(Emitter.Render.UvDistortion.Texture.GetPath() == "engine://particles/textures/noise_voronoi.png");
     CHECK(Emitter.Render.UvDistortion.Strength == Catch::Approx(0.05f));
     CHECK(Emitter.Render.UvDistortion.Scroll == core::Vec2{0.1f, 0.0f});
-    CHECK(Emitter.Render.AlphaMask.GetPath() == "engine://particles/textures/soft_circle");
+    CHECK(Emitter.Render.AlphaMask.GetPath() == "engine://particles/textures/soft_circle.png");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
@@ -2092,11 +2090,11 @@ TEST_CASE(
               WithRender(
                   NoUpdate,
                   {{"type", "Sprite"},
-                   {"uv_distortion", {{"texture", "engine://particles/textures/noise_perlin"}, {"strength", 0.1}}}}
+                   {"uv_distortion", {{"texture", "engine://particles/textures/noise_perlin.png"}, {"strength", 0.1}}}}
               )
     ).starts_with("emitters[0].render.uv_distortion: needs a \"texture\" to distort"));
     CHECK(ParseError(
-              WithRender(NoUpdate, {{"type", "Ribbon"}, {"alpha_mask", "engine://particles/textures/soft_circle"}})
+              WithRender(NoUpdate, {{"type", "Ribbon"}, {"alpha_mask", "engine://particles/textures/soft_circle.png"}})
     )
               .starts_with("emitters[0].render.alpha_mask: applies to a Sprite only"));
 }
@@ -2211,14 +2209,14 @@ TEST_CASE(
     const auto Dissolve = [](f64 Amount) {
         return core::Json::MakeArray({{
             {"type", "Dissolve"},
-            {"texture", "engine://particles/textures/noise_perlin"},
+            {"texture", "engine://particles/textures/noise_perlin.png"},
             {"amount", Amount},
             {"edge_width", 0.15},
             {"edge_color", {1.0, 0.4, 0.05}},
             {"edge_nits", 3000.0},
         }});
     };
-    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle"}};
+    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle.png"}};
     render::ImageRgba8 Whole{};
     if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Soft), Whole)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle material test");
@@ -2241,9 +2239,9 @@ TEST_CASE(
 
     const auto Flowing = [](f64 Speed) {
         return core::Json{
-            {"texture", "engine://particles/textures/noise_voronoi"},
+            {"texture", "engine://particles/textures/noise_voronoi.png"},
             {"uv_scroll", {0.0, Speed}},
-            {"alpha_mask", "engine://particles/textures/soft_circle"},
+            {"alpha_mask", "engine://particles/textures/soft_circle.png"},
         };
     };
     render::ImageRgba8 Still{};
@@ -2257,7 +2255,7 @@ TEST_CASE(
     CHECK(BrightPixelCount(Still, 60u, 0u) < BrightPixelCount(Whole, 60u, 0u) * 2u);
 
     core::Json Wobbly = Flowing(0.0);
-    Wobbly["uv_distortion"] = {{"texture", "engine://particles/textures/noise_perlin"}, {"strength", 0.2}};
+    Wobbly["uv_distortion"] = {{"texture", "engine://particles/textures/noise_perlin.png"}, {"strength", 0.2}};
     render::ImageRgba8 Distorted{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Wobbly), Distorted));
     test::SaveTestImage("particles_uv_distortion_with", Distorted);
@@ -2276,7 +2274,7 @@ TEST_CASE(
         {{"type", "Sprite"},
          {"blend_mode", "Distortion"},
          {"refraction_strength", 0.02},
-         {"texture", "engine://particles/textures/noise_perlin"}}
+         {"texture", "engine://particles/textures/noise_perlin.png"}}
     ));
     CHECK(Parsed.Emitters.at(0).Render.BlendMode == particles::ParticleBlendMode::Distortion);
     CHECK(Parsed.Emitters.at(0).Render.RefractionStrength == Catch::Approx(0.02f));
@@ -2309,13 +2307,13 @@ TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no l
     const core::Json Haze = {
         {"blend_mode", "Distortion"},
         {"refraction_strength", 0.03},
-        {"texture", "engine://particles/textures/noise_perlin"},
-        {"alpha_mask", "engine://particles/textures/soft_circle"},
+        {"texture", "engine://particles/textures/noise_perlin.png"},
+        {"alpha_mask", "engine://particles/textures/soft_circle.png"},
     };
     const core::Json Nothing = {
         {"blend_mode", "Distortion"},
         {"refraction_strength", 0.03},
-        {"texture", "engine://particles/textures/noise_perlin"},
+        {"texture", "engine://particles/textures/noise_perlin.png"},
     };
 
     WriteScene(PreviewStageSceneWithBackdrop());

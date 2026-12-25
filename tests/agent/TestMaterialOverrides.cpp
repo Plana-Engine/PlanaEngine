@@ -53,13 +53,14 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
 
-    core::Result<core::Json> Inspected = agent::InspectMaterials(Engine, "engine://models/toon_test_kit");
+    core::Result<core::Json> Inspected =
+        agent::InspectMaterials(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf");
     REQUIRE(Inspected.has_value());
     core::Json Listed = std::move(Inspected).value();
     REQUIRE(Listed["materials"].Size() >= 7u);
     core::Json Cloth;
     for (const core::Json& Entry : Listed["materials"].Elements()) {
-        if (Entry["path"] == "engine://models/toon_test_kit/mat_5") {
+        if (Entry["path"] == "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5") {
             Cloth = Entry;
         }
     }
@@ -71,7 +72,7 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
 
     core::Result<core::Json> PatchedResult = agent::PatchMaterial(
         Engine,
-        "engine://models/toon_test_kit/mat_5",
+        "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
         {{"role", "Hair"}, {"toon_params", core::Json::MakeArray({0.5})}}
     );
     REQUIRE(PatchedResult.has_value());
@@ -84,11 +85,12 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);
-    const auto Found = Scene.MaterialOverrides->find("engine://models/toon_test_kit/mat_5");
+    const auto Found = Scene.MaterialOverrides->find("engine://models/toon_test_kit/toon_test_kit.gltf/mat_5");
     REQUIRE(Found != Scene.MaterialOverrides->end());
     CHECK(Found->second.PartRole == asset::MaterialPartRole::Hair);
 
-    PatchedResult = agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"outline", false}});
+    PatchedResult =
+        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5", {{"outline", false}});
     REQUIRE(PatchedResult.has_value());
     Patched = std::move(PatchedResult).value();
     CHECK(Patched["values"]["role"] == "Hair");
@@ -96,21 +98,30 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
 
     const core::Result<core::Json> UnknownField = agent::PatchMaterial(
         Engine,
-        "engine://models/toon_test_kit/mat_5",
+        "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
         {{"base_color", core::Json::MakeArray({1.0})}}
     );
     REQUIRE_FALSE(UnknownField.has_value());
     CHECK(UnknownField.error().Code == core::ErrorCode::InvalidData);
-    CHECK_FALSE(agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"role", "Tail"}}).has_value());
     CHECK_FALSE(
-        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}})
+        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5", {{"role", "Tail"}})
             .has_value()
     );
-    const core::Result<core::Json> Missing =
-        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
+    CHECK_FALSE(
+        agent::PatchMaterial(
+            Engine,
+            "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
+            {{"toon_params", {1, 2, 3, 4, 5}}}
+        ).has_value()
+    );
+    const core::Result<core::Json> Missing = agent::PatchMaterial(
+        Engine,
+        "engine://models/toon_test_kit/toon_test_kit.gltf/no_such_mat",
+        {{"role", "Hair"}}
+    );
     REQUIRE_FALSE(Missing.has_value());
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
-    Inspected = agent::InspectMaterials(Engine, "engine://models/toon_test_kit/mat_5");
+    Inspected = agent::InspectMaterials(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5");
     REQUIRE(Inspected.has_value());
     Listed = std::move(Inspected).value();
     CHECK(Listed["materials"][0]["overridden"] == true);
@@ -118,10 +129,10 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
     CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
 
-    CHECK(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
+    CHECK(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5") == 1u);
     CHECK(agent::ResetMaterialOverrides(Engine, {}) == 0u);
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
-    CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/mat_5"));
+    CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/toon_test_kit.gltf/mat_5"));
 
     Engine.Shutdown();
 }
@@ -138,12 +149,13 @@ TEST_CASE(
     agent::AgentDispatcher Dispatcher(Commands, "test");
     agent::UndoStack& Undo = Commands.GetUndoStack();
     const agent::EditSource Session = agent::EditSource::Agent("test");
-    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    const std::string Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
 
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}}).has_value());
 
     const u64 Turn = Undo.BeginGroup(Session);
-    const core::Json Listed = Invoke(Dispatcher, "material_inspect", {{"target", "engine://models/toon_test_kit"}});
+    const core::Json Listed =
+        Invoke(Dispatcher, "material_inspect", {{"target", "engine://models/toon_test_kit/toon_test_kit.gltf"}});
     std::string Other;
     for (const core::Json& Entry : Listed["materials"].Elements()) {
         if (Entry["path"] != Cloth) {
@@ -169,8 +181,11 @@ TEST_CASE(
     CHECK(After[Cloth]["role"] == "Hair");
     CHECK_FALSE(After.Contains(Other));
 
-    const core::Result<void> Missing =
-        agent::RestoreMaterialLook(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
+    const core::Result<void> Missing = agent::RestoreMaterialLook(
+        Engine,
+        "engine://models/toon_test_kit/toon_test_kit.gltf/no_such_mat",
+        {{"role", "Hair"}}
+    );
     REQUIRE_FALSE(Missing.has_value());
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
     CHECK(Missing.error().Message.find("no_such_mat") != std::string::npos);
@@ -188,8 +203,8 @@ TEST_CASE("Taking back an older material step keeps the newer looks", "[agent][m
     REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
-    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
-    const std::string Hair = "engine://models/toon_test_kit/mat_2";
+    const std::string Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
+    const std::string Hair = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2";
     const core::Json ClothBefore = agent::DescribeMaterialLook(Engine, Cloth);
 
     Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
@@ -216,7 +231,7 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const agent::UndoStack& Undo = Commands.GetUndoStack();
-    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    const std::string Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
 
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);
     CHECK(Undo.GetSteps().empty());
@@ -238,17 +253,17 @@ TEST_CASE("material_save changes only the rule of the saved material", "[agent][
     std::ofstream(KitFolder / "toon_test_kit.gltf") << "{}";
     // `match` finds its text anywhere in a name, so this rule covers more materials than the saved one.
     const core::Json Shared{{"match", "Kit_Tops_CLOTH"}, {"role", "Cloth"}, {"roughness", 0.75}};
-    std::ofstream(KitFolder / "toon_test_kit.cook.json")
+    std::ofstream(KitFolder / "toon_test_kit.gltf.cook.json")
         << core::ToCompactJsonText({{"materials", core::Json::MakeArray({Shared})}});
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
     Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true);
-    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     const auto SaveRoughness = [&](f64 Roughness) {
         REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"roughness", Roughness}}).has_value());
         REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
-        std::ifstream File(KitFolder / "toon_test_kit.cook.json");
+        std::ifstream File(KitFolder / "toon_test_kit.gltf.cook.json");
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
         return test::ValueOf(core::Json::Parse(Text));
     };
@@ -273,8 +288,8 @@ TEST_CASE(
     const std::filesystem::path KitFolder = Content.Path / "models" / "toon_test_kit";
     std::filesystem::create_directories(KitFolder);
     std::filesystem::copy_file(
-        plana::test::GetContentDirectory() / "models" / "toon_test_kit" / "toon_test_kit.cook.json",
-        KitFolder / "toon_test_kit.cook.json"
+        plana::test::GetContentDirectory() / "models" / "toon_test_kit" / "toon_test_kit.gltf.cook.json",
+        KitFolder / "toon_test_kit.gltf.cook.json"
     );
     std::ofstream(KitFolder / "toon_test_kit.gltf") << "{}";
 
@@ -282,7 +297,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true);
-    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
 
     const core::Result<core::Json> Unchanged = agent::SaveMaterial(Engine, Cloth);
     REQUIRE_FALSE(Unchanged.has_value());
@@ -293,10 +308,10 @@ TEST_CASE(
     SECTION("a model material gets a last rule of its own") {
         const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
         REQUIRE(Saved.has_value());
-        CHECK((*Saved)["file"] == "engine://models/toon_test_kit/toon_test_kit.cook.json");
+        CHECK((*Saved)["file"] == "engine://models/toon_test_kit/toon_test_kit.gltf.cook.json");
         CHECK((*Saved)["saved"] == core::Json{{"role", "Hair"}, {"roughness", 0.25}});
 
-        std::ifstream File(KitFolder / "toon_test_kit.cook.json");
+        std::ifstream File(KitFolder / "toon_test_kit.gltf.cook.json");
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
         const core::Json Sidecar = core::Json::Parse(Text).value_or(core::Json());
         REQUIRE(Sidecar.IsObject());
@@ -307,11 +322,16 @@ TEST_CASE(
         CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
     }
     SECTION("a material instance takes the changed keys") {
-        std::ofstream(KitFolder / "mat_5.material.json") << R"({"metallic": 1.0})";
-        const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
+        constexpr std::string_view Paint = "engine://models/toon_test_kit/paint.material.json";
+        std::ofstream(KitFolder / "paint.material.json") << R"({"metallic": 1.0})";
+        const asset::MaterialLease Lease =
+            Engine.GetAssetManager().RegisterMemoryMaterial(Paint, asset::MaterialAssetData{});
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
+
+        const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Paint);
         REQUIRE(Saved.has_value());
-        CHECK((*Saved)["file"] == "engine://models/toon_test_kit/mat_5.material.json");
-        std::ifstream File(KitFolder / "mat_5.material.json");
+        CHECK((*Saved)["file"] == core::Json(std::string(Paint)));
+        std::ifstream File(KitFolder / "paint.material.json");
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
         CHECK(
             test::ValueOf(core::Json::Parse(Text)) ==

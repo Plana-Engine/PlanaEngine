@@ -222,11 +222,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         }
         const std::filesystem::path NamedRoot =
             ParentReference.starts_with(EnginePrefix) ? EngineContentRootFor(ContentRoot) : ContentRoot;
-        std::filesystem::path Candidate = NamedRoot / Utf8ToPath(Relative);
-        if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {
-            Candidate += MaterialFileSuffix;
-        }
-        return Candidate;
+        return NamedRoot / Utf8ToPath(Relative);
     }
 
     const std::filesystem::path RelativePath = Utf8ToPath(ParentReference);
@@ -236,11 +232,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
             "parent must be a relative path or an engine:// or game:// path"
         );
     }
-    std::filesystem::path Candidate = ChildPath.parent_path() / RelativePath;
-    if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {
-        Candidate += MaterialFileSuffix;
-    }
-    return Candidate;
+    return ChildPath.parent_path() / RelativePath;
 }
 
 [[nodiscard]] core::Result<void> LoadMaterialHierarchy(
@@ -322,8 +314,9 @@ core::Result<MaterialCookSummary> CookMaterialFile(
     }
 
     const std::string Stem = StemWithoutMaterialSuffix(InPath);
-    const std::string LogicalKey =
-        Options.LogicalKey.empty() ? std::format("engine://materials/{}", Stem) : Options.LogicalKey;
+    const std::string LogicalKey = Options.LogicalKey.empty()
+        ? std::format("engine://materials/{}", PathToUtf8(InPath.filename()))
+        : Options.LogicalKey;
     if (!HasContentRoot(LogicalKey)) {
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(LogicalKey));
     }

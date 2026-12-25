@@ -499,16 +499,16 @@
       "background_color": "clear"
     },
     "doc_box": {
-      "image": "game://ui/ui_showcase/paper/box"
+      "image": "game://ui/ui_showcase/paper/box.png"
     },
     "doc_check": {
-      "image": "game://ui/ui_showcase/paper/pen_check"
+      "image": "game://ui/ui_showcase/paper/pen_check.png"
     },
     "doc_dusk": {
       "background_color": "doc_dusk"
     },
     "doc_line": {
-      "image": "game://ui/ui_showcase/paper/pen_line"
+      "image": "game://ui/ui_showcase/paper/pen_line.png"
     },
     "doc_mark": {
       "background_color": "doc_mark"
@@ -520,16 +520,16 @@
       "background_color": "doc_pen"
     },
     "doc_press": {
-      "image": "game://ui/ui_showcase/paper/press"
+      "image": "game://ui/ui_showcase/paper/press.png"
     },
     "doc_press_on": {
-      "image": "game://ui/ui_showcase/paper/press_on"
+      "image": "game://ui/ui_showcase/paper/press_on.png"
     },
     "doc_slip": {
-      "image": "game://ui/ui_showcase/paper/slip"
+      "image": "game://ui/ui_showcase/paper/slip.png"
     },
     "doc_thumb": {
-      "image": "game://ui/ui_showcase/paper/pen_mark"
+      "image": "game://ui/ui_showcase/paper/pen_mark.png"
     },
     "doc_tint": {
       "background_color": "doc_tint"
@@ -564,19 +564,19 @@
       "background_color": "hero_night"
     },
     "hero_node": {
-      "image": "game://ui/ui_showcase/hero/node"
+      "image": "game://ui/ui_showcase/hero/node.png"
     },
     "hero_node_known": {
-      "image": "game://ui/ui_showcase/hero/node_known"
+      "image": "game://ui/ui_showcase/hero/node_known.png"
     },
     "hero_plate": {
-      "image": "game://ui/ui_showcase/hero/plate"
+      "image": "game://ui/ui_showcase/hero/plate.png"
     },
     "hero_plate_lit": {
-      "image": "game://ui/ui_showcase/hero/plate_lit"
+      "image": "game://ui/ui_showcase/hero/plate_lit.png"
     },
     "hero_plate_off": {
-      "image": "game://ui/ui_showcase/hero/plate_off"
+      "image": "game://ui/ui_showcase/hero/plate_off.png"
     },
     "hero_scrim": {
       "background_color": "scrim_clear",

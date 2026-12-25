@@ -81,27 +81,15 @@ struct MaterialSource {
 
 [[nodiscard]] std::optional<MaterialSource> FindMaterialSource(runtime::Runtime& TargetRuntime, std::string_view Path) {
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    if (std::string Instance = std::format("{}.material.json", Path); Vfs.Exists(Instance)) {
-        return MaterialSource{.File = std::move(Instance), .Instance = true};
+    if (Path.ends_with(".material.json")) {
+        return Vfs.Exists(Path) ? std::optional(MaterialSource{.File = std::string(Path), .Instance = true})
+                                : std::nullopt;
     }
-    const usize Slash = Path.find_last_of('/');
-    if (Slash == std::string_view::npos) {
+    const std::string_view Model = Path.substr(0, std::min(Path.rfind('/'), Path.size()));
+    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr || !Vfs.Exists(Model)) {
         return std::nullopt;
     }
-    const std::string_view Model = Path.substr(0, Slash);
-    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
-        return std::nullopt;
-    }
-    const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
-    for (const std::string_view Extension : runtime::ModelExtensions) {
-        for (std::string File :
-             {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
-            if (Vfs.Exists(File)) {
-                return MaterialSource{.File = std::move(File)};
-            }
-        }
-    }
-    return std::nullopt;
+    return MaterialSource{.File = std::string(Model)};
 }
 
 [[nodiscard]] core::Result<core::Json> ReadJsonObjectFile(platform::VirtualFileSystem& Vfs, const std::string& File) {
@@ -191,8 +179,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    const std::string File =
-        Source->Instance ? Source->File : Source->File.substr(0, Source->File.find_last_of('.')) + ".cook.json";
+    const std::string File = Source->Instance ? Source->File : Source->File + ".cook.json";
     core::Result<core::Json> Document = ReadJsonObjectFile(Vfs, File);
     if (!Document) {
         return core::Fail(std::move(Document).error());

@@ -46,7 +46,7 @@ constexpr const char* SequenceText = R"({"schema_version": 1, "tracks": [
         {"time_sec": 1.0, "position": [2, 1, 0], "fov_y_deg": 30},
         {"time_sec": 1.0, "position": [0, 3, 0], "fov_y_deg": 60},
         {"time_sec": 2.0, "position": [0, 5, 0], "fov_y_deg": 60}]},
-    {"name": "Actor", "type": "Animation", "clip": "engine://models/ual_mannequin/anim_none",
+    {"name": "Actor", "type": "Animation", "clip": "engine://models/ual_mannequin/ual_mannequin.glb/anim_none",
      "preview_prefab": "game://prefabs/actor.prefab.json"}]})";
 
 constexpr const char* ActorText = R"({"schema_version": 5, "scene_name": "actor", "entities": [

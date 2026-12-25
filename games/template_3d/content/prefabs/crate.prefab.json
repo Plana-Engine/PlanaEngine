@@ -11,7 +11,7 @@
           "surface": "Wood"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/crate"
+          "material_asset_path": "game://materials/crate.material.json"
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/box"

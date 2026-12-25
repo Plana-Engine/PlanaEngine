@@ -525,8 +525,8 @@ core::Result<CookedTexture> CookTextureFromBytes(
 
 namespace {
 
-[[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(std::filesystem::path ImagePath) {
-    const std::filesystem::path SidecarPath = ImagePath.replace_extension(".cook.json");
+[[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(const std::filesystem::path& ImagePath) {
+    const std::filesystem::path SidecarPath = SidecarPathOf(ImagePath);
     std::error_code Ec;
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return TextureSemantic::BaseColorSrgb;
@@ -602,7 +602,7 @@ core::Result<ImageCookSummary> CookImageFile(
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }
     Summary.LogicalKey =
-        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
+        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.filename())) : std::string(LogicalKey);
     Summary.Width = Cooked->Header.Width;
     Summary.Height = Cooked->Header.Height;
     const core::Result<CookedFile> Written = WriteCookedAsset(

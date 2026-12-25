@@ -3,9 +3,9 @@
 #include <array>
 #include <chrono>
 #include <filesystem>
-#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,13 +25,15 @@ inline constexpr std::string_view GameAssetManifestPath = "game://cooked/asset_m
 // The models plana_cooker reads.
 inline constexpr std::array<std::string_view, 4> ModelExtensions = {".gltf", ".glb", ".vrm", ".fbx"};
 
-// The key a file of a game's content folder cooks to, the same one the build gives it (cmake/PlanaGameProject.cmake).
-[[nodiscard]] std::optional<std::string> FindGameCookKey(std::string_view ContentPath);
+// A cooked file's key is its own path, game://<path in content/> or engine://<path in content/>.
 
-// The files of the engine's content folder that the build cooks, and the key of each. The build writes the list beside
-// its programs (tools/cooker/CMakeLists.txt).
-using EngineCookKeys = std::map<std::string, std::string, std::less<>>;
-[[nodiscard]] core::Result<EngineCookKeys> ReadEngineCookKeys();
+// Whether the build cooks a file of a game's content folder (cmake/PlanaGameProject.cmake).
+[[nodiscard]] bool IsCookedGameFile(std::string_view ContentPath);
+
+// The files of the engine's content folder that the build cooks. The build writes the list beside its programs
+// (tools/cooker/CMakeLists.txt).
+using EngineCookedFiles = std::set<std::string, std::less<>>;
+[[nodiscard]] core::Result<EngineCookedFiles> ReadEngineCookedFiles();
 
 // The files a .gltf names, relative to it as written.
 [[nodiscard]] core::Result<std::vector<std::string>> ListGltfFiles(const std::filesystem::path& Gltf);

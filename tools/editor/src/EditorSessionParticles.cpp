@@ -23,7 +23,7 @@ constexpr u32 EffectRecordingSec = 3;
     std::vector<std::string> Textures;
     for (const std::string_view Folder : {"game://particles/textures", "engine://particles/textures"}) {
         for (const std::string& File : Vfs.ListFiles(Folder, ".png", true)) {
-            Textures.push_back(File.substr(0, File.size() - std::string_view(".png").size()));
+            Textures.push_back(File);
         }
     }
     return Textures;

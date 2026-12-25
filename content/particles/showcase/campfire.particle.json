@@ -34,7 +34,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 84.0,
         "sort_priority": 0,
-        "texture": "engine://particles/textures/campfire_flame_a_16x8",
+        "texture": "engine://particles/textures/campfire_flame_a_16x8.png",
         "flipbook": {
           "columns": 16,
           "frames_per_sec": 30.0,
@@ -117,7 +117,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 80.0,
         "sort_priority": 0,
-        "texture": "engine://particles/textures/campfire_flame_b_16x8",
+        "texture": "engine://particles/textures/campfire_flame_b_16x8.png",
         "flipbook": {
           "columns": 16,
           "frames_per_sec": 34.0,
@@ -284,7 +284,7 @@
         "type": "Sprite",
         "lighting": "Lit",
         "sort_priority": -1,
-        "texture": "engine://particles/textures/campfire_smoke_8x8",
+        "texture": "engine://particles/textures/campfire_smoke_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -387,7 +387,7 @@
         "blend_mode": "Distortion",
         "refraction_strength": 0.006,
         "sort_priority": 5,
-        "texture": "engine://particles/textures/campfire_smoke_8x8",
+        "texture": "engine://particles/textures/campfire_smoke_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8

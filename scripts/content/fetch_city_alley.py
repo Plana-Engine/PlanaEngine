@@ -526,7 +526,7 @@ def build_props(level):
 
 
 def build_decals(level):
-    grime = "engine://decals/grime_stain"
+    grime = "engine://decals/grime_stain.png"
     level.add(
         "RoadWetness",
         {

@@ -16,7 +16,7 @@
           "weight_kg": 0.5
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/signal_flashlight/signal_flashlight/mesh_0"
+          "mesh_asset_path": "game://models/signal_flashlight/signal_flashlight.glb/mesh_0"
         },
         "ScanTarget": {
           "height_m": 0.086,
