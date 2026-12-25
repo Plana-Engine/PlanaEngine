@@ -120,6 +120,8 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
                 OpenDialog(EditorDialog::AddComponent);
             }
             return;
+        case FieldButton::Pick:
+            return;  // only a humanoid bone has it
     }
 }
 

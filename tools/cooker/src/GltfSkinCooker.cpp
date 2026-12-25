@@ -431,14 +431,9 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return {};
     }
 
-    // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).
-    std::string FlatPrefix = Prefix;
-    if (const usize RootEnd = FlatPrefix.find("://"); RootEnd != std::string::npos) {
-        FlatPrefix.replace(RootEnd, 3u, "_");
-    }
-    std::ranges::replace(FlatPrefix, '/', '_');
-    const std::string FileName = FlatPrefix + ".avatar.json";
     const std::string AvatarText = asset::HumanoidAvatarToJsonText(CookedAvatar);
+    // Named by its content like every cooked file, so a changed avatar changes the manifest a running engine watches.
+    const std::string FileName = core::Uuid::FromName(AvatarText).ToString() + ".avatar.json";
     if (core::Result<void> Written = WriteFileAtomic(OutputDirectory / FileName, core::TextBytes(AvatarText));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("Failed writing cooked .avatar.json"));
