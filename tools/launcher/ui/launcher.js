@@ -29,6 +29,8 @@ const FAILURES = {
 const PICTURED = [
   "editor",
   "first_person_sample",
+  "showcase_campfire",
+  "showcase_explosion",
   "showcase_material",
   "showcase_smoke",
   "showcase_ui",

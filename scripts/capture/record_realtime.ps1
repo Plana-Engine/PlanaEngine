@@ -34,7 +34,7 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1
-    powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1 -Scene particle_showcase -Seconds 15
+    powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1 -Scene default_sandbox -Seconds 15
 #>
 param(
     [string]$Scene = "lookdev_day",

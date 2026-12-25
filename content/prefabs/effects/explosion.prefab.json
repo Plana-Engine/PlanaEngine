@@ -1,0 +1,46 @@
+{
+  "schema_version": 5,
+  "scene_name": "explosion",
+  "entities": [
+    {
+      "name": "Explosion",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Blast",
+      "components": {
+        "ChildOf": {
+          "parent": "Explosion"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/explosion.particle.json",
+          "playback": "Once"
+        },
+        "Transform": {
+          "position": [0.0, 0.1, 0.0],
+          "rotation": [90.0, 0.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Scorch",
+      "components": {
+        "ChildOf": {
+          "parent": "Explosion"
+        },
+        "Decal": {
+          "base_color_texture_path": "engine://decals/scorch_mark",
+          "opacity": 1.0,
+          "roughness": 1.0,
+          "roughness_blend": 1.0,
+          "size_m": [8.5, 8.5, 1.0]
+        },
+        "Transform": {
+          "rotation": [-90.0, 0.0, 0.0]
+        }
+      }
+    }
+  ]
+}

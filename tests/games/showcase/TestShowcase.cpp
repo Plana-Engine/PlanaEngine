@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -87,17 +88,20 @@ TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_
     CHECK(Game.Engine.GetPlatform().ShouldQuit());
 }
 
-TEST_CASE("Showcase: the smoke level switches between day and night", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/smoke.scene.json");
+TEST_CASE("Showcase: a level with a day and a night scene switches between them", "[showcase][game_project]") {
+    const std::string Level = GENERATE("smoke", "explosion");
+    CAPTURE(Level);
+    const std::string Scene = "game://scenes/" + Level + ".scene.json";
+    ShowcaseGame Game(Scene.c_str());
     REQUIRE(Game.Shown<LevelVariantsResource>().Variants.size() == 2u);
 
     Game.Send({.Action = "showcase.open_variant"_id, .Item = 7u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke");
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level);
     Game.Send({.Action = "showcase.open_variant"_id, .Item = 1u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke_night");
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level + "_night");
     CHECK(Game.Shown<LevelVariantsResource>().Opened);
     Game.Send({.Action = "showcase.open_variant"_id, .Item = 0u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke");
+    CHECK(Game.Engine.GetWorld().GetSceneName() == Level);
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

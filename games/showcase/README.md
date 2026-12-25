@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 연기이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 연기, 폭발, 모닥불이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -87,6 +87,18 @@
 드럼통에서 피어오르는 연기를 낮과 밤에 보여 줍니다.
 연기는 `content/particles/smoke_column.particle.json`이고, `six_way_light`로 해와 불빛과 조명을 받습니다.
 마당(`yard.prefab.json`)과 하늘, 조명, 카메라는 프리팹으로 나뉘어 있어, 다른 입자 효과는 씬에 프리팹 하나를 더해 보여 줍니다.
+
+## Explosion
+
+폭발 하나를 낮과 밤에 되풀이해 보여 줍니다.
+게임에는 엔진 프리팹 `engine://prefabs/effects/explosion.prefab.json`을 폭발할 자리에 만들면 되고, 한 번 터진 뒤 그을린 자국이 남습니다.
+`repeating_explosion.prefab.json`은 그 프리팹을 되풀이하게만 바꾼 variant입니다.
+불빛은 이펙트 안의 `Light` 이미터가 내므로 조명을 따로 놓지 않습니다.
+밤 씬은 불꽃의 색이 하얗게 날아가지 않게 연기 레벨보다 노출이 어둡습니다(`explosion_night_view.prefab.json`).
+
+## Campfire
+
+엔진 프리팹 `engine://prefabs/campfire/campfire.prefab.json`을 밤 마당에 놓은 레벨입니다.
 
 ## 구성
 
