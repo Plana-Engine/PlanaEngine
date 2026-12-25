@@ -50,9 +50,14 @@ struct ViewCaptureFixture {
         Config.Graphics = Graphics;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
+        std::filesystem::copy(
+            test::GetTestGameContentDirectory(),
+            CaptureRoot,
+            std::filesystem::copy_options::recursive
+        );
         Config.CaptureDirectory = CaptureRoot.generic_string();
         Config.GameContentRootDirectory = CaptureRoot.generic_string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
+        Config.InitialScenePath = "game://scenes/local_lights.scene.json";
         Config.Window.Width = 192;
         Config.Window.Height = 128;
         return Engine.Initialize(Config).has_value();

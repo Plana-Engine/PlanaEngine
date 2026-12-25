@@ -34,7 +34,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 

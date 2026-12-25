@@ -1,12 +1,12 @@
 {
   "schema_version": 5,
-  "scene_name": "point_shadow",
+  "scene_name": "spot_shadow",
   "entities": [
     {
       "name": "MainCamera",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/point_shadow/main_camera.prefab.json"
+          "path": "game://prefabs/spot_shadow/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
@@ -19,7 +19,7 @@
       "components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/tests/point_shadow/lights.prefab.json"
+          "path": "game://prefabs/spot_shadow/lights.prefab.json"
         }
       }
     },
@@ -28,7 +28,7 @@
       "components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/tests/point_shadow/props.prefab.json"
+          "path": "game://prefabs/spot_shadow/props.prefab.json"
         }
       }
     }

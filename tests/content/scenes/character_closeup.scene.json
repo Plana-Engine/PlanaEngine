@@ -9,7 +9,7 @@
           "focus_target": "VrmHeroine"
         },
         "Prefab": {
-          "path": "engine://prefabs/tests/character_closeup/showcase_camera.prefab.json"
+          "path": "game://prefabs/character_closeup/showcase_camera.prefab.json"
         },
         "Transform": {
           "position": [0.2, 1.38, -0.72],
@@ -21,7 +21,7 @@
       "name": "SunAndIblSky",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/character_closeup/sun_and_ibl_sky.prefab.json"
+          "path": "game://prefabs/character_closeup/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
           "rotation": [-36.8936, -136.5208, 0.0]
@@ -33,7 +33,7 @@
       "components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/tests/character_closeup/props.prefab.json"
+          "path": "game://prefabs/character_closeup/props.prefab.json"
         }
       }
     },
@@ -41,7 +41,7 @@
       "name": "VrmHeroine",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/character_closeup/vrm_heroine.prefab.json"
+          "path": "game://prefabs/character_closeup/vrm_heroine.prefab.json"
         },
         "Transform": {
           "position": [0.38, 0.0, 0.0]

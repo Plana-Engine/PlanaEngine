@@ -402,7 +402,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
-- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
+- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
