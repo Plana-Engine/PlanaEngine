@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,7 +25,10 @@
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -88,6 +92,57 @@ TEST_CASE("Showcase: the first screen opens the UI level and the level's menu le
     Game.Send({.Action = "showcase.open_level_menu"_id});
     CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
     CHECK(Game.Shown<LevelMenuResource>().Opened);
+}
+
+TEST_CASE("Showcase: a menu of twelve levels fits the screen and picks its last one", "[showcase][game_project]") {
+    constexpr usize LevelCount = 12;
+    ShowcaseGame Game("game://scenes/main.scene.json");
+    world::World& World = Game.Engine.GetWorld();
+    std::vector<ShowcaseLevel>& Levels = World.Get<LevelMenuComponent>(World.Find<LevelMenuComponent>()).Levels;
+    Levels.resize(LevelCount, {.Name = "ui"_id, .Scene = core::ScenePath("game://scenes/main.scene.json")});
+    std::swap(Levels.front(), Levels.back());
+    *World.TryGetResource<LevelMenuResource>() = {};
+    REQUIRE(Game.Engine.StepFrames(3) == 3u);
+
+    world::World& Ui = Game.Engine.TryGetUi()->GetWorld();
+    const core::Vec2 Screen = Ui.Get<ui::NodeRuntimeComponent>(Ui.FindEntityByName("level_menu")).SizePixels;
+    std::vector<core::Vec2> Centers;
+    Ui.Each<ui::ButtonComponent, ui::NodeRuntimeComponent>(
+        [&](world::EntityId /*Entity*/, const ui::ButtonComponent& /*Button*/, const ui::NodeRuntimeComponent& Row) {
+            const f32 Cos = std::abs(std::cos(Row.DrawRotation.Value));
+            const f32 Sin = std::abs(std::sin(Row.DrawRotation.Value));
+            const core::Vec2 Half = Row.SizePixels * 0.5f;
+            const core::Vec2 Reach{(Half.x * Cos) + (Half.y * Sin), (Half.x * Sin) + (Half.y * Cos)};
+            CHECK(Row.DrawCenterPixels.x - Reach.x >= 0.0f);
+            CHECK(Row.DrawCenterPixels.y - Reach.y >= 0.0f);
+            CHECK(Row.DrawCenterPixels.x + Reach.x <= Screen.x);
+            CHECK(Row.DrawCenterPixels.y + Reach.y <= Screen.y);
+            Centers.push_back(Row.DrawCenterPixels);
+        }
+    );
+    REQUIRE(Centers.size() == LevelCount);
+
+    const auto Press = [&Game](platform::KeyCode Key, std::optional<core::Vec2> Pointer) {
+        for (const bool Down : {false, true, false}) {
+            platform::InputFrame Input{};
+            Input.PointerPosition = Pointer.value_or(core::Vec2{});
+            Input.SetKeyDown(Key, Down);
+            Game.Engine.GetPlatform().InjectInput(Input);
+            REQUIRE(Game.Engine.StepFrame());
+        }
+    };
+    SECTION("With a gamepad") {
+        // The first press selects the first row.
+        for (usize Row = 0; Row < LevelCount; ++Row) {
+            Press(platform::KeyCode::GamepadDpadDown, std::nullopt);
+        }
+        Press(platform::KeyCode::GamepadSouth, std::nullopt);
+    }
+    SECTION("With the mouse") {
+        Press(platform::KeyCode::MouseLeft, std::ranges::max(Centers, {}, &core::Vec2::y));
+    }
+    REQUIRE(Game.Engine.StepFrames(3) == 3u);
+    CHECK(World.GetSceneName() == "ui_showcase");
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

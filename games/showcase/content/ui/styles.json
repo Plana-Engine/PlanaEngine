@@ -1053,7 +1053,7 @@
     "poster_cover": {
       "color": "black",
       "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 350
+      "size_pixels": 245
     },
     "poster_flap": {
       "color": "ivory",
@@ -1098,17 +1098,17 @@
     "poster_level": {
       "color": "yellow",
       "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
+      "size_pixels": 48
     },
     "poster_level_note": {
       "color": "ivory",
       "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "size_pixels": 34
+      "size_pixels": 26
     },
     "poster_level_on": {
       "color": "ivory",
       "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
+      "size_pixels": 48
     },
     "poster_line": {
       "color": "ivory",
