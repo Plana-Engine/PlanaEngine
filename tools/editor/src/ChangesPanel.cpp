@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-#include "EditorShell.h"
+#include "EditorContext.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
@@ -52,7 +52,7 @@ namespace {
     return Text;
 }
 
-[[nodiscard]] std::string DescribeEditors(const core::Json& Changes) {
+[[nodiscard]] std::string DescribeEditors(const EditorContext& Editor, const core::Json& Changes) {
     bool ByPerson = false;
     bool ByAgent = false;
     for (const core::Json& Change : Changes.Elements()) {
@@ -61,24 +61,27 @@ namespace {
         ByAgent = ByAgent || By == "agent";
     }
     if (ByPerson && ByAgent) {
-        return "You + AI";
+        return Editor.Translate("editor.changes.you_and_ai");
     }
-    return ByAgent ? "AI" : ByPerson ? "You" : "";
+    return ByAgent ? "AI" : ByPerson ? Editor.Translate("editor.changes.you") : std::string();
 }
 
 }  // namespace
 
-void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorChangesResource& State, bool Shown) {
-    const runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+void ChangesPanel::Update(bool Shown) {
+    auto& State = Editor.Shell.GetResource<EditorChangesResource>();
+    const runtime::Runtime& TargetRuntime = *Editor.RuntimePtr;
     const world::SceneEditSet& Edits = TargetRuntime.GetSceneEdits();
-    State.Tab = Edits.IsEmpty() ? "Changes" : std::format("Changes ({})", Edits.GetEntityCount());
+    State.Tab = Edits.IsEmpty() ? Editor.Translate("editor.panel.changes")
+                                : Editor.Translate("editor.changes.tab", {{"count", Edits.GetEntityCount()}});
     State.None = Edits.IsEmpty();
     const Snapshot Now{
         .SceneGeneration = TargetRuntime.GetSceneGeneration(),
         .RecordCount = Edits.GetRecordCount(),
         .FileRevision = Edits.GetFileRevision(),
         .Entities = Edits.GetEntityCount(),
-        .UndoSteps = Commands.GetUndoStack().GetSteps().size(),
+        .UndoSteps = Editor.Commands->GetUndoStack().GetSteps().size(),
+        .Language = std::string(Editor.Shell.GetLanguage()),
     };
     if (!Shown || ShownFor == Now) {
         return;
@@ -87,7 +90,7 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorChangesR
     Rows.clear();
     State.Rows.clear();
     const core::Result<core::Json> Listed =
-        Commands.Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Human());
+        Editor.Commands->Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Human());
     if (!Listed) {
         State.Note = Listed.error().Message;
         return;
@@ -105,13 +108,13 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorChangesR
             EditorReportItem{
                 .Label = Added.Name,
                 .Value = JoinChanges(Changes),
-                .Third = DescribeEditors(Changes),
+                .Third = DescribeEditors(Editor, Changes),
                 .Style = Entity["state"] == "changed" ? "editor_body" : "editor_question",
             }
         );
         Rows.push_back(std::move(Added));
     }
-    State.Note = Rows.empty() ? "Everything in the scene is saved" : "Not saved in the scene yet";
+    State.Note = Editor.Translate(Rows.empty() ? "editor.changes.all_saved" : "editor.changes.not_saved");
 }
 
 std::optional<core::Uuid> ChangesPanel::FindEntity(const ui::UiRequestedAction& Action) const {
@@ -119,11 +122,7 @@ std::optional<core::Uuid> ChangesPanel::FindEntity(const ui::UiRequestedAction& 
                                                                  : std::nullopt;
 }
 
-bool ChangesPanel::RunAction(
-    const ui::UiRequestedAction& Action,
-    agent::EditorCommandRegistry& Commands,
-    std::string& Status
-) {
+bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
     const bool Save = Action.Action == "editor.changes_save"_id;
     const bool Discard = Action.Action == "editor.changes_discard"_id;
     const bool DiscardAll = Action.Action == "editor.changes_discard_all"_id;
@@ -133,10 +132,10 @@ bool ChangesPanel::RunAction(
     core::Json Uuids = core::Json::MakeArray();
     std::string Name;
     if (DiscardAll) {
-        for (const auto& [Id, Edits] : std::as_const(Commands.GetRuntime()).GetSceneEdits().GetEntityEdits()) {
+        for (const auto& [Id, Edits] : std::as_const(*Editor.RuntimePtr).GetSceneEdits().GetEntityEdits()) {
             Uuids.PushBack(Id.ToString());
         }
-        Name = "every change";
+        Name = Editor.Translate("editor.changes.every_change");
     } else if (Action.Item.has_value() && *Action.Item < Rows.size()) {
         Uuids.PushBack(Rows[*Action.Item].Entity.ToString());
         Name = Rows[*Action.Item].Name;
@@ -145,20 +144,24 @@ bool ChangesPanel::RunAction(
         return true;
     }
     const usize Asked = Uuids.Size();
-    const core::Result<core::Json> Done = Commands.Invoke(
+    const core::Result<core::Json> Done = Editor.Commands->Invoke(
         Save ? "scene_save" : "scene_discard",
         core::Json{{"uuids", std::move(Uuids)}},
         agent::EditSource::Human()
     );
     if (!Done) {
-        Status = std::format("{}: {}", Save ? "Save" : "Discard", Done.error().Message);
+        Editor.StatusBanner = Editor.Translate(
+            Save ? "editor.status.save_failed" : "editor.changes.discard_failed",
+            {{"reason", Done.error().Message}}
+        );
         return true;
     }
     const usize Changed =
         Save ? static_cast<usize>((*Done)["edited_entities"].AsU64().value_or(0u)) : (*Done)["discarded_uuids"].Size();
-    const std::string With = Changed > Asked ? std::format(" and {} that go with it", Changed - Asked) : "";
-    Status =
-        Save ? std::format("Saved {}{}", Name, With) : std::format("Discarded {}{} (Undo brings it back)", Name, With);
+    if (Changed > Asked) {
+        Name = Editor.Translate("editor.changes.and_more", {{"name", Name}, {"count", Changed - Asked}});
+    }
+    Editor.StatusBanner = Editor.Translate(Save ? "editor.status.saved" : "editor.changes.discarded", {{"name", Name}});
     return true;
 }
 

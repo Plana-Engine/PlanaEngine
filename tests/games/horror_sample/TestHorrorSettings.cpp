@@ -60,18 +60,17 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Saves("plana_horror_settings");
-    const auto Start = [&](games::horror_sample::HorrorSampleModule& Module) {
+    const auto MakeConfig = [&Saves] {
         runtime::RuntimeConfig Config =
             test::MakeHeadlessConfig("plana-horror-settings", "game://scenes/horror_sample.scene.json");
         Config.ContentRootDirectory = test::GetContentDirectory().string();
-        Config.GameModule = &Module;
         Config.SaveDirectory = Saves.Path.string();
         return Config;
     };
     {
         games::horror_sample::HorrorSampleModule Module;
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Start(Module)));
+        REQUIRE(Engine.Initialize(MakeConfig(), &Module));
         test::StepJoinTick(Engine);
         REQUIRE(Engine.StepFrame());
         CHECK(ShownRow(Engine) == 0u);
@@ -89,7 +88,7 @@ TEST_CASE(
     }
     games::horror_sample::HorrorSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Start(Module)));
+    REQUIRE(Engine.Initialize(MakeConfig(), &Module));
     test::StepJoinTick(Engine);
     REQUIRE(Engine.StepFrame());
     CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
@@ -107,10 +106,9 @@ TEST_CASE(
     runtime::RuntimeConfig Config =
         test::MakeGpuSceneConfig("plana-horror-settings-screen", "game://scenes/horror_sample.scene.json", 640, 360);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     Config.SaveDirectory = Saves.Path.string();
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample settings screen test");
     }
     test::StepJoinTick(Engine);

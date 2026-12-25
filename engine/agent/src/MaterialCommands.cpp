@@ -101,7 +101,7 @@ std::vector<EditorCommand> ListMaterialCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Control, &HandleMaterialPatch>(
             "material_patch",
             "Change a material's look live (seen next frame). fields uses the <model>.cook.json / "
-            ".material.json keys: base_color [r,g,b(,a)], emissive [r,g,b], metallic, roughness, "
+            ".material.json keys: base_color [r,g,b(,a)], emissive_nits [r,g,b], metallic, roughness, "
             "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
             "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
             "Metal), outline, see_through, eye_parallax (bool), custom_params [ShadingShift, "

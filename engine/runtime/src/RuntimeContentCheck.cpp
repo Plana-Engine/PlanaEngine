@@ -14,6 +14,7 @@
 #include "plana/audio/SoundCue.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Result.h"
 #include "plana/core/UnknownName.h"
 #include "plana/particles/ParticleEffect.h"
@@ -51,12 +52,12 @@ template <typename FormatTraits>
     std::string_view Path,
     const core::Json& Root
 ) {
-    if (const world::TuningSlot* const Slot = world::FindTuningByConfigPath(Source, Path); Slot != nullptr) {
+    if (const world::TuningSlot* const Slot = world::FindTuningByFilePath(Source, Path); Slot != nullptr) {
         return world::CheckTuningFileJson(*Slot, Root);
     }
     std::vector<std::string> Paths;
     for (const world::TuningSlot& Slot : Source.GetTunings()) {
-        Paths.push_back(world::TuningConfigPath(Slot));
+        Paths.push_back(world::TuningFilePath(Slot));
     }
     std::ranges::sort(Paths);
     const std::vector<std::string_view> Known(Paths.begin(), Paths.end());
@@ -90,7 +91,7 @@ ContentCheck Runtime::CheckContent() const {
             .Suffix = core::PrefabFileSuffix,
             .Check =
                 [this, &Active](std::string_view Path, const core::Json&) {
-                    const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(Path));
+                    const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(core::PathText{Path}));
                     return Read ? core::Result<void>{} : core::Fail(Read.error());
                 }
         },
@@ -143,7 +144,7 @@ ContentCheck Runtime::CheckContent() const {
                 );
                 Kind != Kinds.end()) {
                 Checked = Kind->Check(Path, *Json);
-            } else if (Path.contains("://config/")) {
+            } else if (Path.contains("://tuning/")) {
                 Checked = CheckTuning(Active, Path, *Json);
             } else if (Path.contains("://localization/") || Path.starts_with(ui::EditorStringTableFolder)) {
                 Checked = CheckStringTable(*Json);

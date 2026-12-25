@@ -37,8 +37,8 @@ KeyChange EditorKeymap::SetChord(usize Row, KeyChord Chord) {
     const std::optional<usize> Before = FindRow(Chord);
     if (Before.has_value() && *Before != Row) {
         if (EditorShortcuts[*Before].Required) {
-            Change.Refused = KeyChordLabel(Chord) + " belongs to \"" + EditorShortcuts[*Before].Action +
-                "\", which always needs a key; give that one another key first";
+            Change.Refused = "editor.preferences.key_kept";
+            Change.KeptBy = Before;
             return Change;
         }
         Chords[*Before] = KeyChord{};
@@ -57,9 +57,9 @@ std::string EditorKeymap::LabelFor(ShortcutCommand Command) const {
     return {};
 }
 
-std::string EditorKeymap::DescribeFor(ShortcutCommand Command) const {
+std::string EditorKeymap::DescribeFor(ShortcutCommand Command, std::string_view NoKey) const {
     const std::string Label = LabelFor(Command);
-    return Label.empty() ? "no key" : Label;
+    return Label.empty() ? std::string(NoKey) : Label;
 }
 
 core::Json EditorKeymap::ToJson() const {

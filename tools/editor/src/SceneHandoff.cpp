@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 
 #include "plana/core/Json.h"
 #include "plana/platform/FileUtility.h"
@@ -45,7 +46,7 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(const core::Json& Registr
         if (!std::filesystem::is_directory(ScenesDirectory, Ec)) {
             continue;
         }
-        std::vector<std::string> Scenes;
+        std::vector<GameProjectScene> Scenes;
         for (const auto& Entry : std::filesystem::recursive_directory_iterator(
                  ScenesDirectory,
                  std::filesystem::directory_options::skip_permission_denied,
@@ -55,16 +56,19 @@ std::vector<GameProjectScene> ListRegisteredGameScenes(const core::Json& Registr
                 break;
             }
             const std::string FileName = platform::PathToUtf8(Entry.path().filename());
-            if (Entry.is_regular_file(Ec) && FileName.ends_with(".scene.json")) {
+            if (Entry.is_regular_file(Ec) && FileName.ends_with(SceneFileSuffix)) {
                 Scenes.push_back(
-                    "game://scenes/" + platform::PathToUtf8(Entry.path().lexically_relative(ScenesDirectory))
+                    GameProjectScene{
+                        .Project = Name,
+                        .ScenePath =
+                            "game://scenes/" + platform::PathToUtf8(Entry.path().lexically_relative(ScenesDirectory)),
+                        .FilePath = platform::PathToUtf8(Entry.path()),
+                    }
                 );
             }
         }
-        std::ranges::sort(Scenes);
-        for (std::string& ScenePath : Scenes) {
-            Out.push_back(GameProjectScene{.Project = Name, .ScenePath = std::move(ScenePath)});
-        }
+        std::ranges::sort(Scenes, {}, &GameProjectScene::ScenePath);
+        std::ranges::move(Scenes, std::back_inserter(Out));
     }
     return Out;
 }

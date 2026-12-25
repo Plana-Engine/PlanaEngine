@@ -73,6 +73,11 @@ public static const uint InstanceLodLevelShift = 15u;
 public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
+public static const uint InstanceFlagLightSource = 524288u;
+// The prepass adds this to the roughness of a mesh that a light shines from.
+public static const float LightSourceRoughnessOffset = 2.0;
+// The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
+public static const uint InstanceFlagsDrawnOneByOne = InstanceFlagAlphaBlend | InstanceFlagCustomShader;
 
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
@@ -127,8 +132,17 @@ public struct GpuIndirectDrawCommand {
     public uint FirstInstance;
 };
 
-public bool IsPointLocalLight(GpuLocalLight Light) {
-    return Light.RadianceAndType.w < 0.5;
+public bool IsSpotLocalLight(GpuLocalLight Light) {
+    return Light.RadianceAndType.w == LocalLightSpot || Light.RadianceAndType.w == LocalLightSpotBeam;
+}
+
+// The light comes out of a mesh in the scene, so the mesh neither blocks it nor lights surfaces a second time.
+public bool HasSourceMesh(GpuLocalLight Light) {
+    return Light.RectSizeAndSource.w > 0.0;
+}
+
+public bool IsRectLocalLight(GpuLocalLight Light) {
+    return Light.RadianceAndType.w == LocalLightRect;
 }
 
 public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShadowCount) {
@@ -137,7 +151,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
         return 0xFFFFFFFFu;
     }
     uint Tile = uint(FirstTile + 0.5);
-    if (IsPointLocalLight(Light)) {
+    if (!IsSpotLocalLight(Light)) {
         float3 D = P - Light.PositionAndRange.xyz;
         float3 A = abs(D);
         uint Face;
@@ -154,7 +168,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
 }
 
 public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
-    if (IsPointLocalLight(Light)) {
+    if (!IsSpotLocalLight(Light)) {
         return 1.0 + 6.0 / max(TileTexels, 8.0);
     }
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
@@ -240,6 +254,34 @@ public float3 ToonHsvToRgb(float3 Hsv) {
     return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
 }
 
+// Turns object directions and normals into the space of a model matrix. Normals keep pointing out of a mirrored object.
+public struct DirectionTransform {
+    float3 Columns[3];
+    float3 NormalColumns[3];
+    public float MirrorSign;
+
+    public __init(float4x4 Model) {
+        for (uint Column = 0u; Column < 3u; ++Column) {
+            Columns[Column] = float3(Model[0][Column], Model[1][Column], Model[2][Column]);
+        }
+        float3 Cofactor0 = cross(Columns[1], Columns[2]);
+        MirrorSign = dot(Columns[0], Cofactor0) < 0.0 ? -1.0 : 1.0;
+        NormalColumns[0] = Cofactor0 * MirrorSign;
+        NormalColumns[1] = cross(Columns[2], Columns[0]) * MirrorSign;
+        NormalColumns[2] = cross(Columns[0], Columns[1]) * MirrorSign;
+    }
+
+    // Not normalized.
+    public float3 TransformDirection(float3 Direction) {
+        return Columns[0] * Direction.x + Columns[1] * Direction.y + Columns[2] * Direction.z;
+    }
+
+    // Not normalized.
+    public float3 TransformNormal(float3 Normal) {
+        return NormalColumns[0] * Normal.x + NormalColumns[1] * Normal.y + NormalColumns[2] * Normal.z;
+    }
+};
+
 public float4 UnpackRgba8Unorm(uint Packed) {
     return float4(
         float((Packed >> 0u) & 0xFFu) / 255.0,
@@ -303,6 +345,9 @@ public struct PbrSurface {
     public float ClearcoatRoughness;
     public float3 ClearcoatN;
     public float ClearcoatNdotV;
+    // The part of the base and the coat highlight that reflections do not already show.
+    public float HighlightShare;
+    public float ClearcoatHighlightShare;
 };
 
 public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
@@ -322,7 +367,8 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float Visibility = VisibilitySmithGgxCorrelated(Surface.NdotV, NdotL, Surface.Roughness);
     float3 F = FresnelSchlick(VdotH, Surface.F0, Surface.F90);
     float3 Kd = 1.0 - F;
-    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + D * Visibility * F * Surface.EnergyCompensation) * NdotL;
+    float3 Highlight = D * Visibility * F * Surface.EnergyCompensation * Surface.HighlightShare;
+    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) * NdotL;
     if (Surface.ClearcoatFactor <= 0.0) {
         return Base * Radiance;
     }
@@ -332,7 +378,7 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float CoatD = DistributionGgx(CoatNdotH, Surface.ClearcoatRoughness);
     float CoatVisibility =
         VisibilitySmithGgxCorrelated(Surface.ClearcoatNdotV, CoatNdotL, Surface.ClearcoatRoughness);
-    return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL) * Radiance;
+    return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL * Surface.ClearcoatHighlightShare) * Radiance;
 }
 
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,

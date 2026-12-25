@@ -103,49 +103,82 @@ namespace {
 constexpr f32 MinCurveKeySpacingSec = 1.0f / 45.0f;
 constexpr f32 MaxCurveKeySpacingSec = 1.0f / 20.0f;
 
-core::Vec3 CatmullRom(const core::Vec3& P0, const core::Vec3& P1, const core::Vec3& P2, const core::Vec3& P3, f32 T) {
-    const f32 T2 = T * T;
-    const f32 T3 = T2 * T;
-    return 0.5f *
-        ((2.0f * P1) + ((P2 - P0) * T) + ((2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T2) +
-         ((-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T3));
-}
-
-core::Quat CatmullRom(core::Quat P0, const core::Quat& P1, core::Quat P2, core::Quat P3, f32 T) {
-    if (glm::dot(P0, P1) < 0.0f) {
-        P0 = -P0;
-    }
-    if (glm::dot(P2, P1) < 0.0f) {
-        P2 = -P2;
-    }
-    if (glm::dot(P3, P2) < 0.0f) {
-        P3 = -P3;
-    }
-    const core::Vec4 A{P0.x, P0.y, P0.z, P0.w};
-    const core::Vec4 B{P1.x, P1.y, P1.z, P1.w};
-    const core::Vec4 C{P2.x, P2.y, P2.z, P2.w};
-    const core::Vec4 D{P3.x, P3.y, P3.z, P3.w};
-    const f32 T2 = T * T;
-    const f32 T3 = T2 * T;
-    const core::Vec4 R = 0.5f *
-        ((2.0f * B) + ((C - A) * T) + ((2.0f * A - 5.0f * B + 4.0f * C - D) * T2) +
-         ((-A + 3.0f * B - 3.0f * C + D) * T3));
-    return core::SafeNormalizeQuat(core::Quat{R.w, R.x, R.y, R.z});
-}
-
 // The keys around a time: it lies between From and To, Alpha of the way.
 struct ChannelKeys {
     u32 Before = 0;
     u32 From = 0;
     u32 To = 0;
     u32 After = 0;
+    // How long the spans before and after this one are, in lengths of this one.
+    f32 SpanBefore = 1.0f;
+    f32 SpanAfter = 1.0f;
     f32 Alpha = 0.0f;
     bool Curved = false;
 };
 
+// A key without a neighbour, or with one at its own time (a cut), counts as its own neighbour one span away.
+[[nodiscard]] ChannelKeys FindChannelKeys(
+    std::span<const f32> Times,
+    f32 TimeSec,
+    asset::AnimationInterpolation Interpolation
+) {
+    const auto [From, To, Alpha] = FindClipKeySegment(Times, TimeSec, Interpolation);
+    const f32 SpanSec = Times[To] - Times[From];
+    ChannelKeys Keys{
+        .Before = From,
+        .From = From,
+        .To = To,
+        .After = To,
+        .Alpha = Alpha,
+        .Curved = Interpolation == asset::AnimationInterpolation::Linear && To > From &&
+            SpanSec > MinCurveKeySpacingSec && SpanSec <= MaxCurveKeySpacingSec,
+    };
+    if (Keys.Curved && From > 0u && Times[From] > Times[From - 1u]) {
+        Keys.Before = From - 1u;
+        Keys.SpanBefore = (Times[From] - Times[From - 1u]) / SpanSec;
+    }
+    if (Keys.Curved && To + 1u < Times.size() && Times[To + 1u] > Times[To]) {
+        Keys.After = To + 1u;
+        Keys.SpanAfter = (Times[To + 1u] - Times[To]) / SpanSec;
+    }
+    return Keys;
+}
+
+// Catmull-Rom through four keys, each at its own time: between two far neighbours a short span stays nearly straight.
+template <typename VectorType>
+[[nodiscard]] VectorType CurveThrough(
+    const ChannelKeys& Keys,
+    const VectorType& Before,
+    const VectorType& From,
+    const VectorType& To,
+    const VectorType& After
+) {
+    const VectorType Step = To - From;
+    const VectorType LeaveFrom =
+        ((From - Before) / Keys.SpanBefore + Step * Keys.SpanBefore) / (Keys.SpanBefore + 1.0f);
+    const VectorType ReachTo = (Step * Keys.SpanAfter + (After - To) / Keys.SpanAfter) / (1.0f + Keys.SpanAfter);
+    const f32 T = Keys.Alpha;
+    const f32 T2 = T * T;
+    const f32 T3 = T2 * T;
+    return From + LeaveFrom * (T3 - 2.0f * T2 + T) + Step * (3.0f * T2 - 2.0f * T3) + ReachTo * (T3 - T2);
+}
+
 template <typename ReadKeyFunction>
-auto CurveBetween(const ChannelKeys& Keys, const ReadKeyFunction& ReadKey) {
-    return CatmullRom(ReadKey(Keys.Before), ReadKey(Keys.From), ReadKey(Keys.To), ReadKey(Keys.After), Keys.Alpha);
+[[nodiscard]] core::Vec3 CurveBetweenPoints(const ChannelKeys& Keys, const ReadKeyFunction& ReadKey) {
+    return CurveThrough(Keys, ReadKey(Keys.Before), ReadKey(Keys.From), ReadKey(Keys.To), ReadKey(Keys.After));
+}
+
+template <typename ReadKeyFunction>
+[[nodiscard]] core::Quat CurveBetweenRotations(const ChannelKeys& Keys, const ReadKeyFunction& ReadKey) {
+    const auto NextTo = [&](u32 Key, const core::Vec4& Neighbour) {
+        const core::Quat Rotation = ReadKey(Key);
+        const core::Vec4 Value{Rotation.x, Rotation.y, Rotation.z, Rotation.w};
+        return glm::dot(Value, Neighbour) < 0.0f ? -Value : Value;
+    };
+    const core::Vec4 From = NextTo(Keys.From, core::Vec4{0.0f});
+    const core::Vec4 To = NextTo(Keys.To, From);
+    const core::Vec4 Shown = CurveThrough(Keys, NextTo(Keys.Before, From), From, To, NextTo(Keys.After, To));
+    return core::SafeNormalizeQuat(core::Quat{Shown.w, Shown.x, Shown.y, Shown.z});
 }
 
 }  // namespace
@@ -173,19 +206,7 @@ void SampleAnimationClip(
         if (!ChannelTimes) {
             continue;
         }
-        const std::span<const f32> Times = *ChannelTimes;
-        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
-
-        const f32 KeySpacingSec = Times[Frame1] - Times[Frame0];
-        const ChannelKeys Keys{
-            .Before = Frame0 > 0u ? Frame0 - 1u : Frame0,
-            .From = Frame0,
-            .To = Frame1,
-            .After = std::min(Frame1 + 1u, Ch.SampleCount - 1u),
-            .Alpha = Alpha,
-            .Curved = Ch.Interpolation == asset::AnimationInterpolation::Linear && Frame1 > Frame0 &&
-                KeySpacingSec > MinCurveKeySpacingSec && KeySpacingSec <= MaxCurveKeySpacingSec,
-        };
+        const ChannelKeys Keys = FindChannelKeys(*ChannelTimes, EvaluationTime, Ch.Interpolation);
         const auto Vec3Key = [&](u32 Key) {
             return ReadVec3At(Clip.KeyframeValues, Ch.FirstValueIndex + Key * 3u);
         };
@@ -196,15 +217,16 @@ void SampleAnimationClip(
         JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
         switch (Ch.TargetProperty) {
             case asset::AnimationTargetProperty::Translation:
-                TargetJoint.Translation =
-                    Keys.Curved ? CurveBetween(Keys, Vec3Key) : glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Alpha);
+                TargetJoint.Translation = Keys.Curved ? CurveBetweenPoints(Keys, Vec3Key)
+                                                      : glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Keys.Alpha);
                 break;
             case asset::AnimationTargetProperty::Rotation:
-                TargetJoint.Rotation = Keys.Curved ? CurveBetween(Keys, QuatKey)
-                                                   : core::SlerpShortest(QuatKey(Keys.From), QuatKey(Keys.To), Alpha);
+                TargetJoint.Rotation = Keys.Curved
+                    ? CurveBetweenRotations(Keys, QuatKey)
+                    : core::SlerpShortest(QuatKey(Keys.From), QuatKey(Keys.To), Keys.Alpha);
                 break;
             case asset::AnimationTargetProperty::Scale:
-                TargetJoint.Scale = glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Alpha);
+                TargetJoint.Scale = glm::mix(Vec3Key(Keys.From), Vec3Key(Keys.To), Keys.Alpha);
                 break;
             case asset::AnimationTargetProperty::MorphWeights:
             case asset::AnimationTargetProperty::CameraOrbit:

@@ -108,32 +108,20 @@ struct EditorSession::ImplState {
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
     bool HadWindowFocus = true;
+    f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
     // Where the 3D view was laid out in the shell; nothing while it is not shown.
     std::optional<ui::UiNodeRect> ViewportRect;
 
-    std::vector<std::string> LoadableScenes;
-    std::vector<GameProjectScene> OtherProjectScenes;
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
+    // The prefab the Make Prefab Variant dialog is about.
+    std::string VariantBase;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 {
-        File,
-        LoadScene,
-        Edit,
-        Create,
-        View,
-        Visualization,
-        Show,
-        Window,
-        Help,
-        PlayOptions,
-        Snap,
-        Count
-    };
+    enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
@@ -153,10 +141,10 @@ struct EditorSession::ImplState {
     DialogPanel Dialog{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
-    PerformancePanel Performance;
-    ChangesPanel UnsavedChanges;
+    PerformancePanel Performance{Editor};
+    ChangesPanel UnsavedChanges{Editor};
     TimelinePanel Timeline;
-    ParticlePanel Particles;
+    ParticlePanel Particles{Editor.Shell};
     OpenParticleEffect Effect;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
@@ -191,7 +179,11 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const;
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
-    void PickSceneFromMenu(const std::string& ScenePath);
+    // Opens a scene once unsaved changes are settled, or asks to reopen in the game it needs.
+    void PickScene(const std::string& ScenePath);
+    void AskToReopenInGame(const std::string& ScenePath, std::string Module);
+    // Every scene of the Load Scene dialog: this game's, then the other games', then the engine's.
+    [[nodiscard]] std::vector<DialogChoice> ListSceneChoices();
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     // Between frames: the chat swaps in the game code it built.
     void SwapGameCodeIfBuilt();
@@ -212,6 +204,8 @@ struct EditorSession::ImplState {
     // Play control and shortcut commands (EditorSessionCommands.cpp).
     void ShowFailure(const core::Result<void>& Done);
     void SetPaused(bool Paused);
+    // Play has started, or a cutscene is shown while editing.
+    [[nodiscard]] bool CanStop() const;
     void StopPlay();
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
@@ -222,6 +216,12 @@ struct EditorSession::ImplState {
     // The Timeline page over the play a rewind goes back over; its requests rewind, pause or step.
     [[nodiscard]] TimelineView DescribeRewindTimeline() const;
     void RunTimelineRequest(const TimelineRequest& Request);
+    // The Timeline page while editing: a cutscene of the scene, shown without playing the game
+    // (EditorSessionSequence.cpp). The selected entity's, or else the first one; invalid for a scene without one.
+    [[nodiscard]] world::EntityId FindTimelineSequence() const;
+    [[nodiscard]] TimelineView DescribeSequenceTimeline(world::EntityId Player) const;
+    void RunSequenceRequest(world::EntityId Player, const TimelineRequest& Request);
+    [[nodiscard]] bool IsSequenceCameraUsed() const;
     // The mouse wheel over the Timeline page moves its window sideways.
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
@@ -232,9 +232,9 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
     void DuplicateSelected();
     void DeleteSelected();
-    // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
-    // selects it.
-    void CreateEntity(std::string_view Name, core::Json Components);
+    // Create menu: spawns an entity (a built-in primitive's mesh path, or empty) with these components where the
+    // middle of the 3D view hits the scene, and selects it.
+    void CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components);
     // Runs edit_undo or edit_redo and says in the status bar what changed.
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
@@ -242,14 +242,12 @@ struct EditorSession::ImplState {
     // Shell menus and buttons (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
-    void ReadLoadableScenes();
     void UpdateMenus(EditorShellResource& State);
     // Every row of every menu, for the command search.
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
@@ -264,6 +262,10 @@ struct EditorSession::ImplState {
     // Opens a dialog about the active selected entity, or says to select one.
     void OpenForSelected(EditorDialog Kind);
     void MakePrefabOfSelected();
+    // The prefab of the selected instance, else the prefab open by itself, else empty.
+    [[nodiscard]] std::string FindVariantBase() const;
+    void OpenVariantDialog();
+    void MakePrefabVariant();
     // Runs Then now when nothing is unsaved, or after the person chose to save or not to. LeavesEditor also counts
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
@@ -278,6 +280,8 @@ struct EditorSession::ImplState {
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
+    // A scene is picked, or the search field holds the path of a file that is not listed.
+    [[nodiscard]] bool CanLoadScene() const;
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
     // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.
@@ -343,6 +347,7 @@ struct EditorSession::ImplState {
     void PlaceViewport();
     // The hint and frame over the 3D view: who has the input, and the play state.
     void UpdateViewportHint();
+    void UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec);
     // True when the pointer is on the 3D view and no shell menu covers it.
     [[nodiscard]] bool IsPointerOnViewport() const;
     void UpdateViewportFocus(const platform::InputFrame& Input);
@@ -357,6 +362,8 @@ struct EditorSession::ImplState {
     // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
     void UpdateViewportPointer(const platform::InputFrame& Input);
     [[nodiscard]] std::optional<ViewportView> FindViewportView() const;
+    // The selected entities; none through a cutscene's camera, which shows the picture alone.
+    [[nodiscard]] std::span<const world::EntityId> ListMarkedEntities() const;
     // Nothing while the gizmo is not shown.
     [[nodiscard]] std::optional<GizmoPose> FindGizmoPose() const;
     void BeginGizmoDrag(const ViewportView& View, const GizmoPose& Pose, GizmoHandle Handle, core::Vec2 Pointer);

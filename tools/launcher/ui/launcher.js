@@ -7,12 +7,13 @@ const host = window.chrome.webview;
 const byId = (id) => document.getElementById(id);
 const send = (action, details = {}) => host.postMessage({ action, ...details });
 
-const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Uninstalling"];
+const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Removing", "Uninstalling"];
 
 const PHASE_NAMES = {
   Downloading: "파일을 받는 중",
   Installing: "설치하는 중",
   Verifying: "파일을 검사하는 중",
+  Removing: "지우는 중",
   Uninstalling: "제거하는 중",
 };
 
@@ -25,9 +26,14 @@ const FAILURES = {
 };
 
 // The programs with a picture (<name>.webp) and an icon (<name>_icon.webp) of their own; others show the Editor's.
-const PICTURED = ["editor", "first_person_sample", "third_person_sample", "template_3d"];
+const PICTURED = ["editor", "first_person_sample", "showcase_ui", "template_3d", "third_person_sample"];
 
 const QUESTIONS = {
+  remove: {
+    title: "이 게임을 지울까요?",
+    text: "언제든 다시 받을 수 있습니다. 직접 고친 파일은 지우지 않고 따로 보관합니다.",
+    accept: "지우기",
+  },
   repair: {
     title: "파일을 검사할까요?",
     text: "바뀌었거나 없는 파일을 처음 상태로 되돌립니다. 직접 고친 파일은 지우지 않고 따로 보관합니다.",
@@ -87,6 +93,10 @@ function showPicture(name) {
   });
 }
 
+function isInstalled(product) {
+  return product?.is_installed || state.phase === "NotInstalled";
+}
+
 function drawProducts() {
   const names = state.products.map((product) => product.name).join();
   const list = byId("products");
@@ -111,7 +121,9 @@ function drawProducts() {
   }
   const selected = getSelectedProduct();
   [...list.children].forEach((button, index) => {
-    button.setAttribute("aria-pressed", String(state.products[index] === selected));
+    const product = state.products[index];
+    button.setAttribute("aria-pressed", String(product === selected));
+    button.classList.toggle("absent", !isInstalled(product));
   });
   setText("product-title", selected?.display_name ?? "");
   setText("product-description", selected?.description ?? "");
@@ -171,6 +183,15 @@ function getMessage() {
   if (state.is_offline) {
     return { text: FAILURES.NotFound, isFailure: true };
   }
+  const product = getSelectedProduct();
+  if (["Ready", "UpdateAvailable"].includes(state.phase) && !isInstalled(product)) {
+    if (product.disk_bytes > state.free_bytes) {
+      return { text: `디스크에 ${formatBytes(product.disk_bytes)}가 비어 있어야 받을 수 있습니다.`, isFailure: true };
+    }
+    const update = state.phase === "UpdateAvailable" ? ` 새 버전 ${state.latest_version}도 함께 받습니다.` : "";
+    const sizes = `받을 크기 ${formatBytes(product.download_bytes)}, 필요한 공간 ${formatBytes(product.disk_bytes)}.`;
+    return { text: `${sizes}${update}`, isFailure: false };
+  }
   if (state.phase === "UpdateAvailable") {
     const size = state.update_download_bytes ? ` (${formatBytes(state.update_download_bytes)})` : "";
     return { text: `새 버전 ${state.latest_version}${size}`, isFailure: false };
@@ -191,6 +212,11 @@ function getMainButton() {
       ? { label: "닫기", run: () => send("close") }
       : { label: "제거", run: () => send("uninstall") };
   }
+  const product = getSelectedProduct();
+  if (["Ready", "UpdateAvailable"].includes(state.phase) && !isInstalled(product)) {
+    const hasSpace = product.disk_bytes <= state.free_bytes;
+    return { label: "받기", run: hasSpace ? () => send("get", { product: product.name }) : null };
+  }
   switch (state.phase) {
     case "Checking":
       return { label: "확인하는 중", run: null };
@@ -204,15 +230,13 @@ function getMainButton() {
       return { label: "일시정지", run: () => send("pause") };
     case "Uninstalled":
       return { label: "닫기", run: () => send("close") };
-    case "Ready": {
-      const product = getSelectedProduct();
+    case "Ready":
       if (state.is_engine_running) {
         return { label: "실행 중", run: null };
       }
       return product?.is_game
         ? { label: "플레이", run: () => send("start", { product: product.name }) }
         : { label: "에디터 열기", run: () => send("edit", { product: product?.name }) };
-    }
     default:
       return null;
   }
@@ -243,7 +267,9 @@ function drawAction() {
 
 function drawMenu() {
   const isBusy = BUSY_PHASES.includes(state.phase);
-  byId("edit-button").hidden = !getSelectedProduct()?.is_game;
+  const product = getSelectedProduct();
+  byId("edit-button").hidden = !product?.is_game || !isInstalled(product);
+  byId("remove-button").hidden = !product?.is_removable;
   byId("edit-button").disabled = state.phase !== "Ready" || state.is_engine_running;
   for (const button of document.querySelectorAll('#menu [data-action="check"], #menu [data-confirm]')) {
     button.disabled = isBusy || state.is_engine_running;
@@ -287,7 +313,7 @@ function ask(action) {
   setText("confirm-accept", question.accept);
   byId("confirm-accept").onclick = () => {
     byId("confirm").close();
-    send(action);
+    send(action, { product: getSelectedProduct()?.name });
   };
   byId("confirm").showModal();
 }

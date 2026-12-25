@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -880,7 +881,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(Graph);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(core::PathText{Graph});
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const i32 Ticks = 480;

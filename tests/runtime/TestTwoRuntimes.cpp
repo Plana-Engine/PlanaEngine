@@ -82,13 +82,11 @@ struct Instance {
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(Setup.InstanceName, Setup.ScenePath);
     Config.RandomSeed = Setup.RandomSeed;
     Config.WorkerThreads = 2;
-    if (Result.Module != nullptr) {
-        Config.GameModule = Result.Module.get();
-    } else {
-        plana::test::UsePlayerInputGame(Config);
-    }
     Result.Engine = std::make_unique<runtime::Runtime>();
-    REQUIRE(Result.Engine->Initialize(Config));
+    const core::Result<void> Started = Result.Module != nullptr
+        ? Result.Engine->Initialize(Config, Result.Module.get())
+        : plana::test::StartPlayerInputGame(*Result.Engine, Config);
+    REQUIRE(Started);
     for (const platform::InputFrame& Frame : BuildInputScript(Setup.MirrorInput)) {
         Result.Engine->GetPlatform().InjectInput(Frame);
     }

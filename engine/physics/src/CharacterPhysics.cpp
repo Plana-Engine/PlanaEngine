@@ -176,7 +176,10 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         )
             .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Describe("Velocity of the ground that carries it, a lift or a moving platform")
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Describe("Speed over the ground it stands on")
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
@@ -578,11 +581,15 @@ void ParkCharacter(
     CharacterControllerRuntimeComponent& CharacterRun,
     SnapVelocity Velocity
 ) {
-    CharacterRun.HorizontalSpeedMps = 0.0f;
-    CharacterRun.IsGrounded = false;
-    if (Velocity == SnapVelocity::Clear) {
-        CharacterRun.VelocityMps = core::Vec3{0.0f};
-    }
+    // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
+    CharacterRun = CharacterControllerRuntimeComponent{
+        .State = CharacterRun.State,
+        .VelocityMps = Velocity == SnapVelocity::Clear ? core::Vec3{0.0f} : CharacterRun.VelocityMps,
+        .GroundTravelM = CharacterRun.GroundTravelM,
+        .StateTimerSec = CharacterRun.StateTimerSec,
+        .RecoveryDurationSec = CharacterRun.RecoveryDurationSec,
+        .UsingCrouchShape = CharacterRun.UsingCrouchShape,
+    };
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
 }
@@ -807,16 +814,21 @@ void StoreCharacterStepResults(
     f32 DeltaSec
 ) {
     const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    // Also while the ground drops away faster than the character falls: it still sticks to that ground.
+    const bool TouchesGround = Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+    CharacterRun.GroundVelocityMps =
+        TouchesGround && !DidJump ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f};
+    CharacterRun.GroundTravelM += core::DVec3{CharacterRun.GroundVelocityMps} * static_cast<f64>(DeltaSec);
     constexpr f32 BlockedHalfLifeSec = 0.05f;
     core::Vec3 BlockedMps = RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
     BlockedMps.y = 0.0f;
     CharacterRun.BlockedVelocityMps =
         glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / BlockedHalfLifeSec));
     CharacterRun.VelocityMps = RequestedVelocity - CharacterRun.BlockedVelocityMps;
-    CharacterRun.HorizontalSpeedMps = std::min(
-        glm::length(core::Vec2{RequestedVelocity.x, RequestedVelocity.z}),
-        glm::length(core::Vec2{CharacterRun.VelocityMps.x, CharacterRun.VelocityMps.z})
-    );
+    const core::Vec3 RequestedMove = RequestedVelocity - CharacterRun.GroundVelocityMps;
+    const core::Vec3 Move = CharacterRun.MoveVelocityMps();
+    CharacterRun.HorizontalSpeedMps =
+        std::min(std::hypot(RequestedMove.x, RequestedMove.z), std::hypot(Move.x, Move.z));
     CharacterRun.IsGrounded = Support.has_value();
     CharacterRun.GroundSurface = Support.value_or(CharacterSupport{}).Surface;
 

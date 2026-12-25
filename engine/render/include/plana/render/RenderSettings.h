@@ -223,6 +223,7 @@ struct RenderPostProcessSettings {
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
+    bool RayTracedShadows = true;
     u32 TextureMaxAnisotropy = 8;
     u32 ReflectionProbeResolution = 128;
     u32 VisualizationMode = interop::VisualizationModeLit;
@@ -256,6 +257,7 @@ struct ToonLightParams {
     f32 AmbientScale = 1.0f;
     // Most light a toon surface takes, as a share of the light the tone mapper shows as display white.
     f32 MaxRatio = 1.0f;
+    // How far ambient light on the face and hair is evened out: toward light from above, and toward the camera.
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowRatio = 0.0f;
     f32 IndirectCameraPullBlend = 0.35f;

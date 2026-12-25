@@ -448,7 +448,8 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--cook-shaders",
         .ValueName = "<DIR>",
-        .Help = "Compile every renderer shader into <DIR> as the SPIR-V a shipping build reads\n"
+        .Help = "Compile every renderer shader, and the custom shaders of the engine and of the\n"
+                "--game-content-root game, into <DIR> as the SPIR-V a shipping build reads\n"
                 "(<shipping executable dir>/shaders/cooked), then exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
@@ -730,11 +731,7 @@ namespace {
 
 }  // namespace
 
-runtime::RuntimeConfig BuildRuntimeConfig(
-    const LaunchOptions& Options,
-    gameplay::IGameModule* GameModule,
-    const runtime::GameProjectConfig& Project
-) {
+runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const runtime::GameProjectConfig& Project) {
     runtime::RuntimeConfig Config{};
     Config.Project = Project;
     if (Options.TickRateHz > 0u) {
@@ -769,7 +766,6 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;
     Config.DeterministicFrameDeltaSec = Options.FrameRateHz > 0u ? 1.0 / static_cast<f64>(Options.FrameRateHz) : 0.0;
-    Config.GameModule = GameModule;
     Config.EnableFrameReadback = !Options.MovieDirectory.empty();
     return Config;
 }
@@ -787,7 +783,7 @@ core::Result<void> StartRuntime(
     gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project
 ) {
-    if (core::Result<void> Started = EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project));
+    if (core::Result<void> Started = EngineRuntime.Initialize(BuildRuntimeConfig(Options, Project), GameModule);
         !Started) {
         return Started;
     }

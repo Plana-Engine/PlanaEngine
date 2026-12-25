@@ -295,10 +295,12 @@ struct AiChatSession::ImplState {
     };
 
     platform::ChildProcess Process;
-    AiChatConfig Config;
+    std::unique_ptr<const AiChatConfig> Config = std::make_unique<const AiChatConfig>();
     std::vector<AiChatEntry> Entries;
     u64 EntriesRevision = 0;
     std::string SessionId;
+    // The conversation that the next launch of the agent continues.
+    std::string SessionToResume;
     // Nothing was said in the open conversation yet, so the agent keeps nothing of it to continue.
     bool ConversationIsEmpty = false;
     std::string AgentTitle;
@@ -361,7 +363,7 @@ struct AiChatSession::ImplState {
     }
 
     [[nodiscard]] const std::string& AgentName() const noexcept {
-        return Config.Agent.DisplayName;
+        return Config->Agent.DisplayName;
     }
 
     void Write(const core::Json& Message) {
@@ -381,7 +383,7 @@ struct AiChatSession::ImplState {
         if (!TakesHttpMcp) {
             return Servers;
         }
-        for (const AiChatMcpServer& Server : Config.McpServers) {
+        for (const AiChatMcpServer& Server : Config->McpServers) {
             Servers.PushBack(
                 {{"type", "http"},
                  {"name", Server.Name},
@@ -396,11 +398,11 @@ struct AiChatSession::ImplState {
     }
 
     [[nodiscard]] core::Json SessionParams() const {
-        core::Json Params{{"cwd", Config.WorkingDirectory}, {"mcpServers", McpServersJson()}};
-        if (TakesSystemPrompt && !Config.Instructions.empty()) {
+        core::Json Params{{"cwd", Config->WorkingDirectory}, {"mcpServers", McpServersJson()}};
+        if (TakesSystemPrompt && !Config->Instructions.empty()) {
             Params["systemPrompt"] = {
                 {"mode", "append"},
-                {"content", core::Json::MakeArray({{{"type", "text"}, {"text", Config.Instructions}}})}
+                {"content", core::Json::MakeArray({{{"type", "text"}, {"text", Config->Instructions}}})}
             };
         }
         return Params;
@@ -431,7 +433,7 @@ struct AiChatSession::ImplState {
     }
 
     void OpenSession() {
-        const std::string& Resume = Config.ResumeSessionId;
+        const std::string& Resume = SessionToResume;
         if (!Resume.empty() && (CanLoadSession || CanResumeSession)) {
             core::Json Params = SessionParams();
             Params["sessionId"] = Resume;
@@ -452,10 +454,10 @@ struct AiChatSession::ImplState {
     }
 
     void StartNewSession() {
-        Config.ResumeSessionId.clear();
+        SessionToResume.clear();
         SessionId.clear();
         Ready = false;
-        InstructionsPending = !TakesSystemPrompt && !Config.Instructions.empty();
+        InstructionsPending = !TakesSystemPrompt && !Config->Instructions.empty();
         ContextUse.reset();
         SendRequest("session/new", SessionParams(), {.Kind = PendingKind::NewSession, .ModeId = {}});
     }
@@ -480,7 +482,7 @@ struct AiChatSession::ImplState {
         ReplayUserEntry.reset();
         StreamingEntry.reset();
         if (ChooseMode) {
-            for (const std::string& Preferred : Config.Agent.PreferredModeIds) {
+            for (const std::string& Preferred : Config->Agent.PreferredModeIds) {
                 if (Preferred == CurrentModeId) {
                     break;
                 }
@@ -509,7 +511,7 @@ struct AiChatSession::ImplState {
         core::Json Prompt = std::move(PromptQueue.front().Prompt);
         PromptQueue.pop_front();
         if (std::exchange(InstructionsPending, false)) {
-            const std::string Text = std::format("{} instructions] {}\n\n", ContextLinePrefix, Config.Instructions);
+            const std::string Text = std::format("{} instructions] {}\n\n", ContextLinePrefix, Config->Instructions);
             Prompt[0]["text"] = Text + *Prompt[0]["text"].AsString();
         }
         PromptInFlight = true;
@@ -527,8 +529,8 @@ struct AiChatSession::ImplState {
 
     void FailOpening(const std::string& Message) {
         Push(AiChatEntryKind::Error, Message, {}, true);
-        if (!Config.Agent.SetupHint.empty()) {
-            Push(AiChatEntryKind::Status, Config.Agent.SetupHint);
+        if (!Config->Agent.SetupHint.empty()) {
+            Push(AiChatEntryKind::Status, Config->Agent.SetupHint);
         }
         ReportUnsentMessages();
         Shutdown();
@@ -572,7 +574,7 @@ struct AiChatSession::ImplState {
         TakesHttpMcp = Capabilities["mcpCapabilities"]["http"].AsBool().value_or(false);
         SignInMethods = ReadSignInMethods(Result["authMethods"]);
         Push(AiChatEntryKind::Status, std::format("Connected to {}", AgentTitle));
-        if (!TakesHttpMcp && !Config.McpServers.empty()) {
+        if (!TakesHttpMcp && !Config->McpServers.empty()) {
             Push(
                 AiChatEntryKind::Error,
                 std::format("{} cannot reach this game: it takes no MCP server over HTTP", AgentName()),
@@ -652,7 +654,7 @@ struct AiChatSession::ImplState {
         for (const core::Json& Method : Offered.Elements()) {
             const std::string Id = StringField(Method, "id");
             const std::string Type = StringField(Method, "type");
-            const std::vector<std::string>& Wanted = Config.Agent.SignInMethodIds;
+            const std::vector<std::string>& Wanted = Config->Agent.SignInMethodIds;
             const bool Known = Type.empty() || Type == "agent" || Type == "terminal";
             if (Known && (Wanted.empty() || std::ranges::contains(Wanted, Id))) {
                 Methods.push_back({
@@ -719,9 +721,9 @@ struct AiChatSession::ImplState {
             SendRequest("authenticate", {{"methodId", Method->Id}}, {.Kind = PendingKind::Authenticate, .ModeId = {}});
             return;
         }
-        platform::ProcessLaunchRequest Request = Config.Program;
+        platform::ProcessLaunchRequest Request = Config->Program;
         Request.Arguments.insert(Request.Arguments.end(), Arguments->begin(), Arguments->end());
-        if (const core::Result<void> Started = SignInProcess.Start(Request, Config.WorkingDirectory); !Started) {
+        if (const core::Result<void> Started = SignInProcess.Start(Request, Config->WorkingDirectory); !Started) {
             AskAgainToSignIn(Started.error().Message);
             return;
         }
@@ -771,7 +773,7 @@ struct AiChatSession::ImplState {
 
     // Starts the agent's process and opens a conversation; messages that wait are kept.
     [[nodiscard]] core::Result<void> Launch() {
-        if (core::Result<void> Started = Process.Start(Config.Program, Config.WorkingDirectory); !Started) {
+        if (core::Result<void> Started = Process.Start(Config->Program, Config->WorkingDirectory); !Started) {
             return Started;
         }
         Running = true;
@@ -786,7 +788,7 @@ struct AiChatSession::ImplState {
         StderrTail.clear();
         StreamingEntry.reset();
         ReplayUserEntry.reset();
-        SessionId = Config.ResumeSessionId;
+        SessionId = SessionToResume;
         ConversationIsEmpty = false;
         AgentTitle.clear();
         Modes.clear();
@@ -874,7 +876,7 @@ struct AiChatSession::ImplState {
             return;
         }
         ReplayUserEntry.reset();
-        if (!StreamingEntry.has_value() || *StreamingEntry + 1u != Entries.size()) {
+        if (!StreamingEntry.has_value()) {
             Push(AiChatEntryKind::Assistant, {});
             StreamingEntry = Entries.size() - 1u;
         }
@@ -993,7 +995,8 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
     if (Impl->Running) {
         return {};
     }
-    Impl->Config = Config;
+    Impl->Config = std::make_unique<const AiChatConfig>(Config);
+    Impl->SessionToResume = Config.ResumeSessionId;
     const bool ResumesShown =
         !Impl->Entries.empty() && !Config.ResumeSessionId.empty() && Impl->SessionId == Config.ResumeSessionId;
     if (core::Result<void> Started = Impl->Launch(); !Started) {

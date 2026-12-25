@@ -1,65 +1,6 @@
 // Lights the surface a ray hits: probe rays and reflection rays share it. The including file sets SceneRayMask to the
 // meshes its rays can hit.
-static const uint StaticVertexWords = 12u;
-
-uint LoadVertexWord(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    const uint Index = Vertex * StaticVertexWords + Word;
-    return GiUintBuffers[NonUniformResourceIndex(Globals.VertexBufferBindless)][Index];
-}
-
-float3 LoadVertexFloat3(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    return asfloat(uint3(LoadVertexWord(Globals, Vertex, Word), LoadVertexWord(Globals, Vertex, Word + 1u),
-                         LoadVertexWord(Globals, Vertex, Word + 2u)));
-}
-
-float2 LoadVertexUv(GpuSceneGlobals Globals, uint Vertex) {
-    return asfloat(uint2(LoadVertexWord(Globals, Vertex, 10u), LoadVertexWord(Globals, Vertex, 11u)));
-}
-
-uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
-    return GiUintBuffers[NonUniformResourceIndex(Globals.IndexBufferBindless)][Index];
-}
-
-// Whether a ray stops at a triangle of a cut-out material, by the same test as in the shadow maps.
-bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics) {
-    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
-    GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
-    const uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    const uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
-                                LoadIndex(Globals, FirstIndex + 2u));
-    const uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
-    const float2 Uv = LoadVertexUv(Globals, Vertices.x) * (1.0 - Barycentrics.x - Barycentrics.y) +
-                      LoadVertexUv(Globals, Vertices.y) * Barycentrics.x +
-                      LoadVertexUv(Globals, Vertices.z) * Barycentrics.y;
-    const float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
-                            .SampleLevel(Uv * Instance.UvScale, 0.0)
-                            .a *
-                        Material.BaseColorFactor.a * Instance.TintColor.a;
-    return Alpha >= Material.GetAlphaCutoff();
-}
-
-void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout RayQuery<Flags> Query) {
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
-    while (Query.Proceed()) {
-        if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-            IsSolidAt(Globals, Query.CandidateInstanceID() + Query.CandidateGeometryIndex(),
-                      Query.CandidatePrimitiveIndex(), Query.CandidateTriangleBarycentrics())) {
-            Query.CommitNonOpaqueTriangleHit();
-        }
-    }
-}
-
-bool IsOccluded(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance) {
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
-    RayDesc Ray;
-    Ray.Origin = Origin;
-    Ray.Direction = Direction;
-    Ray.TMin = 0.0;
-    Ray.TMax = Distance;
-    TraceScene(Globals, Ray, Query);
-    return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
-}
+#include "SceneRays.slang"
 
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
@@ -90,7 +31,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunNdotL = dot(N, SunL);
     if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
-        !IsOccluded(Globals, Origin, SunL, GiMissDistance)) {
+        !TraceBlocker(Globals, Origin, SunL, GiMissDistance, SceneRayMask).hasValue) {
         Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w * SunNdotL);
     }
     for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
@@ -105,24 +46,24 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
             continue;
         }
         float LightDistance = length(Light.PositionAndRange.xyz - Origin);
-        if (!IsOccluded(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0))) {
+        uint Mask = HasSourceMesh(Light) ? SceneRayMask & ~RayMaskLightSource : SceneRayMask;
+        if (!TraceBlocker(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0), Mask).hasValue) {
             Sum += Radiance * NdotL;
         }
     }
     return Sum;
 }
 
+// LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, uint InstanceIndex,
-                uint PrimitiveIndex, float2 Barycentrics, out bool OutBackFace) {
+                uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare, out bool OutBackFace) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
-    uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
-                          LoadIndex(Globals, FirstIndex + 2u));
-    uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
-    float3 Weights = float3(1.0 - Barycentrics.x - Barycentrics.y, Barycentrics.x, Barycentrics.y);
+    const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
+    const uint3 Vertices = Corners.Vertices;
+    const float3 Weights = Corners.Weights;
 
     float3 P0 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.x, 0u), 1.0)).xyz;
     float3 P1 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.y, 0u), 1.0)).xyz;
@@ -148,17 +89,18 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     }
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
-    float2 MeshUv = LoadVertexUv(Globals, Vertices.x) * Weights.x + LoadVertexUv(Globals, Vertices.y) * Weights.y +
-                    LoadVertexUv(Globals, Vertices.z) * Weights.z;
-    float2 Uv = SurfaceUv(Globals, Material, MeshUv, HitP, GeomN) * Instance.UvScale;
+    float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
     float3 BaseColor = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
-                       Material.BaseColorFactor.rgb * Instance.TintColor.rgb;
+                       Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *
-                      Material.EmissiveAndNormalScale.xyz;
+                      Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
+        Emissive *= LightSourceShare;
+    }
     if (Material.ShadingModel == ShadingModelUnlit) {
         return BaseColor + Emissive;
     }

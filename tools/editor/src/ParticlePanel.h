@@ -18,6 +18,8 @@
 
 namespace plana::editor {
 
+class EditorShell;
+
 // The particle effect open by itself, as particle_inspect shows it. Path is empty while something else is open.
 struct OpenParticleEffect {
     std::string Path;
@@ -34,6 +36,9 @@ struct OpenParticleEffect {
 
 class ParticlePanel {
 public:
+    explicit ParticlePanel(const EditorShell& InShell)
+        : Shell(InShell) {}
+
     // One thing that can be added to the effect.
     struct Addition {
         std::string Label;
@@ -102,6 +107,7 @@ private:
     // By "<list>/<name>", such as "init/Size"; "emitter" and "spawn" alone.
     std::map<std::string, Section, std::less<>> Sections;
     std::optional<ScaleDrag> Drag;
+    const EditorShell& Shell;
 };
 
 }  // namespace plana::editor

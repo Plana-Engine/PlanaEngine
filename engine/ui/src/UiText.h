@@ -114,6 +114,14 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
+[[nodiscard]] std::string LocalizedText(
+    core::StringId Key,
+    const UiTextArgs& Args,
+    const UiStringTable& Table,
+    const UiLocale& Locale,
+    UiTextService& Service
+);
+
 [[nodiscard]] core::Result<void> AddTextSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui

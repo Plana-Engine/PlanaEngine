@@ -14,6 +14,7 @@
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/audio/SoundFile.h"
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/Json.h"
@@ -96,7 +97,7 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
     const test::ScopedTemporaryDirectory Directory("plana_wav_test");
     const std::filesystem::path FilePath = Directory.Path / "tone.wav";
     const std::array<f32, 6> Samples = {0.0f, 1.0f, -1.0f, 0.5f, 2.0f, -3.0f};
-    REQUIRE(cli::WriteWavPcm16(FilePath, Samples, 2, 48000));
+    REQUIRE(audio::WriteWavPcm16(FilePath, Samples, 2, 48000));
 
     const WavContents Wav = ReadWav(FilePath);
     REQUIRE(Wav.Channels == 2u);
@@ -104,9 +105,9 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
     REQUIRE(Wav.BitsPerSample == 16u);
     REQUIRE(Wav.Samples == std::vector<i16>{0, 32767, -32767, 16384, 32767, -32767});
 
-    REQUIRE(!cli::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
-    REQUIRE(!cli::WriteWavPcm16(FilePath, Samples, 0, 48000));
-    const core::Result<void> IntoFolder = cli::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
+    REQUIRE(!audio::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
+    REQUIRE(!audio::WriteWavPcm16(FilePath, Samples, 0, 48000));
+    const core::Result<void> IntoFolder = audio::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
     REQUIRE_FALSE(IntoFolder);
     CHECK(IntoFolder.error().Code == core::ErrorCode::IoFailed);
 }

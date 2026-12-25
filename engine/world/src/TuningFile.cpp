@@ -28,13 +28,17 @@ i32 GetTuningFileSchemaVersion() noexcept {
     return core::CurrentSchemaVersion(TuningFileUpgradeSteps);
 }
 
-std::string TuningConfigPath(const TuningSlot& Slot) {
+std::string TuningFilePath(const TuningSlot& Slot) {
+    return std::format("{}://tuning/{}.json", Slot.GameOwned ? "game" : "engine", Slot.Name);
+}
+
+std::string OldTuningFilePath(const TuningSlot& Slot) {
     return std::format("{}://config/{}.json", Slot.GameOwned ? "game" : "engine", Slot.Name);
 }
 
-const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view LogicalPath) {
+const TuningSlot* FindTuningByFilePath(const World& Source, std::string_view LogicalPath) {
     for (const TuningSlot& Slot : Source.GetTunings()) {
-        if (TuningConfigPath(Slot) == LogicalPath) {
+        if (TuningFilePath(Slot) == LogicalPath) {
             return &Slot;
         }
     }
@@ -118,31 +122,32 @@ core::Result<void> LoadTuningFile(
     if (!Parsed) {
         return core::Fail(Parsed.error().WithContext("tuning"));
     }
-    return ReplaceTuningFromFileJson(Target, Name, *Parsed);
+    if (core::Result<void> Replaced = ReplaceTuningFromFileJson(Target, Name, *Parsed); !Replaced) {
+        return Replaced;
+    }
+    Target.NoteTuningIsAsInFile(Name);
+    return {};
 }
 
 core::Result<void> SaveTuningFile(
-    const World& Source,
+    World& Source,
     std::string_view Name,
     platform::VirtualFileSystem& Vfs,
     std::string_view Path
 ) {
-    return Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(TuningFileJson(Source, Name)));
+    if (core::Result<void> Written = Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(TuningFileJson(Source, Name)));
+        !Written) {
+        return Written;
+    }
+    Source.NoteTuningIsAsInFile(Name);
+    return {};
 }
 
-core::Json FindUnsavedTuningFields(
-    const World& Source,
-    const TuningSlot& Slot,
-    const platform::VirtualFileSystem& Vfs
-) {
-    const core::Json File = Vfs.ReadJson(TuningConfigPath(Slot)).value_or(core::Json{});
-    const core::Json* const Saved = File.Find("values");
+core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot) {
     core::Json Unsaved = core::Json::MakeObject();
     const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
     for (const auto& [Key, Value] : Live.Members()) {
-        const core::Json* const InFile = Saved != nullptr ? Saved->Find(Key) : nullptr;
-        const core::Json* const FromFile = InFile != nullptr ? InFile : Slot.Defaults.Find(Key);
-        if (FromFile == nullptr || *FromFile != Value) {
+        if (const core::Json* const InFile = Slot.Saved.Find(Key); InFile == nullptr || *InFile != Value) {
             Unsaved[Key] = Value;
         }
     }

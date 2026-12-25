@@ -211,10 +211,9 @@ TEST_CASE(
     SaveGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-save-game", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.SaveDirectory = Saves.Path.string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -272,11 +271,10 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     SaveGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-save-game-replay", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.SaveDirectory = Saves.Path.string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto CurrentState = [&LiveWorld] {
         return std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>()->Current;
@@ -342,10 +340,9 @@ TEST_CASE("A save and a load of one slot in one tick load the old save", "[gamep
     SaveGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-save-and-load", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.SaveDirectory = Saves.Path.string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& World = Engine.GetWorld();
     REQUIRE(Engine.StepFrame());
     World.TryGetResource<ProgressResource>()->KeysFound = 2;
@@ -372,10 +369,9 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
     SaveGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-save-game-broken", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.SaveDirectory = Saves.Path.string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     REQUIRE(Engine.StepFrame());
 
@@ -428,11 +424,10 @@ TEST_CASE(
     RoomJoins = 0;
     RoomGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-save-rooms", "game://scenes/rooms.scene.json");
-    Config.GameModule = &Module;
     Config.GameContentRootDirectory = GameRoot.Path.string();
     Config.SaveDirectory = Saves.Path.string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     REQUIRE(Engine.StepFrame());
     REQUIRE(RoomJoins == 1u);

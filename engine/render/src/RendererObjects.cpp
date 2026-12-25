@@ -9,6 +9,7 @@ struct ObjectFrame {
     core::Mat4 PreviousCameraRelativeModel{1.0f};
     core::Vec3 RootCameraRelative{0.0f};
     f32 MaxScale = 0.0f;
+    MeshWinding Winding = MeshWinding::AsCooked;
 };
 
 ObjectFrame MakeObjectFrame(
@@ -24,6 +25,8 @@ ObjectFrame MakeObjectFrame(
     const f32 ScaleY = glm::length(core::Vec3{Frame.CameraRelativeModel[1]});
     const f32 ScaleZ = glm::length(core::Vec3{Frame.CameraRelativeModel[2]});
     Frame.MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+    const bool Mirrored = glm::determinant(core::Mat3{Frame.CameraRelativeModel}) < 0.0f;
+    Frame.Winding = Mirrored ? MeshWinding::Reversed : MeshWinding::AsCooked;
     return Frame;
 }
 
@@ -79,6 +82,7 @@ u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Sl
         InstanceFlags |= interop::InstanceFlagOverrideShading |
             ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
     }
+    InstanceFlags |= Object.SourceOfLight ? interop::InstanceFlagLightSource : 0u;
     InstanceFlags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
     InstanceFlags |= Slice.AlphaBlend ? interop::InstanceFlagAlphaBlend : 0u;
     if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
@@ -196,6 +200,8 @@ GpuInstanceData MakeSliceInstance(
     Instance.TintColor = Object.TintColor;
     Instance.ShaderParams = Object.ShaderParams;
     Instance.UvScale = Object.UvScale;
+    Instance.EmissionScale = Object.EmissionScale;
+    Instance.SourceOfLight = Object.SourceOfLight.value_or(Instance.SourceOfLight);
     Instance.FirstIndex = Slice.Lods[Lod].FirstIndex;
     Instance.IndexCount = Slice.Lods[Lod].IndexCount;
     Instance.BaseVertex = Slice.BaseVertex;
@@ -283,9 +289,10 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     RenderMeshKind Mesh,
     bool Checker,
     const std::string& MaterialPath,
+    MeshWinding Winding,
     bool WaitForAssetLoad
 ) {
-    GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker);
+    GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker, Winding);
     if (!MaterialPath.empty() && Assets != nullptr) {
         Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, MaterialPath, WaitForAssetLoad);
         Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
@@ -294,19 +301,24 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     return Slice;
 }
 
-std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(const RenderObject& Object) {
+std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(
+    const RenderObject& Object,
+    MeshWinding Winding
+) {
     std::vector<GpuSubmeshDrawSlice> Slices;
     if (Object.CookedMeshPath.empty() || Assets == nullptr) {
         Slices.push_back(ResolveProceduralSlice(
             Object.MeshKind,
             Object.UseBindlessChecker,
             Object.MaterialOverridePath,
+            Winding,
             Object.WaitForAssetLoad
         ));
     } else if (!AssetCache.ResolveCookedMesh(
                    *Assets,
                    Object.CookedMeshPath,
                    Object.MaterialOverridePath,
+                   Winding,
                    Object.WaitForAssetLoad,
                    Slices
                )) {
@@ -397,7 +409,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .Morphs = std::nullopt,
         .ShadowCharacterId = std::nullopt,
     };
-    const std::vector<GpuSubmeshDrawSlice> Slices = ResolveObjectSlices(Object);
+    const std::vector<GpuSubmeshDrawSlice> Slices = ResolveObjectSlices(Object, Prepared.Frame.Winding);
     for (usize SliceIndex = 0; SliceIndex < Slices.size(); ++SliceIndex) {
         AppendSliceInstance(F, Prepared, Slices[SliceIndex], SliceIndex);
     }

@@ -279,6 +279,13 @@ def room(material):
     return part
 
 
+# What pure white in the sign's texture gives off. Internally lit signs measured at night: white 75 to 700 nits, red 8
+# to 100 (United States Sign Council Foundation, "Sign Lighting Impact on the Environment", 2018, appendix A).
+SIGN_NITS = 85.0
+# A white wall in a room lit to 100 lux: 100 / pi. Measured living rooms: 3 to 410 lux, median 23 at the eye
+# (Miller and Kinzey, "Home Nighttime Light Exposures", LD+A, July 2018). Divided by the luminance of each lamp color.
+ROOM_NITS = 31.8
+
 PARTS = {
     "road": road,
     "cross_streets": cross_streets,
@@ -402,11 +409,11 @@ def write_kit(directory, texture_sets):
     materials["steel"] = plain((0.09, 0.09, 0.1), 0.45, 1.0)
     materials["sign_case"] = plain((0.03, 0.03, 0.035), 0.4)
     materials["sign_face"] = textured("sign.png", (0.8, 0.8, 0.8), 0.3)
-    materials["sign_face_lit"] = textured("sign.png", (0.8, 0.8, 0.8), 0.3, ((1.0, 1.0, 1.0), 2.5))
+    materials["sign_face_lit"] = textured("sign.png", (0.8, 0.8, 0.8), 0.3, ((1.0, 1.0, 1.0), SIGN_NITS))
     materials["awning_cloth"] = textured("awning.png", (1.0, 1.0, 1.0), 0.9)
     materials["room_dark"] = textured("room.png", (0.12, 0.12, 0.12), 0.9)
-    materials["room_warm"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((1.0, 0.72, 0.42), 1.1))
-    materials["room_cool"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((0.75, 0.9, 1.0), 0.8))
+    materials["room_warm"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((1.0, 0.72, 0.42), ROOM_NITS / 0.758))
+    materials["room_cool"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((0.75, 0.9, 1.0), ROOM_NITS / 0.875))
 
     names = list(materials)
     data = bytearray()

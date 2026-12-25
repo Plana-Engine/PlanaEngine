@@ -329,7 +329,8 @@ std::vector<EditorCommand> ListDebugCommands(const world::World&) {
             "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
             "stages and its slowest systems, the systems with the most total time (top_systems, "
             "default 5, 0 = all), per-stage CPU time, GPU time per render pass (the last measured "
-            "frame, read without waiting for the GPU), draw counts, long frames and audio underruns. "
+            "frame, read without waiting for the GPU), draw counts, long frames, audio underruns, and the memory of "
+            "the process and the GPU (compare two answers some minutes apart to find a leak). "
             "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
             "recent frames are cleared after this answer"
         ),

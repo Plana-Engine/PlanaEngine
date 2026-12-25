@@ -2,9 +2,10 @@
 
 // Checkpoints: picking up a key saves the game in the "checkpoint" slot (gameplay::SaveGameRequest), and a catch takes
 // the round back there (Chaser.h). The save keeps the entities the prefabs mark Saved (the player character with its
-// keys, memos and place, its camera, the key items, the chaser) and CheckpointResource, a small record of the doors and
-// drawers: they are not saved as entities, because a kinematic mover rests where the scene puts it, so they load as
-// the scene has them and horror_sample.restore_checkpoint unlocks and opens them again on the first tick of play.
+// keys, memos and place, its camera, the key items) and CheckpointResource, a small record of the doors and drawers:
+// they are not saved as entities, because a kinematic mover rests where the scene puts it, so they load as the scene
+// has them and horror_sample.restore_checkpoint unlocks and opens them again on the first tick of play.
+// The chaser is not saved: it starts over at its marker (Chaser.h).
 
 #include <string_view>
 #include <vector>

@@ -141,6 +141,7 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ShowIncludesLauncher.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerCache.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VisualStudioSolution.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildRecord.cmake")
 
 # ------------------------------------------------------------------------------
 # Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)

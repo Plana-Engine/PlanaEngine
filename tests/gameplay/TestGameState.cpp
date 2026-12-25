@@ -137,9 +137,8 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
 
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
@@ -205,9 +204,8 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-first-request");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -226,9 +224,8 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
 
     FlowGameModule UnknownModule;
     runtime::RuntimeConfig UnknownConfig = test::MakeHeadlessConfig("plana-game-state-first-unknown");
-    UnknownConfig.GameModule = &UnknownModule;
     runtime::Runtime UnknownEngine;
-    REQUIRE(UnknownEngine.Initialize(UnknownConfig));
+    REQUIRE(UnknownEngine.Initialize(UnknownConfig, &UnknownModule));
     world::World& UnknownWorld = UnknownEngine.GetWorld();
     UnknownWorld.AddOrReplace<gameplay::GameStartComponent>(UnknownWorld.Spawn("GameStart"));
     REQUIRE(UnknownWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
@@ -246,9 +243,8 @@ TEST_CASE("Game state: a player's character stops when the state that moved it e
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-stop");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& World = Engine.GetWorld();
     const auto AddWalker = [&World](const char* Name) {
         const world::EntityId Walker = World.Spawn(Name);
@@ -279,9 +275,8 @@ TEST_CASE("Game state: a new level without a GameStart enters no state until the
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-new-level");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -337,9 +332,8 @@ TEST_CASE(
     FlowGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-scene-load", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -509,8 +503,7 @@ struct PauseSession {
         std::ofstream(GameRoot.Path / "scenes" / "pause.scene.json", std::ios::binary) << PauseScene;
         Config.InitialScenePath = PauseScenePath;
         Config.GameContentRootDirectory = GameRoot.Path.string();
-        Config.GameModule = &Module;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         REQUIRE(Engine.PatchTuning(
             "input_bindings",
             {{"contexts", {{"Default", {{"actions", {{"jump", {"Space"}}, {"interact", {"KeyE"}}}}}}}}}

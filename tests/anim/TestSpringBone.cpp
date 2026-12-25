@@ -251,7 +251,6 @@ struct SolverHarness {
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
     Config.EnableHotReload = false;
-    test::UsePlayerInputGame(Config);
     return Config;
 }
 
@@ -1482,8 +1481,8 @@ TEST_CASE(
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_springbone_hotreload");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
-    std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    const std::filesystem::path ConfigPath = TemporaryContent / "config" / "spring_bone.json";
+    std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
+    const std::filesystem::path ConfigPath = TemporaryContent / "tuning" / "spring_bone.json";
 
     const auto WriteConfig = [&](const core::Json& Root) {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
@@ -1502,13 +1501,13 @@ TEST_CASE(
 
     const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("spring_bone");
     REQUIRE(Domain != nullptr);
-    CHECK(world::TuningConfigPath(*Domain) == "engine://config/spring_bone.json");
+    CHECK(world::TuningFilePath(*Domain) == "engine://tuning/spring_bone.json");
     CHECK(
         world::SaveTuningFile(
             Engine.GetWorld(),
             "spring_bone",
             Engine.GetVfs(),
-            "engine://config/spring_bone_saved.json"
+            "engine://tuning/spring_bone_saved.json"
         )
     );
     const auto& Params = Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
@@ -1578,7 +1577,7 @@ TEST_CASE(
     CHECK(Params.Wind.Strength == Catch::Approx(0.91f));
     CHECK(Params.Wind.Direction.z == Catch::Approx(1.0f));
     CHECK(Params.MaxTailSpeedMps == Catch::Approx(9.0f));
-    CHECK(Params.StiffnessScale == Catch::Approx(1.0f));
+    CHECK(Params.StiffnessScale == Catch::Approx(1.5f));
 
     {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
@@ -1606,7 +1605,7 @@ TEST_CASE(
     constexpr i32 FrameCount = 90;
     const auto RunVariant = [&](Variant Mode, core::Json& OutAnimationInspect, core::Json& OutEntityInspect) {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
+        REQUIRE(test::StartPlayerInputGame(Engine, MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
         world::World& W = Engine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
@@ -1839,7 +1838,7 @@ TEST_CASE(
                                  runtime::Runtime& OutEngine,
                                  std::vector<u64>& OutFrameHashes,
                                  u32& OutMaxSimulatedJoints) {
-        REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
+        REQUIRE(test::StartPlayerInputGame(OutEngine, MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
 
         REQUIRE(OutEngine.PatchTuning(
             "spring_bone",

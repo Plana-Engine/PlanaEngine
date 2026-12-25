@@ -33,6 +33,7 @@ struct RenderTuningParams {
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
 
+    bool RayTracedShadows = true;
     i32 SunShadowMapResolution = 2048;
     f32 SunShadowCascadeSplitBlend = 0.65f;
     i32 LocalShadowMaxLights = 8;

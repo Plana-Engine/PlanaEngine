@@ -33,49 +33,6 @@
       }
     },
     {
-      "name": "content_refresh",
-      "components": {
-        "Button": {
-          "style": "editor_tool"
-        },
-        "ChildOf": {
-          "parent": "content_toolbar"
-        },
-        "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [4, 4, 4, 4],
-          "flex_shrink_factor": 0,
-          "height": "20px",
-          "justify_content": "Center",
-          "padding_left": "10px",
-          "padding_right": "10px"
-        },
-        "Panel": {
-          "style": "editor_tool"
-        },
-        "UiAction": {
-          "name": "editor.content_refresh"
-        }
-      }
-    },
-    {
-      "name": "content_refresh_text",
-      "components": {
-        "ChildOf": {
-          "parent": "content_refresh"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.content.refresh"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        }
-      }
-    },
-    {
       "name": "content_engine",
       "components": {
         "Button": {

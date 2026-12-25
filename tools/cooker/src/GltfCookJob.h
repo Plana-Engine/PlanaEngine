@@ -60,6 +60,21 @@ struct MaterialTextureSlot {
     void Set(const std::pair<std::string, core::Uuid>& Cooked);
 };
 
+// The emission of a mesh added up over its area, triangle by triangle.
+struct EmissionSum {
+    core::Vec3 NitsM2{0.0f, 0.0f, 0.0f};
+    f32 SquaredLuminanceM2 = 0.0f;
+};
+
+// A glTF skin on the model's one skeleton.
+struct SkinBinding {
+    // The skeleton joint of each entry of the skin's joints list.
+    std::vector<u16> SkeletonJoints;
+    // Per skeleton joint: from the skin's own vertex space to the model space that the skeleton's inverse bind matrices
+    // start from. Empty when the vertices are already there.
+    std::vector<core::Mat4> JointToModel;
+};
+
 struct AnimationChannelSource {
     usize TargetNode = 0;
     const fastgltf::Accessor& Times;
@@ -96,8 +111,7 @@ private:
     [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
     [[nodiscard]] core::Result<void> ReadNodes();
     [[nodiscard]] core::Result<void> MergeSkinsIntoOneSkeleton();
-    // Fails when the skin binds a joint in another pose than an earlier skin: the merged skeleton holds one per joint.
-    [[nodiscard]] core::Result<void> ReadInverseBindMatrices(const fastgltf::Skin& Skin);
+    void PlaceSkinsInModelSpace();
     [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
@@ -157,6 +171,12 @@ private:
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
+    [[nodiscard]] core::Result<void> AddEmission(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices,
+        EmissionSum& Sum
+    );
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
     [[nodiscard]] core::Result<asset::SkeletonAssetData> CookSkeleton();
@@ -205,7 +225,7 @@ private:
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
     std::unordered_map<usize, core::Mat4> NodeInverseBindMatrices;
-    std::vector<std::vector<u16>> SkinJointRemap;
+    std::vector<SkinBinding> SkinBindings;
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.
