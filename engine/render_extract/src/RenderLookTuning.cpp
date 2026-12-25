@@ -563,7 +563,9 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "ShadingModel (gray Lit PBR, orange Toon, cyan Unlit); ScreenOcclusion (r=AO, g=contact shadow); "
                 "ToonRamp (Toon ramp coordinate after face SDF and shadows, black = not Toon); ToonShadow (black = "
                 "cast shadow, red = bangs shadow); ToonFaceSdf (gray = face SDF light, blue = spherical fallback "
-                "without an SDF texture); PartRole (peach Face, coral Skin, purple Hair, cyan Eye, yellow Brow, green "
+                "without an SDF texture); ToonTones (which toon color covers what: yellow highlight, orange base, blue "
+                "first shade, dark purple second shade); PartRole (peach Face, coral Skin, purple Hair, cyan Eye, "
+                "yellow Brow, green "
                 "Cloth, blue Metal, gray None, near-black not Toon); Wireframe (triangle edges over dark surfaces); "
                 "MeshLod (white LOD0, green LOD1, yellow LOD2, red LOD3); SceneDepth (view distance, log scale: "
                 "white near, black at 1 km); MotionVectors (screen motion since last frame, hue = direction); "
@@ -595,89 +597,46 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
 
 namespace {
 
-// The colors and edges of the shadow on one part of the character, from the lit side to the darkest shadow.
-// What the fields of every body part's shadow row say and allow.
-void DescribeShadowTint(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("Color of the shadow, multiplied with the surface's own color. White leaves no shadow.")
-        .LinearColor();
-}
-
-void DescribeShadowAmountRatio(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("How much of the surface is in shadow. 0.5 puts the edge halfway round from the light.")
-        .Range(0.0, 1.0);
-}
-
-void DescribeShadowSoftnessRatio(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("How soft the edge of the shadow is. Near 0 cuts it sharp, as in cel animation.")
-        .Range(0.0, 1.0)
-        .SliderRange(0.0, 0.3);
-}
-
-void DescribeShadowDeepTint(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("Color of the second, darker shadow farthest from the light.").LinearColor().Advanced();
-}
-
-void DescribeShadowDeepAmountRatio(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("How much of the surface is in the second shadow. 0 turns it off.").Range(0.0, 1.0).Advanced();
-}
-
-void DescribeShadowDeepSoftnessRatio(core::TypeBuilder<ToonComponent>& Field) {
-    Field.Describe("How soft the edge of the second shadow is.").Range(0.0, 1.0).SliderRange(0.0, 0.3).Advanced();
-}
-
-void RegisterToonShadows(core::TypeBuilder<ToonComponent>& Builder) {
-    using Self = ToonComponent;
+// The four colors of one part of the character, from the brightest to the darkest, then where the shades start.
+void RegisterToonPart(
+    core::TypeBuilder<ToonComponent>& Builder,
+    std::string_view Part,
+    render::RenderToonRampRow ToonComponent::* Colors
+) {
     using Row = render::RenderToonRampRow;
-    DescribeShadowTint(Builder.Field("SkinShadow.Tint", &Self::SkinShadow, &Row::Tint));
-    DescribeShadowAmountRatio(Builder.Field("SkinShadow.AmountRatio", &Self::SkinShadow, &Row::AmountRatio));
-    DescribeShadowSoftnessRatio(Builder.Field("SkinShadow.SoftnessRatio", &Self::SkinShadow, &Row::SoftnessRatio));
-    DescribeShadowDeepTint(Builder.Field("SkinShadow.DeepTint", &Self::SkinShadow, &Row::DeepTint));
-    DescribeShadowDeepAmountRatio(
-        Builder.Field("SkinShadow.DeepAmountRatio", &Self::SkinShadow, &Row::DeepAmountRatio)
-    );
-    DescribeShadowDeepSoftnessRatio(
-        Builder.Field("SkinShadow.DeepSoftnessRatio", &Self::SkinShadow, &Row::DeepSoftnessRatio)
-    );
-    DescribeShadowTint(Builder.Field("HairShadow.Tint", &Self::HairShadow, &Row::Tint));
-    DescribeShadowAmountRatio(Builder.Field("HairShadow.AmountRatio", &Self::HairShadow, &Row::AmountRatio));
-    DescribeShadowSoftnessRatio(Builder.Field("HairShadow.SoftnessRatio", &Self::HairShadow, &Row::SoftnessRatio));
-    DescribeShadowDeepTint(Builder.Field("HairShadow.DeepTint", &Self::HairShadow, &Row::DeepTint));
-    DescribeShadowDeepAmountRatio(
-        Builder.Field("HairShadow.DeepAmountRatio", &Self::HairShadow, &Row::DeepAmountRatio)
-    );
-    DescribeShadowDeepSoftnessRatio(
-        Builder.Field("HairShadow.DeepSoftnessRatio", &Self::HairShadow, &Row::DeepSoftnessRatio)
-    );
-    DescribeShadowTint(Builder.Field("ClothShadow.Tint", &Self::ClothShadow, &Row::Tint));
-    DescribeShadowAmountRatio(Builder.Field("ClothShadow.AmountRatio", &Self::ClothShadow, &Row::AmountRatio));
-    DescribeShadowSoftnessRatio(Builder.Field("ClothShadow.SoftnessRatio", &Self::ClothShadow, &Row::SoftnessRatio));
-    DescribeShadowDeepTint(Builder.Field("ClothShadow.DeepTint", &Self::ClothShadow, &Row::DeepTint));
-    DescribeShadowDeepAmountRatio(
-        Builder.Field("ClothShadow.DeepAmountRatio", &Self::ClothShadow, &Row::DeepAmountRatio)
-    );
-    DescribeShadowDeepSoftnessRatio(
-        Builder.Field("ClothShadow.DeepSoftnessRatio", &Self::ClothShadow, &Row::DeepSoftnessRatio)
-    );
-    DescribeShadowTint(Builder.Field("MetalShadow.Tint", &Self::MetalShadow, &Row::Tint));
-    DescribeShadowAmountRatio(Builder.Field("MetalShadow.AmountRatio", &Self::MetalShadow, &Row::AmountRatio));
-    DescribeShadowSoftnessRatio(Builder.Field("MetalShadow.SoftnessRatio", &Self::MetalShadow, &Row::SoftnessRatio));
-    DescribeShadowDeepTint(Builder.Field("MetalShadow.DeepTint", &Self::MetalShadow, &Row::DeepTint));
-    DescribeShadowDeepAmountRatio(
-        Builder.Field("MetalShadow.DeepAmountRatio", &Self::MetalShadow, &Row::DeepAmountRatio)
-    );
-    DescribeShadowDeepSoftnessRatio(
-        Builder.Field("MetalShadow.DeepSoftnessRatio", &Self::MetalShadow, &Row::DeepSoftnessRatio)
-    );
-    DescribeShadowTint(Builder.Field("OtherShadow.Tint", &Self::OtherShadow, &Row::Tint));
-    DescribeShadowAmountRatio(Builder.Field("OtherShadow.AmountRatio", &Self::OtherShadow, &Row::AmountRatio));
-    DescribeShadowSoftnessRatio(Builder.Field("OtherShadow.SoftnessRatio", &Self::OtherShadow, &Row::SoftnessRatio));
-    DescribeShadowDeepTint(Builder.Field("OtherShadow.DeepTint", &Self::OtherShadow, &Row::DeepTint));
-    DescribeShadowDeepAmountRatio(
-        Builder.Field("OtherShadow.DeepAmountRatio", &Self::OtherShadow, &Row::DeepAmountRatio)
-    );
-    DescribeShadowDeepSoftnessRatio(
-        Builder.Field("OtherShadow.DeepSoftnessRatio", &Self::OtherShadow, &Row::DeepSoftnessRatio)
-    );
+    const auto Name = [&](std::string_view Field) {
+        return std::format("{}.{}", Part, Field);
+    };
+    Builder.Field(Name("HighlightTint"), Colors, &Row::HighlightTint)
+        .Describe("Color of the shine, multiplied with the shine of the light. White leaves it as it is.")
+        .LinearColor()
+        .Field(Name("BaseTint"), Colors, &Row::BaseTint)
+        .Describe("Color of the lit side, multiplied with the surface's own color. White leaves it as it is.")
+        .LinearColor()
+        .Field(Name("FirstShadeTint"), Colors, &Row::FirstShadeTint)
+        .Describe("Color of the shade next to the light, multiplied with the surface's own color.")
+        .LinearColor()
+        .Field(Name("SecondShadeTint"), Colors, &Row::SecondShadeTint)
+        .Describe("Color of the darkest shade, farthest from the light, multiplied with the surface's own color.")
+        .LinearColor()
+        .Field(Name("FirstShadeAmountRatio"), Colors, &Row::FirstShadeAmountRatio)
+        .Describe("How much of the surface is in shade. 0.5 puts the edge halfway round from the light.")
+        .Range(0.0, 1.0)
+        .Advanced()
+        .Field(Name("FirstShadeSoftnessRatio"), Colors, &Row::FirstShadeSoftnessRatio)
+        .Describe("How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation.")
+        .Range(0.0, 1.0)
+        .SliderRange(0.0, 0.3)
+        .Advanced()
+        .Field(Name("SecondShadeAmountRatio"), Colors, &Row::SecondShadeAmountRatio)
+        .Describe("How much of the surface is in the darkest shade. 0 turns it off.")
+        .Range(0.0, 1.0)
+        .Advanced()
+        .Field(Name("SecondShadeSoftnessRatio"), Colors, &Row::SecondShadeSoftnessRatio)
+        .Describe("How soft the edge of the darkest shade is.")
+        .Range(0.0, 1.0)
+        .SliderRange(0.0, 0.3)
+        .Advanced();
 }
 
 void RegisterToonOutline(core::TypeBuilder<ToonComponent>& Builder) {
@@ -1001,7 +960,11 @@ const core::TypeDescriptor& ToonComponent::DescribeType() {
         core::TypeBuilder<ToonComponent> Builder("How toon characters of the scene look, one group per part of them.");
         Builder.Requires<world::EnvironmentComponent>().MarkRootOnly();
         // The Editor lists the groups in this order.
-        RegisterToonShadows(Builder);
+        RegisterToonPart(Builder, "Skin", &ToonComponent::Skin);
+        RegisterToonPart(Builder, "Hair", &ToonComponent::Hair);
+        RegisterToonPart(Builder, "Cloth", &ToonComponent::Cloth);
+        RegisterToonPart(Builder, "Metal", &ToonComponent::Metal);
+        RegisterToonPart(Builder, "Other", &ToonComponent::Other);
         RegisterToonOutline(Builder);
         RegisterToonRim(Builder);
         RegisterToonLight(Builder);
@@ -1020,7 +983,7 @@ const core::TypeDescriptor& ToonComponent::DescribeType() {
 render::RenderToonSettings ToonComponent::ToRenderSettings() const {
     render::RenderToonSettings Out{};
 
-    Out.RampRows = {OtherShadow, SkinShadow, SkinShadow, HairShadow, OtherShadow, HairShadow, ClothShadow, MetalShadow};
+    Out.RampRows = {Other, Skin, Skin, Hair, Other, Hair, Cloth, Metal};
 
     Out.Shading = {
         .Light = Light,

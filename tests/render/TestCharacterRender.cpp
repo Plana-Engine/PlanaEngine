@@ -124,7 +124,7 @@ TEST_CASE(
         return static_cast<double>(Hits) / static_cast<double>(Count);
     };
 
-    for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
+    for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "ToonTones", "PartRole"}) {
         INFO("visualization_mode " << View);
         REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", View}}));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
@@ -542,8 +542,8 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         core::Json{
             {"light_indirect_max_saturation", 0.3},
             {"light_indirect_max_value_ratio", 1.5},
-            {"cloth_shadow_amount_ratio", 0.42},
-            {"metal_shadow_softness_ratio", 0.02},
+            {"cloth_first_shade_amount_ratio", 0.42},
+            {"metal_first_shade_softness_ratio", 0.02},
             {"light_shadow_cool_blend", 0.65},
             {"hair_shine_spherical_blend", 0.8},
             {"eyes_through_hair_max_depth_m", 0.22},
@@ -553,14 +553,14 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     ));
     CHECK(Toon.Light.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.Light.IndirectMaxValueRatio == Catch::Approx(1.5f));
-    CHECK(Toon.ClothShadow.AmountRatio == Catch::Approx(0.42f));
-    CHECK(Toon.MetalShadow.SoftnessRatio == Catch::Approx(0.02f));
+    CHECK(Toon.Cloth.FirstShadeAmountRatio == Catch::Approx(0.42f));
+    CHECK(Toon.Metal.FirstShadeSoftnessRatio == Catch::Approx(0.02f));
     CHECK(Toon.Light.ShadowCoolBlend == Catch::Approx(0.65f));
 
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
-             core::Json{{"skin_shadow_amount_ratio", 1.5}},
-             core::Json{{"cloth_shadow_amount_ratio", -0.1}},
+             core::Json{{"skin_first_shade_amount_ratio", 1.5}},
+             core::Json{{"cloth_first_shade_amount_ratio", -0.1}},
              core::Json{{"light_indirect_max_saturation", 1.5}},
              core::Json{{"light_max_ratio", 0.0}},
              core::Json{{"rim_light_facing_blend", 1.5}},
@@ -581,20 +581,20 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
 
     const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].Tint.x ==
-        Catch::Approx(Toon.SkinShadow.Tint.x)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].FirstShadeTint.x ==
+        Catch::Approx(Toon.Skin.FirstShadeTint.x)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].AmountRatio ==
-        Catch::Approx(Toon.HairShadow.AmountRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].FirstShadeAmountRatio ==
+        Catch::Approx(Toon.Hair.FirstShadeAmountRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].AmountRatio ==
-        Catch::Approx(Toon.ClothShadow.AmountRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].FirstShadeAmountRatio ==
+        Catch::Approx(Toon.Cloth.FirstShadeAmountRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].SoftnessRatio ==
-        Catch::Approx(Toon.MetalShadow.SoftnessRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].FirstShadeSoftnessRatio ==
+        Catch::Approx(Toon.Metal.FirstShadeSoftnessRatio)
     );
     CHECK(Settings.Shading.Outline.FadeLengthM == Catch::Approx(Toon.Outline.FadeLengthM));
 

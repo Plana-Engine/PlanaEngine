@@ -840,7 +840,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     } else if (Mode == VisualizationModeScreenOcclusion) {
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
     } else if (Mode == VisualizationModeToonRamp || Mode == VisualizationModeToonShadow ||
-               Mode == VisualizationModeToonFaceSdf) {
+               Mode == VisualizationModeToonFaceSdf || Mode == VisualizationModeToonTones) {
         FinalHdr = ToonDebugColor;
     } else if (Mode == VisualizationModePartRole) {
         FinalHdr =

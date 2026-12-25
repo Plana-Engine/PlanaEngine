@@ -30,6 +30,7 @@ public static const uint VisualizationModeSceneDepth = 18u;
 public static const uint VisualizationModeMotionVectors = 19u;
 public static const uint VisualizationModeLightComplexity = 20u;
 public static const uint VisualizationModeScreenReflections = 21u;
+public static const uint VisualizationModeToonTones = 22u;
 
 public bool VisualizationModeHidesSky(uint Mode) {
     return Mode == VisualizationModeRoughness || Mode == VisualizationModeMetallic ||

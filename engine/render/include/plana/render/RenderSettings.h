@@ -36,6 +36,7 @@ enum class VisualizationMode : u32 {
     ToonRamp = interop::VisualizationModeToonRamp,
     ToonShadow = interop::VisualizationModeToonShadow,
     ToonFaceSdf = interop::VisualizationModeToonFaceSdf,
+    ToonTones = interop::VisualizationModeToonTones,
     PartRole = interop::VisualizationModePartRole,
     Unlit = interop::VisualizationModeUnlit,
     BaseColor = interop::VisualizationModeBaseColor,
@@ -239,13 +240,16 @@ struct RenderPostProcessSettings {
     RenderToneCurveSettings ToneCurve{};
 };
 
+// The colors of one part of a toon character, from the brightest to the darkest, and where the shades start.
 struct RenderToonRampRow {
-    f32 AmountRatio = 0.50f;
-    f32 SoftnessRatio = 0.045f;
-    f32 DeepAmountRatio = 0.18f;
-    f32 DeepSoftnessRatio = 0.10f;
-    core::Vec3 Tint{0.60f, 0.58f, 0.72f};
-    core::Vec3 DeepTint{0.40f, 0.38f, 0.55f};
+    core::Vec3 HighlightTint{1.0f, 1.0f, 1.0f};
+    core::Vec3 BaseTint{1.0f, 1.0f, 1.0f};
+    core::Vec3 FirstShadeTint{0.60f, 0.58f, 0.72f};
+    core::Vec3 SecondShadeTint{0.40f, 0.38f, 0.55f};
+    f32 FirstShadeAmountRatio = 0.50f;
+    f32 FirstShadeSoftnessRatio = 0.045f;
+    f32 SecondShadeAmountRatio = 0.18f;
+    f32 SecondShadeSoftnessRatio = 0.10f;
 
     [[nodiscard]] bool operator==(const RenderToonRampRow&) const = default;
 };

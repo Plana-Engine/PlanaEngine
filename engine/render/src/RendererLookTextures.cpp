@@ -18,28 +18,36 @@ void WritePixel(std::vector<u8>& PixelsRgba8, u32 Width, u32 X, u32 Y, const cor
     }
 }
 
-// The upper half holds one row per ramp for the lit and shadow bands, the lower half the shadow and deep shadow bands.
+// One row per part in each third of the picture: the base color with how far it is lit in alpha, the two shades with
+// how far the first one goes in alpha, and the highlight color.
 std::vector<u8> BakeToonRampAtlas(
     const std::array<RenderToonRampRow, ToonRampRowCount>& RampRows,
     const core::Vec3& CoolTint,
     f32 CoolBlend
 ) {
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
+    const core::Vec3 Cool = glm::mix(core::Vec3{1.0f, 1.0f, 1.0f}, CoolTint, CoolBlend);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = RampRows[Row];
-        const f32 Soft = std::max(RampRow.SoftnessRatio, 1e-3f);
-        const f32 DeepSoft = std::max(RampRow.DeepSoftnessRatio, 1e-3f);
-        const core::Vec3 ShadowTint = glm::mix(RampRow.Tint, RampRow.Tint * CoolTint, CoolBlend);
-        const core::Vec3 DeepShadowTint = glm::mix(RampRow.DeepTint, RampRow.DeepTint * CoolTint, CoolBlend);
+        const f32 FirstSoft = std::max(RampRow.FirstShadeSoftnessRatio, 1e-3f);
+        const f32 SecondSoft = std::max(RampRow.SecondShadeSoftnessRatio, 1e-3f);
         for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
             const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
-            const f32 Lit = SmoothStep(RampRow.AmountRatio - Soft, RampRow.AmountRatio + Soft, U);
-            const f32 Deep = SmoothStep(RampRow.DeepAmountRatio - DeepSoft, RampRow.DeepAmountRatio + DeepSoft, U);
-            const core::Vec3 PrimaryTint = glm::mix(ShadowTint, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
-            const core::Vec3 ShadowBandTint = glm::mix(DeepShadowTint, ShadowTint, Deep);
+            const f32 Lit =
+                SmoothStep(RampRow.FirstShadeAmountRatio - FirstSoft, RampRow.FirstShadeAmountRatio + FirstSoft, U);
+            const f32 First =
+                SmoothStep(RampRow.SecondShadeAmountRatio - SecondSoft, RampRow.SecondShadeAmountRatio + SecondSoft, U);
+            const core::Vec3 Shade = glm::mix(RampRow.SecondShadeTint, RampRow.FirstShadeTint, First) * Cool;
 
-            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row, core::Vec4{PrimaryTint, Lit});
-            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row + ToonRampRowCount, core::Vec4{ShadowBandTint, Deep});
+            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row, core::Vec4{RampRow.BaseTint, Lit});
+            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row + ToonRampRowCount, core::Vec4{Shade, First});
+            WritePixel(
+                Pixels,
+                ToonRampAtlasWidth,
+                Px,
+                Row + ToonRampRowCount * 2u,
+                core::Vec4{RampRow.HighlightTint, 1.0f}
+            );
         }
     }
     return Pixels;

@@ -116,6 +116,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"VisualizationModeToonShadow", interop::VisualizationModeToonShadow},
         {"VisualizationModeToonFaceSdf", interop::VisualizationModeToonFaceSdf},
         {"VisualizationModePartRole", interop::VisualizationModePartRole},
+        {"VisualizationModeToonTones", interop::VisualizationModeToonTones},
         {"VisualizationModeUnlit", interop::VisualizationModeUnlit},
         {"VisualizationModeBaseColor", interop::VisualizationModeBaseColor},
         {"VisualizationModeLightingOnly", interop::VisualizationModeLightingOnly},

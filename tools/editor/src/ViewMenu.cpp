@@ -36,7 +36,7 @@ struct VisualizationMenuEntry {
     bool StartsGroup = false;
 };
 
-constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
+constexpr std::array<VisualizationMenuEntry, 23> MenuEntries = {{
     {.Mode = VisualizationMode::Lit, .Shortcut = ShortcutCommand::ViewLit},
     {.Mode = VisualizationMode::Unlit, .Shortcut = ShortcutCommand::ViewUnlit},
     {.Mode = VisualizationMode::DetailLighting, .Shortcut = ShortcutCommand::ViewDetailLighting},
@@ -55,7 +55,8 @@ constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::SceneDepth},
     {.Mode = VisualizationMode::MotionVectors},
     {.Mode = VisualizationMode::LightComplexity, .Shortcut = ShortcutCommand::ViewLightComplexity, .StartsGroup = true},
-    {.Mode = VisualizationMode::ToonRamp, .StartsGroup = true},
+    {.Mode = VisualizationMode::ToonTones, .StartsGroup = true},
+    {.Mode = VisualizationMode::ToonRamp},
     {.Mode = VisualizationMode::ToonShadow},
     {.Mode = VisualizationMode::ToonFaceSdf},
     {.Mode = VisualizationMode::PartRole},

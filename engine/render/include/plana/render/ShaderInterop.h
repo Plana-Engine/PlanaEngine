@@ -64,6 +64,7 @@ inline constexpr u32 VisualizationModeSceneDepth = 18u;
 inline constexpr u32 VisualizationModeMotionVectors = 19u;
 inline constexpr u32 VisualizationModeLightComplexity = 20u;
 inline constexpr u32 VisualizationModeScreenReflections = 21u;
+inline constexpr u32 VisualizationModeToonTones = 22u;
 
 inline constexpr u32 CullFilterShadowCasters = 1u;
 inline constexpr u32 CullFilterSingleSided = 2u;

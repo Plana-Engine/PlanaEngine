@@ -153,24 +153,24 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Settings.Shading.Eyes.ParallaxDepthUv == Approx(Look.Eyes.ParallaxDepthUv));
 
     const render::RenderToonSettings Fallback{};
-    CHECK(Fallback.RampRows[0].SoftnessRatio == Approx(Look.OtherShadow.SoftnessRatio));
-    CHECK(Fallback.RampRows[0].DeepTint == Look.OtherShadow.DeepTint);
+    CHECK(Fallback.RampRows[0].FirstShadeSoftnessRatio == Approx(Look.Other.FirstShadeSoftnessRatio));
+    CHECK(Fallback.RampRows[0].SecondShadeTint == Look.Other.SecondShadeTint);
 
     const core::TypeDescriptor& Descriptor = render_extract::ToonComponent::DescribeType();
     render_extract::ToonComponent Edited{};
     REQUIRE(Descriptor.PatchFromJson(
         &Edited,
-        core::Json{{"light_ambient_scale", 0.5}, {"skin_shadow_amount_ratio", 0.4}},
+        core::Json{{"light_ambient_scale", 0.5}, {"skin_first_shade_amount_ratio", 0.4}},
         core::FieldFilter::All
     ));
     CHECK(Edited.Light.AmbientScale == Approx(0.5f));
-    CHECK(Edited.SkinShadow.AmountRatio == Approx(0.4f));
+    CHECK(Edited.Skin.FirstShadeAmountRatio == Approx(0.4f));
     const core::Json Saved = Descriptor.ToJson(&Edited, core::FieldFilter::Saved);
     CHECK(test::ValueOf(Saved["light_ambient_scale"].AsF32()) == Approx(0.5f));
-    CHECK(test::ValueOf(Saved["skin_shadow_amount_ratio"].AsF32()) == Approx(0.4f));
-    CHECK(Saved.Contains("hair_shadow_deep_tint"));
+    CHECK(test::ValueOf(Saved["skin_first_shade_amount_ratio"].AsF32()) == Approx(0.4f));
+    CHECK(Saved.Contains("hair_second_shade_tint"));
     CHECK_FALSE(Saved.Contains("Shading"));
-    CHECK_FALSE(Saved.Contains("SkinShadow"));
+    CHECK_FALSE(Saved.Contains("Skin"));
 }
 
 TEST_CASE("An unknown name shows the known ones, and from a long list the closest", "[core]") {

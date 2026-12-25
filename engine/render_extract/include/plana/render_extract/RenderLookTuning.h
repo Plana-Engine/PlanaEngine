@@ -57,38 +57,38 @@ struct RenderTuningParams {
 };
 
 struct ToonComponent {
-    render::RenderToonRampRow OtherShadow{};
-    render::RenderToonRampRow SkinShadow{
-        .AmountRatio = 0.50f,
-        .SoftnessRatio = 0.035f,
-        .DeepAmountRatio = 0.14f,
-        .DeepSoftnessRatio = 0.10f,
-        .Tint = {0.88f, 0.66f, 0.66f},
-        .DeepTint = {0.70f, 0.50f, 0.56f},
+    render::RenderToonRampRow Other{};
+    render::RenderToonRampRow Skin{
+        .FirstShadeTint = {0.88f, 0.66f, 0.66f},
+        .SecondShadeTint = {0.70f, 0.50f, 0.56f},
+        .FirstShadeAmountRatio = 0.50f,
+        .FirstShadeSoftnessRatio = 0.035f,
+        .SecondShadeAmountRatio = 0.14f,
+        .SecondShadeSoftnessRatio = 0.10f,
     };
-    render::RenderToonRampRow HairShadow{
-        .AmountRatio = 0.48f,
-        .SoftnessRatio = 0.06f,
-        .DeepAmountRatio = 0.16f,
-        .DeepSoftnessRatio = 0.12f,
-        .Tint = {0.62f, 0.56f, 0.70f},
-        .DeepTint = {0.42f, 0.38f, 0.54f},
+    render::RenderToonRampRow Hair{
+        .FirstShadeTint = {0.62f, 0.56f, 0.70f},
+        .SecondShadeTint = {0.42f, 0.38f, 0.54f},
+        .FirstShadeAmountRatio = 0.48f,
+        .FirstShadeSoftnessRatio = 0.06f,
+        .SecondShadeAmountRatio = 0.16f,
+        .SecondShadeSoftnessRatio = 0.12f,
     };
-    render::RenderToonRampRow ClothShadow{
-        .AmountRatio = 0.50f,
-        .SoftnessRatio = 0.045f,
-        .DeepAmountRatio = 0.18f,
-        .DeepSoftnessRatio = 0.10f,
-        .Tint = {0.60f, 0.58f, 0.72f},
-        .DeepTint = {0.40f, 0.38f, 0.55f},
+    render::RenderToonRampRow Cloth{
+        .FirstShadeTint = {0.60f, 0.58f, 0.72f},
+        .SecondShadeTint = {0.40f, 0.38f, 0.55f},
+        .FirstShadeAmountRatio = 0.50f,
+        .FirstShadeSoftnessRatio = 0.045f,
+        .SecondShadeAmountRatio = 0.18f,
+        .SecondShadeSoftnessRatio = 0.10f,
     };
-    render::RenderToonRampRow MetalShadow{
-        .AmountRatio = 0.48f,
-        .SoftnessRatio = 0.025f,
-        .DeepAmountRatio = 0.18f,
-        .DeepSoftnessRatio = 0.06f,
-        .Tint = {0.56f, 0.56f, 0.68f},
-        .DeepTint = {0.36f, 0.36f, 0.50f},
+    render::RenderToonRampRow Metal{
+        .FirstShadeTint = {0.56f, 0.56f, 0.68f},
+        .SecondShadeTint = {0.36f, 0.36f, 0.50f},
+        .FirstShadeAmountRatio = 0.48f,
+        .FirstShadeSoftnessRatio = 0.025f,
+        .SecondShadeAmountRatio = 0.18f,
+        .SecondShadeSoftnessRatio = 0.06f,
     };
 
     render::ToonLightParams Light{};

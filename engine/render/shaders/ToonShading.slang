@@ -337,16 +337,24 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float DeepLit = smoothstep(0.10, 0.26, SecondaryRampU);
     float3 FallbackShadow = lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), DeepLit);
     float3 RampTint = lerp(FallbackShadow, float3(1.0, 1.0, 1.0), RampLit);
+    float3 BaseTint = float3(1.0, 1.0, 1.0);
+    float3 HighlightTint = float3(1.0, 1.0, 1.0);
+    float FirstShade = DeepLit;
     if (Globals.ToonRampAtlasBindless != 0xFFFFFFFFu) {
         float RowIndex = float(min(Role, 7u));
-        float PrimaryRowV = (RowIndex + 0.5) / 16.0;
-        float SecondaryRowV = (RowIndex + 8.5) / 16.0;
+        float PrimaryRowV = (RowIndex + 0.5) / 24.0;
+        float SecondaryRowV = (RowIndex + 8.5) / 24.0;
         float4 PrimaryBand =
             BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
                 .SampleLevel(float2(PrimaryRampU, PrimaryRowV), 0.0);
         float4 SecondaryBand =
             BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
                 .SampleLevel(float2(SecondaryRampU, SecondaryRowV), 0.0);
+        BaseTint = PrimaryBand.rgb;
+        HighlightTint = BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
+                            .SampleLevel(float2(0.5, (RowIndex + 16.5) / 24.0), 0.0)
+                            .rgb;
+        FirstShade = SecondaryBand.a;
         RampLit = PrimaryBand.a;
         RampTint = lerp(SecondaryBand.rgb, float3(1.0, 1.0, 1.0), RampLit);
     }
@@ -371,7 +379,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 ShadeColor = HasShadeColor ? (Material.ShadeColorFactor.rgb * S.ShadeTextureColor) : S.BaseColor;
     float3 SurfaceColor = lerp(S.BaseColor, ShadeColor * 0.72, NoseLineMask);
     float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;
-    float3 Diffuse = lerp(ShadeColor, SurfaceColor, RampLit) * Tint;
+    float3 Diffuse = lerp(ShadeColor, SurfaceColor * BaseTint, RampLit) * Tint;
 
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         float Terminator = RampLit * (1.0 - RampLit) * 4.0;
@@ -425,12 +433,21 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float2 MatCapUv = float2(ViewN.x * 0.49 + 0.5, 0.5 - ViewN.y * 0.49);
             float3 MatCap =
                 BindlessTextures[NonUniformResourceIndex(MatCapIndex)].SampleLevel(MatCapUv, 0.0).rgb;
+            float MatCapPeak = max(MatCap.r, max(MatCap.g, MatCap.b));
+            MatCap *= lerp(BaseTint, HighlightTint, smoothstep(0.5, 1.0, MatCapPeak));
             float ShadowRetention = lerp(saturate(Globals.ToonSpecularParams.z), 1.0, RampLit);
             Diffuse = lerp(Diffuse, S.BaseColor * MatCap * (2.0 * ShadowRetention),
                            saturate(MetalWeight * Globals.ToonSpecularParams.y));
         }
     }
-    Specular *= SpecularScale;
+    Specular *= SpecularScale * HighlightTint;
+
+    if (ActiveVisualizationMode(Globals) == VisualizationModeToonTones) {
+        float3 Shade = lerp(float3(0.10, 0.04, 0.22), float3(0.10, 0.28, 0.75), FirstShade);
+        float3 Tone = lerp(Shade, float3(0.95, 0.45, 0.20), RampLit);
+        float SpecularPeak = max(Specular.r, max(Specular.g, Specular.b));
+        DebugColor = lerp(Tone, float3(1.0, 0.90, 0.25), smoothstep(0.05, 0.20, SpecularPeak));
+    }
 
     float3 Rim = float3(0.0, 0.0, 0.0);
     if (SceneDepthOk && Globals.ToonRimParams.w > 0.5 && Role != PartRoleEye && Role != PartRoleBrow) {

@@ -1189,25 +1189,27 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Sky = World.Spawn("sky");
     World.AddOrReplace<world::EnvironmentComponent>(Sky);
-    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).SkinShadow.AmountRatio;
+    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).Skin.FirstShadeAmountRatio;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
     // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Fog button, Toon Shading, then one closed
-    // row per group, SkinShadow first.
+    // row per group, Skin first.
     const ui::UiNodeRect List = Test.Node("env_mixer_rows");
     const auto OnRow = [&](f32 Row, f32 Part) {
         return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * Row) + 12.0f};
     };
     const auto AmountRatio = [&] {
-        return World.Get<render_extract::ToonComponent>(Sky).SkinShadow.AmountRatio;
+        return World.Get<render_extract::ToonComponent>(Sky).Skin.FirstShadeAmountRatio;
     };
     Test.Click(OnRow(0.0f, 0.2f));
     Test.Click(OnRow(3.0f, 0.2f));
-    // Under it, after the color, is the amount. Its slider starts right after the label (44% of the row).
-    Test.Click(OnRow(5.0f, 0.48f));
+    // Under it are the four colors and a closed Advanced row, whose first field is the amount. Its slider starts right
+    // after the label (44% of the row).
+    Test.Click(OnRow(8.0f, 0.2f));
+    Test.Click(OnRow(9.0f, 0.48f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     const f32 Edited = AmountRatio();
     CHECK(Edited != Start);
