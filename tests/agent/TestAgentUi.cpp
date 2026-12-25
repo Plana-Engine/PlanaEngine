@@ -207,8 +207,11 @@ TEST_CASE("The agent types into the game's text field through sim_step", "[agent
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Step = [&](core::Json Inputs) {
-        const usize Frames = Inputs.Size();
-        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames + 1u}, {"inputs", std::move(Inputs)}});
+        u64 Frames = 1;
+        for (const core::Json& Input : Inputs.Elements()) {
+            Frames += Input["repeat"].AsU64().value_or(1u);
+        }
+        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames}, {"inputs", std::move(Inputs)}});
         INFO(core::ToCompactJsonText(Done));
         REQUIRE(Done.Contains("result"));
     };
