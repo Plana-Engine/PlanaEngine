@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <format>
 #include <set>
 #include <string>
 #include <utility>
@@ -429,7 +430,7 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     Rooms.ShutdownCleanly();
 }
 
-TEST_CASE("A rough surface in a dark closed room does not reflect the sky outside", "[render][gi]") {
+TEST_CASE("A rough or smooth surface in a dark closed room does not reflect the sky outside", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;
     if (!Rooms.Initialize()) {
@@ -440,23 +441,26 @@ TEST_CASE("A rough surface in a dark closed room does not reflect the sky outsid
         SKIP("The device has no ray queries, so probe GI is off");
     }
 
-    asset::MaterialAssetData RoughMetal{};
-    RoughMetal.Description.MetallicFactor = 1.0f;
-    RoughMetal.Description.RoughnessFactor = 0.6f;
-    Rooms.RegisterMaterial("engine://test/rough_metal", std::move(RoughMetal));
-    const auto DarkRoomLuma = [&](bool GiEnabled) {
-        render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
-        Scene.Environment.IblIntensity = 1.0f;
-        for (render::RenderObject& Object : Scene.Objects) {
-            Object.MaterialOverridePath = "engine://test/rough_metal";
-        }
-        return Rooms.CeilingLuma(std::move(Scene));
-    };
-    const double SkyLuma = DarkRoomLuma(false);
-    const double RoomLuma = DarkRoomLuma(true);
-    INFO("dark room luma GI off=" << SkyLuma << " on=" << RoomLuma);
-    CHECK(SkyLuma > 0.1);
-    CHECK(RoomLuma < 0.01);
+    for (const f32 Roughness : {0.6f, 0.1f}) {
+        const std::string MaterialPath = std::format("engine://test/metal_{}", Roughness);
+        asset::MaterialAssetData Metal{};
+        Metal.Description.MetallicFactor = 1.0f;
+        Metal.Description.RoughnessFactor = Roughness;
+        Rooms.RegisterMaterial(MaterialPath.c_str(), std::move(Metal));
+        const auto DarkRoomLuma = [&](bool GiEnabled) {
+            render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
+            Scene.Environment.IblIntensity = 1.0f;
+            for (render::RenderObject& Object : Scene.Objects) {
+                Object.MaterialOverridePath = MaterialPath;
+            }
+            return Rooms.CeilingLuma(std::move(Scene));
+        };
+        const double SkyLuma = DarkRoomLuma(false);
+        const double RoomLuma = DarkRoomLuma(true);
+        INFO("roughness " << Roughness << ": dark room luma GI off=" << SkyLuma << " on=" << RoomLuma);
+        CHECK(SkyLuma > 0.1);
+        CHECK(RoomLuma < 0.01);
+    }
     Rooms.ShutdownCleanly();
 }
 

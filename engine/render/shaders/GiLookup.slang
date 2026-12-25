@@ -9,6 +9,7 @@ import PbrCommon;
 #include "ScreenSpace.slang"
 #include "ProbeGi.slang"
 
+// The alpha holds GiLight::ReflectedLuminance, which is above 0 inside a volume and 0 outside every one.
 [shader("fragment")]
 float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Pixel = uint2(Input.Position.xy);
@@ -23,7 +24,6 @@ float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     const float3 V = CameraRelativeFromViewPosition(Globals, TowardEye(PView));
     const float3 N =
         normalize(BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).xyz);
-    bool InVolume;
-    const float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, length(P), InVolume);
-    return float4(Irradiance, InVolume ? 1.0 : 0.0);
+    const GiLight Light = SampleGiLight(Globals, P, N, reflect(-V, N), V, length(P));
+    return float4(Light.Irradiance, Light.InVolume ? max(Light.ReflectedLuminance, 1e-4) : 0.0);
 }
