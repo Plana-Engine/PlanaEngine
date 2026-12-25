@@ -3761,14 +3761,47 @@
       }
     },
     {
-      "name": "status_ai",
+      "name": "status_ai_icon_box",
       "components": {
         "ChildOf": {
           "parent": "status_bar"
         },
         "Node": {
           "flex_shrink_factor": 0,
-          "margin_left": "8px"
+          "margin_left": "16px",
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_ai_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "status_ai_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorChat.status_icon_style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_ai",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
         },
         "Text": {
           "key": "editor.chat.not_connected",
@@ -3786,6 +3819,74 @@
             {
               "from": "EditorChat.status_style",
               "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_git_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_left": "16px",
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_git_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "status_git_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.branch",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.git_icon_style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_git",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.git.not_connected",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.git_status",
+              "to": "Text.key"
+            },
+            {
+              "from": "EditorShell.git_status_style",
+              "to": "Text.style"
+            },
+            {
+              "from": "EditorShell.git_checkout",
+              "to": "Text.args.text"
             }
           ]
         }
