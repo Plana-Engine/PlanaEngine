@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <optional>
 #include <span>
 
@@ -39,6 +41,14 @@ struct WaterGame {
             water::StillWaterComponent{.HalfExtentsXzM = {4.0f, 2.0f}, .DepthM = DepthM}
         );
         return Pool;
+    }
+
+    world::EntityId SpawnSea(const water::SeaComponent& Sea) {
+        world::World& World = Engine.GetWorld();
+        const world::EntityId Entity = World.Spawn("Sea");
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<water::SeaComponent>(Entity, Sea);
+        return Entity;
     }
 
     // A box of 1 m: 1000 kg weighs as much as the water it takes the place of.
@@ -139,4 +149,41 @@ TEST_CASE("A ragdoll floats, but a standing character does not", "[water][physic
     REQUIRE_FALSE(Limbs.empty());
     CHECK(Limbs.front().WorldPosition.Y == Approx(4.85).margin(0.25));
     CHECK(World.Get<world::TransformComponent>(Standing).Position.Y == Approx(StandingHeightM).margin(0.02));
+}
+
+TEST_CASE("A box rides the waves of a sea and never falls asleep on them", "[water][physics][runtime]") {
+    WaterGame Game;
+    Game.SpawnSea({.WindSpeedMps = 12.0f});
+    const world::EntityId Box = Game.SpawnBox({0.0, 0.5, 0.0}, 500.0f);
+    Game.Engine.StepFrames(300u);
+
+    f64 LowestM = 100.0;
+    f64 HighestM = -100.0;
+    f64 FarthestFromSurfaceM = 0.0;
+    for (u32 Second = 0; Second < 30u; ++Second) {
+        Game.Engine.StepFrames(60u);
+        const core::WorldPosition64 Position = Game.PositionOf(Box);
+        const water::WaterInfo Water = Found(Game.Find(Position));
+        LowestM = std::min(LowestM, Position.Y);
+        HighestM = std::max(HighestM, Position.Y);
+        FarthestFromSurfaceM = std::max(FarthestFromSurfaceM, std::abs(Position.Y - Water.Surface.Y));
+        CHECK(Game.Engine.GetPhysicsWorld().IsBodyActive(Box));
+    }
+    CHECK(HighestM - LowestM > 0.4);
+    CHECK(FarthestFromSurfaceM < 0.4);
+}
+
+TEST_CASE("The tide is the height of the sea entity", "[water][runtime]") {
+    WaterGame Game;
+    const world::EntityId Sea = Game.SpawnSea({});
+    Game.Engine.StepFrames(1);
+    const water::WaterInfo Low = Found(Game.Find({5.0, 0.0, 5.0}));
+    Game.Engine.GetWorld().AddOrReplace<world::TransformComponent>(
+        Sea,
+        world::TransformComponent{.Position = {0.0, 2.0, 0.0}}
+    );
+    Game.Engine.StepFrames(1);
+    const water::WaterInfo High = Found(Game.Find({5.0, 0.0, 5.0}));
+    CHECK(High.Surface.Y - Low.Surface.Y == Approx(2.0).margin(0.05));
+    CHECK_FALSE(Game.Find({3000.0, 0.0, 0.0}));
 }

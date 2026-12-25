@@ -1,10 +1,12 @@
 #include "plana/water/Water.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
 
 #include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -14,6 +16,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::water {
@@ -43,6 +46,21 @@ namespace {
 
 using LoadFlowsWorld = world::SystemWorld<world::Reads<RiverComponent>, world::Writes<WaterService>>;
 
+using MoveSeasWorld =
+    world::SystemWorld<world::Reads<SeaComponent, world::FixedTime>, world::Writes<core::JobSystem, WaterService>>;
+
+void MoveSeas(MoveSeasWorld& World) {
+    WaterService& Water = World.GetResource<WaterService>();
+    const world::FixedTime& Time = World.GetResource<world::FixedTime>();
+    const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
+    std::vector<world::EntityId> Seas;
+    World.Each<SeaComponent>([&](world::EntityId Entity, const SeaComponent& Sea) {
+        Seas.push_back(Entity);
+        Water.MoveSea(Entity, Sea, TimeSec, World.GetResource<core::JobSystem>());
+    });
+    Water.ForgetSeasExcept(Seas);
+}
+
 void LoadFlows(LoadFlowsWorld& World) {
     WaterService& Water = World.GetResource<WaterService>();
     World.Each<RiverComponent>([&](world::EntityId, const RiverComponent& River) {
@@ -58,6 +76,7 @@ using FloatBodiesWorld = world::SystemWorld<
         physics::RagdollRuntimeComponent,
         RiverComponent,
         StillWaterComponent,
+        SeaComponent,
         world::GlobalTransformComponent,
         WaterService>,
     world::Writes<>,
@@ -70,7 +89,9 @@ void FloatBodies(FloatBodiesWorld& World) {
                 physics::BodyBuoyancyRequest{
                     .Target = World.MakeRef(Entity),
                     .WaterSurface = Water->Surface,
+                    .WaterNormal = Water->Normal,
                     .WaterVelocityMps = Water->VelocityMps,
+                    .WaterHasWaves = Water->HasWaves,
                 }
             );
         }
@@ -139,6 +160,32 @@ const asset::WaterFlowMap* WaterService::FindFlow(const core::WaterFlowPath& Flo
     return Found != Flows.end() ? Found->second.get() : nullptr;
 }
 
+void WaterService::MoveSea(world::EntityId Entity, const SeaComponent& Sea, f64 TimeSec, core::JobSystem& Jobs) {
+    auto Found = Seas.find(Entity);
+    if (Found != Seas.end() && Found->second.Sea == Sea && Found->second.TimeSec == TimeSec) {
+        return;
+    }
+    if (Found == Seas.end() || Found->second.Sea != Sea) {
+        Found = Seas.insert_or_assign(Entity, MovingSea{.Sea = Sea, .Waves = SeaWaves(Sea)}).first;
+    }
+    MovingSea& Moving = Found->second;
+    Moving.TimeSec = TimeSec;
+    Jobs.Wait(Jobs.DispatchBatch(SeaSurface::PatchCount, [&Moving, TimeSec](u32 Patch) {
+        Moving.Surface.Patches[Patch] = Moving.Waves.Simulate(Patch, TimeSec);
+    }));
+}
+
+void WaterService::ForgetSeasExcept(std::span<const world::EntityId> Entities) {
+    std::erase_if(Seas, [Entities](const auto& Sea) {
+        return !std::ranges::contains(Entities, Sea.first);
+    });
+}
+
+const SeaSurface* WaterService::FindSeaSurface(world::EntityId Entity) const {
+    const auto Found = Seas.find(Entity);
+    return Found != Seas.end() ? &Found->second.Surface : nullptr;
+}
+
 std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPosition64& Position) {
     // The baked bottom is an average over each cell, so what lies on the real ground can be a little below it.
     constexpr f32 BottomToleranceM = 0.5f;
@@ -147,12 +194,16 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
                            const world::GlobalTransformComponent& Place,
                            const core::Vec3& LocalSurface,
                            f32 LocalDepthM,
-                           const core::Vec2& LocalVelocityXzMps) {
+                           const core::Vec3& LocalVelocityMps,
+                           const core::Vec3& LocalNormal,
+                           bool HasWaves) {
         const WaterInfo Water{
             .Water = Entity,
             .Surface = Place.TransformPoint(LocalSurface),
             .DepthM = LocalDepthM * Place.Scale.y,
-            .VelocityMps = Place.TransformVector({LocalVelocityXzMps.x, 0.0f, LocalVelocityXzMps.y}),
+            .VelocityMps = Place.TransformVector(LocalVelocityMps),
+            .Normal = Place.Rotation * LocalNormal,
+            .HasWaves = HasWaves,
         };
         if (Position.Y < Water.Surface.Y - static_cast<f64>(Water.DepthM + BottomToleranceM)) {
             return;
@@ -172,7 +223,8 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
             const core::Vec3 Local = ToLocal(Place, Position);
             if (const auto Sample = asset::SampleWaterFlow(*Flow, {Local.x, Local.z})) {
                 const core::Vec3 Surface{Local.x, Sample->SurfaceHeightM, Local.z};
-                Offer(Entity, Place, Surface, Sample->DepthM, Sample->VelocityXzMps);
+                const core::Vec3 Velocity{Sample->VelocityXzMps.x, 0.0f, Sample->VelocityXzMps.y};
+                Offer(Entity, Place, Surface, Sample->DepthM, Velocity, core::Axis::Up, false);
             }
         }
     );
@@ -180,8 +232,23 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
         [&](world::EntityId Entity, const StillWaterComponent& Pool, const world::GlobalTransformComponent& Place) {
             const core::Vec3 Local = ToLocal(Place, Position);
             if (std::abs(Local.x) <= Pool.HalfExtentsXzM.x && std::abs(Local.z) <= Pool.HalfExtentsXzM.y) {
-                Offer(Entity, Place, {Local.x, 0.0f, Local.z}, Pool.DepthM, {0.0f, 0.0f});
+                const core::Vec3 Still{0.0f, 0.0f, 0.0f};
+                Offer(Entity, Place, {Local.x, 0.0f, Local.z}, Pool.DepthM, Still, core::Axis::Up, false);
             }
+        }
+    );
+    World.Each<SeaComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId Entity, const SeaComponent& Sea, const world::GlobalTransformComponent& Place) {
+            const SeaSurface* const Surface = Service.FindSeaSurface(Entity);
+            const core::Vec3 Local = ToLocal(Place, Position);
+            if (Surface == nullptr || std::abs(Local.x) > Sea.HalfExtentsXzM.x ||
+                std::abs(Local.z) > Sea.HalfExtentsXzM.y) {
+                return;
+            }
+            const SeaPoint Point = Surface->FindAt({Local.x, Local.z});
+            const f32 HeightM = Point.OffsetM.y;
+            const core::Vec3 Normal = glm::normalize(core::Vec3{-Point.Slope.x, 1.0f, -Point.Slope.y});
+            Offer(Entity, Place, {Local.x, HeightM, Local.z}, Sea.DepthM + HeightM, Point.VelocityMps, Normal, true);
         }
     );
     return Nearest;
@@ -190,6 +257,7 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
 void RegisterWaterTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RiverComponent>();
     TargetWorld.RegisterComponent<StillWaterComponent>();
+    TargetWorld.RegisterComponent<SeaComponent>();
     TargetWorld.RegisterComponent<WaterSplashComponent>();
 }
 
@@ -201,6 +269,13 @@ core::Result<void> AddWaterSystems(world::SystemScheduler& Systems, world::World
              .Stage = world::SystemStage::Input,
              .InPause = world::WhilePaused::RunsInAnyPause},
             &LoadFlows
+        ),
+        world::MakeSystem(
+            {.Name = "water.move_seas",
+             .Stage = world::SystemStage::Input,
+             .After = {"water.load_flows"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &MoveSeas
         ),
         world::MakeSystem({.Name = "water.float_bodies", .Stage = world::SystemStage::PrePhysics}, &FloatBodies),
     });

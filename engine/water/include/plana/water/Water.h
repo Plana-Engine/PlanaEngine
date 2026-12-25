@@ -1,10 +1,13 @@
 #pragma once
 
+#include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/core/AssetPath.h"
@@ -12,6 +15,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/water/SeaWaves.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
@@ -20,12 +24,17 @@ namespace plana::asset {
 class AssetManager;
 }  // namespace plana::asset
 
+namespace plana::core {
+class JobSystem;
+}  // namespace plana::core
+
 namespace plana::platform {
 class VirtualFileSystem;
 }  // namespace plana::platform
 
 namespace plana::world {
 class World;
+struct FixedTime;
 struct GlobalTransformComponent;
 }  // namespace plana::world
 
@@ -59,11 +68,25 @@ public:
     // nullptr when the flow is not loaded.
     [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
 
+    // Works out the waves of a sea at a time, unless they are here already.
+    void MoveSea(world::EntityId Entity, const SeaComponent& Sea, f64 TimeSec, core::JobSystem& Jobs);
+    void ForgetSeasExcept(std::span<const world::EntityId> Entities);
+    // nullptr until the sea has moved once.
+    [[nodiscard]] const SeaSurface* FindSeaSurface(world::EntityId Entity) const;
+
 private:
+    struct MovingSea {
+        SeaComponent Sea;
+        SeaWaves Waves;
+        f64 TimeSec = 0.0;
+        SeaSurface Surface;
+    };
+
     const platform::VirtualFileSystem* Files;
     const asset::AssetManager* Assets;
     u64 ManifestRevision = 0;
     std::unordered_map<std::string, std::unique_ptr<const asset::WaterFlowMap>> Flows;  // nullptr: could not be read
+    std::map<world::EntityId, MovingSea> Seas;
 };
 
 struct WaterInfo {
@@ -71,11 +94,13 @@ struct WaterInfo {
     core::WorldPosition64 Surface{};  // the point of the surface above or below the position asked for
     f32 DepthM = 0.0f;
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    core::Vec3 Normal = core::Axis::Up;
+    bool HasWaves = false;  // the surface goes up and down
 };
 
 // A system that asks for water lists these in its Reads<>.
 using WaterWorld = world::SystemWorld<
-    world::Reads<RiverComponent, StillWaterComponent, world::GlobalTransformComponent, WaterService>,
+    world::Reads<RiverComponent, StillWaterComponent, SeaComponent, world::GlobalTransformComponent, WaterService>,
     world::Writes<>,
     world::Sends<>,
     world::Takes<>>;
