@@ -48,10 +48,15 @@ struct SeaWavePatch {
 struct SeaSurface {
     static constexpr usize PatchCount = 3;
 
+    f64 TimeSec = 0.0;
     std::array<SeaWavePatch, PatchCount> Patches;
 
     // The surface straight above or below a place, measured from the still water. OffsetM.y is its height.
-    [[nodiscard]] SeaPoint FindAt(const core::DVec2& PositionXzM) const;
+    // PatchesLeft: how much of the waves of each patch is there, 0 to 1.
+    [[nodiscard]] SeaPoint FindAt(
+        const core::DVec2& PositionXzM,
+        const core::Vec3& PatchesLeft = core::Vec3{1.0f}
+    ) const;
 };
 
 // The waves wind raises, as sums of sine waves whose sizes follow measured seas (JONSWAP in water of finite depth).

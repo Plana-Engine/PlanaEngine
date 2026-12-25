@@ -30,6 +30,15 @@ const core::TypeDescriptor& RiverComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SeaShoreComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SeaShoreComponent>("A beach the waves of the sea run up; place it where its terrain is")
+            .Field("Shore", &SeaShoreComponent::Shore)
+            .Describe("Key of the cooked .shore.json, such as game://water/beach")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& StillWaterComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<StillWaterComponent>("Water that does not run, with its surface at the entity's origin")
@@ -44,7 +53,7 @@ const core::TypeDescriptor& StillWaterComponent::DescribeType() {
 
 namespace {
 
-using LoadFlowsWorld = world::SystemWorld<world::Reads<RiverComponent>, world::Writes<WaterService>>;
+using LoadFlowsWorld = world::SystemWorld<world::Reads<RiverComponent, SeaShoreComponent>, world::Writes<WaterService>>;
 
 using MoveSeasWorld =
     world::SystemWorld<world::Reads<SeaComponent, world::FixedTime>, world::Writes<core::JobSystem, WaterService>>;
@@ -67,6 +76,11 @@ void LoadFlows(LoadFlowsWorld& World) {
             Water.Load(River.Flow);
         }
     });
+    World.Each<SeaShoreComponent>([&](world::EntityId, const SeaShoreComponent& Beach) {
+        if (Beach.Shore.IsSet()) {
+            Water.Load(Beach.Shore);
+        }
+    });
 }
 
 using FloatBodiesWorld = world::SystemWorld<
@@ -76,6 +90,7 @@ using FloatBodiesWorld = world::SystemWorld<
         RiverComponent,
         StillWaterComponent,
         SeaComponent,
+        SeaShoreComponent,
         world::GlobalTransformComponent,
         WaterService>,
     world::Writes<>,
@@ -115,10 +130,12 @@ void FloatBodies(FloatBodiesWorld& World) {
     );
 }
 
-core::Result<asset::WaterFlowMap> ReadFlow(
+template <typename MapType>
+core::Result<MapType> ReadCooked(
     const platform::VirtualFileSystem& Files,
     const asset::AssetManager& Assets,
-    const std::string& Path
+    const std::string& Path,
+    core::Result<MapType> (*Read)(std::span<const u8>)
 ) {
     const std::string Cooked = Assets.ResolveCookedPath(Path);
     if (Cooked.empty()) {
@@ -128,30 +145,106 @@ core::Result<asset::WaterFlowMap> ReadFlow(
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
-    return asset::ReadWaterFlowMap(*Bytes);
+    return Read(*Bytes);
 }
 
 [[nodiscard]] core::Vec3 ToLocal(const world::GlobalTransformComponent& Place, const core::WorldPosition64& Position) {
     return glm::inverse(Place.Rotation) * core::Vec3{Position.OffsetFrom(Place.Position)} / Place.Scale;
 }
 
+struct MovingShore {
+    ShoreWater Water;
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};  // of the water the shore waves carry, in the space of the beach
+    core::Vec2 Slope{0.0f, 0.0f};
+};
+
+// Empty where the sea is open.
+[[nodiscard]] std::optional<MovingShore> FindMovingShore(
+    const Beach& Shore,
+    const ShoreWaveTrain& Waves,
+    const core::WorldPosition64& Position,
+    f64 SeaLevelY,
+    f64 TimeSec
+) {
+    const core::Vec3 Local = ToLocal(Shore.Place, Position);
+    const f32 LevelM = static_cast<f32>(SeaLevelY - Shore.Place.Position.Y);
+    const auto FindAt = [&](const core::Vec2& AsideM, f64 LaterSec) {
+        return FindShoreWater(*Shore.Map, Waves, core::Vec2{Local.x, Local.z} + AsideM, LevelM, TimeSec + LaterSec);
+    };
+    const std::optional<ShoreWater> Now = FindAt({0.0f, 0.0f}, 0.0);
+    if (!Now) {
+        return std::nullopt;
+    }
+    MovingShore Out{.Water = *Now};
+    constexpr f32 StepM = 0.1f;
+    constexpr f32 StepSec = 0.05f;
+    const std::optional<ShoreWater> AlongX = FindAt({StepM, 0.0f}, 0.0);
+    const std::optional<ShoreWater> AlongZ = FindAt({0.0f, StepM}, 0.0);
+    const std::optional<ShoreWater> Later = FindAt({0.0f, 0.0f}, static_cast<f64>(StepSec));
+    if (!AlongX || !AlongZ || !Later || !Now->IsWet()) {
+        return Out;
+    }
+    const f32 HeightM = Now->SurfaceHeightM(0.0f);
+    if (Now->SheetHeightM > Now->HeightM) {
+        Out.VelocityMps =
+            core::Vec3{Now->TravelXz.x, 0.0f, Now->TravelXz.y} * ((Later->RunUpM - Now->RunUpM) / StepSec);
+    } else {
+        constexpr f32 GravityMps2 = 9.81f;
+        constexpr f32 LeastDepthM = 0.05f;
+        const f32 AlongMps = HeightM * std::sqrt(GravityMps2 / std::max(Now->DepthM, LeastDepthM));
+        Out.VelocityMps = {
+            Now->TravelXz.x * AlongMps,
+            (Later->SurfaceHeightM(0.0f) - HeightM) / StepSec,
+            Now->TravelXz.y * AlongMps,
+        };
+    }
+    if (AlongX->IsWet() && AlongZ->IsWet()) {
+        Out.Slope = core::Vec2{AlongX->SurfaceHeightM(0.0f), AlongZ->SurfaceHeightM(0.0f)} / StepM - HeightM / StepM;
+    }
+    return Out;
+}
+
 }  // namespace
 
-void WaterService::Load(const core::WaterFlowPath& Flow) {
+void WaterService::ForgetOldFiles() {
     if (const u64 Revision = Assets->GetManifestRevision(); Revision != ManifestRevision) {
         Flows.clear();
+        Shores.clear();
         ManifestRevision = Revision;
     }
+}
+
+void WaterService::Load(const core::WaterFlowPath& Flow) {
+    ForgetOldFiles();
     const auto [Slot, IsNew] = Flows.try_emplace(Flow.GetPath());
     if (!IsNew) {
         return;
     }
-    core::Result<asset::WaterFlowMap> Map = ReadFlow(*Files, *Assets, Flow.GetPath());
+    core::Result<asset::WaterFlowMap> Map = ReadCooked(*Files, *Assets, Flow.GetPath(), &asset::ReadWaterFlowMap);
     if (!Map) {
         PLANA_LOG_ERROR("The water flow '{}' could not be loaded: {}", Flow.GetPath(), Map.error().Message);
         return;
     }
     Slot->second = std::make_unique<const asset::WaterFlowMap>(std::move(*Map));
+}
+
+void WaterService::Load(const core::SeaShorePath& Shore) {
+    ForgetOldFiles();
+    const auto [Slot, IsNew] = Shores.try_emplace(Shore.GetPath());
+    if (!IsNew) {
+        return;
+    }
+    core::Result<asset::SeaShoreMap> Map = ReadCooked(*Files, *Assets, Shore.GetPath(), &asset::ReadSeaShoreMap);
+    if (!Map) {
+        PLANA_LOG_ERROR("The sea shore '{}' could not be loaded: {}", Shore.GetPath(), Map.error().Message);
+        return;
+    }
+    Slot->second = std::make_shared<const asset::SeaShoreMap>(std::move(*Map));
+}
+
+std::shared_ptr<const asset::SeaShoreMap> WaterService::FindShore(const core::SeaShorePath& Shore) const {
+    const auto Found = Shores.find(Shore.GetPath());
+    return Found != Shores.end() ? Found->second : nullptr;
 }
 
 const asset::WaterFlowMap* WaterService::FindFlow(const core::WaterFlowPath& Flow) const {
@@ -167,22 +260,26 @@ void WaterService::MoveSea(
 ) {
     const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     auto Found = Seas.find(Entity);
-    if (Found != Seas.end() && Found->second.Sea == Sea && Found->second.TimeSec == TimeSec) {
+    if (Found != Seas.end() && Found->second.Sea == Sea && Found->second.Surface.TimeSec == TimeSec) {
         return;
     }
     const bool Known = Found != Seas.end() && Found->second.Sea == Sea;
     if (!Known) {
-        Found = Seas.insert_or_assign(Entity, MovingSea{.Sea = Sea, .Waves = SeaWaves(Sea)}).first;
+        Found = Seas.insert_or_assign(
+                        Entity,
+                        MovingSea{.Sea = Sea, .Waves = SeaWaves(Sea), .ShoreWaves = ShoreWaveTrain::From(Sea)}
+        )
+                    .first;
     }
     MovingSea& Moving = Found->second;
-    const f64 PassedSec = TimeSec - Moving.TimeSec;
+    const f64 PassedSec = TimeSec - Moving.Surface.TimeSec;
     const bool FollowsLastTick = Known && PassedSec > 0.0 && PassedSec < 1.5 * Time.StepSec;
     if (FollowsLastTick) {
         Moving.TickBefore = std::move(Moving.Surface);
     } else {
         Moving.TickBefore.reset();
     }
-    Moving.TimeSec = TimeSec;
+    Moving.Surface.TimeSec = TimeSec;
     Jobs.Wait(Jobs.DispatchBatch(SeaSurface::PatchCount, [&Moving, TimeSec, PassedSec](u32 Patch) {
         SeaWavePatch& Waves = Moving.Surface.Patches[Patch];
         Waves = Moving.Waves.Simulate(Patch, TimeSec);
@@ -210,6 +307,26 @@ const SeaSurface* WaterService::FindSeaSurface(world::EntityId Entity) const {
 const SeaSurface* WaterService::FindSeaSurfaceTickBefore(world::EntityId Entity) const {
     const auto Found = Seas.find(Entity);
     return Found != Seas.end() && Found->second.TickBefore ? &*Found->second.TickBefore : nullptr;
+}
+
+const ShoreWaveTrain* WaterService::FindShoreWaves(world::EntityId Sea) const {
+    const auto Found = Seas.find(Sea);
+    return Found != Seas.end() ? &Found->second.ShoreWaves : nullptr;
+}
+
+std::optional<Beach> FindBeach(const BeachWorld& World) {
+    std::optional<Beach> Found;
+    World.Each<SeaShoreComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId, const SeaShoreComponent& Shore, const world::GlobalTransformComponent& Place) {
+            if (!Found) {
+                if (std::shared_ptr<const asset::SeaShoreMap> Map =
+                        World.GetResource<WaterService>().FindShore(Shore.Shore)) {
+                    Found = Beach{.Map = std::move(Map), .Place = Place};
+                }
+            }
+        }
+    );
+    return Found;
 }
 
 std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPosition64& Position) {
@@ -271,10 +388,27 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
                 std::abs(Local.z) > Sea.HalfExtentsXzM.y) {
                 return;
             }
-            const SeaPoint Point = Surface->FindAt({Local.x, Local.z});
-            const f32 HeightM = Point.OffsetM.y;
-            const core::Vec3 Normal = glm::normalize(core::Vec3{-Point.Slope.x, 1.0f, -Point.Slope.y});
-            Offer(Entity, Place, {Local.x, HeightM, Local.z}, Sea.DepthM + HeightM, Point.VelocityMps, Normal, true);
+            const std::optional<Beach> Shore = FindBeach(World);
+            const std::optional<MovingShore> Ashore = Shore
+                ? FindMovingShore(*Shore, *Service.FindShoreWaves(Entity), Position, Place.Position.Y, Surface->TimeSec)
+                : std::nullopt;
+            if (Ashore && !Ashore->Water.IsWet()) {
+                return;
+            }
+            const SeaPoint Point =
+                Surface->FindAt({Local.x, Local.z}, Ashore ? WindWavesLeft(Ashore->Water.DepthM) : core::Vec3{1.0f});
+            core::Vec3 SurfaceM{Local.x, Point.OffsetM.y, Local.z};
+            f32 DepthM = Sea.DepthM;
+            core::Vec3 VelocityMps = Point.VelocityMps;
+            core::Vec3 Climb{-Point.Slope.x, 1.0f, -Point.Slope.y};
+            if (Ashore) {
+                const core::Quat ToSea = glm::inverse(Place.Rotation) * Shore->Place.Rotation;
+                SurfaceM.y = Ashore->Water.SurfaceHeightM(Point.OffsetM.y);
+                DepthM = Ashore->Water.DepthM;
+                VelocityMps += ToSea * Ashore->VelocityMps;
+                Climb -= ToSea * core::Vec3{Ashore->Slope.x, 0.0f, Ashore->Slope.y};
+            }
+            Offer(Entity, Place, SurfaceM, DepthM + SurfaceM.y, VelocityMps, glm::normalize(Climb), true);
         }
     );
     return Nearest;
@@ -284,6 +418,7 @@ void RegisterWaterTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RiverComponent>();
     TargetWorld.RegisterComponent<StillWaterComponent>();
     TargetWorld.RegisterComponent<SeaComponent>();
+    TargetWorld.RegisterComponent<SeaShoreComponent>();
     TargetWorld.RegisterComponent<WaterSplashComponent>();
 }
 

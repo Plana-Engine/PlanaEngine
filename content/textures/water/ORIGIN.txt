@@ -1,2 +1,3 @@
 foam_pattern.png: made for this engine by code, no outside source. Red: web of foam, green: its light and shade,
 blue: noise, alpha: caustics.
+ripple_slopes.png: made the same way. Red and green: how much small ripples climb along x and z, blue: their height.

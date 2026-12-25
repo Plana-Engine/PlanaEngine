@@ -60,6 +60,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DebugDrawParams,
         particles::ParticleInstances,
         water::SeaComponent,
+        water::SeaShoreComponent,
         water::WaterContacts,
         water::WaterService>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;

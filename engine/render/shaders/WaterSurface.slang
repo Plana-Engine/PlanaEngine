@@ -4,6 +4,17 @@ import SurfaceMaterial;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
+public float4 SampleWaterTexture(uint Bindless, float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Bindless)].Sample(Uv);
+}
+
+// Where the water of a place came from, twice.
+public struct WaterDrift {
+    public float2 PlaceA;
+    public float2 PlaceB;
+    public float WeightB;
+};
+
 // What makes one water different from another. How all of them look is WaterSurface.Shade.
 public struct WaterSurface {
     public float2 GroundM; // where the water is, for its textures
@@ -26,17 +37,24 @@ public struct WaterSurface {
         CausticStrength = 1.0;
     }
 
-    // Foam that drifts with the water: two copies that take turns, so neither is drawn out into streaks.
-    // r: web of bubbles, g: their shade, b: slow noise, a: net of light on the bottom.
-    float4 DriftingFoam(SurfaceEvaluationInput Input, float MetersPerTile) {
+    // Two copies of a pattern drift with the water and take turns, so neither is drawn out into streaks.
+    public WaterDrift FindDrift(SurfaceEvaluationInput Input) {
         const float PeriodSec = 1.2;
-        Sampler2D Pattern = BindlessTextures[NonUniformResourceIndex(Input.Material.AlbedoBindlessIndex)];
-        const float Stagger = Pattern.Sample(GroundM * 0.09).b * 0.5;
+        const float Stagger = SampleWaterTexture(Input.Material.AlbedoBindlessIndex, GroundM * 0.09).b * 0.5;
         const float PhaseA = frac(Input.TimeSec / PeriodSec + Stagger);
         const float PhaseB = frac(PhaseA + 0.5);
-        const float4 A = Pattern.Sample((GroundM - FlowMps * (PhaseA - 0.5) * PeriodSec) / MetersPerTile);
-        const float4 B = Pattern.Sample((GroundM - FlowMps * (PhaseB - 0.5) * PeriodSec) / MetersPerTile + 0.41);
-        return dot(FlowMps, FlowMps) > 0.0 ? lerp(A, B, abs(PhaseA * 2.0 - 1.0)) : A;
+        WaterDrift Out;
+        Out.PlaceA = GroundM - FlowMps * (PhaseA - 0.5) * PeriodSec;
+        Out.PlaceB = GroundM - FlowMps * (PhaseB - 0.5) * PeriodSec;
+        Out.WeightB = dot(FlowMps, FlowMps) > 0.0 ? abs(PhaseA * 2.0 - 1.0) : 0.0;
+        return Out;
+    }
+
+    // r: web of bubbles, g: their shade, b: slow noise, a: net of light on the bottom.
+    float4 DriftingFoam(SurfaceEvaluationInput Input, WaterDrift Drift, float MetersPerTile) {
+        const float4 A = SampleWaterTexture(Input.Material.AlbedoBindlessIndex, Drift.PlaceA / MetersPerTile);
+        const float4 B = SampleWaterTexture(Input.Material.AlbedoBindlessIndex, Drift.PlaceB / MetersPerTile + 0.41);
+        return lerp(A, B, Drift.WeightB);
     }
 
     struct SeenThrough {
@@ -80,7 +98,7 @@ public struct WaterSurface {
         const float Net = pow(saturate(min(NetA, NetB) * 1.35), 1.6);
         // Waves gather light only some way below them, and fast water keeps breaking the net.
         const float Gathered =
-            smoothstep(0.03, 0.32, Out.DepthM) * lerp(1.0, 0.3, smoothstep(0.3, 1.0, length(FlowMps)));
+            smoothstep(0.08, 0.5, Out.DepthM) * lerp(1.0, 0.3, smoothstep(0.3, 1.0, length(FlowMps)));
         Out.Nits = Input.Behind.ColorNits(Uv) *
             (1.0 + (Net * 7.5 - 0.3) * CausticStrength * exp(-PathM * 0.9) * Gathered);
         return Out;
@@ -98,8 +116,9 @@ public struct WaterSurface {
         }
 
         const SeenThrough Below = LookThrough(Input, Normal);
-        const float4 Near = DriftingFoam(Input, 1.4);
-        const float4 Wide = DriftingFoam(Input, 5.3);
+        const WaterDrift Drift = FindDrift(Input);
+        const float4 Near = DriftingFoam(Input, Drift, 1.4);
+        const float4 Wide = DriftingFoam(Input, Drift, 5.3);
         const float ShoreLine = 1.0 - smoothstep(0.0, 0.06, Below.DepthM);
         const float Churn = saturate((Foam + ShoreLine * 0.2 + smoothstep(0.35, 1.1, length(Wake)) * 0.75) *
                                      lerp(0.55, 1.35, Wide.b));

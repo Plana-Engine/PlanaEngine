@@ -36,6 +36,7 @@ using ContactsWorld = world::SystemWorld<
         RiverComponent,
         StillWaterComponent,
         SeaComponent,
+        SeaShoreComponent,
         WaterService,
         WaterSplashComponent,
         world::GlobalTransformComponent,

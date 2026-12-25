@@ -1,0 +1,151 @@
+#if defined(PLANA_HAS_COOKER)
+
+#include <algorithm>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "plana/asset/SeaShoreMap.h"
+#include "plana/cooker/SeaShoreCooker.h"
+#include "plana/core/JobSystem.h"
+#include "plana/core/Math.h"
+#include "plana/water/SeaWaves.h"
+#include "plana/water/ShoreWaves.h"
+
+using namespace plana;
+
+namespace {
+
+constexpr f32 BeachSlope = 0.05f;
+
+void AddQuad(
+    std::vector<core::Vec3>& Triangles,
+    const core::Vec3& A,
+    const core::Vec3& B,
+    const core::Vec3& C,
+    const core::Vec3& D
+) {
+    Triangles.insert(Triangles.end(), {A, B, C, A, C, D});
+}
+
+// Falls toward +z and meets a sea of height 0 at z = 0.
+std::vector<core::Vec3> MakeBeach() {
+    std::vector<core::Vec3> Triangles;
+    AddQuad(
+        Triangles,
+        core::Vec3{0.0f, 20.0f * BeachSlope, -20.0f},
+        core::Vec3{0.0f, -180.0f * BeachSlope, 180.0f},
+        core::Vec3{60.0f, -180.0f * BeachSlope, 180.0f},
+        core::Vec3{60.0f, 20.0f * BeachSlope, -20.0f}
+    );
+    return Triangles;
+}
+
+asset::SeaShoreMap Bake(const std::vector<core::Vec3>& Triangles) {
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    const cooker::SeaShoreDescription Description{
+        .Terrain = "game://models/beach",
+        .CellSizeM = 0.5f,
+        .HighestLevelM = 0.5f
+    };
+    core::Result<asset::SeaShoreMap> Map = cooker::BakeSeaShore(Description, Triangles, Jobs);
+    REQUIRE(Map);
+    return std::move(*Map);
+}
+
+asset::SeaShoreSample SampleAt(const asset::SeaShoreMap& Map, const core::Vec2& PlaceM, f32 SeaLevelM = 0.0f) {
+    const std::optional<asset::SeaShoreSample> Sample = asset::SampleSeaShore(Map, PlaceM, SeaLevelM);
+    REQUIRE(Sample);
+    return *Sample;
+}
+
+}  // namespace
+
+TEST_CASE("Baked waves take as long to a beach as long waves in water that gets shallower", "[water][cooker]") {
+    const asset::SeaShoreMap Map = Bake(MakeBeach());
+    CHECK(Map.Header.LevelCount == 2u);
+    const auto SecondsToShore = [](f32 DepthM) {
+        return 2.0f * std::sqrt(DepthM / 9.81f) / BeachSlope;
+    };
+    for (const f32 Z : {6.0f, 20.0f, 60.0f, 120.0f}) {
+        const asset::SeaShoreSample Sample = SampleAt(Map, {30.0f, Z});
+        CAPTURE(Z);
+        CHECK(Sample.GroundHeightM == Catch::Approx(-BeachSlope * Z).margin(0.001));
+        CHECK(Sample.Arrival.TimeSec == Catch::Approx(-SecondsToShore(BeachSlope * Z)).margin(0.6));
+        CHECK(Sample.Arrival.TravelX == Catch::Approx(0.0).margin(0.01));
+        CHECK(Sample.Arrival.TravelZ == Catch::Approx(-1.0).margin(0.01));
+        CHECK(Sample.Arrival.BeachSlope == Catch::Approx(BeachSlope).margin(0.002));
+    }
+    // Dry sand waits for the wave that ends at the shore below it.
+    CHECK(SampleAt(Map, {30.0f, -8.0f}).Arrival.TimeSec == Catch::Approx(0.0).margin(0.6));
+    // With the tide half a meter higher the shore is 10 m farther up.
+    const f32 LaterSec =
+        SampleAt(Map, {30.0f, -9.0f}, 0.5f).Arrival.TimeSec - SampleAt(Map, {30.0f, 60.0f}, 0.5f).Arrival.TimeSec;
+    CHECK(LaterSec == Catch::Approx(SecondsToShore(3.5f) - SecondsToShore(0.05f)).margin(0.6));
+}
+
+TEST_CASE("Waves turn around a cape and get weak behind it", "[water][cooker]") {
+    std::vector<core::Vec3> Triangles = MakeBeach();
+    AddQuad(
+        Triangles,
+        core::Vec3{0.0f, 2.0f, 40.0f},
+        core::Vec3{0.0f, 2.0f, 44.0f},
+        core::Vec3{40.0f, 2.0f, 44.0f},
+        core::Vec3{40.0f, 2.0f, 40.0f}
+    );
+    const asset::SeaShoreMap Map = Bake(Triangles);
+    const asset::SeaShoreArrival Behind = SampleAt(Map, {5.0f, 36.0f}).Arrival;
+    const asset::SeaShoreArrival Beside = SampleAt(Map, {55.0f, 36.0f}).Arrival;
+    CHECK(Behind.TimeSec > Beside.TimeSec + 3.0f);
+    CHECK(Behind.TravelX < 0.0f);
+    CHECK(glm::length(core::Vec2{Behind.TravelX, Behind.TravelZ}) < 0.5f);
+    CHECK(glm::length(core::Vec2{Beside.TravelX, Beside.TravelZ}) > 0.9f);
+}
+
+TEST_CASE("A terrain no wave gets to is refused", "[water][cooker]") {
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    cooker::SeaShoreDescription Description{.Terrain = "game://models/beach", .CellSizeM = 0.5f};
+    Description.WaveDirectionXz = {0.0f, 1.0f};
+    CHECK_FALSE(cooker::BakeSeaShore(Description, MakeBeach(), Jobs));
+    CHECK_FALSE(cooker::ParseSeaShoreDescription(R"({"terrain": "game://models/beach", "cell_size_m": 0.5})"));
+}
+
+TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]") {
+    const asset::SeaShoreMap Map = Bake(MakeBeach());
+    const water::ShoreWaveTrain Waves = water::ShoreWaveTrain::From(water::SeaComponent{});
+    CHECK(Waves.HeightM > 0.3f);
+    CHECK(Waves.HeightM < 0.8f);
+    const auto FindAt = [&](f32 Z, f64 TimeSec) {
+        const std::optional<water::ShoreWater> Water = water::FindShoreWater(Map, Waves, {30.0f, Z}, 0.0f, TimeSec);
+        REQUIRE(Water);
+        return *Water;
+    };
+    constexpr u32 Steps = 600;
+    u32 TimesCovered = 0;
+    f32 HighestM = 0.0f;
+    bool WasWet = false;
+    for (u32 Step = 0; Step < Steps; ++Step) {
+        const f64 TimeSec = 100.0 + 0.1 * static_cast<f64>(Step);
+        const bool IsWet = FindAt(-1.5f, TimeSec).IsWet();
+        TimesCovered += IsWet && !WasWet ? 1u : 0u;
+        WasWet = IsWet;
+        CHECK_FALSE(FindAt(-18.0f, TimeSec).IsWet());
+        const water::ShoreWater Shallow = FindAt(20.0f, TimeSec);
+        CHECK(Shallow.HeightM <= 0.8f * Shallow.DepthM);
+        HighestM = std::max(HighestM, Shallow.HeightM);
+        // Without a jump from one moment to the next, also where a wave leaves the ones that are summed.
+        CHECK(std::abs(FindAt(20.0f, TimeSec + 0.001).HeightM - Shallow.HeightM) < 0.05f);
+        CHECK(std::abs(FindAt(-1.5f, TimeSec + 0.001).RunUpM - FindAt(-1.5f, TimeSec).RunUpM) < 0.05f);
+    }
+    const f32 WavesInTime = 0.1f * static_cast<f32>(Steps) / Waves.PeriodSec;
+    CHECK(static_cast<f32>(TimesCovered) > 0.5f * WavesInTime);
+    CHECK(static_cast<f32>(TimesCovered) < 1.5f * WavesInTime);
+    CHECK(HighestM > 0.3f);
+}
+
+#endif

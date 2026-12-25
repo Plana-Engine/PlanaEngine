@@ -39,8 +39,10 @@ add_library(plana_cooker_lib STATIC
     src/IesProfile.cpp
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
+    src/SeaShoreCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
+    src/TerrainGrid.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
     src/UsedEngineAssets.cpp

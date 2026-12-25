@@ -11,19 +11,6 @@ namespace plana::asset {
 
 namespace {
 
-std::span<const u8> ChunkBytes(
-    std::span<const u8> ContainerBytes,
-    const AssetContainerDirectory& Directory,
-    u32 ChunkId
-) {
-    const AssetChunkEntry* const Entry = FindChunkEntry(Directory.Chunks, ChunkId);
-    if (Entry == nullptr || Entry->OffsetBytes > ContainerBytes.size() ||
-        Entry->SizeBytes > ContainerBytes.size() - Entry->OffsetBytes) {
-        return {};
-    }
-    return ContainerBytes.subspan(static_cast<usize>(Entry->OffsetBytes), static_cast<usize>(Entry->SizeBytes));
-}
-
 bool IsFinite(const WaterFlowCell& Cell) {
     return std::isfinite(Cell.SurfaceHeightM) && std::isfinite(Cell.DepthM) && std::isfinite(Cell.VelocityXMps) &&
         std::isfinite(Cell.VelocityZMps) && std::isfinite(Cell.Foam);
@@ -39,10 +26,11 @@ core::Result<WaterFlowMap> ReadWaterFlowMap(std::span<const u8> ContainerBytes) 
     if (Directory->Header.Kind != AssetKind::WaterFlow) {
         return core::Fail(core::ErrorCode::InvalidData, "water flow map: the file holds another kind of asset");
     }
-    const std::optional<WaterFlowHeaderBinaryDescription> Header =
-        core::ReadPod<WaterFlowHeaderBinaryDescription>(ChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowHeader));
+    const std::optional<WaterFlowHeaderBinaryDescription> Header = core::ReadPod<WaterFlowHeaderBinaryDescription>(
+        FindChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowHeader)
+    );
     WaterFlowMap Map{};
-    if (!Header || !core::ReadPodArray(ChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowCells), Map.Cells)) {
+    if (!Header || !core::ReadPodArray(FindChunkBytes(ContainerBytes, *Directory, ChunkWaterFlowCells), Map.Cells)) {
         return core::Fail(core::ErrorCode::InvalidData, "water flow map: the header or the cells are cut short");
     }
     Map.Header = *Header;

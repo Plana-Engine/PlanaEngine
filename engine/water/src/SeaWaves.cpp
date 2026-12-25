@@ -5,6 +5,7 @@
 #include <span>
 
 #include "plana/core/Random.h"
+#include "plana/water/ShoreWaves.h"
 
 namespace plana::water {
 
@@ -178,6 +179,19 @@ void SumWaves(FieldPair& Field, FieldPair& Scratch) {
 
 }  // namespace
 
+ShoreWaveTrain ShoreWaveTrain::From(const SeaComponent& Sea) {
+    const WindSea Wind(Sea);
+    constexpr u32 Steps = 64;
+    const f32 StepSpeed = 4.0f * Wind.PeakSpeed / static_cast<f32>(Steps);
+    f32 HeightVariance = 0.0f;
+    for (u32 Step = 0; Step < Steps; ++Step) {
+        HeightVariance += StepSpeed * Wind.EnergyAt((static_cast<f32>(Step) + 0.5f) * StepSpeed);
+    }
+    // Only the larger waves make it to the beach as single ones, farther apart than they are out at sea.
+    const f32 HighestThirdM = 4.0f * std::sqrt(HeightVariance);
+    return {.HeightM = 0.55f * HighestThirdM, .PeriodSec = 1.5f * 2.0f * Pi / Wind.PeakSpeed};
+}
+
 const core::TypeDescriptor& SeaComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SeaComponent>(
@@ -323,15 +337,16 @@ SeaPoint SeaWavePatch::Sample(const core::DVec2& PositionXzM) const {
     return Out;
 }
 
-SeaPoint SeaSurface::FindAt(const core::DVec2& PositionXzM) const {
-    const auto SampleAll = [this](const core::DVec2& Rest) {
+SeaPoint SeaSurface::FindAt(const core::DVec2& PositionXzM, const core::Vec3& PatchesLeft) const {
+    const auto SampleAll = [this, &PatchesLeft](const core::DVec2& Rest) {
         SeaPoint Sum;
-        for (const SeaWavePatch& Patch : Patches) {
-            const SeaPoint Point = Patch.Sample(Rest);
-            Sum.OffsetM += Point.OffsetM;
-            Sum.Fold += Point.Fold - 1.0f;
-            Sum.VelocityMps += Point.VelocityMps;
-            Sum.Slope += Point.Slope;
+        for (usize Patch = 0; Patch < PatchCount; ++Patch) {
+            const SeaPoint Point = Patches[Patch].Sample(Rest);
+            const f32 Left = PatchesLeft[static_cast<i32>(Patch)];
+            Sum.OffsetM += Left * Point.OffsetM;
+            Sum.Fold += Left * (Point.Fold - 1.0f);
+            Sum.VelocityMps += Left * Point.VelocityMps;
+            Sum.Slope += Left * Point.Slope;
         }
         return Sum;
     };

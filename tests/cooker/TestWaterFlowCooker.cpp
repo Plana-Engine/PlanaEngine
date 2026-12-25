@@ -6,7 +6,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +15,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestTerrainModel.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/cooker/CookerApp.h"
@@ -89,32 +89,6 @@ asset::WaterFlowSample SampleWet(const asset::WaterFlowMap& Map, const core::Vec
     return Sample.value_or(asset::WaterFlowSample{});
 }
 
-void WriteFile(const std::filesystem::path& Path, std::string_view Bytes) {
-    std::ofstream Output(Path, std::ios::binary | std::ios::trunc);
-    Output.write(Bytes.data(), static_cast<std::streamsize>(Bytes.size()));
-    REQUIRE(Output.good());
-}
-
-void WriteChannelModel(const std::filesystem::path& Directory) {
-    const std::vector<core::Vec3> Corners = MakeChannel();
-    const usize SizeBytes = Corners.size() * sizeof(core::Vec3);
-    WriteFile(Directory / "channel.bin", {reinterpret_cast<const char*>(Corners.data()), SizeBytes});
-    WriteFile(
-        Directory / "channel.gltf",
-        std::format(
-            R"({{"asset": {{"version": "2.0"}}, "scene": 0, "scenes": [{{"nodes": [0]}}], "nodes": [{{"mesh": 0}}],
-            "meshes": [{{"primitives": [{{"attributes": {{"POSITION": 0}}}}]}}],
-            "accessors": [{{"bufferView": 0, "componentType": 5126, "count": {}, "type": "VEC3",
-                            "min": [0, 0, 0], "max": [4, 3, 10]}}],
-            "bufferViews": [{{"buffer": 0, "byteLength": {}}}],
-            "buffers": [{{"uri": "channel.bin", "byteLength": {}}}]}})",
-            Corners.size(),
-            SizeBytes,
-            SizeBytes
-        )
-    );
-}
-
 // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
 constexpr std::string_view ChannelWater = R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
     "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})";
@@ -128,8 +102,8 @@ i32 RunCooker(const std::filesystem::path& Input, const std::filesystem::path& O
 
 void CookChannel(const std::filesystem::path& Game) {
     const std::filesystem::path Cooked = Game / "cooked";
-    WriteChannelModel(Game);
-    WriteFile(Game / "channel.water.json", ChannelWater);
+    plana::test::WriteTerrainModel(Game, "channel", MakeChannel());
+    plana::test::WriteBytes(Game / "channel.water.json", ChannelWater);
     REQUIRE(RunCooker(Game / "channel.gltf", Cooked, "game://models/channel") == 0);
     REQUIRE(RunCooker(Game / "channel.water.json", Cooked, "game://water/channel") == 0);
 }
@@ -225,10 +199,10 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     const test::ScopedTemporaryDirectory Temporary("plana_water_flow");
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     const std::filesystem::path Water = Temporary.Path / "channel.water.json";
-    WriteFile(Water, ChannelWater);
+    plana::test::WriteBytes(Water, ChannelWater);
 
     CHECK(RunCooker(Water, Cooked, "game://water/channel") == 1);  // the terrain is not cooked yet
-    WriteChannelModel(Temporary.Path);
+    plana::test::WriteTerrainModel(Temporary.Path, "channel", MakeChannel());
     REQUIRE(RunCooker(Temporary.Path / "channel.gltf", Cooked, "game://models/channel") == 0);
 
     const cooker::WaterFlowCookOptions Options{.LogicalKey = "game://water/channel"};
@@ -337,7 +311,7 @@ TEST_CASE(
     const test::ScopedTemporaryDirectory Game("plana_water_replay");
     CookChannel(Game.Path);
     std::filesystem::create_directories(Game.Path / "scenes");
-    WriteFile(Game.Path / "scenes/drift.scene.json", DriftScene);
+    plana::test::WriteBytes(Game.Path / "scenes/drift.scene.json", DriftScene);
 
     constexpr u32 TicksPerPart = 60;
     constexpr usize Parts = 12;

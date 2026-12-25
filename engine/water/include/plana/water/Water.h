@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/asset/SeaShoreMap.h"
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
@@ -16,6 +17,8 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/water/SeaWaves.h"
+#include "plana/water/ShoreWaves.h"
+#include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
@@ -35,7 +38,6 @@ class VirtualFileSystem;
 namespace plana::world {
 class World;
 struct FixedTime;
-struct GlobalTransformComponent;
 }  // namespace plana::world
 
 namespace plana::water {
@@ -43,6 +45,14 @@ namespace plana::water {
 // Running water baked by the cooker over a terrain model; the entity stands where that terrain stands.
 struct RiverComponent {
     core::WaterFlowPath Flow;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A beach the waves of the sea run up, baked by the cooker over a terrain model; the entity stands where that terrain
+// stands. The sea has one beach: the first of the scene.
+struct SeaShoreComponent {
+    core::SeaShorePath Shore;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -69,6 +79,10 @@ public:
     // nullptr when the flow is not loaded.
     [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
 
+    void Load(const core::SeaShorePath& Shore);
+    // nullptr when the shore is not loaded.
+    [[nodiscard]] std::shared_ptr<const asset::SeaShoreMap> FindShore(const core::SeaShorePath& Shore) const;
+
     // Works out the waves of a sea at a time, unless they are here already.
     void MoveSea(world::EntityId Entity, const SeaComponent& Sea, const world::FixedTime& Time, core::JobSystem& Jobs);
     void ForgetSeasExcept(std::span<const world::EntityId> Entities);
@@ -76,20 +90,24 @@ public:
     [[nodiscard]] const SeaSurface* FindSeaSurface(world::EntityId Entity) const;
     // The surface one tick earlier. nullptr when the sea was not there or time jumped.
     [[nodiscard]] const SeaSurface* FindSeaSurfaceTickBefore(world::EntityId Entity) const;
+    [[nodiscard]] const ShoreWaveTrain* FindShoreWaves(world::EntityId Sea) const;
 
 private:
     struct MovingSea {
         SeaComponent Sea;
         SeaWaves Waves;
-        f64 TimeSec = 0.0;
+        ShoreWaveTrain ShoreWaves;
         SeaSurface Surface;
         std::optional<SeaSurface> TickBefore;
     };
+
+    void ForgetOldFiles();
 
     const platform::VirtualFileSystem* Files;
     const asset::AssetManager* Assets;
     u64 ManifestRevision = 0;
     std::unordered_map<std::string, std::unique_ptr<const asset::WaterFlowMap>> Flows;  // nullptr: could not be read
+    std::unordered_map<std::string, std::shared_ptr<const asset::SeaShoreMap>> Shores;
     std::map<world::EntityId, MovingSea> Seas;
 };
 
@@ -104,10 +122,30 @@ struct WaterInfo {
 
 // A system that asks for water lists these in its Reads<>.
 using WaterWorld = world::SystemWorld<
-    world::Reads<RiverComponent, StillWaterComponent, SeaComponent, world::GlobalTransformComponent, WaterService>,
+    world::Reads<
+        RiverComponent,
+        StillWaterComponent,
+        SeaComponent,
+        SeaShoreComponent,
+        world::GlobalTransformComponent,
+        WaterService>,
     world::Writes<>,
     world::Sends<>,
     world::Takes<>>;
+
+struct Beach {
+    std::shared_ptr<const asset::SeaShoreMap> Map;
+    world::GlobalTransformComponent Place;
+};
+
+using BeachWorld = world::SystemWorld<
+    world::Reads<SeaShoreComponent, world::GlobalTransformComponent, WaterService>,
+    world::Writes<>,
+    world::Sends<>,
+    world::Takes<>>;
+
+// The beach of the sea. Empty when the scene has none.
+[[nodiscard]] std::optional<Beach> FindBeach(const BeachWorld& World);
 
 // The water above or below the position, empty over dry ground and below the bottom of the water. Where waters lie over
 // each other, the one whose surface is nearest.

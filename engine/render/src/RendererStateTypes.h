@@ -221,6 +221,9 @@ struct SeaState {
     // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
     std::array<std::array<SampledTexture, SeaPatchCount>, FrameRingSlots> Waves{};
     FrameRingBuffer Points{"SeaPoints"};
+    // The beach on the GPU: the height of its ground, then the arrivals at each baked level.
+    std::shared_ptr<const asset::SeaShoreMap> Shore;
+    std::vector<SampledTexture> ShoreTextures;
     u32 DeformedVertexBase = 0;
     u32 OutputVertexBase = 0;
     f64 LastTimeSec = 0.0;

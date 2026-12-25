@@ -72,9 +72,27 @@ static const f32 WaterContactStrength = 0.35f;
 // The waves of the sea: patches of water that repeat, each finer than the one before.
 static const u32 SeaPatchCount = 3u;
 static const u32 SeaPatchCells = 128u;
-// The grid the sea is drawn on: circles around the camera, wider apart the farther away they are.
+// The grid the sea is drawn on: circles around the camera, wider apart the farther away they are. Most spokes lie where
+// the camera looks.
 static const u32 SeaGridCircles = 432u;
-static const u32 SeaGridSpokes = 256u;
+static const u32 SeaGridSpokes = 512u;
+
+// How the waves come ashore. Places are on the sea, along its x and z.
+struct GpuSeaShore {
+    u32 GroundBindless = InvalidBindlessIndex;
+    u32 LowerLevelBindless = InvalidBindlessIndex; // SeaShoreArrival of the baked levels around the sea's
+    u32 HigherLevelBindless = InvalidBindlessIndex;
+    f32 LevelBlend = 0.0f;
+    f32 LevelM = 0.0f; // of the still water over the terrain of the beach
+    Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
+    Vec2 AxisX = {1.0f, 0.0f};
+    Vec2 MinM = {0.0f, 0.0f}; // on the terrain
+    Vec2 SizeM = {1.0f, 1.0f};
+    f32 WaveHeightM = 0.0f;
+    f32 PeriodSec = 1.0f;
+    i32 WaveNumber = 0; // of the wave that came ashore first, and how long ago it did
+    f32 TimeInWaveSec = 0.0f;
+};
 
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
@@ -259,6 +277,8 @@ struct GpuSceneGlobals {
     Vec3 SeaPatchSizesM = {1.0f, 1.0f, 1.0f};
     f32 SeaLevelY = 0.0f; // of the still water, camera-relative
     Vec2 SeaAxisX = {1.0f, 0.0f}; // where the x of the sea points, along x and z of the world
+    Vec2 SeaOrigin = {0.0f, 0.0f}; // camera-relative x and z
+    GpuSeaShore SeaShore;
     u32 SunVisibilityBindless = InvalidBindlessIndex;
     // Turns nits into the units of the lights and the HDR image.
     f32 CameraExposure = 1.0f;
@@ -455,8 +475,9 @@ struct SeaMeshPushConstants {
     Vec2 HalfExtentsM = {0.0f, 0.0f};
     Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
     f32 FirstCircleM = 0.5f;
-    f32 LastCircleM = 1000.0f;
+    f32 ViewAngleRad = 0.0f; // from the x of the sea toward its z
     Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
+    GpuSeaShore Shore;
 };
 
 struct IblBakePushConstants {

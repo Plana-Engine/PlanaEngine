@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/asset/SeaShoreMap.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -269,10 +270,20 @@ struct RenderSeaPatch {
 
 inline constexpr usize RenderSeaPatchCount = 3;
 
+// The beach the waves of the sea run up.
+struct RenderSeaShore {
+    std::shared_ptr<const asset::SeaShoreMap> Map;
+    core::WorldPosition64 WorldPosition{};  // of the terrain it was baked over
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    f32 WaveHeightM = 0.0f;
+    f32 WavePeriodSec = 1.0f;
+};
+
 struct RenderSea {
     f64 TimeSec = 0.0;
     core::Vec2 HalfExtentsXzM{0.0f, 0.0f};
     std::array<RenderSeaPatch, RenderSeaPatchCount> Patches;
+    std::optional<RenderSeaShore> Shore;
 };
 
 struct RenderReflectionProbe {

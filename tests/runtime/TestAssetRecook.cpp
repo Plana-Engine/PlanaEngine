@@ -40,6 +40,7 @@ TEST_CASE("A game's source files get the keys its build gives them", "[runtime][
     CHECK(FindGameCookKey("ui/Icon.PNG") == "game://ui/Icon");
     CHECK(FindGameCookKey("materials/wet.stone.material.json") == "game://materials/wet.stone");
     CHECK(FindGameCookKey("water/stream.water.json") == "game://water/stream");
+    CHECK(FindGameCookKey("water/beach.shore.json") == "game://water/beach");
     CHECK(FindGameCookKey("audio/step.wav") == "game://audio/step.wav");
     CHECK(FindGameCookKey("videos/intro.mp4") == "game://videos/intro");
     for (const std::string_view NotCooked :

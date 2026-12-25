@@ -732,6 +732,16 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
                 return;
             }
             Context.Scene.Sea = MakeRenderSea(Context, Sea, *Surface, Water.FindSeaSurfaceTickBefore(Entity));
+            if (const std::optional<water::Beach> Beach = water::FindBeach(Context.ActiveWorld)) {
+                const water::ShoreWaveTrain& Waves = *Water.FindShoreWaves(Entity);
+                Context.Scene.Sea->Shore = render::RenderSeaShore{
+                    .Map = Beach->Map,
+                    .WorldPosition = Beach->Place.Position,
+                    .Rotation = Beach->Place.Rotation,
+                    .WaveHeightM = Waves.HeightM,
+                    .WavePeriodSec = Waves.PeriodSec,
+                };
+            }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             render::RenderObject Object{};
             Object.EntityId = Entity.Pack64();

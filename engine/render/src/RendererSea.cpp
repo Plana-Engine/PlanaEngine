@@ -136,6 +136,84 @@ bool Renderer::ImplState::UploadSeaWaves(u32 RingSlot) {
     return Sea.Points.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Points)));
 }
 
+bool Renderer::ImplState::UploadSeaShore() {
+    const std::shared_ptr<const asset::SeaShoreMap> Map =
+        ActiveScene.Sea->Shore ? ActiveScene.Sea->Shore->Map : nullptr;
+    if (Map == Sea.Shore) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::UploadSeaShore");
+    for (SampledTexture& Old : Sea.ShoreTextures) {
+        DestroySampledTexture(RhiDevice, Old);
+    }
+    Sea.ShoreTextures.clear();
+    Sea.Shore = Map;
+    if (Map == nullptr) {
+        return true;
+    }
+    static_assert(sizeof(asset::SeaShoreArrival) == sizeof(core::Vec4));
+    const auto Upload = [&](rhi::Format PixelFormat, std::span<const std::byte> Pixels) {
+        const rhi::TextureDescription Description{
+            .Width = Map->Header.CellCountX,
+            .Height = Map->Header.CellCountZ,
+            .PixelFormat = PixelFormat,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = "SeaShore",
+        };
+        const std::array Slices = {rhi::TextureUploadSlice{.Pixels = Pixels.data(), .SizeBytes = Pixels.size()}};
+        const core::Result<SampledTexture> Created =
+            CreateSampledTexture(RhiDevice, LinearClampSampler, Description, Slices);
+        if (Created) {
+            Sea.ShoreTextures.push_back(*Created);
+        }
+        return Created.has_value();
+    };
+    if (!Upload(rhi::Format::R32Float, std::as_bytes(std::span(Map->GroundHeightsM)))) {
+        return false;
+    }
+    for (u32 Level = 0; Level < Map->Header.LevelCount; ++Level) {
+        const std::span<const asset::SeaShoreArrival> Arrivals =
+            std::span(Map->Arrivals).subspan(Level * Map->CellsPerLevel(), Map->CellsPerLevel());
+        if (!Upload(rhi::Format::RGBA32Float, std::as_bytes(Arrivals))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderObject& Water) const {
+    if (Sea.Shore == nullptr) {
+        return {};
+    }
+    const asset::SeaShoreHeaderBinaryDescription& Header = Sea.Shore->Header;
+    const RenderSeaShore& Shore = *ActiveScene.Sea->Shore;
+    const core::Quat ToSea = glm::inverse(Water.Rotation);
+    const core::Vec3 Origin = ToSea * core::Vec3{Shore.WorldPosition.OffsetFrom(Water.WorldPosition)};
+    const core::Vec3 AxisX = ToSea * Shore.Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
+    const f32 LevelM = -Origin.y;
+    const f32 LevelAt =
+        std::clamp((LevelM - Header.LowestLevelM) / Header.LevelStepM, 0.0f, static_cast<f32>(Header.LevelCount - 1u));
+    const u32 LowerLevel = static_cast<u32>(LevelAt);
+    const f64 PeriodSec = static_cast<f64>(Shore.WavePeriodSec);
+    const f64 WavesBefore = std::floor(ActiveScene.Sea->TimeSec / PeriodSec);
+    return {
+        .GroundBindless = Sea.ShoreTextures.front().BindlessIndex,
+        .LowerLevelBindless = Sea.ShoreTextures[1u + LowerLevel].BindlessIndex,
+        .HigherLevelBindless = Sea.ShoreTextures[1u + std::min(LowerLevel + 1u, Header.LevelCount - 1u)].BindlessIndex,
+        .LevelBlend = LevelAt - static_cast<f32>(LowerLevel),
+        .LevelM = LevelM,
+        .OriginM = {Origin.x, Origin.z},
+        .AxisX = glm::normalize(core::Vec2{AxisX.x, AxisX.z}),
+        .MinM = {Header.MinXM, Header.MinZM},
+        .SizeM =
+            Header.CellSizeM * core::Vec2{static_cast<f32>(Header.CellCountX), static_cast<f32>(Header.CellCountZ)},
+        .WaveHeightM = Shore.WaveHeightM,
+        .PeriodSec = Shore.WavePeriodSec,
+        .WaveNumber = static_cast<i32>(WavesBefore),
+        .TimeInWaveSec = static_cast<f32>(ActiveScene.Sea->TimeSec - (WavesBefore * PeriodSec)),
+    };
+}
+
 bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globals) {
     const auto Object = std::ranges::find_if(ActiveScene.Objects, &RenderObject::IsSea);
     if (!ActiveScene.Sea || Object == ActiveScene.Objects.end()) {
@@ -145,10 +223,17 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
         PLANA_LOG_ERROR("The waves of the sea could not be uploaded");
         return false;
     }
+    if (!UploadSeaShore()) {
+        PLANA_LOG_ERROR("The shore of the sea could not be uploaded");
+        return false;
+    }
     const RenderSea& Drawn = *ActiveScene.Sea;
     const core::Vec3 AxisX = Object->Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
     Globals.SeaAxisX = glm::normalize(core::Vec2{AxisX.x, AxisX.z});
-    Globals.SeaLevelY = Object->WorldPosition.ToCameraRelative(F.Camera.WorldOrigin).y;
+    const core::Vec3 Origin = Object->WorldPosition.ToCameraRelative(F.Camera.WorldOrigin);
+    Globals.SeaLevelY = Origin.y;
+    Globals.SeaOrigin = {Origin.x, Origin.z};
+    Globals.SeaShore = MakeSeaShore(*Object);
     for (u32 Patch = 0; Patch < SeaPatchCount; ++Patch) {
         Globals.SeaWavesBindless[Patch] = Sea.Waves[F.RingSlot][Patch].BindlessIndex;
         Globals.SeaPatchSizesM[static_cast<i32>(Patch)] = Drawn.Patches[Patch].SizeM;
@@ -157,6 +242,7 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
     const core::Vec3 Camera =
         glm::inverse(Object->Rotation) * core::Vec3{F.Camera.WorldOrigin.OffsetFrom(Object->WorldPosition)};
     const core::Vec2 Center = glm::clamp(core::Vec2{Camera.x, Camera.z}, -Drawn.HalfExtentsXzM, Drawn.HalfExtentsXzM);
+    const core::Vec3 Ahead = glm::inverse(Object->Rotation) * F.Camera.Forward;
     constexpr f64 LongestFrameSec = 0.25;
     const f64 PassedSec = Drawn.TimeSec - Sea.LastTimeSec;
     Sea.LastTimeSec = Drawn.TimeSec;
@@ -168,8 +254,9 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
         .HalfExtentsM = Drawn.HalfExtentsXzM,
         .GridCenterM = Center,
         .FirstCircleM = std::max(0.3f, 0.2f * std::abs(Camera.y)),
-        .LastCircleM = glm::length(Drawn.HalfExtentsXzM + glm::abs(Center)),
+        .ViewAngleRad = std::atan2(Ahead.z, Ahead.x),
         .PatchSizesM = Globals.SeaPatchSizesM,
+        .Shore = Globals.SeaShore,
     };
     return true;
 }

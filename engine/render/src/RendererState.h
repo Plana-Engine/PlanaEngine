@@ -420,6 +420,8 @@ struct Renderer::ImplState {
     [[nodiscard]] GpuSubmeshDrawSlice MakeSeaSlice(const RenderObject& Object);
     [[nodiscard]] bool PrepareSea(const FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool UploadSeaWaves(u32 RingSlot);
+    [[nodiscard]] bool UploadSeaShore();
+    [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderObject& Water) const;
     void AddSeaMeshPass(const FrameState& F);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);

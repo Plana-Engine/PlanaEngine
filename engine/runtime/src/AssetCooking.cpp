@@ -57,7 +57,7 @@ std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return std::nullopt;
     }
-    for (const std::string_view Suffix : {MaterialSuffix, core::WaterFlowFileSuffix}) {
+    for (const std::string_view Suffix : {MaterialSuffix, core::WaterFlowFileSuffix, core::SeaShoreFileSuffix}) {
         if (ContentPath.ends_with(Suffix)) {
             return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Suffix.size()));
         }
