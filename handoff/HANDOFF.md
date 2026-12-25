@@ -715,3 +715,13 @@ Brightness near a lamp was 29 % too low, now 3 %. Fog injection 0.147 to 0.155 m
 Dropped: equiangular sampling (Kulla 2012), 7.5 to 5.0 for 25 more lines. No clamp at all: smoother, but lights that change would trail.
 Spot lights still swing by 25 to 58 % in a still test close to the lamp (before: over 200 %).
 `film_keep.py` is `film.py` with `plana_keep.exe`, for use while `plana.exe` is being built.
+Then found: with its own depth per froxel a sample can lie at the camera itself (slice 0, offset 0.00003), the direction was undefined and one froxel
+flashed white for one frame (still Wide view, block 672,992). All suites were green with it. Fixed in 53e746251: direction from the pixel (`PixelRay`).
+Test "Evenly lit fog has no bright spots". `flash.py` finds such one-frame blocks in still films (`filmroom.py`, reflections off: `filmoff.py`).
+Flashlight in fog (`flash.scene.json`): steady, so the rest of the spot light swing is left.
+
+## Gap 2, reflection noise in dark rooms: not solved (2026-12-26 06:00 KST)
+The two random numbers of a ray come from the same gradient noise, so bright rays line up in diagonals on rough walls (`room.py`, view dark).
+Tried: one R2 sequence along a Hilbert curve (XeGTAO), `hk/sr_hil.slang`. Streaks gone, flicker -7 to -9 %, no GPU time, alley the same.
+Dropped: at roughness 0.5, where neighbours share rays, mostly 15 to 20 % more grain (table: `grain_base.txt`, `grain_hil.txt`); the dots stay.
+A hash per pixel failed earlier (round 35). Not tried: a spatiotemporal blue noise texture, which would have to be generated.
