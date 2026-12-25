@@ -1013,7 +1013,7 @@ using ButtonLookWorld = world::SystemWorld<
         TextInputComponent,
         TextInputRuntimeComponent,
         UiListRuntimeComponent>,
-    world::Writes<PanelComponent, TextComponent>>;
+    world::Writes<PanelComponent, TextComponent, TextRuntimeComponent>>;
 
 bool LooksPressed(ButtonLookWorld& World, world::EntityId Entity) {
     if (const auto* Menu = World.TryGet<MenuRuntimeComponent>(Entity); Menu != nullptr && Menu->Open) {
@@ -1112,16 +1112,21 @@ void ButtonLookSystem(ButtonLookWorld& World) {
         }
     });
     const std::unordered_map<u64, const TextComponent*> ChosenText = FindChosenOptionTexts(World);
-    World.Each<TextComponent, world::ChildOfComponent>(
-        [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
-            const world::EntityId ParentEntity = World.Resolve(Parent.Parent);
+    World.Each<TextComponent, TextRuntimeComponent>(
+        [&](world::EntityId Entity, TextComponent& Text, TextRuntimeComponent& Shown) {
+            Shown.Style = Text.Style;
+            const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+            const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+            if (!ParentEntity.IsValid()) {
+                return;
+            }
             const auto* Button = World.TryGet<ButtonComponent>(ParentEntity);
             const UiButtonStyle* Style = Button != nullptr ? Styles.FindButton(Button->Style) : nullptr;
-            if (Style != nullptr) {
-                Text.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
+            if (Text.Style.IsEmpty() && Style != nullptr) {
+                Shown.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
             }
             if (const core::StringId Placeholder = PlaceholderStyle(World, ParentEntity); !Placeholder.IsEmpty()) {
-                Text.Style = Placeholder;
+                Shown.Style = Placeholder;
             }
             if (const auto Chosen = ChosenText.find(ParentEntity.Pack64());
                 Chosen != ChosenText.end() && (Text.Key != Chosen->second->Key || Text.Args != Chosen->second->Args)) {
@@ -1139,7 +1144,8 @@ core::Result<void> AddFocusSystems(UiScheduler& Systems) {
         world::MakeSystem<UiStage>({.Name = "ui.focus", .Stage = UiStage::Focus}, &FocusSystem, UiWrite),
         world::MakeSystem<UiStage>(
             {.Name = "ui.button_look", .Stage = UiStage::Prepare, .After = {"ui.bind"}, .Before = {"ui.text_resolve"}},
-            &ButtonLookSystem
+            &ButtonLookSystem,
+            UiWrite
         ),
     });
 }

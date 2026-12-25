@@ -155,8 +155,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.path_hint",
-          "style": "editor_body"
+          "key": "editor.dialog.path_hint"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -267,8 +266,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_bright"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -328,8 +326,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.discard",
-          "style": "editor_body"
+          "key": "editor.dialog.discard"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -389,8 +386,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.cancel",
-          "style": "editor_body"
+          "key": "editor.dialog.cancel"
         },
         "TextLayout": {
           "line_break": "NoWrap"

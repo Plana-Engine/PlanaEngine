@@ -103,8 +103,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.open_prefab",
-          "style": "editor_body"
+          "key": "editor.details.open_prefab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -159,8 +158,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.add_component",
-          "style": "editor_bright"
+          "key": "editor.details.add_component"
         },
         "TextLayout": {
           "line_break": "NoWrap"

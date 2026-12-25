@@ -77,8 +77,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.outliner.search",
-          "style": "editor_body"
+          "key": "editor.outliner.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -119,8 +118,7 @@
           "parent": "deselect"
         },
         "Text": {
-          "key": "editor.deselect",
-          "style": "editor_body"
+          "key": "editor.deselect"
         }
       }
     },

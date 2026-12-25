@@ -62,8 +62,7 @@
           "parent": "menu_file"
         },
         "Text": {
-          "key": "editor.menu.file",
-          "style": "editor_body"
+          "key": "editor.menu.file"
         }
       }
     },
@@ -143,8 +142,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.load_scene",
-          "style": "editor_body"
+          "key": "editor.menu.load_scene"
         }
       }
     },
@@ -257,8 +255,7 @@
           "parent": "menu_edit"
         },
         "Text": {
-          "key": "editor.menu.edit",
-          "style": "editor_body"
+          "key": "editor.menu.edit"
         }
       }
     },
@@ -337,8 +334,7 @@
           "parent": "menu_create"
         },
         "Text": {
-          "key": "editor.menu.create",
-          "style": "editor_body"
+          "key": "editor.menu.create"
         }
       }
     },
@@ -417,8 +413,7 @@
           "parent": "menu_view"
         },
         "Text": {
-          "key": "editor.menu.view",
-          "style": "editor_body"
+          "key": "editor.menu.view"
         }
       }
     },
@@ -498,8 +493,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.visualization",
-          "style": "editor_body"
+          "key": "editor.menu.visualization"
         }
       }
     },
@@ -607,8 +601,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.show",
-          "style": "editor_body"
+          "key": "editor.menu.show"
         }
       }
     },
@@ -715,8 +708,7 @@
           "parent": "menu_window"
         },
         "Text": {
-          "key": "editor.menu.window",
-          "style": "editor_body"
+          "key": "editor.menu.window"
         }
       }
     },
@@ -795,8 +787,7 @@
           "parent": "menu_help"
         },
         "Text": {
-          "key": "editor.menu.help",
-          "style": "editor_body"
+          "key": "editor.menu.help"
         }
       }
     },
@@ -919,8 +910,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.save",
-          "style": "editor_icon"
+          "key": "editor.icon.save"
         }
       }
     },
@@ -1020,8 +1010,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.undo",
-          "style": "editor_icon"
+          "key": "editor.icon.undo"
         }
       }
     },
@@ -1121,8 +1110,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.redo",
-          "style": "editor_icon"
+          "key": "editor.icon.redo"
         }
       }
     },
@@ -1988,8 +1976,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.play",
-          "style": "editor_icon_play"
+          "key": "editor.icon.play"
         },
         "UiBind": {
           "bindings": [
@@ -2101,8 +2088,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.stop",
-          "style": "editor_icon_stop"
+          "key": "editor.icon.stop"
         }
       }
     },
@@ -2194,8 +2180,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.step",
-          "style": "editor_icon"
+          "key": "editor.icon.step"
         }
       }
     },
@@ -2410,8 +2395,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.capture",
-          "style": "editor_icon"
+          "key": "editor.icon.capture"
         }
       }
     },
@@ -2787,8 +2771,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.ai_chat",
-          "style": "editor_muted"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2859,8 +2842,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.content_browser",
-          "style": "editor_muted"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2931,8 +2913,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.output_log",
-          "style": "editor_muted"
+          "key": "editor.panel.output_log"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3003,8 +2984,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_muted"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3083,8 +3063,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.timeline",
-          "style": "editor_muted"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3155,8 +3134,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.profiler",
-          "style": "editor_muted"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3208,8 +3186,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.bottom_panel.hide",
-          "style": "editor_muted"
+          "key": "editor.bottom_panel.hide"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3356,8 +3333,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.ai_chat",
-          "style": "editor_body"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3429,8 +3405,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.content_browser",
-          "style": "editor_body"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3502,8 +3477,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.output_log",
-          "style": "editor_body"
+          "key": "editor.panel.output_log"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3575,8 +3549,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3656,8 +3629,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.timeline",
-          "style": "editor_body"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3729,8 +3701,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.profiler",
-          "style": "editor_body"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3918,8 +3889,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.outliner",
-          "style": "editor_muted"
+          "key": "editor.panel.outliner"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -4045,8 +4015,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.details",
-          "style": "editor_muted"
+          "key": "editor.panel.details"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -4116,8 +4085,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.env_mixer",
-          "style": "editor_muted"
+          "key": "editor.panel.env_mixer"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -4172,8 +4140,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.search",
-          "style": "editor_body"
+          "key": "editor.details.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"

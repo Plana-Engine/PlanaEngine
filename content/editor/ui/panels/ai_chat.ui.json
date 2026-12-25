@@ -82,8 +82,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -127,8 +126,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.agent_tip",
-          "style": "editor_body"
+          "key": "editor.chat.agent_tip"
         }
       }
     },
@@ -182,8 +180,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -227,8 +224,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.mode_tip",
-          "style": "editor_body"
+          "key": "editor.chat.mode_tip"
         }
       }
     },
@@ -313,8 +309,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.connect",
-          "style": "editor_body"
+          "key": "editor.chat.connect"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -358,8 +353,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.connect_tip",
-          "style": "editor_body"
+          "key": "editor.chat.connect_tip"
         },
         "UiBind": {
           "bindings": [
@@ -410,8 +404,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.new",
-          "style": "editor_body"
+          "key": "editor.chat.new"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -465,8 +458,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.undo",
-          "style": "editor_body"
+          "key": "editor.chat.undo"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -502,8 +494,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "UiBind": {
           "bindings": [
@@ -562,8 +553,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.context",
-          "style": "editor_body"
+          "key": "editor.chat.context"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -607,8 +597,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.context_tip",
-          "style": "editor_body"
+          "key": "editor.chat.context_tip"
         }
       }
     },
@@ -715,8 +704,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.log_tip",
-          "style": "editor_body"
+          "key": "editor.chat.log_tip"
         }
       }
     },
@@ -807,8 +795,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.input_hint",
-          "style": "editor_body"
+          "key": "editor.chat.input_hint"
         },
         "TextLayout": {
           "line_break": "NoWrap"

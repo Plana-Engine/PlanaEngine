@@ -122,8 +122,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.close",
-          "style": "editor_body"
+          "key": "editor.icon.close"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -215,8 +214,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.help.keys",
-          "style": "editor_body"
+          "key": "editor.help.keys"
         },
         "TextLayout": {
           "line_break": "NoWrap"

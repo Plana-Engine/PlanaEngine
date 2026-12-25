@@ -102,8 +102,7 @@
           "parent": "changes_save_all"
         },
         "Text": {
-          "key": "editor.changes.save_all",
-          "style": "editor_body"
+          "key": "editor.changes.save_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -153,8 +152,7 @@
           "parent": "changes_discard_all"
         },
         "Text": {
-          "key": "editor.changes.discard_all",
-          "style": "editor_body"
+          "key": "editor.changes.discard_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"

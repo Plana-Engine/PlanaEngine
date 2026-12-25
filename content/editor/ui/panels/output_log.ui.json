@@ -67,8 +67,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.output_log.clear",
-          "style": "editor_body"
+          "key": "editor.output_log.clear"
         },
         "TextLayout": {
           "line_break": "NoWrap"

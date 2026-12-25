@@ -122,8 +122,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.close",
-          "style": "editor_body"
+          "key": "editor.icon.close"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -208,8 +207,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.preferences.search",
-          "style": "editor_body"
+          "key": "editor.preferences.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -253,8 +251,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.preferences.reset_all",
-          "style": "editor_body"
+          "key": "editor.preferences.reset_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"
