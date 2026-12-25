@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <span>
 #include <string>
 #include <system_error>
@@ -103,13 +104,33 @@ TEST_CASE("A game library that cannot take over leaves the old one running", "[r
     REQUIRE(Library);
     const gameplay::IGameModule* const Module = &Library->GetModule();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(Library->GetModule(), Saves.Path, {})));
+    runtime::RuntimeConfig Config = MakeConfig(Library->GetModule(), Saves.Path, "game://room.scene.json");
+    const test::ScopedTemporaryDirectory Game{"plana_game_library_scene"};
+    Config.GameContentRootDirectory = Game.Path.string();
+    std::ofstream(Game.Path / "room.scene.json") << R"({"schema_version": 5, "entities": []})";
+    REQUIRE(Engine.Initialize(Config));
 
+    std::ofstream(Game.Path / "room.scene.json") << "{ not json";
     const core::Result<std::vector<std::string>> Dropped = Library->Reload(Engine);
-    CHECK(test::FailureMessage(Dropped).contains("no scene is loaded"));
+    CHECK(test::FailureMessage(Dropped).contains("room.scene.json"));
     CHECK(Engine.TryGetGameModule() == Module);
     CHECK(&Library->GetModule() == Module);
     CHECK(CountLoadedCopies() == 1u);
+    CHECK(Engine.StepFrame());
+    Engine.Shutdown();
+}
+
+TEST_CASE("A game library takes over a world that no file holds", "[runtime][game_library]") {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Saves{"plana_game_library_unsaved"};
+    core::Result<runtime::GameLibrary> Library = runtime::GameLibrary::Load(PLANA_TEST_GAME_LIBRARY);
+    REQUIRE(Library);
+    const gameplay::IGameModule* const Module = &Library->GetModule();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig(Library->GetModule(), Saves.Path, {})));
+    REQUIRE(Library->Reload(Engine));
+    CHECK(Engine.TryGetGameModule() == &Library->GetModule());
+    CHECK(Engine.TryGetGameModule() != Module);
     CHECK(Engine.StepFrame());
     Engine.Shutdown();
 }

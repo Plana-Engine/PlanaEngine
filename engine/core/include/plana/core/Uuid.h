@@ -40,7 +40,10 @@ struct Uuid {
 
     [[nodiscard]] std::string ToString() const;
 
-    constexpr bool operator==(const Uuid&) const noexcept = default;
+    // Not defaulted: MSVC's std::ranges::find and contains fail to compile under Clang for a defaulted 16-byte type.
+    constexpr bool operator==(const Uuid& Other) const noexcept {
+        return High == Other.High && Low == Other.Low;
+    }
     constexpr std::strong_ordering operator<=>(const Uuid& Other) const noexcept {
         if (const auto Comparison = High <=> Other.High; Comparison != 0) {
             return Comparison;
