@@ -731,5 +731,10 @@ Last try 07:00 KST (`hk/sr_hil2.slang`, numbering 2x2 ray blocks above roughness
 Hillaire 2020. `SkyAtmosphereComponent` (HazeScale, GroundHeightM) on the Environment entity; tables in `SkyAtmosphereTables.slang`, shared maths in `SkyAtmosphere.slang`,
 CPU twin for the sunlight `render/src/SkyAtmosphere.cpp`. Reference numbers: `sky/ref.py` (4 s). Scenes `sky/scenes.py`, captures `sky/shoot.py`, sheet `sky/sheet.py`.
 Done: tables, sky cube, background with sun disc, sunlight colour. First captures right on the first run. Dusk at -5 degrees is purple, in the reference too.
-To do: aerial perspective, one spread refresh for every sky, fog ambient, table redraw only on change, scene check for two skies, tests, GPU cost, 2D cloud layer.
+Done since (commits efb538df7, 3da0f8261, 5098386c8): air in front of far things (table by direction from the sun and distance, 32x48x32 in one 2D texture, redrawn only with the sky),
+refresh of every sky over 7 frames into a second set of cubes (a replaced sky, a cut and the first frame at once), fog lit by the irradiance cube, tables scaled by SkyTableLight = 1024
+(half floats showed blocks at -9 degrees), air constants averaged over each channel's wavelengths (`sky/spectral.py`: mean log error .157 -> .032; the usual ones make dusk purple).
+Old bugs found on the way: last pixel row in shadow with traced sun shadows (ReconstructViewNormal at the edge), refit scratch memory of ray structures too small (validation error).
+`sky/sunfilm.py` films a moving sun (slow: largest step .28 of 255), `sky/cost.py` measures GPU ms.
+To do: goldens on Linux with the edge fix, full suite, GPU cost, page for the owner, 2D cloud layer.
 PR #1195 (dots + fog) opened 06:39 KST with auto-merge.

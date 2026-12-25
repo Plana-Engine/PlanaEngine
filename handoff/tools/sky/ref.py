@@ -1,6 +1,6 @@
 # offline twin of Atmosphere.slang: zenith and horizon transmittance, single + multiple scattering, sky colours
 import numpy as np
-Rg,Rt=6360.,6460.; RS=np.array([.005802,.013558,.0331]); MS,ME=.003996,.00444; OZ=np.array([.00065,.001881,.000085])
+Rg,Rt=6360.,6460.; RS=np.array([.007246,.013763,.032528]); MS,ME=.003996,.00444; OZ=np.array([.002452,.001787,0.])
 def med(h,haze=1.):
   h=np.asarray(h)[...,None]; m=haze*np.exp(-h/1.2); r=RS*np.exp(-h/8); return r,MS*m,r+ME*m+OZ*np.maximum(0,1-abs(h-25)/15)
 def dist(r,mu,R):
