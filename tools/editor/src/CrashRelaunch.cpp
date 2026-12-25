@@ -17,6 +17,7 @@ std::vector<std::string> BuildCrashRelaunchArguments(
 ) {
     std::vector<std::string> Arguments =
         agent::ReplaceFlagArgument(std::move(CurrentArguments), "--ai-chat-dir", ChatDirectory);
+    Arguments = agent::ReplaceFlagArgument(std::move(Arguments), "--takes-over", {});
     if (!ScenePath.empty()) {
         Arguments = agent::ReplaceFlagArgument(std::move(Arguments), "--scene", ScenePath);
     }

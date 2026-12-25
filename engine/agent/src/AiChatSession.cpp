@@ -23,6 +23,8 @@ namespace plana::agent {
 namespace {
 
 constexpr std::size_t MaxDetailCharacters = 600;
+// What a person is asked to allow is shown whole; only a text no person reads through is cut, and says so.
+constexpr std::size_t MaxQuestionCharacters = 32000;
 constexpr std::size_t MaxStderrLines = 12;
 constexpr i32 AcpProtocolVersion = 1;
 constexpr i32 AuthRequiredErrorCode = -32000;
@@ -39,6 +41,39 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     }
     Text.resize(Cut);
     Text += " ...";
+    return Text;
+}
+
+[[nodiscard]] std::vector<std::string_view> SplitLines(std::string_view Text) {
+    std::vector<std::string_view> Lines;
+    while (!Text.empty()) {
+        const std::size_t End = std::min(Text.find('\n'), Text.size());
+        Lines.push_back(Text.substr(0, End));
+        Text.remove_prefix(std::min(End + 1u, Text.size()));
+    }
+    return Lines;
+}
+
+// The lines that differ, with "- " and "+ " before them; the equal ones at both ends are left out.
+[[nodiscard]] std::string DescribeDiff(std::string_view Path, std::string_view Old, std::string_view New) {
+    const std::vector<std::string_view> OldLines = SplitLines(Old);
+    const std::vector<std::string_view> NewLines = SplitLines(New);
+    const auto Shorter = static_cast<std::ptrdiff_t>(std::min(OldLines.size(), NewLines.size()));
+    const auto First = std::ranges::mismatch(OldLines, NewLines).in1 - OldLines.begin();
+    std::ptrdiff_t SameAtEnd = 0;
+    while (SameAtEnd < Shorter - First &&
+           OldLines[OldLines.size() - 1u - static_cast<std::size_t>(SameAtEnd)] ==
+               NewLines[NewLines.size() - 1u - static_cast<std::size_t>(SameAtEnd)]) {
+        ++SameAtEnd;
+    }
+    std::string Text(Path);
+    const auto Add = [&](const std::vector<std::string_view>& Lines, std::string_view Mark) {
+        for (const std::string_view Line : std::ranges::subrange(Lines.begin() + First, Lines.end() - SameAtEnd)) {
+            Text += std::format("\n{} {}", Mark, Line);
+        }
+    };
+    Add(OldLines, "-");
+    Add(NewLines, "+");
     return Text;
 }
 
@@ -122,6 +157,46 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     const std::string Details = StringField(Error["data"], "details");
     const std::string Message = StringField(Error, "message");
     return Details.empty() ? Message : std::format("{}: {}", Message, Details);
+}
+
+// All that a tool call would do: the changed lines of its files, or else its whole input.
+[[nodiscard]] std::string DescribeToolCall(const core::Json& ToolCall) {
+    std::string Text;
+    const auto Add = [&Text](std::string_view Part) {
+        if (!Part.empty()) {
+            Text += Text.empty() ? std::string(Part) : std::format("\n{}", Part);
+        }
+    };
+    bool ShowsChanges = false;
+    if (const core::Json* const Content = ToolCall.Find("content"); Content != nullptr && Content->IsArray()) {
+        for (const core::Json& Item : Content->Elements()) {
+            if (StringField(Item, "type") == "diff") {
+                Add(
+                    DescribeDiff(StringField(Item, "path"), StringField(Item, "oldText"), StringField(Item, "newText"))
+                );
+                ShowsChanges = true;
+            } else if (Item.IsObject() && Item.Contains("content")) {
+                Add(ContentBlockText(Item["content"]));
+            }
+        }
+    }
+    const core::Json* const Input = ToolCall.Find("rawInput");
+    if (ShowsChanges || Input == nullptr || Input->IsNull()) {
+        return Text;
+    }
+    const std::string Main = ToolInputText(ToolCall);
+    if (!Input->IsObject() || Main.starts_with('{')) {
+        Add(Main);
+        return Text;
+    }
+    Add(Main);
+    for (const auto& [Name, Value] : Input->Members()) {
+        const std::string Shown = Value.IsString() ? *Value.AsString() : core::ToCompactJsonText(Value);
+        if (Shown != Main) {
+            Add(std::format("{}: {}", Name, Shown));
+        }
+    }
+    return Text;
 }
 
 // Option: of a permission request; its name may be missing, its kind not.
@@ -287,6 +362,15 @@ std::string StripAiChatContextLines(std::string_view Text) {
     return std::string(Text);
 }
 
+namespace {
+
+[[nodiscard]] core::Json MakePrompt(std::string_view Text, std::string_view ContextHeader) {
+    std::string Sent = ContextHeader.empty() ? std::string(Text) : std::format("{}\n\n{}", ContextHeader, Text);
+    return core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Sent)}}});
+}
+
+}  // namespace
+
 struct AiChatSession::ImplState {
     enum class PendingKind : u8 { Initialize, Authenticate, NewSession, LoadSession, ResumeSession, Prompt, SetMode };
     struct PendingRequest {
@@ -333,6 +417,7 @@ struct AiChatSession::ImplState {
     };
     std::deque<QueuedTurn> PromptQueue;
     bool PromptInFlight = false;
+    u64 AnswerCount = 0;
     bool HoldQueuedTurns = false;
     bool InterruptRequested = false;
     std::optional<std::size_t> StreamingEntry;
@@ -340,7 +425,8 @@ struct AiChatSession::ImplState {
     std::optional<AiChatContextUse> ContextUse;
     std::size_t TurnFirstEntry = 0;
     u32 LastFoldedTurn = 0;
-    std::unordered_map<std::string, std::string> ToolTitles;
+    // What the agent told about each tool call; a later message names only what changed.
+    std::unordered_map<std::string, core::Json> ToolCalls;
     std::unordered_set<std::string> FinishedTools;
     std::unordered_map<std::size_t, core::Json> PermissionRequestIds;
     std::deque<std::string> StderrTail;
@@ -516,6 +602,7 @@ struct AiChatSession::ImplState {
         }
         PromptInFlight = true;
         ConversationIsEmpty = false;
+        ++AnswerCount;
         SendRequest(
             "session/prompt",
             {{"sessionId", SessionId}, {"prompt", std::move(Prompt)}},
@@ -540,6 +627,12 @@ struct AiChatSession::ImplState {
         if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Error, "The message was not sent", {}, true);
         }
+        // An agent that never opened the conversation gets the messages once it does.
+        if (Ready) {
+            PromptQueue.clear();
+        } else if (!PromptQueue.empty()) {
+            Push(AiChatEntryKind::Status, "It is sent once the AI runs");
+        }
     }
 
     void Shutdown() {
@@ -552,9 +645,23 @@ struct AiChatSession::ImplState {
         Running = false;
         Ready = false;
         PromptInFlight = false;
-        PromptQueue.clear();
         Pending.clear();
         StreamingEntry.reset();
+    }
+
+    const core::Json& KeepToolCall(const core::Json& Update) {
+        core::Json& Known = ToolCalls[StringField(Update, "toolCallId")];
+        for (const char* Field : {"title", "rawInput", "content"}) {
+            if (const core::Json* const Told = Update.Find(Field); Told != nullptr && !Told->IsNull()) {
+                Known[Field] = *Told;
+            }
+        }
+        return Known;
+    }
+
+    [[nodiscard]] static std::string ToolTitle(const core::Json& ToolCall) {
+        const std::string Title = DisplayToolTitle(StringField(ToolCall, "title"));
+        return Title.empty() ? std::string("tool") : Title;
     }
 
     void ApplyInitializeResult(const core::Json& Result) {
@@ -893,35 +1000,21 @@ struct AiChatSession::ImplState {
     void ApplyToolCall(const core::Json& Update) {
         StreamingEntry.reset();
         ReplayUserEntry.reset();
-        const std::string Id = StringField(Update, "toolCallId");
-        const std::string Title = DisplayToolTitle(StringField(Update, "title"));
-        ToolTitles[Id] = Title.empty() ? std::string("tool") : Title;
-        Push(AiChatEntryKind::ToolCall, ToolTitles[Id], Shorten(ToolInputText(Update)));
-        ApplyToolStatus(Id, Update);
+        Push(AiChatEntryKind::ToolCall, ToolTitle(KeepToolCall(Update)), Shorten(ToolInputText(Update)));
+        ApplyToolStatus(Update);
     }
 
-    void ApplyToolCallUpdate(const core::Json& Update) {
+    void ApplyToolStatus(const core::Json& Update) {
         const std::string Id = StringField(Update, "toolCallId");
-        if (const std::string Title = StringField(Update, "title"); !Title.empty()) {
-            ToolTitles[Id] = DisplayToolTitle(Title);
-        }
-        ApplyToolStatus(Id, Update);
-    }
-
-    void ApplyToolStatus(const std::string& Id, const core::Json& Update) {
         const std::string Status = StringField(Update, "status");
         if ((Status != "completed" && Status != "failed") || FinishedTools.contains(Id)) {
             return;
         }
         FinishedTools.insert(Id);
         StreamingEntry.reset();
-        const auto Title = ToolTitles.find(Id);
-        Push(
-            AiChatEntryKind::ToolResult,
-            Title != ToolTitles.end() ? Title->second : std::string("tool"),
-            Shorten(ToolOutputText(Update)),
-            Status == "failed"
-        );
+        const std::string Title = ToolTitle(ToolCalls[Id]);
+        ToolCalls.erase(Id);
+        Push(AiChatEntryKind::ToolResult, Title, Shorten(ToolOutputText(Update)), Status == "failed");
     }
 
     void ApplySessionUpdate(const core::Json& Params) {
@@ -934,7 +1027,8 @@ struct AiChatSession::ImplState {
         } else if (Kind == "tool_call") {
             ApplyToolCall(Update);
         } else if (Kind == "tool_call_update") {
-            ApplyToolCallUpdate(Update);
+            KeepToolCall(Update);
+            ApplyToolStatus(Update);
         } else if (Kind == "current_mode_update") {
             CurrentModeId = StringField(Update, "currentModeId");
         } else if (Kind == "usage_update") {
@@ -948,14 +1042,12 @@ struct AiChatSession::ImplState {
 
     void ApplyPermissionRequest(const core::Json& RequestId, const core::Json& Params) {
         StreamingEntry.reset();
-        const core::Json& ToolCall = Params["toolCall"];
-        const std::string Id = StringField(ToolCall, "toolCallId");
-        std::string Title = DisplayToolTitle(StringField(ToolCall, "title"));
-        if (Title.empty()) {
-            const auto Known = ToolTitles.find(Id);
-            Title = Known != ToolTitles.end() ? Known->second : std::string("a tool");
-        }
-        Push(AiChatEntryKind::PermissionRequest, Title, Shorten(ToolInputText(ToolCall)));
+        const core::Json& ToolCall = KeepToolCall(Params["toolCall"]);
+        Push(
+            AiChatEntryKind::PermissionRequest,
+            ToolTitle(ToolCall),
+            Shorten(DescribeToolCall(ToolCall), MaxQuestionCharacters)
+        );
         AiChatEntry& Entry = Entries.back();
         if (Params.Contains("options") && Params["options"].IsArray()) {
             for (const core::Json& Option : Params["options"].Elements()) {
@@ -1023,6 +1115,7 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
 void AiChatSession::Stop() {
     if (Impl) {
         Impl->Shutdown();
+        Impl->PromptQueue.clear();
     }
 }
 
@@ -1031,12 +1124,17 @@ void AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
         AddNote(AiChatEntryKind::Error, "Not sent: the AI is not running");
         return;
     }
-    std::string Text = ContextHeader.empty() ? std::string(UserText) : std::format("{}\n\n{}", ContextHeader, UserText);
-    Impl->PromptQueue.push_back({
-        .Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}),
-        .PersonText = std::string(UserText),
-    });
-    Impl->Push(AiChatEntryKind::User, std::string(UserText));
+    QueuePersonMessages({std::string(UserText)}, ContextHeader);
+}
+
+void AiChatSession::QueuePersonMessages(const std::vector<std::string>& Messages, std::string_view ContextHeader) {
+    for (const std::string& Message : Messages) {
+        Impl->PromptQueue.push_back({
+            .Prompt = MakePrompt(Message, ContextHeader),
+            .PersonText = Message,
+        });
+        Impl->Push(AiChatEntryKind::User, Message);
+    }
     Impl->ReplayUserEntry.reset();
     Impl->SendNextPrompt();
 }
@@ -1046,15 +1144,9 @@ void AiChatSession::SendEngineNotice(
     std::string_view ContextHeader,
     AiChatNoticeOrder Order
 ) {
-    if (!Impl->Running) {
-        AddNote(AiChatEntryKind::Error, "Not sent: the AI is not running");
-        return;
-    }
-    std::string Text =
-        ContextHeader.empty() ? std::string(NoticeText) : std::format("{}\n\n{}", ContextHeader, NoticeText);
     Impl->PromptQueue.insert(
         Order == AiChatNoticeOrder::BeforeWaitingMessages ? Impl->PromptQueue.begin() : Impl->PromptQueue.end(),
-        {.Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}})}
+        {.Prompt = MakePrompt(NoticeText, ContextHeader)}
     );
     const std::size_t LineEnd = NoticeText.find('\n');
     Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
@@ -1083,9 +1175,9 @@ void AiChatSession::Interrupt() {
     if (!Impl->Running || (!Impl->PromptInFlight && Impl->PromptQueue.empty())) {
         return;
     }
-    Impl->PromptQueue.clear();
     if (!Impl->PromptInFlight) {
-        Impl->Push(AiChatEntryKind::Status, "Stopped");
+        Impl->PromptQueue.clear();
+        Impl->Push(AiChatEntryKind::Error, "Stopped: the message was not sent", {}, true);
         return;
     }
     Impl->CancelUnansweredPermissions(true);
@@ -1233,9 +1325,25 @@ bool AiChatSession::IsSigningIn() const noexcept {
     return Impl->SignInProcessRuns || Impl->IsAuthenticating();
 }
 
+u64 AiChatSession::GetAnswerCount() const noexcept {
+    return Impl->AnswerCount;
+}
+
 void AiChatSession::SetHoldQueuedTurns(bool Hold) {
     Impl->HoldQueuedTurns = Hold;
     Impl->SendNextPrompt();
+}
+
+bool AiChatSession::HasHeldTurn() const noexcept {
+    return IsReady() && Impl->HoldQueuedTurns && !Impl->PromptInFlight && !Impl->PromptQueue.empty();
+}
+
+void AiChatSession::SendHeldTurn() {
+    if (HasHeldTurn()) {
+        Impl->HoldQueuedTurns = false;
+        Impl->SendNextPrompt();
+        Impl->HoldQueuedTurns = true;
+    }
 }
 
 std::vector<std::string> AiChatSession::GetQueuedPersonMessages() const {
@@ -1283,8 +1391,9 @@ void AiChatSession::ClearEntries() noexcept {
     }
     Impl->StreamingEntry.reset();
     Impl->ReplayUserEntry.reset();
+    Impl->SessionId.clear();
     Impl->TurnFirstEntry = 0;
-    Impl->ToolTitles.clear();
+    Impl->ToolCalls.clear();
     Impl->FinishedTools.clear();
     Impl->PermissionRequestIds.clear();
     Impl->SignInQuestion.reset();

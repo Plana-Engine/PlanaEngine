@@ -319,4 +319,18 @@ TEST_CASE(
             core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}}
         );
     }
+    SECTION("a key changed in the file since the last save stays") {
+        const std::filesystem::path Instance = KitFolder / "mat_5.material.json";
+        std::ofstream(Instance) << R"({"metallic": 0.5})";
+        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        std::ofstream(Instance) << R"({"metallic": 1.0, "role": "Hair", "roughness": 0.75})";
+        REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Cloth"}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        std::ifstream File(Instance);
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        CHECK(
+            test::ValueOf(core::Json::Parse(Text)) ==
+            core::Json{{"metallic", 1.0}, {"role", "Cloth"}, {"roughness", 0.75}}
+        );
+    }
 }

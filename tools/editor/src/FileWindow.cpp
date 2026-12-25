@@ -52,6 +52,11 @@ platform::ProcessLaunchRequest BuildFileWindowLaunch(
     return Launch;
 }
 
+bool IsOpenInAWindow(const runtime::Runtime& Engine, std::string_view FilePath) {
+    const core::Result<platform::ExclusiveFileLock> Free = MarkAsOpen(Engine, FilePath);
+    return !Free && Free.error().Code == core::ErrorCode::Refused;
+}
+
 core::Result<void> FileWindows::Open(
     const runtime::Runtime& Engine,
     const std::string& Path,
@@ -65,7 +70,7 @@ core::Result<void> FileWindows::Open(
             Shell.Translate("editor.content.opening_already", {{"path", Path}})
         );
     }
-    if (const auto Free = MarkAsOpen(Engine, Path); !Free && Free.error().Code == core::ErrorCode::Refused) {
+    if (IsOpenInAWindow(Engine, Path)) {
         return core::Fail(core::ErrorCode::Refused, Shell.Translate("editor.content.open_already", {{"path", Path}}));
     }
     if (core::Result<void> Launched =

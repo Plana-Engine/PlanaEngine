@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "ViewportView.h"
 #include "plana/world/Entity.h"
 
@@ -12,6 +14,14 @@ class World;
 }
 
 namespace plana::editor {
+
+struct SurfaceHit {
+    world::EntityId Entity{};
+    f32 DistanceM = 0.0f;
+};
+
+// The first drawn surface the ray hits, the preview stage's too.
+[[nodiscard]] std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray);
 
 // The entity whose drawn mesh the ray hits first, as posed now; invalid when it hits none. The
 // preview stage around an open prefab is passed through.

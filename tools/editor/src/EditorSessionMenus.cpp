@@ -212,6 +212,33 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     return Rows;
 }
 
+std::vector<DialogChoice> EditorSession::ImplState::ListAgentChoices() {
+    std::vector<DialogChoice> Choices;
+    for (const AiChatAgentChoice& Agent : ChatPanel->ListAgents()) {
+        Choices.push_back({
+            .Label = Agent.Name,
+            .Detail = Agent.Selected ? Editor.Translate("editor.chat.agent_selected")
+                : Agent.Installed    ? std::string()
+                                     : Editor.Translate("editor.chat.agent_missing"),
+            .Run = [this, Index = Choices.size(), Selected = Agent.Selected] {
+                if (!Selected) {
+                    AskForNewChat(Index);
+                }
+            },
+        });
+    }
+    return Choices;
+}
+
+void EditorSession::ImplState::AskForNewChat(std::optional<usize> Agent) {
+    NewChatAgent = Agent;
+    if (ChatPanel->HasConversation()) {
+        OpenDialog(EditorDialog::NewChat);
+    } else {
+        ChatPanel->StartNewChat(Agent);
+    }
+}
+
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
@@ -407,6 +434,9 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
             break;
     }
     State.StatusButtonsShown = !State.BottomPanelShown;
+    const usize FileProblems = Editor.RuntimePtr->GetFileProblems().size();
+    State.FileProblemsShown = FileProblems > 0u;
+    State.FileProblems = Editor.Translate("editor.status.file_problems", {{"count", FileProblems}});
     State.Status = Editor.StatusBanner;
     const auto AddStatus = [&State](std::string_view Part) {
         State.Status += State.Status.empty() ? "" : "  |  ";
@@ -459,11 +489,15 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     if (ChatPanel != nullptr) {
         ChatPanel->RunAction(Action, MakeChatContext());
         if (Action.Action == "editor.chat_undo"_id) {
-            if (ChatPanel->ListFilesToUndo().empty()) {
+            if (ChatPanel->GetUndo().ListFiles().empty()) {
                 ChatPanel->UndoLastReply();
             } else {
                 OpenDialog(EditorDialog::UndoReply);
             }
+        } else if (Action.Action == "editor.chat_agent"_id) {
+            OpenDialog(EditorDialog::PickAgent);
+        } else if (Action.Action == "editor.chat_new"_id) {
+            AskForNewChat(std::nullopt);
         }
     }
     EditOpenValue(Action);

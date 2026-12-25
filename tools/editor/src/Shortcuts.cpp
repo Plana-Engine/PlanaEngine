@@ -130,6 +130,36 @@ bool IsPlainChord(KeyChord Chord) {
     return !Chord.Ctrl && !Chord.Alt && !FunctionKey && Chord.Key != platform::KeyCode::Pause;
 }
 
+bool IsTextFieldChord(KeyChord Chord, bool HoldsText) {
+    using platform::KeyCode;
+    if (IsPlainChord(Chord)) {
+        return true;
+    }
+    if (!Chord.Ctrl || Chord.Alt) {
+        return false;
+    }
+    switch (Chord.Key) {
+        case KeyCode::KeyA:
+        case KeyCode::KeyC:
+        case KeyCode::KeyV:
+        case KeyCode::KeyX:
+        case KeyCode::Left:
+        case KeyCode::Right:
+        case KeyCode::Up:
+        case KeyCode::Down:
+        case KeyCode::Home:
+        case KeyCode::End:
+        case KeyCode::Backspace:
+        case KeyCode::Delete:
+            return true;
+        case KeyCode::KeyY:
+        case KeyCode::KeyZ:
+            return HoldsText;
+        default:
+            return false;
+    }
+}
+
 bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
     return Input.IsKeyDown(Chord.Key) && ModifiersMatch(Input, Chord);
 }
@@ -164,7 +194,7 @@ std::string_view ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Ch
     if (Chord == KeyChord{.Key = platform::KeyCode::Escape}) {
         return "editor.preferences.key_escape";
     }
-    if (Shortcut.InTextInput && IsPlainChord(Chord)) {
+    if (Shortcut.InDialog && IsPlainChord(Chord)) {
         return "editor.preferences.key_typing";
     }
     if (Shortcut.WhileGameHasInput && !Chord.Ctrl && !Chord.Shift && !Chord.Alt) {

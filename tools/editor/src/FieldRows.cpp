@@ -6,10 +6,12 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 
 #include "InputRows.h"
@@ -21,6 +23,7 @@ namespace plana::editor {
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, Env. Mixer or Project Settings list")
+            .Field("Key", &EditorFieldItem::Key)
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("LabelStyle", &EditorFieldItem::LabelStyle)
@@ -54,6 +57,24 @@ constexpr std::array<core::StringId, 4> AxisActions = {
     "editor.field_w"_id,
 };
 
+// A field is as wide as this many characters; a longer number would lose its end, and with it an exponent.
+std::string ShortenNumber(std::string Exact) {
+    constexpr usize FieldCharacters = 10;
+    const std::optional<f64> Value = ParseNumber(Exact);
+    if (Exact.size() <= FieldCharacters || !Value.has_value()) {
+        return Exact;
+    }
+    if (std::abs(*Value) < 0.001) {
+        return std::format("{:.3g}", *Value);
+    }
+    std::string Rounded = std::format("{:.6f}", *Value);
+    Rounded.erase(Rounded.find_last_not_of('0') + 1u);
+    if (Rounded.ends_with('.')) {
+        Rounded.pop_back();
+    }
+    return Rounded;
+}
+
 std::string ShowJsonNumber(const core::Json& Value, bool Single) {
     if (Value.IsInteger()) {
         return std::format("{}", Value.AsI64().value_or(0));
@@ -61,7 +82,7 @@ std::string ShowJsonNumber(const core::Json& Value, bool Single) {
     if (Single) {
         return ShowNumber(Value.AsF32().value_or(0.0f));
     }
-    return std::format("{}", Value.AsF64().value_or(0.0));
+    return ShortenNumber(std::format("{}", Value.AsF64().value_or(0.0)));
 }
 
 bool IsNumberKind(core::FieldKind Kind) {
@@ -412,7 +433,7 @@ NameAndUnit SplitUnit(std::string_view CppName) {
 }
 
 std::string ShowNumber(f32 Value) {
-    return std::format("{}", Value);
+    return ShortenNumber(std::format("{}", Value));
 }
 
 std::optional<f64> ParseNumber(std::string_view Text) {
@@ -551,26 +572,28 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
     }
 }
 
+void FieldRowSource::ReadField(const core::FieldDescriptor& Shown, const void* Instance) {
+    Field = &Shown;
+    Current = Shown.ReadJson(Instance, core::FieldFilter::Saved);
+    Unset = Shown.ValueWhenSet.has_value() && Current.IsNull();
+    if (Unset) {
+        Current = *Shown.ValueWhenSet;
+    }
+}
+
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
     std::vector<std::string> Path = Section.Path;
     Path.push_back(Field.JsonKey);
-    core::Json Current = Field.ReadJson(Instance, core::FieldFilter::Saved);
-    const bool Unset = Field.ValueWhenSet.has_value() && Current.IsNull();
-    if (Unset) {
-        Current = *Field.ValueWhenSet;
-    }
-    EditorFieldItem& Item = AddValue(
-        FieldRowSource{
-            .Kind = FieldRowKind::Field,
-            .OwnerKind = Section.OwnerKind,
-            .Owner = Section.Owner,
-            .Entity = Section.Entity,
-            .Field = &Field,
-            .Path = std::move(Path),
-            .Current = std::move(Current),
-            .Unset = Unset,
-        }
-    );
+    FieldRowSource Source{
+        .Kind = FieldRowKind::Field,
+        .OwnerKind = Section.OwnerKind,
+        .Owner = Section.Owner,
+        .Entity = Section.Entity,
+        .Path = std::move(Path),
+    };
+    Source.ReadField(Field, Instance);
+    const bool Unset = Source.Unset;
+    EditorFieldItem& Item = AddValue(std::move(Source));
     Item.IsOptional = Field.ValueWhenSet.has_value();
     Item.IsSet = !Unset;
     if (Unset) {
@@ -597,11 +620,39 @@ void FieldRows::AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, Fiel
 }
 
 bool IsShownField(const core::FieldDescriptor& Field) {
-    return Field.PassesFilter(core::FieldFilter::Saved);
+    return Field.PassesFilter(core::FieldFilter::InFile);
 }
 
 bool MatchesSearch(std::string_view Text, std::string_view Search) {
     return Search.empty() || core::ToLowerAscii(Text).contains(core::ToLowerAscii(Search));
+}
+
+void FieldRows::WriteKeys() {
+    std::unordered_map<std::string, u32> Uses;
+    for (const auto& [Item, Source] : std::views::zip(Items, Sources)) {
+        Item.Key = std::format(
+            "{}|{}|{}|{}",
+            std::to_underlying(Source.Kind),
+            Source.Entity.has_value() ? Source.Entity->ToString() : std::string(),
+            Source.Owner,
+            std::to_underlying(Source.Button)
+        );
+        const auto AddNames = [&Item](const std::vector<std::string>& Names) {
+            for (const std::string& Name : Names) {
+                Item.Key += '|';
+                Item.Key += Name;
+            }
+        };
+        AddNames(Source.Path);
+        if (Source.Particle.has_value()) {
+            AddNames({Source.Particle->Emitter, std::to_string(Source.Particle->Part)});
+            AddNames(Source.Particle->Section);
+        }
+        // Rows that hold no value of their own, such as two headings of one owner, can still be alike.
+        if (const u32 Before = Uses[Item.Key]++; Before > 0u) {
+            Item.Key += std::format("|#{}", Before);
+        }
+    }
 }
 
 void FieldRows::KeepMatching(std::string_view Search) {
@@ -668,6 +719,19 @@ core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string
     return Patch;
 }
 
+bool IsAxisAction(core::StringId Action) noexcept {
+    return std::ranges::contains(AxisActions, Action);
+}
+
+core::Json KeepOtherNumbers(const core::Json& Before, core::Json After) {
+    for (usize Index = 0; Index < After.Size() && Index < Before.Size(); ++Index) {
+        if (After[Index] == Before[Index]) {
+            After[Index] = core::Json();
+        }
+    }
+    return After;
+}
+
 std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
     if (Row.Kind == FieldRowKind::Keys) {
         const bool Gamepad = Action.Action == "editor.field_y"_id;
@@ -689,6 +753,10 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         return std::nullopt;
     }
     if (Action.Action == "editor.field_text"_id) {
+        if (IsNumberKind(Field.Kind) &&
+            Action.Text == ShowJsonNumber(Row.Current, Field.Kind == core::FieldKind::Float32)) {
+            return std::nullopt;
+        }
         return Action.Input != ui::TextInputTyped ? ReadTextEdit(Field, Action.Text) : std::nullopt;
     }
     if (Action.Action == "editor.field_bool"_id) {
@@ -711,7 +779,8 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
     }
     const auto Part = static_cast<usize>(Axis - AxisActions.begin());
     const std::optional<f64> Number = ParseNumber(Action.Text);
-    if (!Number.has_value() || !Row.Current.IsArray() || Part >= Row.Current.Size()) {
+    if (!Number.has_value() || !Row.Current.IsArray() || Part >= Row.Current.Size() ||
+        Action.Text == ShowJsonNumber(Row.Current[Part], Field.Kind != core::FieldKind::WorldPosition64)) {
         return std::nullopt;
     }
     core::Json Changed = Row.Current;

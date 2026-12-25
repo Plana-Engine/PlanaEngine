@@ -176,6 +176,8 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
         // The skeleton leads to the humanoid avatar cooked with it.
         Components["SkinnedMesh"] = core::Json{{"skeleton_asset_path", std::format("{}/skeleton", Key)}};
         Components["Animator"] = core::Json::MakeObject();
+    } else {
+        Components["Collider"] = core::Json{{"shape", "StaticTriangleMesh"}, {"mesh_asset_path", Key}};
     }
     return core::Json{
         {"schema_version", world::SceneSerializer::CurrentSchemaVersion},

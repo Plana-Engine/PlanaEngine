@@ -105,8 +105,7 @@ struct MaterialSource {
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
     core::Json Sidecar,
     const std::string& SourceName,
-    const core::Json& Changed,
-    const core::Json& Values
+    const core::Json& Changed
 ) {
     core::Json Rules = Sidecar.Contains("materials") ? Sidecar["materials"] : core::Json::MakeArray();
     if (!Rules.IsArray()) {
@@ -118,10 +117,8 @@ struct MaterialSource {
         Rules.PushBack({{"name", SourceName}});
     }
     core::Json& Rule = Rules[*Own];
-    for (const auto& [Key, Value] : Values.Members()) {
-        if (Rule.Contains(Key) || Changed.Contains(Key)) {
-            Rule[Key] = Value;
-        }
+    for (const auto& [Key, Value] : Changed.Members()) {
+        Rule[Key] = Value;
     }
     Sidecar["materials"] = std::move(Rules);
     return Sidecar;
@@ -156,7 +153,13 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
         );
     }
     const core::Json Values = asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
-    core::Json Changed = MakeCookJsonRule(SourceName, asset::DescribeMaterialRuleFields(Cooked), Values);
+    // The rest of the rule may have changed in the file since it was cooked or saved here.
+    const core::Json LastSaved = TargetRuntime.GetSavedMaterialLook(MaterialPath);
+    core::Json Changed = MakeCookJsonRule(
+        SourceName,
+        LastSaved.IsNull() ? asset::DescribeMaterialRuleFields(Cooked) : LastSaved,
+        Values
+    );
     Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
@@ -170,7 +173,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
             (*Document)[Key] = Value;
         }
     } else {
-        Document = PlaceMaterialRule(*std::move(Document), SourceName, Changed, Values);
+        Document = PlaceMaterialRule(*std::move(Document), SourceName, Changed);
         if (!Document) {
             return core::Fail(std::move(Document).error().WithContext(File));
         }

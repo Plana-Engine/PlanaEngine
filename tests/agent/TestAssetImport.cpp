@@ -17,6 +17,8 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -255,6 +257,11 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     const auto* const Mesh = WorldRef.TryGet<plana::world::MeshComponent>(WorldRef.FindEntityByUuid(Root));
     REQUIRE(Mesh != nullptr);
     CHECK(Mesh->MeshAssetPath.GetPath() == "game://models/props/camera/camera");
+    REQUIRE(Fixture.Engine.StepFrames(2) == 2);
+    const plana::physics::RaycastHit Hit = Fixture.Engine.GetPhysicsWorld().RaycastClosest(
+        {.Origin = {0.0, 10.0, 0.0}, .Direction = -plana::core::Axis::Up, .MaxDistance = 20.0}
+    );
+    CHECK(Hit.Hit);
 }
 
 TEST_CASE(

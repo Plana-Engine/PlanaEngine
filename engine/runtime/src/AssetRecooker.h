@@ -22,7 +22,7 @@ public:
     // The key a file of the folder cooks to; empty for a file that is no source. The scan job calls it too.
     using FindCookKeyFunction = std::function<std::optional<std::string>(std::string_view ContentPath)>;
 
-    // Files as they are now count as cooked: the build cooked them.
+    // Files changed since the last run count as changed; without a last run the build cooked them as they are.
     AssetRecooker(std::filesystem::path InContentDirectory, FindCookKeyFunction InFindCookKey, core::JobSystem& InJobs);
 
     struct Outcome {
@@ -38,6 +38,7 @@ public:
 private:
     struct SourceScan;
 
+    void KeepStamps();
     [[nodiscard]] std::optional<Outcome> FinishCook();
     [[nodiscard]] std::optional<Outcome> StartNextCook();
 
@@ -50,6 +51,8 @@ private:
     core::Timer ScanTimer;
     std::set<std::string> Waiting;
     std::string CookingSource;
+    // The next run cooks them again.
+    std::set<std::string> FailedSources;
     std::optional<CookProcess> Cooking;
     u64 CookedCount = 0;
 };

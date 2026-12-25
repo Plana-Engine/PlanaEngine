@@ -80,6 +80,9 @@ Open a closed panel again from the Window menu.
 - Add components with the + Add Component button in Details.
 - A field that links to another entity, such as Focus Target, shows its name.
   Click the name to pick from a list, or the pipette and then the entity in the viewport.
+- With several entities selected, an edit in Details changes all of them.
+  Typing one axis leaves each entity's other axes as they are.
+- Tab goes to the next field and Shift+Tab to the one before.
 
 ## Colors and curves
 - Click a color in Details, Env.
@@ -139,7 +142,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - When something looks wrong while you play, stopping and asking right away is the fastest way.
 - When the AI asks for permission, answer with the buttons in the chat.
 - Changes shows what the AI changed and has not saved, and discards it one entity at a time.
-- {keys:new_ai_chat} ends this conversation and starts a new one.
+- {keys:new_ai_chat} starts a new conversation, and asks before it ends the one you have.
 
 ## An AI that works outside the Editor
 - An AI outside the Editor, such as Claude Code, starts an engine without a window when no other one is free.

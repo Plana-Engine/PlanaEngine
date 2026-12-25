@@ -336,15 +336,18 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
 
 void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
-    bool FoundSun = false;
+    std::optional<core::Uuid> Sun;
     EachVisible<world::DirectionalLightComponent>(
         Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& LightTransform,
             const world::DirectionalLightComponent& Light) {
-            if (FoundSun) {
+            // Entity ids change when a scene is loaded again; uuids do not.
+            const core::Uuid Id = Context.ActiveWorld.GetUuid(Entity);
+            if (Sun.has_value() && *Sun < Id) {
                 return;
             }
+            Sun = Id;
             const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
             const core::Quat Rotation =
                 (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
@@ -356,7 +359,6 @@ void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
             Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
             Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
             Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-            FoundSun = true;
         }
     );
 }

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "plana/asset/AssetManager.h"
@@ -21,17 +23,27 @@ namespace {
 struct LocalRay {
     core::Vec3 Origin{0.0f, 0.0f, 0.0f};
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
+    bool Mirrored = false;
 };
 
 constexpr f32 Missed = std::numeric_limits<f32>::max();
 
-// Moller-Trumbore, hitting both sides.
-f32 FindTriangleHit(const LocalRay& Ray, const core::Vec3& A, const core::Vec3& B, const core::Vec3& C) noexcept {
+enum class HitSides : u8 { Front, Both };
+
+// Moller-Trumbore. The determinant is positive where the ray meets the counterclockwise side. That side is the front
+// one on screen, so a mirrored object shows its other side.
+f32 FindTriangleHit(
+    const LocalRay& Ray,
+    const core::Vec3& A,
+    const core::Vec3& B,
+    const core::Vec3& C,
+    HitSides Sides
+) noexcept {
     const core::Vec3 Edge1 = B - A;
     const core::Vec3 Edge2 = C - A;
     const core::Vec3 P = glm::cross(Ray.Direction, Edge2);
     const f32 Determinant = glm::dot(Edge1, P);
-    if (Determinant == 0.0f) {
+    if (Determinant == 0.0f || (Sides == HitSides::Front && (Determinant < 0.0f) != Ray.Mirrored)) {
         return Missed;
     }
     const core::Vec3 FromA = Ray.Origin - A;
@@ -47,7 +59,8 @@ f32 FindNearestHit(
     const LocalRay& Ray,
     std::span<const core::Vec3> Positions,
     std::span<const u32> Indices,
-    usize BaseVertex
+    usize BaseVertex,
+    HitSides Sides
 ) noexcept {
     f32 Nearest = Missed;
     for (usize Index = 0; Index + 2 < Indices.size(); Index += 3) {
@@ -55,7 +68,7 @@ f32 FindNearestHit(
         const usize B = BaseVertex + Indices[Index + 1];
         const usize C = BaseVertex + Indices[Index + 2];
         if (std::max({A, B, C}) < Positions.size()) {
-            Nearest = std::min(Nearest, FindTriangleHit(Ray, Positions[A], Positions[B], Positions[C]));
+            Nearest = std::min(Nearest, FindTriangleHit(Ray, Positions[A], Positions[B], Positions[C], Sides));
         }
     }
     return Nearest;
@@ -100,7 +113,20 @@ std::vector<core::Vec3> PosePositions(const asset::MeshAssetData& Mesh, std::spa
     return Positions;
 }
 
-f32 FindMeshHit(const LocalRay& Ray, const asset::MeshAssetData& Mesh, std::span<const core::Mat4> Bones) {
+// The back of a surface that is not double-sided is not drawn. A material that is not loaded yet hits on both sides.
+HitSides FindDrawnSides(asset::AssetManager& Assets, std::string_view MaterialPath) {
+    const asset::MaterialLease Lease = Assets.LoadMaterialAsync(MaterialPath);
+    const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+    return Material != nullptr && Material->Description.DoubleSided == 0u ? HitSides::Front : HitSides::Both;
+}
+
+f32 FindMeshHit(
+    const LocalRay& Ray,
+    const asset::MeshAssetData& Mesh,
+    std::span<const core::Mat4> Bones,
+    asset::AssetManager& Assets,
+    std::string_view MaterialOverride
+) {
     const std::array<f32, 4>& Sphere = Mesh.Header.BoundingSphere;
     // A pose can move a skinned mesh out of its resting sphere.
     if (Bones.empty() && !HitsSphere(Ray, core::Vec3{Sphere[0], Sphere[1], Sphere[2]}, Sphere[3])) {
@@ -111,12 +137,17 @@ f32 FindMeshHit(const LocalRay& Ray, const asset::MeshAssetData& Mesh, std::span
     for (const asset::SubmeshBinaryDescription& Submesh : Mesh.Submeshes) {
         const asset::MeshLodSliceBinary& Finest = Submesh.Lods[0];
         const auto Indices = std::span(Mesh.Indices).subspan(Finest.FirstIndex, Finest.IndexCount);
-        Nearest = std::min(Nearest, FindNearestHit(Ray, Positions, Indices, Submesh.BaseVertex));
+        const std::string_view Material = !MaterialOverride.empty() ? MaterialOverride
+            : Submesh.MaterialSlot < Mesh.MaterialSlotPaths.size()
+            ? std::string_view(Mesh.MaterialSlotPaths[Submesh.MaterialSlot])
+            : std::string_view{};
+        const HitSides Sides = Material.empty() ? HitSides::Front : FindDrawnSides(Assets, Material);
+        Nearest = std::min(Nearest, FindNearestHit(Ray, Positions, Indices, Submesh.BaseVertex, Sides));
     }
     return Nearest;
 }
 
-f32 FindBuiltinHit(const LocalRay& Ray, render::RenderMeshKind Kind) {
+f32 FindBuiltinHit(const LocalRay& Ray, render::RenderMeshKind Kind, HitSides Sides) {
     static const render::ProceduralGeometryAtlas Atlas = render::BuildProceduralGeometryAtlas();
     const render::MeshSlice& Slice = Atlas.GetSlice(Kind);
     std::vector<core::Vec3> Positions;
@@ -125,35 +156,39 @@ f32 FindBuiltinHit(const LocalRay& Ray, render::RenderMeshKind Kind) {
         Positions.push_back(Vertex.Position);
     }
     const auto Indices = std::span(Atlas.Indices).subspan(Slice.FirstIndex, Slice.IndexCount);
-    return FindNearestHit(Ray, Positions, Indices, static_cast<usize>(Slice.VertexOffset));
+    return FindNearestHit(Ray, Positions, Indices, static_cast<usize>(Slice.VertexOffset), Sides);
 }
 
-}  // namespace
+enum class PreviewStageHits : bool { Skipped, Counted };
 
-world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
+std::optional<SurfaceHit> FindDrawnSurface(runtime::Runtime& Engine, const WorldRay& Ray, PreviewStageHits StageHits) {
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     asset::AssetManager& Assets = Engine.GetAssetManager();
     f32 Nearest = Missed;
     u64 Found = 0;
-    const bool OnPreviewStage = Engine.IsPreviewStageShown();
+    const bool SkipsStage = StageHits == PreviewStageHits::Skipped && Engine.IsPreviewStageShown();
     for (const render::RenderObject& Object : Scene.Objects) {
-        if (OnPreviewStage && Engine.GetWorld().IsSpawnedAtRuntime(world::EntityId::Unpack64(Object.EntityId))) {
+        if (SkipsStage && Engine.GetWorld().IsSpawnedAtRuntime(world::EntityId::Unpack64(Object.EntityId))) {
             continue;
         }
         const core::Mat4 ToLocal = glm::inverse(Object.BuildCameraRelativeModelMatrix(Ray.Origin));
         const LocalRay Local{
             .Origin = core::Vec3{ToLocal[3]},
             .Direction = core::Vec3{ToLocal * core::Vec4{Ray.Direction, 0.0f}},
+            .Mirrored = glm::determinant(core::Mat3{ToLocal}) < 0.0f,
         };
         f32 Distance = Missed;
         if (Object.CookedMeshPath.empty()) {
-            Distance = FindBuiltinHit(Local, Object.MeshKind);
+            const HitSides Sides = Object.MaterialOverridePath.empty()
+                ? HitSides::Front
+                : FindDrawnSides(Assets, Object.MaterialOverridePath);
+            Distance = FindBuiltinHit(Local, Object.MeshKind, Sides);
         } else if (const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath); Lease.HoldsSlot()) {
             if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get()); Mesh != nullptr) {
                 const auto Bones = Object.HasSkinning ? std::span<const core::Mat4>(Scene.BoneMatrices)
                                                             .subspan(Object.BonePaletteOffset, Object.BoneCount)
                                                       : std::span<const core::Mat4>{};
-                Distance = FindMeshHit(Local, *Mesh, Bones);
+                Distance = FindMeshHit(Local, *Mesh, Bones, Assets, Object.MaterialOverridePath);
             }
         }
         if (Distance < Nearest) {
@@ -161,7 +196,21 @@ world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray
             Found = Object.EntityId;
         }
     }
-    return world::EntityId::Unpack64(Found);
+    if (Nearest == Missed) {
+        return std::nullopt;
+    }
+    return SurfaceHit{.Entity = world::EntityId::Unpack64(Found), .DistanceM = Nearest};
+}
+
+}  // namespace
+
+std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
+    return FindDrawnSurface(Engine, Ray, PreviewStageHits::Counted);
+}
+
+world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray) {
+    const std::optional<SurfaceHit> Hit = FindDrawnSurface(Engine, Ray, PreviewStageHits::Skipped);
+    return Hit.has_value() ? Hit->Entity : world::EntityId{};
 }
 
 world::EntityId ChooseClicked(const world::World& World, world::EntityId Hit, world::EntityId Selected) {

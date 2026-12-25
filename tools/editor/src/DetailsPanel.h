@@ -50,10 +50,13 @@ public:
     [[nodiscard]] FieldSections& GetSections() noexcept {
         return Sections;
     }
+    // Row for each selected entity that has its component, the shown one first. Any other row stands for itself alone.
+    [[nodiscard]] std::vector<FieldRowSource> ListEditedRows(const FieldRowSource& Row) const;
     // The components the active selected entity does not have, for the Add Component dialog.
     [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
 
 private:
+    void AddToEditedEntities(const std::string& ComponentName);
     void AddMaterialRows(FieldRows& Shown);
 
     EditorContext& Editor;
@@ -62,6 +65,9 @@ private:
     FieldSections Sections;
     // The active entity last shown; another one is shown from its top.
     world::EntityId ShownEntity{};
+    // The selected entities when the rows were made, the active one first: a value typed before a click that selects
+    // something else still goes to them.
+    std::vector<core::Uuid> EditedEntities;
 };
 
 }  // namespace plana::editor

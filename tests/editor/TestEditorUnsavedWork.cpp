@@ -21,10 +21,12 @@
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/gameplay/GameState.h"
@@ -180,6 +182,12 @@ struct WorkEditor {
         Engine.GetPlatform().InjectInput(Close);
         Engine.StepFrames(2);
     }
+    // What the engine saves goes to a folder of the test instead of the repository.
+    void KeepEngineFilesHere() {
+        const std::filesystem::path Content = Folder.Path / "engine";
+        std::filesystem::create_directories(Content);
+        Engine.GetVfs().MountDirectory("engine", Content.string(), 1000, true);
+    }
     // The Editor is still open and a dialog waits for the person.
     [[nodiscard]] bool Asks() const {
         return !Engine.GetPlatform().ShouldQuit() && Session.FindShellNode("dialog_box").has_value();
@@ -235,6 +243,130 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
     CHECK(Test.Asks());
 }
 
+TEST_CASE("plana::editor the status bar tells about a scene file that is gone", "[editor][shell]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor test");
+    }
+    Test.OpenEditor();
+    CHECK_FALSE(Test.Session.FindShellNode("status_problems").has_value());
+
+    std::filesystem::remove(Test.GameRoot / "scenes" / "yard.scene.json");
+    REQUIRE(Test.Engine.StepFrames(6) == 6);
+    CHECK_FALSE(Test.Session.FindShellNode("page_output_log").has_value());
+    Test.ClickNode("status_problems");
+    CHECK(Test.Session.FindShellNode("page_output_log").has_value());
+    CHECK(Test.Session.FindShellNode("output_log_detail_text").has_value());
+
+    Test.WriteScene("yard");
+    REQUIRE(Test.Engine.StepFrames(6) == 6);
+    CHECK_FALSE(Test.Session.FindShellNode("status_problems").has_value());
+}
+
+TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][shell][unsaved_edits]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.KeepEngineFilesHere();
+    Test.OpenEditor();
+    const auto ListUnsaved = [&Test] {
+        return agent::FindUnsavedWork(Test.Engine, agent::WorkLostBy::Quitting);
+    };
+    constexpr const char* Material = "engine://models/toon_test_kit/mat_5";
+    Test.Run("tuning_patch", MakeTuningPatch());
+    Test.Run("material_patch", {{"path", Material}, {"fields", {{"role", "Hair"}}}});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.ClickNode("tab_changes");
+    // The setting comes first, then the material.
+    Test.ClickNode("changes_save");
+    CHECK(ListUnsaved().Tunings.empty());
+    CHECK(ListUnsaved().Materials.size() == 1u);
+    Test.ClickNode("changes_discard");
+    CHECK(ListUnsaved().IsEmpty());
+    CHECK_FALSE(Test.Session.FindShellNode("changes_save").has_value());
+
+    Test.Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 88.0}}}});
+    Test.MovePost(3.0);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.ClickNode("changes_discard_all");
+    CHECK(ListUnsaved().IsEmpty());
+    CHECK(
+        Test.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved)["lod_half_rate_distance_m"] == 77.0
+    );
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    CHECK(Test.IsPostMoved(3.0));
+    CHECK(ListUnsaved().Tunings.size() == 1u);
+}
+
+TEST_CASE("plana::editor Changes shows the change made after an undo", "[editor][shell][unsaved_edits]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.OpenEditor();
+    Test.Run("entity_spawn", {{"name", "Fence"}});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.ClickNode("tab_changes");
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    Test.MovePost(3.0);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.ClickNode("changes_discard");
+    CHECK(Test.IsPostMoved(0.0));
+}
+
+TEST_CASE("plana::editor a question takes the mouse in the full 3D view and over a window", "[editor][shell]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.OpenEditor();
+    Test.MovePost(3.0);
+    SECTION("the full 3D view") {
+        Test.Press(platform::KeyCode::Enter, {platform::KeyCode::LeftAlt});
+        REQUIRE(Test.Session.FindShellNode("immersive_image").has_value());
+    }
+    SECTION("the Help window") {
+        Test.Press(platform::KeyCode::F1);
+        REQUIRE(Test.Session.FindShellNode("help_window").has_value());
+    }
+    Test.CloseWindow();
+    REQUIRE(Test.Asks());
+    Test.ClickNode("dialog_cancel");
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+}
+
+TEST_CASE("plana::editor Alt+Enter does not answer a question", "[editor][shell]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.OpenEditor();
+    Test.MovePost(3.0);
+    Test.CloseWindow();
+    REQUIRE(Test.Asks());
+    Test.Press(platform::KeyCode::Enter, {platform::KeyCode::LeftAlt});
+    CHECK(Test.Asks());
+}
+
+TEST_CASE("plana::editor F6 shows and hides colliders and leaves the Editor's guides", "[editor][shell]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.OpenEditor();
+    const auto IsShown = [&Test](std::string_view Field) {
+        return Test.Engine.GetWorld().TuningToJson("debug_draw", core::FieldFilter::Saved)[Field] == true;
+    };
+    REQUIRE(IsShown("player_starts"));
+    for (const bool Colliders : {true, false, true}) {
+        Test.Press(platform::KeyCode::F6);
+        CHECK(IsShown("physics_colliders") == Colliders);
+        CHECK(IsShown("player_starts"));
+        CHECK(IsShown("cameras"));
+    }
+}
+
 TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][shell][unsaved_edits]") {
     const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "animation.json";
     WorkEditor Test;
@@ -242,15 +374,12 @@ TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][sh
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     REQUIRE_FALSE(std::filesystem::exists(Content));
-    // The engine's config goes to this folder instead of the repository.
-    const std::filesystem::path Engine = Test.Folder.Path / "engine";
-    std::filesystem::create_directories(Engine);
-    Test.Engine.GetVfs().MountDirectory("engine", Engine.string(), 1000, true);
+    Test.KeepEngineFilesHere();
     Test.OpenEditor();
     Test.Run("tuning_patch", MakeTuningPatch(), Ai());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Save();
-    CHECK(std::filesystem::exists(Engine / "tuning" / "animation.json"));
+    CHECK(std::filesystem::exists(Test.Folder.Path / "engine" / "tuning" / "animation.json"));
     CHECK_FALSE(std::filesystem::exists(Content));
 }
 
@@ -331,6 +460,33 @@ TEST_CASE("plana::editor saving to a new name asks before it replaces another sc
     CHECK(Test.ReadScene("untitled") == Other);
 }
 
+TEST_CASE("plana::editor Play, a rewind and Stop keep the selection", "[editor][shell][rewind]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.OpenEditor();
+    const auto IsPostSelected = [&Test] {
+        const world::World& World = Test.Engine.GetWorld();
+        const auto* const Name = World.TryGet<world::NameComponent>(Test.Session.GetSelectedEntity());
+        return Name != nullptr && Name->Name == "Post";
+    };
+    Test.Session.SelectEntity(Test.Engine.GetWorld().FindEntityByName("Post"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    REQUIRE(IsPostSelected());
+
+    Test.Run("sim_set_paused", {{"paused", false}});
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+    CHECK(IsPostSelected());
+    Test.Run("sim_set_paused", {{"paused", true}});
+    REQUIRE(Test.Engine.RewindTo(0.0));
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    CHECK(IsPostSelected());
+    Test.Run("sim_stop", core::Json::MakeObject());
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(IsPostSelected());
+}
+
 TEST_CASE("plana::editor an AI does not drop the person's unsaved edits", "[editor][shell][unsaved_edits][ai_chat]") {
     WorkEditor Test;
     if (!Test.Started) {
@@ -406,6 +562,40 @@ TEST_CASE("plana::editor a restart loses no unsaved work", "[editor][unsaved_edi
     }
     CHECK(Test.IsPostMoved(3.0));
     CHECK_FALSE(Test.Engine.GetSceneEdits().IsEmpty());
+}
+
+TEST_CASE("plana::editor offers the edits of another Editor that stopped, and later is an answer", "[editor][crash]") {
+    WorkEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor test");
+    }
+    const std::filesystem::path Kept = Test.Folder.Path / "ai_chat_2" / "unsaved_edits_engine.json";
+    Test.Commands.GetUnsavedEditsFile().Open(Kept);
+    Test.MovePost(3.0);
+    Test.Commands.KeepUnsavedEdits({});
+    REQUIRE(std::filesystem::exists(Kept));
+    REQUIRE(Test.Engine.LoadScene("game://scenes/room.scene.json"));
+
+    Test.OpenEditor({
+        .StartPaused = true,
+        .AiChatStateDirectory = platform::PathToUtf8(Test.ChatDirectory),
+        .KeepUnsavedEdits = true,
+    });
+    REQUIRE(Test.Asks());
+
+    SECTION("its scene opens with the edits") {
+        Test.ClickNode("dialog_confirm");
+        CHECK(Test.IsPostMoved(3.0));
+        CHECK_FALSE(std::filesystem::exists(Kept));
+    }
+    SECTION("a scene that does not open leaves the way out") {
+        std::ofstream(Test.GameRoot / "scenes" / "yard.scene.json") << "{";
+        Test.ClickNode("dialog_confirm");
+        REQUIRE(Test.Asks());
+        Test.ClickNode("dialog_cancel");
+        CHECK(std::filesystem::exists(Kept));
+    }
+    CHECK_FALSE(Test.Asks());
 }
 
 TEST_CASE(
