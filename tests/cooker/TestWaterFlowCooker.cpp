@@ -346,11 +346,10 @@ TEST_CASE(
             test::MakeHeadlessConfig("plana-water-replay", "game://scenes/drift.scene.json");
         Config.GameContentRootDirectory = Game.Path.string();
         FallingPersonGameModule Module;
-        Config.GameModule = &Module;
         Config.DeterministicClock = true;
         Config.WorkerThreads = WorkerThreads;
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         std::vector<std::string> Hashes;
         for (usize Part = 0; Part < Parts; ++Part) {
             Engine.StepFrames(TicksPerPart);

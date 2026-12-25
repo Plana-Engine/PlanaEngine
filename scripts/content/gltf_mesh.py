@@ -100,7 +100,7 @@ class GltfWriter:
             "bufferViews": [],
         }
 
-    def add_material(self, name, base_color, normal, orm, *, emissive=None, emissive_strength=1.0, alpha_cutoff=None):
+    def add_material(self, name, base_color, normal, orm, *, emissive=None, emissive_nits=1.0, alpha_cutoff=None):
         """Takes image paths relative to the glTF file, `orm` as occlusion, roughness and metallic; returns the index
         for Part.material."""
         orm_texture = self._add_texture(orm)
@@ -117,7 +117,7 @@ class GltfWriter:
             extension = "KHR_materials_emissive_strength"
             material["emissiveTexture"] = self._add_texture(emissive)
             material["emissiveFactor"] = [1, 1, 1]
-            material["extensions"] = {extension: {"emissiveStrength": emissive_strength}}
+            material["extensions"] = {extension: {"emissiveStrength": emissive_nits}}
             self.document["extensionsUsed"] = [extension]
         if alpha_cutoff is not None:
             material.update({"alphaMode": "MASK", "alphaCutoff": alpha_cutoff, "doubleSided": True})

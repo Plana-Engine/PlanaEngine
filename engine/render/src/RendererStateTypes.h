@@ -125,6 +125,7 @@ struct LocalShadowView {
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
+    bool SkipLightSources = false;
 };
 
 struct ParticleSlotRange {
@@ -137,6 +138,8 @@ struct ParticleSlotRange {
 };
 
 struct ParticleMeshInstanceRange {
+    // The place of its first particle among the instances of the ray scene, which start with all mesh particles.
+    u32 FirstRayInstance = 0;
     u32 First = 0;
     u32 PerParticle = 0;
     u32 Particles = 0;
@@ -223,9 +226,16 @@ struct RenderTargetState {
     bool TaaHistoryValid = false;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
+    GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
+    GraphTexture TracedSunVisibility;
+    GraphTexture SunVisibility;
+    // What surfaces scatter and what they reflect, in this order.
+    std::array<GraphTexture, 2> TracedPanelVisibility{};
+    std::array<GraphTexture, 2> PanelVisibility{};
+    GraphTexture GiLookup;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
@@ -241,6 +251,7 @@ struct LookTextureState {
     SampledTexture ToonMatCap;
     SampledTexture ColorLut;
     SampledTexture TonyLut;
+    SampledTexture AreaLightTable;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
     core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
     f32 BakedToonCoolBlend = 0.0f;
@@ -517,6 +528,9 @@ struct FrameState {
     bool RunFaceDepth{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
+    bool RunSunVisibility{false};
+    bool RunPanelVisibility{false};
+    bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
     RenderToonSettings ToonConfig{};
@@ -537,13 +551,34 @@ struct FrameState {
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
+    GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
+
+    // Whether the depth prepass also writes the normal and the roughness of each surface.
+    [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup;
+    }
 };
+
+// What ScreenSpace.slang needs from the push constants of a pass to turn the depth image into positions.
+template <typename PushType>
+void SetViewShape(PushType& Push, const FrameState& F) {
+    const ViewShape View = F.Camera.ComputeViewShape();
+    Push.DepthInverseResolution = F.InverseViewSize;
+    Push.JitterNdc = F.ScreenJitterNdc;
+    Push.NearPlane = F.Camera.NearPlane;
+    Push.FarPlane = F.Camera.FarPlane;
+    Push.HalfSlopeX = View.HalfSlope.x;
+    Push.HalfSlopeY = View.HalfSlope.y;
+    Push.HalfOffsetX = View.HalfOffset.x;
+    Push.HalfOffsetY = View.HalfOffset.y;
+    Push.Orthographic = F.Camera.Orthographic ? 1u : 0u;
+}
 
 struct ActiveMorphRange {
     u32 Offset = 0u;

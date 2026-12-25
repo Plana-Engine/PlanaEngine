@@ -141,7 +141,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - In Changes, save one entity by itself, or press Discard to bring back its saved state.
 - When something is not saved, the Editor asks before it closes or opens another scene.
 - To save under another name, use File > Save Scene As...
-- The keys of a game are in its config/input_bindings.json, apart from the Editor shortcuts.
+- The keys of a game are in its tuning/input_bindings.json, apart from the Editor shortcuts.
 
 ## Changing the language and shortcuts
 - Open it with Edit > Editor Preferences... or {keys:open_preferences}.

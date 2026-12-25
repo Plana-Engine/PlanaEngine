@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -111,6 +112,7 @@ struct AccelerationStructureObject {
     BottomLevelDescription BottomLevel{};
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
+    std::array<u32, 2> BindlessInstances{Device::InvalidBindlessIndex, Device::InvalidBindlessIndex};
 };
 
 // One array of the descriptor set that every shader sees. An index into it is what shaders get in push constants.
@@ -181,7 +183,10 @@ struct PreFrameBatch {
 struct DeviceImplState {
     static constexpr u32 MaxFramesInFlight = 2;
 
-    DeviceConfig Config{};
+    explicit DeviceImplState(DeviceConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const DeviceConfig Config;
     DeviceProperties Properties{};
     bool Initialized = false;
     bool ValidationEnabled = false;
@@ -269,7 +274,9 @@ struct DeviceImplState {
     }
 };
 
-struct Device::ImplState : DeviceImplState {};
+struct Device::ImplState : DeviceImplState {
+    using DeviceImplState::DeviceImplState;
+};
 
 [[nodiscard]] VkCompareOp ToVkCompareOp(CompareOp Op) noexcept;
 [[nodiscard]] VkStencilOp ToVkStencilOp(StencilOp Op) noexcept;

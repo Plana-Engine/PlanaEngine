@@ -75,7 +75,7 @@ TEST_CASE(
         R"({
             "schema_version": 1,
             "base_color": [0.2, 0.2, 0.2, 1.0],
-            "emissive": [0.1, 0.1, 0.1],
+            "emissive_nits": [0.1, 0.1, 0.1],
             "metallic": 0.15,
             "roughness": 0.35,
             "alpha_mode": "Opaque",
@@ -90,7 +90,7 @@ TEST_CASE(
         R"({
             "parent": "game://materials/neon_base",
             "base_color": [0.0, 0.9, 1.0, 0.85],
-            "emissive": [0.0, 1.8, 2.4],
+            "emissive_nits": [0.0, 1.8, 2.4],
             "alpha_mode": "Blend"
         })"
     );
@@ -144,8 +144,8 @@ TEST_CASE(
     CHECK(Loaded->Description.BaseColorFactor[1] == Catch::Approx(0.9f));
     CHECK(Loaded->Description.BaseColorFactor[2] == Catch::Approx(1.0f));
     CHECK(Loaded->Description.BaseColorFactor[3] == Catch::Approx(0.85f));
-    CHECK(Loaded->Description.EmissiveFactor[1] == Catch::Approx(1.8f));
-    CHECK(Loaded->Description.EmissiveFactor[2] == Catch::Approx(2.4f));
+    CHECK(Loaded->Description.EmissiveNits[1] == Catch::Approx(1.8f));
+    CHECK(Loaded->Description.EmissiveNits[2] == Catch::Approx(2.4f));
     CHECK(Loaded->Description.AlphaMode == asset::MaterialAlphaMode::Blend);
 
     // Inherited from parent

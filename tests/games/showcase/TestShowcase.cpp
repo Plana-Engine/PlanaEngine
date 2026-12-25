@@ -45,9 +45,8 @@ struct ShowcaseGame {
     runtime::Runtime Engine;
 
     explicit ShowcaseGame(const char* Scene) {
-        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-showcase", Scene);
-        Config.GameModule = &Module;
-        REQUIRE(Engine.Initialize(Config));
+        const runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-showcase", Scene);
+        REQUIRE(Engine.Initialize(Config, &Module));
         test::StepJoinTick(Engine);
         REQUIRE(Engine.StepFrame());
     }
@@ -109,10 +108,9 @@ TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[
 TEST_CASE("Showcase: every page opens its screen without an error", "[showcase][game_project][ui]") {
     const test::ScopedConsoleSilence Silence;
     ShowcaseModule Module;
-    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-showcase-pages", UiLevel, 320, 180);
-    Config.GameModule = &Module;
+    const runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-showcase-pages", UiLevel, 320, 180);
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the showcase page test");
     }
     test::StepJoinTick(Engine);
@@ -399,9 +397,8 @@ TEST_CASE("Showcase: the material level opens its screen without an error", "[sh
     const test::ScopedConsoleSilence Silence;
     ShowcaseModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-showcase-materials", MaterialLevel, 320, 180);
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the material level test");
     }
     REQUIRE(Engine.StepFrames(3) == 3u);
