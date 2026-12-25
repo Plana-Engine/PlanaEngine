@@ -725,3 +725,11 @@ The two random numbers of a ray come from the same gradient noise, so bright ray
 Tried: one R2 sequence along a Hilbert curve (XeGTAO), `hk/sr_hil.slang`. Streaks gone, flicker -7 to -9 %, no GPU time, alley the same.
 Dropped: at roughness 0.5, where neighbours share rays, mostly 15 to 20 % more grain (table: `grain_base.txt`, `grain_hil.txt`); the dots stay.
 A hash per pixel failed earlier (round 35). Not tried: a spatiotemporal blue noise texture, which would have to be generated.
+Last try 07:00 KST (`hk/sr_hil2.slang`, numbering 2x2 ray blocks above roughness 0.4): grain at roughness 0.5/0.65 +24..27 % (one case +4 %), room flicker -6..-7 %. Dropped for good.
+
+## Physical sky (branch claude/sky-atmosphere, started 2026-12-26 06:40 KST)
+Hillaire 2020. `SkyAtmosphereComponent` (HazeScale, GroundHeightM) on the Environment entity; tables in `SkyAtmosphereTables.slang`, shared maths in `SkyAtmosphere.slang`,
+CPU twin for the sunlight `render/src/SkyAtmosphere.cpp`. Reference numbers: `sky/ref.py` (4 s). Scenes `sky/scenes.py`, captures `sky/shoot.py`, sheet `sky/sheet.py`.
+Done: tables, sky cube, background with sun disc, sunlight colour. First captures right on the first run. Dusk at -5 degrees is purple, in the reference too.
+To do: aerial perspective, one spread refresh for every sky, fog ambient, table redraw only on change, scene check for two skies, tests, GPU cost, 2D cloud layer.
+PR #1195 (dots + fog) opened 06:39 KST with auto-merge.
