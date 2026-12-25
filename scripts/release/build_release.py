@@ -30,6 +30,7 @@ MAX_NEWS_LINES = 8
 LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
+GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product of its own.
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
@@ -80,22 +81,20 @@ def game_product(game: dict) -> dict:
 
 
 def game_products(root: Path, game: dict) -> list[dict]:
-    """One product, or one for each level of a game that starts with a menu of levels (games/showcase)."""
+    """One product, or one for each scene of a game whose scenes are levels."""
     product = game_product(game)
     content = root / "games" / game["name"] / "content"
-    menu = content / "prefabs" / "level_menu.prefab.json"
-    if not menu.exists():
+    if game["name"] not in GAMES_WITH_LEVELS:
         return [product]
-    entities = json.loads(menu.read_text(encoding="utf-8"))["entities"]
-    levels = next(entity["components"]["LevelMenu"]["levels"] for entity in entities)
+    levels = sorted(path.name.removesuffix(".scene.json") for path in (content / "scenes").glob("*.scene.json"))
     texts = json.loads((content / "localization" / f"{game['default_language']}.json").read_text(encoding="utf-8"))
     return [
         product
         | {
-            "name": f"{game['name']}_{level['name']}",
-            "display_name": f"{texts['level.' + level['name']]} {game['display_name']}",
-            "description": texts[f"level.{level['name']}.note"],
-            "default_scene": level["scene"],
+            "name": f"{game['name']}_{level}",
+            "display_name": f"{texts['level.' + level]} {game['display_name']}",
+            "description": texts[f"level.{level}.note"],
+            "default_scene": f"game://scenes/{level}.scene.json",
         }
         for level in levels
     ]
