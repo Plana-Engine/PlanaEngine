@@ -10,6 +10,25 @@ const core::TypeDescriptor& CharacterJumpRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& CharacterLaunchRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CharacterLaunchRequest>(
+            "Throws a character off the ground or through the air (jump pad, stomp bounce, knockback). The last one in "
+            "a tick wins; a ragdoll, an externally controlled and a disabled character ignore it"
+        )
+            .Field("Target", &CharacterLaunchRequest::Target)
+            .Describe("Entity with a CharacterController")
+            .Field("VelocityMps", &CharacterLaunchRequest::VelocityMps)
+            .Describe(
+                "World velocity the character gets; its old velocity is gone. Root motion does not move it until it "
+                "lands; without an upward part it stays on the ground, where braking or root motion stops the push"
+            )
+            .Field("KeepHorizontal", &CharacterLaunchRequest::KeepHorizontal)
+            .Describe("Adds the character's own horizontal velocity, so a runner keeps running through a jump pad")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& CharacterRootMotionRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterRootMotionRequest>("Moves a character by animation root motion this step")

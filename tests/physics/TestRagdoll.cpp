@@ -438,6 +438,15 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
     test::SyncPhysicsToWorld(Physics, WorldRef);
     CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
+    WorldRef.SendRequest(
+        physics::CharacterLaunchRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .VelocityMps = core::Vec3{0.0f, 8.0f, 0.0f},
+        }
+    );
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    CHECK(Physics.FindRagdollLimbPoses(Hero).front().WorldPosition.Y < LyingPosition.Y + 0.05);
+    CHECK(CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Ragdoll);
     const world::EntityId Table = WorldRef.Spawn("Table");
     WorldRef.AddOrReplace<world::TransformComponent>(
         Table,

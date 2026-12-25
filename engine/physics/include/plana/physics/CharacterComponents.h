@@ -102,6 +102,7 @@ struct CharacterControllerRuntimeComponent {
     f32 JumpBufferTimerSec = 0.0f;
     f32 JumpTakeoffTimerSec = 0.0f;
     bool UsingCrouchShape = false;
+    bool IsLaunched = false;  // from a CharacterLaunchRequest until it lands
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
 
     // The velocity it moves with over the ground, without what carries it.

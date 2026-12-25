@@ -93,6 +93,7 @@ using PhysicsStepWorld = world::SystemWorld<
         BodyImpulseRequest,
         BodyBuoyancyRequest,
         CharacterJumpRequest,
+        CharacterLaunchRequest,
         CharacterRootMotionRequest,
         CharacterAnimationTurnRequest>>;
 using PhysicsResultWorld = world::SystemWorld<
