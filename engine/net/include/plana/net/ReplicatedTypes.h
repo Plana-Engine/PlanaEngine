@@ -27,8 +27,9 @@ public:
 
     struct Field {
         u32 Group = 0;
-        // Null for the presence of the component.
+        // Both are null for the presence of the component.
         const core::FieldDescriptor* Descriptor = nullptr;
+        const core::FieldReplication* Replication = nullptr;
         core::FieldDecider DecidedBy = core::FieldDecider::Host;
     };
 

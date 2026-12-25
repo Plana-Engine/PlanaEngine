@@ -89,8 +89,9 @@ constexpr SocketHandle NoSocket = -1;
 template <typename NumberType>
 [[nodiscard]] std::optional<NumberType> ParseNumber(std::string_view Text) noexcept {
     NumberType Value = 0;
-    const char* const End = Text.data() + Text.size();
-    const auto [Stopped, Error] = std::from_chars(Text.data(), End, Value);
+    const char* const Begin = Text.data();
+    const char* const End = Begin + Text.size();
+    const auto [Stopped, Error] = std::from_chars(Begin, End, Value);
     return Error == std::errc{} && Stopped == End ? std::optional(Value) : std::nullopt;
 }
 
@@ -214,7 +215,7 @@ void UdpTransport::Send(const NetAddress& To, std::span<const u8> Bytes) {
     PLANA_ASSERT(Bytes.size() <= MaxPacketBytes);
     const sockaddr_in Target = ToSocketAddress(To);
     // A packet the system does not take is a lost packet, which the connection above handles anyway.
-    const auto Sent = sendto(
+    const i64 Sent = sendto(
         Handle->Native,
         reinterpret_cast<const char*>(Bytes.data()),
 #if defined(_WIN32)
@@ -235,7 +236,7 @@ std::optional<NetPacket> UdpTransport::Receive() {
     std::array<u8, 2048> Buffer{};
     sockaddr_in From{};
     SocketLength FromSize = sizeof(From);
-    const auto Received = recvfrom(
+    const i64 Received = recvfrom(
         Handle->Native,
         reinterpret_cast<char*>(Buffer.data()),
 #if defined(_WIN32)

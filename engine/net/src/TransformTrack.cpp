@@ -36,7 +36,7 @@ void TransformTrack::Add(const ReplicatedTypes& Types, u32 Field, const FieldBit
     }
     ReceivedPart Received{.Which = Which, .Tick = Tick};
     core::BitReader Reader(Value.Bytes);
-    if (Types.GetField(Field).Descriptor->Replication->Read(&Received.Value, Reader)) {
+    if (Types.GetField(Field).Replication->Read(&Received.Value, Reader)) {
         Latest = PacketNumber;
         NotYetPlaced.push_back(Received);
     }

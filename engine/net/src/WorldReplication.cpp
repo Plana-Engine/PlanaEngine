@@ -22,16 +22,17 @@ namespace plana::net {
 namespace {
 
 // Reads a value that came from another machine into Instance, and checks it as a value from a file is checked.
-[[nodiscard]] bool ReadChecked(const core::FieldDescriptor& Field, const FieldBits& Value, void* Instance) {
+[[nodiscard]] bool ReadChecked(const ReplicatedTypes::Field& Field, const FieldBits& Value, void* Instance) {
     core::BitReader Reader(Value.Bytes);
     if (!Field.Replication->Read(Instance, Reader)) {
         return false;
     }
-    return !Field.HasRange() ||
+    const core::FieldDescriptor& Checked = *Field.Descriptor;
+    return !Checked.HasRange() ||
         core::FieldDescriptor::CheckLimits(
-            Field.Minimum,
-            Field.Maximum,
-            Field.ReadJson(Instance, core::FieldFilter::All)
+            Checked.Minimum,
+            Checked.Maximum,
+            Checked.ReadJson(Instance, core::FieldFilter::All)
         )
             .has_value();
 }
@@ -190,7 +191,7 @@ void WorldReplication::ReadFields(world::EntityId Entity, SharedItem& Item, bool
             if (Field.Descriptor == nullptr) {
                 Scratch.WriteBool(Component != nullptr);
             } else if (Component != nullptr) {
-                Field.Descriptor->Replication->Write(Component, Scratch);
+                Field.Replication->Write(Component, Scratch);
             } else {
                 continue;
             }
@@ -268,7 +269,7 @@ void WorldReplication::CollectResources(const world::World& Source) {
         const void* const Resource = Slot.Find(Source);
         for (u32 Index = Group->FirstField; Index < Group->FirstField + Group->FieldCount; ++Index) {
             Scratch.Clear();
-            Types.GetField(Index).Descriptor->Replication->Write(Resource, Scratch);
+            Types.GetField(Index).Replication->Write(Resource, Scratch);
             SetField(*Item, Index, Scratch.GetBytes(), Scratch.GetBitCount());
         }
     }
@@ -366,6 +367,9 @@ bool WorldReplication::ApplyItem(world::World& Target, u32 PeerNumber, const Pee
 }
 
 world::EntityId WorldReplication::FindOrMake(world::World& Target, u32 PeerNumber, ReceivedItem& Item) {
+    if (!Item.Announcement) {
+        return world::EntityId{};
+    }
     const ItemAnnouncement& Announcement = *Item.Announcement;
     const world::EntityId Known = FindReplicated(Target, Announcement.Id);
     const bool MayMake = !Target.IsHost() || Announcement.Epoch == MakersEpoch;
@@ -402,7 +406,7 @@ world::EntityId WorldReplication::FindOrMake(world::World& Target, u32 PeerNumbe
 }
 
 void WorldReplication::ApplyOwner(world::World& Target, world::EntityId Entity, ReceivedItem& Item) {
-    if (!Item.Owner || !Item.Owner->Waiting) {
+    if (!Item.Announcement || !Item.Owner || !Item.Owner->Waiting) {
         return;
     }
     Item.Owner->Waiting = false;
@@ -430,6 +434,7 @@ void WorldReplication::ApplyOwner(world::World& Target, world::EntityId Entity, 
         TakenOver.push_back(ReceivedField{.Index = Index, .Value = std::move(Value)});
     }
     std::vector<ReceivedField*> Values;
+    Values.reserve(TakenOver.size());
     for (ReceivedField& Field : TakenOver) {
         Values.push_back(&Field);
     }
@@ -506,8 +511,8 @@ void WorldReplication::ApplyComponent(
     bool WaitsForParent = false;
     const bool Stored = Target.EditFromPeer(NetWriteKey{}, Entity, Pool, [&](void* Component) {
         for (const ReceivedField* const Field : Values) {
-            const core::FieldDescriptor* const Descriptor = Types.GetField(Field->Index).Descriptor;
-            if (Descriptor != nullptr && !ReadChecked(*Descriptor, Field->Value, Component)) {
+            const ReplicatedTypes::Field& Known = Types.GetField(Field->Index);
+            if (Known.Descriptor != nullptr && !ReadChecked(Known, Field->Value, Component)) {
                 return false;
             }
         }
@@ -544,7 +549,7 @@ void WorldReplication::ApplyResources(world::World& Target, ReceivedItem& Item) 
             }
             const core::Result<void> Stored =
                 Slot.Descriptor->EditCopyThenCommit(Slot.FindToEdit(Target), [&](void* Resource) -> core::Result<void> {
-                    if (!ReadChecked(*Field.Descriptor, Received.Value, Resource)) {
+                    if (!ReadChecked(Field, Received.Value, Resource)) {
                         return core::Fail(core::ErrorCode::InvalidData, Field.Descriptor->CppName);
                     }
                     return {};

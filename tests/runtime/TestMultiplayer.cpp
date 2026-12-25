@@ -10,7 +10,9 @@
 #include "PlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "plana/core/Json.h"
 #include "plana/core/PersonId.h"
+#include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Multiplayer.h"
@@ -19,7 +21,8 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/net/LoopbackTransport.h"
 #include "plana/physics/CharacterComponents.h"
-#include "plana/platform/InputActionMap.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Replication.h"
@@ -65,15 +68,57 @@ using SpawnWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent>>;
 
 void SpawnHero(SpawnWorld& World, gameplay::PlayerComponent& Player) {
-    Player.Controlled = gameplay::SpawnAtPlayerStart(World, core::PrefabPath("game://prefabs/hero.prefab.json"));
+    Player.Controlled = gameplay::SpawnAtPlayerStart(World, core::PrefabPath::InGame("prefabs/hero.prefab.json"));
+}
+
+struct MatchResource {
+    static constexpr std::string_view ResourceName = "Match";
+    // Counted by a system of the host alone; the others are told.
+    u32 HostTicks = 0;
+    // Counted on every machine for itself.
+    u32 OwnTicks = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<MatchResource>("Test game resource: ticks counted by the host and by every machine.")
+                .Field("HostTicks", &MatchResource::HostTicks, core::Replicated{})
+                .Field("OwnTicks", &MatchResource::OwnTicks)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using MatchWorld = gameplay::GameWorld<world::Reads<>, world::Writes<MatchResource>>;
+
+void CountHostTicks(MatchWorld& World) {
+    ++World.GetResource<MatchResource>().HostTicks;
+}
+
+void CountOwnTicks(MatchWorld& World) {
+    ++World.GetResource<MatchResource>().OwnTicks;
 }
 
 class FieldGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
-        return "multiplayer_field";
+        return "field";
+    }
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameResource<MatchResource>();
     }
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.Add(
+            {.Name = "field.count_host_ticks",
+             .Stage = world::SystemStage::Gameplay,
+             .Machines = world::RunsOn::HostOnly},
+            CountHostTicks
+        );
+        Systems.Add(
+            {.Name = "field.count_own_ticks",
+             .Stage = world::SystemStage::Gameplay,
+             .After = {"field.count_host_ticks"}},
+            CountOwnTicks
+        );
         Systems.AddOnPlayerJoined({.Name = "field.spawn_hero"}, SpawnHero);
         Systems.Add(
             {.Name = "field.player_input", .Stage = world::SystemStage::Input},
@@ -107,12 +152,18 @@ struct Machine {
         Config.SaveDirectory = (Game.Root.Path / Name).string();
         Config.Person = InPerson;
         REQUIRE(Engine.Initialize(Config, &Module));
+        REQUIRE(Engine.PatchTuning(
+            "input_bindings",
+            core::Json{{"contexts", {{"Default", {{"move", core::Json::MakeObject()}}}}}}
+        ));
     }
 
     void StepFrame() {
-        platform::ResolvedInputActions Input;
-        Input.MoveVector = Stick;
-        REQUIRE(Engine.SubmitPlayerInput(0u, Input));
+        platform::InputFrame Frame{};
+        Frame.DeltaSec = 1.0f / 60.0f;
+        Frame.HasGamepadAnalog = true;
+        Frame.RawLeftStick = Stick;
+        Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());
     }
 
@@ -221,6 +272,13 @@ TEST_CASE("Two machines play one game, each steering its own character", "[runti
     CHECK(CrateIn(Host).Y < 1.0);
     CHECK(CrateIn(Host).DistanceTo(CrateIn(Guest)) < 0.02);
 
+    const auto& HostMatch = *Host.World().TryGetResource<MatchResource>();
+    const auto& GuestMatch = *Guest.World().TryGetResource<MatchResource>();
+    CHECK(HostMatch.HostTicks > GuestMatch.OwnTicks);
+    CHECK(GuestMatch.HostTicks > GuestMatch.OwnTicks);
+    CHECK(GuestMatch.HostTicks <= HostMatch.HostTicks);
+    CHECK(GuestMatch.HostTicks + 30u > HostMatch.HostTicks);
+
     CHECK_FALSE(Host.Engine.RewindTo(0.1));
 }
 
@@ -280,7 +338,7 @@ TEST_CASE("Everyone plays the scene the host chooses", "[runtime][multiplayer]")
         return HasBothHeroes(Guest);
     }));
 
-    const gameplay::SceneLoadRequest Arena{.Path = core::ScenePath("game://scenes/arena.scene.json")};
+    const gameplay::SceneLoadRequest Arena{.Path = core::ScenePath::InGame("scenes/arena.scene.json")};
     Guest.Engine.GetWorld().SendRequest(Arena);
     Net.Run(30u);
     CHECK(Guest.Engine.GetLoadedScenePath() == Field);

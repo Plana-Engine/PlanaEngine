@@ -13,8 +13,8 @@ namespace {
 
 constexpr usize MinPartBytes = 32;  // a smaller rest of a packet stays empty
 constexpr usize PartHeaderBytes = 16;
-constexpr usize MaxStreamBytesInFlight = 256u * 1024u;
-constexpr usize MaxMessageBytes = 64u * 1024u * 1024u;
+constexpr usize MaxStreamBytesInFlight = usize{256} * 1024u;
+constexpr usize MaxMessageBytes = usize{64} * 1024u * 1024u;
 constexpr f64 FirstSendWindowBytes = 16.0 * 1024.0;
 constexpr f64 SmallestSendWindowBytes = 4.0 * 1024.0;
 

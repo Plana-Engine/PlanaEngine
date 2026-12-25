@@ -54,7 +54,7 @@ ReplicatedTypes::ReplicatedTypes(const world::World& Source) {
             static_cast<u32>(Descriptor.Kind),
             static_cast<u32>(Descriptor.ElementKind),
             static_cast<u32>(Entry.DecidedBy),
-            Descriptor.Replication->Rule.Precision
+            Entry.Replication->Rule.Precision
         );
         for (const core::EnumEntry& Option : Descriptor.EnumOptions) {
             Description += std::format(" {}", Option.Name);
@@ -92,7 +92,14 @@ void ReplicatedTypes::AddGroup(const core::TypeDescriptor& Type, const world::IC
                 Transform.TeleportSerial = Index;
             }
         }
-        Fields.push_back(Field{.Group = GroupIndex, .Descriptor = &Descriptor, .DecidedBy = DecidedBy});
+        Fields.push_back(
+            Field{
+                .Group = GroupIndex,
+                .Descriptor = &Descriptor,
+                .Replication = &*Descriptor.Replication,
+                .DecidedBy = DecidedBy,
+            }
+        );
     }
     Groups.push_back(
         Group{
