@@ -215,12 +215,14 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
 std::vector<DialogChoice> EditorSession::ImplState::ListAgentChoices() {
     std::vector<DialogChoice> Choices;
     for (const AiChatAgentChoice& Agent : ChatPanel->ListAgents()) {
+        const usize Index = Choices.size();
+        const bool Selected = Agent.Selected;
         Choices.push_back({
             .Label = Agent.Name,
-            .Detail = Agent.Selected ? Editor.Translate("editor.chat.agent_selected")
-                : Agent.Installed    ? std::string()
-                                     : Editor.Translate("editor.chat.agent_missing"),
-            .Run = [this, Index = Choices.size(), Selected = Agent.Selected] {
+            .Detail = Selected    ? Editor.Translate("editor.chat.agent_selected")
+                : Agent.Installed ? std::string()
+                                  : Editor.Translate("editor.chat.agent_missing"),
+            .Run = [this, Index, Selected] {
                 if (!Selected) {
                     AskForNewChat(Index);
                 }

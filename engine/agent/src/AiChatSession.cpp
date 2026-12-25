@@ -59,7 +59,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     const std::vector<std::string_view> OldLines = SplitLines(Old);
     const std::vector<std::string_view> NewLines = SplitLines(New);
     const auto Shorter = static_cast<std::ptrdiff_t>(std::min(OldLines.size(), NewLines.size()));
-    const auto First = std::ranges::mismatch(OldLines, NewLines).in1 - OldLines.begin();
+    const std::ptrdiff_t First = std::ranges::mismatch(OldLines, NewLines).in1 - OldLines.begin();
     std::ptrdiff_t SameAtEnd = 0;
     while (SameAtEnd < Shorter - First &&
            OldLines[OldLines.size() - 1u - static_cast<std::size_t>(SameAtEnd)] ==

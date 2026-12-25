@@ -1,5 +1,6 @@
 #include "Shortcuts.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -138,26 +139,24 @@ bool IsTextFieldChord(KeyChord Chord, bool HoldsText) {
     if (!Chord.Ctrl || Chord.Alt) {
         return false;
     }
-    switch (Chord.Key) {
-        case KeyCode::KeyA:
-        case KeyCode::KeyC:
-        case KeyCode::KeyV:
-        case KeyCode::KeyX:
-        case KeyCode::Left:
-        case KeyCode::Right:
-        case KeyCode::Up:
-        case KeyCode::Down:
-        case KeyCode::Home:
-        case KeyCode::End:
-        case KeyCode::Backspace:
-        case KeyCode::Delete:
-            return true;
-        case KeyCode::KeyY:
-        case KeyCode::KeyZ:
-            return HoldsText;
-        default:
-            return false;
+    if (Chord.Key == KeyCode::KeyY || Chord.Key == KeyCode::KeyZ) {
+        return HoldsText;
     }
+    constexpr std::array EditingKeys = {
+        KeyCode::KeyA,
+        KeyCode::KeyC,
+        KeyCode::KeyV,
+        KeyCode::KeyX,
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Up,
+        KeyCode::Down,
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::Backspace,
+        KeyCode::Delete,
+    };
+    return std::ranges::contains(EditingKeys, Chord.Key);
 }
 
 bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
