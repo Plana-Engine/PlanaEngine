@@ -1,0 +1,45 @@
+{
+  "schema_version": 5,
+  "screen": "editor_environment_mixer",
+  "entities": [
+    {
+      "name": "page_env_mixer",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "4px",
+          "padding_top": "6px"
+        },
+        "TabPage": {
+          "name": "env_mixer"
+        }
+      }
+    },
+    {
+      "name": "env_mixer_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "page_env_mixer"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorEnvironmentMixer.rows",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/color.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    }
+  ]
+}

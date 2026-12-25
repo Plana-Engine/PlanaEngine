@@ -1,5 +1,6 @@
 #include "ChangesPanel.h"
 
+#include <array>
 #include <format>
 #include <optional>
 #include <utility>
@@ -13,6 +14,32 @@
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorChangesResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorChangesResource>("What the Changes page shows")
+            .Field("Tab", &EditorChangesResource::Tab)
+            .Field("Rows", &EditorChangesResource::Rows)
+            .Field("Note", &EditorChangesResource::Note)
+            .Field("None", &EditorChangesResource::None)
+            .Build();
+    return Descriptor;
+}
+
+ShellPanel ChangesPanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.changes_pick"_id,
+        "editor.changes_save"_id,
+        "editor.changes_discard"_id,
+        "editor.changes_discard_all"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/changes.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorChangesResource>,
+        .Actions = Actions,
+    };
+}
 
 namespace {
 
@@ -41,11 +68,11 @@ namespace {
 
 }  // namespace
 
-void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorShellResource& State, bool Shown) {
+void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorChangesResource& State, bool Shown) {
     const runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     const world::SceneEditSet& Edits = TargetRuntime.GetSceneEdits();
-    State.ChangesTab = Edits.IsEmpty() ? "Changes" : std::format("Changes ({})", Edits.GetEntityCount());
-    State.ChangesNone = Edits.IsEmpty();
+    State.Tab = Edits.IsEmpty() ? "Changes" : std::format("Changes ({})", Edits.GetEntityCount());
+    State.None = Edits.IsEmpty();
     const Snapshot Now{
         .SceneGeneration = TargetRuntime.GetSceneGeneration(),
         .RecordCount = Edits.GetRecordCount(),
@@ -58,11 +85,11 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorShellRes
     }
     ShownFor = Now;
     Rows.clear();
-    State.ChangesRows.clear();
+    State.Rows.clear();
     const core::Result<core::Json> Listed =
         Commands.Invoke("scene_changes", core::Json::MakeObject(), agent::EditSource::Human());
     if (!Listed) {
-        State.ChangesNote = Listed.error().Message;
+        State.Note = Listed.error().Message;
         return;
     }
     for (const core::Json& Entity : (*Listed)["entities"].Elements()) {
@@ -74,7 +101,7 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorShellRes
             Added.Name = Entity.StringOr("uuid");
         }
         const core::Json& Changes = Entity["changes"];
-        State.ChangesRows.push_back(
+        State.Rows.push_back(
             EditorReportItem{
                 .Label = Added.Name,
                 .Value = JoinChanges(Changes),
@@ -84,7 +111,7 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorShellRes
         );
         Rows.push_back(std::move(Added));
     }
-    State.ChangesNote = Rows.empty() ? "Everything in the scene is saved" : "Not saved in the scene yet";
+    State.Note = Rows.empty() ? "Everything in the scene is saved" : "Not saved in the scene yet";
 }
 
 std::optional<core::Uuid> ChangesPanel::FindEntity(const ui::UiRequestedAction& Action) const {

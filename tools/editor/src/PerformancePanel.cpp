@@ -1,6 +1,7 @@
 #include "PerformancePanel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
@@ -16,6 +17,38 @@
 #include "plana/runtime/Runtime.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorBarItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorBarItem>("One bar of the Editor's frame graph")
+            .Field("Height", &EditorBarItem::Height)
+            .Field("Style", &EditorBarItem::Style)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorProfilerResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorProfilerResource>("What the Profiler page shows")
+            .Field("FrameBars", &EditorProfilerResource::FrameBars)
+            .Field("Rows", &EditorProfilerResource::Rows)
+            .Build();
+    return Descriptor;
+}
+
+ShellPanel PerformancePanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.frame_bar"_id,
+        "editor.report_button"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/profiler.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorProfilerResource>,
+        .Actions = Actions,
+    };
+}
+
 namespace {
 
 constexpr u32 ListedSystemCount = 10;
@@ -84,11 +117,11 @@ void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vect
 
 }  // namespace
 
-void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorShellResource& State) {
+void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorProfilerResource& State) {
     const runtime::FrameHistory& Frames = Engine.GetFrameHistory();
     const runtime::RuntimeStats& Stats = Engine.GetStats();
     const f64 Average = Stats.AverageFrameTimeMs;
-    std::vector<EditorReportItem>& Rows = State.PerformanceRows;
+    std::vector<EditorReportItem>& Rows = State.Rows;
     Rows.clear();
     Rows.push_back(Line(
         std::format(
