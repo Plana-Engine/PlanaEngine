@@ -693,13 +693,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                            saturate(MetalWeight * Globals.ToonSpecularParams.y));
         }
     }
-    Specular *= SpecularScale * HighlightTint;
+    Specular *= SpecularScale;
+    const float OnHighlight = smoothstep(0.05, 0.20, max(Specular.r, max(Specular.g, Specular.b)));
+    Specular *= HighlightTint;
+    // Light only adds up, so on a pale surface a colored shine shows by what it takes from the color below.
+    Diffuse *= lerp(float3(1.0, 1.0, 1.0), saturate(HighlightTint), OnHighlight);
 
     if (ActiveVisualizationMode(Globals) == VisualizationModeToonTones) {
         float3 Shade = lerp(float3(0.10, 0.04, 0.22), float3(0.10, 0.28, 0.75), FirstShade);
         float3 Tone = lerp(Shade, float3(0.95, 0.45, 0.20), RampLit);
-        float SpecularPeak = max(Specular.r, max(Specular.g, Specular.b));
-        DebugColor = lerp(Tone, float3(1.0, 0.90, 0.25), smoothstep(0.05, 0.20, SpecularPeak));
+        DebugColor = lerp(Tone, float3(1.0, 0.90, 0.25), OnHighlight);
     }
 
     float3 Rim = float3(0.0, 0.0, 0.0);
