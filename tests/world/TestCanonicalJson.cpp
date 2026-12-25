@@ -7,6 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -75,32 +76,23 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]")
 }
 
 TEST_CASE("Committed content JSON files are in canonical form", "[world][core][json][content]") {
-    const std::filesystem::path ContentDirectory(PLANA_TEST_CONTENT_DIR);
     std::vector<std::string> NotCanonical;
-    for (const auto& DirectoryEntry : std::filesystem::recursive_directory_iterator(ContentDirectory)) {
-        if (!DirectoryEntry.is_regular_file() || DirectoryEntry.path().extension() != ".json") {
-            continue;
-        }
-        const std::string Relative =
-            std::filesystem::relative(DirectoryEntry.path(), ContentDirectory).generic_string();
-        if (Relative.starts_with("local/") || Relative.starts_with("external/") || Relative.starts_with("cooked/") ||
-            Relative.starts_with("models/mpfb2_human/source/")) {
-            continue;
-        }
-        const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
-        if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
-            NotCanonical.push_back(Relative);
-        }
-    }
-    for (const auto& DirectoryEntry : std::filesystem::directory_iterator(PLANA_TEST_SCENE_DIR)) {
-        if (!DirectoryEntry.is_regular_file() || DirectoryEntry.path().extension() != ".json") {
-            continue;
-        }
-        const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
-        if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
-            NotCanonical.push_back("tests/scenes/" + DirectoryEntry.path().filename().generic_string());
+    for (const std::filesystem::path& Root :
+         {plana::test::GetContentDirectory(), plana::test::GetTestGameContentDirectory()}) {
+        for (const auto& DirectoryEntry : std::filesystem::recursive_directory_iterator(Root)) {
+            if (!DirectoryEntry.is_regular_file() || DirectoryEntry.path().extension() != ".json") {
+                continue;
+            }
+            const std::string Relative = std::filesystem::relative(DirectoryEntry.path(), Root).generic_string();
+            if (Relative.starts_with("local/") || Relative.starts_with("external/") ||
+                Relative.starts_with("cooked/") || Relative.starts_with("models/mpfb2_human/source/")) {
+                continue;
+            }
+            const std::string Text = ReadWholeFile(DirectoryEntry.path());
+            const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
+            if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
+                NotCanonical.push_back((Root / Relative).generic_string());
+            }
         }
     }
     for (const std::string& Path : NotCanonical) {

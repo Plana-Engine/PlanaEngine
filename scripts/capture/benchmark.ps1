@@ -111,9 +111,9 @@ $Benchmarks = @(
         Name = "Toon"
         Title = "Toon + post-process"
         Frames = 180
-        # The close-up is a test-only scene (tests/scenes/), loaded by its physical path.
+        # The close-up is a scene of the tests' own game content (tests/content/).
         Scenes = { @("engine://scenes/lookdev_day.scene.json", "engine://scenes/lookdev_night.scene.json",
-                (Join-Path $RepoRoot "tests/scenes/character_closeup.scene.json")) }
+                "game://scenes/character_closeup.scene.json") }
         Stats = @("toon_instances", "outline_instances", "see_through_draws", "bloom_mips_rendered", "depth_of_field_rendered")
         Check = {
             param($Stats, $ScenePath)
@@ -293,7 +293,7 @@ try {
         $MeasuredFrames = if ($Frames -gt 0) { $Frames } else { $Entry.Frames }
         foreach ($ScenePath in (& $Entry.Scenes)) {
             Write-Host "[benchmark] $($Entry.Name): ${Width}x${Height} $($Entry.Title) ($MeasuredFrames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
-            $RawJson = & $PlanaExe --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
+            $RawJson = & $PlanaExe --render --no-validation --no-hot-reload --content-root content --game-content-root tests/content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
             if ($LASTEXITCODE -ne 0) {
                 throw "plana.exe exited with code $LASTEXITCODE on '$ScenePath'"
             }

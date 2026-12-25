@@ -16,6 +16,7 @@
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestPaths.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -1110,8 +1111,8 @@ TEST_CASE(
             });
         }
     }
-    const std::filesystem::path TestsRoot = std::filesystem::path(PLANA_TEST_SCENE_DIR).parent_path();
-    Roots.push_back({.Root = TestsRoot, .Prefix = TestsRoot.generic_string() + "/"});
+    const std::filesystem::path TestGameRoot = plana::test::GetTestGameContentDirectory();
+    Roots.push_back({.Root = TestGameRoot, .Prefix = TestGameRoot.generic_string() + "/"});
 
     plana::u32 CheckedScenes = 0;
     for (const auto& [Root, Prefix, Module] : Roots) {
@@ -1132,13 +1133,14 @@ TEST_CASE(
             INFO("Validating scene file: " << LogicalPath);
 
             plana::platform::VirtualFileSystem GameVfs;
-            if (Module != nullptr) {
+            const bool IsGameRoot = Root != ContentRoot;
+            if (IsGameRoot) {
                 GameVfs.Initialize({
                     .CustomContentRoot = ContentRoot.generic_string(),
                     .GameContentRoot = Root.generic_string(),
                 });
             }
-            const plana::platform::VirtualFileSystem& SceneVfs = Module != nullptr ? GameVfs : Vfs;
+            const plana::platform::VirtualFileSystem& SceneVfs = IsGameRoot ? GameVfs : Vfs;
             plana::world::World Staging(0x5CE4EULL);
             Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);

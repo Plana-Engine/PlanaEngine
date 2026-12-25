@@ -166,5 +166,5 @@ TEST_CASE(
     "Shuffled system order ends in the same state: humanoid showcase",
     "[runtime][world][scheduler][determinism]"
 ) {
-    CheckOrderIndependent({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
+    CheckOrderIndependent({.ScenePath = "game://scenes/humanoid_showcase.scene.json"});
 }
