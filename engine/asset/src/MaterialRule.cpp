@@ -106,6 +106,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     SetFlag(MaterialToonFlags::EyeParallax, Look.EyeParallax);
     SetFlag(MaterialToonFlags::FabricSheen, Look.FabricSheen);
     SetFlag(MaterialToonFlags::FaceFeatureMap, Look.FaceFeatureMap);
+    SetFlag(MaterialToonFlags::PaintedEyeHighlights, Look.PaintedEyeHighlights);
     Out.CustomParams = ToArray4(Look.CustomParams);
     Out.ToonParams = ToArray4(Look.ToonParams);
     Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
@@ -147,6 +148,8 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("EyeParallax", &MaterialLook::EyeParallax)
             .Field("FabricSheen", &MaterialLook::FabricSheen)
             .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
+            .Field("PaintedEyeHighlights", &MaterialLook::PaintedEyeHighlights)
+            .Describe("The eye is painted with its highlights, so the shader adds none")
             .Field("CustomParams", &MaterialLook::CustomParams)
             .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
             .Field("ToonParams", &MaterialLook::ToonParams)
@@ -199,6 +202,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .EyeParallax = HasFlag(MaterialToonFlags::EyeParallax),
         .FabricSheen = HasFlag(MaterialToonFlags::FabricSheen),
         .FaceFeatureMap = HasFlag(MaterialToonFlags::FaceFeatureMap),
+        .PaintedEyeHighlights = HasFlag(MaterialToonFlags::PaintedEyeHighlights),
         .CustomParams = ToVec4(Description.CustomParams),
         .ToonParams = ToVec4(Description.ToonParams),
         .ShadeColor = {Shade[0], Shade[1], Shade[2]},

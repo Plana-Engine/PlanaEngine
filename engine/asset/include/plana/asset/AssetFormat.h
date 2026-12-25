@@ -123,6 +123,7 @@ struct MaterialToonFlags {
     static constexpr u32 EyeParallax = 1u << 3u;
     static constexpr u32 FabricSheen = 1u << 4u;
     static constexpr u32 FaceFeatureMap = 1u << 5u;
+    static constexpr u32 PaintedEyeHighlights = 1u << 6u;
 };
 
 struct MeshVertexFlags {

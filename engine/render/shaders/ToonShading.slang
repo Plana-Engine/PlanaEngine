@@ -261,7 +261,7 @@ float3 EvaluateCatchlight(float2 FromMiddle, float2 Radii) {
 // The painted eye seen as a glass bead: dark under the lid, light gathered across from the sun, the sky on its wet
 // surface.
 float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, ToonSurface S, bool IsIris,
-                         float ModelScale) {
+                         bool HasPaintedHighlights, float ModelScale) {
     const float3 FaceForward = normalize(Instance.FaceForward.xyz);
     const float3 FaceRight = normalize(Instance.FaceRight.xyz);
     const float LightSide = dot(S.L, FaceRight);
@@ -297,7 +297,7 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
         const float2 Catch = float2(0.42 * LightSide * rsqrt(LightSide * LightSide + 0.01), 0.42);
         Catchlight = EvaluateCatchlight(OnCornea - Catch, float2(0.27, 0.21) * Swell) +
                      EvaluateCatchlight(OnCornea + Catch * float2(0.45, 1.25), float2(0.09, 0.07) * Swell * Swell);
-        Catchlight *= Look.Catchlight;
+        Catchlight *= HasPaintedHighlights ? 0.0 : Look.Catchlight;
         Glow *= lerp(0.15, 1.0, Look.Catchlight);
         Color *= lerp(0.65, 1.0, Look.Catchlight);
     }
@@ -560,7 +560,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 SurfaceColor = lerp(S.BaseColor, ShadeColor * 0.72, NoseLineMask);
     const bool IsIris = Role == PartRoleEye && (Material.ToonFlags & ToonFlagEyeParallax) != 0u;
     if (Role == PartRoleEye && HasFaceFrame && Globals.GetEyeLayersBlend() > 0.0) {
-        SurfaceColor = lerp(SurfaceColor, EvaluateEyeLayers(Globals, Instance, S, IsIris, ModelScale),
+        SurfaceColor = lerp(SurfaceColor, EvaluateEyeLayers(Globals, Instance, S, IsIris,
+                                                          (Material.ToonFlags & ToonFlagPaintedEyeHighlights) != 0u,
+                                                          ModelScale),
                             Globals.GetEyeLayersBlend());
     }
     float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;

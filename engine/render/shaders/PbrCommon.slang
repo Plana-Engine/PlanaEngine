@@ -54,6 +54,7 @@ public static const uint ToonFlagDisableSeeThrough = 4u;
 public static const uint ToonFlagEyeParallax = 8u;
 public static const uint ToonFlagFabricSheen = 16u;
 public static const uint ToonFlagFaceFeatureMap = 32u;
+public static const uint ToonFlagPaintedEyeHighlights = 64u;
 
 public static const uint InstanceFlagCastShadow = 1u;
 public static const uint InstanceFlagHasExtra = 2u;

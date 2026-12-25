@@ -423,8 +423,8 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
                 return Cooked;
             }
         }
-        if (Rule.FaceShade) {
-            if (core::Result<void> Shaded = CookFaceShade(*Rule.FaceShade, MaterialIndex, MaterialData); !Shaded) {
+        if (const auto& FaceShade = Rule.FaceShade; FaceShade.has_value()) {
+            if (core::Result<void> Shaded = CookFaceShade(*FaceShade, MaterialIndex, MaterialData); !Shaded) {
                 return Shaded;
             }
         }

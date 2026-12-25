@@ -133,6 +133,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"role", "hair"},
             {"outline", false},
             {"eye_parallax", true},
+            {"painted_eye_highlights", true},
             {"custom_params", {0.1, 0.9}},
             {"toon_params", {0.5}},
             {"shade_color", {0.2, 0.3, 0.4}},
@@ -164,6 +165,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(Description.PartRole == plana::asset::MaterialPartRole::Hair);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
+    CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::PaintedEyeHighlights) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});

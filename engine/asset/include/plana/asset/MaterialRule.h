@@ -29,6 +29,7 @@ struct MaterialLook {
     bool EyeParallax = false;
     bool FabricSheen = false;
     bool FaceFeatureMap = false;
+    bool PaintedEyeHighlights = false;
     core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec3 ShadeColor{1.0f, 1.0f, 1.0f};
