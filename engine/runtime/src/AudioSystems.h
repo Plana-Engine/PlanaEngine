@@ -50,7 +50,8 @@ struct SoundVoice {
     audio::SpatialAttenuation Attenuation{};
     f32 OccludedGain = 1.0f;
     f32 OccludedLowPassHz = 1000.0f;
-    f32 Occlusion = 0.0f;
+    // Empty until the first check: a new sound starts as muffled as its place is, and only changes are gradual.
+    std::optional<f32> Occlusion;
 };
 
 struct SoundStart {

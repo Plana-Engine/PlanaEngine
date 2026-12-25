@@ -84,6 +84,16 @@ std::optional<core::Vec2> Runtime::FindPointerInGameView(const platform::InputFr
     return (*Input.PointerPosition - Rect.Min) * (GetGameViewSizePixels() / Rect.Size);
 }
 
+// The camera of the last drawn frame: the one the player aimed with. Needs no renderer.
+std::optional<render::CameraData> Runtime::FindDrawnCamera() const {
+    const auto* const Drawn = std::as_const(Self->ActiveWorld).TryGetResource<world::DrawnCamera>();
+    if (Drawn == nullptr || !Self->ActiveWorld.IsAlive(Drawn->Entity)) {
+        return std::nullopt;
+    }
+    const core::Vec2 ViewSize = GetGameViewSizePixels();
+    return render_extract::MakeCameraData(*Drawn, ViewSize.x / ViewSize.y);
+}
+
 std::optional<platform::PointerState> Runtime::FindPointer(const platform::InputFrame& Input) const {
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         return std::nullopt;
@@ -94,17 +104,15 @@ std::optional<platform::PointerState> Runtime::FindPointer(const platform::Input
         Pixels->y >= ViewSize.y) {
         return std::nullopt;
     }
-    // The camera of the last drawn frame: the one the player aimed with.
-    const auto* const Drawn = std::as_const(Self->ActiveWorld).TryGetResource<world::DrawnCamera>();
-    if (Drawn == nullptr || !Self->ActiveWorld.IsAlive(Drawn->Entity)) {
+    const std::optional<render::CameraData> Camera = FindDrawnCamera();
+    if (!Camera.has_value()) {
         return std::nullopt;
     }
-    const render::CameraData Camera = render_extract::MakeCameraData(*Drawn, ViewSize.x / ViewSize.y);
     const core::Vec2 Uv = *Pixels / ViewSize;
-    const render::ViewRay Ray = Camera.ComputeViewRay((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    const render::ViewRay Ray = Camera->ComputeViewRay((Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
     return platform::PointerState{
         .Pixels = *Pixels,
-        .RayOrigin = Camera.WorldOrigin.Translated(core::DVec3{Ray.OriginOffset}),
+        .RayOrigin = Camera->WorldOrigin.Translated(core::DVec3{Ray.OriginOffset}),
         .RayDirection = Ray.Direction,
         .OverUi = Self->PointerOverUi,
     };

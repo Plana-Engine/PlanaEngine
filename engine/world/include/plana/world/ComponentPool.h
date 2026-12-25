@@ -228,12 +228,15 @@ public:
         return Entities.GetRevision() + ValueRevision;
     }
 
-    void Set(EntityId Entity, const ComponentType& Value)
+    [[nodiscard]] bool Set(EntityId Entity, const ComponentType& Value)
         requires ValueComponent<ComponentType>
     {
         auto* Stored = TryGetStorage(Entity);
-        PLANA_VERIFY(Stored != nullptr, "entity has no {}", Descriptor.Name);
+        if (Stored == nullptr) {
+            return false;
+        }
         Assign(*Stored, Value);
+        return true;
     }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {

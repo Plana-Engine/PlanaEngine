@@ -19,6 +19,7 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -263,4 +264,25 @@ TEST_CASE("A context's mouse mode overrules what the camera asks for", "[gamepla
         Game.Engine.PatchTuning("input_bindings", core::Json{{"contexts", {{"Default", {{"mouse_mode", "Free"}}}}}})
     );
     CHECK_FALSE(gameplay::WantsMouseLock(World));
+}
+
+TEST_CASE("UI tied to a place in the world sits there and is clicked without a renderer", "[runtime][ui][anchor]") {
+    PointerGame Game;
+    const core::Json Screen = test::ParseJsonText(R"({"schema_version": 5, "screen": "tower", "entities": [
+        {"name": "slot", "components": {
+            "Node": {"position_type": "Absolute", "width": "40px", "height": "40px"},
+            "Button": {"style": "button"},
+            "UiWorldAnchor": {"position": [105.0, 0.0, -50.0]}}}
+    ]})");
+    REQUIRE(Game.Engine.TryGetUi()->LoadScreen("engine://ui/tower.ui.json", Screen));
+    REQUIRE(Game.Engine.StepFrames(2) == 2u);
+    const world::World& Ui = std::as_const(*Game.Engine.TryGetUi()).GetWorld();
+    const auto* const Placed = Ui.TryGet<ui::NodeRuntimeComponent>(Ui.FindEntityByName("slot"));
+    REQUIRE(Placed != nullptr);
+    CHECK(Placed->Shown);
+    const core::Vec2 Center = Placed->PositionPixels + (Placed->SizePixels * 0.5f);
+    CHECK(Center.x == Catch::Approx(500.0f).margin(0.01f));
+    CHECK(Center.y == Catch::Approx(200.0f).margin(0.01f));
+    const platform::ResolvedInputActions& Seen = Game.Step(Center);
+    CHECK(test::ValueOf(Seen.Pointer).OverUi);
 }

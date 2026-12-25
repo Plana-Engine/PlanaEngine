@@ -182,17 +182,18 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     if (Target != nullptr) {
         const platform::WindowSafeArea Safe =
             Target->IsViewportCompositionMode() ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
-        const render::CameraData& Camera = Target->GetRenderCamera();
         Options.SafeArea = ui::UiSafeArea{
             .LeftPixels = static_cast<f32>(Safe.LeftPixels),
             .TopPixels = static_cast<f32>(Safe.TopPixels),
             .RightPixels = static_cast<f32>(Safe.RightPixels),
             .BottomPixels = static_cast<f32>(Safe.BottomPixels),
         };
+    }
+    if (const std::optional<render::CameraData> Camera = FindDrawnCamera()) {
         Options.WorldView = ui::UiWorldView{
             .Present = true,
-            .CameraPosition = Camera.WorldOrigin,
-            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
+            .CameraPosition = Camera->WorldOrigin,
+            .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };
     }
     if (!Self->Ui->Update(Options)) {

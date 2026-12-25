@@ -380,14 +380,17 @@ void SetTuning(
 [[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Record,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId,
     bool Collides
 ) {
     const CharacterControllerComponent& Character = Record.ActiveTuning;
     const JPH::RefConst<JPH::Shape> Shape = Record.AppliedCrouchShape ? Record.CrouchingShape : Record.StandingShape;
     JPH::CharacterVirtualSettings Settings;
-    Settings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+    Settings.mID = Id;
     Settings.mShape = Shape;
     Settings.mInnerBodyShape = Collides ? Shape : Sim.EmptyCharacterShape;
+    Settings.mInnerBodyIDOverride = InnerBodyId;
     Settings.mInnerBodyLayer = EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
     Settings.mMass = Character.CharacterMassKg;
     Settings.mMaxStrength = Character.MaxPushStrengthN;
@@ -431,6 +434,26 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
     };
 }
 
+}  // namespace
+
+bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+) {
+    auto Record = std::make_unique<TrackedCharacterRecord>(Saved);
+    Record->Character = MakeJoltCharacter(Sim, *Record, Id, InnerBodyId, true);
+    if (Record->Character->GetInnerBodyID() != InnerBodyId) {
+        return false;
+    }
+    TrackInnerBody(Sim, *Record);
+    Sim.CharactersByEntity.insert_or_assign(Saved.Entity, std::move(Record));
+    return true;
+}
+
+namespace {
+
 void StartTrackingCharacter(
     JoltSimulationState& Sim,
     world::EntityId Entity,
@@ -446,7 +469,8 @@ void StartTrackingCharacter(
     Record->LastPosition = Transform.Position;
     Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
     Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-    Record->Character = MakeJoltCharacter(Sim, *Record, Collides);
+    Record->Character =
+        MakeJoltCharacter(Sim, *Record, JPH::CharacterID(Sim.NextCharacterId++), JPH::BodyID{}, Collides);
     if (Collides) {
         Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
     }
