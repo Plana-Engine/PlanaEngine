@@ -10,11 +10,13 @@
         },
         "Node": {
           "align_items": "Center",
-          "column_gap": "28px",
-          "flex_shrink_factor": 0,
-          "height": "70px",
-          "padding_left": "30px",
-          "padding_right": "30px"
+          "column_gap": "44px",
+          "padding_bottom": "14px",
+          "padding_left": "44px",
+          "padding_right": "44px",
+          "padding_top": "14px",
+          "row_gap": "44px",
+          "width": "1010px"
         },
         "Panel": {
           "style": "black"
@@ -30,11 +32,9 @@
     {
       "name": "level_title",
       "components": {
+        "Node": {},
         "ChildOf": {
           "parent": "level_row"
-        },
-        "Node": {
-          "min_width": "190px"
         },
         "Text": {
           "key": "level.ui"

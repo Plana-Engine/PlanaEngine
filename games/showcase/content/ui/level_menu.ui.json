@@ -48,9 +48,9 @@
         },
         "Node": {
           "flex_direction": "Column",
-          "left": "50px",
+          "left": "60px",
           "position_type": "Absolute",
-          "top": "215px"
+          "top": "70px"
         },
         "UiClip": {
           "keys": [
@@ -93,8 +93,8 @@
           "parent": "title_block"
         },
         "Node": {
-          "margin_left": "30px",
-          "margin_top": "-50px"
+          "margin_left": "170px",
+          "margin_top": "-70px"
         },
         "Text": {
           "key": "level_menu.showcase",
@@ -112,14 +112,13 @@
           "parent": "level_menu"
         },
         "Node": {
+          "column_gap": "16px",
           "flex_direction": "Column",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "1010px",
+          "left": "830px",
           "position_type": "Absolute",
-          "row_gap": "8px",
-          "top": "0px",
-          "width": "840px"
+          "row_gap": "16px",
+          "top": "800px",
+          "width": "1010px"
         },
         "UiList": {
           "from": "LevelMenu.levels",
@@ -137,9 +136,9 @@
           "parent": "level_menu"
         },
         "Node": {
-          "left": "130px",
+          "left": "290px",
           "position_type": "Absolute",
-          "top": "860px"
+          "top": "935px"
         },
         "Text": {
           "key": "level_menu.hint",
