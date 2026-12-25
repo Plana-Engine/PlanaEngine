@@ -349,8 +349,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
         .Range(256.0, 2048.0)
         .Field("Advanced.SkyLightSampleCount", &Self::Advanced, &render::RenderAdvancedSettings::SkyLightSampleCount)
         .Describe(
-            "Samples per texel when the sky and the reflection probes are blurred into ambient light and rough "
-            "reflections; a change bakes them again"
+            "Samples per texel when the sky and the reflection probes are blurred into rough reflections; a change "
+            "bakes them again"
         )
         .Range(16.0, 256.0);
 }

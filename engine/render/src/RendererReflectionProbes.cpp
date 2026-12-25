@@ -48,7 +48,14 @@ bool Renderer::ImplState::EnsureReflectionProbeTargets(u32 Resolution) {
         !Create(Probes.FaceVelocity, rhi::Format::RG16Float, Color, false, 1u, "ReflectionProbeFaceVelocity") ||
         !Create(Probes.FaceDepth, rhi::Format::D32Float, Depth, false, 1u, "ReflectionProbeFaceDepth") ||
         !Create(Probes.CaptureCube, Hdr, ColorSampled, true, 1u, "ReflectionProbeCaptureCube") ||
-        !Create(Probes.SourceCube, Hdr, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube")) {
+        !Create(
+            Probes.SourceCube,
+            Hdr,
+            ColorSampled,
+            true,
+            LightSourceCubeMips(Probes.Resolution),
+            "ReflectionProbeSourceCube"
+        )) {
         PLANA_LOG_ERROR("Failed to create the reflection probe capture targets");
         DestroyReflectionProbeTextures();
         return false;
@@ -292,7 +299,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
 void Renderer::ImplState::AddReflectionProbeFilterPasses() {
     ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
 
-    for (u32 Mip = 0; Mip < ProbeSourceMips; ++Mip) {
+    for (u32 Mip = 0; Mip < LightSourceCubeMips(Probes.Resolution); ++Mip) {
         const u32 MipDimension = std::max(1u, Probes.Resolution >> Mip);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddFullscreenPass(
