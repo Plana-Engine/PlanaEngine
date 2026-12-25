@@ -10,6 +10,9 @@ All work sits in local commits that are not in main; the commit that holds this 
 - #1164 holds main 7b83b3d8 (head e79bc449a), auto-merge on.
 - `claude/graphics-quality` is the one combined pull request on that head: 63 commits, goldens recorded, all tests and
   clang-tidy passed. Text: `pr/pr_one_ko.md`, complete.
+- 23:36: #1164 is in main (b2a26c48), its branch is gone. The combined PR is #1176, head 511af1537, auto-merge on.
+  `tmp-trial5` is it merged with #1167 and #1168 (no conflict). Follow-ups on performance: `claude/next-sun-shadow`,
+  local, no change yet; toon characters and probe captures still read the sun cascades (PbrLit.slang:490, :850).
 - 22:40: the dither fix is folded in, the seven goldens belong to it, all 1880 Windows tests pass too. #1167 and #1168
   are in the merge queue around #1164; `tmp-trial5` tries them together.
 - When #1164 is in main: `git rebase --onto origin/main e79bc449a`, check that the tree is
