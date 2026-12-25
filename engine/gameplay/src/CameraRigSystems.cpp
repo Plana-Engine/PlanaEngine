@@ -29,7 +29,7 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         world::TransformComponent,
         world::ChildOfComponent,
         world::GlobalTransformComponent,
-        world::GlobalTransformRuntimeComponent,
+        world::PreviousGlobalTransformRuntimeComponent,
         world::CameraComponent,
         world::ProjectionComponent,
         world::FreeFlyCameraComponent,

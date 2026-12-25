@@ -1,6 +1,6 @@
 #include <algorithm>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -11,20 +11,21 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
-#include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
 #include "plana/games/showcase/material_showcase/UnitCamera.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
-#include "plana/games/showcase/ui_showcase/Departures.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
 #include "plana/games/showcase/ui_showcase/Scan.h"
+#include "plana/games/showcase/ui_showcase/Schedule.h"
 #include "plana/games/showcase/ui_showcase/SettingsForm.h"
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -35,8 +36,8 @@ using namespace plana::games::showcase;
 
 namespace {
 
-constexpr const char* UiLevel = "game://scenes/ui_showcase.scene.json";
-constexpr const char* MaterialLevel = "game://scenes/material_showcase.scene.json";
+constexpr const char* UiLevel = "game://scenes/ui.scene.json";
+constexpr const char* MaterialLevel = "game://scenes/material.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -77,19 +78,13 @@ struct ShowcaseGame {
 
 }  // namespace
 
-TEST_CASE("Showcase: the first screen opens the UI level and the level's menu leads back", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/main.scene.json");
-    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 2u);
-    CHECK(Game.Shown<LevelMenuResource>().Levels[0].TitleKey == "level.ui");
-
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 7u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 0u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "ui_showcase");
+TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
     CHECK(Game.Shown<UiPagesResource>().MenuOpen);
-    Game.Send({.Action = "showcase.open_level_menu"_id});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    CHECK(Game.Shown<LevelMenuResource>().Opened);
+    CHECK_FALSE(Game.Engine.GetPlatform().ShouldQuit());
+    Game.Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "showcase.quit"_id});
+    REQUIRE(Game.Engine.StepFrame());
+    CHECK(Game.Engine.GetPlatform().ShouldQuit());
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {
@@ -128,7 +123,7 @@ TEST_CASE("Showcase: every page opens its screen without an error", "[showcase][
     for (u32 Page = 0; Page < Count; ++Page) {
         Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "ui_showcase.choose_page"_id, .Item = Page});
         REQUIRE(Engine.StepFrames(3) == 3u);
-        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen;
+        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen.GetPath();
         CAPTURE(Screen);
         CHECK(
             Engine.TryGetUi()->GetOpenScreens() ==
@@ -162,16 +157,16 @@ TEST_CASE("Showcase: the results count up line by line and end in one grade", "[
     CHECK_FALSE(Game.Shown<ReportResource>().GradeShown);
 }
 
-TEST_CASE("Showcase: the departure board flips to the boat that moved up", "[showcase][game_project]") {
+TEST_CASE("Showcase: the schedule board flips to the event that moved up", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    Game.OpenPage("departures"_id);
+    Game.OpenPage("schedule"_id);
     REQUIRE(Game.Engine.StepFrames(200) == 200u);
-    const std::string First = Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).Key;
-    const std::string Second = Game.Shown<DeparturesResource>().Rows.at(1).Place.at(0).Key;
-    CHECK(First == "place.harbour");
+    const std::string First = Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).Key;
+    const std::string Second = Game.Shown<ScheduleResource>().Rows.at(1).Event.at(0).Key;
+    CHECK(First == "event.world_boss");
     REQUIRE(Game.Engine.StepFrames(420) == 420u);
-    CHECK(Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).Key == Second);
-    CHECK(Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).FlapScale == core::Vec2{1.0f, 1.0f});
+    CHECK(Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).Key == Second);
+    CHECK(Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).FlapScale == core::Vec2{1.0f, 1.0f});
 }
 
 TEST_CASE("Showcase: the settings form stamps a saved form until a value changes", "[showcase][game_project]") {
@@ -185,7 +180,7 @@ TEST_CASE("Showcase: the settings form stamps a saved form until a value changes
     CHECK_FALSE(Game.Shown<SettingsFormResource>().Stamped);
     Game.Send({.Action = "ui_showcase.reset_settings"_id});
     CHECK(Game.Shown<SettingsFormResource>().MusicText == "60");
-    CHECK(Game.Shown<SettingsFormResource>().CarrierName == "하루");
+    CHECK(Game.Shown<SettingsFormResource>().PlayerName == "하루");
 }
 
 TEST_CASE("Showcase: dropping a thing on a drawer swaps the two drawers", "[showcase][game_project]") {
@@ -232,7 +227,7 @@ TEST_CASE("Showcase: a hero levels up while the materials last", "[showcase][gam
 
 TEST_CASE("Showcase: two heroes trade gear when one takes what the other holds", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     REQUIRE(Roster.Gears.size() == 4u);
     CHECK(Roster.GearEquipped);
     const std::string Mora = Roster.Gears[0].Holder;
@@ -251,7 +246,7 @@ TEST_CASE("Showcase: two heroes trade gear when one takes what the other holds",
 
 TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     REQUIRE(Roster.Skills.size() == 8u);
     REQUIRE(Roster.Links.size() == 7u);
     const u32 Points = Roster.SkillPoints;
@@ -266,13 +261,12 @@ TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showca
     CHECK(Roster.Skills[6].Open);
 }
 
-TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][game_project]") {
+TEST_CASE("Showcase: a voice line is read out and changes the face", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     Game.OpenPage("character"_id);
-    const RosterResource& Roster = Game.Shown<RosterResource>();
+    const auto& Roster = Game.Shown<RosterResource>();
     Game.Send({.Action = "ui_showcase.select_hero_tab"_id, .Item = 3u});
     Game.Send({.Action = "ui_showcase.play_hero_line"_id, .Item = 2u});
-    CHECK(Roster.Speaking);
     CHECK(Roster.LineRatio < 0.5f);
     const auto LookAtHero = [&Game, &Roster](const auto& Look) {
         Game.Engine.GetWorld().Each<HeroComponent, anim::ExpressionComponent>(
@@ -283,31 +277,43 @@ TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][g
             }
         );
     };
-    f32 WidestMouth = 0.0f;
-    f32 NarrowestMouth = 1.0f;
-    for (u32 Frame = 0; Frame < 60u; ++Frame) {
-        REQUIRE(Game.Engine.StepFrames(1) == 1u);
-        LookAtHero([&](const HeroComponent& /*Hero*/, const anim::ExpressionComponent& Face) {
-            WidestMouth = std::max(WidestMouth, Face.AaWeight);
-            NarrowestMouth = std::min(NarrowestMouth, Face.AaWeight);
-        });
-    }
-    CHECK(WidestMouth - NarrowestMouth > 0.4f);
-    REQUIRE(Game.Engine.StepFrames(180) == 180u);
-    CHECK_FALSE(Roster.Speaking);
+    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    CHECK(Roster.LineRatio == 1.0f);
     LookAtHero([](const HeroComponent& Hero, const anim::ExpressionComponent& Face) {
         const HeroLine& Line = Hero.Lines[2];
         REQUIRE(Line.Relaxed > 0.0f);
-        CHECK_THAT(Face.RelaxedWeight, Catch::Matchers::WithinAbs(Line.Relaxed, 0.02));
-        CHECK_THAT(Face.HappyWeight, Catch::Matchers::WithinAbs(Line.Happy, 0.02));
-        CHECK(Face.AaWeight == 0.0f);
+        CHECK(Face.RelaxedWeight == Catch::Approx(Line.Relaxed).margin(0.02));
+        CHECK(Face.HappyWeight == Catch::Approx(Line.Happy).margin(0.02));
     });
+}
+
+TEST_CASE("Showcase: a hero greets once when it steps into view", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    const auto StateOf = [&Game](u32 Order) {
+        core::StringId State;
+        Game.Engine.GetWorld().Each<HeroComponent, anim::AnimatorRuntimeComponent>(
+            [&](world::EntityId /*Entity*/, const HeroComponent& Hero, const anim::AnimatorRuntimeComponent& Animator) {
+                State = Hero.Order == Order ? Animator.ActiveCustomStateName : State;
+            }
+        );
+        return State;
+    };
+    CHECK(StateOf(0u) != "Greeting"_id);
+    Game.OpenPage("character"_id);
+    REQUIRE(Game.Engine.StepFrames(10) == 10u);
+    CHECK(StateOf(0u) == "Greeting"_id);
+    CHECK(StateOf(1u) != "Greeting"_id);
+    Game.Send({.Action = "ui_showcase.select_hero"_id, .Item = 1u});
+    REQUIRE(Game.Engine.StepFrames(10) == 10u);
+    CHECK(StateOf(1u) == "Greeting"_id);
+    REQUIRE(Game.Engine.StepFrames(300) == 300u);
+    CHECK(StateOf(1u) != "Greeting"_id);
 }
 
 TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     Game.OpenPage("workbench"_id);
-    const WorkbenchResource& Bench = Game.Shown<WorkbenchResource>();
+    const auto& Bench = Game.Shown<WorkbenchResource>();
     const auto LightNow = [&Game] {
         f32 Lumens = 0.0f;
         Game.Engine.GetWorld().Each<BenchLightComponent, world::PointLightComponent>(
@@ -323,7 +329,7 @@ TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", 
     const u32 Scrap = Bench.Scrap;
     Game.Send({.Action = "ui_showcase.build_part"_id});
     CHECK(Bench.Builds == 0u);
-    CHECK(Bench.RingRight > core::Degrees{0.0f});
+    CHECK(Bench.HeldRatio > 0.0f);
     REQUIRE(Game.Engine.StepFrames(200) == 200u);
     CHECK(Bench.Builds == 1u);
     CHECK(Bench.Built);
@@ -334,11 +340,8 @@ TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", 
     CHECK(Bench.Builds == 1u);
 }
 
-TEST_CASE("Showcase: the first screen opens the material level", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/main.scene.json");
-    CHECK(Game.Shown<LevelMenuResource>().Levels[1].TitleKey == "level.material");
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 1u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "material_showcase");
+TEST_CASE("Showcase: the material level starts with all five units in view", "[showcase][game_project]") {
+    ShowcaseGame Game(MaterialLevel);
     REQUIRE(Game.Shown<AgedUnitsResource>().Units.size() == 5u);
     CHECK(Game.Shown<AgedUnitsResource>().ShowsRow);
 }

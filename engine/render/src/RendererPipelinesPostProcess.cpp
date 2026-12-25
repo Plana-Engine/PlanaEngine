@@ -182,24 +182,17 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             "MotionBlurPipeline"
         );
     }));
-    Out.push_back(Graphics(
-        "ScreenOcclusionPipeline",
-        &Pipes::ScreenOcclusionPipeline,
-        [](const Shaders& S) {
-            return FullscreenDescription(
-                S.ScreenOcclusionVs,
-                S.ScreenOcclusionFs,
-                rhi::Format::RG16Float,
-                sizeof(ScreenOcclusionPushConstants),
-                "ScreenOcclusionPipeline"
-            );
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "ScreenOcclusionDenoisePipeline",
-        &Pipes::ScreenOcclusionDenoisePipeline,
-        [](const Shaders& S) {
+    Out.push_back(Graphics("ScreenOcclusionPipeline", &Pipes::ScreenOcclusionPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.ScreenOcclusionVs,
+            S.ScreenOcclusionFs,
+            rhi::Format::RG16Float,
+            sizeof(ScreenOcclusionPushConstants),
+            "ScreenOcclusionPipeline"
+        );
+    }));
+    Out.push_back(
+        Graphics("ScreenOcclusionDenoisePipeline", &Pipes::ScreenOcclusionDenoisePipeline, [](const Shaders& S) {
             return FullscreenDescription(
                 S.ScreenOcclusionVs,
                 S.ScreenOcclusionDenoiseFs,
@@ -207,13 +200,10 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
                 sizeof(ScreenOcclusionPushConstants),
                 "ScreenOcclusionDenoisePipeline"
             );
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "ScreenReflectionTracePipeline",
-        &Pipes::ScreenReflectionTracePipeline,
-        [](const Shaders& S) {
+        })
+    );
+    Out.push_back(
+        Graphics("ScreenReflectionTracePipeline", &Pipes::ScreenReflectionTracePipeline, [](const Shaders& S) {
             rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionTraceFs,
@@ -223,9 +213,8 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             );
             Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
             return Description;
-        },
-        false
-    ));
+        })
+    );
     Out.push_back(Graphics(
         "ScreenReflectionTraceWithRaysPipeline",
         &Pipes::ScreenReflectionTraceWithRaysPipeline,
@@ -239,14 +228,11 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             );
             Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
             return Description;
-        },
-        false
+        }
     ));
-    Out.back().NeedsRayQuery = true;
-    Out.push_back(Graphics(
-        "ScreenReflectionResolvePipeline",
-        &Pipes::ScreenReflectionResolvePipeline,
-        [](const Shaders& S) {
+    Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(
+        Graphics("ScreenReflectionResolvePipeline", &Pipes::ScreenReflectionResolvePipeline, [](const Shaders& S) {
             rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionResolveFs,
@@ -256,9 +242,8 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             );
             Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
             return Description;
-        },
-        false
-    ));
+        })
+    );
     Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.BloomVs,

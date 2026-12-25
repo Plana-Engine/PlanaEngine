@@ -156,57 +156,86 @@ core::Result<void> SavePng(
     return {};
 }
 
+namespace {
+
+struct PngChunk {
+    std::string_view Type;
+    std::string_view Data;
+    usize End = 0;
+};
+
+core::Result<PngChunk> ReadPngChunk(std::span<const u8> Bytes, usize Offset) {
+    constexpr usize HeadBytes = 8;
+    constexpr usize ChecksumBytes = 4;
+    if (Bytes.size() < Offset + HeadBytes + ChecksumBytes) {
+        return core::Fail(core::ErrorCode::InvalidData, "the file ends before the IEND chunk");
+    }
+    const usize Length = core::ReadBigEndianU32(Bytes, Offset).value_or(0u);
+    const std::string_view Type = core::AsText(Bytes.subspan(Offset + 4, 4));
+    if (Length > Bytes.size() - Offset - HeadBytes - ChecksumBytes) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("chunk '{}' runs past the end of the file", Type));
+    }
+    return PngChunk{
+        .Type = Type,
+        .Data = core::AsText(Bytes.subspan(Offset + HeadBytes, Length)),
+        .End = Offset + HeadBytes + Length + ChecksumBytes,
+    };
+}
+
+// Both chunk types start with "key\0". An iTXt chunk then has a compression flag and method, a language and a
+// translated key, the last two each ended by a zero.
+core::Result<std::string> ReadPngText(const PngChunk& Chunk, usize KeyBytes) {
+    std::string_view Rest = Chunk.Data.substr(KeyBytes + 1);
+    if (Chunk.Type == "tEXt") {
+        return std::string(Rest);
+    }
+    if (Rest.size() < 2 || Rest[0] != 0) {
+        return core::Fail(core::ErrorCode::InvalidData, "the capture metadata is compressed");
+    }
+    const usize LanguageEnd = Rest.find('\0', 2);
+    const usize TranslatedKeyEnd =
+        LanguageEnd == std::string_view::npos ? LanguageEnd : Rest.find('\0', LanguageEnd + 1);
+    if (TranslatedKeyEnd == std::string_view::npos) {
+        return core::Fail(core::ErrorCode::InvalidData, "the capture metadata text chunk is cut off");
+    }
+    return std::string(Rest.substr(TranslatedKeyEnd + 1));
+}
+
+core::Result<std::string> FindCaptureMetadata(std::span<const u8> Bytes) {
+    constexpr std::array<u8, 8> Signature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    if (Bytes.size() < Signature.size() || !std::ranges::equal(Signature, Bytes.first(Signature.size()))) {
+        return core::Fail(core::ErrorCode::InvalidData, "not a PNG file");
+    }
+    for (usize Offset = Signature.size(); Offset < Bytes.size();) {
+        const core::Result<PngChunk> Chunk = ReadPngChunk(Bytes, Offset);
+        if (!Chunk) {
+            return core::Fail(Chunk.error());
+        }
+        if (Chunk->Type == "IEND") {
+            break;
+        }
+        const usize KeyBytes = Chunk->Data.find('\0');
+        const bool IsText = Chunk->Type == "iTXt" || Chunk->Type == "tEXt";
+        if (IsText && KeyBytes != std::string_view::npos && Chunk->Data.substr(0, KeyBytes) == CaptureMetadataPngKey) {
+            return ReadPngText(*Chunk, KeyBytes);
+        }
+        Offset = Chunk->End;
+    }
+    return core::Fail(core::ErrorCode::NotFound, "no capture metadata");
+}
+
+}  // namespace
+
 core::Result<std::string> ReadPngCaptureMetadata(const std::filesystem::path& FilePath) {
     std::vector<u8> Bytes;
     if (FilePath.empty() || lodepng::load_file(Bytes, FilePath.string()) != 0) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", FilePath.string()));
     }
-    const auto Malformed = [&FilePath](std::string_view Why) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': {}", FilePath.string(), Why));
-    };
-    constexpr std::array<u8, 8> Signature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    if (Bytes.size() < Signature.size() ||
-        !std::ranges::equal(Signature, std::span<const u8>(Bytes).first(Signature.size()))) {
-        return Malformed("not a PNG file");
+    core::Result<std::string> Metadata = FindCaptureMetadata(Bytes);
+    if (!Metadata) {
+        return core::Fail(std::move(Metadata).error().WithContext(std::format("'{}'", FilePath.string())));
     }
-    usize Offset = Signature.size();
-    while (Offset + 12 <= Bytes.size()) {
-        const usize Length = core::ReadBigEndianU32(Bytes, Offset).value_or(0u);
-        const std::string_view Type = core::AsText(std::span<const u8>(Bytes).subspan(Offset + 4, 4));
-        const usize DataBegin = Offset + 8;
-        if (Length > Bytes.size() - DataBegin - 4) {
-            return Malformed(std::format("chunk '{}' runs past the end of the file", Type));
-        }
-        if (Type == "IEND") {
-            break;
-        }
-        if (Type == "iTXt" || Type == "tEXt") {
-            const std::string_view Data = core::AsText(std::span<const u8>(Bytes).subspan(DataBegin, Length));
-            const usize KeyEnd = Data.find('\0');
-            if (KeyEnd != std::string_view::npos && Data.substr(0, KeyEnd) == CaptureMetadataPngKey) {
-                std::string_view Rest = Data.substr(KeyEnd + 1);
-                if (Type == "iTXt") {
-                    if (Rest.size() < 2 || Rest[0] != 0) {
-                        return Malformed("the capture metadata is compressed");
-                    }
-                    Rest.remove_prefix(2);
-                    for (i32 Field = 0; Field < 2; ++Field) {
-                        const usize End = Rest.find('\0');
-                        if (End == std::string_view::npos) {
-                            return Malformed("the capture metadata text chunk is cut off");
-                        }
-                        Rest.remove_prefix(End + 1);
-                    }
-                }
-                if (Rest.empty()) {
-                    break;
-                }
-                return std::string(Rest);
-            }
-        }
-        Offset = DataBegin + Length + 4;
-    }
-    return core::Fail(core::ErrorCode::NotFound, std::format("'{}' has no capture metadata", FilePath.string()));
+    return Metadata;
 }
 
 core::Result<ImageRgba8> LoadPng(const std::filesystem::path& FilePath) {

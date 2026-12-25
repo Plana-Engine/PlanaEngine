@@ -14,6 +14,7 @@
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/audio/SoundFile.h"
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/Json.h"
@@ -96,7 +97,7 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
     const test::ScopedTemporaryDirectory Directory("plana_wav_test");
     const std::filesystem::path FilePath = Directory.Path / "tone.wav";
     const std::array<f32, 6> Samples = {0.0f, 1.0f, -1.0f, 0.5f, 2.0f, -3.0f};
-    REQUIRE(cli::WriteWavPcm16(FilePath, Samples, 2, 48000));
+    REQUIRE(audio::WriteWavPcm16(FilePath, Samples, 2, 48000));
 
     const WavContents Wav = ReadWav(FilePath);
     REQUIRE(Wav.Channels == 2u);
@@ -104,9 +105,9 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
     REQUIRE(Wav.BitsPerSample == 16u);
     REQUIRE(Wav.Samples == std::vector<i16>{0, 32767, -32767, 16384, 32767, -32767});
 
-    REQUIRE(!cli::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
-    REQUIRE(!cli::WriteWavPcm16(FilePath, Samples, 0, 48000));
-    const core::Result<void> IntoFolder = cli::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
+    REQUIRE(!audio::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
+    REQUIRE(!audio::WriteWavPcm16(FilePath, Samples, 0, 48000));
+    const core::Result<void> IntoFolder = audio::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
     REQUIRE_FALSE(IntoFolder);
     CHECK(IntoFolder.error().Code == core::ErrorCode::IoFailed);
 }
@@ -139,8 +140,12 @@ TEST_CASE(
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.GetFixedTimestepSec() * SampleRate));
-    const core::Result<audio::AudioStreamHandle> ToneOpened =
-        Audio.OpenStreamFromPcm(std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f), 2, "movie_test_tone");
+    const core::Result<audio::AudioStreamHandle> ToneOpened = Audio.OpenStreamFromPcm(
+        std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f),
+        2,
+        audio::SoundCategory::Effects,
+        "movie_test_tone"
+    );
     if (!ToneOpened) {
         FAIL(ToneOpened.error().Message);
     }
@@ -182,7 +187,7 @@ TEST_CASE(
 
     const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
     REQUIRE(Description["frame_count"] == Frames);
-    REQUIRE(Description["dropped_frames"] == WarmupFrames);
+    REQUIRE(Description["frames_not_recorded"] == WarmupFrames);
     REQUIRE(Description["frame_rate"].AsF64() == 60.0);
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].IsObject());

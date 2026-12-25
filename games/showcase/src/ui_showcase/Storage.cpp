@@ -148,17 +148,17 @@ const core::TypeDescriptor& StorageResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<StorageResource>("UI showcase: the chest as its screen shows it")
             .Field("Drawers", &StorageResource::Drawers)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NameKey", &StorageResource::NameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NoteKey", &StorageResource::NoteKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Picture", &StorageResource::Picture)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Used", &StorageResource::Used)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Moves", &StorageResource::Moves)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

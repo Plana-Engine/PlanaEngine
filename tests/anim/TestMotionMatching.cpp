@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -880,7 +881,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(Graph);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(core::PathText{Graph});
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const i32 Ticks = 480;
@@ -912,7 +914,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         EditedTransform.Rotation = Rotation;
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
@@ -1155,7 +1157,7 @@ TEST_CASE(
         EditedTransform.Position = core::WorldPosition64{0.0, HeightM, -Distance};
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;

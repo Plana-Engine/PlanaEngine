@@ -42,6 +42,8 @@ public:
     void Open(std::filesystem::path InFile);
     // The normal end of a run. Leftovers nobody answered for stay for the next one.
     void Close();
+    // The end of a run that failed: writes the edits as they are now and leaves the file, which Close then keeps.
+    void LeaveForNextRun(const runtime::Runtime& SourceRuntime, const UndoStack& Undo);
 
     // Writes the file when the edits changed, at most once per WriteInterval, and never over leftovers.
     // CommandsRun: EditorCommandRegistry's count; edits come only from commands.
@@ -64,6 +66,7 @@ private:
     };
 
     [[nodiscard]] core::Json Describe(const runtime::Runtime& SourceRuntime) const;
+    void WriteEdits(const runtime::Runtime& SourceRuntime, const UndoStack& Undo);
     void Write(const std::string& Text);
 
     std::filesystem::path File;

@@ -154,9 +154,6 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
             .Field("InertiaClampTurnRateDegPerSec", &Self::InertiaClampTurnRateDegPerSec)
             .Describe("Root turning faster than this is carried instead of turning into swing")
             .Range(0.0, 1.0e5)
-            .Field("TeleportResetSpeedMps", &Self::TeleportResetSpeedMps)
-            .Describe("Root motion faster than this snaps the chains back to the rest pose")
-            .Range(0.0, 1.0e8)
             .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps)
             .Describe("Fastest a joint tail moves")
             .Range(0.01, 1000.0)
@@ -306,21 +303,11 @@ void FollowEntityMotion(
 ) noexcept {
     const core::Quat EntityRotation = Input.EntityWorldRotation;
     const core::DVec3 RootDelta = Input.EntityWorldPosition.OffsetFrom(Sim.PreviousEntityWorldPosition);
-    const f64 RootDistance = std::sqrt(glm::dot(RootDelta, RootDelta));
-    if (!std::isfinite(RootDistance) ||
-        RootDistance > static_cast<f64>(Tuning.TeleportResetSpeedMps) * static_cast<f64>(SimulatedSec)) {
-        ResetSpringBoneSimulation(Sim);
-        return;
-    }
-    core::Vec3 WorldShift{
-        static_cast<f32>(-RootDelta.x),
-        static_cast<f32>(-RootDelta.y),
-        static_cast<f32>(-RootDelta.z),
-    };
-    const f32 RootDistanceF = static_cast<f32>(RootDistance);
+    core::Vec3 WorldShift{-RootDelta};
+    const f32 RootDistance = glm::length(WorldShift);
     const f32 MaxDistance = Tuning.InertiaClampSpeedMps * SimulatedSec;
-    if (RootDistanceF > MaxDistance) {
-        WorldShift *= (RootDistanceF > 0.0f) ? (MaxDistance / RootDistanceF) : 0.0f;
+    if (RootDistance > MaxDistance) {
+        WorldShift *= MaxDistance / RootDistance;
     }
     const core::Vec3 ModelShift = (glm::conjugate(EntityRotation) * WorldShift) * InverseScale;
 
@@ -605,7 +592,8 @@ private:
         Params.Retention = std::pow(std::clamp(1.0f - Joint.DragForce * DragMultiplier, 0.0f, 1.0f), RetentionExponent);
         Params.HitRadius = Joint.HitRadius * Tuning.HitRadiusScale;
         Params.HasAngleLimit = Joint.MaxAngleRad > 0.0f;
-        Params.PullStep = Joint.PosePull > 0.0f ? 1.0f - std::pow(1.0f - Joint.PosePull, RetentionExponent) : 0.0f;
+        Params.PullStep =
+            Joint.PullTowardPose > 0.0f ? 1.0f - std::pow(1.0f - Joint.PullTowardPose, RetentionExponent) : 0.0f;
         Params.CosMaxAngle = Params.HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
         Params.Linked = Joint.SideCount > 0u;

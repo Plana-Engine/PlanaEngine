@@ -50,8 +50,7 @@ struct MovingScene {
         Scene.Box,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.0}}
     );
-    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     return Scene;
 }
 
@@ -193,6 +192,61 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     Engine.Shutdown();
 }
 
+TEST_CASE(
+    "What was hidden appears at its place, not sliding there from where it waited",
+    "[runtime][render_interpolation]"
+) {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-appear");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const MovingScene Scene = SpawnMovingScene(Engine);
+    const world::EntityId Lid = World.Spawn("Lid");
+    World.AddOrReplace<world::ChildOfComponent>(Lid, world::ChildOfComponent{.Parent = World.MakeRef(Scene.Box)});
+    World.AddOrReplace<world::TransformComponent>(
+        Lid,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
+    );
+    World.AddOrReplace<world::MeshComponent>(Lid, World.Get<world::MeshComponent>(Scene.Box));
+    World.AddOrReplace<world::VisibilityComponent>(Scene.Box, world::VisibilityComponent{world::Visibility::Hidden});
+    REQUIRE(Engine.StepFrames(6) == 6u);
+
+    bool PlaceNextTick = true;
+    const test::ScopedTestSystem Place(
+        Engine,
+        {
+            .Name = "test.place",
+            .Stage = world::SystemStage::PrePhysics,
+            .Writes = world::Access<world::TransformComponent, world::VisibilityComponent>(),
+            .Run = [&](world::SystemContext&) {
+                if (std::exchange(PlaceNextTick, false)) {
+                    auto Moved = World.Get<world::TransformComponent>(Scene.Box);
+                    Moved.Position.X = 50.0;
+                    World.Set(Scene.Box, Moved);
+                    World.Set(Scene.Box, world::VisibilityComponent{world::Visibility::Visible});
+                }
+            },
+        }
+    );
+    u32 FramesDrawn = 0;
+    for (u32 Frame = 0; Frame < 8u; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+        const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
+        const render::RenderObject* const Box = FindObject(Drawn, Scene.Box);
+        const render::RenderObject* const LidDrawn = FindObject(Drawn, Lid);
+        if (PlaceNextTick || Box == nullptr) {
+            continue;
+        }
+        INFO("frame " << Frame);
+        REQUIRE(LidDrawn != nullptr);
+        CHECK(Box->WorldPosition.X == 50.0);
+        CHECK(LidDrawn->WorldPosition.X == Catch::Approx(50.0).margin(1.0e-6));
+        ++FramesDrawn;
+    }
+    CHECK(FramesDrawn > 2u);
+}
+
 TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpolation]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-render-interpolation-off")));
@@ -241,8 +295,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         Held,
         world::TransformComponent{.Position = core::WorldPosition64{0.2, -0.2, -0.5}}
     );
-    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Camera)});
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
@@ -439,9 +492,8 @@ TEST_CASE(
     "Frames between ticks draw a skinned pose blended between the last two ticks",
     "[runtime][render_interpolation]"
 ) {
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
-        "plana-render-interpolation-pose",
-        PLANA_TEST_SCENE_DIR "/character_closeup.scene.json"
+    runtime::RuntimeConfig Config = test::InTestGame(
+        test::MakeHeadlessConfig("plana-render-interpolation-pose", "game://scenes/character_closeup.scene.json")
     );
     Config.DeterministicFrameDeltaSec = FrameSec;
     runtime::Runtime Engine;
@@ -468,7 +520,7 @@ TEST_CASE(
     usize MovedJoints = 0;
     World.Each<anim::SkinnedMeshRuntimeComponent>([&](world::EntityId Entity,
                                                       const anim::SkinnedMeshRuntimeComponent& Pose) {
-        const auto* Previous = World.TryGet<world::GlobalTransformRuntimeComponent>(Entity);
+        const auto* Previous = World.TryGet<world::PreviousGlobalTransformRuntimeComponent>(Entity);
         const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
         const render::RenderObject* LatestObject = FindObject(Latest, Entity);
         if (Pose.ShowsLeaderPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||

@@ -5,7 +5,7 @@ float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
     float ViewDistance = length(P);
     uint CascadeIndex = Globals.CascadeCount;
     for (uint Index = 0u; Index < Globals.CascadeCount; ++Index) {
-        if (ViewDistance < Globals.CascadeSplitsViewZ[Index]) {
+        if (ViewDistance < Globals.CascadeEndDistances[Index]) {
             CascadeIndex = Index;
             break;
         }

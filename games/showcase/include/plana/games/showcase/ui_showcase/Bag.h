@@ -1,6 +1,6 @@
 #pragma once
 
-// Bag: what the mail carrier carries. The things lie on the desk of the scene as entities with a BagItemComponent.
+// Bag: what the player carries. The things lie on the desk of the scene as entities with a BagItemComponent.
 // Three screens in three looks (minimal, document, poster) bind the same BagResource: a look is content, not code.
 
 #include <string>
@@ -60,7 +60,7 @@ struct BagResource {
     std::string SortKey;
     std::string ItemWeight;
     std::string Picture;
-    std::string InkPicture;
+    std::string Photo;
     core::WorldPosition64 Position{};
     std::string Weight;
     std::string Limit;

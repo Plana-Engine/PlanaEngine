@@ -240,13 +240,23 @@ public:
     }
 };
 
+// The World the bodies were last synced from; empty while there are none.
+using SyncedWorld = std::optional<world::SystemWorld<world::Reads<>, world::Writes<>>>;
+
+// A despawned entity keeps its body until the next physics.sync_from_world, but nothing finds it anymore.
+[[nodiscard]] inline bool IsBodyEntityAlive(const SyncedWorld& Synced, world::EntityId Entity) noexcept {
+    return !Synced || Synced->IsAlive(Entity);
+}
+
 class QueryBodyExclusionFilter final : public JPH::BodyFilter {
 public:
     explicit QueryBodyExclusionFilter(
+        const SyncedWorld& InSynced,
         const PhysicsQueryFilter& InFilter,
         JPH::BodyID InIgnoreBody = JPH::BodyID{}
     ) noexcept
-        : IgnoreBody(InIgnoreBody)
+        : Synced(InSynced)
+        , IgnoreBody(InIgnoreBody)
         , IgnoreEntities(InFilter.IgnoreEntities)
         , MotionMask(InFilter.MotionMask)
         , IgnoreSensors(InFilter.IgnoreSensors) {}
@@ -265,18 +275,12 @@ public:
         if ((MotionMask & MotionBit(FromJoltMotionType(Body.GetMotionType()))) == 0u) {
             return false;
         }
-        if (!IgnoreEntities.empty()) {
-            const world::EntityId BodyEntity = world::EntityId::Unpack64(Body.GetUserData());
-            for (const world::EntityId Ignored : IgnoreEntities) {
-                if (Ignored.IsValid() && Ignored == BodyEntity) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        const world::EntityId BodyEntity = world::EntityId::Unpack64(Body.GetUserData());
+        return IsBodyEntityAlive(Synced, BodyEntity) && !std::ranges::contains(IgnoreEntities, BodyEntity);
     }
 
 private:
+    const SyncedWorld& Synced;
     JPH::BodyID IgnoreBody{};
     std::span<const world::EntityId> IgnoreEntities{};
     u8 MotionMask = AllBodyMotionsMask;
@@ -388,6 +392,7 @@ struct TrackedRagdollRecord {
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
+    SyncedWorld Synced;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
@@ -407,7 +412,7 @@ struct JoltSimulationState {
         : ObjectVsBroadPhaseLayerFilterInstance(InCompiledLayers)
         , ObjectPairFilter(InCompiledLayers) {}
 
-    std::unique_ptr<JPH::TempAllocatorImpl> TempAllocator;
+    std::unique_ptr<JPH::TempAllocator> TempAllocator;
     JoltJobSystemAdapter JobAdapter;
     JPH::PhysicsSystem JoltSystem;
 
@@ -464,6 +469,13 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
+// Makes the Jolt character of a record a snapshot saved, with the ids it had.
+[[nodiscard]] bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+);
 using CharacterSourceWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,

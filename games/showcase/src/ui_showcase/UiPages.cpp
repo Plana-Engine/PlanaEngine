@@ -112,15 +112,15 @@ void DescribePages(UiPagesResource& UiPages, std::span<const ShownPage> Pages) {
 }
 
 // The bar opens last so that its buttons work over a page that is a menu.
-void ShowScreen(TurnPageWorld& World, UiPagesResource& UiPages, const std::string& Screen) {
-    if (!UiPages.ShownScreen.empty()) {
-        World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(UiPages.ShownScreen)});
-        if (UiPages.ShownScreen != MenuScreen) {
+void ShowScreen(TurnPageWorld& World, UiPagesResource& UiPages, const core::UiScreenPath& Screen) {
+    if (!UiPages.ShownScreen.GetPath().empty()) {
+        World.SendRequest(gameplay::CloseScreenRequest{.Path = UiPages.ShownScreen});
+        if (UiPages.ShownScreen != core::UiScreenPath(MenuScreen)) {
             World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(BarScreen)});
         }
     }
-    World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(Screen)});
-    if (Screen != MenuScreen) {
+    World.SendRequest(gameplay::OpenScreenRequest{.Path = Screen});
+    if (Screen != core::UiScreenPath(MenuScreen)) {
         World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(BarScreen)});
     }
     UiPages.ShownScreen = Screen;
@@ -143,7 +143,7 @@ void TurnPage(TurnPageWorld& World) {
     for (const ShownPage& Page : Pages) {
         World.Get<world::CameraComponent>(Page.Entity).IsActive = Page.Entity == Shown.Entity;
     }
-    const std::string Screen = UiPages.MenuOpen ? std::string(MenuScreen) : Shown.Page.Screen.GetPath();
+    const core::UiScreenPath Screen = UiPages.MenuOpen ? core::UiScreenPath(MenuScreen) : Shown.Page.Screen;
     if (Screen != UiPages.ShownScreen) {
         ShowScreen(World, UiPages, Screen);
     } else {
@@ -182,27 +182,27 @@ const core::TypeDescriptor& UiPagesResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<UiPagesResource>("UI showcase: the page shown and the list of all pages")
             .Field("Page", &UiPagesResource::Page)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MenuOpen", &UiPagesResource::MenuOpen)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Title", &UiPagesResource::Title)
             .Describe("The page that is open; empty while the menu is")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("OpenSec", &UiPagesResource::OpenSec)
             .Describe("Time since the open page came up")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShownScreen", &UiPagesResource::ShownScreen)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("StyleKey", &UiPagesResource::StyleKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("TitleKey", &UiPagesResource::TitleKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Number", &UiPagesResource::Number)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("PageCount", &UiPagesResource::PageCount)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Pages", &UiPagesResource::Pages)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

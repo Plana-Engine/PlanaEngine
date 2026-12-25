@@ -25,6 +25,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/TypeName.h"
 #include "plana/core/Types.h"
+#include "plana/core/UnknownName.h"
 #include "plana/core/Uuid.h"
 
 namespace plana::core {
@@ -36,6 +37,8 @@ enum class FieldFlags : u32 {
     Required = 1u << 2,
     // A linear RGB or RGBA color, 1 being white; a channel may go above 1.
     LinearColor = 1u << 3,
+    // A person seldom changes it: the Editor lists it under a closed Advanced row.
+    Advanced = 1u << 4,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -70,7 +73,7 @@ enum class FieldKind : u8 {
     Vector4 = 10,
     Quaternion = 11,
     WorldPosition64 = 12,
-    Uuid = 13,
+    EntityRef = 13,
     Enum = 14,
     Array = 15,
     Object = 16,
@@ -231,7 +234,7 @@ struct FieldCodec<WorldPosition64> {
 
 template <>
 struct FieldCodec<Uuid> {
-    static constexpr FieldKind Kind = FieldKind::Uuid;
+    // No Kind, so a Uuid cannot be a reflected field: a link to an entity is a world::EntityRef.
 
     [[nodiscard]] static Json ToJson(const Uuid& Value);
 
@@ -255,7 +258,7 @@ struct FieldCodec<EnumType> {
         if (const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted)) {
             return *Parsed;
         }
-        return Fail(ErrorCode::InvalidData, std::format("unknown name '{}' (known: {})", *Wanted, KnownNames()));
+        return Fail(ErrorCode::InvalidData, DescribeUnknownName("name", *Wanted, EnumNames<EnumType>));
     }
 
     [[nodiscard]] static Json Schema() {
@@ -264,16 +267,6 @@ struct FieldCodec<EnumType> {
             Names.PushBack(std::string(EnumName(Value)));
         }
         return Json{{"type", "string"}, {"enum", std::move(Names)}};
-    }
-
-private:
-    [[nodiscard]] static std::string KnownNames() {
-        std::string Known;
-        for (const EnumType Value : EnumValues<EnumType>) {
-            Known += Known.empty() ? "" : ", ";
-            Known += EnumName(Value);
-        }
-        return Known;
     }
 };
 
@@ -317,6 +310,7 @@ struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind Kind = FieldKind::Array;
     static constexpr FieldKind ElementKind = FieldCodec<ElementType>::Kind;
     static_assert(ElementKind != FieldKind::Array, "a list field holds single values, not lists");
+    using ListElementType = ElementType;
 
     [[nodiscard]] static usize Size(const std::vector<ElementType>& Value) noexcept {
         return Value.size();
@@ -471,12 +465,17 @@ struct FieldDescriptor {
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
     FieldKind ElementKind = FieldKind::Int32;
+    // The type of each element of an array of reflected values, null for any other field.
+    const TypeDescriptor& (*DescribeElementType)() = nullptr;
     FieldFlags Flags = FieldFlags::None;
     std::vector<EnumEntry> EnumOptions;
     std::vector<std::string> AllowedStrings;
     std::optional<f64> Minimum;
     std::optional<f64> Maximum;
     f64 Step = 0.0;
+    // The values people usually pick, which the Editor's slider spans; Minimum and Maximum still decide what is valid.
+    std::optional<f64> SliderMinimum;
+    std::optional<f64> SliderMaximum;
     std::function<Json()> ValueSchema;
     std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
@@ -502,7 +501,6 @@ class TypeDescriptor {
 public:
     std::string Name;
     std::string Description;
-    u64 TypeHash = 0;
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
     bool RootOnly = false;
@@ -539,7 +537,6 @@ public:
     explicit TypeBuilder(std::string_view TypeDescription = {}) {
         Descriptor.Name = std::string(ReflectedName<ClassType>());
         Descriptor.Description = std::string(TypeDescription);
-        Descriptor.TypeHash = HashString64(Descriptor.Name);
         Descriptor.RuntimeOnly = requires { typename ClassType::RuntimeOf; };
         Descriptor.SizeBytes = sizeof(ClassType);
         if constexpr (std::is_copy_constructible_v<ClassType> && std::is_move_assignable_v<ClassType>) {
@@ -608,7 +605,7 @@ public:
         return *this;
     }
 
-    TypeBuilder& ReadOnly() {
+    TypeBuilder& ReadOnlyNotSaved() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;
@@ -617,6 +614,12 @@ public:
     TypeBuilder& Required() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Required;
+        return *this;
+    }
+
+    TypeBuilder& Advanced() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::Advanced;
         return *this;
     }
 
@@ -647,6 +650,10 @@ public:
     }
 
     TypeBuilder& OneOf(std::initializer_list<std::string_view> Values) {
+        return OneOf(std::span<const std::string_view>(Values.begin(), Values.size()));
+    }
+
+    TypeBuilder& OneOf(std::span<const std::string_view> Values) {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
             Last.Kind == FieldKind::String,
@@ -669,6 +676,15 @@ public:
 
     TypeBuilder& AtMost(f64 Max) {
         return SetLimits(std::nullopt, Max);
+    }
+
+    TypeBuilder& SliderRange(f64 Min, f64 Max) {
+        FieldDescriptor& Last = LastField();
+        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.CppName, Min, Max);
+        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.CppName);
+        Last.SliderMinimum = Min;
+        Last.SliderMaximum = Max;
+        return *this;
     }
 
     TypeBuilder& Step(f64 DragStep) {
@@ -752,6 +768,9 @@ private:
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
+        }
+        if constexpr (requires { requires ReflectedType<typename FieldCodec<MemberType>::ListElementType>; }) {
+            NewField.DescribeElementType = &FieldCodec<MemberType>::ListElementType::DescribeType;
         }
         if constexpr (std::is_enum_v<MemberType>) {
             for (const MemberType Value : EnumValues<MemberType>) {

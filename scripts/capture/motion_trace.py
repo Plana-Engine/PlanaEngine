@@ -1,7 +1,7 @@
 """Compares the poses a motion variant played with real motion capture (used by motion_variants.py).
 
 A trace (<id>.trace.json, written by tests/games/third_person_sample/TestMotionQuality.cpp) holds every bone of every
-tick. The human side is every whole motion capture take of the standard mannequin (content/models/mpfb2_human/clips/
+tick. The human side is every whole motion capture take of the standard mannequin (scripts/content/mpfb2_human_clips/
 MM_*.json.gz), whether or not a graph plays it. Both become the same features: limb directions as the pelvis sees them,
 how fast those change, hips height, and how fast the body travels and turns. A tick's human distance is how far its
 features are from the closest moment of any take, in units of what separates people: 1.0 is the distance that 95 % of
@@ -20,7 +20,7 @@ import sys
 import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-CLIP_DIRECTORY = os.path.join(ROOT, "content", "models", "mpfb2_human", "clips")
+CLIP_DIRECTORY = os.path.join(ROOT, "scripts", "content", "mpfb2_human_clips")
 MANNEQUIN_GLB = os.path.join(ROOT, "content", "models", "mpfb2_human", "mpfb2_human.glb")
 CACHE_DIRECTORY = os.path.join(ROOT, "scratch", "motion_reference")
 

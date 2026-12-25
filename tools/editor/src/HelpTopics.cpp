@@ -1,5 +1,6 @@
 #include "HelpTopics.h"
 
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -7,6 +8,10 @@
 #include <vector>
 
 namespace plana::editor {
+
+std::string GetHelpFile(std::string_view Language) {
+    return std::format("engine://editor/ui/help_{}.md", Language);
+}
 
 std::vector<HelpTopic> ParseHelpTopics(std::string_view Markdown) {
     std::vector<HelpTopic> Topics;
@@ -55,7 +60,7 @@ std::vector<HelpTopic> ParseHelpTopics(std::string_view Markdown) {
     return Topics;
 }
 
-std::string FillHelpKeys(std::string_view Text, const EditorKeymap& Keys) {
+std::string FillHelpKeys(std::string_view Text, const EditorKeymap& Keys, std::string_view NoKey) {
     constexpr std::string_view Opening = "{keys:";
     std::string Filled;
     for (usize At = Text.find(Opening); At != std::string_view::npos; At = Text.find(Opening)) {
@@ -67,7 +72,7 @@ std::string FillHelpKeys(std::string_view Text, const EditorKeymap& Keys) {
         const std::string_view Name = Text.substr(At + Opening.size(), End - At - Opening.size());
         const std::optional<usize> Row = FindShortcutRow(Name);
         const std::string Label = Row.has_value() ? KeyChordLabel(Keys.GetChord(*Row)) : std::string(Name);
-        Filled += Label.empty() ? "(키 없음)" : Label;
+        Filled += Label.empty() ? NoKey : std::string_view(Label);
         Text.remove_prefix(End + 1);
     }
     return Filled.append(Text);

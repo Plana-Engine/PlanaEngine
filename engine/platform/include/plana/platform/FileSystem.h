@@ -56,6 +56,8 @@ public:
 
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::optional<u64> FindFileSizeBytes(std::string_view LogicalOrPhysicalPath) const;
+    // Seconds since 1970-01-01 UTC.
+    [[nodiscard]] std::optional<i64> FindWriteTimeUnixSec(std::string_view LogicalOrPhysicalPath) const;
 
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDirectory,
@@ -76,6 +78,8 @@ public:
 
     core::Result<void> WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);
     core::Result<void> WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes);
+    // Only in a writable mount.
+    core::Result<void> RemoveFile(std::string_view LogicalPath);
 
     [[nodiscard]] core::Json Inspect() const;
 

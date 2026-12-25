@@ -61,7 +61,7 @@ struct CompareFixture {
         Out.Done = test::InvokeTool(
             Dispatcher,
             "capture_compare",
-            {{"before", "capture/before.png"}, {"after", "capture/after.png"}, {"output_path", OutputPath}},
+            {{"before", "capture/before.png"}, {"after", "capture/after.png"}, {"path", OutputPath}},
             Out.Result,
             ErrorCode,
             Out.Error
@@ -130,7 +130,7 @@ TEST_CASE("capture_compare shows the changed part before, after and as a differe
     CHECK(ShownY <= 30u);
     CHECK(ShownY + ShownHeight >= 40u);
 
-    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("output_path"));
+    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("path"));
     REQUIRE(Sheet);
     REQUIRE(Sheet->Width == ShownWidth * 3u + 16u);
     REQUIRE(Sheet->Height == ShownHeight);
@@ -195,4 +195,24 @@ TEST_CASE("capture_compare refuses captures that differ in more than the edit", 
     INFO(Compared.Error);
     CHECK_FALSE(Compared.Done);
     CHECK(Compared.Error.find(Expected) != std::string::npos);
+}
+
+TEST_CASE("capture_compare does not call a small change an edit that was not applied", "[agent][capture]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    CompareFixture Fixture;
+    const render::ImageRgba8 Before = GrayImage(64, 32);
+    render::ImageRgba8 After = Before;
+    for (usize Pixel = 0; Pixel < After.Pixels.size(); Pixel += 4u) {
+        for (usize Channel = 0; Channel < 3u; ++Channel) {
+            After.Pixels[Pixel + Channel] = 105u;
+        }
+    }
+    Fixture.Save("capture/before.png", Before, CaptureMetadata());
+    Fixture.Save("capture/after.png", After, CaptureMetadata());
+
+    const CompareFixture::Compared Compared = Fixture.Compare();
+    INFO(Compared.Error);
+    REQUIRE(Compared.Done);
+    REQUIRE(test::ValueOf(Compared.Result["rmse"].AsF64()) > 0.0);
+    CHECK_FALSE(Compared.Result.StringOr("warning").contains("did not reach this picture"));
 }

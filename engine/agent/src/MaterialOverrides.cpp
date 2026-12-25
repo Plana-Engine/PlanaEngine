@@ -1,7 +1,6 @@
 #include "plana/agent/MaterialOverrides.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <memory>
 #include <optional>
@@ -11,10 +10,12 @@
 
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::agent {
@@ -92,7 +93,7 @@ struct MaterialSource {
         return std::nullopt;
     }
     const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
-    for (const std::string_view Extension : std::array<std::string_view, 3>{".gltf", ".glb", ".vrm"}) {
+    for (const std::string_view Extension : runtime::ModelExtensions) {
         for (std::string File :
              {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
             if (Vfs.Exists(File)) {
@@ -114,6 +115,24 @@ struct MaterialSource {
     return Parsed;
 }
 
+// The rule to write this material's values into: its last `name` rule. None when a `match` rule comes after it, which
+// can cover this material and others too.
+[[nodiscard]] std::optional<usize> FindOwnLastRule(const core::Json& Rules, std::string_view SourceName) {
+    const std::string LowerName = core::ToLowerAscii(SourceName);
+    for (usize Index = Rules.Size(); Index-- > 0;) {
+        const std::string* const RuleName = Rules[Index]["name"].AsString();
+        if (RuleName == nullptr) {
+            return std::nullopt;
+        }
+        if (core::ToLowerAscii(*RuleName) == LowerName) {
+            return Index;
+        }
+    }
+    return std::nullopt;
+}
+
+// Later rules win, so the values go into this material's own last rule or into a new one at the end. Rules that other
+// materials use stay as they are.
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
     core::Json Sidecar,
     const std::string& SourceName,
@@ -124,26 +143,18 @@ struct MaterialSource {
     if (!Rules.IsArray()) {
         return core::Fail(core::ErrorCode::InvalidData, "the cook.json \"materials\" must be a list of rules");
     }
-    core::Json Rule{{"name", SourceName}};
-    core::Json Kept = core::Json::MakeArray();
-    for (usize Index = 0; Index < Rules.Size(); ++Index) {
-        const core::Json& Each = Rules[Index];
-        const bool ForThisMaterial = Each.IsObject() &&
-            ((Each.Contains("name") && Each["name"] == core::Json(SourceName)) ||
-             (Each.Contains("match") && Each["match"] == core::Json(SourceName)));
-        if (ForThisMaterial) {
-            Rule = Each;
-        } else {
-            Kept.PushBack(Each);
-        }
+    std::optional<usize> Own = FindOwnLastRule(Rules, SourceName);
+    if (!Own.has_value()) {
+        Own = Rules.Size();
+        Rules.PushBack({{"name", SourceName}});
     }
+    core::Json& Rule = Rules[*Own];
     for (const auto& [Key, Value] : Values.Members()) {
         if (Rule.Contains(Key) || Changed.Contains(Key)) {
             Rule[Key] = Value;
         }
     }
-    Kept.PushBack(std::move(Rule));
-    Sidecar["materials"] = std::move(Kept);
+    Sidecar["materials"] = std::move(Rules);
     return Sidecar;
 }
 

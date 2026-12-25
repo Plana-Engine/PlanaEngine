@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SkeletonJointOrder.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -37,6 +38,7 @@
 #include <array>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,8 +52,39 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
 
 struct MeshCookWork;
 
+// Where a material names one of its cooked textures.
+struct MaterialTextureSlot {
+    std::string& LogicalPath;
+    std::array<u64, 2>& Hash;
+
+    void Set(const std::pair<std::string, core::Uuid>& Cooked);
+};
+
+// A glTF skin on the model's one skeleton.
+struct SkinBinding {
+    // The skeleton joint of each entry of the skin's joints list.
+    std::vector<u16> SkeletonJoints;
+    // Per skeleton joint: from the skin's own vertex space to the model space that the skeleton's inverse bind matrices
+    // start from. Empty when the vertices are already there.
+    std::vector<core::Mat4> JointToModel;
+};
+
+struct AnimationChannelSource {
+    usize TargetNode = 0;
+    const fastgltf::Accessor& Times;
+    const fastgltf::Accessor& Values;
+    fastgltf::AnimationInterpolation Interpolation = fastgltf::AnimationInterpolation::Linear;
+
+    [[nodiscard]] bool IsCubic() const {
+        return Interpolation == fastgltf::AnimationInterpolation::CubicSpline;
+    }
+    // A cubic spline stores an in-tangent, the value and an out-tangent per key.
+    [[nodiscard]] usize ValuesPerKey() const {
+        return IsCubic() ? 3u : 1u;
+    }
+};
+
 // One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
-// CookGltfTexture and CookSidecarTexture leave a texture that does not cook out: they warn and write no output.
 class GltfCookJob {
 public:
     GltfCookJob(
@@ -70,44 +103,52 @@ private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
     // Mixamo) remap into one skeleton, and +Z facing models (glTF, VRM 1.0) turn to the engine's -Z forward.
     [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
+    [[nodiscard]] core::Result<void> ReadNodes();
+    [[nodiscard]] core::Result<void> MergeSkinsIntoOneSkeleton();
+    void PlaceSkinsInModelSpace();
     [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
         const core::Uuid& ContentHash,
         std::span<const u8> ContainerBytes
     );
-    const DecodedImageRgba* TryGetDecodedGltfTextureImage(usize GltfTextureIndex);
+    // Null for a texture without an image of its own (one that only an unread extension gives), which is left out.
+    [[nodiscard]] core::Result<const DecodedImageRgba*> DecodeGltfTextureImage(usize GltfTextureIndex);
     [[nodiscard]] core::Result<core::Uuid> CookAndSaveTexture(
         const DecodedImageRgba& Image,
         TextureSemantic Semantic,
         const std::string& LogicalPath,
         bool GenerateMipmaps
     );
-    void CookGltfTexture(
+    [[nodiscard]] core::Result<void> CookGltfTexture(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
         std::string_view RoleSuffix,
-        std::string& OutLogicalPath,
-        std::array<u64, 2>& OutHash
+        MaterialTextureSlot OutSlot
     );
     // Optional `<model>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
-    void CookSidecarTexture(
+    [[nodiscard]] core::Result<void> CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
         bool AllowMipmaps,
-        std::string& OutLogicalPath,
-        std::array<u64, 2>& OutHash
+        MaterialTextureSlot OutSlot
     );
     // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
     // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
-    void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
+    [[nodiscard]] core::Result<void> ApplySidecarMaterialOverrides(
+        std::string_view MaterialName,
+        asset::MaterialAssetData& MaterialData
+    );
 
     [[nodiscard]] core::Result<void> CookMaterials();
     [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);
-    void ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::MaterialAssetData& MaterialData);
-    void CookOrmTexture(
+    [[nodiscard]] core::Result<void> ApplyVrmMaterialHint(
+        const VrmMaterialHint& Hint,
+        asset::MaterialAssetData& MaterialData
+    );
+    [[nodiscard]] core::Result<void> CookOrmTexture(
         const fastgltf::Material& SourceMaterial,
         usize MaterialIndex,
         asset::MaterialAssetData& MaterialData
@@ -121,32 +162,29 @@ private:
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
+    [[nodiscard]] core::Result<asset::SkeletonAssetData> CookSkeleton();
+    [[nodiscard]] asset::SkeletonJointDescription MakeJoint(usize NodeIndex) const;
+    [[nodiscard]] core::Result<void> CookAvatar(const asset::SkeletonAssetData& Skeleton);
     [[nodiscard]] core::Result<void> CookAnimations();
     [[nodiscard]] core::Result<void> CookAnimation(
         usize AnimationIndex,
         std::unordered_map<std::string, u32>& UsedClipIds
     );
+    void WarnAboutUnplayedNodes(const fastgltf::Animation& SourceAnimation, const std::string& ClipPath) const;
     void AppendAnimationChannel(
         const fastgltf::Animation& SourceAnimation,
         const fastgltf::AnimationChannel& SourceChannel,
         asset::AnimationAssetData& AnimationData
     );
-    void AppendMorphWeightChannel(
-        usize TargetNode,
-        const fastgltf::AnimationSampler& SourceSampler,
-        const fastgltf::Accessor& TimeAccessor,
-        const fastgltf::Accessor& OutAccessor,
-        bool IsCubic,
+    void AppendJointChannel(
+        const AnimationChannelSource& Source,
+        fastgltf::AnimationPath Path,
         asset::AnimationAssetData& AnimationData
     );
+    void AppendMorphWeightChannel(const AnimationChannelSource& Source, asset::AnimationAssetData& AnimationData);
 
-    void AppendModelNodes(
-        usize NodeIndex,
-        const core::Mat4& ParentTransform,
-        u32 Depth,
-        std::vector<u8>& ActiveAncestors
-    );
-    void BuildModelPrefab();
+    void AppendModelNode(usize NodeIndex);
+    void BuildCookedModel();
     [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 
     const fastgltf::Asset& Gltf;
@@ -159,22 +197,21 @@ private:
     GltfCookSummary& Summary;
     const std::string Prefix;
 
-    std::vector<i32> NodeParentIndices;
+    NodeTree Nodes;
     std::vector<std::string> NodeNames;
     std::vector<core::Mat4> NodeLocalBindMatrices;
     std::vector<i32> NodeToMeshIndex;
-    std::vector<i32> MeshToSkinIndex;
+    std::vector<std::optional<usize>> MeshToSkinIndex;
     std::vector<core::Mat4> NodeGlobalBindMatrices;
     bool TurnedToEngineForward = false;
     core::Mat4 CoordinateFix{1.0f};
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
-    std::unordered_map<usize, core::Mat4> NodeRawInverseBind;
-    std::vector<std::vector<u16>> SkinJointRemap;
+    std::unordered_map<usize, core::Mat4> NodeInverseBindMatrices;
+    std::vector<SkinBinding> SkinBindings;
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.
-    std::filesystem::path ManifestFile;
     core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
@@ -182,14 +219,16 @@ private:
     CookSidecar Sidecar;
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
-    std::vector<std::string> MaterialResultPaths;
-    std::vector<bool> MaterialResultIsToon;
+    struct CookedGltfMaterial {
+        std::string LogicalPath;
+        bool IsToon = false;
+    };
+    std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;
 
-    std::vector<std::string> CookedMeshPaths;
-    std::vector<std::vector<std::string>> CookedMeshMorphNames;
+    std::vector<CookedGltfMesh> CookedMeshes;
 
-    std::vector<std::string> CookedSkinPaths;
+    // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
     asset::HumanoidAvatarData CookedAvatar{};
     bool HasCookedAvatar = false;

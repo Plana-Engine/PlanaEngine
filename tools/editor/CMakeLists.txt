@@ -2,40 +2,52 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
     src/ChangesPanel.cpp
-    src/EditorShell.cpp
-    src/FieldRows.cpp
     src/ColorModel.cpp
     src/ContentBrowser.cpp
+    src/CrashRelaunch.cpp
+    src/DetailsPanel.cpp
+    src/DialogPanel.cpp
     src/EditorApp.cpp
+    src/EditorContext.cpp
     src/EditorKeymap.cpp
     src/EditorPreferences.cpp
     src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
     src/EditorSessionDialogs.cpp
+    src/EditorSessionFields.cpp
     src/EditorSessionGizmo.cpp
     src/EditorSessionMenus.cpp
-    src/EditorSessionPanels.cpp
     src/EditorSessionParticles.cpp
-    src/EditorSessionPreferences.cpp
     src/EditorSessionScenes.cpp
+    src/EditorSessionSequence.cpp
     src/EditorSessionViewport.cpp
+    src/EditorShell.cpp
+    src/EntityRows.cpp
     src/EntitySelection.cpp
+    src/EnvironmentMixerPanel.cpp
+    src/FieldRows.cpp
     src/FileWindow.cpp
-    src/FocusSelection.cpp
+    src/GitCheckout.cpp
+    src/HelpPanel.cpp
     src/HelpTopics.cpp
     src/InputRows.cpp
+    src/OutlinerPanel.cpp
+    src/OutputLogPanel.cpp
+    src/PanelRows.cpp
     src/ParticlePanel.cpp
     src/PerformancePanel.cpp
+    src/PreferencesPanel.cpp
+    src/ProjectSettingsPanel.cpp
+    src/SceneHandoff.cpp
     src/ShapePainter.cpp
-    src/CrashRelaunch.cpp
     src/Shortcuts.cpp
+    src/ThumbnailCache.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp
     src/ValueEditor.cpp
     src/ViewMenu.cpp
     src/ViewportPicking.cpp
     src/ViewportView.cpp
-    src/SceneHandoff.cpp
 )
 add_library(plana::editor ALIAS plana_editor_lib)
 

@@ -1,5 +1,6 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Ui)
 add_library(plana_ui STATIC
+    src/GlyphDistanceField.cpp
     src/UiBind.cpp
     src/UiClip.cpp
     src/UiComponents.cpp

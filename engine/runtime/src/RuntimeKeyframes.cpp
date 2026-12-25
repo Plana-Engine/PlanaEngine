@@ -33,7 +33,7 @@ void Runtime::CaptureKeyframeIfDue() {
     if (Recording.SimTimeSec < LastSec + Recording.KeyframeEverySec) {
         return;
     }
-    bool SequenceRunning = Self->Sequences.HoldsViewCamera();
+    bool SequenceRunning = false;
     std::as_const(Self->ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {
@@ -68,7 +68,7 @@ void Runtime::CaptureKeyframeIfDue() {
             .Animation = Self->Animation.CaptureSnapshot(),
             .Navigation = *std::move(Navigation),
             .SoundDraws = Self->Sounds.GetDrawCount(),
-            .UiScreens = Self->Ui != nullptr ? Self->Ui->GetOpenScreens() : std::vector<std::string>{},
+            .UiScreens = Self->Ui->GetOpenScreens(),
             .UiScreenChanges = Self->UiScreenChanges,
             .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
         })

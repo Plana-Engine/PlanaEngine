@@ -322,7 +322,7 @@ struct Platform::ImplState {
     KeySet GamepadKeysDown;
     KeySet PreviousKeysDown;
     std::array<KeySet, MaxLocalPlayers> PreviousPlayerKeysDown;
-    core::Vec2 PointerPosition{0.0f, 0.0f};
+    std::optional<core::Vec2> PointerPosition;
     u32 LocalPlayers = 1;
 
     mutable std::mutex InjectedMutex;
@@ -641,7 +641,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
     Impl->KeyboardMouseKeysDown = {};
     Impl->GamepadKeysDown = {};
     Impl->PreviousKeysDown = {};
-    Impl->PointerPosition = core::Vec2{0.0f, 0.0f};
+    Impl->PointerPosition.reset();
     {
         std::scoped_lock Lock(Impl->InjectedMutex);
         Impl->InjectedFrames.clear();
@@ -839,6 +839,10 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     Frame.LookDelta.y += Event.motion.yrel;
                     break;
 
+                case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+                    Impl->PointerPosition.reset();
+                    break;
+
                 case SDL_EVENT_MOUSE_WHEEL:
                     Frame.ScrollDelta += Event.wheel.y;
                     break;
@@ -879,7 +883,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     break;
             }
         }
-        Impl->ReadGamepads(Frame, HasWindowFocus());
+        Frame.WindowFocused = HasWindowFocus();
+        Impl->ReadGamepads(Frame, Frame.WindowFocused);
     }
 #endif
 

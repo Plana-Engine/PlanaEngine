@@ -47,6 +47,9 @@ public:
 
     void FillTo(f32 SurfaceHeightM);
 
+    // Starts from the flow another grid over the same ground arrived at.
+    void StartFrom(const WaterTerrain& OtherTerrain, std::span<const WaterAverageCell> OtherCells);
+
     // The average over the advanced time.
     [[nodiscard]] std::vector<WaterAverageCell> Advance(f64 DurationSec);
 
@@ -74,6 +77,10 @@ private:
         f32 MomentumAfter = 0.0f;  // into the cell on the higher side
         f32 MomentumAlong = 0.0f;
     };
+    struct Columns {
+        usize Begin = 0;
+        usize End = 0;
+    };
     struct Kernel;
 
     WaterFlowSimulation(const WaterTerrain& Terrain, f32 InManningRoughness, core::JobSystem& InJobs);
@@ -91,6 +98,8 @@ private:
         f32 FastestWave = 0.0f;
     };
 
+    [[nodiscard]] static Columns Join(const Columns& A, const Columns& B) noexcept;
+    void WidenReach(usize WetIndex);
     void MakeStrips();
     void MeasureFluxes(std::span<const State> From, usize BeginRow, usize EndRow, Strip& Rows) const;
     void AddStage(
@@ -108,6 +117,7 @@ private:
     u32 CellCountZ;
     usize Stride;  // the grid has a border one cell wide without ground
     f32 CellSizeM;
+    core::Vec2 MinXzM;
     f32 HeightOffsetM;
     f32 ManningRoughness;
     core::JobSystem* Jobs;
@@ -117,6 +127,7 @@ private:
     std::vector<State> Current;
     std::vector<State> Next;
     std::vector<Sum> Sums;
+    std::vector<Columns> Reached;  // of each row, what water can have touched by the end of the next step; only grows
     std::vector<Strip> Strips;
     f32 NextStepSec = 0.0f;  // a step of 0 only measures how long the next one may be
 };

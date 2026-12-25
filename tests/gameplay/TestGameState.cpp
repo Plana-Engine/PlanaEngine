@@ -17,6 +17,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
@@ -181,7 +182,9 @@ TEST_CASE(
     CHECK(State->Current == "Playing"_id);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Exited.IsEmpty());
+    CHECK(State->Exited == "Playing"_id);
+    CHECK(State->Entered == "Playing"_id);
+    CHECK(FlowLogOf(Engine).PlayingEntered == 2);
     CHECK(FlowLogOf(Engine).PlayingTicks == 3);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Menu));
     REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "GameOver"}}));
@@ -236,6 +239,39 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     CHECK(FlowLogOf(UnknownEngine).MenuEntered == 1);
 
     UnknownEngine.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE("Game state: a player's character stops when the state that moved it ends", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-stop");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const auto AddWalker = [&World](const char* Name) {
+        const world::EntityId Walker = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Walker);
+        World.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        World.AddOrReplace<physics::CharacterMoveInputComponent>(Walker) =
+            physics::CharacterMoveInputComponent{.MoveInput = {0.0f, 1.0f}, .Crouch = true};
+        return Walker;
+    };
+    const world::EntityId Hero = AddWalker("Hero");
+    const world::EntityId Npc = AddWalker("Npc");
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")).Controlled = World.MakeRef(Hero);
+    World.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput = core::Vec2{0.0f, 1.0f};
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput.y == 1.0f);
+
+    World.SendRequest(gameplay::ChangeGameState(FlowState::GameOver));
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK_FALSE(World.Get<physics::CharacterMoveInputComponent>(Hero).Crouch);
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Npc).MoveInput.y == 1.0f);
     Engine.Shutdown();
 }
 
@@ -377,8 +413,10 @@ TEST_CASE(
 
 namespace {
 
-enum class PauseState : u8 {
+enum class PauseFlowState : u8 {
     Playing,
+};
+enum class PauseState : u8 {
     Paused,
 };
 
@@ -402,12 +440,12 @@ struct PauseLogResource {
 using PauseWorld = gameplay::GameWorld<
     world::Reads<gameplay::GameStateResource, gameplay::PlayerInputs, world::FixedTime>,
     world::Writes<PauseLogResource>,
-    world::Sends<gameplay::GameStateChangeRequest>>;
+    world::Sends<gameplay::GamePauseRequest>>;
 
 void PlayUntilPaused(PauseWorld& World) {
     ++World.GetResource<PauseLogResource>().PlayTicks;
     if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("jump"_id)) {
-        World.SendRequest(gameplay::ChangeGameState(PauseState::Paused));
+        World.SendRequest(gameplay::PauseGame(PauseState::Paused));
     }
 }
 
@@ -415,7 +453,7 @@ void RunPauseMenu(PauseWorld& World) {
     ++World.GetResource<PauseLogResource>().MenuTicks;
     CHECK(World.GetResource<world::FixedTime>().DeltaSec == 0.0f);
     if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("interact"_id)) {
-        World.SendRequest(gameplay::ChangeGameState(PauseState::Playing));
+        World.SendRequest(gameplay::ResumeGame());
     }
 }
 
@@ -430,13 +468,14 @@ public:
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
-        Components.RegisterGameState(PauseState::Playing, {PauseState::Paused});
+        Components.RegisterGameState(PauseFlowState::Playing);
+        Components.RegisterPauseState<PauseState>();
         Components.RegisterGameResource<PauseLogResource>();
     }
 
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         Systems.AddInState(
-            PauseState::Playing,
+            PauseFlowState::Playing,
             {.Name = "pause_game.play", .Stage = world::SystemStage::Input},
             PlayUntilPaused
         );
@@ -532,7 +571,7 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     REQUIRE(Tick != nullptr);
     CHECK(Tick->IsPaused());
     CHECK(Tick->PausedByGame);
-    CHECK_FALSE(Tick->RealTime);
+    CHECK(Tick->RealTime);
     const auto* Frame = std::as_const(Engine.GetWorld()).TryGetResource<world::FrameTime>();
     REQUIRE(Frame != nullptr);
     CHECK(Frame->DeltaSec > 0.0);
@@ -574,7 +613,7 @@ TEST_CASE("The pause of the game and the pause of tools do not end each other", 
     CHECK(Session.CrateY() == HeldY);
 
     Engine.SetSimulationPaused(true);
-    Engine.GetWorld().SendRequest(gameplay::ChangeGameState(PauseState::Playing));
+    Engine.GetWorld().SendRequest(gameplay::ResumeGame());
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Engine.IsGamePaused());
     CHECK(Engine.IsSimulationPaused());
@@ -641,15 +680,21 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("Paused game states must be states of the game", "[gameplay][guardrails]") {
+TEST_CASE("Pause states need a game state and names of their own", "[gameplay][guardrails]") {
     world::World TargetWorld;
-    const std::string Unknown = test::FailureMessage(
-        gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Menu"_id}, "Playing"_id, {"Paused"_id})
+    CHECK(
+        test::FailureMessage(gameplay::SetPauseStates(TargetWorld, {"Menu"_id})).find("RegisterGameState") !=
+        std::string::npos
     );
-    CHECK(Unknown.find("Paused") != std::string::npos);
-    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Paused"_id}, "Playing"_id, {"Paused"_id}));
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Title"_id}, "Playing"_id));
+    CHECK(
+        test::FailureMessage(gameplay::SetPauseStates(TargetWorld, {"Title"_id})).find("'Title'") != std::string::npos
+    );
+    CHECK_FALSE(gameplay::SetPauseStates(TargetWorld, {}));
+    REQUIRE(gameplay::SetPauseStates(TargetWorld, {"Menu"_id}));
+    CHECK_FALSE(gameplay::SetPauseStates(TargetWorld, {"Settings"_id}));
     const auto* State = std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
-    CHECK(State->PausedStates == std::vector<core::StringId>{"Paused"_id});
+    CHECK(State->PauseStates == std::vector<core::StringId>{"Menu"_id});
     CHECK_FALSE(State->IsPaused());
 }

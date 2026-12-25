@@ -39,19 +39,39 @@ struct DrawnCamera {
     }
 };
 
+// Where the entity was one tick ago, or null when the frame shows the latest tick itself.
 template <typename SourceType>
-[[nodiscard]] GlobalTransformComponent BlendBetweenTicks(
+[[nodiscard]] const PreviousGlobalTransformRuntimeComponent* TryGetTickBefore(
+    const SourceType& Source,
+    const FrameTime& Time,
+    EntityId Entity
+) {
+    if (!(Time.InterpolationAlpha < 1.0) || Time.LatestTick == 0u) {
+        return nullptr;
+    }
+    const auto* Previous = Source.template TryGet<PreviousGlobalTransformRuntimeComponent>(Entity);
+    return Previous != nullptr && Previous->Tick == Time.LatestTick - 1u ? Previous : nullptr;
+}
+
+// Where a hidden entity waited was never drawn, so it appears at its place without sliding there.
+template <typename SourceType>
+[[nodiscard]] bool AppearedSince(
+    const PreviousGlobalTransformRuntimeComponent* Previous,
+    const SourceType& Source,
+    EntityId Entity
+) {
+    return Previous != nullptr && !Previous->Shown && IsShown(Source, Entity);
+}
+
+template <typename SourceType>
+[[nodiscard]] GlobalTransformComponent BlendFrom(
+    const PreviousGlobalTransformRuntimeComponent* Previous,
     const SourceType& Source,
     const FrameTime& Time,
     EntityId Entity,
     const GlobalTransformComponent& Current
 ) {
-    if (!(Time.InterpolationAlpha < 1.0) || Time.LatestTick == 0u) {
-        return Current;
-    }
-    const auto* Previous = Source.template TryGet<GlobalTransformRuntimeComponent>(Entity);
-    if (Previous == nullptr || Previous->Tick != Time.LatestTick - 1u ||
-        Previous->TeleportSerial != Current.TeleportSerial) {
+    if (Previous == nullptr || Previous->TeleportSerial != Current.TeleportSerial) {
         return Current;
     }
     if (const auto* Camera = Source.template TryGet<CameraComponent>(Entity);
@@ -67,6 +87,33 @@ template <typename SourceType>
 }
 
 template <typename SourceType>
+[[nodiscard]] GlobalTransformComponent BlendBetweenTicks(
+    const SourceType& Source,
+    const FrameTime& Time,
+    EntityId Entity,
+    const GlobalTransformComponent& Current
+) {
+    return BlendFrom(TryGetTickBefore(Source, Time, Entity), Source, Time, Entity, Current);
+}
+
+// Child moved along when its parent is drawn at To instead of From.
+[[nodiscard]] inline GlobalTransformComponent MoveWithParent(
+    const GlobalTransformComponent& Child,
+    const GlobalTransformComponent& From,
+    const GlobalTransformComponent& To
+) {
+    if (From.Position == To.Position && From.Rotation == To.Rotation) {
+        return Child;
+    }
+    const core::Quat ToParent = glm::inverse(From.Rotation);
+    const core::Vec3 Offset = ToParent * core::Vec3{Child.Position.OffsetFrom(From.Position)};
+    GlobalTransformComponent Drawn = Child;
+    Drawn.Position = To.Position.Translated(To.Rotation * Offset);
+    Drawn.Rotation = glm::normalize(To.Rotation * ToParent * Child.Rotation);
+    return Drawn;
+}
+
+template <typename SourceType>
 [[nodiscard]] GlobalTransformComponent ResolveDrawTransform(
     const SourceType& Source,
     const FrameTime& Time,
@@ -75,13 +122,16 @@ template <typename SourceType>
     const GlobalTransformComponent& Current,
     u32 Depth = 0u
 ) {
-    if (Camera == nullptr || !Camera->AheadOfTicks) {
-        return BlendBetweenTicks(Source, Time, Entity, Current);
-    }
-    if (Entity == Camera->Entity) {
+    const bool FollowsCamera = Camera != nullptr && Camera->AheadOfTicks;
+    if (FollowsCamera && Entity == Camera->Entity) {
         return Camera->Pose;
     }
-    const GlobalTransformComponent Blended = BlendBetweenTicks(Source, Time, Entity, Current);
+    const auto* Previous = TryGetTickBefore(Source, Time, Entity);
+    const bool Appeared = AppearedSince(Previous, Source, Entity);
+    const GlobalTransformComponent Blended = Appeared ? Current : BlendFrom(Previous, Source, Time, Entity, Current);
+    if (!FollowsCamera && !Appeared) {
+        return Blended;
+    }
     const auto* ChildOf = Source.template TryGet<ChildOfComponent>(Entity);
     if (ChildOf == nullptr || Depth >= World::MaxTransformParentDepth) {
         return Blended;
@@ -93,16 +143,11 @@ template <typename SourceType>
     }
     const GlobalTransformComponent ParentDrawn =
         ResolveDrawTransform(Source, Time, Camera, Parent, *ParentTick, Depth + 1u);
-    const GlobalTransformComponent ParentBlended = BlendBetweenTicks(Source, Time, Parent, *ParentTick);
-    if (ParentDrawn.Position == ParentBlended.Position && ParentDrawn.Rotation == ParentBlended.Rotation) {
-        return Blended;
-    }
-    const core::Quat ToParent = glm::inverse(ParentBlended.Rotation);
-    const core::Vec3 Offset = ToParent * core::Vec3{Blended.Position.OffsetFrom(ParentBlended.Position)};
-    GlobalTransformComponent Drawn = Blended;
-    Drawn.Position = ParentDrawn.Position.Translated(ParentDrawn.Rotation * Offset);
-    Drawn.Rotation = glm::normalize(ParentDrawn.Rotation * ToParent * Blended.Rotation);
-    return Drawn;
+    return MoveWithParent(
+        Blended,
+        Appeared ? *ParentTick : BlendBetweenTicks(Source, Time, Parent, *ParentTick),
+        ParentDrawn
+    );
 }
 
 }  // namespace plana::world

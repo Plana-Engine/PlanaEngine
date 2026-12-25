@@ -33,7 +33,7 @@
           "parent": "poster_results_line"
         },
         "Text": {
-          "key": "report.letters",
+          "key": "report.enemies",
           "style": "poster_line"
         },
         "TextLayout": {
@@ -136,7 +136,7 @@
   ],
   "preview_item": {
     "amount": "62",
-    "name_key": "report.letters",
+    "name_key": "report.enemies",
     "record": true
   }
 }

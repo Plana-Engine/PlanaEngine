@@ -225,8 +225,9 @@ TEST_CASE(
 
 TEST_CASE("Engine systems write only their own runtime components (showcase)", "[runtime][write-owner]") {
     runtime::Runtime Engine;
-    runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-write-owner-audit", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+    runtime::RuntimeConfig Config = test::InTestGame(
+        test::MakeHeadlessConfig("plana-write-owner-audit", "game://scenes/humanoid_showcase.scene.json")
+    );
     Config.WorkerThreads = 2;
     REQUIRE(Engine.Initialize(Config));
     world::World& WorldRef = Engine.GetWorld();

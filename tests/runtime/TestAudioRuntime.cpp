@@ -77,7 +77,8 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.SetPlaySpeed(1.0);
 
     const core::Result<audio::AudioStreamHandle> MusicOpened =
-        Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone");
+        Engine.GetAudioEngine()
+            .OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, audio::SoundCategory::Effects, "tone");
     if (!MusicOpened) {
         FAIL(MusicOpened.error().Message);
     }
@@ -112,7 +113,8 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeConfig()));
         const core::Result<audio::AudioStreamHandle> MusicOpened =
-            Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone");
+            Engine.GetAudioEngine()
+                .OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, audio::SoundCategory::Effects, "tone");
         if (!MusicOpened) {
             FAIL(MusicOpened.error().Message);
         }

@@ -163,9 +163,7 @@ void DescribeBench(WorkbenchResource& Shown, const WorkbenchComponent& Bench) {
     Shown.Built = Chosen.Built;
     Shown.CanBuild = CanBuild(Bench, Chosen);
     Shown.Short = !Chosen.Built && !Shown.CanBuild;
-    const f32 TurnDeg = 360.0f * std::min(Shown.HeldSec / std::max(Bench.BuildSec, 0.01f), 1.0f);
-    Shown.RingRight = core::Degrees{std::min(TurnDeg, 180.0f)};
-    Shown.RingLeft = core::Degrees{std::max(TurnDeg - 180.0f, 0.0f)};
+    Shown.HeldRatio = std::min(Shown.HeldSec / std::max(Bench.BuildSec, 0.01f), 1.0f);
 }
 
 void UpdateWorkbench(UpdateWorkbenchWorld& World) {
@@ -336,41 +334,39 @@ const core::TypeDescriptor& WorkbenchResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<WorkbenchResource>("UI showcase: the bench as its screen shows it")
             .Field("Selected", &WorkbenchResource::Selected)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("HeldSec", &WorkbenchResource::HeldSec)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("BuildingByClick", &WorkbenchResource::BuildingByClick)
             .Describe("A click builds without holding")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("WaitForRelease", &WorkbenchResource::WaitForRelease)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Parts", &WorkbenchResource::Parts)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Stats", &WorkbenchResource::Stats)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NameKey", &WorkbenchResource::NameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NoteKey", &WorkbenchResource::NoteKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Scrap", &WorkbenchResource::Scrap)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Cost", &WorkbenchResource::Cost)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("CanBuild", &WorkbenchResource::CanBuild)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Built", &WorkbenchResource::Built)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Short", &WorkbenchResource::Short)
-            .ReadOnly()
-            .Field("RingRight", &WorkbenchResource::RingRight)
-            .Describe("How far the right half of the ring has turned, then RingLeft the left half")
-            .ReadOnly()
-            .Field("RingLeft", &WorkbenchResource::RingLeft)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .Field("HeldRatio", &WorkbenchResource::HeldRatio)
+            .Describe("How much of the build time the key has been held")
+            .ReadOnlyNotSaved()
             .Field("Selections", &WorkbenchResource::Selections)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Builds", &WorkbenchResource::Builds)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

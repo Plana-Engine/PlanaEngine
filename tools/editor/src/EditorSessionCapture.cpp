@@ -30,30 +30,27 @@ void EditorSession::ImplState::CaptureIfAsked() {
         return;
     }
     const core::Result<agent::SavedScreenshot> Saved =
-        agent::SaveScreenshot(*RuntimePtr, render::CaptureSource::Viewport);
+        agent::SaveScreenshot(*Editor.RuntimePtr, render::CaptureSource::Viewport);
     if (!Saved) {
-        StatusBanner = std::format("Capture failed: {}", Saved.error().Message);
-        PLANA_LOG_ERROR("{}", StatusBanner);
+        Editor.StatusBanner = Editor.Translate("editor.status.capture_failed", {{"reason", Saved.error().Message}});
+        PLANA_LOG_ERROR("Capture failed: {}", Saved.error().Message);
         return;
     }
-    StatusBanner = std::format(
-        "Captured {}x{}{}: {}",
-        Saved->Width,
-        Saved->Height,
-        Saved->CopiedToClipboard ? ", copied to the clipboard" : "",
-        Saved->PhysicalPath
+    Editor.StatusBanner = Editor.Translate(
+        Saved->CopiedToClipboard ? "editor.status.captured_and_copied" : "editor.status.captured",
+        {{"width", Saved->Width}, {"height", Saved->Height}, {"file", Saved->PhysicalPath}}
     );
-    PLANA_LOG_INFO("{}", StatusBanner);
+    PLANA_LOG_INFO("Captured {}x{}: {}", Saved->Width, Saved->Height, Saved->PhysicalPath);
 }
 
 bool EditorSession::ImplState::IsRecording() {
-    return Commands->GetRecorder().GetPhase() == agent::SceneRecorderPhase::Recording;
+    return Editor.Commands->GetRecorder().GetPhase() == agent::SceneRecorderPhase::Recording;
 }
 
 void EditorSession::ImplState::ToggleRecording() {
     if (IsRecording()) {
-        Commands->GetRecorder().Finish();
-        StatusBanner = "Saving the recording";
+        Editor.Commands->GetRecorder().Finish();
+        Editor.StatusBanner = Editor.Translate("editor.status.saving_recording");
         return;
     }
     agent::SceneRecording Wanted;
@@ -68,30 +65,31 @@ void EditorSession::ImplState::StartRecording(agent::SceneRecording Wanted) {
     const bool Video = !platform::FindExecutableOnPath("ffmpeg").empty();
     const std::string Path = std::format(
         "capture/{}_{}.{}",
-        RecordingName(RuntimePtr->GetLoadedScenePath()),
+        RecordingName(Editor.RuntimePtr->GetLoadedScenePath()),
         platform::LocalTimeStampForFileName(),
         Video ? "mp4" : "png"
     );
-    const core::Result<void> Started = Commands->StartRecording(Path, std::move(Wanted));
+    const core::Result<void> Started = Editor.Commands->StartRecording(Path, std::move(Wanted));
     if (!Started) {
-        StatusBanner = std::format("Recording failed: {}", Started.error().Message);
+        Editor.StatusBanner = Editor.Translate("editor.status.recording_failed", {{"reason", Started.error().Message}});
     } else if (Video) {
-        StatusBanner.clear();
+        Editor.StatusBanner.clear();
     } else {
-        StatusBanner = "No ffmpeg on PATH, so this records a sheet of pictures instead of a video";
+        Editor.StatusBanner = Editor.Translate("editor.status.recording_pictures");
     }
 }
 
 void EditorSession::ImplState::UpdateRecording() {
-    agent::SceneRecorder& Recorder = Commands->GetRecorder();
+    agent::SceneRecorder& Recorder = Editor.Commands->GetRecorder();
     if (!Recorder.Poll()) {
         return;
     }
     if (const core::Result<core::Json>& Done = Recorder.GetResult(); !Done) {
-        StatusBanner = std::format("Recording failed: {}", Done.error().Message);
+        Editor.StatusBanner = Editor.Translate("editor.status.recording_failed", {{"reason", Done.error().Message}});
     } else {
         const std::string Sheet = Done->StringOr("sheet_path");
-        StatusBanner = std::format("Recorded {}", Done->StringOr("video_path", Sheet));
+        Editor.StatusBanner =
+            Editor.Translate("editor.status.recorded", {{"file", Done->StringOr("video_path", Sheet)}});
     }
 }
 

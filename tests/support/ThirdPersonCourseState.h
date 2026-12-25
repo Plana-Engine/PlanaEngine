@@ -6,18 +6,16 @@
 #include <utility>
 #include <vector>
 
-#include "TestWorldQuery.h"
 #include "plana/core/Json.h"
 
 namespace plana::test {
 
 [[nodiscard]] inline core::Json ReadCourseState(const std::function<core::Json(const core::Json&)>& WorldQuery) {
     using core::Json;
-    const WorldQueryNames Names(WorldQuery({{"include_components", false}})["entities"]);
     std::vector<std::string> Controlled;
     const Json PlayerEntities = WorldQuery({{"with_components", {"Player"}}})["entities"];
     for (const Json& Player : PlayerEntities.Elements()) {
-        if (const std::string* Uuid = Player["components"]["Player"]["controlled"].AsString()) {
+        if (const std::string* Uuid = Player["components"]["Player"]["controlled"]["uuid"].AsString()) {
             Controlled.push_back(*Uuid);
         }
     }
@@ -39,7 +37,7 @@ namespace plana::test {
             {"grounded", Movement["is_grounded"]},
             {"finished", Runner["finished"]},
             {"finished_sim_tick", Finished ? Runner["finished_sim_tick"] : Json()},
-            {"finished_goal", Names.NameOf(Runner["finished_goal"])},
+            {"finished_goal", Runner["finished_goal"].StringOr("name")},
         });
     }
     Json Goals = Json::MakeArray();

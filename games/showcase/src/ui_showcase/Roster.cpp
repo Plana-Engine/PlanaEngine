@@ -213,6 +213,7 @@ void DescribeLists(const Carried& Found, const RosterComponent& Roster, RosterRe
                 .Portrait = PictureOf("heroes", Hero->Name),
                 .NameKey = std::format("hero.{}", Hero->Name.GetText()),
                 .Current = Shown.Heroes.size() == Shown.Hero,
+                .Other = Shown.Heroes.size() != Shown.Hero,
             }
         );
     }
@@ -221,8 +222,8 @@ void DescribeLists(const Carried& Found, const RosterComponent& Roster, RosterRe
         Shown.Tabs.push_back(
             RosterTabItem{
                 .NameKey = std::format("hero_tab.{}", Tab.GetText()),
-                .Icon = PictureOf("icons", Tab),
                 .Current = Shown.Tabs.size() == Shown.Tab,
+                .Other = Shown.Tabs.size() != Shown.Tab,
             }
         );
     }
@@ -241,10 +242,11 @@ void DescribeHero(
 ) {
     Shown.NameKey = std::format("hero.{}", Hero.Name.GetText());
     Shown.TitleKey = std::format("hero.{}.title", Hero.Name.GetText());
+    Shown.LatinKey = std::format("hero.{}.latin", Hero.Name.GetText());
+    Shown.QuoteKey = std::format("hero.{}.quote", Hero.Name.GetText());
     Shown.PathKey = std::format("path.{}", Hero.Path.GetText());
-    Shown.PathIcon = PictureOf("icons", Hero.Path);
     Shown.ElementKey = std::format("element.{}", Hero.Element.GetText());
-    Shown.ElementIcon = PictureOf("icons", Hero.Element);
+    Shown.ElementSeal = PictureOf("seals", Hero.Element);
     Shown.Stars = StarItems(Hero.Stars);
     Shown.MaxLevel = Hero.MaxLevel;
     Shown.ExperienceFill = Percent(Shown.ExperienceShown);
@@ -263,7 +265,6 @@ void DescribeHero(
         Shown.Stats.push_back(
             RosterStatItem{
                 .NameKey = std::format("stat.{}", Stat.Name.GetText()),
-                .Icon = PictureOf("icons", Stat.Name),
                 .Value = ValueText(Stat.Base + (Stat.PerLevel * static_cast<f32>(Shown.Level - 1)), Stat.Percent),
                 .Bonus = Bonus > 0.0f ? "+" + ValueText(Bonus, Stat.Percent) : std::string{},
                 .Raised = Bonus > 0.0f,
@@ -352,7 +353,6 @@ void DescribeLines(const HeroComponent& Hero, RosterResource& Shown) {
     const HeroLine& Chosen = Hero.Lines[Shown.Line];
     Shown.LineKey = std::format("line.{}.{}", Hero.Name.GetText(), Chosen.Name.GetText());
     Shown.LineRatio = std::min(Shown.LineSec / std::max(Chosen.ReadSec, 0.01f), 1.0f);
-    Shown.Speaking = Shown.ShowsRecord && Shown.LineRatio < 1.0f;
 }
 
 [[nodiscard]] bool IsComplete(const Carried& Found, const RosterComponent& Roster) {
@@ -378,7 +378,8 @@ void UpdateRoster(UpdateRosterWorld& World) {
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     FollowExperience(Shown, Hero, Roster.FillPerSec * DeltaSec);
     DescribeLists(Found, Roster, Shown);
-    const bool Reading = Shown.ShowsRecord && World.GetResource<UiPagesResource>().Title == RosterPage;
+    Shown.Open = World.GetResource<UiPagesResource>().Title == RosterPage;
+    const bool Reading = Shown.Open && Shown.ShowsRecord;
     Shown.LineSec = Reading ? Shown.LineSec + DeltaSec : 0.0f;
     DescribeHero(Found, Roster, Hero, Shown);
     DescribeGear(Found, Hero, Shown);
@@ -495,6 +496,7 @@ const core::TypeDescriptor& RosterHeroItem::DescribeType() {
                                                        .Field("Portrait", &RosterHeroItem::Portrait)
                                                        .Field("NameKey", &RosterHeroItem::NameKey)
                                                        .Field("Current", &RosterHeroItem::Current)
+                                                       .Field("Other", &RosterHeroItem::Other)
                                                        .Build();
     return Descriptor;
 }
@@ -502,8 +504,8 @@ const core::TypeDescriptor& RosterHeroItem::DescribeType() {
 const core::TypeDescriptor& RosterTabItem::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<RosterTabItem>("UI showcase: a tab")
                                                        .Field("NameKey", &RosterTabItem::NameKey)
-                                                       .Field("Icon", &RosterTabItem::Icon)
                                                        .Field("Current", &RosterTabItem::Current)
+                                                       .Field("Other", &RosterTabItem::Other)
                                                        .Build();
     return Descriptor;
 }
@@ -512,7 +514,6 @@ const core::TypeDescriptor& RosterStatItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RosterStatItem>("UI showcase: a value with what the gear adds")
             .Field("NameKey", &RosterStatItem::NameKey)
-            .Field("Icon", &RosterStatItem::Icon)
             .Field("Value", &RosterStatItem::Value)
             .Field("Bonus", &RosterStatItem::Bonus)
             .Field("Raised", &RosterStatItem::Raised)
@@ -577,121 +578,122 @@ const core::TypeDescriptor& RosterLineItem::DescribeType() {
 const core::TypeDescriptor& RosterResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RosterResource>("UI showcase: the hero that the character window shows")
+            .Field("Open", &RosterResource::Open)
+            .Describe("The character window is the page on the screen")
             .Field("Hero", &RosterResource::Hero)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Tab", &RosterResource::Tab)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Skill", &RosterResource::Skill)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Gear", &RosterResource::Gear)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Line", &RosterResource::Line)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LineSec", &RosterResource::LineSec)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Turn", &RosterResource::Turn)
             .Describe("Of the hero on the stage")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("TabName", &RosterResource::TabName)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShowsStats", &RosterResource::ShowsStats)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShowsGear", &RosterResource::ShowsGear)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShowsSkills", &RosterResource::ShowsSkills)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShowsRecord", &RosterResource::ShowsRecord)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Heroes", &RosterResource::Heroes)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Tabs", &RosterResource::Tabs)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NameKey", &RosterResource::NameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("TitleKey", &RosterResource::TitleKey)
-            .ReadOnly()
+            .Field("LatinKey", &RosterResource::LatinKey)
+            .Field("QuoteKey", &RosterResource::QuoteKey)
+            .ReadOnlyNotSaved()
             .Field("PathKey", &RosterResource::PathKey)
-            .ReadOnly()
-            .Field("PathIcon", &RosterResource::PathIcon)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .ReadOnlyNotSaved()
             .Field("ElementKey", &RosterResource::ElementKey)
-            .ReadOnly()
-            .Field("ElementIcon", &RosterResource::ElementIcon)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .Field("ElementSeal", &RosterResource::ElementSeal)
+            .ReadOnlyNotSaved()
             .Field("Stars", &RosterResource::Stars)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Level", &RosterResource::Level)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MaxLevel", &RosterResource::MaxLevel)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ExperienceShown", &RosterResource::ExperienceShown)
             .Describe("Follows the experience of the hero")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ExperienceFill", &RosterResource::ExperienceFill)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("AddedFill", &RosterResource::AddedFill)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Stats", &RosterResource::Stats)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Materials", &RosterResource::Materials)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Cost", &RosterResource::Cost)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LevelUpRefused", &RosterResource::LevelUpRefused)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Gears", &RosterResource::Gears)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearNameKey", &RosterResource::GearNameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearNoteKey", &RosterResource::GearNoteKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearPicture", &RosterResource::GearPicture)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearStatKey", &RosterResource::GearStatKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearStat", &RosterResource::GearStat)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearStars", &RosterResource::GearStars)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearEquipped", &RosterResource::GearEquipped)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearTakenFromOther", &RosterResource::GearTakenFromOther)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Skills", &RosterResource::Skills)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Links", &RosterResource::Links)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SkillNameKey", &RosterResource::SkillNameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SkillNoteKey", &RosterResource::SkillNoteKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SkillIcon", &RosterResource::SkillIcon)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SkillLevel", &RosterResource::SkillLevel)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SkillPoints", &RosterResource::SkillPoints)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LearnRefused", &RosterResource::LearnRefused)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Lines", &RosterResource::Lines)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LineKey", &RosterResource::LineKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LineRatio", &RosterResource::LineRatio)
             .Describe("How much of the text is shown")
-            .ReadOnly()
-            .Field("Speaking", &RosterResource::Speaking)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("HeroChanges", &RosterResource::HeroChanges)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("TabChanges", &RosterResource::TabChanges)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LevelUps", &RosterResource::LevelUps)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Learned", &RosterResource::Learned)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GearChanges", &RosterResource::GearChanges)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

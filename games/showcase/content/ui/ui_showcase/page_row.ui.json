@@ -36,7 +36,6 @@
         },
         "Text": {
           "key": "page_row.page_number",
-          "style": "poster_page",
           "args": {
             "number": ""
           }
@@ -64,8 +63,7 @@
           "width": "470px"
         },
         "Text": {
-          "key": "page.title",
-          "style": "poster_page"
+          "key": "page.title"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -106,7 +104,7 @@
         },
         "Text": {
           "key": "style.poster",
-          "style": "bar_text"
+          "style": "poster_tag"
         },
         "TextLayout": {
           "line_break": "NoWrap"

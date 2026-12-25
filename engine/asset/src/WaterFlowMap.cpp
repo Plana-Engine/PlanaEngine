@@ -26,7 +26,7 @@ std::span<const u8> ChunkBytes(
 
 bool IsFinite(const WaterFlowCell& Cell) {
     return std::isfinite(Cell.SurfaceHeightM) && std::isfinite(Cell.DepthM) && std::isfinite(Cell.VelocityXMps) &&
-        std::isfinite(Cell.VelocityZMps);
+        std::isfinite(Cell.VelocityZMps) && std::isfinite(Cell.Foam);
 }
 
 }  // namespace

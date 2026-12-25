@@ -7,11 +7,13 @@
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/CameraData.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
@@ -21,6 +23,7 @@
 
 namespace plana::world {
 class World;
+struct DrawnCamera;
 }  // namespace plana::world
 
 namespace plana::render_extract {
@@ -31,6 +34,7 @@ struct ViewerCameraState {
     std::string ScenePath;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
+    std::optional<core::Degrees> FovY;  // unset: the game camera's
     u32 CutSerial = 0;
 };
 
@@ -55,7 +59,6 @@ public:
     struct Sources {
         const RenderExtractConfig& Config;
         const platform::VirtualFileSystem& Vfs;
-        const u64& FramesExecuted;
         const u64& SimTicksExecuted;
         const u64& HotReloadEventsApplied;
         const platform::Platform& PlatformLayer;
@@ -106,6 +109,8 @@ private:
     std::optional<RenderExtractOptions> CaptureOptions;
     std::optional<render::RenderScene> CapturedScene;
 };
+
+[[nodiscard]] render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRatio);
 
 [[nodiscard]] core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems);
 

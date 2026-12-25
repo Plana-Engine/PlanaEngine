@@ -81,12 +81,12 @@ void UpdateHud(UpdateHudWorld& World) {
 
 template <HorrorState State>
 void OpenScreen(ScreenWorld& World) {
-    World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
+    World.SendRequest(gameplay::OpenScreenRequest{.Path = ScreenOf(State)});
 }
 
 template <HorrorState State>
 void CloseScreen(ScreenWorld& World) {
-    World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(ScreenOf(State))});
+    World.SendRequest(gameplay::CloseScreenRequest{.Path = ScreenOf(State)});
 }
 
 template <HorrorState State>
@@ -106,33 +106,33 @@ const core::TypeDescriptor& HorrorHudResource::DescribeType() {
             "the screens bind."
         )
             .Field("PromptShown", &HorrorHudResource::PromptShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("PromptDisabled", &HorrorHudResource::PromptDisabled)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Prompt", &HorrorHudResource::Prompt)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("PromptPosition", &HorrorHudResource::PromptPosition)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MemoShown", &HorrorHudResource::MemoShown)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MemoText", &HorrorHudResource::MemoText)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Keys", &HorrorHudResource::Keys)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
 
-std::string_view ScreenOf(HorrorState State) {
+core::UiScreenPath ScreenOf(HorrorState State) {
     switch (State) {
         case HorrorState::Title:
-            return "game://ui/title.ui.json";
+            return core::UiScreenPath("game://ui/title.ui.json");
         case HorrorState::Playing:
-            return "game://ui/hud.ui.json";
+            return core::UiScreenPath("game://ui/hud.ui.json");
         case HorrorState::Caught:
-            return "game://ui/caught.ui.json";
+            return core::UiScreenPath("game://ui/caught.ui.json");
         case HorrorState::Escaped:
-            return "game://ui/escaped.ui.json";
+            return core::UiScreenPath("game://ui/escaped.ui.json");
     }
     return {};
 }

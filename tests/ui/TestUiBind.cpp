@@ -46,6 +46,30 @@ struct HudResource {
     }
 };
 
+struct TypedRowItem {
+    std::string Title;
+    bool Done = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<TypedRowItem>("Test row")
+                                                           .Field("Title", &TypedRowItem::Title)
+                                                           .Field("Done", &TypedRowItem::Done)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+struct TypedRowsResource {
+    static constexpr std::string_view ResourceName = "TypedRows";
+    std::vector<TypedRowItem> Rows;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<TypedRowsResource>("Test rows").Field("Rows", &TypedRowsResource::Rows).Build();
+        return Descriptor;
+    }
+};
+
 constexpr const char* HudScreen = R"({
   "schema_version": 5,
   "screen": "hud",
@@ -559,6 +583,27 @@ TEST_CASE("A screen whose list template is broken is refused", "[ui][bind]") {
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/hud.ui.json", Parse(HudScreen)));
 }
 
+TEST_CASE("A row binding to a field its item does not have, or of another type, is refused", "[ui][bind]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    BindTestWorld Test;
+    Test.Game.RegisterGameResource<TypedRowsResource>();
+    const core::Json Screen = Parse(R"({"schema_version": 5, "screen": "rows", "entities": [
+        {"name": "rows", "components": {
+            "Node": {}, "UiList": {"from": "TypedRows.rows", "template": "game://ui/slot.ui.json"}}}]})");
+    const auto LoadsWithRowField = [&](std::string_view Field) {
+        Test.Template = std::format(
+            R"({{"schema_version": 5, "screen": "slot", "entities": [{{"name": "row", "components": {{
+                "Node": {{}}, "Text": {{"key": "a", "style": "body"}},
+                "UiBind": {{"bindings": [{{"to": "Text.key", "from": "item.{}"}}]}}}}}}]}})",
+            Field
+        );
+        return Test.Ui.LoadScreen("game://ui/rows.ui.json", Screen).has_value();
+    };
+    REQUIRE(LoadsWithRowField("title"));
+    CHECK_FALSE(LoadsWithRowField("titel"));
+    CHECK_FALSE(LoadsWithRowField("done"));
+}
+
 TEST_CASE("Bindings need the game world", "[ui][bind]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     BindTestWorld Test;
@@ -590,6 +635,19 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     Test.Hud().Items = {"potion"};
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"potion"});
+}
+
+TEST_CASE("A list template opened alone shows the lists of its preview item", "[ui][bind][preview]") {
+    BindTestWorld Test;
+    core::Json Bag = Parse(R"({"schema_version": 5, "screen": "bag", "preview_item": {"things": ["sword", "shield"]},
+        "entities": [{"name": "bag", "components": {"Node": {}}}]})");
+    core::Json List = Parse(R"({"components": {"Node": {}, "ChildOf": {"parent": "bag"},
+        "UiList": {"from": "item.things", "template": "game://ui/slot.ui.json"}}})");
+    List["name"] = BindTestWorld::InventoryName;
+    Bag["entities"].PushBack(std::move(List));
+    REQUIRE(Test.Ui.LoadScreen("game://ui/bag.ui.json", Bag));
+    Test.Update();
+    CHECK(Test.ItemKeys() == std::vector<std::string>{"sword", "shield"});
 }
 
 namespace {

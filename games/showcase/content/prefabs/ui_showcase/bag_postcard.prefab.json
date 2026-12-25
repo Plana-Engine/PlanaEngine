@@ -12,7 +12,7 @@
           "kind": "postcard",
           "label_offset_m": [0.0, 0.0, 0.1],
           "order": 6,
-          "sort": "mail",
+          "sort": "paper",
           "weight_kg": 0.1
         },
         "Mesh": {

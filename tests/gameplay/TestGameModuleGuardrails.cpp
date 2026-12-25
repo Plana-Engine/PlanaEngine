@@ -6,11 +6,14 @@
 #include <vector>
 
 #include "PlayerInputGameModule.h"
+#include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/Assert.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
@@ -101,15 +104,20 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.GameModule = &Module;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
-    const core::Json DialoguePatch{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}};
+    const core::Json DialoguePatch{{"contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
+    auto* const Speaker =
+        Engine.GetWorld().TryGet<gameplay::PlayerComponent>(Engine.GetWorld().FindEntityByName("PlayerSlot0"));
+    REQUIRE(Speaker != nullptr);
+    Speaker->InputContext = "Dialogue"_id;
 
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");
     CHECK(Scenes.size() >= 4u);
@@ -152,10 +160,8 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
-        "plana-player-character-control",
-        PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"
-    );
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-player-character-control", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -225,7 +231,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-two-players", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        test::MakeHeadlessConfig("plana-two-players", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -357,4 +363,44 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     gameplay::PlayerInputs Inputs{};
     Inputs.Slots[2].ActiveContext = "Driving"_id;
     CHECK(Inputs.ForPlayer(gameplay::PlayerComponent{.Slot = 2}).ActiveContext == "Driving"_id);
+}
+
+TEST_CASE("A game without jump, sprint and crouch actions still walks its character", "[gameplay][input]") {
+    using namespace plana;
+
+    std::vector<std::string> Messages;
+    core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        return core::AssertionAction::Ignore;
+    });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
+    const test::ScopedConsoleSilence Silence;
+
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-walk-only-game", "game://scenes/humanoid_showcase.scene.json");
+    test::UsePlayerInputGame(Config);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
+    Contexts["Default"] = core::Json{{"move", {{"forward", {"KeyW"}}}}};
+    const core::Json WalkOnlyPatch{{"contexts", std::move(Contexts)}};
+    REQUIRE(Engine.PatchTuning("input_bindings", WalkOnlyPatch));
+
+    for (u64 Tick = 0; Tick < 40; ++Tick) {
+        platform::InputFrame Frame{};
+        Frame.Tick = Tick;
+        Frame.DeltaSec = 1.0f / 60.0f;
+        Frame.SetKeyDown(platform::KeyCode::KeyW, true);
+        Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Engine.StepFrame());
+    }
+
+    CHECK(Messages.empty());
+    const world::EntityId Player = Engine.GetWorld().FindEntityByName("VrmHeroine");
+    REQUIRE(Player.IsValid());
+    const auto& Move = Engine.GetWorld().Get<physics::CharacterMoveInputComponent>(Player);
+    CHECK(Move.MoveInput.y == 1.0f);
+    CHECK_FALSE(Move.Crouch);
 }

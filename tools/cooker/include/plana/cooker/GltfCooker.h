@@ -86,7 +86,7 @@ struct GltfCookSummary {
     u32 AnimationsCooked = 0;
     u32 SkippedUpToDateCount = 0;
     std::vector<CookedArtifactRecord> Artifacts;
-    asset::CookedModelEntry ModelPrefab{};
+    asset::CookedModelEntry Model{};
     std::optional<HumanoidCookSummary> Humanoid;
     std::string ManifestPath;
 };

@@ -1,0 +1,481 @@
+{
+  "schema_version": 5,
+  "screen": "editor_dialog",
+  "entities": [
+    {
+      "name": "dialog",
+      "components": {
+        "Button": {
+          "style": "editor_dim"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "100%",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "editor_dim"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.shown",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "dialog_box",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog"
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [6, 6, 6, 6],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_direction": "Column",
+          "max_width": "920px",
+          "min_width": "420px",
+          "padding_bottom": "10px",
+          "padding_left": "14px",
+          "padding_right": "14px",
+          "padding_top": "10px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        }
+      }
+    },
+    {
+      "name": "dialog_title",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_bottom": "6px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_heading"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.title",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_lines",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0
+        },
+        "UiList": {
+          "from": "EditorDialog.lines",
+          "template": "engine://editor/ui/dialog_line.ui.json"
+        }
+      }
+    },
+    {
+      "name": "dialog_field",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_shrink_factor": 0,
+          "height": "24px",
+          "margin_top": "6px",
+          "overflow_x": "Scroll",
+          "padding_left": "6px",
+          "padding_right": "6px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 1024,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.dialog_field"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_field",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_field_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_field"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.dialog.path_hint"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.hint",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_choices",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "height": "312px",
+          "margin_top": "6px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "width": "560px"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_choices",
+              "to": "Node.display"
+            }
+          ]
+        },
+        "UiList": {
+          "from": "EditorDialog.choices",
+          "template": "engine://editor/ui/dialog_choice.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "dialog_tiles",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "align_content": "FlexStart",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "flex_wrap": "Wrap",
+          "height": "440px",
+          "margin_top": "8px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "width": "880px"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_tiles",
+              "to": "Node.display"
+            }
+          ]
+        },
+        "UiList": {
+          "from": "EditorDialog.tiles",
+          "item_templates": ["engine://editor/ui/dialog_heading.ui.json"],
+          "template": "engine://editor/ui/dialog_tile.ui.json"
+        }
+      }
+    },
+    {
+      "name": "dialog_buttons",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "justify_content": "FlexEnd",
+          "margin_top": "10px"
+        }
+      }
+    },
+    {
+      "name": "dialog_picked",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_tiles",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_picked_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_picked"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.picked_path",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_confirm",
+      "components": {
+        "Button": {
+          "style": "editor_primary_tool"
+        },
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "14px",
+          "padding_right": "14px"
+        },
+        "Panel": {
+          "style": "editor_primary"
+        },
+        "UiAction": {
+          "name": "editor.dialog_confirm"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_confirm",
+              "to": "Node.display"
+            },
+            {
+              "from": "EditorDialog.confirm_disabled",
+              "to": "Button.disabled"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_confirm_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_confirm"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.confirm",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_discard",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "14px",
+          "padding_right": "14px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.dialog_discard"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_discard",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_discard_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_discard"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.dialog.discard"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.discard",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_cancel",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "14px",
+          "padding_right": "14px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.dialog_cancel"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_cancel",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_cancel_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_cancel"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.dialog.cancel"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

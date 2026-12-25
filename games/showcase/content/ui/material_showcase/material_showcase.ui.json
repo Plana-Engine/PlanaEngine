@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.open_level_menu",
+  "cancel_action": "showcase.quit",
   "input_mode": "menu",
   "screen": "material_showcase",
   "entities": [
@@ -187,7 +187,7 @@
           "style": "material_bar"
         },
         "UiAction": {
-          "name": "showcase.open_level_menu"
+          "name": "showcase.quit"
         },
         "UiTransition": {
           "duration_sec": 0.12

@@ -153,7 +153,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, PreviousUnjitteredViewProj),
             PLANA_CPP_FIELD(GpuSceneGlobals, InverseViewProj),
             PLANA_CPP_FIELD(GpuSceneGlobals, CascadeViewProj),
-            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeSplitsViewZ),
+            PLANA_CPP_FIELD(GpuSceneGlobals, CascadeEndDistances),
             PLANA_CPP_FIELD(GpuSceneGlobals, SunDirectionAndIntensity),
             PLANA_CPP_FIELD(GpuSceneGlobals, SunColorAndIblIntensity),
             PLANA_CPP_FIELD(GpuSceneGlobals, SkyHorizonColor),
@@ -213,6 +213,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeCount),
             PLANA_CPP_FIELD(GpuSceneGlobals, ScreenReflectionBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonHairDepthBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, ToonFaceDepthBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, ShadingEyePosition),
             PLANA_CPP_FIELD(GpuSceneGlobals, FogParamsBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, FogIntegratedBindless),
@@ -238,7 +239,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, VertexBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, IndexBufferBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, InstanceBufferBindless),
-            PLANA_CPP_FIELD(GpuSceneGlobals, Reserved0),
+            PLANA_CPP_FIELD(GpuSceneGlobals, WaterRippleBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, WaterRippleCorner),
             PLANA_CPP_FIELD(GpuSceneGlobals, PatternOriginAndTime),
         }
     );

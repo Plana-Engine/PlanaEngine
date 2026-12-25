@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/gameplay/GameModule.h"
@@ -20,6 +19,11 @@ using FilmHeroWorld = gameplay::GameWorld<
 using ActHeroWorld = gameplay::GameWorld<
     world::Reads<HeroComponent, HeroFaceComponent, RosterResource, world::FixedTime>,
     world::Writes<world::TransformComponent, anim::ExpressionComponent>>;
+
+using GreetHeroWorld = gameplay::GameWorld<
+    world::Reads<HeroComponent, RosterResource>,
+    world::Writes<HeroGreetingComponent>,
+    world::Sends<anim::AnimationActionRequest>>;
 
 [[nodiscard]] f32 FollowRatio(f32 PerSec, f32 DeltaSec) {
     return 1.0f - std::exp(-PerSec * DeltaSec);
@@ -71,21 +75,18 @@ struct Face {
     f32 Relaxed = 0.0f;
     f32 Sad = 0.0f;
     f32 Surprised = 0.0f;
-    f32 Mouth = 0.0f;
 };
 
 [[nodiscard]] Face FaceFor(const HeroComponent& Hero, const HeroFaceComponent& Acting, const RosterResource& Shown) {
     if (Hero.Order != Shown.Hero || !Shown.ShowsRecord || Shown.Line >= Hero.Lines.size()) {
-        return Face{};
+        return Face{.Relaxed = Acting.Smile};
     }
     const HeroLine& Line = Hero.Lines[Shown.Line];
-    const f32 Wave = std::abs(std::sin(std::numbers::pi_v<f32> * Acting.MouthPerSec * Shown.LineSec));
     return Face{
         .Happy = Line.Happy,
         .Relaxed = Line.Relaxed,
         .Sad = Line.Sad,
         .Surprised = Line.Surprised,
-        .Mouth = Shown.Speaking ? Acting.MouthOpen * Wave : 0.0f,
     };
 }
 
@@ -110,7 +111,6 @@ void ActHero(ActHeroWorld& World) {
             Expression.RelaxedWeight += (Goal.Relaxed - Expression.RelaxedWeight) * Ratio;
             Expression.SadWeight += (Goal.Sad - Expression.SadWeight) * Ratio;
             Expression.SurprisedWeight += (Goal.Surprised - Expression.SurprisedWeight) * Ratio;
-            Expression.AaWeight = Goal.Mouth;
             const core::Degrees Turn = Hero.Order == Shown.Hero ? Shown.Turn : core::Degrees{};
             const core::Quat Facing = glm::angleAxis(core::ToRadians(Acting.Yaw + Turn).Value, core::Axis::Up);
             Turned.push_back(TurnedHero{.Entity = Entity, .Place = Place});
@@ -120,6 +120,22 @@ void ActHero(ActHeroWorld& World) {
     for (const TurnedHero& Hero : Turned) {
         World.Set(Hero.Entity, Hero.Place);
     }
+}
+
+// Greets every time the hero steps into view: when the page opens and when another hero is chosen.
+void GreetHero(GreetHeroWorld& World) {
+    const RosterResource& Shown = World.GetResource<RosterResource>();
+    World.Each<HeroComponent, HeroGreetingComponent>(
+        [&](world::EntityId Entity, const HeroComponent& Hero, HeroGreetingComponent& Greeting) {
+            const bool OnStage = Shown.Open && Hero.Order == Shown.Hero;
+            if (OnStage && !Greeting.OnStage) {
+                World.SendRequest(
+                    anim::AnimationActionRequest{.Target = World.MakeRef(Entity), .StateName = Greeting.StateName}
+                );
+            }
+            Greeting.OnStage = OnStage;
+        }
+    );
 }
 
 }  // namespace
@@ -156,15 +172,25 @@ const core::TypeDescriptor& RosterCameraComponent::DescribeType() {
 
 const core::TypeDescriptor& HeroFaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<HeroFaceComponent>("UI showcase: the hero on the stage acts the voice line")
+        core::TypeBuilder<HeroFaceComponent>("UI showcase: the hero on the stage shows the mood of the voice line")
             .Requires<anim::ExpressionComponent>()
             .Field("Yaw", &HeroFaceComponent::Yaw)
             .Describe("Where the hero looks before it is turned")
             .Field("FollowPerSec", &HeroFaceComponent::FollowPerSec)
-            .Field("MouthPerSec", &HeroFaceComponent::MouthPerSec)
-            .Describe("How often the mouth opens while the text runs")
-            .Field("MouthOpen", &HeroFaceComponent::MouthOpen)
-            .Describe("How wide, 0 to 1")
+            .Field("Smile", &HeroFaceComponent::Smile)
+            .Describe("Relaxed weight while no line is read")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& HeroGreetingComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<HeroGreetingComponent>("UI showcase: the hero greets when it steps into view")
+            .Requires<HeroComponent>()
+            .Field("StateName", &HeroGreetingComponent::StateName)
+            .Describe("State of the hero's animation graph")
+            .Field("OnStage", &HeroGreetingComponent::OnStage)
+            .Transient()
             .Build();
     return Descriptor;
 }
@@ -172,6 +198,7 @@ const core::TypeDescriptor& HeroFaceComponent::DescribeType() {
 void RegisterRosterStageComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<RosterCameraComponent>();
     Components.RegisterComponent<HeroFaceComponent>();
+    Components.RegisterComponent<HeroGreetingComponent>();
 }
 
 void RegisterRosterStageSystems(gameplay::GameSystemRegistrar& Systems) {
@@ -181,6 +208,7 @@ void RegisterRosterStageSystems(gameplay::GameSystemRegistrar& Systems) {
          .After = {"gameplay.camera_rig", "showcase.update_roster", "showcase.film_bench"}},
         ActHero
     );
+    Systems.Add({.Name = "showcase.greet_hero", .Stage = world::SystemStage::Gameplay}, GreetHero);
     Systems.Add(
         {.Name = "showcase.film_hero", .Stage = world::SystemStage::Gameplay, .After = {"showcase.act_hero"}},
         FilmHero

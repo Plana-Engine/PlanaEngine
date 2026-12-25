@@ -1,38 +1,45 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Agent)
 add_library(plana_agent STATIC
-    src/AgentAssetTools.cpp
     src/AgentAuth.cpp
-    src/AiChatRestart.cpp
-    src/AiChatCodeCheckpoint.cpp
-    src/AiChatReloadNotice.cpp
-    src/AiChatSession.cpp
-    src/AgentCaptureCompare.cpp
-    src/AgentCaptureTools.cpp
-    src/AgentDebugTools.cpp
     src/AgentDispatcher.cpp
-    src/AgentEntityTools.cpp
-    src/AgentParticleTools.cpp
-    src/AgentPlaytest.cpp
-    src/AgentPrefabTools.cpp
-    src/AgentReplay.cpp
-    src/AgentSceneTools.cpp
-    src/AgentSimTools.cpp
-    src/EditorCommandRegistry.cpp
-    src/AgentToolParams.cpp
-    src/UndoStack.cpp
-    src/UnsavedEditsFile.cpp
-    src/WorldEditor.cpp
-    src/ImageSheet.cpp
-    src/JsonRpcFraming.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
+    src/AiAgentInstaller.cpp
+    src/AiChatCodeCheckpoint.cpp
+    src/AiChatReloadNotice.cpp
+    src/AiChatRestart.cpp
+    src/AiChatSession.cpp
+    src/AssetCommands.cpp
+    src/CaptureCommands.cpp
+    src/CaptureCompareCommand.cpp
+    src/CommandTargets.cpp
+    src/DebugCommands.cpp
+    src/EditHistoryCommands.cpp
+    src/EditorCommandRegistry.cpp
+    src/EngineCommands.cpp
+    src/EntityCommands.cpp
+    src/EntityLinkNames.cpp
+    src/ImageSheet.cpp
+    src/JsonRpcFraming.cpp
+    src/MaterialCommands.cpp
     src/MaterialOverrides.cpp
+    src/McpHttp.cpp
     src/McpServerBridge.cpp
     src/Mp4Metadata.cpp
+    src/ParticleCommands.cpp
+    src/PlaytestCommand.cpp
     src/RecordingMetadata.cpp
+    src/ReplayCommands.cpp
+    src/SceneCommands.cpp
     src/SceneRecorder.cpp
     src/Screenshot.cpp
-    src/SocketSubsystem.cpp
+    src/SimulationCommands.cpp
+    src/Socket.cpp
+    src/TuningCommands.cpp
+    src/UndoStack.cpp
+    src/UnsavedEditsFile.cpp
+    src/WorldCommands.cpp
+    src/WorldEditor.cpp
 )
 add_library(plana::agent ALIAS plana_agent)
 
@@ -47,6 +54,7 @@ target_link_libraries(plana_agent
         plana::platform
         plana::world
     PRIVATE
+        plana::audio
         plana::render
         plana::render_extract
         plana::runtime

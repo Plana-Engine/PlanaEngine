@@ -55,92 +55,16 @@ void Renderer::ImplState::CreateSharedSamplers() {
     );
 }
 
-bool Renderer::ImplState::CreateSkyCubes(const SkyCubeSizes& Sizes) {
-    const auto Recreate =
-        [this](rhi::TextureHandle& Cube, u32& Bindless, u32 Dimension, u32 MipLevels, const char* Name) {
-            if (Cube.IsValid()) {
-                RhiDevice.UnregisterBindlessCubemap(Bindless);
-                RhiDevice.DestroyTexture(Cube);
-            }
-            Cube = RhiDevice.CreateTexture(
-                rhi::TextureDescription{
-                    .Width = Dimension,
-                    .Height = Dimension,
-                    .MipLevels = MipLevels,
-                    .ArrayLayers = 6,
-                    .Dimension = rhi::TextureDimension::TextureCube,
-                    .PixelFormat = rhi::Format::RGBA16Float,
-                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-                    .DebugName = Name,
-                }
-            );
-            Bindless = Cube.IsValid() ? RhiDevice.RegisterBindlessCubemap(Cube, LinearClampSampler)
-                                      : rhi::Device::InvalidBindlessIndex;
-            return Cube.IsValid();
-        };
-    const bool Created =
-        Recreate(Ibl.SkyCubeTexture, Ibl.SkyCubeBindless, Sizes.SkyDimension, Sizes.SkyMips, "IblSkyCubemap") &&
-        Recreate(
-            Ibl.PrefilteredCubeTexture,
-            Ibl.PrefilteredCubeBindless,
-            Sizes.PrefilterDimension,
-            PrefilterCubeMips,
-            "IblPrefilteredCubemap"
-        );
-    Ibl.CubeSizes = Created ? Sizes : SkyCubeSizes{};
-    return Created;
+bool Renderer::ImplState::CreateInitialGpuResources(core::UVec2 TargetSize) {
+    const rhi::SamplerHandle MaterialSampler = EnsureMaterialSampler(RenderPostProcessSettings{}.TextureMaxAnisotropy);
+    return RecreateRenderTargets(TargetSize.x, TargetSize.y) && EnsureShadowMapArray(Shadows.ShadowMapResolution) &&
+        AssetCache.Initialize(RhiDevice, MaterialSampler) && CreateIblTextures() && CreateDrawCountBuffers() &&
+        CreateAutoExposureBuffers() && EnsureInstanceAndIndirectCapacity(InitialMaxInstances);
 }
 
-bool Renderer::ImplState::CreateIblTextures() {
-    if (!CreateSkyCubes(GradientSkyCubes(RenderAdvancedSettings{}.SkyGradientCubeResolution))) {
-        return false;
-    }
-    Ibl.IrradianceCubeTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = IrradianceCubeDimension,
-            .Height = IrradianceCubeDimension,
-            .MipLevels = 1,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblIrradianceCubemap",
-        }
-    );
-    Ibl.BrdfLutTexture = RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = BrdfLutDimension,
-            .Height = BrdfLutDimension,
-            .MipLevels = 1,
-            .Dimension = rhi::TextureDimension::Texture2D,
-            .PixelFormat = rhi::Format::RG16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblBrdfLut",
-        }
-    );
-    if (!Ibl.IrradianceCubeTexture.IsValid() || !Ibl.BrdfLutTexture.IsValid()) {
-        return false;
-    }
-
-    Ibl.IrradianceCubeBindless = RhiDevice.RegisterBindlessCubemap(Ibl.IrradianceCubeTexture, LinearClampSampler);
-    Ibl.BrdfLutBindless = RhiDevice.RegisterBindlessTexture(Ibl.BrdfLutTexture, LinearClampSampler);
-    return true;
-}
-
-bool Renderer::ImplState::CreateFrameRingBuffers() {
-    if (!FrameBuffers.ToneCurveRing.Ensure(RhiDevice, sizeof(RenderToneCurveSettings), "ToneCurve")) {
-        return false;
-    }
-    for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
-        FrameBuffers.GlobalsBuffers[Slot] = RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = sizeof(GpuSceneGlobals),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::CpuToGpu,
-                .DebugName = "PbrSceneGlobalsBuffer",
-            }
-        );
-        const bool DrawCountsCreated = FrameBuffers.DrawCountBuffers[Slot].Create(
+bool Renderer::ImplState::CreateDrawCountBuffers() {
+    return std::ranges::all_of(FrameBuffers.DrawCountBuffers, [this](GraphBuffer& DrawCounts) {
+        return DrawCounts.Create(
             RhiDevice,
             rhi::BufferDescription{
                 .SizeBytes = interop::IndirectViewCount * sizeof(u32),
@@ -150,12 +74,7 @@ bool Renderer::ImplState::CreateFrameRingBuffers() {
                 .DebugName = "PbrIndirectDrawCounts",
             }
         );
-        if (!FrameBuffers.GlobalsBuffers[Slot].IsValid() || !DrawCountsCreated) {
-            return false;
-        }
-        FrameBuffers.GlobalsBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(FrameBuffers.GlobalsBuffers[Slot]);
-    }
-    return true;
+    });
 }
 
 bool Renderer::ImplState::CreateAutoExposureBuffers() {

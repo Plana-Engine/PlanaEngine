@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "RendererPipelines.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -23,21 +24,19 @@ namespace plana::render {
     return std::format("{}.{}.{}.spv", Recipe.ModuleName, Recipe.EntryPoint, core::EnumName(Recipe.Stage));
 }
 
+// Keeps the whole content path, so that no two shaders share a file:
+// game://shaders/wave.slang -> custom/game/shaders/wave.slang.FragmentMain.Fragment.spv
 [[nodiscard]] inline std::string CookedCustomShaderFileName(
     std::string_view CustomShaderPath,
     std::string_view EntryPoint
 ) {
-    std::string Sanitized;
-    Sanitized.reserve(CustomShaderPath.size());
-    for (const char Character : CustomShaderPath) {
-        if ((Character >= 'a' && Character <= 'z') || (Character >= 'A' && Character <= 'Z') ||
-            (Character >= '0' && Character <= '9') || Character == '_' || Character == '-') {
-            Sanitized.push_back(Character);
-        } else {
-            Sanitized.push_back('_');
-        }
-    }
-    return std::format("custom/{}.{}.Fragment.spv", Sanitized, EntryPoint);
+    const usize Scheme = CustomShaderPath.find("://");
+    return std::format(
+        "custom/{}/{}.{}.Fragment.spv",
+        CustomShaderPath.substr(0, Scheme),
+        CustomShaderPath.substr(Scheme + 3u),
+        EntryPoint
+    );
 }
 
 class ShaderLoader {

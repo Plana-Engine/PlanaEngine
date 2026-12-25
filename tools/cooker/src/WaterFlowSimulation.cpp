@@ -16,6 +16,7 @@ constexpr f32 CourantNumber = 0.25f;  // the largest that keeps depth from going
 constexpr f32 MaxStepSec = 0.05f;
 constexpr f32 MinmodSharpness = 1.3f;
 constexpr usize ReachPerStage = 2;  // a stage changes a cell by what is within two cells of it
+constexpr usize ReachPerStep = 2u * ReachPerStage;
 constexpr u32 MinRowsPerStrip = 8;
 
 constexpr f64 FirstAverageSec = 10.0;
@@ -190,6 +191,7 @@ WaterFlowSimulation::WaterFlowSimulation(const WaterTerrain& Terrain, f32 InMann
     , CellCountZ(Terrain.CellCountZ)
     , Stride(static_cast<usize>(Terrain.CellCountX) + 2u)
     , CellSizeM(Terrain.CellSizeM)
+    , MinXzM(Terrain.MinXzM)
     , HeightOffsetM(std::numeric_limits<f32>::max())
     , ManningRoughness(InManningRoughness)
     , Jobs(&InJobs) {
@@ -204,6 +206,7 @@ WaterFlowSimulation::WaterFlowSimulation(const WaterTerrain& Terrain, f32 InMann
     Current.resize(CellCount);
     Next.resize(CellCount);
     Sums.resize(CellCount);
+    Reached.resize(static_cast<usize>(CellCountZ) + 2u);
     MakeStrips();
     for (usize Z = 0; Z < CellCountZ; ++Z) {
         for (usize X = 0; X < CellCountX; ++X) {
@@ -248,6 +251,7 @@ core::Result<WaterFlowSimulation> WaterFlowSimulation::Create(
         const f32 AreaM2 = static_cast<f32>(Cells.size()) * Terrain.CellSizeM * Terrain.CellSizeM;
         for (const usize Index : Cells) {
             Simulation.SourceDepthPerSec[Index] += Source.FlowCubicMPerSec / AreaM2;
+            Simulation.WidenReach(Index);
         }
     }
     return Simulation;
@@ -257,6 +261,39 @@ void WaterFlowSimulation::FillTo(f32 SurfaceHeightM) {
     for (usize Index = 0; Index < Current.size(); ++Index) {
         if (HasGround[Index] != 0u) {
             Current[Index] = State{.Depth = std::max(SurfaceHeightM - HeightOffsetM - Ground[Index], 0.0f)};
+            WidenReach(Index);
+        }
+    }
+    NextStepSec = 0.0f;
+}
+
+void WaterFlowSimulation::StartFrom(const WaterTerrain& OtherTerrain, std::span<const WaterAverageCell> OtherCells) {
+    const core::Vec2 OtherLast{
+        static_cast<f32>(OtherTerrain.CellCountX - 1u),
+        static_cast<f32>(OtherTerrain.CellCountZ - 1u),
+    };
+    for (usize Z = 0; Z < CellCountZ; ++Z) {
+        for (usize X = 0; X < CellCountX; ++X) {
+            const core::Vec2 CenterXzM =
+                MinXzM + (core::Vec2{static_cast<f32>(X), static_cast<f32>(Z)} + 0.5f) * CellSizeM;
+            const core::Vec2 OtherCell = glm::clamp(
+                glm::floor((CenterXzM - OtherTerrain.MinXzM) / OtherTerrain.CellSizeM),
+                core::Vec2{0.0f},
+                OtherLast
+            );
+            const usize Other =
+                static_cast<usize>(OtherCell.y) * OtherTerrain.CellCountX + static_cast<usize>(OtherCell.x);
+            const usize Index = (Z + 1u) * Stride + X + 1u;
+            const WaterAverageCell& Water = OtherCells[Other];
+            Current[Index] = State{};
+            if (HasGround[Index] == 0u || Water.DepthM <= DryDepthM) {
+                continue;
+            }
+            const f32 SurfaceHeightM = OtherTerrain.GroundHeightsM[Other].value_or(0.0f) + Water.DepthM;
+            const f32 DepthM = std::max(SurfaceHeightM - HeightOffsetM - Ground[Index], 0.0f);
+            const core::Vec2 DischargeXz = Water.DischargeXzSquareMPerSec * (DepthM / Water.DepthM);
+            Current[Index] = State{.Depth = DepthM, .DischargeX = DischargeXz.x, .DischargeZ = DischargeXz.y};
+            WidenReach(Index);
         }
     }
     NextStepSec = 0.0f;
@@ -270,15 +307,37 @@ f64 WaterFlowSimulation::MeasureVolumeCubicM() const {
     return DepthSum * static_cast<f64>(CellSizeM) * static_cast<f64>(CellSizeM);
 }
 
+WaterFlowSimulation::Columns WaterFlowSimulation::Join(const Columns& A, const Columns& B) noexcept {
+    if (A.Begin == A.End || B.Begin == B.End) {
+        return A.Begin == A.End ? B : A;
+    }
+    return Columns{.Begin = std::min(A.Begin, B.Begin), .End = std::max(A.End, B.End)};
+}
+
+void WaterFlowSimulation::WidenReach(usize WetIndex) {
+    const usize WetRow = WetIndex / Stride;
+    const usize WetColumn = WetIndex % Stride;
+    const usize FirstRow = WetRow > ReachPerStep ? WetRow - ReachPerStep : 0u;
+    const usize LastRow = std::min(WetRow + ReachPerStep, static_cast<usize>(CellCountZ) + 1u);
+    for (usize Row = FirstRow; Row <= LastRow; ++Row) {
+        Reached[Row] = Join(
+            Reached[Row],
+            Columns{
+                .Begin = WetColumn > ReachPerStep ? WetColumn - ReachPerStep : 1u,
+                .End = std::min(WetColumn + ReachPerStep, static_cast<usize>(CellCountX)) + 1u,
+            }
+        );
+    }
+}
+
 void WaterFlowSimulation::MakeStrips() {
-    const u32 StripCount = std::clamp(CellCountZ / MinRowsPerStrip, 1u, 2u * std::max(Jobs->GetWorkerCount(), 1u));
+    const u32 StripCount = std::clamp(CellCountZ / MinRowsPerStrip, 1u, 4u * (Jobs->GetWorkerCount() + 1u));
     for (u32 Index = 0; Index < StripCount; ++Index) {
         Strip Rows{};
         Rows.BeginRow = 1u + static_cast<usize>(CellCountZ) * Index / StripCount;
         Rows.EndRow = 1u + static_cast<usize>(CellCountZ) * (Index + 1u) / StripCount;
-        constexpr usize Reach = 2u * ReachPerStage;
-        const usize FirstRow = Rows.BeginRow > Reach ? Rows.BeginRow - Reach : 0u;
-        const usize LastRow = std::min(Rows.EndRow + Reach, static_cast<usize>(CellCountZ) + 2u);
+        const usize FirstRow = Rows.BeginRow > ReachPerStep ? Rows.BeginRow - ReachPerStep : 0u;
+        const usize LastRow = std::min(Rows.EndRow + ReachPerStep, static_cast<usize>(CellCountZ) + 2u);
         Rows.FirstIndex = FirstRow * Stride;
         const usize Size = (LastRow - FirstRow) * Stride;
         Rows.Predicted.resize(Size);
@@ -293,43 +352,46 @@ void WaterFlowSimulation::MakeStrips() {
 void WaterFlowSimulation::MeasureFluxes(std::span<const State> From, usize BeginRow, usize EndRow, Strip& Rows) const {
     const usize FirstFlowRow = BeginRow > ReachPerStage ? BeginRow - ReachPerStage : 0u;
     const usize LastFlowRow = std::min(EndRow + ReachPerStage, static_cast<usize>(CellCountZ) + 2u);
-    for (usize Index = FirstFlowRow * Stride - Rows.FirstIndex; Index < LastFlowRow * Stride - Rows.FirstIndex;
-         ++Index) {
-        const State& Cell = From[Index];
-        const f32 PerDepth = Cell.Depth > DryDepthM ? 1.0f / Cell.Depth : 0.0f;
-        Rows.Flows[Index] = Flow{
-            .Depth = Cell.Depth,
-            .VelocityX = Cell.DischargeX * PerDepth,
-            .VelocityZ = Cell.DischargeZ * PerDepth,
-        };
+    for (usize Row = FirstFlowRow; Row < LastFlowRow; ++Row) {
+        const usize RowStart = Row * Stride - Rows.FirstIndex;
+        for (usize Index = RowStart + Reached[Row].Begin; Index < RowStart + Reached[Row].End; ++Index) {
+            const State& Cell = From[Index];
+            const f32 PerDepth = Cell.Depth > DryDepthM ? 1.0f / Cell.Depth : 0.0f;
+            Rows.Flows[Index] = Flow{
+                .Depth = Cell.Depth,
+                .VelocityX = Cell.DischargeX * PerDepth,
+                .VelocityZ = Cell.DischargeZ * PerDepth,
+            };
+        }
     }
 
-    const auto MeasureRow = [&](usize Row, std::vector<CellSides>& Out) {
-        for (usize X = 0; X < CellCountX; ++X) {
-            const bool InsideGrid = Row > 0u && Row <= CellCountZ;
-            Out[X] = InsideGrid ? Kernel::Sides<false>(*this, Rows, Row * Stride + X + 1u) : CellSides{};
+    // Nothing flows through the faces around the reached cells, so only the faces before each of them are measured.
+    std::vector<CellSides> Before(Stride);
+    std::vector<CellSides> After(Stride);
+    const auto MeasureRow = [&](usize Row, const Columns& Span, std::vector<CellSides>& Out) {
+        const bool InsideGrid = Row > 0u && Row <= CellCountZ;
+        for (usize X = Span.Begin; X < Span.End; ++X) {
+            Out[X] = InsideGrid ? Kernel::Sides<false>(*this, Rows, Row * Stride + X) : CellSides{};
         }
     };
-    std::vector<CellSides> Before(CellCountX);
-    std::vector<CellSides> After(CellCountX);
-    MeasureRow(BeginRow - 1u, Before);
+    MeasureRow(BeginRow - 1u, Reached[BeginRow], Before);
     for (usize Row = BeginRow; Row <= EndRow; ++Row) {
-        const usize RowStart = Row * Stride + 1u;
-        MeasureRow(Row, After);
-        for (usize X = 0; X < CellCountX; ++X) {
-            Rows.FluxesZ[RowStart + X - Rows.FirstIndex] = Kernel::Flux(Before[X], After[X]);
+        const Columns& Span = Reached[Row];
+        MeasureRow(Row, Row < EndRow ? Join(Span, Reached[Row + 1u]) : Span, After);
+        for (usize X = Span.Begin; X < Span.End; ++X) {
+            Rows.FluxesZ[Row * Stride + X - Rows.FirstIndex] = Kernel::Flux(Before[X], After[X]);
         }
         std::swap(Before, After);
     }
     for (usize Row = BeginRow; Row < EndRow; ++Row) {
-        const usize RowStart = Row * Stride + 1u;
+        const Columns& Span = Reached[Row];
         CellSides Left{};
-        for (usize X = 0; X < CellCountX; ++X) {
-            const CellSides Right = Kernel::Sides<true>(*this, Rows, RowStart + X);
-            Rows.FluxesX[RowStart + X - Rows.FirstIndex] = Kernel::Flux(Left, Right);
+        for (usize X = Span.Begin; X < Span.End; ++X) {
+            const CellSides Right = Kernel::Sides<true>(*this, Rows, Row * Stride + X);
+            Rows.FluxesX[Row * Stride + X - Rows.FirstIndex] = Kernel::Flux(Left, Right);
             Left = Right;
         }
-        Rows.FluxesX[RowStart + CellCountX - Rows.FirstIndex] = Kernel::Flux(Left, CellSides{});
+        Rows.FluxesX[Row * Stride + Span.End - Rows.FirstIndex] = Kernel::Flux(Left, CellSides{});
     }
 }
 
@@ -344,7 +406,7 @@ void WaterFlowSimulation::AddStage(
     MeasureFluxes(From, BeginRow, EndRow, Rows);
     const f32 StepPerCell = StepSec / CellSizeM;
     for (usize Row = BeginRow; Row < EndRow; ++Row) {
-        for (usize Index = Row * Stride + 1u; Index <= Row * Stride + CellCountX; ++Index) {
+        for (usize Index = Row * Stride + Reached[Row].Begin; Index < Row * Stride + Reached[Row].End; ++Index) {
             if (HasGround[Index] == 0u) {
                 continue;
             }
@@ -388,21 +450,23 @@ f32 WaterFlowSimulation::AdvanceStrip(f32 StepSec, f64 AverageWeight, Strip& Row
     AddStage(Rows.Predicted, StepSec, Rows.BeginRow, Rows.EndRow, Rows, Rows.Corrected);
 
     f32 Fastest = 0.0f;
-    for (usize Index = Rows.BeginRow * Stride; Index < Rows.EndRow * Stride; ++Index) {
-        const State& Old = Current[Index];
-        const State& End = Rows.Corrected[Index - Rows.FirstIndex];
-        State New{.Depth = 0.5f * (Old.Depth + End.Depth)};
-        if (New.Depth > DryDepthM) {
-            New.DischargeX = 0.5f * (Old.DischargeX + End.DischargeX);
-            New.DischargeZ = 0.5f * (Old.DischargeZ + End.DischargeZ);
-            Sum& Total = Sums[Index];
-            Total.Depth += AverageWeight * static_cast<f64>(New.Depth);
-            Total.DischargeX += AverageWeight * static_cast<f64>(New.DischargeX);
-            Total.DischargeZ += AverageWeight * static_cast<f64>(New.DischargeZ);
-            const f32 Discharge = std::max(std::abs(New.DischargeX), std::abs(New.DischargeZ));
-            Fastest = std::max(Fastest, Discharge / New.Depth + std::sqrt(GravityMps2 * New.Depth));
+    for (usize Row = Rows.BeginRow; Row < Rows.EndRow; ++Row) {
+        for (usize Index = Row * Stride + Reached[Row].Begin; Index < Row * Stride + Reached[Row].End; ++Index) {
+            const State& Old = Current[Index];
+            const State& End = Rows.Corrected[Index - Rows.FirstIndex];
+            State New{.Depth = 0.5f * (Old.Depth + End.Depth)};
+            if (New.Depth > DryDepthM) {
+                New.DischargeX = 0.5f * (Old.DischargeX + End.DischargeX);
+                New.DischargeZ = 0.5f * (Old.DischargeZ + End.DischargeZ);
+                Sum& Total = Sums[Index];
+                Total.Depth += AverageWeight * static_cast<f64>(New.Depth);
+                Total.DischargeX += AverageWeight * static_cast<f64>(New.DischargeX);
+                Total.DischargeZ += AverageWeight * static_cast<f64>(New.DischargeZ);
+                const f32 Discharge = std::max(std::abs(New.DischargeX), std::abs(New.DischargeZ));
+                Fastest = std::max(Fastest, Discharge / New.Depth + std::sqrt(GravityMps2 * New.Depth));
+            }
+            Next[Index] = New;
         }
-        Next[Index] = New;
     }
     return Fastest;
 }
@@ -412,6 +476,21 @@ f32 WaterFlowSimulation::StepOnce(f32 StepSec, f64 AverageWeight) {
         Strips[Index].FastestWave = AdvanceStrip(StepSec, AverageWeight, Strips[Index]);
     }));
     std::swap(Current, Next);
+    for (usize Row = 1; Row <= CellCountZ; ++Row) {
+        const Columns Span = Reached[Row];
+        usize First = Span.Begin;
+        while (First < Span.End && Current[Row * Stride + First].Depth == 0.0f) {
+            ++First;
+        }
+        usize Last = Span.End;
+        while (Last > First && Current[Row * Stride + Last - 1u].Depth == 0.0f) {
+            --Last;
+        }
+        if (First < Last) {
+            WidenReach(Row * Stride + First);
+            WidenReach(Row * Stride + Last - 1u);
+        }
+    }
     return std::ranges::max(Strips, {}, &Strip::FastestWave).FastestWave;
 }
 

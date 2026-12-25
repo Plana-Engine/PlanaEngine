@@ -54,7 +54,7 @@ public:
             if (const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Name)) {
                 InOutValue = *Parsed;
             } else {
-                FailUnknownName(Key, *Name, EnumNameList<EnumType>());
+                FailUnknownName(Key, *Name, EnumNames<EnumType>);
             }
         }
     }
@@ -70,7 +70,7 @@ public:
                 Fail(Key, Checked.error().Message);
                 return;
             }
-            InOutValue = AssetPath<Kind>(*Text);
+            InOutValue = AssetPath<Kind>::FromData(*Text);
         }
     }
 
@@ -85,7 +85,7 @@ public:
                 Fail(Key, Checked.error().Message);
                 return;
             }
-            Parsed.emplace_back(Text);
+            Parsed.push_back(AssetPath<Kind>::FromData(Text));
         }
         if (Has(Key) && !HasError()) {
             InOutValue = std::move(Parsed);
@@ -181,16 +181,6 @@ private:
         }
     }
     void FailUnknownName(std::string_view Key, std::string_view Name, std::span<const std::string_view> Known);
-
-    template <typename EnumType>
-    [[nodiscard]] static std::vector<std::string_view> EnumNameList() {
-        std::vector<std::string_view> Names;
-        Names.reserve(EnumValues<EnumType>.size());
-        for (const EnumType Value : EnumValues<EnumType>) {
-            Names.push_back(EnumName(Value));
-        }
-        return Names;
-    }
 
     const Json& Object;
     std::string Path;

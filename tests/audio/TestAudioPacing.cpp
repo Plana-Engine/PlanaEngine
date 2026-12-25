@@ -89,7 +89,8 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     REQUIRE(Engine.Initialize({}));
     CHECK_FALSE(Engine.IsDeviceRunning());
     const std::vector<f32> Signal = MakeRamp(4000);
-    const core::Result<audio::AudioStreamHandle> StreamOpened = Engine.OpenStreamFromPcm(Signal, 2, "ramp");
+    const core::Result<audio::AudioStreamHandle> StreamOpened =
+        Engine.OpenStreamFromPcm(Signal, 2, audio::SoundCategory::Effects, "ramp");
     if (!StreamOpened) {
         FAIL(StreamOpened.error().Message);
     }

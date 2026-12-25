@@ -11,8 +11,8 @@
 
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
-set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src tests content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos local cooked)
+set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src content)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config fonts localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
 set(_PLANA_ENGINE_EXPORTS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/WriteEngineExports.cmake")
@@ -162,12 +162,24 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,jpg,jpeg,tga,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
     )
     add_dependencies(${EXECUTABLE} plana_stage_${NAME}_content)
+    # Shipping builds cook elsewhere; plana_cooker --package checks the names there.
+    if(TARGET plana_cook_default_assets AND NOT PLANA_SHIPPING)
+        add_custom_target(plana_check_${NAME}_names
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --check-game "${CMAKE_CURRENT_SOURCE_DIR}"
+                --input "${CMAKE_SOURCE_DIR}/content"
+            COMMENT "Checking the engine assets that game project '${NAME}' names"
+            VERBATIM
+        )
+        add_dependencies(plana_check_${NAME}_names plana_cooker plana_cook_default_assets)
+        add_dependencies(${EXECUTABLE} plana_check_${NAME}_names)
+    endif()
 endfunction()
 
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
@@ -262,10 +274,10 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm), material instances (.material.json) and videos
-# (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
-# game://<path without extension>, and sounds (.wav/.mp3/.flac, to Opus .paudio) to game://<path with extension>, the
-# path sound cues and sequences name.
+# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances
+# (.material.json), rivers (.water.json) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under
+# content/ (minus local/ and cooked/) to the keys game://<path without extension>, and sounds (.wav/.mp3/.flac, to Opus
+# .paudio) to game://<path with extension>, the path sound cues and sequences name.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -276,6 +288,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"
+        "${CONTENT_DIR}/*.fbx"
         "${CONTENT_DIR}/*.material.json"
         "${CONTENT_DIR}/*.wav"
         "${CONTENT_DIR}/*.mp3"
@@ -289,6 +302,8 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
+    file(GLOB_RECURSE _rivers_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.water.json")
+    list(FILTER _rivers_rel EXCLUDE REGEX "^(local|cooked)/")
     # A model's or an image's <name>.cook.json is read by its cook, so a change to it alone must cook again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
@@ -305,43 +320,73 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     endif()
     if(PLANA_SHIPPING)
         set(_cooked_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked")
-        set(_compression --compress-textures)
+        set(_stamp_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked_stamps")
     else()
         set(_cooked_dir "${CONTENT_DIR}/cooked")
-        set(_compression "")
+        set(_stamp_dir "${_cooked_dir}/stamps")
     endif()
-    set(_sources "")
-    set(_commands "")
+    # Only the files say which images, sidecars and buffers a model reads and which parents a material has, so each
+    # model and material depends on all of them.
+    file(GLOB_RECURSE _buffers CONFIGURE_DEPENDS "${CONTENT_DIR}/*.bin" "${CONTENT_DIR}/*.avatar.json")
+    list(FILTER _buffers EXCLUDE REGEX "/content/(local|cooked)/")
+    set(_referenced_rel "${_sources_rel}")
+    list(FILTER _referenced_rel INCLUDE REGEX "\\.(png|jpg|jpeg|tga|material\\.json)$")
+    list(TRANSFORM _referenced_rel PREPEND "${CONTENT_DIR}/" OUTPUT_VARIABLE _referenced)
+    set(_stamps "")
     foreach(_rel IN LISTS _sources_rel)
+        set(_reads "")
         if(_rel MATCHES "\\.material\\.json$")
             string(REGEX REPLACE "\\.material\\.json$" "" _key "${_rel}")
+            set(_reads ${_referenced})
         elseif(_rel MATCHES "\\.(wav|mp3|flac)$")
             set(_key "${_rel}")
         else()
             string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
+            if(_rel MATCHES "\\.(gltf|glb|vrm|fbx)$")
+                set(_reads ${_referenced} ${_sidecars} ${_buffers})
+            endif()
         endif()
-        list(APPEND _sources "${CONTENT_DIR}/${_rel}")
-        list(APPEND _commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${CONTENT_DIR}/${_rel}"
-                --output "${_cooked_dir}"
-                --prefix "game://${_key}"
-                ${_compression}
+        plana_cook_asset(_stamps
+            SOURCE "${CONTENT_DIR}/${_rel}"
+            KEY "game://${_key}"
+            COOKED_DIR "${_cooked_dir}"
+            STAMP_DIR "${_stamp_dir}"
+            DEPENDS ${_reads}
         )
     endforeach()
-    set(_manifest "${_cooked_dir}/asset_manifest.json")
+    # A river is simulated over a cooked model, and only its file says which.
+    set(_before_rivers ${_stamps})
+    foreach(_rel IN LISTS _rivers_rel)
+        string(REGEX REPLACE "\\.water\\.json$" "" _key "${_rel}")
+        plana_cook_asset(_stamps
+            SOURCE "${CONTENT_DIR}/${_rel}"
+            KEY "game://${_key}"
+            COOKED_DIR "${_cooked_dir}"
+            STAMP_DIR "${_stamp_dir}"
+            DEPENDS ${_before_rivers}
+        )
+    endforeach()
+    # A stamp without a source is from a removed or renamed one. Its assets are still in the manifest, which does not say
+    # what they were cooked from, so cook everything into a new one.
+    file(GLOB _old_stamps "${_stamp_dir}/*.stamp")
+    list(REMOVE_ITEM _old_stamps ${_stamps})
+    if(_old_stamps)
+        file(REMOVE_RECURSE "${_stamp_dir}")
+        file(REMOVE "${_cooked_dir}/asset_manifest.json")
+    endif()
+    set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
     add_custom_command(
-        OUTPUT "${_manifest}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cooked_dir}"
-        ${_commands}
+        OUTPUT "${_staged_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
-        DEPENDS plana_cooker ${_sources} ${_sidecars}
-        COMMENT "Cooking the images, models, sounds and videos of game project '${NAME}' into ${_cooked_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${_staged_stamp}"
+        DEPENDS ${_stamps}
+        COMMENT "Staging the cooked images, models, sounds and videos of game project '${NAME}'"
         VERBATIM
     )
-    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_manifest}")
+    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_staged_stamp}")
+    add_dependencies(plana_cook_${NAME}_content plana_cooker_stamp)
     add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_content)
 endfunction()
 
@@ -458,6 +503,9 @@ function(plana_add_game_project)
         endif()
         plana_add_game_library(
             ${_game_library} ${_executable} ${_module_target} "${_module_header}" "${_module_class}")
+        plana_record_build(${_executable} ${_game_library})
+    else()
+        plana_record_build(${_executable} ${_executable})
     endif()
 
     set(_content_dir "")
@@ -474,10 +522,10 @@ function(plana_add_game_project)
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
 endfunction()
 
-# Links every discovered game module library to TARGET and generates plana/games/AllGameModules.h so tests
-# (e.g. the static content audit) reach every game without a hand-kept list.
-function(plana_link_all_game_modules TARGET)
-    get_property(_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
+# Links the module libraries of the games named after TARGET and generates plana/games/AllGameModules.h of them, so tests
+# (e.g. the static content audit) reach every linked game without a hand-kept list.
+function(plana_link_game_modules TARGET)
+    set(_projects ${ARGN})
     list(LENGTH _projects _count)
     set(_module_targets "")
     set(_includes "")
@@ -491,7 +539,7 @@ function(plana_link_all_game_modules TARGET)
         string(APPEND _entries "    Modules.push_back(std::make_unique<${_module_class}>());\n")
     endforeach()
 
-    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/${TARGET}/include")
     set(_header "${_include_dir}/plana/games/AllGameModules.h")
     string(CONCAT _text
         "#pragma once\n\n"

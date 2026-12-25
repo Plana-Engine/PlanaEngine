@@ -27,9 +27,7 @@ void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Qu
     std::optional<core::Vec4> Wxyz;
     Reader.Read(Key, Wxyz);
     if (Wxyz) {
-        const core::Quat Raw{Wxyz->x, Wxyz->y, Wxyz->z, Wxyz->w};
-        const f32 LengthSquared = glm::dot(Raw, Raw);
-        OutQuat = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        OutQuat = core::SafeNormalizeQuat(core::Quat{Wxyz->x, Wxyz->y, Wxyz->z, Wxyz->w});
     }
 }
 
@@ -77,11 +75,11 @@ core::Json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
             if (Joint.MaxAngleRad > 0.0f) {
                 JointJson["max_angle_rad"] = Joint.MaxAngleRad;
             }
-            if (Joint.Rigid) {
+            if (Joint.TurnsWithParent) {
                 JointJson["rigid"] = true;
             }
-            if (Joint.PosePull > 0.0f) {
-                JointJson["pose_pull"] = Joint.PosePull;
+            if (Joint.PullTowardPose > 0.0f) {
+                JointJson["pose_pull"] = Joint.PullTowardPose;
             }
             if (!Joint.SideJointNames.empty()) {
                 JointJson["side_joints"] = Joint.SideJointNames;
@@ -130,14 +128,14 @@ void ReadSpringJoint(core::JsonObjectReader& Reader, SpringBoneJointDescription&
     Reader.Read("gravity_direction", Out.GravityDirection);
     Reader.Read("drag_force", Out.DragForce);
     Reader.Read("max_angle_rad", Out.MaxAngleRad);
-    Reader.Read("rigid", Out.Rigid);
-    Reader.Read("pose_pull", Out.PosePull);
+    Reader.Read("rigid", Out.TurnsWithParent);
+    Reader.Read("pose_pull", Out.PullTowardPose);
     Reader.Read("side_joints", Out.SideJointNames);
     Out.HitRadius = NonNegativeOr(Out.HitRadius, 0.0f);
     Out.Stiffness = NonNegativeOr(Out.Stiffness, 1.0f);
     Out.DragForce = std::clamp(Out.DragForce, 0.0f, 1.0f);
     Out.MaxAngleRad = NonNegativeOr(Out.MaxAngleRad, 0.0f);
-    Out.PosePull = std::clamp(Out.PosePull, 0.0f, 1.0f);
+    Out.PullTowardPose = std::clamp(Out.PullTowardPose, 0.0f, 1.0f);
 }
 
 void ReadSpring(core::JsonObjectReader& Reader, SpringBoneSpringDescription& Out) {

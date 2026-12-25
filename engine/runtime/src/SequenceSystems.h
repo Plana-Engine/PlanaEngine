@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
+#include "plana/world/Time.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -29,9 +31,11 @@ class World;
 namespace plana::runtime {
 
 struct RuntimeConfig;
+struct SequenceInfo;
 
 struct SequenceTrackCache {
     asset::AnimationLease Clip;
+    bool ClipFailed = false;
     audio::AudioStreamHandle Stream{};
     bool AudioFailed = false;
     bool StreamPlaying = false;
@@ -41,8 +45,6 @@ struct SequencePlayerCache {
     core::SequencePath Path;
     std::shared_ptr<const SequenceDescription> Loaded;
     std::vector<SequenceTrackCache> Tracks;
-    world::EntityId ViewCamera{};
-    bool ViewCameraWasActive = false;
 };
 
 class SequenceService;
@@ -50,6 +52,7 @@ class SequenceService;
 using SequenceWorld = world::SystemWorld<
     world::Reads<
         world::AudioClock,
+        world::FixedTime,
         world::SequencePlayerComponent,
         world::GlobalTransformComponent,
         world::DirectionalLightComponent>,
@@ -58,6 +61,7 @@ using SequenceWorld = world::SystemWorld<
         world::DirectionalLightRuntimeComponent,
         world::TransformComponent,
         world::CameraComponent,
+        world::CameraRuntimeComponent,
         world::ProjectionComponent,
         world::SequenceFinishedMessage,
         SequenceService,
@@ -86,9 +90,12 @@ public:
         return Sequences;
     }
 
-    // Whether a player shows its camera, which it gives back when the sequence ends.
-    [[nodiscard]] bool HoldsViewCamera() const noexcept;
     [[nodiscard]] bool LocksPlayerInput(const world::World& SourceWorld) const;
+    [[nodiscard]] std::optional<SequenceInfo> Describe(
+        world::EntityId Player,
+        const asset::AssetManager& Assets,
+        const audio::AudioEngine& Audio
+    ) const;
 
 private:
     SequenceLibrary Sequences;

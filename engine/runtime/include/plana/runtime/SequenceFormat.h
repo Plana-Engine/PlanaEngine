@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/audio/SoundCategory.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -36,7 +37,11 @@ struct SequenceTrack {
     core::AnimationClipPath Clip;
     std::vector<SequenceKey> Keys;
     core::SoundPath Sound;
+    // Audio tracks only: the volume setting they follow; Music when left out.
+    std::optional<audio::SoundCategory> SoundCategory;
     f32 OffsetSec = 0.0f;
+    // Only for a preview: what stands in for an entity that the game spawns and binds while it plays.
+    core::PrefabPath PreviewPrefab;
 };
 
 struct SequenceDescription {

@@ -54,7 +54,7 @@ const core::Json* UiBindingFrame::ReadGameValue(const UiBindSource& Source) {
 namespace {
 
 using BindWorld = world::SystemWorld<
-    world::Reads<UiBindComponent, world::ChildOfComponent, TextInputRuntimeComponent, UiPreviewItem>,
+    world::Reads<UiBindComponent, world::ChildOfComponent, TextInputRuntimeComponent>,
     world::Writes<
         UiBindingFrame,
         TextComponent,
@@ -73,6 +73,7 @@ using BindWorld = world::SystemWorld<
         DrawingNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
+        UiRadialFillComponent,
         UiClipComponent,
         TextLayoutComponent>>;
 
@@ -261,24 +262,15 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
         case UiBindTarget::TextVisibleRatio:
             return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
+        case UiBindTarget::RadialFraction:
+            return FieldRule<UiRadialFillComponent, &UiRadialFillComponent::Fraction>(&IsNumber);
     }
     std::unreachable();
 }
 
-// A list item that is an object can hold any kind, which is known only when it is read.
+// An object without a described type can hold any kind, which is known only when it is read.
 bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
     return Kind == core::FieldKind::Object || RuleOf(Target).Accepts(Kind);
-}
-
-const core::Json* FindItem(BindWorld& World, const UiBindingFrame& Frame, world::EntityId Entity) {
-    const world::EntityId Row = FindUp(World, Entity, [&Frame](world::EntityId At) {
-        return Frame.Rows.contains(At.Pack64());
-    });
-    if (Row.IsValid()) {
-        return Frame.Rows.at(Row.Pack64());
-    }
-    const std::optional<core::Json>& Preview = World.GetResource<UiPreviewItem>().Value;
-    return Preview.has_value() ? &*Preview : nullptr;
 }
 
 const core::Json* ReadSource(
@@ -323,12 +315,22 @@ core::Result<void> CheckBindingSource(
                 std::format("source '{}' names a list item outside a UiList template", Written)
             );
         }
-        const core::FieldKind Kind = Source.Field.empty() ? Item->ElementKind : core::FieldKind::Object;
         if (!Source.Field.empty() && Item->ElementKind != core::FieldKind::Object) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("source '{}': the list's items are not objects", Written)
             );
+        }
+        core::FieldKind Kind = Item->ElementKind;
+        if (!Source.Field.empty() && Item->Type != nullptr) {
+            const core::FieldDescriptor* Field = Item->Type->FindField(Source.Field);
+            if (Field == nullptr) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("source '{}': a {} has no such field", Written, Item->Type->Name)
+                );
+            }
+            Kind = Field->Kind;
         }
         if (!FitsTarget(Target, Kind)) {
             return core::Fail(

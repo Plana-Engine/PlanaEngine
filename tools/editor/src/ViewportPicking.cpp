@@ -148,7 +148,7 @@ world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray
         f32 Distance = Missed;
         if (Object.CookedMeshPath.empty()) {
             Distance = FindBuiltinHit(Local, Object.MeshKind);
-        } else if (const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath); Lease.IsValid()) {
+        } else if (const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath); Lease.HoldsSlot()) {
             if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get()); Mesh != nullptr) {
                 const auto Bones = Object.HasSkinning ? std::span<const core::Mat4>(Scene.BoneMatrices)
                                                             .subspan(Object.BonePaletteOffset, Object.BoneCount)

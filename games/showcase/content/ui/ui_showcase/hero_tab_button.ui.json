@@ -5,16 +5,24 @@
     {
       "name": "hero_tab_button",
       "components": {
+        "Node": {
+          "height": "84px",
+          "width": "300px"
+        }
+      }
+    },
+    {
+      "name": "press",
+      "components": {
         "Button": {
           "style": "hero_plain"
         },
+        "ChildOf": {
+          "parent": "hero_tab_button"
+        },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "18px",
-          "height": "72px",
-          "padding_left": "22px",
-          "row_gap": "18px",
-          "width": "236px"
+          "height": "84px",
+          "width": "300px"
         },
         "Panel": {
           "style": "hero_clear"
@@ -28,21 +36,21 @@
       }
     },
     {
-      "name": "mark",
+      "name": "here",
       "components": {
         "Visibility": {},
         "ChildOf": {
           "parent": "hero_tab_button"
         },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/hero/star_here"
+        },
         "Node": {
-          "height": "44px",
+          "height": "72px",
           "left": "0px",
           "position_type": "Absolute",
-          "top": "14px",
-          "width": "4px"
-        },
-        "Panel": {
-          "style": "hero_gold"
+          "top": "6px",
+          "width": "72px"
         },
         "UiBind": {
           "bindings": [
@@ -51,30 +59,51 @@
               "to": "Visibility.value"
             }
           ]
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "easing": "EaseInOut",
+              "opacity": 0.8,
+              "scale": [0.94, 0.94],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseInOut",
+              "scale": [1.04, 1.04],
+              "time_sec": 1.6
+            },
+            {
+              "opacity": 0.8,
+              "scale": [0.94, 0.94],
+              "time_sec": 3.2
+            }
+          ]
         }
       }
     },
     {
-      "name": "glow",
+      "name": "there",
       "components": {
         "Visibility": {},
         "ChildOf": {
           "parent": "hero_tab_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/row_fade"
+          "image": "game://ui/ui_showcase/hero/star_there"
         },
         "Node": {
-          "height": "56px",
-          "left": "0px",
+          "height": "20px",
+          "left": "26px",
           "position_type": "Absolute",
-          "top": "8px",
-          "width": "236px"
+          "top": "32px",
+          "width": "20px"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "item.current",
+              "from": "item.other",
               "to": "Visibility.value"
             }
           ]
@@ -82,25 +111,18 @@
       }
     },
     {
-      "name": "icon",
+      "name": "label_place",
       "components": {
         "ChildOf": {
           "parent": "hero_tab_button"
         },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/stats"
-        },
         "Node": {
-          "height": "38px",
-          "width": "38px"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.icon",
-              "to": "ImageNode.image"
-            }
-          ]
+          "align_items": "Center",
+          "height": "84px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "216px"
         }
       }
     },
@@ -109,7 +131,7 @@
       "components": {
         "Node": {},
         "ChildOf": {
-          "parent": "hero_tab_button"
+          "parent": "label_place"
         },
         "Text": {
           "key": "hero_tab.stats",
@@ -123,6 +145,38 @@
             {
               "from": "item.name_key",
               "to": "Text.key"
+            },
+            {
+              "from": "item.current",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label_other",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "label_place"
+        },
+        "Text": {
+          "key": "hero_tab.stats",
+          "style": "hero_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            },
+            {
+              "from": "item.other",
+              "to": "Node.display"
             }
           ]
         }
@@ -131,7 +185,7 @@
   ],
   "preview_item": {
     "current": true,
-    "icon": "game://ui/ui_showcase/icons/stats",
-    "name_key": "hero_tab.stats"
+    "name_key": "hero_tab.stats",
+    "other": false
   }
 }

@@ -23,7 +23,9 @@ struct VrmMaterialHint {
     f32 AlphaCutoff = 0.5f;
     bool OverrideDoubleSided = false;
     bool DoubleSided = false;
-    std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 ShadingShift = 0.0f;
+    f32 ShadingToony = 0.0f;
+    f32 ShadeLuminance = 0.0f;
     bool HasShadeColor = false;
     std::array<f32, 3> ShadeColor{1.0f, 1.0f, 1.0f};
     i32 ShadeMultiplyTextureIndex = -1;
@@ -57,13 +59,19 @@ struct VrmExtractedMetadata {
     }
 };
 
+// A mesh without triangles has no path.
+struct CookedGltfMesh {
+    std::string LogicalPath;
+    std::vector<std::string> MorphNames;
+};
+
 // The model's own joint for a standard bone; an empty JointName leaves the bone out.
 struct HumanoidBoneOverride {
     asset::HumanoidBoneId Bone = asset::HumanoidBoneId::Invalid;
     std::string JointName;
 };
 
-[[nodiscard]] core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath);
+[[nodiscard]] core::Result<core::Json> ExtractRawGltfJson(std::span<const u8> GltfOrGlb);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
 // bones and expressions of VRM 1.0 (`extensions.VRMC_vrm`) or VRM 0.x (`extensions.VRM`). A wrong type in the parts
@@ -85,9 +93,8 @@ struct HumanoidBoneOverride {
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
-    std::span<const std::string> CookedMeshPaths,
+    std::span<const CookedGltfMesh> Meshes,
     std::span<const i32> NodeToMeshIndex,
-    std::span<const std::vector<std::string>> CookedMeshMorphNames,
     bool TurnedToEngineForward,
     std::span<const HumanoidBoneOverride> BoneOverrides
 );

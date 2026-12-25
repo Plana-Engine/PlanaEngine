@@ -11,6 +11,7 @@
 namespace plana::render {
 
 using core::Mat4;
+using core::IVec2;
 using core::UVec2;
 using core::UVec4;
 using core::Vec2;
@@ -23,6 +24,7 @@ typealias u32 = uint;
 typealias i32 = int;
 typealias f32 = float;
 typealias Mat4 = float4x4;
+typealias IVec2 = int2;
 typealias UVec2 = uint2;
 typealias UVec4 = uint4;
 typealias Vec2 = float2;
@@ -46,6 +48,13 @@ static const u32 RayMaskDeformed = 2u;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
+
+// The square of water around the camera that takes ripples.
+static const u32 WaterRippleCells = 512u;
+static const f32 WaterRippleCellM = 0.04f;
+static const f32 WaterRippleSpeedMps = 0.75f;
+static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
+static const f32 WaterContactStrength = 0.35f;
 
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
@@ -120,7 +129,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
         Mat4(1.0f),
     };
-    Vec4 CascadeSplitsViewZ = {12.0f, 28.0f, 55.0f, 85.0f};
+    Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
     Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
@@ -150,7 +159,7 @@ struct GpuSceneGlobals {
     Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
-    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.55f};
+    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.0f};
     Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
     Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
     Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
@@ -186,6 +195,7 @@ struct GpuSceneGlobals {
     u32 ReflectionProbeCount = 0;
     u32 ScreenReflectionBindless = InvalidBindlessIndex;
     u32 ToonHairDepthBindless = InvalidBindlessIndex;
+    u32 ToonFaceDepthBindless = InvalidBindlessIndex;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = InvalidBindlessIndex;
@@ -219,7 +229,8 @@ struct GpuSceneGlobals {
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 IndexBufferBindless = InvalidBindlessIndex;
     u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 Reserved0 = 0;
+    u32 WaterRippleBindless = InvalidBindlessIndex;
+    Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -240,11 +251,14 @@ struct GiPushConstants {
     f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
+    // camera's exposure changes.
+    f32 Exposure = 1.0f;
 };
 
 struct GpuReflectionProbe {
     Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
-    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 1.0f}; // w: today's exposure over the one it was captured with
     u32 PrefilteredCubeBindless = InvalidBindlessIndex;
     u32 IrradianceCubeBindless = InvalidBindlessIndex;
     u32 Reserved0 = 0;
@@ -734,6 +748,24 @@ struct BloomPushConstants {
     f32 Reserved2 = 0.0f;
 };
 
+// One body that touches water in one simulation step.
+struct GpuWaterContact {
+    Vec4 CenterAndHalfWidth = {0.0f, 0.0f, 0.0f, 0.0f}; // x and z from the window's corner, y from the surface
+    Vec4 MovedAndHalfHeight = {0.0f, 0.0f, 0.0f, 0.0f}; // how far it came in this step, measured from the water
+    Vec2 FlowMps = {0.0f, 0.0f}; // of the water around it, along x and z
+    Vec2 Reserved0 = {0.0f, 0.0f};
+};
+
+struct WaterRipplesPushConstants {
+    u32 SourceBindless = InvalidBindlessIndex;
+    u32 ContactBufferBindless = InvalidBindlessIndex;
+    u32 FirstContact = 0;
+    u32 ContactCount = 0;
+    IVec2 WindowMoveCells = {0, 0};
+    f32 DeltaSec = 1.0f / 60.0f;
+    f32 Reserved0 = 0.0f;
+};
+
 struct ParticleRefractionPushConstants {
     u32 HdrTextureBindless = 0;
     u32 ShiftTextureBindless = 0;
@@ -761,6 +793,9 @@ struct OverlayPushConstants {
     f32 RectRotationRadians = 0.0f;
     u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
     u32 ChromaRedTextureIndex = InvalidBindlessIndex;
+    f32 RadialFraction = 1.0f;
+    f32 RadialStartRadians = 0.0f;
+    f32 TextGrowPixels = 0.0f;
 };
 
 struct SelectionOutlinePushConstants {

@@ -177,6 +177,9 @@ jobs:
   # `build` compiles without clang-tidy and runs the tests; `clang-tidy 1/3` to `clang-tidy 3/3` each build a third of
   # the windows-debug objects with clang-tidy on (scripts/ci/clang_tidy_shard.py), in parallel. clang-tidy took about
   # half of a Windows build.
+  # The nightly run adds `tests with drawing 1/4` to `4/4`: runners have no GPU, so every other Windows job skips the
+  # tests that draw (about 160). These jobs draw on the CPU with Mesa's Lavapipe, like the Linux jobs, which takes about
+  # two hours for all tests on one runner.
   # No Windows headless preset: windows-debug builds everything it would, and Linux checks the headless-only branches.
   windows:
     name: Windows (${{ matrix.preset }}) ${{ matrix.name }}
@@ -196,12 +199,16 @@ jobs:
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty for the build job.
       TIDY_SHARD: ${{ matrix.tidy_shard }}
       SHARDS: ${{ matrix.shards }}
+      # The part (1 to SHARDS) of the tests a nightly `tests with drawing` job runs, empty otherwise.
+      TEST_SHARD: ${{ matrix.test_shard }}
       # Build cache entry of this job: the build job's sccache objects, or a clang-tidy job's results and objects.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
       # A main push builds and saves the caches without testing: main only takes commits through the merge queue,
       # whose run built and tested that same commit (the queue's merge commit becomes main).
       RUN_TESTS: ${{ github.event_name != 'push' }}
       CTEST_PARALLEL_LEVEL: '4'
+      # A test that cannot start Vulkan fails instead of being skipped (tests/support/TestGpu.h).
+      PLANA_REQUIRE_GPU: ${{ matrix.test_shard && '1' || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -277,7 +284,7 @@ jobs:
       # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
       # per image lets a job on either image hit its own compiler's sccache objects.
       - name: Restore build cache
-        if: github.event_name != 'schedule'
+        if: github.event_name != 'schedule' || matrix.test_shard
         uses: actions/cache/restore@v6
         with:
           path: |
@@ -289,6 +296,14 @@ jobs:
             ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-
             build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
             build-cache-win-${{ matrix.preset }}-
+
+      # Before the build: the validation layer it names is one of the vcpkg ports the build makes.
+      - name: Install a software Vulkan driver
+        if: matrix.test_shard
+        shell: pwsh
+        run: ./scripts/ci/install_software_vulkan.ps1 -ValidationLayer "$env:GITHUB_WORKSPACE\build\$env:PRESET\vcpkg_installed\x64-windows\bin\VkLayer_khronos_validation.json"
+        env:
+          PRESET: ${{ matrix.preset }}
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it).
       - name: Configure, Build, and Test
@@ -305,7 +320,8 @@ jobs:
             Write-Output "Main push: the merge queue run tested this commit; building for the caches only."
             exit 0
           }
-          ctest --preset $env:PRESET
+          $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS") } else { @() }
+          ctest --preset $env:PRESET @part
           exit $LASTEXITCODE
 
       # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
@@ -348,6 +364,8 @@ jobs:
               Write-Output "::error::$game package holds the Slang compiler or a Vulkan layer: $packaged"
               exit 1
             }
+            & "$package/$game.exe" --check-content
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             & "$package/$game.exe" --frames 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -371,7 +389,7 @@ jobs:
         run: bash scripts/ci/build_cache_stats.sh
 
       - name: Save build cache
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -380,7 +398,7 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         shell: bash
         env:
@@ -416,7 +434,8 @@ jobs:
     name: Mutation (changed lines)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The script stops 80 minutes after its start; building every port first takes up to 45 more.
+    timeout-minutes: 150
     continue-on-error: true
     env:
       # vcpkg builds the ports with the compiler in CC/CXX. Plana code and its ports must come from the same compiler:
@@ -439,23 +458,6 @@ jobs:
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           python3 scripts/ci/mutation_changed_lines.py plan "$base"
-
-      - name: Read runner image version
-        id: runner-image
-        if: steps.plan.outputs.mutate == 'true'
-        shell: bash
-        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
-
-      # Only this image's own Clang 19 entries: archives from another image or compiler have other ABI hashes.
-      - name: Restore vcpkg binary archives
-        id: vcpkg-cache
-        if: steps.plan.outputs.mutate == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
-          restore-keys: |
-            vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
       - name: Install Clang 19, Mull and build tools
         if: steps.plan.outputs.mutate == 'true'
@@ -485,17 +487,43 @@ jobs:
             echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
           fi
 
-      - name: Build with Mull and run mutants
+      # Clang 19 entries only (see Restore vcpkg binary archives in the Linux job for the toolchain id).
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
         if: steps.plan.outputs.mutate == 'true'
-        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh "$CXX" --version >> "$GITHUB_OUTPUT"
 
-      # Saved even when mutants survive: the archives are produced at configure time and stay valid.
+      - name: Restore vcpkg binary archives
+        id: vcpkg-cache
+        if: steps.plan.outputs.mutate == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-linux-clang19-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
+          restore-keys: |
+            vcpkg-linux-clang19-${{ steps.vcpkg-toolchain.outputs.id }}-
+
+      # A step of its own, so that ports built from source (GitHub drops the archives when the shared cache is full) do
+      # not use up the script's time. freedesktop.org, FreeType's download host, refuses runners at times (429): the
+      # script gets FreeType from its GitHub mirror.
+      - name: Build vcpkg ports
+        if: steps.plan.outputs.mutate == 'true'
+        env:
+          X_VCPKG_ASSET_SOURCES: "x-script,${{ github.workspace }}/scripts/cloud/vcpkg_fetch_asset.sh {url} {sha512} {dst}"
+        run: cmake --preset headless-mutation
+
+      # Only after every port was built: an exact key hit is never saved again, so a partial entry would stay partial.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && steps.plan.outputs.mutate == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: steps.plan.outputs.mutate == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Build with Mull and run mutants
+        if: steps.plan.outputs.mutate == 'true'
+        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
 
   # headless-debug runs like windows-debug: `build` (no clang-tidy, tests, coverage) and three clang-tidy jobs.
   # headless-release only builds the shipping games (`shipping games`): its tests and clang-tidy jobs found nothing in
@@ -750,6 +778,7 @@ jobs:
               exit 1
             fi
             # The game package runs from a folder outside the checkout, so its content comes only from its .pak.
+            "$RUNNER_TEMP/package/${game#plana_}/$game" --check-content
             "$RUNNER_TEMP/package/${game#plana_}/$game" --frames 2 --render
           done
 

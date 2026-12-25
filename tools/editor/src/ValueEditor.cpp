@@ -15,6 +15,43 @@
 
 namespace plana::editor {
 
+const core::TypeDescriptor& EditorValueResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorValueResource>("What the value editor shows")
+                                                       .Field("Shown", &EditorValueResource::Shown)
+                                                       .Field("Title", &EditorValueResource::Title)
+                                                       .Field("HasKeys", &EditorValueResource::HasKeys)
+                                                       .Field("HasColor", &EditorValueResource::HasColor)
+                                                       .Field("HasNumber", &EditorValueResource::HasNumber)
+                                                       .Field("HasAlpha", &EditorValueResource::HasAlpha)
+                                                       .Field("CanRemoveKey", &EditorValueResource::CanRemoveKey)
+                                                       .Field("KeysHeight", &EditorValueResource::KeysHeight)
+                                                       .Field("Top", &EditorValueResource::Top)
+                                                       .Field("Life", &EditorValueResource::Life)
+                                                       .Field("Number", &EditorValueResource::Number)
+                                                       .Field("Hex", &EditorValueResource::Hex)
+                                                       .Field("Brightness", &EditorValueResource::Brightness)
+                                                       .Build();
+    return Descriptor;
+}
+
+ShellPanel ValueEditor::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.value_close"_id,
+        "editor.value_remove_key"_id,
+        "editor.value_restore"_id,
+        "editor.value_life"_id,
+        "editor.value_number"_id,
+        "editor.value_hex"_id,
+        "editor.value_brightness"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/value_editor.ui.json",
+        .Parent = "details",
+        .RegisterResource = &RegisterPanelResource<EditorValueResource>,
+        .Actions = Actions,
+    };
+}
+
 namespace {
 
 using core::Json;
@@ -417,24 +454,24 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
 }
 
 void ValueEditor::Show(EditorShell& Shell) const {
-    EditorShellResource& State = Shell.GetResource();
-    State.ValueShown = Row.has_value();
+    auto& State = Shell.GetResource<EditorValueResource>();
+    State.Shown = Row.has_value();
     if (!Row.has_value()) {
         return;
     }
-    State.ValueTitle = Row->Field->CppName;
-    State.ValueHasKeys = !Keys.empty();
-    State.ValueHasColor = HasColor();
-    State.ValueHasNumber = !Keys.empty() && !HasColor();
-    State.ValueHasAlpha = HasColor() && HasAlpha();
-    State.ValueCanRemoveKey = Keys.size() > 1u;
+    State.Title = Row->Field->CppName;
+    State.HasKeys = !Keys.empty();
+    State.HasColor = HasColor();
+    State.HasNumber = !Keys.empty() && !HasColor();
+    State.HasAlpha = HasColor() && HasAlpha();
+    State.CanRemoveKey = Keys.size() > 1u;
     if (!Keys.empty()) {
         const LifeKey& Key = Keys[Selected];
-        State.ValueLife = ShowNumber(Key.Life);
-        State.ValueNumber = ShowNumber(Key.Value.x);
-        State.ValueKeysHeight = HasColor() ? "48px" : "120px";
+        State.Life = ShowNumber(Key.Life);
+        State.Number = ShowNumber(Key.Value.x);
+        State.KeysHeight = HasColor() ? "48px" : "120px";
         const ShownRange Range = FindRange();
-        State.ValueTop = HasColor() ? std::string() : ShowNumber(Range.Top);
+        State.Top = HasColor() ? std::string() : ShowNumber(Range.Top);
         const core::Vec2 Size = SizeOf(Shell, "value_keys", GraphSize);
         Shell.SetDrawing(
             "value_keys"_id,
@@ -475,8 +512,8 @@ void ValueEditor::Show(EditorShell& Shell) const {
     if (!HasColor()) {
         return;
     }
-    State.ValueHex = ToHexText(Picked, HasAlpha());
-    State.ValueBrightness = std::format("{}", RoundTo(Picked.Brightness, 1000.0));
+    State.Hex = ToHexText(Picked, HasAlpha());
+    State.Brightness = std::format("{}", RoundTo(Picked.Brightness, 1000.0));
     const core::Vec2 Square = SizeOf(Shell, "value_square", GraphSize);
     Shell.SetDrawing("value_square"_id, Draw(Square, [&](ShapePainter& Painter) {
                          Painter.AddGrid({0.0f, 0.0f}, Square, 24, 24, [this](f32 Across, f32 Down) {

@@ -34,7 +34,7 @@ constexpr core::WorldPosition64 CameraAt{2.0, 1.5, 4.0};
 }
 
 void Shake(runtime::Runtime& Engine, f64 StrengthFraction) {
-    REQUIRE(Engine.SendRequestJson("CameraShakeRequest", core::Json{{"strength_fraction", StrengthFraction}}));
+    REQUIRE(Engine.SendRecordedRequest("CameraShakeRequest", core::Json{{"strength_fraction", StrengthFraction}}));
 }
 
 [[nodiscard]] f64 LargestOffsetM(runtime::Runtime& Engine, u32 Frames) {

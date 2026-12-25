@@ -1,9 +1,10 @@
-// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
+// The Editor shell (engine://editor/ui/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_range_equals.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
@@ -30,11 +31,15 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
@@ -46,6 +51,10 @@
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
+
+#if !defined(PLANA_TEST_CLI_PATH)
+#define PLANA_TEST_CLI_PATH "plana"
+#endif
 
 using namespace plana;
 
@@ -236,7 +245,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK(View.SizePixels.y > 100.0f);
     CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_env_mixer").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("project_settings_window").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
@@ -385,6 +394,86 @@ TEST_CASE(
     CHECK(Test.Engine.IsSimulationPaused());
 }
 
+TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", "[editor][shell][sequence]") {
+    const test::ScopedTemporaryDirectory GameRoot{"plana_editor_cutscene_test"};
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::create_directories(GameRoot.Path / "sequences");
+    std::ofstream(GameRoot.Path / "scenes/cutscene.scene.json")
+        << R"({"schema_version": 5, "scene_name": "cutscene", "entities": [
+            {"name": "ShotCamera", "components": {
+                "Transform": {"position": [9.0, 9.0, 9.0]},
+                "Camera": {"is_active": false, "order": 1}, "Projection": {"fov_y_deg": 45.0}}},
+            {"name": "Cutscene", "components": {
+                "Transform": {},
+                "SequencePlayer": {
+                    "sequence": "game://sequences/cutscene.sequence.json",
+                    "bindings": {"Camera": "ShotCamera"}}}}]})";
+    std::ofstream(GameRoot.Path / "sequences/cutscene.sequence.json")
+        << R"({"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 0, 0], "fov_y_deg": 20},
+            {"time_sec": 2.0, "position": [2, 0, 0], "fov_y_deg": 60}]}]})";
+    ShellTestEditor Test(GameRoot.Path.generic_string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.LoadScene("game://scenes/cutscene.scene.json"));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_timeline")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    const world::World& World = Test.Engine.GetWorld();
+    const auto CameraX = [&World] {
+        return World.Get<world::TransformComponent>(World.FindEntityByName("ShotCamera"))
+            .Position.ToCameraRelative(core::WorldPosition64{})
+            .x;
+    };
+    const auto ViewX = [&Test] {
+        return Test.Engine.TryGetRenderer()->GetRenderCamera().WorldOrigin.ToCameraRelative(core::WorldPosition64{}).x;
+    };
+    const ui::UiNodeRect Ruler = Test.Node("timeline_scrub");
+    const auto OnRuler = [&Ruler](f32 Fraction) {
+        return Ruler.MinPixels + (Ruler.SizePixels * core::Vec2{Fraction, 0.5f});
+    };
+
+    // The scene follows the held pointer in both directions, and the view looks through the cutscene's camera.
+    Test.Pointer(OnRuler(0.75f), true, true);
+    Test.Pointer(OnRuler(0.75f), true, false);
+    CHECK(CameraX() == Catch::Approx(1.5f).margin(0.02));
+    Test.Pointer(OnRuler(0.25f), true, false);
+    Test.Pointer(OnRuler(0.25f), true, false);
+    CHECK(CameraX() == Catch::Approx(0.5f).margin(0.02));
+    Test.Pointer(OnRuler(0.25f), false, true);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(ViewX() == Catch::Approx(CameraX()).margin(1.0e-4));
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
+    REQUIRE(Test.Engine.StepFrames(30) == 30);
+    CHECK(CameraX() > 0.7f);
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const f32 HeldX = CameraX();
+    REQUIRE(Test.Engine.StepFrames(5) == 5);
+    CHECK(CameraX() == HeldX);
+
+    // With the camera button off the view is the Editor's own again, while the cutscene still moves.
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_camera")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const f32 FreeX = ViewX();
+    const f32 FreeFov = Test.Engine.TryGetRenderer()->GetRenderCamera().FovYRadians;
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_end")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(CameraX() == Catch::Approx(2.0f));
+    CHECK(ViewX() == FreeX);
+    CHECK(Test.Engine.TryGetRenderer()->GetRenderCamera().FovYRadians == FreeFov);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("stop")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(CameraX() == 9.0f);
+}
+
 TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -450,8 +539,21 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
     world::World& World = Test.Engine.GetWorld();
 
     // Rows start under the popup's border and padding; a row that starts a group has a separator line above it.
-    constexpr std::array<std::string_view, 8> Names =
-        {"Entity", "Cube", "Sphere", "Plane", "Point Light", "Spot Light", "Directional Light", "Camera"};
+    constexpr std::array<std::string_view, 12> Names = {
+        "Entity",
+        "Cube",
+        "Sphere",
+        "Cylinder",
+        "Cone",
+        "Capsule",
+        "Plane",
+        "Ramp",
+        "Point Light",
+        "Spot Light",
+        "Directional Light",
+        "Camera",
+    };
+    std::vector<std::string> MadeMeshes;
     for (usize Row = 0; Row < Names.size(); ++Row) {
         Test.Click(ShellTestEditor::Center(Test.Node("menu_create")));
         const ui::UiNodeRect Popup = Test.Node("menu_create_popup");
@@ -462,7 +564,13 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
         const world::EntityId Made = Test.Session.GetSelectedEntity();
         REQUIRE(World.IsAlive(Made));
         CHECK(World.Get<world::NameComponent>(Made).Name == Names[Row]);
+        const auto* const Mesh = World.TryGet<world::MeshComponent>(Made);
+        CHECK(World.Has<physics::ColliderComponent>(Made) == (Mesh != nullptr));
+        if (Mesh != nullptr) {
+            MadeMeshes.push_back(Mesh->MeshAssetPath.GetPath());
+        }
     }
+    CHECK_THAT(MadeMeshes, Catch::Matchers::UnorderedRangeEquals(asset::BuiltinPrimitiveMeshPaths));
 }
 
 TEST_CASE("plana::editor play options drop-down changes the play speed", "[editor][shell]") {
@@ -479,6 +587,45 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
     Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Engine.GetPlaySpeed() > 1.0);
+}
+
+TEST_CASE("plana::editor panels are in the picture an agent takes", "[editor][shell][agent]") {
+    const test::ScopedTemporaryDirectory Captures("plana_editor_agent_capture");
+    ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the agent's Editor capture test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Capture = [&](const std::string& Name) {
+        REQUIRE(Test.Commands.Invoke(
+            "render_capture",
+            core::Json{{"path", "capture/" + Name}},
+            agent::EditSource::Agent("test")
+        ));
+        return test::ValueOf(render::LoadPng(Captures.Path / Name));
+    };
+    const render::ImageRgba8 Before = Capture("before.png");
+    CHECK(Before.Width == Test.Engine.TryGetRenderer()->GetTargetWidth());
+    test::SaveTestImage("editor_agent_capture", Before);
+
+    // Another tab in the lower panel changes the picture there and leaves the toolbar as it was.
+    const ui::UiNodeRect Tab = Test.Node("tab_output_log");
+    Test.Click(ShellTestEditor::Center(Tab));
+    const render::ImageRgba8 After = Capture("after.png");
+    const auto DiffersIn = [&](core::Vec2 Min, core::Vec2 Max) {
+        for (u32 Y = static_cast<u32>(Min.y); Y < static_cast<u32>(Max.y); ++Y) {
+            for (u32 X = static_cast<u32>(Min.x); X < static_cast<u32>(Max.x); ++X) {
+                const usize Pixel = ((static_cast<usize>(Y) * Before.Width) + X) * 4u;
+                if (Before.Pixels[Pixel] != After.Pixels[Pixel]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    CHECK(DiffersIn(Tab.MinPixels, Tab.MinPixels + Tab.SizePixels));
+    CHECK_FALSE(DiffersIn({0.0f, 0.0f}, {600.0f, 24.0f}));
 }
 
 TEST_CASE("plana::editor toolbar captures the viewport and records it until the second click", "[editor][shell]") {
@@ -547,8 +694,8 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK_FALSE(Test.Session.IsContentBrowserShown());
     CHECK(Test.Session.FindShellNode("output_log_rows").has_value());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
-    CHECK(Test.Session.FindShellNode("page_world_settings").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
+    CHECK(Test.Session.FindShellNode("page_env_mixer").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_details").has_value());
 
     const f32 Height = Test.Node("page_outliner").SizePixels.y;
@@ -557,6 +704,26 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     Test.Pointer(Grip + core::Vec2{0.0f, 80.0f}, true, false);
     Test.Pointer(Grip + core::Vec2{0.0f, 80.0f}, false, true);
     CHECK(Test.Node("page_outliner").SizePixels.y == Height + 80.0f);
+}
+
+TEST_CASE("plana::editor status bar follows the branch the game's content is on", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Game("plana_editor_git");
+    const std::filesystem::path Content = Game.Path / "content";
+    std::filesystem::create_directories(Content);
+    ShellTestEditor Test(Content.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const f32 NotConnectedWidth = Test.Node("status_git").SizePixels.x;
+
+    std::filesystem::create_directories(Game.Path / ".git");
+    std::ofstream(Game.Path / ".git" / "HEAD") << "ref: refs/heads/a/branch/with/a/long/name/to/measure";
+    REQUIRE(Test.Engine.StepFrames(80) == 80);
+    CHECK(Test.Node("status_git").SizePixels.x > NotConnectedWidth * 2.0f);
+    CHECK(Test.Session.FindShellNode("status_git_icon").has_value());
+    CHECK(Test.Session.FindShellNode("status_ai_icon").has_value());
 }
 
 TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it back", "[editor][shell]") {
@@ -861,6 +1028,45 @@ TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][
     CHECK(World.Has<world::GlobalTransformComponent>(Box));
 }
 
+TEST_CASE("plana::editor Details names read as words and are found with or without the spaces", "[editor][shell]") {
+    CHECK(editor::SpaceWords("SkyYawDeg") == "Sky Yaw Deg");
+    CHECK(editor::SpaceWords("UIScale") == "UI Scale");
+    CHECK(editor::SpaceWords("Ev100") == "Ev100");
+    CHECK(editor::SpaceWords("") == "");
+    const auto Shown = [](std::string_view Name) {
+        const editor::NameAndUnit Split = editor::SplitUnit(Name);
+        return std::format("{}|{}", Split.Name, Split.Unit);
+    };
+    CHECK(Shown("BaseHeightM") == "Base Height|m");
+    CHECK(Shown("DensityPerM") == "Density|1/m");
+    CHECK(Shown("TurnSpeedDegPerSec") == "Turn Speed|°/s");
+    CHECK(Shown("ShutterFraction") == "Shutter Fraction|");
+    CHECK(Shown("Deg") == "Deg|");
+    CHECK(Shown("PerSec") == "Per|s");
+
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Sun = World.Spawn("sun");
+    World.AddOrReplace<world::TransformComponent>(Sun);
+    World.AddOrReplace<world::DirectionalLightComponent>(Sun);
+    for (const std::string_view Search :
+         {"IlluminanceLux", "Illuminance Lux", "DirectionalLight", "Directional Light"}) {
+        INFO(Search);
+        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        Test.Session.SelectEntity(Sun);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+        Test.Engine.GetPlatform().InjectTextInput(Search);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        CHECK(Test.Session.FindShellNode("arrow").has_value());
+        Test.Session.Shutdown();
+    }
+}
+
 TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -914,93 +1120,108 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
 }
 
-TEST_CASE("plana::editor World Settings edits the scene look without a selection", "[editor][shell][undo]") {
+TEST_CASE("plana::editor Env. Mixer edits the scene look without a selection", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
-    const auto SpawnCamera = [&World](std::string_view Name, i32 Order) {
-        const world::EntityId Camera = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Camera);
-        World.AddOrReplace<world::CameraComponent>(Camera).Order = Order;
-        World.AddOrReplace<world::ProjectionComponent>(Camera);
-        World.AddOrReplace<world::ExposureComponent>(Camera);
-        return Camera;
-    };
-    const world::EntityId OtherCamera = SpawnCamera("other_camera", 0);
-    const world::EntityId ActiveCamera = SpawnCamera("active_camera", 10);
-    const f32 Start = World.Get<world::ExposureComponent>(ActiveCamera).Ev100;
+    const world::EntityId Sky = World.Spawn("sky");
+    const f32 Start = World.AddOrReplace<world::EnvironmentComponent>(Sky).SkyYawDeg.Value;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Session.SelectEntity({});
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
-    Test.Engine.GetPlatform().InjectTextInput("active_camera");
+    Test.Engine.GetPlatform().InjectTextInput("Sky Yaw");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    // Only the active camera's Exposure section is left: its header, then Ev100. Rows are 24 px tall.
-    const ui::UiNodeRect List = Test.Node("world_settings_rows");
+    // Only the Sky section is left: its header, then the slider, whose left end is at 44% of the row. Rows are 24 px
+    // tall.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
     Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, 24.0f + 12.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 != Start);
-    CHECK(World.Get<world::ExposureComponent>(OtherCamera).Ev100 == Start);
+    const auto SkyYawDeg = [&] {
+        return World.Get<world::EnvironmentComponent>(Sky).SkyYawDeg.Value;
+    };
+    CHECK(SkyYawDeg() < Start);
+    // The slider spans the usual values, not every valid one.
+    CHECK(SkyYawDeg() >= -180.0f);
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 
     // The edit is the same undoable step as one made in Details.
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
     REQUIRE(Test.Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human()).has_value());
-    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 == Start);
+    CHECK(SkyYawDeg() == Start);
 }
 
-TEST_CASE("plana::editor World Settings opens a group of fields with its row", "[editor][shell]") {
+TEST_CASE("plana::editor Env. Mixer adds a missing look component to the entity it belongs to", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Camera = World.Spawn("camera");
-    World.AddOrReplace<world::TransformComponent>(Camera);
-    World.AddOrReplace<world::CameraComponent>(Camera);
-    World.AddOrReplace<world::ProjectionComponent>(Camera);
-    const bool Start = World.AddOrReplace<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
+    const world::EntityId Sky = World.Spawn("sky");
+    World.AddOrReplace<world::EnvironmentComponent>(Sky);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
-    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("Add Fog");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    // PostProcess is the only look component: its header, its plain fields, then one closed row per group, MotionBlur
-    // first. Rows are 24 px tall.
-    const std::vector<core::FieldDescriptor>& Fields = render_extract::PostProcessComponent::DescribeType().Fields;
-    const auto GroupRow = static_cast<f32>(1 + std::ranges::count_if(Fields, [](const core::FieldDescriptor& Field) {
-                                               return !Field.CppName.contains('.');
-                                           }));
-    const ui::UiNodeRect List = Test.Node("world_settings_rows");
-    const core::Vec2 OnGroup = List.MinPixels + core::Vec2{60.0f, (24.0f * GroupRow) + 12.0f};
-    // The check box of the row under it starts right after the label (44% of the row).
-    const core::Vec2 OnEnabled =
-        List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, (24.0f * (GroupRow + 1.0f)) + 12.0f};
-    const auto MotionBlurEnabled = [&] {
-        return World.Get<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
-    };
-    Test.Click(OnGroup);
-    Test.Click(OnEnabled);
+    // The Sky header and the button under it are left. Rows are 24 px tall.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
+    Test.Click(List.MinPixels + core::Vec2{60.0f, 36.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(MotionBlurEnabled() != Start);
-    render::ImageRgba8 Image{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("editor_world_settings_group", Image);
-
-    // Closed again, the same place holds the next group's row.
-    Test.Click(OnGroup);
-    Test.Click(OnEnabled);
-    REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(MotionBlurEnabled() != Start);
+    CHECK(World.Has<render_extract::FogComponent>(Sky));
 }
 
-TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does not", "[editor][shell]") {
+TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Sky = World.Spawn("sky");
+    World.AddOrReplace<world::EnvironmentComponent>(Sky);
+    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Fog button, Toon Shading, then one closed
+    // row per group, RampDefault first.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
+    const auto OnRow = [&](f32 Row, f32 Part) {
+        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * Row) + 12.0f};
+    };
+    const auto ShadowThresholdRatio = [&] {
+        return World.Get<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
+    };
+    Test.Click(OnRow(0.0f, 0.2f));
+    Test.Click(OnRow(3.0f, 0.2f));
+    // The slider under it starts right after the label (44% of the row).
+    Test.Click(OnRow(4.0f, 0.48f));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const f32 Edited = ShadowThresholdRatio();
+    CHECK(Edited != Start);
+    render::ImageRgba8 Image{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("editor_env_mixer_group", Image);
+
+    // Closed again, the same place holds the next group's row.
+    Test.Click(OnRow(3.0f, 0.2f));
+    Test.Click(OnRow(4.0f, 0.7f));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(ShadowThresholdRatio() == Edited);
+}
+
+TEST_CASE("plana::editor Project Settings lists the tunings, Env. Mixer does not", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1036,12 +1257,12 @@ TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does
     Test.Click(ShellTestEditor::Center(Test.Node("project_settings_close")));
     CHECK_FALSE(Test.Session.IsProjectSettingsOpen());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
     Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    ClickField("world_settings_rows");
+    ClickField("env_mixer_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
 }
 
@@ -1206,35 +1427,124 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
     CHECK(Test.Engine.GetWorld().GetAliveEntitiesSorted().size() > Before);
 }
 
-TEST_CASE("plana::editor Load from path dialog waits for a path and Escape closes it", "[editor][shell]") {
-    ShellTestEditor Test;
+TEST_CASE("plana::editor Load Scene dialog picks a scene by its tile or path", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_load_scene");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::create_directories(GameRoot.Path / "levels");
+    const std::string EmptyScene = core::ToCanonicalJsonText({
+        {"schema_version", 5},
+        {"entities", core::Json::MakeArray()},
+    });
+    for (const std::string_view Name : {"a", "b", "c", "d", "e"}) {
+        std::ofstream(GameRoot.Path / "scenes" / std::format("yard_{}.scene.json", Name)) << EmptyScene;
+    }
+    std::ofstream(GameRoot.Path / "levels" / "unlisted.scene.json") << EmptyScene;
+
+    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = PLANA_TEST_CLI_PATH}
+    ));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    const std::string OpenAtStart = Test.Engine.GetLoadedScenePath();
 
-    // Each File menu item is a 24 px row under a 7 px separator slot; "Load from path..." is the second, below the
-    // popup's 1 px border and 4 px padding.
-    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
-    const ui::UiNodeRect Popup = Test.Node("menu_file_popup");
-    Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
-    CHECK(Test.Session.FindShellNode("dialog_field").has_value());
+    const auto OpenAndSearch = [&Test](std::string_view Text) {
+        // "Load Scene..." is the first File menu item: a 24 px row under a 7 px separator slot, below the popup's
+        // 1 px border and 4 px padding.
+        Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+        Test.Click(Test.Node("menu_file_popup").MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 7.0f + 12.0f});
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        REQUIRE(Test.Session.FindShellNode("dialog_tiles").has_value());
+        Test.Engine.GetPlatform().InjectTextInput(std::string(Text));
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+    };
+    const auto FindTile = [&Test](usize Column) {
+        // Tiles are 208 px wide and 8 px apart, under a 24 px heading.
+        return Test.Node("dialog_tiles").MinPixels + core::Vec2{(216.0f * static_cast<f32>(Column)) + 100.0f, 120.0f};
+    };
+    const auto IsOpen = [&Test] {
+        return Test.Session.FindShellNode("dialog_box").has_value();
+    };
 
-    // Without a path the Load button does nothing.
+    OpenAndSearch("no such scene");
     Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(IsOpen());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == OpenAtStart);
 
-    platform::InputFrame Escape{};
-    Escape.SetKeyDown(platform::KeyCode::Escape, true);
-    Escape.RecordKeyEvent(platform::KeyCode::Escape, true);
-    Test.Engine.GetPlatform().InjectInput(Escape);
+    // A click only picks; four tiles stand in a row, so Down from the second one ends on the fifth.
+    OpenAndSearch("game://scenes/yard");
+    Test.Click(FindTile(1));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(IsOpen());
+    Test.Press(platform::KeyCode::Down);
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://scenes/yard_e.scene.json");
+
+    OpenAndSearch("game://scenes/yard");
+    Test.Click(FindTile(2));
+    Test.Click(FindTile(2));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://scenes/yard_c.scene.json");
+
+    OpenAndSearch("game://levels/unlisted.scene.json");
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://levels/unlisted.scene.json");
+}
+
+TEST_CASE("plana::editor Load Scene dialog shows a rendered picture of the scene", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_scene_picture");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "scenes" / "lookdev_materials.scene.json",
+        GameRoot.Path / "scenes" / "yard.scene.json"
+    );
+    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = PLANA_TEST_CLI_PATH}
+    ));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+    Test.Click(Test.Node("menu_file_popup").MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 7.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // This game's only scene is the first tile, so its picture is the first one rendered. Looked at beside the mark in
+    // the picture's middle.
+    const core::Vec2 Corner = Test.Node("dialog_tiles").MinPixels + core::Vec2{20.0f, 50.0f};
+    const auto X = static_cast<u32>(Corner.x);
+    const auto Y = static_cast<u32>(Corner.y);
+    render::ImageRgba8 Capture{};
+    const auto ReadCorner = [&] {
+        REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Capture, true));
+        return test::MeanLuma(Capture, X, Y, X + 40u, Y + 30u);
+    };
+    const f64 WithoutPicture = ReadCorner();
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+    while (ReadCorner() == WithoutPicture && std::chrono::steady_clock::now() < Deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    CHECK(ReadCorner() != WithoutPicture);
+    const std::filesystem::path Pictures = GameRoot.Path / "captures" / "thumbnails";
+    CHECK(std::ranges::any_of(std::filesystem::directory_iterator(Pictures), [](const auto& Entry) {
+        return Entry.path().filename().string().starts_with("yard-");
+    }));
+    test::SaveTestImage("editor_load_scene", Capture);
 }
 
 TEST_CASE("plana::editor files dropped on the window open the Import dialog one at a time", "[editor][shell]") {
@@ -1242,8 +1552,8 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     const test::ScopedTemporaryDirectory Sources("plana_editor_import_sources");
     const std::filesystem::path Sound = Sources.Path / "Door Creak.wav";
     std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Sound);
-    const std::filesystem::path Fbx = Sources.Path / "tree.fbx";
-    std::ofstream(Fbx) << "Kaydara";
+    const std::filesystem::path Blend = Sources.Path / "tree.blend";
+    std::ofstream(Blend) << "Kaydara";
     ShellTestEditor Test(GameRoot.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1253,7 +1563,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
     Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
-    Test.Engine.GetPlatform().InjectOpenedFile(Fbx.string());
+    Test.Engine.GetPlatform().InjectOpenedFile(Blend.string());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK(Test.Session.FindShellNode("dialog_field").has_value());
@@ -1342,7 +1652,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
     );
     World.AddOrReplace<world::MaterialOverrideComponent>(
         Piece,
-        world::MaterialOverrideComponent{.MaterialAssetPath = core::MaterialPath(Cloth)}
+        world::MaterialOverrideComponent{.MaterialAssetPath = core::MaterialPath(core::PathText{Cloth})}
     );
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     Test.Session.SelectEntity(Piece);
@@ -1376,7 +1686,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
 
     // The selected entity draws with another material now, so the same row edits that one.
     constexpr std::string_view Skin = "engine://models/toon_test_kit/mat_2";
-    World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(Skin);
+    World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(core::PathText{Skin});
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     Test.Click(OnSlider);
     CHECK(LiveRoughness(Skin).has_value());

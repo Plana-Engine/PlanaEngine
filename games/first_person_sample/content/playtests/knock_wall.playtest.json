@@ -43,7 +43,7 @@
       "do": "Step",
       "duration_sec": 0.1,
       "label": "fire one ball",
-      "press": ["primary_action"]
+      "press_repeatedly": ["primary_action"]
     },
     {
       "do": "WaitUntil",

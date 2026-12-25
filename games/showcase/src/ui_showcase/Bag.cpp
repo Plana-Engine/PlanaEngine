@@ -43,7 +43,7 @@ void DescribeSelected(BagResource& Bag, const CarriedThing& Thing) {
     Bag.SortKey = std::format("sort.{}", Thing.Item.Sort.GetText());
     Bag.ItemWeight = std::format("{:.1f}", Thing.Item.WeightKg);
     Bag.Picture = std::format("game://ui/ui_showcase/items/{}", Kind);
-    Bag.InkPicture = std::format("game://ui/ui_showcase/items_ink/{}", Kind);
+    Bag.Photo = std::format("game://ui/ui_showcase/paper/photo_{}", Kind);
     Bag.Position = Thing.Position;
 }
 
@@ -92,7 +92,7 @@ void UpdateBag(UpdateBagWorld& World) {
 
 const core::TypeDescriptor& BagItemComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BagItemComponent>("UI showcase: a thing the carrier has with them")
+        core::TypeBuilder<BagItemComponent>("UI showcase: a thing the player carries")
             .Requires<world::TransformComponent>()
             .Field("Order", &BagItemComponent::Order)
             .Describe("Place in the list, from 0")
@@ -135,33 +135,33 @@ const core::TypeDescriptor& BagResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BagResource>("UI showcase: the bag as its screens show it")
             .Field("Selected", &BagResource::Selected)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Selections", &BagResource::Selections)
             .Describe("Goes up with every selection, to play a clip again")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Items", &BagResource::Items)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NameKey", &BagResource::NameKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("NoteKey", &BagResource::NoteKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SortKey", &BagResource::SortKey)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ItemWeight", &BagResource::ItemWeight)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Picture", &BagResource::Picture)
-            .ReadOnly()
-            .Field("InkPicture", &BagResource::InkPicture)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .Field("Photo", &BagResource::Photo)
+            .ReadOnlyNotSaved()
             .Field("Position", &BagResource::Position)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Weight", &BagResource::Weight)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Limit", &BagResource::Limit)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Fill", &BagResource::Fill)
             .Describe("Of the weight bar, a Node length")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

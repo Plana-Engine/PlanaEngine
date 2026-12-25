@@ -31,6 +31,8 @@
           "near_plane_m": 0.02
         },
         "RosterCamera": {
+          "arrive_scale": 1.32,
+          "follow_per_sec": 3.2,
           "views": [
             {
               "eye": [0.3, 1.22, 3.7],
@@ -48,8 +50,8 @@
               "tab": "skills"
             },
             {
-              "eye": [0.16, 1.42, 1.25],
-              "look_at": [0.19, 1.385, 0.0],
+              "eye": [0.19, 1.44, 1.45],
+              "look_at": [0.23, 1.405, 0.0],
               "tab": "record"
             }
           ]
@@ -78,7 +80,7 @@
       }
     },
     {
-      "name": "GearKeeperLantern",
+      "name": "GearEmberLantern",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -86,15 +88,15 @@
         },
         "HeroGear": {
           "amount": 148.0,
-          "kind": "keeper_lantern",
+          "kind": "ember_lantern",
           "order": 0,
           "stars": 5,
-          "stat": "light"
+          "stat": "attack"
         }
       }
     },
     {
-      "name": "GearFogCompass",
+      "name": "GearStarCompass",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -102,7 +104,7 @@
         },
         "HeroGear": {
           "amount": 12.0,
-          "kind": "fog_compass",
+          "kind": "star_compass",
           "order": 1,
           "stars": 5,
           "stat": "speed"
@@ -110,7 +112,7 @@
       }
     },
     {
-      "name": "GearEarlyWatch",
+      "name": "GearStillWatch",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -118,10 +120,10 @@
         },
         "HeroGear": {
           "amount": 36.0,
-          "kind": "early_watch",
+          "kind": "still_watch",
           "order": 2,
           "stars": 4,
-          "stat": "strength"
+          "stat": "mastery"
         }
       }
     },
@@ -137,7 +139,7 @@
           "kind": "far_glass",
           "order": 3,
           "stars": 4,
-          "stat": "light"
+          "stat": "attack"
         }
       }
     }

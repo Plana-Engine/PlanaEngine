@@ -76,7 +76,7 @@ const core::TypeDescriptor& HorrorSettingsResource::DescribeType() {
         )
             .Field("GraphicsQuality", &HorrorSettingsResource::GraphicsQuality)
             .Describe("Dropdown row of the player's graphics quality: 0 High, 1 Medium, 2 Low")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

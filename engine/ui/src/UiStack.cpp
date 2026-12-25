@@ -27,6 +27,7 @@ using StackWorld = world::SystemWorld<
         GlobalZIndexComponent,
         TextComponent,
         TextRuntimeComponent,
+        TextLayoutComponent,
         ImageNodeComponent,
         TextureNodeComponent,
         UiTextures,
@@ -35,6 +36,7 @@ using StackWorld = world::SystemWorld<
         VideoNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
+        UiRadialFillComponent,
         UiTransitionRuntimeComponent,
         UiClipRuntimeComponent,
         CheckboxComponent,
@@ -62,6 +64,9 @@ struct DrawPlace {
 
     [[nodiscard]] core::UiDrawTransform Transform() const {
         return core::UiDrawTransform{.From = LayoutCenter, .To = DrawCenter, .Scale = Scale, .Rotation = Rotation};
+    }
+    [[nodiscard]] f32 UniformScale() const {
+        return std::min(Scale.x, Scale.y);
     }
 };
 
@@ -172,42 +177,95 @@ std::optional<core::UiScissor> ClipScissor(const NodeRuntimeComponent& Placed) {
     };
 }
 
-void DrawPanelImage(
-    StackWorld& World,
-    const UiPanelStyle& Style,
-    const NodeRuntimeComponent& Placed,
-    const DrawPlace& Place,
+core::UiRect PlaceRect(core::Vec2 Min, core::Vec2 BoxSize, const core::Vec4& CornerRadii, const DrawPlace& Place) {
+    const core::Vec2 Size = BoxSize * Place.Scale;
+    return core::UiRect{
+        .Min = Place.Transform().Apply(Min + (BoxSize * 0.5f)) - (Size * 0.5f),
+        .Size = Size,
+        .CornerRadii = CornerRadii * Place.UniformScale(),
+        .Rotation = Place.Rotation,
+    };
+}
+
+void ApplyRadialFill(StackWorld& World, world::EntityId Entity, core::UiRect& Rect) {
+    if (const auto* Radial = World.TryGet<UiRadialFillComponent>(Entity); Radial != nullptr) {
+        Rect.RadialFraction = std::clamp(Radial->Fraction, 0.0f, 1.0f);
+        Rect.RadialStart = core::ToRadians(Radial->Start);
+    }
+}
+
+struct PanelColors {
+    std::optional<core::Vec4> Background;
+    core::Vec4 BackgroundEnd{0.0f};
+    std::optional<core::Vec4> Border;
+};
+
+PanelColors ColorsOf(const UiPanelStyle& Style) {
+    const core::Vec4 Fill = Style.BackgroundColor.value_or(core::Vec4{0.0f});
+    return PanelColors{
+        .Background = Style.BackgroundColor,
+        .BackgroundEnd = Style.BackgroundEndColor.value_or(Fill),
+        .Border = Style.BorderColor,
+    };
+}
+
+// Rect holds where the panel is drawn and its border's width; its colors come from the style and Colors.
+void DrawPanelRect(
+    const UiPanelStyle* Style,
+    const PanelColors& Colors,
+    core::UiRect Rect,
+    f32 Opacity,
     const core::UiScissor& Scissor,
     core::UiDrawList& Out
 ) {
-    const UiImageInfo* Image = World.GetResource<UiImageService>().Find(Style.Image);
-    if (Image == nullptr) {
+    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Opacity};
+    Rect.BorderWidth = Colors.Border.has_value() ? Rect.BorderWidth : 0.0f;
+    if (!Colors.Background.has_value() && Rect.BorderWidth <= 0.0f) {
         return;
     }
-    Out.AddNineSlice(
-        core::UiNineSliceDrawOptions{
-            .Min = Placed.PositionPixels,
-            .Size = Placed.SizePixels,
-            .SliceImagePixels = Style.SlicePixels,
-            .ImageSizePixels = Image->SizePixels,
-            .Scale = World.GetResource<UiScale>().Factor,
-            .ColorRgba8 = core::PackUiColor(Style.ImageColor * core::Vec4(1.0f, 1.0f, 1.0f, Place.Opacity)),
-            .BindlessTextureIndex = Image->BindlessTextureIndex,
-            .Transform = Place.Transform(),
+    Rect.BorderColorRgba8 = Colors.Border.has_value() ? core::PackUiColor(*Colors.Border * Fade) : 0u;
+    if (Style != nullptr && Colors.Background.has_value() && Colors.BackgroundEnd != *Colors.Background) {
+        Rect.GradientDirection = Style->BackgroundDirection;
+        Rect.GradientEndColorRgba8 = core::PackUiColor(Colors.BackgroundEnd * Fade);
+    }
+    Out.AddRect(
+        core::UiRectDrawOptions{
+            .Rect = Rect,
+            .FillColorRgba8 = Colors.Background.has_value() ? core::PackUiColor(*Colors.Background * Fade) : 0u,
             .Scissor = Scissor,
         }
     );
 }
 
-core::UiRect PlacedRect(const NodeRuntimeComponent& Placed, const DrawPlace& Place) {
-    const core::Vec2 Size = Placed.SizePixels * Place.Scale;
-    const f32 Shrink = std::min(Place.Scale.x, Place.Scale.y);
-    return core::UiRect{
-        .Min = Place.DrawCenter - (Size * 0.5f),
-        .Size = Size,
-        .CornerRadii = Placed.BorderRadiusPixels * Shrink,
-        .Rotation = Place.Rotation,
-    };
+void DrawPanelImage(
+    StackWorld& World,
+    const UiPanelStyle* Style,
+    core::Vec2 Min,
+    core::Vec2 Size,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    core::UiDrawList& Out
+) {
+    if (Style == nullptr || Style->Image.empty()) {
+        return;
+    }
+    const UiImageInfo* Image = World.GetResource<UiImageService>().Find(Style->Image);
+    if (Image == nullptr) {
+        return;
+    }
+    Out.AddNineSlice(
+        core::UiNineSliceDrawOptions{
+            .Min = Min,
+            .Size = Size,
+            .SliceImagePixels = Style->SlicePixels,
+            .ImageSizePixels = Image->SizePixels,
+            .Scale = World.GetResource<UiScale>().Factor,
+            .ColorRgba8 = core::PackUiColor(Style->ImageColor * core::Vec4(1.0f, 1.0f, 1.0f, Place.Opacity)),
+            .BindlessTextureIndex = Image->BindlessTextureIndex,
+            .Transform = Place.Transform(),
+            .Scissor = Scissor,
+        }
+    );
 }
 
 struct WidgetPart {
@@ -229,47 +287,10 @@ void DrawWidgetPart(
     if (Style == nullptr || Part.Size.x <= 0.0f || Part.Size.y <= 0.0f) {
         return;
     }
-    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
-    const f32 Shrink = std::min(Place.Scale.x, Place.Scale.y);
-    const f32 BorderWidth = Style->BorderColor.has_value() ? Part.BorderWidth * Shrink : 0.0f;
-    const u32 BorderColor = Style->BorderColor.has_value() ? core::PackUiColor(*Style->BorderColor * Fade) : 0u;
-    if (Style->BackgroundColor.has_value() || BorderWidth > 0.0f) {
-        const core::Vec2 Center = Part.Min + (Part.Size * 0.5f);
-        const core::Vec2 Size = Part.Size * Place.Scale;
-        Out.AddRect(
-            core::UiRectDrawOptions{
-                .Rect =
-                    core::UiRect{
-                        .Min = Place.Transform().Apply(Center) - (Size * 0.5f),
-                        .Size = Size,
-                        .CornerRadii = core::Vec4(Part.CornerRadius * Shrink),
-                        .BorderWidth = BorderWidth,
-                        .BorderColorRgba8 = BorderColor,
-                        .Rotation = Place.Rotation,
-                    },
-                .FillColorRgba8 =
-                    Style->BackgroundColor.has_value() ? core::PackUiColor(*Style->BackgroundColor * Fade) : 0u,
-                .Scissor = Scissor,
-            }
-        );
-    }
-    if (!Style->Image.empty()) {
-        if (const UiImageInfo* Image = World.GetResource<UiImageService>().Find(Style->Image); Image != nullptr) {
-            Out.AddNineSlice(
-                core::UiNineSliceDrawOptions{
-                    .Min = Part.Min,
-                    .Size = Part.Size,
-                    .SliceImagePixels = Style->SlicePixels,
-                    .ImageSizePixels = Image->SizePixels,
-                    .Scale = World.GetResource<UiScale>().Factor,
-                    .ColorRgba8 = core::PackUiColor(Style->ImageColor * Fade),
-                    .BindlessTextureIndex = Image->BindlessTextureIndex,
-                    .Transform = Place.Transform(),
-                    .Scissor = Scissor,
-                }
-            );
-        }
-    }
+    core::UiRect Rect = PlaceRect(Part.Min, Part.Size, core::Vec4(Part.CornerRadius), Place);
+    Rect.BorderWidth = Part.BorderWidth * Place.UniformScale();
+    DrawPanelRect(Style, ColorsOf(*Style), Rect, Place.Opacity, Scissor, Out);
+    DrawPanelImage(World, Style, Part.Min, Part.Size, Place, Scissor, Out);
 }
 
 void DrawWidgetParts(
@@ -286,7 +307,7 @@ void DrawWidgetParts(
         if (const UiCheckboxStyle* Style = Styles.FindCheckbox(Checkbox->Style); Style != nullptr) {
             const f32 BoxSize = Style->BoxSizePixels * Scale;
             const core::Vec2 BoxMin{
-                Placed.PositionPixels.x + Placed.BorderPixels.x,
+                Placed.InsideBorder().MinPixels.x,
                 Placed.PositionPixels.y + ((Placed.SizePixels.y - BoxSize) * 0.5f),
             };
             const f32 Radius = Style->CornerRadiusPixels * Scale;
@@ -387,8 +408,7 @@ void DrawEditMarks(
     core::UiDrawList& Out
 ) {
     const f32 Scale = World.GetResource<UiScale>().Factor;
-    const core::Vec2 Origin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
+    const core::Vec2 Origin = Placed.InsidePadding().MinPixels;
     const f32 Thickness = Marks.Style->CaretWidthPixels * Scale;
     if (!OverText) {
         const WidgetPart Selection{
@@ -447,8 +467,7 @@ void AddDrawing(
 }
 
 struct ShownColors {
-    std::optional<core::Vec4> Background;
-    std::optional<core::Vec4> Border;
+    PanelColors Panel;
     std::optional<core::Vec4> Text;
 };
 
@@ -458,25 +477,29 @@ struct ShownColors {
     ShownColors Colors;
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
     if (const UiPanelStyle* Style = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr; Style != nullptr) {
-        Colors.Background = Style->BackgroundColor;
-        Colors.Border = Style->BorderColor;
+        Colors.Panel = ColorsOf(*Style);
     }
-    const auto* Text = World.TryGet<TextComponent>(Entity);
+    const auto* Text = World.TryGet<TextRuntimeComponent>(Entity);
     if (const UiTextStyle* Style = Text != nullptr ? Styles.FindText(Text->Style) : nullptr; Style != nullptr) {
         Colors.Text = Style->Color;
     }
     if (const UiTransitionValues* Shown = FindTransitionShown(World, Entity); Shown != nullptr) {
         if (Panel != nullptr) {
-            Colors.Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
-            Colors.Border = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
+            const bool Filled = Shown->FillColor.a > 0.0f || Shown->FillEndColor.a > 0.0f;
+            Colors.Panel.Background = Filled ? std::optional(Shown->FillColor) : std::nullopt;
+            Colors.Panel.BackgroundEnd = Shown->FillEndColor;
+            Colors.Panel.Border = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
         }
         if (Colors.Text.has_value()) {
             Colors.Text = Shown->TextColor;
         }
     }
     if (const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
-        Colors.Background = Clip->FillColor.has_value() ? Clip->FillColor : Colors.Background;
-        Colors.Border = Clip->BorderColor.has_value() ? Clip->BorderColor : Colors.Border;
+        if (Clip->FillColor.has_value()) {
+            Colors.Panel.Background = Clip->FillColor;
+            Colors.Panel.BackgroundEnd = *Clip->FillColor;
+        }
+        Colors.Panel.Border = Clip->BorderColor.has_value() ? Clip->BorderColor : Colors.Panel.Border;
         if (Colors.Text.has_value() && Clip->TextColor.has_value()) {
             Colors.Text = Clip->TextColor;
         }
@@ -490,31 +513,18 @@ void DrawPanel(
     const NodeRuntimeComponent& Placed,
     const DrawPlace& Place,
     const core::UiScissor& Scissor,
-    const ShownColors& Colors,
+    const PanelColors& Colors,
     core::UiDrawList& Out
 ) {
-    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
-    const f32 BorderWidth = Colors.Border.has_value()
-        ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
-            std::min(Place.Scale.x, Place.Scale.y)
-        : 0.0f;
-    if (Colors.Background.has_value() || BorderWidth > 0.0f) {
-        core::UiRect Rect = PlacedRect(Placed, Place);
-        Rect.BorderWidth = BorderWidth;
-        Rect.BorderColorRgba8 = Colors.Border.has_value() ? core::PackUiColor(*Colors.Border * Fade) : 0u;
-        Out.AddRect(
-            core::UiRectDrawOptions{
-                .Rect = Rect,
-                .FillColorRgba8 = Colors.Background.has_value() ? core::PackUiColor(*Colors.Background * Fade) : 0u,
-                .Scissor = Scissor,
-            }
-        );
-    }
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
     const UiPanelStyle* Style = Panel != nullptr ? World.GetResource<UiStyles>().FindPanel(Panel->Style) : nullptr;
-    if (Style != nullptr && !Style->Image.empty()) {
-        DrawPanelImage(World, *Style, Placed, Place, Scissor, Out);
-    }
+    core::UiRect Rect = PlaceRect(Placed.PositionPixels, Placed.SizePixels, Placed.BorderRadiusPixels, Place);
+    Rect.BorderWidth =
+        std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
+        Place.UniformScale();
+    ApplyRadialFill(World, Entity, Rect);
+    DrawPanelRect(Style, Colors, Rect, Place.Opacity, Scissor, Out);
+    DrawPanelImage(World, Style, Placed.PositionPixels, Placed.SizePixels, Place, Scissor, Out);
 }
 
 void DrawPictures(
@@ -525,15 +535,20 @@ void DrawPictures(
     const core::UiScissor& Scissor,
     core::UiDrawList& Out
 ) {
+    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
     core::UiRectDrawOptions Picture{
-        .Rect = PlacedRect(Placed, Place),
-        .FillColorRgba8 = core::PackUiColor(core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
+        .Rect = PlaceRect(Placed.PositionPixels, Placed.SizePixels, Placed.BorderRadiusPixels, Place),
+        .FillColorRgba8 = core::PackUiColor(Fade),
         .Scissor = Scissor,
     };
+    ApplyRadialFill(World, Entity, Picture.Rect);
     if (const auto* Image = World.TryGet<ImageNodeComponent>(Entity); Image != nullptr && !Image->Image.empty()) {
         if (const UiImageInfo* Found = World.GetResource<UiImageService>().Find(Image->Image); Found != nullptr) {
-            Picture.BindlessTextureIndex = Found->BindlessTextureIndex;
-            Out.AddRect(Picture);
+            const core::Vec4* Tint = World.GetResource<UiStyles>().FindColor(Image->Color);
+            core::UiRectDrawOptions Tinted = Picture;
+            Tinted.BindlessTextureIndex = Found->BindlessTextureIndex;
+            Tinted.FillColorRgba8 = Tint != nullptr ? core::PackUiColor(*Tint * Fade) : Picture.FillColorRgba8;
+            Out.AddRect(Tinted);
         }
     }
     if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
@@ -580,24 +595,29 @@ void DrawText(
         return;
     }
     const std::optional<EditMarks> Marks = FindEditMarks(World, Entity, *Text);
+    const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
     }
     if (!Text->Glyphs.empty() && Color.has_value()) {
-        Out.AddSdfText(
-            core::UiSdfTextDrawOptions{
-                .Quads = Text->Glyphs,
-                .Offset = Placed.PositionPixels +
-                    core::Vec2{
-                        Placed.BorderPixels.x + Placed.PaddingPixels.x,
-                        Placed.BorderPixels.y + Placed.PaddingPixels.y,
-                    },
-                .ColorRgba8 = core::PackUiColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
-                .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
-                .Transform = Place.Transform(),
-                .Scissor = Scissor,
-            }
-        );
+        core::UiSdfTextDrawOptions Letters{
+            .Quads = Text->Glyphs,
+            .Offset = Placed.InsidePadding().MinPixels,
+            .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
+            .Transform = Place.Transform(),
+            .Scissor = Scissor,
+            .VisibleRatio = Layout != nullptr ? Layout->VisibleRatio : 1.0f,
+        };
+        const UiTextStyle* Style = World.GetResource<UiStyles>().FindText(Text->Style);
+        if (Style != nullptr && Style->OutlinePixels > 0.0f) {
+            Letters.GrowPixels = Style->OutlinePixels * World.GetResource<UiScale>().Factor * Place.UniformScale();
+            Letters.ColorRgba8 =
+                core::PackUiColor(Style->OutlineColor * core::Vec4{1.0f, 1.0f, 1.0f, Color->a * Place.Opacity});
+            Out.AddSdfText(Letters);
+        }
+        Letters.GrowPixels = 0.0f;
+        Letters.ColorRgba8 = core::PackUiColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity});
+        Out.AddSdfText(Letters);
     }
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, true, Out);
@@ -613,7 +633,7 @@ void DrawNode(
     core::UiDrawList& Out
 ) {
     const ShownColors Colors = FindShownColors(World, Entity);
-    DrawPanel(World, Entity, Placed, Place, Scissor, Colors, Out);
+    DrawPanel(World, Entity, Placed, Place, Scissor, Colors.Panel, Out);
     DrawWidgetParts(World, Entity, Placed, Place, Scissor, Out);
     DrawPictures(World, Entity, Placed, Place, Scissor, Out);
     DrawText(World, Entity, Placed, Place, Scissor, Colors.Text, Out);
@@ -778,16 +798,7 @@ void StackSystem(StackWorld& World) {
 }  // namespace
 
 SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale) {
-    const core::Vec2 ContentMin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
-    const core::Vec2 ContentSize = glm::max(
-        Placed.SizePixels -
-            core::Vec2{
-                Placed.BorderPixels.x + Placed.BorderPixels.z + Placed.PaddingPixels.x + Placed.PaddingPixels.z,
-                Placed.BorderPixels.y + Placed.BorderPixels.w + Placed.PaddingPixels.y + Placed.PaddingPixels.w,
-            },
-        core::Vec2(0.0f)
-    );
+    const auto [ContentMin, ContentSize] = Placed.InsidePadding();
     const f32 MiddleY = ContentMin.y + (ContentSize.y * 0.5f);
     const f32 Thickness = Style.TrackThicknessPixels * Scale;
     const core::Vec2 ThumbSize = Style.ThumbSizePixels * Scale;
@@ -805,8 +816,9 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
     const UiScrollBarStyle& Style,
     f32 Scale
 ) {
-    const f32 Visible = Placed.SizePixels.y - Placed.BorderPixels.y - Placed.BorderPixels.w;
-    const f32 Reach = Placed.ContentSizePixels.y - Visible;
+    const NodeArea View = Placed.InsideBorder();
+    const f32 Visible = View.SizePixels.y;
+    const f32 Reach = Placed.ScrollReachPixels().y;
     if (!(Visible > 0.0f) || Reach <= 0.5f) {
         return std::nullopt;
     }
@@ -815,10 +827,7 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
         std::min(std::max(Visible * Visible / Placed.ContentSizePixels.y, Style.MinThumbPixels * Scale), Visible);
     const f32 Travel = Visible - Thumb;
     const f32 Fraction = std::clamp(Placed.ScrollOffsetPixels.y / Reach, 0.0f, 1.0f);
-    const core::Vec2 TrackMin{
-        Placed.PositionPixels.x + Placed.SizePixels.x - Placed.BorderPixels.z - Width,
-        Placed.PositionPixels.y + Placed.BorderPixels.y,
-    };
+    const core::Vec2 TrackMin{View.MaxPixels().x - Width, View.MinPixels.y};
     return ScrollBarPlace{
         .TrackMin = TrackMin,
         .TrackSize = core::Vec2{Width, Visible},

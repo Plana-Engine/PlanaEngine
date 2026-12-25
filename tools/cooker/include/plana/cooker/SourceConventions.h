@@ -9,6 +9,9 @@
 // |---------------------------------|------------|---------|---------|---------------------------------------------|
 // | glTF / VRM 1.0                  | right      | +Z      | meters  | turn 180 deg about +Y: TurnToEngineForward  |
 // | glTF facing -Z (VRM 0.x, Mixamo)| right      | -Z      | meters  | none                                        |
+// | FBX                             | any        | +Z      | any     | ufbx turns the file into glTF's right-      |
+// |                                 |            |         |         | handed +Y up meters by its own header       |
+// |                                 |            |         |         | (FbxToGltf.cpp); then as glTF               |
 // | MMD bone motion (VMD)           | left       | -Z      | 0.08 m  | mirror Z into the model's glTF frame:       |
 // |                                 |            |         |         | MmdPositionToGltf, MmdRotationToGltf; the   |
 // |                                 |            |         |         | glTF turn then applies to root joints       |

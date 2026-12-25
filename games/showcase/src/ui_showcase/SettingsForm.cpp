@@ -37,7 +37,7 @@ void Reset(SettingsFormResource& Form, const SettingsFormComponent& Start) {
     Form.Effects = Start.Effects;
     Form.Subtitles = Start.Subtitles;
     Form.InvertLook = Start.InvertLook;
-    Form.CarrierName = Start.CarrierName.GetText();
+    Form.PlayerName = Start.PlayerName.GetText();
 }
 
 // Returns whether the message changed a value of the form.
@@ -52,7 +52,7 @@ bool ApplyChange(UpdateSettingsWorld& World, SettingsFormResource& Form, const g
     } else if (Message.Action == InvertAction) {
         Form.InvertLook = On;
     } else if (Message.Action == NameAction) {
-        Form.CarrierName = Message.Text;
+        Form.PlayerName = Message.Text;
     } else if (
         Message.Action == QualityAction && Message.Input >= 0.0f && static_cast<usize>(Message.Input) < Qualities.size()
     ) {
@@ -93,30 +93,30 @@ const core::TypeDescriptor& SettingsFormResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SettingsFormResource>("UI showcase: the values of the settings form")
             .Field("Started", &SettingsFormResource::Started)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Music", &SettingsFormResource::Music)
             .Describe("0 to 100")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Effects", &SettingsFormResource::Effects)
             .Describe("0 to 100")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MusicText", &SettingsFormResource::MusicText)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("EffectsText", &SettingsFormResource::EffectsText)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Subtitles", &SettingsFormResource::Subtitles)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("InvertLook", &SettingsFormResource::InvertLook)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("GraphicsQuality", &SettingsFormResource::GraphicsQuality)
             .Describe("Row of the dropdown: high, medium, low")
-            .ReadOnly()
-            .Field("CarrierName", &SettingsFormResource::CarrierName)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .Field("PlayerName", &SettingsFormResource::PlayerName)
+            .ReadOnlyNotSaved()
             .Field("Stamped", &SettingsFormResource::Stamped)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("StampPlays", &SettingsFormResource::StampPlays)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -128,7 +128,7 @@ const core::TypeDescriptor& SettingsFormComponent::DescribeType() {
             .Field("Effects", &SettingsFormComponent::Effects)
             .Field("Subtitles", &SettingsFormComponent::Subtitles)
             .Field("InvertLook", &SettingsFormComponent::InvertLook)
-            .Field("CarrierName", &SettingsFormComponent::CarrierName)
+            .Field("PlayerName", &SettingsFormComponent::PlayerName)
             .Build();
     return Descriptor;
 }

@@ -29,7 +29,7 @@
     {
       "do": "Step",
       "duration_sec": 0.016666666666666666,
-      "press": ["interact"]
+      "press_repeatedly": ["interact"]
     },
     {
       "do": "Step",

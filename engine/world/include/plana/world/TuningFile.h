@@ -38,19 +38,16 @@ struct TuningSlot;
     const platform::VirtualFileSystem& Vfs,
     std::string_view Path
 );
+[[nodiscard]] core::Result<void> CheckTuningFileJson(const TuningSlot& Slot, core::Json FileJson);
 [[nodiscard]] core::Result<void> SaveTuningFile(
-    const World& Source,
+    World& Source,
     std::string_view Name,
     platform::VirtualFileSystem& Vfs,
     std::string_view Path
 );
 
 // The fields whose value the tuning's file would not give back.
-[[nodiscard]] core::Json FindUnsavedTuningFields(
-    const World& Source,
-    const TuningSlot& Slot,
-    const platform::VirtualFileSystem& Vfs
-);
+[[nodiscard]] core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot);
 
 [[nodiscard]] core::Json InspectTuning(const World& Source, std::string_view Name);
 
