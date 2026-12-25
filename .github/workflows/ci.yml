@@ -744,14 +744,17 @@ jobs:
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
 
-      # What the test shards need to run this build: everything but the objects and libraries that went into it.
+      # What the test shards need to run this build: everything but the objects and libraries that went into it, and but
+      # the build's copies of the games' cooked content, which the shards make again.
       - name: Pack the build
         if: matrix.name == 'build'
         env:
           PRESET: ${{ matrix.preset }}
         run: |
           mapfile -t cooked < <(find content games tests -type d -name cooked)
-          tar --exclude='*.o' --exclude='*.a' --use-compress-program='zstd -T0 -3' \
+          # --long finds what the game executables, 700 MB each, have in common.
+          tar --exclude='*.o' --exclude='*.a' --exclude="build/$PRESET/bin/games/*/content/cooked" \
+            --use-compress-program='zstd -T0 -3 --long=30' \
             -cf "$RUNNER_TEMP/$PRESET.tar.zst" "build/$PRESET" "${cooked[@]}"
           ls -lh "$RUNNER_TEMP/$PRESET.tar.zst"
 
@@ -971,7 +974,10 @@ jobs:
           TEST_SHARD: ${{ matrix.test_shard }}
           SHARDS: ${{ matrix.shards }}
         run: |
-          tar -xf "$RUNNER_TEMP/$PRESET.tar.zst"
+          tar --use-compress-program='zstd -d --long=30' -xf "$RUNNER_TEMP/$PRESET.tar.zst"
+          for cooked in games/*/content/cooked; do
+            cp -al "$cooked" "build/$PRESET/bin/$cooked"
+          done
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
             numbers -LE '^(slow|review_movie)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
