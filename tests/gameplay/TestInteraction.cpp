@@ -39,8 +39,7 @@ struct InteractionScene {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-interaction");
         Config.DeterministicClock = true;
         Config.Project.FixedTickHz = FixedTickHz;
-        Config.GameModule = Module;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, Module));
         world::World& WorldRef = Engine.GetWorld();
 
         Camera = WorldRef.Spawn("Camera");

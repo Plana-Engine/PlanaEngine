@@ -28,13 +28,13 @@ void CollectUuids(const core::Json& Value, std::set<core::Uuid>& Out) {
     }
 }
 
-[[nodiscard]] core::Uuid ReadParent(const core::Json& FileEntry) {
+}  // namespace
+
+core::Uuid ReadParentUuid(const core::Json& FileEntry) {
     const core::Json* const Components = FileEntry.Find("components");
     const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
     return ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("parent")).value_or(core::Uuid{}) : core::Uuid{};
 }
-
-}  // namespace
 
 SceneEditSet::EntityEdits* SceneEditSet::FindOrAddEdits(const World& SourceWorld, EntityId Entity) {
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
@@ -43,13 +43,14 @@ SceneEditSet::EntityEdits* SceneEditSet::FindOrAddEdits(const World& SourceWorld
     return &Entities[SourceWorld.GetUuid(Entity)];
 }
 
-void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
+void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity, const core::Uuid& PrefabLocalUuid) {
     ++RecordCount;
     if (EntityEdits* const Edits = FindOrAddEdits(SourceWorld, Entity)) {
         *Edits = EntityEdits{
             .Spawned = true,
             .ReplacesFileEntry = Edits->Destroyed || Edits->ReplacesFileEntry,
             .Header = SceneSerializer::MakeSceneEntry(SourceWorld, Entity),
+            .PrefabLocalUuid = PrefabLocalUuid,
         };
     }
 }
@@ -170,7 +171,7 @@ std::vector<core::Uuid> SceneEditSet::ListSavedWith(
     if (const core::Json* const FileEntities = SceneRoot.Find("entities")) {
         for (const core::Json& Entry : FileEntities->Elements()) {
             if (const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"))) {
-                FileChildren.emplace(ReadParent(Entry), *Id);
+                FileChildren.emplace(ReadParentUuid(Entry), *Id);
             }
         }
     }
@@ -327,6 +328,7 @@ core::Json SceneEditSet::ToJson() const {
                 {"header", Edits.Header},
                 {"changed_fields", std::move(Changed)},
                 {"removed_components", std::move(Removed)},
+                {"prefab_local_uuid", Edits.PrefabLocalUuid.IsValid() ? Edits.PrefabLocalUuid.ToString() : ""},
             }
         );
     }
@@ -348,6 +350,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         const std::string Path = std::format("scene_edits.entities[{}]", Index);
         EntityEdits Edits;
         std::string UuidText;
+        std::string LocalUuidText;
         core::Json Changed = core::Json::MakeObject();
         std::vector<std::string> Removed;
         core::JsonObjectReader Reader(*List.Element(Index), Path);
@@ -358,6 +361,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         Reader.Read("header", Edits.Header);
         Reader.Read("changed_fields", Changed);
         Reader.Read("removed_components", Removed);
+        Reader.Read("prefab_local_uuid", LocalUuidText);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
@@ -369,6 +373,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
             Edits.ChangedFields.emplace(Component, Fields);
         }
         Edits.RemovedComponents.insert(Removed.begin(), Removed.end());
+        Edits.PrefabLocalUuid = core::Uuid::Parse(LocalUuidText).value_or(core::Uuid{});
         Set.SetEntityEdits(*Id, std::move(Edits));
     }
     return Set;

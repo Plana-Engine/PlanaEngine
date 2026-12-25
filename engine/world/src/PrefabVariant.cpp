@@ -586,13 +586,17 @@ core::Result<void> CheckPrefabVariants(
         if (!Now || !std::ranges::contains(Now->Bases, Base)) {
             continue;
         }
-        if (const auto After = ReadTemplate(ComponentSource, ReadAfterSave, Path, *File); !After) {
+        const core::Result<PrefabTemplate> After = ReadTemplate(ComponentSource, ReadAfterSave, Path, *File);
+        const core::Result<void> Fits = After
+            ? CheckInstancesCanHold(ComponentSource, Path, After->Entities.front().Components)
+            : core::Fail(After.error());
+        if (!Fits) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format(
                     "this change would break the variant '{}'; change that first: {}",
                     Path.GetPath(),
-                    After.error().Message
+                    Fits.error().Message
                 )
             );
         }

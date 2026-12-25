@@ -143,7 +143,13 @@ public:
         NewlyReadPaths.clear();
     }
 
-    [[nodiscard]] core::Result<void> Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson);
+    // OutLifted: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    [[nodiscard]] core::Result<void> Reload(
+        World& Target,
+        const core::PrefabPath& Path,
+        const core::Json& RootJson,
+        std::vector<EntityId>* OutLifted = nullptr
+    );
     // Also true for the base of a variant read before.
     [[nodiscard]] bool Contains(std::string_view Path) const;
     [[nodiscard]] std::vector<std::pair<std::string, u64>> ListContentHashes() const {
@@ -163,6 +169,13 @@ private:
     std::vector<std::string> NewlyReadPaths;
     const platform::VirtualFileSystem* Files = nullptr;
 };
+
+// Refuses root components that a live instance of the prefab cannot take because it has a parent.
+[[nodiscard]] core::Result<void> CheckInstancesCanHold(
+    const World& Source,
+    const core::PrefabPath& Prefab,
+    const core::Json& RootComponents
+);
 
 [[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 

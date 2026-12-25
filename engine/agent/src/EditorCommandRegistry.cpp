@@ -12,6 +12,7 @@
 #include "EditorCommandGroups.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/EnumNames.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -111,6 +112,28 @@ namespace {
 
 }  // namespace
 
+core::Result<void> EditorCommandRegistry::CheckNoWorkLost(WorkLostBy Step) const {
+    if (!PersonPresent || GetRunningSource().GetKind() != EditSource::Kind::Agent) {
+        return {};
+    }
+    UnsavedWork Work = FindUnsavedWork(TargetRuntime, Step);
+    if (Step != WorkLostBy::Quitting) {
+        Work.ParticleEffects.clear();  // they stay open
+    }
+    if (Work.IsEmpty()) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format(
+            "nothing changed, because this would lose unsaved work of the person or of you: {}. Take back what you "
+            "changed yourself (edit_undo, scene_discard); ask the person to save the rest or to do this step "
+            "themselves",
+            Work.Describe()
+        )
+    );
+}
+
 const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     std::string TypeNames = JoinTypeNames(SourceWorld);
@@ -152,7 +175,14 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     if (OwnGroup) {
         Undo.BeginGroup(Source);
     }
+    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    const u64 WritesBefore = Vfs.GetWriteCount();
     core::Result<core::Json> Result = Command->Run(*this, Params);
+    if (Source.GetKind() == EditSource::Kind::Human) {
+        for (std::string& File : Vfs.ListFilesWrittenSince(WritesBefore)) {
+            PersonsFiles.insert(std::move(File));
+        }
+    }
     if (OwnGroup) {
         Undo.EndGroup(Source);
     }

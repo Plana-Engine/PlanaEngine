@@ -118,11 +118,28 @@ namespace {
             "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
+    } else if (EntryPoint == "FragmentMainNormalRoughness") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
+            "    : SV_Target0 {\n"
+            "    return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "}\n"
+        );
+    } else if (EntryPoint == "FragmentMainGlassNormalRoughness") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
+            "    : SV_Target0 {\n"
+            "    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "}\n"
+        );
     } else {
         Combined.append(
             "[shader(\"fragment\")]\n"
             "PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
-            "    return EvaluatePbrFragmentWithSurface<CustomSurface, true>(Input, IsFrontFace, CustomSurface());\n"
+            "    return EvaluatePbrFragmentWithSurface<CustomSurface, true, false>(Input, IsFrontFace, "
+            "CustomSurface());\n"
             "}\n"
         );
     }
@@ -237,7 +254,7 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::Vir
         ++Written;
     }
     for (const std::string& Path : ListPackagedCustomShaders(Files)) {
-        for (const std::string_view EntryPoint : {"FragmentMain", "FragmentMainTransparent"}) {
+        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
             std::string Diagnostics;
             const std::vector<u32> Spirv = Loader.LoadCustomSurface(Path, EntryPoint, Diagnostics);
             if (core::Result<void> Stored = WriteCookedShader(

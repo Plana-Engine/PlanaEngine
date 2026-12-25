@@ -87,6 +87,8 @@ struct MeshAssetData {
     std::vector<f32> DefaultMorphWeights;
     std::vector<MorphDeltaVertexBinary> MorphDeltas;
     std::vector<u32> Indices;
+    // None when nothing glows.
+    std::optional<MeshEmissionBinary> Emission;
 
     [[nodiscard]] bool HasExtraAttributes() const noexcept {
         return (Header.VertexFlags & MeshVertexFlags::HasExtraStream) != 0 && ExtraVertices.size() == Vertices.size();

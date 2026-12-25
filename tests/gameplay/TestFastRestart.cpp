@@ -130,9 +130,8 @@ TEST_CASE(
     {
         DoorModule<DoorV1Component> Module;
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-fast-restart-v1", Scene);
-        Config.GameModule = &Module;
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         REQUIRE(Engine.StepFrame());
         world::World& LiveWorld = Engine.GetWorld();
         const world::EntityId Door = LiveWorld.Spawn("Door");
@@ -151,9 +150,8 @@ TEST_CASE(
 
     DoorModule<DoorV2Component> Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-fast-restart-v2", Scene);
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     const core::Result<std::vector<std::string>> Dropped = Engine.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     REQUIRE(Dropped->size() == 2u);
@@ -182,10 +180,9 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     DoorModule<DoorV1Component> Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-swap-refused", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     REQUIRE(Engine.StepFrame());
     world::World& LiveWorld = Engine.GetWorld();
     const world::EntityId Door = LiveWorld.Spawn("Door");
@@ -218,9 +215,8 @@ TEST_CASE("Swapped game code that renames a component is in the command list at 
     DoorModule<RenamedDoorComponent> Renamed;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-swap-renamed", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     REQUIRE(Engine.StepFrame());
     agent::EditorCommandRegistry Commands(Engine);
     const auto SpawnTakes = [&Commands](std::string_view Component) {

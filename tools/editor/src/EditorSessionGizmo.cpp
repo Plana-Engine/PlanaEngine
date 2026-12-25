@@ -80,8 +80,9 @@ std::span<const world::EntityId> EditorSession::ImplState::ListMarkedEntities() 
 
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
-    if (Immersive || MenuOpen || Dialog.IsOpen() || CurrentPlayState() == EditorPlayState::Playing ||
-        IsSequenceCameraUsed() || !World.IsAlive(Editor.Selection.GetActive())) {
+    if (Immersive || MenuOpen || Dialog.IsOpen() || EntityLinks.IsWaitingForClick() ||
+        CurrentPlayState() == EditorPlayState::Playing || IsSequenceCameraUsed() ||
+        !World.IsAlive(Editor.Selection.GetActive())) {
         return std::nullopt;
     }
     const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Editor.Selection.GetActive());
@@ -97,6 +98,10 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     const std::optional<ViewportView> View = FindViewportView();
     const std::optional<GizmoPose> Pose = FindGizmoPose();
     HoveredHandle.reset();
+    const bool Pressed = Input.WasKeyPressed(platform::KeyCode::MouseLeft);
+    if (Immersive || CurrentPlayState() == EditorPlayState::Playing || (Pressed && !IsPointerOnViewport())) {
+        EntityLinks.StopWaiting();
+    }
     if (!PointerDown || !Pose.has_value() || Editor.Selection.GetActive() != GizmoStart.Active) {
         EndGizmoDrag();
     }
@@ -118,7 +123,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     if (Pose.has_value()) {
         HoveredHandle = TransformGizmo::FindHandle(*View, *Pose, Handles, *Pointer);
     }
-    if (!Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    if (!Pressed) {
         return;
     }
     if (Pose.has_value() && HoveredHandle.has_value()) {
@@ -127,6 +132,12 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     }
     world::World& World = Editor.RuntimePtr->GetWorld();
     const world::EntityId Hit = FindEntityAlongRay(*Editor.RuntimePtr, View->RayThrough(*Pointer));
+    if (EntityLinks.IsWaitingForClick()) {
+        if (Hit.IsValid()) {
+            EntityLinks.Link(ChooseClicked(World, Hit, world::EntityId{}));
+        }
+        return;
+    }
     const SelectionChange Change = ReadSelectionChange(Input);
     if (Change == SelectionChange::Replace) {
         Editor.Selection.Set(ChooseClicked(World, Hit, Editor.Selection.GetActive()));

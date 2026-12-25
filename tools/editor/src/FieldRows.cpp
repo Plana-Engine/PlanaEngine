@@ -27,6 +27,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("Tip", &EditorFieldItem::Tip)
             .Field("Note", &EditorFieldItem::Note)
             .Field("Value", &EditorFieldItem::Value)
+            .Field("ValueStyle", &EditorFieldItem::ValueStyle)
             .Field("Unit", &EditorFieldItem::Unit)
             .Field("X", &EditorFieldItem::X)
             .Field("Y", &EditorFieldItem::Y)
@@ -250,8 +251,10 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
             return Item;
         case core::FieldKind::String:
         case core::FieldKind::StringId:
-        case core::FieldKind::EntityRef:
             Item.Value = Current.IsString() ? *Current.AsString() : "";
+            return Item;
+        case core::FieldKind::EntityRef:
+            Item.Template = FieldRowFile("entity");
             return Item;
         case core::FieldKind::Array:
         case core::FieldKind::Object:
@@ -297,7 +300,6 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
     switch (Field.Kind) {
         case core::FieldKind::String:
         case core::FieldKind::StringId:
-        case core::FieldKind::EntityRef:
             return core::Json(Text);
         case core::FieldKind::Array:
         case core::FieldKind::Object: {
@@ -316,6 +318,7 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
         case core::FieldKind::Vector4:
         case core::FieldKind::Quaternion:
         case core::FieldKind::WorldPosition64:
+        case core::FieldKind::EntityRef:
         case core::FieldKind::Enum:
             return std::nullopt;
     }

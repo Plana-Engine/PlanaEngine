@@ -36,9 +36,7 @@ struct SequencePlayerRuntimeComponent {
     bool AtEnd = false;
     f32 TimeSec = 0.0f;
     f32 DurationSec = 0.0f;
-    f64 AnchorTimeSec = 0.0;
-    u64 AnchorClockFrames = 0;
-    bool Anchored = false;
+    f64 ExactTimeSec = 0.0;  // TimeSec before it is rounded: what each tick adds to
     u32 CutCount = 0;
     u32 SeekCount = 0;
     bool ClipsReady = false;

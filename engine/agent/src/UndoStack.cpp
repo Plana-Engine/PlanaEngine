@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -21,6 +20,7 @@
 #include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
@@ -208,6 +208,9 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
         }
     }
     Record.Destroyed = std::move(Whole);
+    if (const auto Instance = world::FindPrefabInstanceOf(SourceWorld, Entity); Instance && Instance->Root != Entity) {
+        Record.PrefabLocalUuid = Instance->LocalUuid;
+    }
     Record.SpawnedAtRuntime = SourceWorld.IsSpawnedAtRuntime(Entity);
 }
 
@@ -346,7 +349,7 @@ std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) c
         ListFields("tuning " + Domain, Fields, SourceWorld.TuningToJson(Domain, core::FieldFilter::Editable));
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        ListFields("material " + Path, Fields, DescribeMaterialLook(TargetRuntime, Path));
+        ListFields("material " + Path, Fields, runtime::DescribeMaterialLook(TargetRuntime, Path));
     }
     for (const auto& [Path, Edit] : ParticleEffectEdits) {
         Changes.push_back({.Target = "particle effect", .What = Path, .Before = "before", .Now = "changed"});
@@ -397,13 +400,20 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
     UndoStep Inverse(Source, Group, TargetRuntime);
     for (const EntityBefore& Before : Entities) {
         Inverse.RecordPresentOf(SourceWorld, Before);
+        const auto Recorded = std::ranges::find(Inverse.Entities, Before.Id, &EntityBefore::Id);
+        if (Recorded != Inverse.Entities.end() && !Recorded->PrefabLocalUuid.IsValid()) {
+            Recorded->PrefabLocalUuid = Before.PrefabLocalUuid;
+        }
     }
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         const core::Json Now = SourceWorld.TuningToJson(Domain, core::FieldFilter::Editable);
         Inverse.TuningFieldsBefore.emplace(Domain, SelectFields(Now, Fields));
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        Inverse.LookFieldsBefore.emplace(Path, SelectFields(DescribeMaterialLook(TargetRuntime, Path), Fields));
+        Inverse.LookFieldsBefore.emplace(
+            Path,
+            SelectFields(runtime::DescribeMaterialLook(TargetRuntime, Path), Fields)
+        );
     }
     for (const auto& [Path, Edit] : PrefabFileEdits) {
         Inverse.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path);
@@ -564,16 +574,17 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
 
 void UndoStep::RecordRevivedAsSceneEdit(
     const world::World& RestoredWorld,
-    world::EntityId Entity,
+    const EntityBefore& Revived,
     world::SceneEditSet& SceneEdits
 ) const {
-    const core::Uuid& Id = RestoredWorld.GetUuid(Entity);
+    const core::Uuid& Id = Revived.Id;
+    const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Id);
     const world::SceneEditSet::EntityEdits* const Now = SceneEdits.FindEntityEdits(Id);
     const bool RemovalIsUnsaved =
         (Now != nullptr && Now->Destroyed) || SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision();
     // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the scene.
     if (!RemovalIsUnsaved && !world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
-        SceneEdits.RecordSpawn(RestoredWorld, Entity);
+        SceneEdits.RecordSpawn(RestoredWorld, Entity, Revived.PrefabLocalUuid);
         return;
     }
     const world::SceneEditSet::EntityEdits* const Before = SceneEditsBefore.FindEntityEdits(Id);
@@ -589,7 +600,7 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
             continue;
         }
         if (!Before.Destroyed.IsNull()) {
-            RecordRevivedAsSceneEdit(RestoredWorld, Entity, SceneEdits);
+            RecordRevivedAsSceneEdit(RestoredWorld, Before, SceneEdits);
             continue;
         }
         for (const auto& [Component, Values] : Before.Components) {
@@ -659,7 +670,7 @@ core::Result<void> UndoStep::RestorePrefabFile(
         return {};
     }
     const core::Result<core::Json> File = Vfs.ReadJson(Path);
-    return File ? TargetWorld.GetPrefabs().Reload(TargetWorld, Prefab, *File) : core::Fail(File.error());
+    return File ? TargetRuntime.ReloadPrefab(Prefab, *File) : core::Fail(File.error());
 }
 
 // Which entities are parts of a prefab instance, and so not of the scene file, is known only from the loaded prefab. So
@@ -697,7 +708,7 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
         }
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Fields); Restored) {
+        if (const core::Result<void> Restored = runtime::RestoreMaterialLook(TargetRuntime, Path, Fields); Restored) {
             Result.MaterialsRestored = true;
         } else {
             Result.Problems.push_back(std::format("Material: {}", Restored.error().Message));

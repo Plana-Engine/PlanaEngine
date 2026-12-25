@@ -35,7 +35,6 @@ namespace {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
-    plana::test::UsePlayerInputGame(Config);
     return Config;
 }
 
@@ -153,7 +152,7 @@ TEST_CASE("RequestSimulationStep only queues ticks while paused", "[runtime][sim
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
     REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
 
     Engine.RequestSimulationStep(1);
@@ -179,7 +178,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
     SimFingerprint Continuous;
     {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames + SteppedTicks) == WarmupFrames + SteppedTicks);
         Continuous = Capture(Engine);
         Engine.Shutdown();
@@ -188,7 +187,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
 
     SECTION("one requested step per frame") {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
         Engine.SetSimulationPaused(true);
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
@@ -202,7 +201,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
 
     SECTION("paused frames between steps change nothing") {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
         Engine.SetSimulationPaused(true);
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
@@ -219,7 +218,7 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
 
     SECTION("dropping animation caches mid-run changes nothing") {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
             Engine.GetAnimationEngine().ResetCaches();
@@ -237,14 +236,14 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     SimFingerprint Continuous;
     {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames + SteppedTicks) == WarmupFrames + SteppedTicks);
         Continuous = Capture(Engine);
         Engine.Shutdown();
     }
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
     REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
     Engine.SetSimulationPaused(true);
     agent::EditorCommandRegistry Commands(Engine);
@@ -279,9 +278,8 @@ TEST_CASE(
     INFO(FramesPerSec << " frames per second");
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-inputs");
     Config.DeterministicFrameDeltaSec = 1.0 / FramesPerSec;
-    plana::test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     Engine.SetSimulationPaused(true);
     std::string WalkedTicks;
     const plana::test::ScopedTestSystem Watch(
@@ -321,9 +319,8 @@ TEST_CASE(
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-too-many-inputs");
-    plana::test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const Json Walk = Json::MakeArray({{{"move_axis", {0.0, 1.0}}, {"repeat", 60}}});
@@ -374,7 +371,7 @@ TEST_CASE("Characters of a scene opened paused stand on the ground", "[runtime][
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, MakeShowcaseConfig()));
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(5) == 5);
     usize Characters = 0;

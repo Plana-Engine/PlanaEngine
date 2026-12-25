@@ -28,13 +28,17 @@ i32 GetTuningFileSchemaVersion() noexcept {
     return core::CurrentSchemaVersion(TuningFileUpgradeSteps);
 }
 
-std::string TuningConfigPath(const TuningSlot& Slot) {
+std::string TuningFilePath(const TuningSlot& Slot) {
+    return std::format("{}://tuning/{}.json", Slot.GameOwned ? "game" : "engine", Slot.Name);
+}
+
+std::string OldTuningFilePath(const TuningSlot& Slot) {
     return std::format("{}://config/{}.json", Slot.GameOwned ? "game" : "engine", Slot.Name);
 }
 
-const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view LogicalPath) {
+const TuningSlot* FindTuningByFilePath(const World& Source, std::string_view LogicalPath) {
     for (const TuningSlot& Slot : Source.GetTunings()) {
-        if (TuningConfigPath(Slot) == LogicalPath) {
+        if (TuningFilePath(Slot) == LogicalPath) {
             return &Slot;
         }
     }
@@ -143,6 +147,10 @@ core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot) 
     core::Json Unsaved = core::Json::MakeObject();
     const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
     for (const auto& [Key, Value] : Live.Members()) {
+        const core::FieldDescriptor* const Field = Slot.Descriptor->FindField(Key);
+        if (Field != nullptr && core::HasFieldFlag(Field->Flags, core::FieldFlags::ViewOption)) {
+            continue;
+        }
         if (const core::Json* const InFile = Slot.Saved.Find(Key); InFile == nullptr || *InFile != Value) {
             Unsaved[Key] = Value;
         }

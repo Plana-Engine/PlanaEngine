@@ -27,15 +27,15 @@
 
 namespace plana::runtime {
 
-core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
+core::Result<void> Runtime::Initialize(const RuntimeConfig& Config, gameplay::IGameModule* GameModule) {
     if (Self->Initialized) {
         return {};
     }
 
-    if (InConfig.Project.FixedTickHz < MinFixedTickHz || InConfig.Project.FixedTickHz > MaxFixedTickHz) {
+    if (Config.Project.FixedTickHz < MinFixedTickHz || Config.Project.FixedTickHz > MaxFixedTickHz) {
         const std::string Reason = std::format(
             "fixed tick rate {} Hz is outside {}..{} Hz",
-            InConfig.Project.FixedTickHz,
+            Config.Project.FixedTickHz,
             MinFixedTickHz,
             MaxFixedTickHz
         );
@@ -43,21 +43,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         return core::Fail(core::ErrorCode::InvalidData, Reason);
     }
 
-    Self->Config = InConfig;
-    Self->ExtractConfig = render_extract::RenderExtractConfig{
-        .DeterministicClock = InConfig.DeterministicClock && InConfig.Mode == RuntimeMode::Headless,
-        .FixedTimestepSec = InConfig.GetFixedTimestepSec(),
-    };
-    Self->Stats = RuntimeStats{};
-    Self->FrameHooks.clear();
-    Self->BoundaryHooks.clear();
-    Self->InBoundaryHook = false;
-    Self->FreeCameraEnabled = true;
-    Self->SimulationInputSuppressed = false;
-    Self->SceneGameModuleMismatch = false;
-    Self->WatchedSceneLogicalPath.clear();
-    Self->WatchedManifestLogicalPaths.clear();
-    Self->LastLoadedSceneText.clear();
+    Self = std::make_unique<Impl>(Config, GameModule);
+    RegisterEngineComponents(Self->ActiveWorld);
 
     StartedServices Started{};
     const auto AbortInitialize = [this, &Started](core::Error Failure) -> core::Result<void> {
@@ -142,7 +129,7 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
     VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
     VfsConfig.SaveDirectory = Self->Config.SaveDirectory;
     VfsConfig.GameProjectName =
-        (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
+        (Self->GameModule != nullptr) ? std::string(Self->GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     Self->Vfs.Initialize(VfsConfig);
@@ -209,32 +196,34 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     return {};
 }
 
-core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs) {
+core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs) {
     std::string Problems;
     for (const world::TuningSlot& Slot : Target.GetTunings()) {
         if (core::Result<void> Reset = Target.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
             return Reset;
         }
-        const std::string ConfigPath = world::TuningConfigPath(Slot);
-        if (!Vfs.Exists(ConfigPath)) {
+        const std::string Path = world::TuningFilePath(Slot);
+        if (const std::string OldPath = world::OldTuningFilePath(Slot); Vfs.Exists(OldPath)) {
+            Problems += std::format("{}{}: move this file to {}", Problems.empty() ? "" : "\n", OldPath, Path);
+        }
+        if (!Vfs.Exists(Path)) {
             continue;
         }
-        if (core::Result<void> Loaded = world::LoadTuningFile(Target, Slot.Name, Vfs, ConfigPath); !Loaded) {
-            Problems += std::format("{}{}: {}", Problems.empty() ? "" : "\n", ConfigPath, Loaded.error().Message);
+        if (core::Result<void> Loaded = world::LoadTuningFile(Target, Slot.Name, Vfs, Path); !Loaded) {
+            Problems += std::format("{}{}: {}", Problems.empty() ? "" : "\n", Path, Loaded.error().Message);
         }
     }
     return Problems.empty() ? core::Result<void>{} : core::Fail(core::ErrorCode::InvalidData, std::move(Problems));
 }
 
-void Runtime::WatchTuningConfigs() {
+void Runtime::WatchTuningFiles() {
     if (!Self->Config.EnableHotReload) {
         return;
     }
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        const std::string ConfigPath = world::TuningConfigPath(Slot);
-        if (const std::string Physical = Self->Vfs.LooseFilePath(ConfigPath);
-            !Physical.empty() && Self->Vfs.Exists(ConfigPath)) {
-            WatchForHotReload(Self->Watcher, ConfigPath, Physical);
+        const std::string Path = world::TuningFilePath(Slot);
+        if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty() && Self->Vfs.Exists(Path)) {
+            WatchForHotReload(Self->Watcher, Path, Physical);
         }
     }
 }
@@ -258,18 +247,17 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
     Self->Animation.ResetState();
-    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
-        !Registered) {
+    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->GameModule); !Registered) {
         return Registered;
     }
-    if (core::Result<void> Tunings = LoadTuningConfigs(Active, Self->Vfs); !Tunings) {
+    if (core::Result<void> Tunings = LoadTuningFiles(Active, Self->Vfs); !Tunings) {
         // With hot reload on, the file can be corrected while this runs, and is then loaded.
         if (!Self->Config.EnableHotReload) {
             return Tunings;
         }
-        PLANA_LOG_ERROR("Config keeps its defaults until corrected: {}", Tunings.error().Message);
+        PLANA_LOG_ERROR("Tuning keeps its defaults until corrected: {}", Tunings.error().Message);
     }
-    WatchTuningConfigs();
+    WatchTuningFiles();
     LoadPlayerSettings();
     Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};

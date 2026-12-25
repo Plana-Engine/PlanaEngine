@@ -149,6 +149,8 @@ public:
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
     // True while one of the shell's text fields is edited: keys are typing, not shortcuts.
     [[nodiscard]] bool IsEditingText() const noexcept;
+    // Leaves the field being typed in, as a click elsewhere does, and gives what it asks for.
+    [[nodiscard]] std::vector<ui::UiRequestedAction> FinishTyping();
     // Lays out and draws the shell over a display of Width x Height pixels.
     void Update(f64 DeltaSec, u32 Width, u32 Height);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;

@@ -6,7 +6,6 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -36,7 +35,6 @@ struct EditorContext {
     EditorPreferences Preferences;
     EditorWindow OpenWindow = EditorWindow::None;
     std::string StatusBanner;
-    std::unordered_set<std::string> DirtyTuningDomains;
 
     // The text of a string key in the shown language, with its {arguments} filled in.
     [[nodiscard]] std::string Translate(

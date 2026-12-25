@@ -52,6 +52,9 @@ struct AiChatCodeUndoResult {
     std::string_view StorageDirectory
 );
 
+// The person wrote this file while the AI replied: what it holds now is theirs, so an undo goes back to that.
+[[nodiscard]] core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string_view PhysicalPath);
+
 [[nodiscard]] core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint);
 
 [[nodiscard]] AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkpoint);

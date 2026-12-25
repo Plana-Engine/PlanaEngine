@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "PrefabYard.h"
 #include "TestRuntimeConfig.h"
@@ -194,4 +195,71 @@ TEST_CASE("An instance the game spawned, deleted while playing, deletes nothing 
     CHECK(Game.CountBulbs(Spawned) == 1u);
     CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["entities"].Size() == 2u);
     CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["entities"].Size() == 3u);
+}
+
+TEST_CASE("Undo of a deleted and saved prefab part treats every instance the same", "[agent][prefab][undo]") {
+    Yard Game;
+    REQUIRE(Game.Open());
+    Game.Do("entity_despawn", {{"uuid", Game.GetBulb(Yard::FirstLampUuid)}});
+    Game.Do("scene_save");
+    REQUIRE(Game.CountBulbs(Yard::SecondLampUuid) == 0u);
+
+    Game.Do("edit_undo");
+    CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
+    SECTION("saved at once") {}
+    SECTION("saved after Play and Stop") {
+        Game.Play();
+        Game.Do("sim_stop");
+        CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
+    }
+    SECTION("saved after it was deleted and put back once more, with a save in between") {
+        Game.Do("edit_redo");
+        Game.MoveTo(Yard::PostUuid, 1.0);
+        Game.Do("scene_save");
+        Game.Do("edit_undo");
+        Game.Do("edit_undo");
+    }
+    Game.Do("scene_save");
+    CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
+    CHECK(Game.CountBulbs(Yard::SecondLampUuid) == 1u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["entities"].Size() == 2u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["entities"].Size() == 3u);
+    CheckReopens(Game);
+    CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
+}
+
+TEST_CASE("A part removed from a prefab file leaves the scene's own entities under it in place", "[agent][prefab]") {
+    Yard Game;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-prefab-part-removed");
+    Config.EnableHotReload = true;
+    REQUIRE(Game.Open(Config));
+    REQUIRE(Game.GetEngine().PollHotReload() == 0u);  // watches the prefab from now on
+    const std::string Moth = Game.Make(
+        "entity_spawn",
+        {{"name", "Moth"},
+         {"components",
+          {{"Transform", {{"position", {0.0, 0.5, 0.0}}}},
+           {"ChildOf", {{"parent", Game.GetBulb(Yard::SecondLampUuid)}}}}}}
+    );
+    SECTION("the file changed, and the scene was saved") {
+        Game.Do("scene_save");
+        Game.Write(Yard::LampPath, Yard::MakeLamp(false));
+        REQUIRE(Game.GetEngine().PollHotReload() == 1u);
+        CHECK(Game.GetEngine().GetSceneEdits().GetEntityCount() == 1u);
+    }
+    SECTION("the file changed, and the scene was not saved yet") {
+        Game.Write(Yard::LampPath, Yard::MakeLamp(false));
+        REQUIRE(Game.GetEngine().PollHotReload() == 1u);
+    }
+    SECTION("the part was deleted in another instance") {
+        Game.Do("entity_despawn", {{"uuid", Game.GetBulb(Yard::FirstLampUuid)}});
+    }
+    Game.Do("scene_save");
+    CHECK(Game.GetEngine().GetSceneEdits().IsEmpty());
+    REQUIRE(Game.CountBulbs(Yard::SecondLampUuid) == 0u);
+    CheckReopens(Game);
+    REQUIRE(Game.Find(Moth).IsValid());
+    const auto& Placed = Game.GetWorld().Get<world::TransformComponent>(Game.Find(Moth));
+    CHECK(Placed.Position.Y == 1.5);
+    CHECK(Game.ListChildrenNamed(Yard::SecondLampUuid, "Moth") == std::vector<std::string>{Moth});
 }

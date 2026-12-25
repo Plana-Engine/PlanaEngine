@@ -49,7 +49,7 @@ void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
         if (VolumetricFog.CpuFogParams.BeamCount >= MaxBeams) {
             break;
         }
-        LightClusters.CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
+        LightClusters.CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = LocalLightSpotBeam;
         const u32 Beam = VolumetricFog.CpuFogParams.BeamCount++;
         VolumetricFog.CpuFogParams.BeamLightIndices[Beam / 4u][static_cast<i32>(Beam % 4u)] = Candidate.LightIndex;
     }
@@ -69,15 +69,21 @@ void Renderer::ImplState::AppendLocalLight(
 
     GpuLocalLight Gpu{};
     Gpu.PositionAndRange = core::Vec4{Position, Range};
-    Gpu.RadianceAndType = core::Vec4{Radiance, 0.0f};
+    Gpu.RadianceAndType = core::Vec4{Radiance, LocalLightPoint};
     Gpu.DirectionAndCosOuter = core::Vec4{Direction, -1.0f};
     Gpu.SpotParams = core::Vec4{1.0f, 0.5f, Light.VolumetricScale, -1.0f};
     Gpu.CookieRightAndTexture = core::Vec4{1.0f, 0.0f, 0.0f, 0.0f};
+    Gpu.RectSizeAndSource.w = Light.SourceAreaM2;
     LightClusterSphere Sphere{.ViewCenter = Position, .Radius = Range};
+    if (Light.Type == RenderLocalLightType::Rect) {
+        Gpu.RadianceAndType.w = LocalLightRect;
+        Gpu.CookieRightAndTexture = MakeCookieRightAndTexture(Light, Direction);
+        Gpu.RectSizeAndSource = core::Vec4{Light.RectHalfSizeM, Light.RectTwoSided ? 2.0f : 1.0f, Light.SourceAreaM2};
+    }
     if (Light.Type == RenderLocalLightType::Spot) {
         const f32 CosOuter = std::cos(Light.OuterConeRadians);
         const f32 CosInner = std::cos(Light.InnerConeRadians);
-        Gpu.RadianceAndType.w = 1.0f;
+        Gpu.RadianceAndType.w = LocalLightSpot;
         Gpu.DirectionAndCosOuter.w = CosOuter;
         Gpu.SpotParams.x = CosInner;
         Gpu.SpotParams.y = 1.0f / std::max(CosInner - CosOuter, 1.0e-4f);
@@ -98,6 +104,11 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     VolumetricFog.CpuFogParams.BeamCount = 0;
     LightClusters.CpuLocalLights.clear();
     LightClusters.CpuLightSpheres.clear();
+    const bool AnyRect =
+        std::ranges::contains(ActiveScene.LocalLights, RenderLocalLightType::Rect, &RenderLocalLight::Type);
+    if (AnyRect && !EnsureAreaLightTable()) {
+        return false;
+    }
     const core::Mat4 View = Camera.ComputeCameraRelativeView();
     for (const RenderLocalLight& Light : ActiveScene.LocalLights) {
         AppendLocalLight(Light, Camera, View);
@@ -124,6 +135,9 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         !LightClusters.Clusters.Upload(RhiDevice, RingSlot, Clusters)) {
         return false;
     }
+    Globals.AreaLightTableBindless = LookTextures.AreaLightTable.BindlessIndex;
+    Globals.FirstLightWithSource = FindFirstLocalLight(ActiveScene.LocalLights, LocalLightKind::PointOrSpotWithSource);
+    Globals.FirstRectLight = FindFirstLocalLight(ActiveScene.LocalLights, LocalLightKind::Rect);
     Globals.LocalLightBufferBindless = LightClusters.LocalLightRing.GetBindlessIndex(RingSlot);
     Globals.ClusterGridBindless = LightClusters.Clusters.Grid.GetBindlessIndex(RingSlot);
     Globals.ClusterLightIndexBindless = LightClusters.Clusters.Indices.GetBindlessIndex(RingSlot);

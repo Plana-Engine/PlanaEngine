@@ -814,6 +814,9 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
                 Physical.error().Message + "; pass load_scene=false to restore onto the scene that is already loaded"
             );
         }
+        if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+            return core::Fail(std::move(Kept).error());
+        }
         if (core::Result<void> Loaded = TargetRuntime.LoadScene(ScenePath); !Loaded) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }

@@ -52,12 +52,12 @@ template <typename FormatTraits>
     std::string_view Path,
     const core::Json& Root
 ) {
-    if (const world::TuningSlot* const Slot = world::FindTuningByConfigPath(Source, Path); Slot != nullptr) {
+    if (const world::TuningSlot* const Slot = world::FindTuningByFilePath(Source, Path); Slot != nullptr) {
         return world::CheckTuningFileJson(*Slot, Root);
     }
     std::vector<std::string> Paths;
     for (const world::TuningSlot& Slot : Source.GetTunings()) {
-        Paths.push_back(world::TuningConfigPath(Slot));
+        Paths.push_back(world::TuningFilePath(Slot));
     }
     std::ranges::sort(Paths);
     const std::vector<std::string_view> Known(Paths.begin(), Paths.end());
@@ -144,7 +144,7 @@ ContentCheck Runtime::CheckContent() const {
                 );
                 Kind != Kinds.end()) {
                 Checked = Kind->Check(Path, *Json);
-            } else if (Path.contains("://config/")) {
+            } else if (Path.contains("://tuning/")) {
                 Checked = CheckTuning(Active, Path, *Json);
             } else if (Path.contains("://localization/") || Path.starts_with(ui::EditorStringTableFolder)) {
                 Checked = CheckStringTable(*Json);

@@ -54,6 +54,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<LightFlickerComponent>();
+    RegisterComponent<RectLightComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
@@ -1093,6 +1094,16 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     for (const auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().RootOnly && Pool->Contains(Entity)) {
             return Pool->GetTypeDescriptor().Name;
+        }
+    }
+    return {};
+}
+
+std::string World::FindRootOnlyComponent(const core::Json& Components) const {
+    for (const auto& [ComponentName, Fields] : Components.Members()) {
+        const IComponentPool* const Pool = FindPoolByName(ComponentName);
+        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+            return ComponentName;
         }
     }
     return {};
