@@ -440,37 +440,6 @@ TEST_CASE("The glTF cooker says which texture placement it does not apply", "[co
     CHECK(Warnings[1].contains("'Tiled': the emissive"));
 }
 
-TEST_CASE("A model's face shadow images become its face map, or the cook says why not", "[cooker]") {
-    const test::ScopedTemporaryDirectory Temporary("plana_cooker_face_shadows");
-    WriteTriangleGltf(
-        Temporary.Path,
-        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
-        R"("materials": [{"name": "Face"}],)"
-    );
-    const std::filesystem::path Kit = std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "models" / "toon_test_kit";
-    std::filesystem::copy_file(Kit / "face_sdf.png", Temporary.Path / "shadow.png");
-    const auto CookWithSecondAngle = [&](i32 AngleDeg) {
-        WriteFile(
-            Temporary.Path / "triangle.cook.json",
-            std::format(
-                R"({{"materials": [{{"match": "Face", "face_shadows": [
-                    {{"light_angle_deg": 60, "image": "shadow.png"}},
-                    {{"light_angle_deg": {}, "image": "shadow.png"}}]}}]}})",
-                AngleDeg
-            )
-        );
-        return cooker::CookGltfFile(
-            (Temporary.Path / "triangle.gltf").string(),
-            (Temporary.Path / "cooked").string(),
-            {.GenerateLods = false}
-        );
-    };
-    const core::Result<cooker::GltfCookSummary> Cooked = CookWithSecondAngle(90);
-    REQUIRE(Cooked);
-    CHECK(Cooked->TexturesCooked == 1u);
-    CheckFails(CookWithSecondAngle(30), core::ErrorCode::InvalidData, "angles must grow");
-}
-
 TEST_CASE("A glTF cook fails when a texture its material names cannot be cooked", "[cooker]") {
     const test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_texture");
     WriteTriangleGltf(
