@@ -414,9 +414,8 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     // 1920 x 1080 shows the menu at its reference size, so its pixels are the file's.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
@@ -504,9 +503,8 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     ScreenGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen-flow", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen request runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
@@ -536,9 +534,8 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     MenuGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button-replay", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button replay test");
     }
     const std::string ScenePath = "engine://scenes/empty.scene.json";

@@ -250,7 +250,6 @@ struct SolverHarness {
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
     Config.EnableHotReload = false;
-    test::UsePlayerInputGame(Config);
     return Config;
 }
 
@@ -384,13 +383,17 @@ TEST_CASE("A model turned to face forward turns its spring gravity and colliders
     CHECK(Flipped.Colliders[0].Offset.z == Catch::Approx(0.02f));
 }
 
-TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[asset][cooker][springbone]") {
+TEST_CASE(
+    "Cooked spring bones and the arm spread survive a round trip through the avatar file",
+    "[asset][cooker][springbone]"
+) {
     const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
     const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
     const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), false);
     asset::HumanoidAvatarData Avatar{};
     Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
     Avatar.SpringBones = Set;
+    Avatar.ArmSpreadDeg = 8.0f;
     const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
     const core::Json Parsed = plana::test::ParseJsonText(JsonText);
     REQUIRE(Parsed.Contains("spring_bones"));
@@ -411,6 +414,7 @@ TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[
         FAIL(ReloadedAvatar.error().Message);
     }
     const asset::HumanoidAvatarData Reloaded = std::move(ReloadedAvatar).value();
+    CHECK(Reloaded.ArmSpreadDeg == 8.0f);
     REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
     CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
     CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
@@ -1481,8 +1485,8 @@ TEST_CASE(
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath("plana_springbone_hotreload");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
-    std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    const std::filesystem::path ConfigPath = TemporaryContent / "config" / "spring_bone.json";
+    std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
+    const std::filesystem::path ConfigPath = TemporaryContent / "tuning" / "spring_bone.json";
 
     const auto WriteConfig = [&](const core::Json& Root) {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
@@ -1501,13 +1505,13 @@ TEST_CASE(
 
     const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("spring_bone");
     REQUIRE(Domain != nullptr);
-    CHECK(world::TuningConfigPath(*Domain) == "engine://config/spring_bone.json");
+    CHECK(world::TuningFilePath(*Domain) == "engine://tuning/spring_bone.json");
     CHECK(
         world::SaveTuningFile(
             Engine.GetWorld(),
             "spring_bone",
             Engine.GetVfs(),
-            "engine://config/spring_bone_saved.json"
+            "engine://tuning/spring_bone_saved.json"
         )
     );
     const auto& Params = Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
@@ -1554,7 +1558,7 @@ TEST_CASE(
     );
 
     REQUIRE(Engine.StepFrame());
-    CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Revision());
+    CHECK(Engine.GetAnimationEngine().Inspect(Engine.GetWorld())["spring_bones"]["tuning_revision"] == Revision());
 
     const u64 RevisionBeforeReload = Revision();
     WriteConfig(
@@ -1605,7 +1609,7 @@ TEST_CASE(
     constexpr i32 FrameCount = 90;
     const auto RunVariant = [&](Variant Mode, core::Json& OutAnimationInspect, core::Json& OutEntityInspect) {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
+        REQUIRE(test::StartPlayerInputGame(Engine, MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
         world::World& W = Engine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
@@ -1617,7 +1621,7 @@ TEST_CASE(
         for (i32 Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        OutAnimationInspect = Engine.GetAnimationEngine().Inspect();
+        OutAnimationInspect = Engine.GetAnimationEngine().Inspect(Engine.GetWorld());
         OutEntityInspect = Engine.GetAnimationEngine().InspectEntity(W, Hero);
         const u64 Hash = HashSkinningPalettes(Engine);
         Engine.Shutdown();
@@ -1838,7 +1842,7 @@ TEST_CASE(
                                  runtime::Runtime& OutEngine,
                                  std::vector<u64>& OutFrameHashes,
                                  u32& OutMaxSimulatedJoints) {
-        REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
+        REQUIRE(test::StartPlayerInputGame(OutEngine, MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
 
         REQUIRE(OutEngine.PatchTuning(
             "spring_bone",
@@ -1876,7 +1880,10 @@ TEST_CASE(
             OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
             OutMaxSimulatedJoints = std::max(
                 OutMaxSimulatedJoints,
-                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].AsU32().value_or(0u)
+                OutEngine.GetAnimationEngine()
+                    .Inspect(OutEngine.GetWorld())["spring_bones"]["last_simulated_joints"]
+                    .AsU32()
+                    .value_or(0u)
             );
         }
     };

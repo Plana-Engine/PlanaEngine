@@ -55,6 +55,7 @@ struct RenderExtractConfig {
 class RenderExtractor {
 public:
     static constexpr std::string_view ServiceName = "RenderExtractor";
+    static constexpr bool OutsideSimulation = true;
 
     struct Sources {
         const RenderExtractConfig& Config;
@@ -103,6 +104,8 @@ public:
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;
     std::unordered_set<std::string> ReportedUnskinnedModels;
+    std::unordered_set<u64> ReportedLightSources;
+    std::unordered_map<std::string, asset::MeshLease> LightSourceMeshes;
 
 private:
     Sources From;

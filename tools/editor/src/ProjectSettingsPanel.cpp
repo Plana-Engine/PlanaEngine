@@ -118,7 +118,7 @@ void ProjectSettingsPanel::Update() {
                 FieldOwnerKind::Tuning,
                 Slot.Name,
                 FieldButton::Save,
-                Editor.Translate("editor.project_settings.save", {{"file", world::TuningConfigPath(Slot)}})
+                Editor.Translate("editor.project_settings.save", {{"file", world::TuningFilePath(Slot)}})
             );
         }
     };

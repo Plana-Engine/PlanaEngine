@@ -34,11 +34,7 @@ struct PhysicsSnapshot::Data {
     std::vector<world::EntityId> CharactersInMeetingOrder;
     std::string JoltState;
     std::vector<JPH::BodyID> FreeBodyIds;
-    std::vector<CollisionMessage> LastContacts;
-    u64 StepsExecuted = 0;
-    f32 TickDeltaSec = 0.0f;
-    u32 NextCharacterId = 1u;
-    u32 NextRagdollGroupId = 1u;
+    CarriedStepState Carried;
 };
 
 PhysicsSnapshot::PhysicsSnapshot() = default;
@@ -269,11 +265,7 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
     Saved.JoltState = Stream.GetData();
     Saved.FreeBodyIds = TakeFreeBodyIds(Sim);
     GiveBackBodyIds(Sim, Saved.FreeBodyIds, Saved.FreeBodyIds);
-    Saved.LastContacts = Sim.LastContacts;
-    Saved.StepsExecuted = Sim.StepsExecuted;
-    Saved.TickDeltaSec = Sim.TickDeltaSec;
-    Saved.NextCharacterId = Sim.NextCharacterId;
-    Saved.NextRagdollGroupId = Sim.NextRagdollGroupId;
+    Saved.Carried = Sim.Carried;
     return Snapshot;
 }
 
@@ -310,11 +302,7 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     }
     RestoreFreeBodyIds(Sim, Saved.FreeBodyIds);
     Sim.ContactCollector.ClearPending();
-    Sim.LastContacts = Saved.LastContacts;
-    Sim.StepsExecuted = Saved.StepsExecuted;
-    Sim.TickDeltaSec = Saved.TickDeltaSec;
-    Sim.NextCharacterId = Saved.NextCharacterId;
-    Sim.NextRagdollGroupId = Saved.NextRagdollGroupId;
+    Sim.Carried = Saved.Carried;
     return {};
 }
 

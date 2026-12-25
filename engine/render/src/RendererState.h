@@ -1,12 +1,17 @@
 #pragma once
 
+#include <utility>
+
 #include "RendererStateTypes.h"
 
 namespace plana::render {
 
 struct Renderer::ImplState {
-    RendererConfig Config{};
-    asset::AssetManager* Assets = nullptr;
+    explicit ImplState(RendererConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const RendererConfig Config;
+    asset::AssetManager* const Assets = Config.Assets;
     rhi::Device RhiDevice;
     ShaderLoader ShaderFiles;
     PipelineRegistry PipelineRecipes;
@@ -125,6 +130,7 @@ struct Renderer::ImplState {
 
     void EnsureTonyLut();
     [[nodiscard]] core::Result<SampledTexture> LoadTonyLut();
+    [[nodiscard]] bool EnsureAreaLightTable();
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
@@ -135,6 +141,7 @@ struct Renderer::ImplState {
     );
     [[nodiscard]] rhi::GraphicsPipelineHandle OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw);
     [[nodiscard]] rhi::GraphicsPipelineHandle TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw);
+    [[nodiscard]] rhi::GraphicsPipelineHandle GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw);
     void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
@@ -326,13 +333,21 @@ struct Renderer::ImplState {
     void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void AddDepthPrepass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
+    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    [[nodiscard]] bool WantsTracedShadows() const;
+    void AddSunVisibilityPasses(const FrameState& F);
+    void AddPanelVisibilityPasses(const FrameState& F);
+    void AddGiLookupPass(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
+    void AddGlassReflectorPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
+    [[nodiscard]] std::vector<RayMeshSlice> MakeRaySlices(std::span<const GpuInstanceData> Submeshes) const;
+    void AppendRayParticles(const FrameState& F);
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
@@ -356,6 +371,7 @@ struct Renderer::ImplState {
         const char* Name
     );
     void AddProbeGiPasses(FrameState& F);
+    void AddDepthCopyPass(const FrameState& F, std::string Name, GraphTexture& Source, GraphTexture& Target);
     void AddOpaquePass(FrameState& F);
     void DrawOpaqueViews(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void DrawExplicitInstance(

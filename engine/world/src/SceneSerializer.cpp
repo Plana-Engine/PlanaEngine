@@ -228,19 +228,28 @@ struct PlacedPrefab {
     return ApplySavedComponents(Target, Created, Components);
 }
 
-[[nodiscard]] core::Result<void> ExpandPlacedPrefabs(World& Target, const std::vector<PlacedPrefab>& PlacedPrefabs) {
+// Returns what is missing. An instance whose prefab cannot be placed stays as its bare root: the scene file keeps its
+// entry, so it is whole again once the prefab is, and the rest of the scene opens.
+std::vector<std::string> ExpandPlacedPrefabs(World& Target, const std::vector<PlacedPrefab>& PlacedPrefabs) {
+    std::vector<std::string> Missing;
     for (const PlacedPrefab& Placed : PlacedPrefabs) {
         if (const core::Result<void> Expanded = ExpandPrefabInstance(Target, Placed.Root, Placed.SceneReferences);
             !Expanded) {
-            return core::Fail(
-                Expanded.error().WithContext(std::format("entity {}", Target.GetUuid(Placed.Root).ToString()))
+            const auto* const Name = std::as_const(Target).TryGet<NameComponent>(Placed.Root);
+            Missing.push_back(
+                std::format(
+                    "entity '{}' ({}) is in the scene without what its prefab holds: {}",
+                    Name != nullptr ? Name->Name : std::string{},
+                    Target.GetUuid(Placed.Root).ToString(),
+                    Expanded.error().Message
+                )
             );
         }
     }
-    return {};
+    return Missing;
 }
 
-[[nodiscard]] core::Result<void> SpawnEntries(
+[[nodiscard]] core::Result<std::vector<std::string>> SpawnEntries(
     World& Target,
     const std::vector<SceneEntry>& Entries,
     const SceneEditSet& InstanceEdits
@@ -248,13 +257,14 @@ struct PlacedPrefab {
     std::vector<PlacedPrefab> PlacedPrefabs;
     for (const SceneEntry& Entry : Entries) {
         if (core::Result<void> Spawned = SpawnEntry(Target, Entry, PlacedPrefabs); !Spawned) {
-            return Spawned;
+            return core::Fail(std::move(Spawned).error());
         }
     }
-    if (core::Result<void> Expanded = ExpandPlacedPrefabs(Target, PlacedPrefabs); !Expanded) {
-        return Expanded;
+    std::vector<std::string> Missing = ExpandPlacedPrefabs(Target, PlacedPrefabs);
+    if (core::Result<void> Edited = ApplyInstanceEdits(Target, InstanceEdits); !Edited) {
+        return core::Fail(std::move(Edited).error());
     }
-    return ApplyInstanceEdits(Target, InstanceEdits);
+    return Missing;
 }
 
 [[nodiscard]] core::Result<void> CheckHierarchy(const World& Loaded) {
@@ -598,8 +608,8 @@ core::Result<void> SceneSerializer::FromJson(
     if (core::Result<void> Checked = CheckEntries(Staging, File->Entities); !Checked) {
         return Checked;
     }
-    if (core::Result<void> Spawned = SpawnEntries(Staging, File->Entities, InstanceEdits); !Spawned) {
-        return Spawned;
+    if (const auto Spawned = SpawnEntries(Staging, File->Entities, InstanceEdits); !Spawned) {
+        return core::Fail(Spawned.error());
     }
     if (core::Result<void> Checked = CheckHierarchy(Staging); !Checked) {
         return Checked;
@@ -615,8 +625,12 @@ core::Result<void> SceneSerializer::FromJson(
     TargetWorld.SetSceneName(File->SceneName);
     TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
     TargetWorld.SetPrefabs(std::move(Staging.GetPrefabs()));
-    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, File->Entities, InstanceEdits); !Spawned) {
-        return Spawned;
+    const core::Result<std::vector<std::string>> Missing = SpawnEntries(TargetWorld, File->Entities, InstanceEdits);
+    if (!Missing) {
+        return core::Fail(Missing.error());
+    }
+    for (const std::string& Problem : *Missing) {
+        PLANA_LOG_ERROR("Scene '{}': {}", File->SceneName, Problem);
     }
     WarnAboutMissingParents(TargetWorld);
     TargetWorld.SyncTransforms();
@@ -826,9 +840,8 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
             return Reloaded;
         }
     }
-    if (core::Result<void> Expanded = ExpandPlacedPrefabs(TargetWorld, PlacedPrefabs); !Expanded) {
-        return Expanded;
-    }
+    // Loading the validation world above told what is missing.
+    ExpandPlacedPrefabs(TargetWorld, PlacedPrefabs);
 
     UuidSet KeptUuids = CollectInstanceMembers(TargetWorld);
     for (const SceneEntry& Entry : File->Entities) {

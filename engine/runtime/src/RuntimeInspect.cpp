@@ -104,7 +104,7 @@ core::Json Runtime::Impl::InspectHotReload() const {
 }
 
 core::Json Runtime::Impl::InspectGame() const {
-    gameplay::IGameModule* const Module = Config.GameModule;
+    const gameplay::IGameModule* const Module = GameModule;
     core::Json Game{
         {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
         {"scene_required", ActiveWorld.GetRequiredGameModule()},
@@ -170,7 +170,7 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
         return Self->Physics.Inspect(Self->ActiveWorld);
     }
     if (Name == "anim") {
-        return Self->Animation.Inspect();
+        return Self->Animation.Inspect(Self->ActiveWorld);
     }
     if (Name == "input") {
         return Self->InputActions[0].InspectLastResolved();
@@ -446,7 +446,7 @@ core::Json Runtime::Inspect() const {
     Json["asset_manager"] = Self->Assets.Inspect();
     Json["input"] = Self->InputActions[0].InspectLastResolved();
     Json["physics"] = Self->Physics.Inspect(Self->ActiveWorld);
-    Json["animation"] = Self->Animation.Inspect();
+    Json["animation"] = Self->Animation.Inspect(Self->ActiveWorld);
     Json["audio"] = InspectOne("audio");
     Json["camera_rig"] = gameplay::InspectCameraRigs(Self->ActiveWorld);
     Json["particles"] =

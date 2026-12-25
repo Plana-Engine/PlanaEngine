@@ -134,6 +134,12 @@ void Renderer::ImplState::RecordViewCulling(
         PassCommand.Dispatch(InstanceCullGroups(F.PbrInstanceCount), 1, 1);
     };
 
+    const auto CullCasters =
+        [&](u32 DepthOnlyView, u32 ShadedView, const std::array<core::Vec4, 6>& FrustumPlanes, u32 FilterFlags) {
+            CullView(DepthOnlyView, FrustumPlanes, FilterFlags | interop::CullFilterDepthOnlyCasters);
+            CullView(ShadedView, FrustumPlanes, FilterFlags | interop::CullFilterShadedCasters);
+        };
+
     for (u32 Face = 0; Probes.Capture.Active && Face < interop::ProbeFaceViewCount; ++Face) {
         CullView(
             interop::IndirectViewProbeFace0 + Face,
@@ -145,13 +151,20 @@ void Renderer::ImplState::RecordViewCulling(
         std::array<core::Vec4, 6> Planes = ExtractFrustumPlanesZo(F.CascadeMatrices[Cascade]);
         // Casters between the sun and the cascade still throw their shadow into it, so nothing is cut at its near side.
         Planes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
-        CullView(interop::IndirectViewShadowCascade0 + Cascade, Planes, interop::CullFilterShadowCasters);
+        CullCasters(
+            interop::IndirectViewShadowCascade0 + Cascade,
+            interop::IndirectViewShadedCascade0 + Cascade,
+            Planes,
+            interop::CullFilterShadowCasters
+        );
     }
     for (u32 Tile = 0; Tile < Shadows.LocalShadowViews.size(); ++Tile) {
-        CullView(
+        CullCasters(
             interop::IndirectViewLocalShadow0 + Tile,
+            interop::IndirectViewShadedLocalShadow0 + Tile,
             ExtractFrustumPlanesZo(Shadows.LocalShadowViews[Tile].ViewProj),
-            interop::CullFilterShadowCasters
+            interop::CullFilterShadowCasters |
+                (Shadows.LocalShadowViews[Tile].SkipLightSources ? interop::CullFilterWithoutLightSources : 0u)
         );
     }
 
@@ -224,7 +237,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 DepthPyramidBuildPushConstants Push = LevelPush;
                 if (Level == 0u) {
-                    Push.SourceDepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                    Push.SourceDepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
                 }
                 Push.DepthPyramidBufferBindless = Builder.WriteBuffer(Occlusion.DepthPyramid);
                 return Push;
@@ -253,8 +266,8 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     Graph.AddPass(
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteOverDepth(*F.PrepassDepth);
-            if (F.RunScreenReflections) {
+            Builder.WriteOverDepth(Targets.PrepassDepth);
+            if (F.NeedsNormalRoughness()) {
                 Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             }
             return ReadDepthOnlyGeometry(F, Builder);
@@ -304,22 +317,19 @@ void Renderer::ImplState::DrawPrepassHairStencil(
 }
 
 void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
-    if (!F.RunDepthPrepass && !F.RunOcclusionCulling) {
-        return;
-    }
-    F.PrepassDepth = &Targets.PrepassDepth;
     LastStats.DepthPrepassRendered = true;
     Graph.AddPass(
         "DepthStencilPrepass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteClearedDepth(*F.PrepassDepth);
-            if (F.RunScreenReflections) {
+            Builder.WriteClearedDepth(Targets.PrepassDepth);
+            if (F.NeedsNormalRoughness()) {
                 Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
             }
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             DrawPrepassViews(PassCommand, F, Push, interop::IndirectViewMain0);
+            DrawPrepassCustomSurfaces(PassCommand, F, Push);
             // With occlusion culling, the late prepass still adds depth.
             if (!F.RunOcclusionCulling) {
                 DrawPrepassHairStencil(PassCommand, F, Push);
@@ -386,7 +396,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Builder.WriteOverColor(Targets.ScreenOcclusion[0]);
             return Push;
         }
@@ -398,7 +408,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenOcclusion[0]);
             Builder.WriteOverColor(Targets.ScreenOcclusion[1]);
             return Push;

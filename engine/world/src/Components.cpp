@@ -441,6 +441,48 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
             .Describe("Multiplier for volumetric scattering (0 = no beam)")
             .AtLeast(0.0)
             .Step(0.05)
+            .Field("SourceMesh", &PointLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& RectLightComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<RectLightComponent>("Glowing rectangle centered on the entity, facing local -Z")
+            .Requires<TransformComponent>()
+            .Field("Color", &RectLightComponent::Color)
+            .LinearColor()
+            .Describe("RGB light color")
+            .AtLeast(0.0)
+            .Field("IntensityLm", &RectLightComponent::IntensityLm)
+            .Describe("Luminous power in lumens of all lit sides together; the size never changes it")
+            .AtLeast(0.0)
+            .Step(10.0)
+            .Field("SizeM", &RectLightComponent::SizeM)
+            .Describe("Width (local X) and height (local Y) in meters, times the entity's scale")
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("TwoSided", &RectLightComponent::TwoSided)
+            .Describe("Also shine toward local +Z, with half of the lumens on each side")
+            .Field("RangeM", &RectLightComponent::RangeM)
+            .Describe("Distance in meters where the light fades to zero")
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field("CastShadows", &RectLightComponent::CastShadows)
+            .Describe("Render six cube face shadow map tiles from the center of the rectangle")
+            .Field("VolumetricScale", &RectLightComponent::VolumetricScale)
+            .Describe("Multiplier for volumetric scattering (0 = none)")
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("SourceMesh", &RectLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
+            )
             .Build();
     return Description;
 }
@@ -588,6 +630,11 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
                 "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
             )
+            .Field("SourceMesh", &SpotLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
+            )
             .Build();
     return Description;
 }
@@ -595,7 +642,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
 const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LightFlickerComponent>(
-            "Makes this entity's point or spot light flicker like a flame; only what is drawn changes, not the light's "
+            "Makes this entity's light flicker like a flame; only what is drawn changes, not the light's "
             "values"
         )
             .Requires<TransformComponent>()
@@ -673,6 +720,14 @@ const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& AmbientSoundRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<AmbientSoundRuntimeComponent>("When an ambient sound plays next (runtime only)")
+            .Field("WaitSec", &AmbientSoundRuntimeComponent::WaitSec)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReverbZoneComponent>("A room's reverb, heard while the active camera is inside its box")
@@ -721,9 +776,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)
             .Field("TimeSec", &SequencePlayerRuntimeComponent::TimeSec)
             .Field("DurationSec", &SequencePlayerRuntimeComponent::DurationSec)
-            .Field("AnchorTimeSec", &SequencePlayerRuntimeComponent::AnchorTimeSec)
-            .Field("AnchorClockFrames", &SequencePlayerRuntimeComponent::AnchorClockFrames)
-            .Field("Anchored", &SequencePlayerRuntimeComponent::Anchored)
+            .Field("ExactTimeSec", &SequencePlayerRuntimeComponent::ExactTimeSec)
             .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
             .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)

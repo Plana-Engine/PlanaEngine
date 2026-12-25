@@ -16,7 +16,7 @@ struct MaterialLook {
     ShadingModelId ShadingModel = ShadingModelId::LitPbr;
     MaterialPartRole Role = MaterialPartRole::None;
     core::Vec4 BaseColor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec3 Emissive{0.0f, 0.0f, 0.0f};
+    core::Vec3 EmissiveNits{0.0f, 0.0f, 0.0f};
     f32 Metallic = 0.0f;
     f32 Roughness = 1.0f;
     f32 NormalScale = 1.0f;
@@ -39,6 +39,7 @@ struct MaterialLook {
     core::Vec2 Clearcoat{0.0f, 0.0f};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
+    f32 ReliefDepthM = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

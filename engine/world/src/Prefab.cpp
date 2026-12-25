@@ -189,18 +189,16 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
         LocalUuids.insert(Entity.LocalUuid);
     }
     for (const PrefabEntity& Entity : Entities) {
-        for (const std::string& ComponentName : Entity.Components.Members() | std::views::keys) {
-            const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
-            if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly && Entity.LocalParentUuid.IsValid()) {
-                return core::Fail(
-                    core::ErrorCode::InvalidData,
-                    std::format(
-                        "{} has a parent but its {} component only works on the prefab's root",
-                        DescribeEntity(Entity),
-                        ComponentName
-                    )
-                );
-            }
+        if (const std::string RootOnly = ComponentSource.FindRootOnlyComponent(Entity.Components);
+            !RootOnly.empty() && Entity.LocalParentUuid.IsValid()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "{} has a parent but its {} component only works on the prefab's root",
+                    DescribeEntity(Entity),
+                    RootOnly
+                )
+            );
         }
         if (const std::string RuleErrors = ComponentSource.FindComponentRuleErrors(EntityId{}, Entity.Components);
             !RuleErrors.empty()) {
@@ -364,6 +362,7 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
         core::TypeBuilder<PrefabComponent>("Root of a prefab instance: the prefab file it was spawned from")
             .Field("Path", &PrefabComponent::Path)
             .Describe("engine://prefabs/... or game://prefabs/....prefab.json")
+            .MarkSetWhenMade()
             .Build();
     return Description;
 }
@@ -535,6 +534,49 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     return {};
 }
 
+namespace {
+
+[[nodiscard]] core::Result<void> FailAsParented(
+    const World& Source,
+    EntityId Root,
+    const core::PrefabPath& Prefab,
+    std::string_view RootOnly
+) {
+    const auto* const Name = Source.TryGet<NameComponent>(Root);
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format(
+            "{} only works on an entity without a parent, and instance '{}' ({}) of prefab '{}' has one",
+            RootOnly,
+            Name != nullptr ? Name->Name : std::string{},
+            Source.GetUuid(Root).ToString(),
+            Prefab.GetPath()
+        )
+    );
+}
+
+}  // namespace
+
+core::Result<void> CheckInstancesCanHold(
+    const World& Source,
+    const core::PrefabPath& Prefab,
+    const core::Json& RootComponents
+) {
+    const std::string RootOnly = Source.FindRootOnlyComponent(RootComponents);
+    if (RootOnly.empty()) {
+        return {};
+    }
+    core::Result<void> Checked;
+    Source.Each<PrefabComponent, ChildOfComponent>(
+        [&](EntityId Root, const PrefabComponent& Marker, const ChildOfComponent& ChildOf) {
+            if (Checked && Marker.Path == Prefab && ChildOf.Parent.IsSet()) {
+                Checked = FailAsParented(Source, Root, Prefab, RootOnly);
+            }
+        }
+    );
+    return Checked;
+}
+
 bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey) {
     const IComponentPool* const Pool = Source.FindPoolByName(Component);
     if (Pool == nullptr) {
@@ -580,6 +622,11 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
     const std::shared_ptr<const PrefabTemplate> Template = *std::move(Found);
     if (core::Result<void> Free = CheckInstanceUuidsFree(Target, *Template, RootUuid, 1u); !Free) {
         return Free;
+    }
+    const std::string RootOnly = Target.FindRootOnlyComponent(Template->Entities.front().Components);
+    if (const auto* const ChildOf = std::as_const(Target).TryGet<ChildOfComponent>(Root);
+        !RootOnly.empty() && ChildOf != nullptr && ChildOf->Parent.IsSet()) {
+        return FailAsParented(Target, Root, Template->Path, RootOnly);
     }
     std::vector<PrefabInstanceEntity> Entities = MakePrefabInstanceEntities(Target, *Template, RootUuid);
     core::Json& RootComponents = Entities.front().Components;

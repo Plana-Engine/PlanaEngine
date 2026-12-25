@@ -179,6 +179,29 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
     return true;
 }
 
+// Reads the probes once for each visible surface, so that overlapping surfaces do not each pay for it.
+void Renderer::ImplState::AddGiLookupPass(const FrameState& F) {
+    if (!F.RunGiLookup) {
+        return;
+    }
+    AddFullscreenPass(
+        "GiLookupPass",
+        Pipelines.GiLookupPipeline,
+        F.ViewW,
+        F.ViewH,
+        [&](RenderGraph::PassBuilder& Builder) {
+            GiLookupPushConstants Push{};
+            Push.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
+            SetViewShape(Push, F);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
+            Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
+            ReadProbeGi(Builder);
+            Builder.WriteOverColor(Targets.GiLookup);
+            return Push;
+        }
+    );
+}
+
 void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     if (!ProbeGi.Active) {
         return;

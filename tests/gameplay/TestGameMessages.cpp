@@ -101,9 +101,8 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     const test::ScopedConsoleSilence ConsoleSilence;
     KeyMessageGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-messages");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const core::Result<core::Json> BeforeAnyTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUpMessage");
     REQUIRE(BeforeAnyTick);

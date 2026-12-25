@@ -21,8 +21,10 @@ struct TuningSlot;
 [[nodiscard]] std::span<const core::SchemaUpgradeStep> GetTuningFileUpgradeSteps() noexcept;
 [[nodiscard]] i32 GetTuningFileSchemaVersion() noexcept;
 
-[[nodiscard]] std::string TuningConfigPath(const TuningSlot& Slot);
-[[nodiscard]] const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view LogicalPath);
+[[nodiscard]] std::string TuningFilePath(const TuningSlot& Slot);
+// Where games made before the tuning/ folder keep the file.
+[[nodiscard]] std::string OldTuningFilePath(const TuningSlot& Slot);
+[[nodiscard]] const TuningSlot* FindTuningByFilePath(const World& Source, std::string_view LogicalPath);
 
 [[nodiscard]] core::Json TuningFileJson(const World& Source, std::string_view Name);
 [[nodiscard]] core::Result<void> ReplaceTuningFromFileJson(

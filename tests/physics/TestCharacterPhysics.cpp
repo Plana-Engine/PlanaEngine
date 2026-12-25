@@ -32,7 +32,6 @@ constexpr std::string_view ShowcaseScene = "game://scenes/humanoid_showcase.scen
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(InstanceName, ScenePath);
     Config.WorkerThreads = 2;
-    plana::test::UsePlayerInputGame(Config);
     return Config;
 }
 
@@ -78,7 +77,7 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
         Config.RandomSeed = 0x504C414E415F4D34ULL;
         Config.WorkerThreads = 4;
 
-        REQUIRE(OutEngine.Initialize(Config));
+        REQUIRE(plana::test::StartPlayerInputGame(OutEngine, Config));
         for (const platform::InputFrame& Frame : Script) {
             OutEngine.GetPlatform().InjectInput(Frame);
             REQUIRE(OutEngine.StepFrame());
@@ -171,7 +170,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     Config.Window.Height = 240;
 
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!plana::test::StartPlayerInputGame(Engine, Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping physics debug draw render test");
     }
 

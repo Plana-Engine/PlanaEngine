@@ -16,7 +16,7 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 }  // namespace
 
 PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.RunScreenReflections) {
+    if (F.NeedsNormalRoughness()) {
         return PrepassPipelineSet{
             .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
             .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
@@ -79,21 +79,13 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
     Shared.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Shared.StepCount = Shape.StepCount;
     Shared.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
-    Shared.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
-    Shared.DepthInverseResolution = F.InverseViewSize;
+    Shared.MaxRoughness =
+        Shape.RaysTraceRoughSurfaces && RayScene.Active ? 1.0f : std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
+    SetViewShape(Shared, F);
     Shared.OutputInverseResolution =
         1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
-    Shared.NearPlane = F.Camera.NearPlane;
-    Shared.FarPlane = F.Camera.FarPlane;
-    const ViewShape View = F.Camera.ComputeViewShape();
-    Shared.HalfSlopeX = View.HalfSlope.x;
-    Shared.HalfSlopeY = View.HalfSlope.y;
-    Shared.HalfOffsetX = View.HalfOffset.x;
-    Shared.HalfOffsetY = View.HalfOffset.y;
-    Shared.Orthographic = F.Camera.Orthographic ? 1u : 0u;
     Shared.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
     Shared.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
-    Shared.JitterNdc = F.ScreenJitterNdc;
     Shared.CameraOriginDelta = core::Vec4{
         static_cast<f32>(F.Camera.WorldOrigin.X - CameraHistory.PreviousCameraOrigin.X),
         static_cast<f32>(F.Camera.WorldOrigin.Y - CameraHistory.PreviousCameraOrigin.Y),
@@ -105,6 +97,32 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
     return Shared;
+}
+
+// Puts the front panes of glass over the surfaces the reflections are traced from.
+void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F) {
+    if (F.ReflectionDepth == nullptr) {
+        return;
+    }
+    AddDepthCopyPass(F, "ReflectionDepthCopyPass", Targets.PrepassDepth, *F.ReflectionDepth);
+    Graph.AddPass(
+        "GlassNormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(*F.ReflectionDepth);
+            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
+            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            return Push;
+        },
+        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
+            BindMeshBuffers(PassCommand);
+            for (const ExplicitDraw& Draw : F.TransparentDraws) {
+                const rhi::GraphicsPipelineHandle Pipeline = GlassNormalRoughnessPipelineOf(Draw);
+                DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
+            }
+        }
+    );
 }
 
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
@@ -121,6 +139,8 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     LastStats.ScreenReflectionsRendered = true;
 
     const ScreenReflectionPushConstants Shared = MakeScreenReflectionSettings(F);
+    AddGlassReflectorPasses(F);
+    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : Targets.PrepassDepth;
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     AddFullscreenPass(
@@ -130,7 +150,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         OutputH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             if (RayScene.Active) {
@@ -143,12 +163,12 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     );
     AddFullscreenPass(
         "ScreenReflectionResolvePass",
-        Pipelines.ScreenReflectionResolvePipeline,
+        RayScene.Active ? Pipelines.ScreenReflectionResolveRaysPipeline : Pipelines.ScreenReflectionResolvePipeline,
         OutputW,
         OutputH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[TracedReflectionIndex]);
             Push.HitDistanceBindless = Builder.ReadTexture(Targets.ScreenReflection[ReflectionHitDistanceIndex]);

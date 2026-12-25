@@ -54,11 +54,13 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<LightFlickerComponent>();
+    RegisterComponent<RectLightComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
     RegisterComponent<ReverbZoneComponent>();
     RegisterComponent<AmbientSoundComponent>();
+    RegisterComponent<AmbientSoundRuntimeComponent>();
     RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ParticleEffectRuntimeComponent>();
     RegisterComponent<SequencePlayerRuntimeComponent>();
@@ -241,6 +243,15 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
         return core::Fail(core::ErrorCode::Refused, "the World has commands waiting; capture between ticks");
     }
     Snapshot Saved;
+    for (const auto& [Type, Copy] : ServiceCopies) {
+        if (const auto Found = Resources.find(Type); Found != Resources.end()) {
+            core::Result<std::shared_ptr<const void>> Captured = Copy.Capture(Found->second.get());
+            if (!Captured) {
+                return core::Fail(std::move(Captured).error());
+            }
+            Saved.Services.emplace(Type, *std::move(Captured));
+        }
+    }
     Saved.Slots = Slots;
     auto Free = FreeIndices;
     Saved.FreeIndices.reserve(Free.size());
@@ -260,17 +271,7 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
         }
     }
     for (const auto& [Type, Queue] : EventQueues) {
-        std::unique_ptr<IEventQueue> Entries = Queue->CloneEntries();
-        if (Entries == nullptr) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format(
-                    "'{}' has entries waiting that can't be copied; capture between ticks",
-                    Queue->Descriptor->Name
-                )
-            );
-        }
-        Saved.EventQueues.emplace(Type, std::move(Entries));
+        Saved.EventQueues.emplace(Type, Queue->CloneEntries());
     }
     return Saved;
 }
@@ -332,6 +333,16 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
     DebugDraws.Clear();
     if (TransformCache != nullptr) {
         TransformCache->Invalidate();
+    }
+    for (const auto& [Type, Kept] : Saved.Services) {
+        const auto Current = Resources.find(Type);
+        if (Current == Resources.end()) {
+            return core::Fail(core::ErrorCode::Refused, "an engine service of the snapshot is not in the World");
+        }
+        if (core::Result<void> Restored = ServiceCopies.at(Type).Restore(Current->second.get(), Kept.get());
+            !Restored) {
+            return Restored;
+        }
     }
     return {};
 }
@@ -1093,6 +1104,16 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     for (const auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().RootOnly && Pool->Contains(Entity)) {
             return Pool->GetTypeDescriptor().Name;
+        }
+    }
+    return {};
+}
+
+std::string World::FindRootOnlyComponent(const core::Json& Components) const {
+    for (const auto& [ComponentName, Fields] : Components.Members()) {
+        const IComponentPool* const Pool = FindPoolByName(ComponentName);
+        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+            return ComponentName;
         }
     }
     return {};

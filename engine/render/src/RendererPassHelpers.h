@@ -27,6 +27,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
+#include "plana/render/LocalLightOrder.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ProbeGiPlan.h"
@@ -44,6 +45,8 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 struct ScreenReflectionTraceShape {
     u32 ResolutionDivisor = 1;
     u32 StepCount = 0;
+    // Rays also trace for surfaces above the roughness limit, at one pixel in four.
+    bool RaysTraceRoughSurfaces = false;
 };
 
 [[nodiscard]] constexpr ScreenReflectionTraceShape ScreenReflectionTraceShapeFor(ScreenReflectionQuality Quality) {
@@ -55,7 +58,7 @@ struct ScreenReflectionTraceShape {
         case ScreenReflectionQuality::Medium:
             return {.ResolutionDivisor = 2, .StepCount = 32};
         case ScreenReflectionQuality::High:
-            return {.ResolutionDivisor = 1, .StepCount = 48};
+            return {.ResolutionDivisor = 1, .StepCount = 48, .RaysTraceRoughSurfaces = true};
     }
     return {.ResolutionDivisor = 1, .StepCount = 0};
 }
@@ -69,6 +72,7 @@ struct ScreenReflectionTraceShape {
 
 inline constexpr u32 FogFlagXyJitter = 1u << 2u;
 inline constexpr f32 FogLightResetThreshold = 0.1f;
+inline constexpr f32 FogEvenDepthM = 1.0f;
 
 [[nodiscard]] inline f32 BloomDiffusionGlowScale(f32 ScatterFraction, u32 LevelCount) noexcept {
     f32 WeightSum = 0.0f;
@@ -104,6 +108,7 @@ struct ExplicitDraw {
     bool DoubleSided = false;
     bool OpaqueFacePart = false;
     f32 SeeThroughOpacity = 0.0f;  // How strongly it shows through the hair; 0 = not at all.
+    bool Toon = false;
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
@@ -118,13 +123,22 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
         ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
 }
 
+struct CustomSurfacePassPipelines {
+    rhi::ShaderHandle FragmentShader{};
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
 struct CustomSurfacePipelineSet {
-    rhi::ShaderHandle OpaqueFs{};
-    rhi::ShaderHandle TransparentFs{};
-    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
-    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
-    rhi::GraphicsPipelineHandle TransparentSingleSided{};
-    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines OpaqueWithoutToon;
+    CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines NormalRoughness;
+    CustomSurfacePassPipelines GlassNormalRoughness;
     bool Failed = false;
 };
 

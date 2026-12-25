@@ -195,6 +195,9 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
     if (!Read) {
         return core::Fail(Read.error());
     }
+    if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     const core::Json& Recording = *Read;
     const f64 WatchLastSec = RunToEnd ? 0.0 : Params.WatchLastSec.value_or(-1.0);
     core::Result<core::Json> Started = TargetRuntime.StartReplay(Recording, WatchLastSec);

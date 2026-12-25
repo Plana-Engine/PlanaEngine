@@ -25,8 +25,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <limits>
+#include <ranges>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -413,15 +415,58 @@ struct MergedMesh {
     std::vector<asset::SubmeshBinaryDescription> Submeshes;
 };
 
+// One flag per vertex: 1 when a morph target moves it. A level is simplified at rest, so its error says nothing about
+// a vertex that moves; such a vertex stays in every level.
+[[nodiscard]] std::vector<u8> FindMorphedVertices(
+    const RawMeshCookInput& Input,
+    const MeshStreamLayout& Layout,
+    const MeshVertexStreams& Vertices
+) {
+    std::vector<u8> Moved(Vertices.Base.size(), 0u);
+    const u32 TargetCount = Layout.HasMorph ? Layout.MorphTargetCount : 0u;
+    for (usize Index = 0; Index < Moved.size(); ++Index) {
+        for (u32 Target = 0; Target < TargetCount; ++Target) {
+            const usize Delta = static_cast<usize>(Target) * Input.Vertices.size() + Vertices.OriginalIndex[Index];
+            if (Input.MorphDeltas[Delta].DeltaPosition != std::array<f32, 3>{}) {
+                Moved[Index] = 1u;
+            }
+        }
+    }
+    return Moved;
+}
+
+[[nodiscard]] f32 LongestUvRange(const std::vector<asset::PbrStaticVertex>& Vertices) {
+    f32 Longest = 0.0f;
+    for (usize Axis = 0; Axis < 2u; ++Axis) {
+        const auto [Low, High] = std::ranges::minmax(Vertices | std::views::transform([Axis](const auto& Vertex) {
+                                                         return Vertex.Uv0[Axis];
+                                                     }));
+        Longest = std::max(Longest, High - Low);
+    }
+    return Longest;
+}
+
 void AppendSimplifiedLods(
     const std::vector<u32>& Lod0Indices,
     const std::vector<asset::PbrStaticVertex>& Vertices,
+    const std::vector<u8>& Kept,
     asset::SubmeshBinaryDescription& SubDescription,
     std::vector<u32>& MergedIndices
 ) {
     constexpr std::array<f32, 3> LodRatios = {0.5f, 0.25f, 0.125f};
     constexpr std::array<f32, 3> MaxErrors = {0.02f, 0.05f, 0.10f};
     const usize VertexCount = Vertices.size();
+    // The error also counts normals that turn and texture coordinates that shift. It is relative to the longest side of
+    // the mesh, so a shift by the whole range of the coordinates counts as much as one by that side.
+    constexpr f32 NormalWeight = 0.5f;
+    const f32 UvWeight = 1.0f / std::max(LongestUvRange(Vertices), 1e-6f);
+    const std::array<f32, 9> AttributeWeights =
+        {NormalWeight, NormalWeight, NormalWeight, 0.0f, 0.0f, 0.0f, 0.0f, UvWeight, UvWeight};
+    static_assert(
+        offsetof(asset::PbrStaticVertex, Uv0) + sizeof(asset::PbrStaticVertex::Uv0) -
+            offsetof(asset::PbrStaticVertex, Normal) ==
+        sizeof(AttributeWeights)
+    );
     for (u32 LodStep = 0; LodStep < 3u; ++LodStep) {
         const usize TargetIndices = std::max<usize>(
             12u,
@@ -429,13 +474,18 @@ void AppendSimplifiedLods(
         );
         std::vector<u32> Simplified(Lod0Indices.size());
         f32 LodError = 0.0f;
-        const usize SimplifiedCount = meshopt_simplify(
+        const usize SimplifiedCount = meshopt_simplifyWithAttributes(
             Simplified.data(),
             Lod0Indices.data(),
             Lod0Indices.size(),
             Vertices[0].Position.data(),
             VertexCount,
             sizeof(asset::PbrStaticVertex),
+            Vertices[0].Normal.data(),
+            sizeof(asset::PbrStaticVertex),
+            AttributeWeights.data(),
+            AttributeWeights.size(),
+            Kept.data(),
             TargetIndices,
             MaxErrors[LodStep],
             0u,
@@ -513,7 +563,13 @@ void AppendSimplifiedLods(
     };
     Merged.Indices.insert(Merged.Indices.end(), Lod0Indices.begin(), Lod0Indices.end());
     if (GenerateLods && Lod0Indices.size() >= 36u) {
-        AppendSimplifiedLods(Lod0Indices, Optimized.Base, SubDescription, Merged.Indices);
+        AppendSimplifiedLods(
+            Lod0Indices,
+            Optimized.Base,
+            FindMorphedVertices(Input, Layout, Optimized),
+            SubDescription,
+            Merged.Indices
+        );
     }
 
     MeshVertexStreams& Into = Merged.Vertices;
@@ -615,6 +671,7 @@ void ComputeCookedBounds(
     const MergedMesh& Merged,
     const MeshStreamLayout& Layout,
     const CookedMorphTargets& Morphs,
+    const asset::MeshEmissionBinary& Emission,
     const std::string& MaterialJsonString
 ) {
     std::vector<asset::AssetChunkWriteInput> Chunks;
@@ -638,6 +695,9 @@ void ComputeCookedBounds(
         Add(asset::ChunkVertexMorph, core::BytesOfArray(Morphs.Deltas));
     }
     Add(asset::ChunkIndexU32, core::BytesOfArray(Merged.Indices));
+    if (Emission.AreaM2 > 0.0f) {
+        Add(asset::ChunkMeshEmission, core::BytesOf(Emission));
+    }
     if (!MaterialJsonString.empty()) {
         Add(asset::ChunkMaterialRefTable, core::TextBytes(MaterialJsonString));
     }
@@ -717,7 +777,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     }
 
     const std::vector<asset::AssetChunkWriteInput> Chunks =
-        MakeMeshChunks(Result, CookedSubmeshes, Merged, Layout, Morphs, MaterialJsonString);
+        MakeMeshChunks(Result, CookedSubmeshes, Merged, Layout, Morphs, Input.Emission, MaterialJsonString);
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Mesh, SourceHash, Chunks);
     if (!Container) {

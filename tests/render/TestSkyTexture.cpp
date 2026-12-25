@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
@@ -42,6 +43,38 @@ asset::TextureLease RegisterFourColorSky(runtime::Runtime& Engine, std::string_v
         }
     }
     Data.Mips.push_back(std::move(Top));
+    return Engine.GetAssetManager().RegisterMemoryTexture(Key, std::move(Data));
+}
+
+// A black sky with one small bright patch behind the camera (+Z) and above it, the same on the left and the right.
+asset::TextureLease RegisterBrightPatchSky(runtime::Runtime& Engine, std::string_view Key) {
+    constexpr u32 Width = 256;
+    constexpr u32 Height = 128;
+    asset::TextureAssetData Data;
+    Data.LogicalPath = std::string(Key);
+    Data.Header.Width = Width;
+    Data.Header.Height = Height;
+    Data.Header.PixelFormat = asset::CookedPixelFormat::RGBA8Unorm;
+    Data.Header.MipLevels = 6;
+    // Mips as the cooker makes them: the average of the texels that each one covers.
+    for (u32 MipLevel = 0; MipLevel < Data.Header.MipLevels; ++MipLevel) {
+        const u32 Scale = 1u << MipLevel;
+        asset::TextureMipPayload Mip{.MipLevel = MipLevel, .Width = Width / Scale, .Height = Height / Scale};
+        for (u32 Y = 0; Y < Mip.Height; ++Y) {
+            for (u32 X = 0; X < Mip.Width; ++X) {
+                u32 BrightTexels = 0;
+                for (u32 Texel = 0; Texel < Scale * Scale; ++Texel) {
+                    const u32 TopX = X * Scale + Texel % Scale;
+                    const u32 TopY = Y * Scale + Texel / Scale;
+                    const bool BesideTheSeam = TopX < 4u || TopX >= Width - 4u;
+                    BrightTexels += BesideTheSeam && TopY >= 38u && TopY < 46u ? 1u : 0u;
+                }
+                const auto Value = static_cast<u8>(BrightTexels * 255u / (Scale * Scale));
+                Mip.Pixels.insert(Mip.Pixels.end(), {Value, Value, Value, 255});
+            }
+        }
+        Data.Mips.push_back(std::move(Mip));
+    }
     return Engine.GetAssetManager().RegisterMemoryTexture(Key, std::move(Data));
 }
 
@@ -127,5 +160,57 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
 
     SimWorld.Get<world::EnvironmentComponent>(Environment).SkyTexturePath = core::TexturePath{};
     CHECK(test::MeanAbsoluteDifference(Capture(), Gradient) < 0.002);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A small bright patch of the sky lights a matte ball without blotches", "[render][sky]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(test::MakeGpuSceneConfig("plana-sky-patch", ""))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sky patch test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}, {"auto_exposure_enabled", false}}));
+    const asset::TextureLease Sky = RegisterBrightPatchSky(Engine, "engine://tests/bright_patch_sky");
+    world::World& SimWorld = Engine.GetWorld();
+
+    const world::EntityId Camera = SimWorld.Spawn("Camera");
+    SimWorld.AddOrReplace<world::TransformComponent>(Camera);
+    SimWorld.AddOrReplace<world::CameraComponent>(Camera).Order = 100;
+    SimWorld.AddOrReplace<world::ProjectionComponent>(Camera);
+    SimWorld.AddOrReplace<world::ExposureComponent>(Camera).Ev100 = 9.0f;
+
+    const world::EntityId Ball = SimWorld.Spawn("Ball");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Ball,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, -2.0}}
+    );
+    SimWorld.AddOrReplace<world::MeshComponent>(Ball).MeshAssetPath = core::MeshPath{"engine://primitives/sphere"};
+
+    const world::EntityId Environment = SimWorld.Spawn("Environment");
+    SimWorld.AddOrReplace<world::TransformComponent>(Environment);
+    SimWorld.AddOrReplace<world::EnvironmentComponent>(Environment).SkyTexturePath =
+        core::TexturePath{"engine://tests/bright_patch_sky"};
+
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Image{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("sky_patch_ball", Image);
+    const std::array<i32, 3> Center = PixelAt(Image, Image.Width / 2u, Image.Height / 2u);
+    INFO("center " << Center[0]);
+    CHECK(Center[0] > 60);
+    CHECK(Center[0] < 220);
+
+    // The sky is the same on both sides, so the ball is too, up to the samples of the rough reflection.
+    i32 LargestDifference = 0;
+    const u32 HalfBall = Image.Height / 6u;
+    for (u32 Y = Image.Height / 2u - HalfBall; Y < Image.Height / 2u + HalfBall; ++Y) {
+        for (u32 X = 1; X < HalfBall; ++X) {
+            const i32 Left = PixelAt(Image, Image.Width / 2u - X, Y)[0];
+            const i32 Right = PixelAt(Image, Image.Width / 2u - 1u + X, Y)[0];
+            LargestDifference = std::max(LargestDifference, std::abs(Left - Right));
+        }
+    }
+    INFO("largest difference between the left and the right half " << LargestDifference);
+    CHECK(LargestDifference <= 8);
     Engine.Shutdown();
 }
