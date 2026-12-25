@@ -114,7 +114,7 @@ struct GpuInstanceData {
     u32 DeformedVertexBase = 0;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
-    Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f}; // w: packed eye look
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 

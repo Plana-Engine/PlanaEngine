@@ -108,9 +108,25 @@ float2 FindLookSlope(GpuInstanceData Instance, float3 V) {
     return float2(dot(V, FaceRight), dot(V, cross(FaceRight, FaceForward))) / max(dot(V, FaceForward), 0.35);
 }
 
-// The iris is a bowl: its middle lies deeper than its rim.
-float2 FindBowlOffset(float2 OnIris, float2 LookSlope) {
-    return -LookSlope * 0.28 * saturate(1.0 - dot(OnIris, OnIris));
+struct EyeLook {
+    float PupilScale;
+    float Catchlight;
+    float Tremble;
+};
+
+EyeLook UnpackEyeLook(GpuInstanceData Instance) {
+    const uint Packed = uint(Instance.FaceRight.w);
+    EyeLook Look;
+    Look.PupilScale = max(float(Packed & 255u) / 128.0, 0.25);
+    Look.Catchlight = float((Packed >> 8u) & 255u) / 255.0;
+    Look.Tremble = float(Packed >> 16u) / 255.0;
+    return Look;
+}
+
+// The iris is a bowl: its middle lies deeper than its rim. The pupil grows or shrinks and leaves the rim in place.
+float2 FindBowlOffset(float2 OnIris, float2 LookSlope, float PupilScale) {
+    const float2 Seen = OnIris * lerp(1.0 / PupilScale, 1.0, smoothstep(0.0, 0.85, length(OnIris)));
+    return Seen - OnIris - LookSlope * 0.28 * saturate(1.0 - dot(Seen, Seen));
 }
 
 float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Material, GpuInstanceData Instance,
@@ -127,7 +143,8 @@ float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Materia
     if (Instance.FaceCenterAndRadius.w <= 0.0 || abs(Determinant) < 1e-12) {
         return FlatOffset;
     }
-    const float2 Offset = FindBowlOffset(Eye.OnIris, FindLookSlope(Instance, Eye.V));
+    const float2 Offset = FindBowlOffset(Eye.OnIris, FindLookSlope(Instance, Eye.V),
+                                         UnpackEyeLook(Instance).PupilScale);
     const float2 Pixels = float2(Offset.x * IrisSlope.w - Offset.y * IrisSlope.z,
                                  Offset.y * IrisSlope.x - Offset.x * IrisSlope.y) / Determinant;
     return lerp(FlatOffset, UvSlope.xy * Pixels.x + UvSlope.zw * Pixels.y, Globals.GetEyeLayersBlend());
@@ -258,7 +275,8 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
     float3 Catchlight = float3(0.0, 0.0, 0.0);
     if (IsIris) {
         const float2 LookSlope = FindLookSlope(Instance, S.V);
-        const float2 Deep = S.OnIris + FindBowlOffset(S.OnIris, LookSlope);
+        const EyeLook Look = UnpackEyeLook(Instance);
+        const float2 Deep = S.OnIris + FindBowlOffset(S.OnIris, LookSlope, Look.PupilScale);
         const float Inside = 1.0 - smoothstep(0.80, 0.90, length(S.OnIris));
         Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.40, 0.26, 0.55), smoothstep(-0.2, 0.75, Deep.y) * Inside);
 
@@ -272,10 +290,16 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
         Glow = (Pure + 0.12) * (1.0 * exp(-dot(FromGather, FromGather)) * Inside *
                        lerp(1.0, Threads, smoothstep(0.15, 0.55, length(Deep))));
 
-        const float2 OnCornea = S.OnIris + LookSlope * float2(0.10, 0.35);
+        const float Time = Globals.PatternOriginAndTime.w;
+        const float2 Shiver = float2(sin(Time * 41.0) + 0.6 * sin(Time * 67.0), sin(Time * 53.0)) * Look.Tremble;
+        const float2 OnCornea = S.OnIris + LookSlope * float2(0.10, 0.35) + Shiver * 0.022;
+        const float Swell = 1.0 + 0.35 * Look.Tremble + 0.05 * Shiver.y;
         const float2 Catch = float2(0.42 * LightSide * rsqrt(LightSide * LightSide + 0.01), 0.42);
-        Catchlight = EvaluateCatchlight(OnCornea - Catch, float2(0.27, 0.21)) +
-                     EvaluateCatchlight(OnCornea + Catch * float2(0.45, 1.25), float2(0.09, 0.07));
+        Catchlight = EvaluateCatchlight(OnCornea - Catch, float2(0.27, 0.21) * Swell) +
+                     EvaluateCatchlight(OnCornea + Catch * float2(0.45, 1.25), float2(0.09, 0.07) * Swell * Swell);
+        Catchlight *= Look.Catchlight;
+        Glow *= lerp(0.15, 1.0, Look.Catchlight);
+        Color *= lerp(0.65, 1.0, Look.Catchlight);
     }
     Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.55, 0.76), LidShade);
     return Color + Glow * (1.0 - 0.6 * LidShade) + Catchlight;

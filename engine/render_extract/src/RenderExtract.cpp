@@ -811,6 +811,13 @@ void SetFaceFrame(
     Object.FaceForward = BindToCurrent * core::Axis::Forward;
     Object.FaceRight = BindToCurrent * core::Axis::Right;
     Object.FaceRadius = Toon.FaceRadiusM * ScaleY;
+    if (const auto* const Expression = Context.ActiveWorld.TryGet<anim::ExpressionComponent>(Pose.Owner)) {
+        Object.EyeLook = render::RenderEyeLook{
+            .PupilScale = Expression->PupilScale,
+            .Catchlight = Expression->EyeCatchlight,
+            .Tremble = Expression->EyeTremble,
+        };
+    }
 }
 
 [[nodiscard]] bool IsSameMorph(const anim::ActiveMorphWeightEntry& Lhs, const render::MotionMorphWeight& Rhs) {

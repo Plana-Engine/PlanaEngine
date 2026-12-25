@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 
+#include "plana/anim/AnimationComponents.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
@@ -15,6 +16,7 @@ namespace {
 
 constexpr core::StringId ChooseLightAction = "toon_showcase.choose_light"_id;
 constexpr core::StringId ChooseViewAction = "toon_showcase.choose_view"_id;
+constexpr core::StringId ChooseMoodAction = "toon_showcase.choose_mood"_id;
 constexpr core::StringId TurnLightAction = "toon_showcase.turn_light"_id;
 
 using ChooseToonStageWorld = gameplay::GameWorld<
@@ -31,6 +33,9 @@ using LightToonStageWorld = gameplay::GameWorld<
 using FilmToonStageWorld = gameplay::GameWorld<
     world::Reads<ToonStageResource, world::FixedTime>,
     world::Writes<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>>;
+using ExpressToonStageWorld = gameplay::GameWorld<
+    world::Reads<ToonStageResource, ToonStageComponent, world::FixedTime>,
+    world::Writes<anim::ExpressionComponent>>;
 
 template <typename ChoiceType>
 [[nodiscard]] std::vector<ToonChoiceItem> DescribeChoices(
@@ -67,12 +72,15 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
             Shown.LightTurn = 0.0f;
         } else if (Message.Action == ChooseViewAction && Message.Item && *Message.Item < Stage.Views.size()) {
             Shown.View = *Message.Item;
+        } else if (Message.Action == ChooseMoodAction && Message.Item && *Message.Item < Stage.Moods.size()) {
+            Shown.Mood = *Message.Item;
         } else if (Message.Action == TurnLightAction) {
             Shown.LightTurn = Message.Input;
         }
     }
     Shown.Lights = DescribeChoices(Stage.Lights, "toon_light", Shown.Light);
     Shown.Views = DescribeChoices(Stage.Views, "toon_view", Shown.View);
+    Shown.Moods = DescribeChoices(Stage.Moods, "toon_mood", Shown.Mood);
 }
 
 void LightToonStage(LightToonStageWorld& World) {
@@ -121,6 +129,22 @@ void FilmToonStage(FilmToonStageWorld& World) {
     World.Get<world::ProjectionComponent>(Camera).FovYDeg = Stage.FovY;
 }
 
+void ExpressToonStage(ExpressToonStageWorld& World) {
+    const world::EntityId Camera = World.Find<ToonStageComponent>();
+    const world::EntityId Character = World.Find<anim::ExpressionComponent>();
+    const u32 MoodIndex = World.GetResource<ToonStageResource>().Mood;
+    if (!Camera.IsValid() || !Character.IsValid() || MoodIndex >= World.Get<ToonStageComponent>(Camera).Moods.size()) {
+        return;
+    }
+    const ToonStageComponent& Stage = World.Get<ToonStageComponent>(Camera);
+    const ToonMood& Mood = Stage.Moods[MoodIndex];
+    const f32 Ratio = 1.0f - std::exp(-Stage.FollowPerSec * World.GetResource<world::FixedTime>().DeltaSec);
+    anim::ExpressionComponent& Expression = World.Get<anim::ExpressionComponent>(Character);
+    Expression.PupilScale += (Mood.PupilScale - Expression.PupilScale) * Ratio;
+    Expression.EyeCatchlight += (Mood.EyeCatchlight - Expression.EyeCatchlight) * Ratio;
+    Expression.EyeTremble += (Mood.EyeTremble - Expression.EyeTremble) * Ratio;
+}
+
 }  // namespace
 
 const core::TypeDescriptor& ToonLight::DescribeType() {
@@ -154,6 +178,18 @@ const core::TypeDescriptor& ToonView::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& ToonMood::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonMood>("Toon showcase: what the eyes of the character tell, as in Expression")
+            .Field("Name", &ToonMood::Name)
+            .Describe("Its text is the key toon_mood.<Name>")
+            .Field("PupilScale", &ToonMood::PupilScale)
+            .Field("EyeCatchlight", &ToonMood::EyeCatchlight)
+            .Field("EyeTremble", &ToonMood::EyeTremble)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ToonStageComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ToonStageComponent>("Toon showcase: films the character and lights it as chosen")
@@ -161,6 +197,7 @@ const core::TypeDescriptor& ToonStageComponent::DescribeType() {
             .Field("Screen", &ToonStageComponent::Screen)
             .Field("Lights", &ToonStageComponent::Lights)
             .Field("Views", &ToonStageComponent::Views)
+            .Field("Moods", &ToonStageComponent::Moods)
             .Field("FollowPerSec", &ToonStageComponent::FollowPerSec)
             .Field("Placed", &ToonStageComponent::Placed)
             .Transient()
@@ -176,7 +213,7 @@ const core::TypeDescriptor& ToonStageComponent::DescribeType() {
 
 const core::TypeDescriptor& ToonChoiceItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light or a view to pick")
+        core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light, a view or a mood to pick")
             .Field("NameKey", &ToonChoiceItem::NameKey)
             .Field("Current", &ToonChoiceItem::Current)
             .Build();
@@ -185,10 +222,12 @@ const core::TypeDescriptor& ToonChoiceItem::DescribeType() {
 
 const core::TypeDescriptor& ToonStageResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ToonStageResource>("Toon showcase: the chosen light and view")
+        core::TypeBuilder<ToonStageResource>("Toon showcase: the chosen light, view and mood")
             .Field("Light", &ToonStageResource::Light)
             .ReadOnlyNotSaved()
             .Field("View", &ToonStageResource::View)
+            .ReadOnlyNotSaved()
+            .Field("Mood", &ToonStageResource::Mood)
             .ReadOnlyNotSaved()
             .Field("LightTurn", &ToonStageResource::LightTurn)
             .Describe("Degrees the slider adds to the side of the light, -180 to 180")
@@ -196,6 +235,8 @@ const core::TypeDescriptor& ToonStageResource::DescribeType() {
             .Field("Lights", &ToonStageResource::Lights)
             .ReadOnlyNotSaved()
             .Field("Views", &ToonStageResource::Views)
+            .ReadOnlyNotSaved()
+            .Field("Moods", &ToonStageResource::Moods)
             .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
@@ -206,6 +247,7 @@ void RegisterToonStageComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameResource<ToonStageResource>();
     Components.RegisterUiAction(ChooseLightAction.GetText());
     Components.RegisterUiAction(ChooseViewAction.GetText());
+    Components.RegisterUiAction(ChooseMoodAction.GetText());
     Components.RegisterUiAction(TurnLightAction.GetText());
 }
 
@@ -222,6 +264,12 @@ void RegisterToonStageSystems(gameplay::GameSystemRegistrar& Systems) {
          .Stage = world::SystemStage::Gameplay,
          .After = {"gameplay.camera_rig", "showcase.light_toon_stage"}},
         FilmToonStage
+    );
+    Systems.Add(
+        {.Name = "showcase.express_toon_stage",
+         .Stage = world::SystemStage::Gameplay,
+         .After = {"showcase.film_toon_stage"}},
+        ExpressToonStage
     );
 }
 

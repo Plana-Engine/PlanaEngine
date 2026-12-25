@@ -176,6 +176,73 @@
       }
     },
     {
+      "name": "mood_row",
+      "components": {
+        "ChildOf": {
+          "parent": "toon_showcase"
+        },
+        "Node": {
+          "bottom": "116px",
+          "height": "64px",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "mood_bar",
+      "components": {
+        "ChildOf": {
+          "parent": "mood_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "height": "64px",
+          "padding_left": "30px",
+          "padding_right": "30px"
+        },
+        "Panel": {
+          "style": "toon_bar"
+        }
+      }
+    },
+    {
+      "name": "mood_head",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mood_bar"
+        },
+        "Text": {
+          "key": "toon_showcase.mood_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "moods",
+      "components": {
+        "ChildOf": {
+          "parent": "mood_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "4px",
+          "height": "52px"
+        },
+        "UiList": {
+          "from": "ToonStage.moods",
+          "template": "game://ui/toon_showcase/mood_tab.ui.json"
+        }
+      }
+    },
+    {
       "name": "leave",
       "components": {
         "Button": {

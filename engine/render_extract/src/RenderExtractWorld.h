@@ -37,6 +37,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::MaterialOverrideComponent,
         anim::SkinnedMeshComponent,
         anim::LeaderPoseComponent,
+        anim::ExpressionComponent,
         anim::SkinnedMeshRuntimeComponent,
         world::DirectionalLightComponent,
         world::DirectionalLightRuntimeComponent,

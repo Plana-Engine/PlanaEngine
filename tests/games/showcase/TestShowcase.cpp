@@ -120,6 +120,17 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
     Game.Send({.Action = "toon_showcase.choose_view"_id, .Item = Last});
     REQUIRE(Game.Engine.StepFrames(180) == 180u);
     CHECK(glm::distance(World.Get<ToonStageComponent>(Camera).Eye, Stage.Views[Last].Eye) < 0.01f);
+
+    for (u32 Mood = 0; Mood < Stage.Moods.size(); ++Mood) {
+        Game.Send({.Action = "toon_showcase.choose_mood"_id, .Item = Mood});
+        REQUIRE(Game.Engine.StepFrames(180) == 180u);
+        const render::RenderScene Scene = Game.Engine.BuildWorldRenderScene({.WaitForAssets = true});
+        const auto Face = std::ranges::find_if(Scene.Objects, &render::RenderObject::HasFaceFrame);
+        REQUIRE(Face != Scene.Objects.end());
+        CHECK(Face->EyeLook.PupilScale == Catch::Approx(Stage.Moods[Mood].PupilScale).margin(0.01f));
+        CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlight).margin(0.01f));
+        CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTremble).margin(0.01f));
+    }
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

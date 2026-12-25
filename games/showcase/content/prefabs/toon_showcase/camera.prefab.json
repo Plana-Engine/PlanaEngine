@@ -72,6 +72,25 @@
               "sky_yaw": 158
             }
           ],
+          "moods": [
+            {
+              "name": "calm"
+            },
+            {
+              "name": "startled",
+              "pupil_scale": 0.6
+            },
+            {
+              "name": "moved",
+              "eye_tremble": 1,
+              "pupil_scale": 1.3
+            },
+            {
+              "name": "lifeless",
+              "eye_catchlight": 0,
+              "pupil_scale": 0.9
+            }
+          ],
           "views": [
             {
               "name": "full",
@@ -90,6 +109,12 @@
               "eye": [-0.16, 1.45, 0.85],
               "fov_y": 25,
               "look_at": [0, 1.45, 0]
+            },
+            {
+              "name": "eyes",
+              "eye": [0, 1.405, 0.45],
+              "fov_y": 15,
+              "look_at": [0, 1.4, 0]
             },
             {
               "name": "hair",

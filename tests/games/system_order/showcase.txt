@@ -5,6 +5,8 @@ Gameplay showcase.act_hero
     <- showcase.update_roster (After in showcase.act_hero)
 Gameplay showcase.choose_level
 Gameplay showcase.choose_toon_stage
+Gameplay showcase.express_toon_stage
+    <- showcase.film_toon_stage (After in showcase.express_toon_stage)
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)

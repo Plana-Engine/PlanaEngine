@@ -155,6 +155,14 @@ f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Set
     return Id;
 }
 
+// The reverse of UnpackEyeLook in ToonShading.slang: three bytes in the whole part of a float.
+f32 PackEyeLook(const RenderEyeLook& Look) {
+    const auto ToByte = [](f32 Value) {
+        return std::round(std::clamp(Value, 0.0f, 1.0f) * 255.0f);
+    };
+    return ToByte(Look.PupilScale * (128.0f / 255.0f)) + ToByte(Look.Catchlight) * 256.0f + ToByte(Look.Tremble) * 65536.0f;
+}
+
 void SetToonFaceFrame(
     GpuInstanceData& Instance,
     const RenderObject& Object,
@@ -179,7 +187,7 @@ void SetToonFaceFrame(
     };
     Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
     Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), Instance.FaceForward.w};
-    Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
+    Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), PackEyeLook(Object.EyeLook)};
 }
 
 GpuInstanceData MakeSliceInstance(
