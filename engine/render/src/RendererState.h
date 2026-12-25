@@ -185,6 +185,8 @@ struct Renderer::ImplState {
     void AppendLocalLight(const RenderLocalLight& Light, const CameraData& Camera, const core::Mat4& View);
     [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    // Uploads the banks of the rivers in the scene and forgets those of others.
+    void UpdateRiverBanks();
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);

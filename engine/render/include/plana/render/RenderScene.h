@@ -10,6 +10,7 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/SeaShoreMap.h"
+#include "plana/asset/WaterFlowMap.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -166,6 +167,9 @@ struct RenderDecal {
     f32 CosFadeStart = 0.5f;
     f32 CosFadeEnd = 0.17f;
     i32 SortOrder = 0;
+    // With banks the decal is their box, looking down with Up along -Z of the map, and wets everything up to their
+    // height, whichever way it faces.
+    std::shared_ptr<const asset::RiverBanks> Banks;
 };
 
 inline constexpr usize RenderParticleCurveMaxKeys = 8;

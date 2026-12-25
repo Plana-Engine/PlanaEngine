@@ -104,6 +104,15 @@ public struct WaterSurface {
         return Out;
     }
 
+    // The share of the light around it that water of this roughness mirrors, close to what PbrLit takes from its table
+    // (Karis 2014, "Physically Based Shading on Mobile"). The rest comes from below.
+    static float MirroredShare(float Roughness, float Facing) {
+        const float4 Fit = Roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+        const float Grazing = min(Fit.x * Fit.x, exp2(-9.28 * Facing)) * Fit.x + Fit.y;
+        const float2 Share = float2(-1.04, 1.04) * Grazing + Fit.zw;
+        return saturate(0.02 * Share.x + Share.y);
+    }
+
     public SurfaceEvaluationOutput Shade(SurfaceEvaluationInput Input) {
         const float3 View = Input.ViewDirection;
         const float2 Wake = Input.Ripples.Slope(Input.CameraRelativePosition.xz);
@@ -128,20 +137,19 @@ public struct WaterSurface {
         const float Dense = smoothstep(0.75, 1.3, Churn + (Bubbles - 0.45) * 0.8);
         const float FoamCover = saturate(max(Web, Dense * 0.94)) * smoothstep(0.0, 0.05, Churn);
 
-        const float Fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(Normal, View)), 5.0);
-
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         const float3 FoamNormal = normalize(Normal + float3(0.45 - Near.g, 0.0, 0.45 - Near.r) * 0.7);
         Out.ShadingNormal = normalize(lerp(Normal, FoamNormal, FoamCover));
-        const float WavesAsRoughness = sqrt(sqrt(HiddenSlope * 0.5 + 0.0001));
-        Out.Roughness = lerp(clamp(WavesAsRoughness, 0.06, 0.6), 0.62, FoamCover);
+        const float WaterRoughness = clamp(sqrt(sqrt(HiddenSlope * 0.5 + 0.0001)), 0.06, 0.6);
+        Out.Roughness = lerp(WaterRoughness, 0.62, FoamCover);
         Out.Metallic = 0.0;
         Out.Ao = 1.0;
         Out.DielectricF0 = float3(0.02, 0.02, 0.02);
         const float3 FoamColor = float3(0.78, 0.81, 0.82) * lerp(0.45, 1.0, Near.r * 0.55 + Near.g * 0.45);
         Out.BaseColor.rgb = lerp(ScatterColor * (1.0 - Below.Transmittance), FoamColor, FoamCover);
         Out.BaseColor.a = 1.0;
-        Out.EmissiveNits = Below.Nits * Below.Transmittance * (1.0 - Fresnel) * (1.0 - FoamCover);
+        Out.EmissiveNits = Below.Nits * Below.Transmittance *
+            (1.0 - MirroredShare(WaterRoughness, saturate(dot(Normal, View)))) * (1.0 - FoamCover);
         Out.Reactive = saturate(0.25 + Churn);
         return Out;
     }

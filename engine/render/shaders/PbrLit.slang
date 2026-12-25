@@ -752,7 +752,7 @@ SurfaceDecals ApplyDecals(
         return Decals;
     }
     Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
-                                  PositionDx, PositionDy);
+                                  PositionDx, PositionDy, SeesThrough);
     Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
     Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
     if (Decals.Blend.Wetness > 0.0) {

@@ -383,6 +383,12 @@ struct LightClusterState {
 };
 
 struct DecalState {
+    struct BanksTexture {
+        std::shared_ptr<const asset::RiverBanks> Banks;
+        SampledTexture WetHeights;
+    };
+
+    std::vector<BanksTexture> Banks;
     LightClusterResult ClusterScratch{};
     std::vector<GpuDecal> CpuDecals;
     std::vector<LightClusterBox> CpuBoxes;

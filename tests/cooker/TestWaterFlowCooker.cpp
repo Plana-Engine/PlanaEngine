@@ -4,15 +4,19 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestTerrainModel.h"
@@ -28,6 +32,9 @@
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
 #include "plana/world/Components.h"
@@ -256,6 +263,79 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
         cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
     REQUIRE(WithoutSurface);
     CHECK_FALSE(WithoutSurface->SkippedUpToDate);
+}
+
+TEST_CASE("The banks of a river are wet a little above the water and less the farther they are", "[water]") {
+    asset::WaterFlowMap Map{.Header = {.CellCountX = 5, .CellCountZ = 3, .CellSizeM = 2.0f, .MinXM = -4.0f}};
+    Map.Cells.assign(15, asset::WaterFlowCell{.SurfaceHeightM = 9.0f});
+    CHECK_FALSE(asset::FindRiverBanks(Map));
+    Map.Cells[6] = {.SurfaceHeightM = 1.0f, .DepthM = 1.0f};
+    Map.Cells[8] = {.SurfaceHeightM = 3.0f, .DepthM = 0.5f};
+    const std::optional<asset::RiverBanks> Banks = asset::FindRiverBanks(Map);
+    REQUIRE(Banks);
+    CHECK(Banks->MinM == core::Vec3{-4.0f, 0.0f, 0.0f});
+    CHECK(Banks->MaxM.x == 6.0f);
+    CHECK(Banks->MaxM.y > 3.0f);
+    const auto HeightM = [&](usize Cell) {
+        return (0.5f + (0.5f * Banks->WetHeights[Cell])) * Banks->MaxM.y;
+    };
+    CHECK(HeightM(6) == Catch::Approx(1.0f));
+    CHECK(HeightM(8) == Catch::Approx(3.0f));
+    CHECK(HeightM(7) == Catch::Approx(2.5f));
+    // From the higher water, around the lower.
+    CHECK(HeightM(5) == Catch::Approx(3.0f - (0.5f * (1.0f + (2.0f * std::sqrt(2.0f))))));
+    CHECK(HeightM(4) == Catch::Approx(3.0f - (0.5f * std::sqrt(2.0f))));
+    CHECK(HeightM(10) == Catch::Approx(3.0f - (0.5f * (2.0f + std::sqrt(2.0f)))));
+}
+
+TEST_CASE("What stands in a river is dark up to the water", "[cooker][water][render][shader]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Game("plana_river_banks");
+    CookChannel(Game.Path);
+    // Smooth surfaces soak up no water.
+    plana::test::WriteBytes(Game.Path / "rough.material.json", R"({"schema_version": 1, "roughness": 0.9})");
+    REQUIRE(RunCooker(Game.Path / "rough.material.json", Game.Path / "cooked", "game://materials/rough") == 0);
+    runtime::RuntimeConfig Config =
+        test::MakeGpuSceneConfig("plana-river-banks", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = Game.Path.string();
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the river bank test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Camera.IsValid());
+    World.Set(Camera, world::TransformComponent{.Position = {-2.0, 50.55, -5.5}});
+    auto Projection = World.Get<world::ProjectionComponent>(Camera);
+    Projection.FovYDeg = core::Degrees{40.0f};
+    World.AddOrReplace<world::ProjectionComponent>(Camera, Projection);
+    const world::EntityId Box = World.Spawn("Box");
+    World.AddOrReplace<world::TransformComponent>(Box, world::TransformComponent{.Position = {-2.0, 50.5, -8.0}});
+    World.AddOrReplace<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
+    World.AddOrReplace<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+        core::MaterialPath{"game://materials/rough"};
+    const world::EntityId River = World.Spawn("River");
+    World.AddOrReplace<world::TransformComponent>(River, world::TransformComponent{.Position = {0.0, 50.0, 0.0}});
+    World.AddOrReplace<water::RiverComponent>(River);
+
+    const auto LookAtBox = [&] {
+        REQUIRE(Engine.StepFrames(3) == 3);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        const auto GreenAt = [&Image](u32 Row) {
+            return i32{Image.Pixels[((static_cast<usize>(Row) * Image.Width) + (Image.Width / 2u)) * 4u + 1u]};
+        };
+        // The front of the box 0.2 m and 0.9 m above its foot.
+        return std::pair{GreenAt(Image.Height * 74u / 100u), GreenAt(Image.Height * 26u / 100u)};
+    };
+    const auto [DryFoot, DryTop] = LookAtBox();
+    World.AddOrReplace<water::RiverComponent>(River).Flow = core::WaterFlowPath("game://water/channel");
+    const auto [WetFoot, WetTop] = LookAtBox();
+    CAPTURE(DryFoot, DryTop, WetFoot, WetTop);
+    CHECK(WetFoot < DryFoot - 15);
+    CHECK(std::abs(WetTop - DryTop) <= 2);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
 TEST_CASE("A river carries a floating body down the channel it was baked in", "[cooker][water][physics][runtime]") {

@@ -719,6 +719,37 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
     return Out;
 }
 
+void ExtractRiverBanks(RenderExtractContext& Context) {
+    const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
+    EachVisible<water::RiverComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const water::RiverComponent& River) {
+            const std::shared_ptr<const asset::RiverBanks> Banks = Water.FindBanks(River.Flow);
+            if (Banks == nullptr) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const core::Vec3 CenterM = 0.5f * (Banks->MinM + Banks->MaxM) * Transform.Scale;
+            const core::Vec3 HalfSizeM = 0.5f * glm::abs((Banks->MaxM - Banks->MinM) * Transform.Scale);
+            constexpr f32 DampRatio = 0.4f;
+            Context.Scene.Decals.push_back(
+                render::RenderDecal{
+                    .WorldPosition = Transform.Position.Translated(Transform.Rotation * CenterM),
+                    .Right = Transform.GetRight(),
+                    .Up = Transform.GetForward(),
+                    .Forward = -Transform.GetUp(),
+                    .HalfExtentsM = {HalfSizeM.x, HalfSizeM.z, HalfSizeM.y},
+                    .Opacity = 0.0f,
+                    .WetnessRatio = DampRatio,
+                    .Banks = Banks,
+                }
+            );
+        }
+    );
+}
+
 // One sea is drawn: the first that is visible.
 void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
@@ -1559,6 +1590,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 
     ExtractRigidMeshes(Context, Motion);
+    ExtractRiverBanks(Context);
     ExtractSea(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
     ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);

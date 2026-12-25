@@ -7,6 +7,11 @@ import WaterSurface;
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 
+    // The baked surface leans where the river drops and around stones.
+    float2 SurfaceSlope(SurfaceEvaluationInput Input) {
+        return -Input.GeomNormal.xz / max(Input.GeomNormal.y, 0.2);
+    }
+
     float2 RippleSlope(SurfaceEvaluationInput Input, float2 PlaceM) {
         const float2 Large = SampleWaterTexture(Input.Material.CustomBindlessIndex, PlaceM / 5.1).xy;
         const float2 Small = SampleWaterTexture(Input.Material.CustomBindlessIndex, PlaceM.yx / 1.9 + 0.37).yx;
@@ -20,7 +25,7 @@ public struct CustomSurface : ISurfaceMaterial {
         Water.GroundM = Input.Uv0;
         Water.FlowMps = Input.Uv1;
         const WaterDrift Drift = Water.FindDrift(Input);
-        Water.Slope = 0.3 * Rough * Input.Material.CustomParams.x *
+        Water.Slope = SurfaceSlope(Input) + 0.3 * Rough * Input.Material.CustomParams.x *
             lerp(RippleSlope(Input, Drift.PlaceA), RippleSlope(Input, Drift.PlaceB + 0.53), Drift.WeightB);
         Water.HiddenSlope = 0.002 * Rough;
         Water.Foam = saturate(Input.VertexColor.b * Input.Material.CustomParams.y);

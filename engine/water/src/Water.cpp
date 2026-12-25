@@ -225,7 +225,10 @@ void WaterService::Load(const core::WaterFlowPath& Flow) {
         PLANA_LOG_ERROR("The water flow '{}' could not be loaded: {}", Flow.GetPath(), Map.error().Message);
         return;
     }
-    Slot->second = std::make_unique<const asset::WaterFlowMap>(std::move(*Map));
+    Slot->second = LoadedFlow{.Map = std::move(*Map)};
+    if (std::optional<asset::RiverBanks> Banks = asset::FindRiverBanks(Slot->second->Map)) {
+        Slot->second->Banks = std::make_shared<const asset::RiverBanks>(std::move(*Banks));
+    }
 }
 
 void WaterService::Load(const core::SeaShorePath& Shore) {
@@ -249,7 +252,12 @@ std::shared_ptr<const asset::SeaShoreMap> WaterService::FindShore(const core::Se
 
 const asset::WaterFlowMap* WaterService::FindFlow(const core::WaterFlowPath& Flow) const {
     const auto Found = Flows.find(Flow.GetPath());
-    return Found != Flows.end() ? Found->second.get() : nullptr;
+    return Found != Flows.end() && Found->second ? &Found->second->Map : nullptr;
+}
+
+std::shared_ptr<const asset::RiverBanks> WaterService::FindBanks(const core::WaterFlowPath& Flow) const {
+    const auto Found = Flows.find(Flow.GetPath());
+    return Found != Flows.end() && Found->second ? Found->second->Banks : nullptr;
 }
 
 void WaterService::MoveSea(

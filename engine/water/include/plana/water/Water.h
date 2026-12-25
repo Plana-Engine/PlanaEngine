@@ -78,6 +78,7 @@ public:
     void Load(const core::WaterFlowPath& Flow);
     // nullptr when the flow is not loaded.
     [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
+    [[nodiscard]] std::shared_ptr<const asset::RiverBanks> FindBanks(const core::WaterFlowPath& Flow) const;
 
     void Load(const core::SeaShorePath& Shore);
     // nullptr when the shore is not loaded.
@@ -101,12 +102,17 @@ private:
         std::optional<SeaSurface> TickBefore;
     };
 
+    struct LoadedFlow {
+        asset::WaterFlowMap Map;
+        std::shared_ptr<const asset::RiverBanks> Banks;
+    };
+
     void ForgetOldFiles();
 
     const platform::VirtualFileSystem* Files;
     const asset::AssetManager* Assets;
     u64 ManifestRevision = 0;
-    std::unordered_map<std::string, std::unique_ptr<const asset::WaterFlowMap>> Flows;  // nullptr: could not be read
+    std::unordered_map<std::string, std::optional<LoadedFlow>> Flows;  // empty: could not be read
     std::unordered_map<std::string, std::shared_ptr<const asset::SeaShoreMap>> Shores;
     std::map<world::EntityId, MovingSea> Seas;
 };

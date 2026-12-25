@@ -355,7 +355,7 @@ struct GpuLocalLight {
 
 struct GpuDecal {
     Vec4 RightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 Up = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 UpAndBanks = {0.0f, 1.0f, 0.0f, 0.0f}; // w: bindless index + 1 of asset::RiverBanks heights; 0 for others
     Vec4 Forward = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 CenterAndWetness = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ColorAndOpacity = {1.0f, 1.0f, 1.0f, 1.0f};
