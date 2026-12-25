@@ -589,13 +589,12 @@ TEST_CASE("Thin rough bars reflect as much light as a rough floor", "[render][re
     // A bar is about a pixel wide, so the other pixels of its two by two block show the floor below.
     Options.BarWidthM = 0.006f;
     Options.RoughLeftOfM = 20.0f;
-    const std::optional<MirrorFloorResult> Bars = RenderMirrorFloor(Options);
-    REQUIRE(Bars.has_value());
-    test::SaveTestImage("screen_reflections_thin_bars", Bars->Image);
-    CHECK(Bars->ValidationErrorCount == 0u);
+    const MirrorFloorResult Bars = test::ValueOf(RenderMirrorFloor(Options));
+    test::SaveTestImage("screen_reflections_thin_bars", Bars.Image);
+    CHECK(Bars.ValidationErrorCount == 0u);
 
     // The bars cover a quarter of the picture.
-    const double BarLight = MeanFloorRed(Bars->Image) / MeanFloorRed(Floor->Image);
+    const double BarLight = MeanFloorRed(Bars.Image) / MeanFloorRed(Floor->Image);
     INFO("bars show " << BarLight << " of the light of the floor");
     CHECK(BarLight > 0.22);
 }
