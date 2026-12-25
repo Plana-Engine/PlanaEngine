@@ -18,12 +18,12 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 | `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
 | `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
-| `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
+| `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Approved by the owner on 2026-12-25 with seven goldens, see round 29.** |
 | `claude/next-main2-g` | Bundle G, on F: `78129d211` solid shadow casters without a fragment shader. Pull request B. Needs nothing from F, so it can go in without it. |
 | `claude/next-main2-h` | Bundle H, on G: `b2147da65` rough reflections without the outermost tenth of the lobe. Pull request B. Needs nothing from F or G. |
 | `claude/next-main2-i` | Bundle I, on H: `1adceb1fd` multi-bounce ambient occlusion with `tests/render/TestAmbientOcclusion.cpp`. Pull request B. Needs nothing from F, G or H; alone on E it passes every golden as it is. |
 | `claude/next-main2-j` | Bundle J, on I: `e64c79996` metal is lit where reflection and probe rays hit it. Pull request B. Needs nothing from F to I. |
-| `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. **In no bundle**, see round 34. |
+| `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. Pull request B. Approved by the owner on 2026-12-25, see round 34. |
 | `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
 | `claude/next-main2-m` | Bundle M, on L: `08b07d686` fog slices over the distance. Pull request B. |
 | `claude/next-main2-n` | Bundle N, on M: `459df0ff2` smooth reflections take the light around the reflected direction. Pull request B. Needs nothing from F to M except the shader file as L left it. |
@@ -349,8 +349,14 @@ The 6 failures are goldens only.
 `horror_lobby_flashlight` gets visibly lighter in the dark (SSIM 0.587).
 `lookdev_day_medium`, `_fxaa`, `_taa`, `lookdev_night_face`, `cli_point_shadow` and `agent_scene` move by about one step of
 255 through the dithering (SSIM 0.9979 to 0.9987, limit 0.999).
-Not recorded again: the owner was asked on 2026-12-25.
-Without a yes, leave F out of pull request B.
+APPROVED by the owner on 2026-12-25 02:51 UTC (card "고치고 7장 찍기"): F goes into pull request B, and exactly these seven
+goldens may be recorded again.
+Record them ONCE, at the port onto main after #1131 and #1137, not before.
+The tolerances stay as they are.
+The card said that the lobby shows a little more in the dark and that the other six look the same.
+If one looks different from that, or an eighth golden fails, stop and ask.
+Round 39 moves `horror_lobby_flashlight` by a further 0.0009 RMSE.
+Round 34 (K) goes in too, so its changes to the three day goldens are recorded in the same single run.
 
 Night GPU times before this round are slightly too low: only 63 of 69 passes were timed (wide 5.57 measured, 5.60 real).
 Now, night wide, mid, back, low: 5.60, 5.54, 5.33, 5.61 ms. Day: 3.65, 3.59, 3.65, 3.61 ms. Tool: `frametime.py`.
@@ -413,10 +419,14 @@ Not yet run alone on E.
 ## Round 34: mesh detail by its error in pixels
 
 `1242637ed` on `claude/next-main2-k`.
-**In no bundle**, on its own beside `-j`: the owner put work on detail levels off to the start
-of the racing stage.
-Do not extend it before that.
-The texts for its pull request are in `tools/pr_lod_parts_ko.md`.
+APPROVED by the owner on 2026-12-25 02:54 UTC (card "넣고 3장 다시 찍기"): it goes into pull request B.
+Approved with it: recording `lookdev_day_medium`, `_fxaa` and `_taa` (part of the seven of round 29, recorded once at the
+port) and `TestMeshLod.cpp` rewritten from 13, 26 and 48 m to the one-pixel rule.
+Tolerances unchanged, no other golden or test condition.
+The commit sits beside `-j`, so L and the later ones do not hold it: at the port pick it after J.
+Do not extend it before the racing stage: the owner put further work on detail levels off until then.
+Its texts are in pull request B already.
+After the merge the models must be cooked once again.
 Levels switched at 13, 26 and 48 m whatever the size of the mesh.
 Now: the coarsest level that strays less than a pixel (`MeshLod.h`).
 The cooker counts turned normals and shifted texture coordinates in the error; without them the wooden crate changed its
@@ -427,7 +437,7 @@ Difference to the finest level (rmse of 255): night 1.63 to 1.03, day 2.30 to 1.
 Needs all models cooked again: `recook.sh`, then `keepmat.py` (the walls' materials are cooked after the models).
 Before that, copy `content/cooked` to `scratch/cooked_old`.
 `expr.sh` compares an expression at 3, 6 and 10 m.
-Needs the owner's OK: `TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, `_fxaa` and `_taa` move by 0.0040 to
+`TestMeshLod.cpp` is rewritten, and `lookdev_day_medium`, `_fxaa` and `_taa` move by 0.0040 to
 0.0081 (limit 0.004).
 Lavapipe on `41a77d11d`: 1657 of 1663 pass, the same 6 golden failures as F.
 At 10 m the bright ring in the hair breaks a little differently.
@@ -439,7 +449,7 @@ folder `games/showcase` in `/root/plana-checks/src`.
 Nobody has confirmed whose it is: leave it, and count that failure
 as a problem of the machine, not as a pass.
 What is left: no blend between levels, no impostors, the hair ring at 10 m.
-`lod_walk_day.mp4` and `golden34.png` on the page are for the owner's decision.
+`lod_walk_day.mp4` and `golden34.png` on the page were for the owner's decision.
 Changes from frame to frame peak at the
 same frames and sizes before and after, so no new pop was measured.
 
@@ -546,3 +556,27 @@ caught it (126 frames, limit 120; 114 before the round, 106 now).
 Alley 1% brighter, GPU time unchanged.
 `r39cmp.sh` compares scenes, the visualization modes skip the tone curve, so never
 compare them with a lit picture.
+
+## Notes of 2026-12-25 03:55Z
+- A crowd CPU PR comes after our bundles: it edits MeshCooker.cpp, RendererObjects.cpp, RendererScene.cpp, RendererLocalLights.cpp, MotionHistory, RenderExtract.cpp.
+- main already uses asset schema version 2, so K (round 34) must take 3 at the port of B; the crowd PR the one after.
+- A later PR makes asset paths keep the file extension and brings a script that rewrites unmerged branches: run it on what is still local.
+- A is ported on `claude/graphics-lighting` (0de1f93a3); pushed once, right after #1151 is in main; `scratch/res1151.py` moves A's two lines.
+
+## Round 40: blotches of sky light on matte surfaces
+`claude/next-main2-p` (e9a0466b4, on O). `IntegrateIrradiance` in `IblBake.slang` adds up every texel of an 8x8 mip of the
+sky, weighted by solid angle and cosine, instead of 64 random directions. New test in `TestSkyTexture.cpp`.
+It moves the three goldens lookdev_day_medium, _fxaa and _taa over the limit (RMSE 0.0088): the owner is asked on the page
+(`#gold40`). Do not record them before a yes. main changed `AddReflectionProbeFilterPasses`: look at it at the port.
+Seen, not fixed: blocky vertical streaks of ambient occlusion in the shade between the two balls of lookdev_day.
+
+## Port of A to main (2026-12-25)
+- Branch `claude/graphics-lighting`: 16 commits of A, one commit with nits for the showcase models, merges of main.
+- Order: #1151, A, #1141, then B, D, the alley. After #1151: merge origin/main, `tools/res1151.py` (two lines move), build, tests,
+  push once, open the pull request with `pr/pr_bundle_a_ko.md`, auto-merge on.
+- Suite 1775 of 1775 on 0de1f93a3. Showcase: `tools/pages.py <root> <out>` captures its pages (RMSE to main at most 1.1).
+- GPU, each branch's own alley: day main 3.4, A 3.5 ms; night main 5.3, A 6.3 ms (`tools/pl_root.py`). Over the 6.0 ms limit until B.
+- Throwaway branch `claude/tmp-speed`: ten speed commits of B on A (277e078f8 4bd4c378d ea3c17825 f10f3178f 705177d49 3257797f3
+  0133f3c6b 78129d211 b2147da65 08b07d686), to see whether they can go first.
+- main reads asset schema 2: `recook.sh`, then the textures of `content/local/textures/city_alley`, the two wall materials and the sky.
+  Do not run `keepmat.py` after a schema change: it puts back files of the old schema.
