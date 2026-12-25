@@ -44,7 +44,7 @@ TEST_CASE("Wind over a long way raises waves as high as measured at sea", "[wate
 TEST_CASE("The sea is the same whenever the same moment is asked for", "[water]") {
     const water::SeaWaves Waves{water::SeaComponent{}};
     const water::SeaPoint First = SurfaceAt(Waves, 1234.5).FindAt({17.0, -203.0});
-    static_cast<void>(Waves.Simulate(0, 3.0));
+    CHECK(SurfaceAt(Waves, 3.0).FindAt({17.0, -203.0}).OffsetM != First.OffsetM);
     const water::SeaPoint Again = SurfaceAt(water::SeaWaves{water::SeaComponent{}}, 1234.5).FindAt({17.0, -203.0});
     CHECK(First.OffsetM == Again.OffsetM);
     CHECK(First.VelocityMps == Again.VelocityMps);
