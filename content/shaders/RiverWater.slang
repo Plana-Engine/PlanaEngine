@@ -25,9 +25,13 @@ public struct CustomSurface : ISurfaceMaterial {
         Water.GroundM = Input.Uv0;
         Water.FlowMps = Input.Uv1;
         const WaterDrift Drift = Water.FindDrift(Input);
-        Water.Slope = SurfaceSlope(Input) + 0.3 * Rough * Input.Material.CustomParams.x *
+        const float RippleHeight = 0.3 * Rough * Input.Material.CustomParams.x;
+        Water.Slope = SurfaceSlope(Input) + RippleHeight *
             lerp(RippleSlope(Input, Drift.PlaceA), RippleSlope(Input, Drift.PlaceB + 0.53), Drift.WeightB);
-        Water.HiddenSlope = 0.002 * Rough;
+        // Ripples that a distant pixel averages away still spread the light of the sun.
+        const float RippleMeanSquare = 1.4; // of what RippleSlope returns
+        const float Averaged = smoothstep(0.02, 0.4, length(fwidth(Input.Uv0)));
+        Water.HiddenSlope = 0.002 * Rough + Averaged * RippleMeanSquare * RippleHeight * RippleHeight;
         Water.Foam = saturate(Input.VertexColor.b * Input.Material.CustomParams.y);
         Water.ScatterColor = Input.Material.BaseColorFactor.rgb;
         Water.CausticStrength = Input.Material.CustomParams.z;
