@@ -867,7 +867,8 @@ std::vector<SkinnedDraw> ListSkinnedDraws(const RenderExtractContext& Context) {
         if (!Visibility.Visible || !Mesh.MeshAssetPath.IsSet()) {
             return;
         }
-        if (const std::optional<PoseSource> Pose = FindPoseSource(Context, Entity, Transform, Mesh, SkeletonMesh)) {
+        const std::optional<PoseSource> Pose = FindPoseSource(Context, Entity, Transform, Mesh, SkeletonMesh);
+        if (Pose.has_value() && !anim::FindSkinningPalette(Context.ActiveWorld, Pose->Owner).empty()) {
             Draws.push_back(SkinnedDraw{.Entity = Entity, .Mesh = &Mesh, .Pose = *Pose});
         }
     });

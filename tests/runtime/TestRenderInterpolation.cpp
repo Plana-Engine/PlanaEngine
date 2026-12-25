@@ -668,3 +668,26 @@ TEST_CASE(
     CHECK(WalkedM() == Catch::Approx(1.0).margin(0.02));
     Engine.Shutdown();
 }
+
+TEST_CASE("A character appears with its first pose, not before", "[runtime][render_interpolation][anim]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-first-pose");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    do {
+        REQUIRE(Engine.StepFrame());
+    } while (Engine.GetStats().LastFrameTicks == 0u);
+
+    const world::EntityId Walker = SpawnRootMotionWalker(Engine);
+    Engine.GetWorld().Get<world::MeshComponent>(Walker).MeshAssetPath =
+        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    const auto IsDrawn = [&] {
+        return FindObject(Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}), Walker) != nullptr;
+    };
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.GetStats().LastFrameTicks == 0u);
+    CHECK_FALSE(IsDrawn());
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(IsDrawn());
+    Engine.Shutdown();
+}
