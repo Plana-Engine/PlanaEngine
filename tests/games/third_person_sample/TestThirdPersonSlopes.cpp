@@ -180,7 +180,7 @@ TEST_CASE(
 
 TEST_CASE("Third Person Sample: slope station frames for review", "[third_person_sample][game_project][render][gpu]") {
     if (!test::IsReviewRequested()) {
-        SKIP("Review frames are rendered only when PLANA_REVIEW_MOVIE_DIR asks for them");
+        SKIP("Review frames are rendered only when PLANA_REVIEW_FRAMES asks for them");
     }
     struct SlopeShot {
         std::string Name;

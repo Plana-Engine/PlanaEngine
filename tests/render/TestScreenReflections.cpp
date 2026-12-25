@@ -189,6 +189,8 @@ struct MirrorFloorOptions {
     f32 CameraStepM = 0.0f;
     // Bars of the material of the floor, this wide and four times as far apart, over the floor that is too rough.
     f32 BarWidthM = 0.0f;
+    // A pane of glass this bright right in front of the wall.
+    f32 PaneGlow = 0.0f;
 };
 
 struct MirrorFloorResult {
@@ -236,9 +238,9 @@ struct MirrorFloorResult {
             Options.WallGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
-    std::string Bars;
+    std::string ExtraEntities;
     for (i32 Bar = -40; Options.BarWidthM > 0.0f && Bar <= 40; ++Bar) {
-        Bars += std::format(
+        ExtraEntities += std::format(
             R"({{"name": "Bar{}", "components": {{
                 "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
                 "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
@@ -247,6 +249,25 @@ struct MirrorFloorResult {
             Bar,
             static_cast<f32>(Bar) * Options.BarWidthM * 4.0f,
             Options.BarWidthM
+        );
+    }
+    WriteText(
+        "materials/pane.material.json",
+        std::format(
+            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 0.5], "roughness": 0.2, "emissive_nits": [{}, 0.0, 0.0], "alpha_mode": "Blend"}})",
+            Options.PaneGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
+        )
+    );
+    if (Options.PaneGlow > 0.0f) {
+        ExtraEntities += std::format(
+            R"({{"name": "Pane", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/pane"}},
+                "Transform": {{"position": [0.0, {}, -9.95], "scale": [{}, {}, 0.02]}}
+            }}}},)",
+            Options.WallHeightM * 0.5f,
+            Options.WallWidthM,
+            Options.WallHeightM
         );
     }
     WriteText(
@@ -278,7 +299,7 @@ struct MirrorFloorResult {
             }}}}
         ]
     }})",
-            Bars,
+            ExtraEntities,
             Options.CameraPitchDegrees,
             Options.RoughLeftOfM + 20.0f,
             Options.RoughLeftOfM - 20.0f,
@@ -287,7 +308,7 @@ struct MirrorFloorResult {
             Options.WallHeightM
         )
     );
-    for (const std::string_view Name : {"mirror", "rough", "glow"}) {
+    for (const std::string_view Name : {"mirror", "rough", "glow", "pane"}) {
         REQUIRE(
             cooker::CookMaterialFile(
                 platform::PathToUtf8(GameContentRoot / "materials" / (std::string(Name) + ".material.json")),
@@ -580,6 +601,29 @@ TEST_CASE("A rough floor reflects a wall outside the picture without grain", "[r
     INFO("grain " << Grain << ", darkest floor red " << FloorRed(Result->Image).Darkest);
     CHECK(FloorRed(Result->Image).Darkest > 60);
     CHECK(Grain < 0.05);
+}
+
+TEST_CASE("A wall behind a glowing pane does not reflect the light of the pane", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Rays pass through glass and hit the black wall, while the picture shows the pane at the same place.
+    const std::optional<MirrorFloorResult> Result =
+        RenderMirrorFloor({.FloorRoughness = 0.2f, .WallGlow = 0.0f, .Quality = "High", .PaneGlow = 5.0f});
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping glowing pane test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so reflections show only what is on the screen");
+    }
+    test::SaveTestImage("screen_reflections_glowing_pane", Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const i32 Pane = RedAt(Result->Image, Result->Image.Width / 2u, Result->Image.Height / 4u);
+    const i32 Brightest = FloorRed(Result->Image).Brightest;
+    INFO("red of the pane " << Pane << ", of the brightest floor pixel " << Brightest);
+    CHECK(Pane > 100);
+    CHECK(Brightest < 10);
 }
 
 TEST_CASE("Thin rough bars reflect as much light as a rough floor", "[render][reflections][cooker]") {

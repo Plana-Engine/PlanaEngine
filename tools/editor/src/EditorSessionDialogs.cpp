@@ -85,6 +85,7 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
             Kind == EditorDialog::SearchCommands   ? ListCommandChoices()
                 : Kind == EditorDialog::LoadScene  ? ListSceneChoices()
                 : Kind == EditorDialog::PickEntity ? EntityLinks.ListChoices()
+                : Kind == EditorDialog::PickJoint  ? Details.GetBoneRows().ListJointChoices()
                 : Effect.Path.empty()              ? Details.ListAddableComponents()
                                                    : ListEffectAdditions()
         );
@@ -408,10 +409,12 @@ void EditorSession::ImplState::UpdateDialog() {
             State.ConfirmDisabled = Dialog.Text.empty();
             break;
         case EditorDialog::AddComponent:
+        case EditorDialog::PickJoint:
         case EditorDialog::SearchCommands:
             State.Title = Dialog.Kind == EditorDialog::SearchCommands
                 ? Editor.Translate("editor.dialog.search_commands")
-                : Effect.Path.empty() ? Editor.Translate("editor.dialog.add_component")
+                : Dialog.Kind == EditorDialog::PickJoint ? Details.GetBoneRows().GetPickTitle()
+                : Effect.Path.empty()                    ? Editor.Translate("editor.dialog.add_component")
                 : Effect.SelectedEmitter.empty()
                 ? Editor.Translate("editor.dialog.add_to_effect")
                 : Editor.Translate("editor.dialog.add_to_emitter", {{"name", Effect.SelectedEmitter}});
@@ -419,8 +422,11 @@ void EditorSession::ImplState::UpdateDialog() {
             State.Hint = "editor.dialog.search_hint";
             State.ShowChoices = true;
             Dialog.UpdateChoices(State);
-            State.Confirm =
-                Editor.Translate(Dialog.Kind == EditorDialog::AddComponent ? "editor.dialog.add" : "editor.dialog.run");
+            State.Confirm = Editor.Translate(
+                Dialog.Kind == EditorDialog::AddComponent    ? "editor.dialog.add"
+                    : Dialog.Kind == EditorDialog::PickJoint ? "editor.dialog.pick"
+                                                             : "editor.dialog.run"
+            );
             State.ConfirmDisabled = !Dialog.HasMatches();
             break;
         case EditorDialog::PickEntity:
@@ -563,6 +569,7 @@ void EditorSession::ImplState::ConfirmDialog() {
             break;
         case EditorDialog::AddComponent:
         case EditorDialog::PickEntity:
+        case EditorDialog::PickJoint:
         case EditorDialog::SearchCommands:
             Dialog.RunChoice(Dialog.GetPicked());
             break;

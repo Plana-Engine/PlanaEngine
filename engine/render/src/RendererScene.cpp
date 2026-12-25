@@ -26,7 +26,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     AssetCache.SetMaterialSampler(EnsureMaterialSampler(ActiveScene.PostProcess.TextureMaxAnisotropy));
     AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
 
-    if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
+    if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution) || !PlaceLocalLights(F.Camera)) {
         return false;
     }
     F.SurfacePipelines = &SelectSurfacePipelines();
@@ -38,6 +38,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         EnsureTonyLut();
     }
 
+    F.RaysHitCharacters = WantsRaysToHitCharacters();
     F.CpuInstances.reserve(ActiveScene.Objects.size() * 2u + 1u);
     for (usize ObjectIndex = 0; ObjectIndex < ActiveScene.Objects.size(); ++ObjectIndex) {
         AppendObjectInstances(F, ObjectIndex);
@@ -61,6 +62,12 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     return EnsureInstanceAndIndirectCapacity(F.PbrInstanceCount);
 }
 
+bool Renderer::ImplState::WantsScreenReflections() const {
+    const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
+    return Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
+        Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
+}
+
 void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
     const ToonShadingParams& Toon = F.ToonConfig.Shading;
@@ -72,13 +79,9 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
-    F.RunScreenReflections = HasInstances && Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
-        Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
+    F.RunScreenReflections = HasInstances && WantsScreenReflections();
     F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
-    F.RunPanelVisibility = HasInstances && WantsTracedShadows() &&
-        std::ranges::any_of(ActiveScene.LocalLights, [](const RenderLocalLight& Light) {
-                               return Light.Type == RenderLocalLightType::Rect && Light.CastShadows;
-                           });
+    F.RunPanelVisibility = HasInstances && WantsTracedPanelShadows();
     F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
@@ -95,22 +98,21 @@ bool Renderer::ImplState::UploadInstances(const FrameState& F) {
         return false;
     }
     return FrameBuffers.ActiveMorphs.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(F.CpuActiveMorphs))) &&
-        UploadBonePalettes(F.RingSlot);
+        UploadBonePalettes(F);
 }
 
-// The palettes of this frame, then those of the previous one.
-bool Renderer::ImplState::UploadBonePalettes(u32 RingSlot) {
-    const std::vector<core::Mat4>& Current = ActiveScene.BoneMatrices;
-    const std::vector<core::Mat4>& Previous = ActiveScene.PreviousBoneMatrices;
-    const usize SizeBytes = (Current.size() + Previous.size()) * sizeof(core::Mat4);
-    auto* const Palettes =
-        static_cast<core::Mat4*>(FrameBuffers.BonePalette.BeginWrites(RhiDevice, RingSlot, SizeBytes));
-    if (Palettes == nullptr) {
+bool Renderer::ImplState::UploadBonePalettes(const FrameState& F) {
+    const usize SizeBytes = F.BoneMatrixCount * sizeof(core::Mat4);
+    auto* const Matrices =
+        static_cast<core::Mat4*>(FrameBuffers.BonePalette.BeginWrites(RhiDevice, F.RingSlot, SizeBytes));
+    if (Matrices == nullptr) {
         return false;
     }
-    std::ranges::copy(Current, Palettes);
-    std::ranges::copy(Previous, Palettes + Current.size());
-    FrameBuffers.BonePalette.FinishWrites(RhiDevice, RingSlot);
+    for (const DrawnBonePalette& Palette : F.BonePalettes) {
+        std::ranges::copy(Palette.Current, Matrices + Palette.Offset);
+        std::ranges::copy(Palette.Previous, Matrices + Palette.PreviousOffset());
+    }
+    FrameBuffers.BonePalette.FinishWrites(RhiDevice, F.RingSlot);
     return true;
 }
 

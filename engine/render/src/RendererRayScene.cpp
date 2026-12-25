@@ -161,7 +161,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     const auto IsHit = [&](const GpuInstanceData& Instance) {
         // Only reflection and shadow rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!IsDeformed(Instance) || F.RunScreenReflections || F.RunSunVisibility || F.RunPanelVisibility);
+            (!IsDeformed(Instance) || F.RaysHitCharacters);
     };
     // The submeshes of a character move together, so they share one structure: hits add the geometry index.
     const auto SharesStructure = [&](const GpuInstanceData& Left, const GpuInstanceData& Right) {
@@ -203,6 +203,8 @@ void Renderer::ImplState::AddRayScenePass() {
     if (!RayScene.Active) {
         return;
     }
+    LastStats.RayMeshesBuilt =
+        static_cast<u32>(std::ranges::count(RayScene.Builds, false, &rhi::BottomLevelBuild::Refit));
     Graph.AddPass(
         "RayScenePass",
         [&](RenderGraph::PassBuilder& Builder) {

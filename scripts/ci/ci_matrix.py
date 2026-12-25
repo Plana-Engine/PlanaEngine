@@ -8,7 +8,8 @@ empty value, which skips the whole job.
   merge_group    the debug build and all its tests on Windows and Linux, and the changed-line coverage. Several jobs
                  compile the objects first.
   push           main, after the merge: what rarely fails or takes long, so clang-tidy, windows-release (build + tests),
-                 the shipping games and the sanitizers. main-health.yml runs failed jobs once more, then reports them.
+                 the shipping games, the review movies and the sanitizers. main-health.yml runs failed jobs once more,
+                 then reports them.
   dispatch       all of it.
   schedule       all of it, and the Windows tests on a software Vulkan driver, in four parts (`tests with drawing`).
 

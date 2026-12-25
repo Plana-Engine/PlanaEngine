@@ -4,6 +4,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/render_extract/GraphicsSettings.h"
@@ -66,6 +67,6 @@ using RenderExtractWorld = world::SystemWorld<
         water::SeaShoreRuntimeComponent,
         water::RiverRuntimeComponent,
         water::WaterContacts>,
-    world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
+    world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobSystem, RenderExtractor>>;
 
 }  // namespace plana::render_extract

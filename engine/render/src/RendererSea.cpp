@@ -80,10 +80,14 @@ GpuSubmeshDrawSlice Renderer::ImplState::MakeSeaSlice(const RenderObject& Object
     }
     Slice.FirstIndex = *Sea.GridFirstIndex;
     Slice.IndexCount = SeaGridIndexCount;
-    Slice.VertexCount = SeaGridCircles * SeaGridSpokes;
-    Slice.Lods[0] = GpuLodDrawRange{.FirstIndex = Slice.FirstIndex, .IndexCount = Slice.IndexCount};
+    Slice.Lods[0] = GpuLodDrawRange{
+        .FirstIndex = Slice.FirstIndex,
+        .IndexCount = Slice.IndexCount,
+        .DeformedVertexCount = SeaGridCircles * SeaGridSpokes,
+    };
     Slice.LocalSphereRadius = glm::length(ActiveScene.Sea->HalfExtentsXzM);
-    Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath, Object.WaitForAssetLoad);
+    Slice.MaterialIndex =
+        AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath.GetText(), Object.WaitForAssetLoad);
     Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
     Slice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(Slice.MaterialIndex);
     return Slice;

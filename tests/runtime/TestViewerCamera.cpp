@@ -63,7 +63,7 @@ asset::MeshLease RegisterCameraPreviewMesh(runtime::Runtime& Engine) {
 
 usize CountCameraPreviews(const render::RenderScene& Scene) {
     return static_cast<usize>(std::ranges::count_if(Scene.Objects, [](const render::RenderObject& Object) {
-        return Object.CookedMeshPath.starts_with("engine://editor/models/editor_camera/editor_camera.gltf");
+        return Object.CookedMeshPath.GetText().starts_with("engine://editor/models/editor_camera/editor_camera.gltf");
     }));
 }
 

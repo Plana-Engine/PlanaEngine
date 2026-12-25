@@ -35,6 +35,15 @@ constexpr std::string_view AnimatedBody = R"(
         "Animator": {},
         "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFast"})";
 
+constexpr std::string_view GraphBody = R"(
+        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        },
+        "Animator": {},
+        "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"})";
+
 // A drifting physics body that holds a weapon.
 std::string MakeEnemyPrefab(std::string_view BodyComponents) {
     return std::format(
@@ -179,6 +188,20 @@ void CheckCrowdWorkGrowsWithCrowd(std::string_view BodyComponents) {
     CheckWorkGrowsWithCrowd("despawn tick", Small.DespawnTick, Large.DespawnTick);
 }
 
+#if PLANA_TEST_COUNTS_ALLOCATIONS
+void CheckEnemiesAllocateNothing(std::string_view BodyComponents) {
+    constexpr u32 FewEnemies = 1000;
+    constexpr u32 ManyEnemies = 5000;
+    const CrowdWork Few = CountCrowdWork(BodyComponents, FewEnemies);
+    const CrowdWork Many = CountCrowdWork(BodyComponents, ManyEnemies);
+    REQUIRE(Few.SpawnTick.Allocations > FewEnemies);
+    // A list that grows with the crowd allocates a few times more; anything allocated per enemy goes over this.
+    constexpr u64 AllowedAllocations = (ManyEnemies - FewEnemies) / 10u;
+    CHECK(Many.Tick.Allocations <= Few.Tick.Allocations + AllowedAllocations);
+    CHECK(Many.RenderScene.Allocations <= Few.RenderScene.Allocations + AllowedAllocations);
+}
+#endif
+
 }  // namespace
 
 TEST_CASE("Four times the enemies cost about four times the work", "[runtime][work_count]") {
@@ -195,17 +218,25 @@ TEST_CASE("Four times the animated enemies cost about four times the work", "[ru
 
 TEST_CASE("Enemies that are only there allocate nothing in a tick or a render scene", "[runtime][work_count]") {
 #if PLANA_TEST_COUNTS_ALLOCATIONS
-    constexpr u32 FewEnemies = 1000;
-    constexpr u32 ManyEnemies = 5000;
-    const CrowdWork Few = CountCrowdWork(CapsuleBody, FewEnemies);
-    const CrowdWork Many = CountCrowdWork(CapsuleBody, ManyEnemies);
-    REQUIRE(Few.SpawnTick.Allocations > FewEnemies);
-    // A list that grows with the crowd allocates a few times more; anything allocated per enemy goes over this.
-    constexpr u64 AllowedAllocations = (ManyEnemies - FewEnemies) / 10u;
-    CHECK(Many.Tick.Allocations <= Few.Tick.Allocations + AllowedAllocations);
-    CHECK(Many.RenderScene.Allocations <= Few.RenderScene.Allocations + AllowedAllocations);
+    CheckEnemiesAllocateNothing(CapsuleBody);
 #else
     SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
+#endif
+}
+
+TEST_CASE("Animated enemies allocate nothing in a tick or a render scene", "[runtime][work_count]") {
+#if PLANA_TEST_COUNTS_ALLOCATIONS && defined(PLANA_HAS_COOKER)
+    CheckEnemiesAllocateNothing(AnimatedBody);
+#else
+    SKIP("Built without the cooker, or allocations are not counted in this build");
+#endif
+}
+
+TEST_CASE("Animated enemies that share a graph allocate nothing in a tick or a render scene", "[runtime][work_count]") {
+#if PLANA_TEST_COUNTS_ALLOCATIONS && defined(PLANA_HAS_COOKER)
+    CheckEnemiesAllocateNothing(GraphBody);
+#else
+    SKIP("Built without the cooker, or allocations are not counted in this build");
 #endif
 }
 
