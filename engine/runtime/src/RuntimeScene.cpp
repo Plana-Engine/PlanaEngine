@@ -1460,10 +1460,9 @@ void Runtime::Impl::WatchAssetSources() {
         PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Files.error().Message);
         return;
     }
-    EngineRecooker =
-        Watch(EngineManifest, "engine://", [Files = std::move(*Files)](std::string_view ContentPath) {
-            return Files.contains(ContentPath);
-        });
+    EngineRecooker = Watch(EngineManifest, "engine://", [Files = std::move(*Files)](std::string_view ContentPath) {
+        return Files.contains(ContentPath);
+    });
 }
 
 void Runtime::Impl::UpdateAssetRecook() {

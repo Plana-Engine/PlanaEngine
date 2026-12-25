@@ -109,7 +109,7 @@ public:
     );
 
     [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
-    [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
+    [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
