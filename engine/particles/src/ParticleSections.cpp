@@ -19,6 +19,14 @@ const std::vector<ParticleRendererType> AnyRenderer = {
     ParticleRendererType::Sprite,
     ParticleRendererType::Ribbon,
     ParticleRendererType::Mesh,
+    ParticleRendererType::Light,
+};
+
+// A Light stays at the effect, so nothing moves or sizes it.
+const std::vector<ParticleRendererType> MovingRenderers = {
+    ParticleRendererType::Sprite,
+    ParticleRendererType::Ribbon,
+    ParticleRendererType::Mesh,
 };
 
 // GetValues finds the section's struct in an emitter: a member of Emitter, or a function.
@@ -60,6 +68,8 @@ template <typename ValuesType, typename GetValuesType>
                 .Field("MaxParticles", &Emitter::MaxParticles)
                 .Range(1.0, ParticleEmitterMaxParticles)
                 .Describe("Most particles alive at a time; more are not spawned")
+                .Field("MovesWithEffect", &Emitter::MovesWithEffect)
+                .Describe("Living particles are carried along when the effect moves")
         )
     );
 }
@@ -73,6 +83,9 @@ template <typename ValuesType, typename GetValuesType>
         &Emitter::Spawn,
         std::move(
             core::TypeBuilder<ParticleSpawnSettings>()
+                .Field("DelaySec", &ParticleSpawnSettings::DelaySec)
+                .AtLeast(0.0)
+                .Describe("Seconds after the effect starts, or after a burst request, before this emitter spawns")
                 .Field("RatePerSec", &ParticleSpawnSettings::RatePerSec)
                 .AtLeast(0.0)
                 .Describe("Particles spawned each second while the effect emits")
@@ -111,7 +124,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Starts particles inside a sphere instead of at one point",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::SpawnSphere,
                 std::move(
                     core::TypeBuilder<ParticleSpawnSphere>()
@@ -121,12 +134,31 @@ template <typename ValuesType, typename GetValuesType>
                 ),
                 Emitter{.SpawnSphere = {.RadiusM = 0.2f}}
             );
+        case ParticleStartModule::SpawnRing:
+            return MakeSection(
+                Kind,
+                Name,
+                "Starts particles on a ring around the effect's forward",
+                MovingRenderers,
+                &Emitter::SpawnRing,
+                std::move(
+                    core::TypeBuilder<ParticleSpawnRing>()
+                        .Field("RadiusM", &ParticleSpawnRing::RadiusM)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("Outer radius in meters")
+                        .Field("WidthM", &ParticleSpawnRing::WidthM)
+                        .AtLeast(0.0)
+                        .Describe("How far inward from the radius particles may start; the radius itself fills a disc")
+                ),
+                Emitter{.SpawnRing = {.RadiusM = 0.5f}}
+            );
         case ParticleStartModule::ConeVelocity:
             return MakeSection(
                 Kind,
                 Name,
                 "Throws particles out in a cone, such as sparks or a fountain",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::ConeVelocity,
                 std::move(
                     core::TypeBuilder<ParticleConeVelocity>()
@@ -134,6 +166,9 @@ template <typename ValuesType, typename GetValuesType>
                         .Required()
                         .Range(0.0, 180.0)
                         .Describe("How far from the effect's forward a particle may start; 180 is every way")
+                        .Field("InnerAngleDeg", &ParticleConeVelocity::InnerAngleDeg)
+                        .Range(0.0, 180.0)
+                        .Describe("No particle starts closer to forward than this; near angle_deg it makes a flat ring")
                         .Field("SpeedMps", &ParticleConeVelocity::SpeedMps)
                         .Required()
                         .Describe("Starting speed in meters per second")
@@ -145,7 +180,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "How big each particle starts",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Size,
                 std::move(
                     core::TypeBuilder<ParticleSize>()
@@ -206,7 +241,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Pushes particles steadily one way, such as gravity, wind or rising smoke",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Acceleration,
                 std::move(
                     core::TypeBuilder<ParticleAcceleration>()
@@ -221,7 +256,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Slows particles down, as air does",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Drag,
                 std::move(
                     core::TypeBuilder<ParticleDrag>()
@@ -237,7 +272,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Swirls particles like moving air does; add Drag to hold it",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Turbulence,
                 std::move(
                     core::TypeBuilder<ParticleTurbulence>()
@@ -252,12 +287,33 @@ template <typename ValuesType, typename GetValuesType>
                 ),
                 Emitter{.Turbulence = {.StrengthMps2 = 2.0f, .ScaleM = 0.5f}}
             );
+        case ParticleUpdateModule::Vortex:
+            return MakeSection(
+                Kind,
+                Name,
+                "Draws particles to the effect's position, turning around its forward; add Drag to keep them from "
+                "flying past",
+                MovingRenderers,
+                &Emitter::Vortex,
+                std::move(
+                    core::TypeBuilder<ParticleVortex>()
+                        .Field("PullMps2", &ParticleVortex::PullMps2)
+                        .Required()
+                        .Describe("How hard the effect's position pulls, in m/s^2; negative pushes away")
+                        .Field("SwirlMps2", &ParticleVortex::SwirlMps2)
+                        .Describe("How hard particles are turned around the effect's forward, in m/s^2")
+                        .Field("EndRadiusM", &ParticleVortex::EndRadiusM)
+                        .AtLeast(0.0)
+                        .Describe("Particles this close to the effect's position end")
+                ),
+                Emitter{.Vortex = {.PullMps2 = 10.0f, .SwirlMps2 = 5.0f}}
+            );
         case ParticleUpdateModule::SizeOverLife:
             return MakeSection(
                 Kind,
                 Name,
                 "Grows or shrinks particles as they age",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::SizeOverLife,
                 std::move(
                     core::TypeBuilder<ParticleSizeOverLife>()
@@ -316,7 +372,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
-                "Eats the sprite away along a noise texture",
+                "Eats the sprite away along a noise texture; with six_way_light it tears the thin edges first",
                 {ParticleRendererType::Sprite},
                 &Emitter::Dissolve,
                 std::move(
@@ -328,10 +384,16 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("0 is whole, 1 is gone")
                         .Field("EdgeWidth", &ParticleDissolve::EdgeWidth)
                         .Range(0.0, 1.0)
+                        .Describe("Glowing edge; not drawn with six_way_light")
                         .Field("EdgeColor", &ParticleDissolve::EdgeColor)
                         .LinearColor()
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)
                         .AtLeast(0.0)
+                        .Field("Aligned", &ParticleDissolve::Aligned)
+                        .Describe(
+                            "Lay the texture exactly over the sprite, so it can draw a pattern in order; off shifts it "
+                            "per particle"
+                        )
                 ),
                 Emitter{
                     .Dissolve = {
@@ -351,6 +413,12 @@ template <typename ValuesType, typename GetValuesType>
         .Field("EmissiveNits", &ParticleRender::EmissiveNits)
         .AtLeast(0.0)
         .Describe("Light the particle gives off, in nits")
+        .Field("ExposureWeight", &ParticleRender::ExposureWeight)
+        .Range(0.0, 1.0)
+        .Describe(
+            "How much the camera's exposure changes the glow: 1 is real light, white at night; lower keeps a fire's "
+            "colors at night, with emissive_nits set for a sunny day"
+        )
         .Field("Texture", &ParticleRender::Texture)
         .Field("SortPriority", &ParticleRender::SortPriority)
         .Describe("A higher one draws over a lower one");
@@ -370,6 +438,7 @@ template <typename ValuesType, typename GetValuesType>
                 &Emitter::Render,
                 std::move(
                     DescribeSpriteAndRibbonLook()
+                        .Field("Facing", &ParticleRender::Facing)
                         .Field("VelocityStretchSec", &ParticleRender::VelocityStretchSec)
                         .AtLeast(0.0)
                         .Describe("Stretches the sprite along its path by the distance moved in this time")
@@ -377,6 +446,10 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("Texture widths moved each second; needs a texture without a flipbook")
                         .Field("AlphaMask", &ParticleRender::AlphaMask)
                         .Describe("A texture whose alpha stays still while the main one moves")
+                        .Field("EmissionTexture", &ParticleRender::EmissionTexture)
+                        .Describe(
+                            "The parts of the texture that glow, on the same frames: emissive_nits lights only these"
+                        )
                         .Field("RefractionStrength", &ParticleRender::RefractionStrength)
                         .Range(0.0, ParticleMaxRefractionStrength)
                         .Describe("Only with blend_mode Distortion: the bend, as a fraction of the view height")
@@ -409,6 +482,35 @@ template <typename ValuesType, typename GetValuesType>
                     .Render = {.Type = ParticleRendererType::Mesh, .Mesh = core::MeshPath("engine://primitives/box")}
                 }
             );
+        case ParticleRendererType::Light:
+            return MakeSection(
+                Kind,
+                Name,
+                "One point light at the effect for its newest particle: Color and ColorOverLife color and dim it",
+                {Type},
+                &Emitter::Render,
+                std::move(
+                    core::TypeBuilder<ParticleRender>()
+                        .Field("IntensityLm", &ParticleRender::IntensityLm)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("Light in lumens before the color dims it")
+                        .Field("ExposureWeight", &ParticleRender::ExposureWeight)
+                        .Range(0.0, 1.0)
+                        .Describe(
+                            "How much the camera's exposure changes the light: 1 is real light; lower dims it at "
+                            "night, with intensity_lm set for a sunny day"
+                        )
+                        .Field("RangeM", &ParticleRender::RangeM)
+                        .Required()
+                        .AtLeast(0.01)
+                        .Describe("How far it reaches, in meters")
+                        .Field("ForwardOffsetM", &ParticleRender::ForwardOffsetM)
+                        .Describe("How far along the effect's forward it stands, in meters")
+                        .Field("CastShadows", &ParticleRender::CastShadows)
+                ),
+                Emitter{.Render = {.Type = ParticleRendererType::Light}}
+            );
     }
     return {};
 }
@@ -434,8 +536,53 @@ template <typename ValuesType, typename GetValuesType>
                 .AtLeast(0.0)
                 .Describe("0 plays every frame once over the particle's life")
                 .Field("RandomStartFrame", &ParticleFlipbook::RandomStartFrame)
+                .Field("SkipFrames", &ParticleFlipbook::SkipFrames)
+                .Describe("Leaves out this many frames at the start of the grid")
+                .Field("MotionTexture", &ParticleFlipbook::MotionTexture)
+                .Describe(
+                    "Same grid of frames; linear red and green say how far right and down the picture moves by the "
+                    "next frame, 0 to 1 for -0.1 to 0.1 of a frame, so frames flow into each other instead of fading"
+                )
         ),
         Emitter{.Render = {.Flipbook = {.Columns = 4, .Rows = 4}}}
+    );
+}
+
+[[nodiscard]] ParticleSection DescribeSixWayLight() {
+    return MakeSection(
+        ParticleSectionKind::RenderOption,
+        "six_way_light",
+        "Lights the sprite as a volume, for smoke and clouds: two textures baked with light from six sides take the "
+        "place of \"texture\" and \"lighting\"",
+        {ParticleRendererType::Sprite},
+        [](Emitter& Owner) -> ParticleSixWayLight& {
+            return Owner.Render.SixWayLight;
+        },
+        std::move(
+            core::TypeBuilder<ParticleSixWayLight>()
+                .Field("PositiveTexture", &ParticleSixWayLight::PositiveTexture)
+                .Required()
+                .Describe(
+                    "Red, green, blue: light from the right, from above, from the viewer; alpha: opacity, which the "
+                    "particle's alpha lowers by thinning the smoke"
+                )
+                .Field("NegativeTexture", &ParticleSixWayLight::NegativeTexture)
+                .Required()
+                .Describe("Red, green, blue: light from the left, from below, from behind")
+                .Field("SelfShadow", &ParticleSixWayLight::SelfShadow)
+                .AtLeast(0.0)
+                .Describe("How much the emitter's particles shade each other; 0 is not at all")
+                .Field("ShadesEffect", &ParticleSixWayLight::ShadesEffect)
+                .Describe("The particles also shade the smoke of the effect's other emitters")
+        ),
+        Emitter{
+            .Render = {
+                .SixWayLight = {
+                    .PositiveTexture = core::TexturePath(core::DefaultParticleTexture),
+                    .NegativeTexture = core::TexturePath(core::DefaultParticleTexture),
+                },
+            }
+        }
     );
 }
 
@@ -504,6 +651,7 @@ template <typename ValuesType, typename GetValuesType>
         Sections.push_back(DescribeRenderer(Type));
     }
     Sections.push_back(DescribeFlipbook());
+    Sections.push_back(DescribeSixWayLight());
     Sections.push_back(DescribeStanding());
     Sections.push_back(DescribeUvDistortion());
     return Sections;

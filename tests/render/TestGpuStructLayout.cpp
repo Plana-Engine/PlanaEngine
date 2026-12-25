@@ -435,9 +435,9 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuParticleEmitter, TurbulenceScaleM),
             PLANA_CPP_FIELD(GpuParticleEmitter, StandingHeightRatio),
             PLANA_CPP_FIELD(GpuParticleEmitter, FirstRayInstance),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved0),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved1),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved2),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SixWayNegativeBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FlipbookMotionBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SelfShadow),
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveMaskBindless),
             PLANA_CPP_FIELD(GpuParticleEmitter, DistortionMaskBindless),
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveKeyCount),
@@ -446,6 +446,13 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveEdge),
             PLANA_CPP_FIELD(GpuParticleEmitter, UvMotion),
             PLANA_CPP_FIELD(GpuParticleEmitter, Distortion),
+            PLANA_CPP_FIELD(GpuParticleEmitter, EmissionBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ConeInnerHalfAngleRadians),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FirstEffectEmitter),
+            PLANA_CPP_FIELD(GpuParticleEmitter, EffectEmitterCount),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SourceAndPull),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SourceAxisAndSwirl),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpawnRingAndEndRadius),
         }
     );
 
