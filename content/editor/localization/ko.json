@@ -88,6 +88,7 @@
   "editor.deselect": "선택 해제",
   "editor.details.add_component": "+ 컴포넌트 추가",
   "editor.details.material_changed": "{name}  ·  바뀜",
+  "editor.details.material_failed": "{name}  ·  불러오지 못함 (이유는 출력 로그에)",
   "editor.details.materials": "머티리얼 ({count})",
   "editor.details.not_saved": "{tip} (저장 안 됨)",
   "editor.details.not_saved_by_ai": "{tip} (AI가 바꿈, 저장 안 됨)",

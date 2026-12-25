@@ -88,6 +88,7 @@
   "editor.deselect": "Deselect",
   "editor.details.add_component": "+ Add Component",
   "editor.details.material_changed": "{name}  ·  changed",
+  "editor.details.material_failed": "{name}  ·  failed to load (Output Log says why)",
   "editor.details.materials": "Materials ({count})",
   "editor.details.not_saved": "{tip} (not saved)",
   "editor.details.not_saved_by_ai": "{tip} (changed by the AI, not saved)",
