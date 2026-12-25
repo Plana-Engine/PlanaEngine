@@ -1,4 +1,5 @@
-// Light arriving at a puff from six sides along its sprite's axes, as the radiance a white surface facing it would have.
+// Light arriving at a puff from six sides along its sprite's axes, as the radiance a white surface facing it would
+// have.
 struct SixWayLight {
     float3 FromPositive[3];
     float3 FromNegative[3];

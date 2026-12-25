@@ -146,7 +146,7 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
     Out.Blend = FrameCount > 1u ? frac(Frame) : 0.0;
     Out.FirstUv = FlipbookUv(Uv, First, Columns, Rows);
     Out.SecondUv = FlipbookUv(Uv, Second, Columns, Rows);
-    uint MotionTexture = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)].FlipbookMotionBindless;
+    uint MotionTexture = SpriteEmitter(Input).FlipbookMotionBindless;
     if (MotionTexture != InvalidBindlessIndex && Out.Blend > 0.0) {
         Sampler2D Motion = BindlessTextures[NonUniformResourceIndex(MotionTexture)];
         float2 FromFirst = (Motion.Sample(Out.FirstUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
@@ -310,8 +310,8 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
     float SceneViewDepth = LinearizeSceneDepth(Globals, DeviceDepth);
     float ParticleViewDepth = Input.DepthFadeAndBlend.x;
-    // A cloud that burns inside is a ball, not a flat card: its middle bulges towards the viewer, so it meets the ground
-    // in a curve instead of one straight line.
+    // A cloud that burns inside is a ball, not a flat card: its middle bulges towards the viewer, so it meets the
+    // ground in a curve instead of one straight line.
     float Bulge = Material.Burning ? sqrt(saturate(1.0 - dot(Input.Corner, Input.Corner))) : 0.0;
     float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y + Bulge);
     Fade *= saturate((ParticleViewDepth - Near) / NearFadeDistanceM);

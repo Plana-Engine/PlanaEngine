@@ -2842,7 +2842,7 @@ TEST_CASE("Particles: living particles stay when new emitters need more room", "
 }
 
 TEST_CASE("Particles: a hollow cone, an emission texture and a light read their values", "[render][particles][world]") {
-    const auto WithInitAndRender = [](const core::Json& Module, const core::Json& Render) {
+    const auto WithInitializersAndRender = [](const core::Json& Module, const core::Json& Render) {
         return OneEmitterEffect({{"burst_count", 1}}, core::Json::MakeArray({Module}), core::Json::MakeArray(), Render);
     };
     const core::Json Ring = {
@@ -2856,22 +2856,22 @@ TEST_CASE("Particles: a hollow cone, an emission texture and a light read their 
         {"texture", "engine://particles/textures/smoke_puff_4x4"},
         {"emission_texture", "engine://particles/textures/explosion_4x4"},
     };
-    const particles::ParticleEffectDescription Parsed = ParseValid(WithInitAndRender(Ring, Fireball));
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithInitializersAndRender(Ring, Fireball));
     CHECK(Parsed.Emitters[0].ConeVelocity.InnerAngleDeg.Value == Catch::Approx(80.0f));
     CHECK(Parsed.Emitters[0].Render.EmissionTexture.GetPath() == "engine://particles/textures/explosion_4x4");
 
     core::Json NoTexture = Fireball;
     NoTexture.Erase("texture");
-    CHECK(ParseError(WithInitAndRender(Ring, NoTexture))
+    CHECK(ParseError(WithInitializersAndRender(Ring, NoTexture))
               .starts_with(R"(emitters[0].render.emission_texture: needs a "texture")"));
 
     const core::Json Lifetime = {{"type", "Lifetime"}, {"sec", 0.5}};
     const core::Json Light = {{"type", "Light"}, {"intensity_lm", 5000.0}, {"range_m", 12.0}};
-    const particles::ParticleEffectDescription Lit = ParseValid(WithInitAndRender(Lifetime, Light));
+    const particles::ParticleEffectDescription Lit = ParseValid(WithInitializersAndRender(Lifetime, Light));
     CHECK(Lit.Emitters[0].Render.IntensityLm == Catch::Approx(5000.0f));
     CHECK(Lit.Emitters[0].Render.RangeM == Catch::Approx(12.0f));
     CHECK_FALSE(Lit.Emitters[0].Render.CastShadows);
-    CHECK(ParseError(WithInitAndRender(Ring, Light)).starts_with("emitters[0].init[0]"));
+    CHECK(ParseError(WithInitializersAndRender(Ring, Light)).starts_with("emitters[0].init[0]"));
 }
 
 TEST_CASE("Particles: a hollow cone leaves its middle empty", "[render][particles][gpu]") {
