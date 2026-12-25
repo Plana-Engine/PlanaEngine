@@ -92,6 +92,7 @@ const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
             "saves leave it out (runtime only)"
         )
             .MarkRuntimeOnly()
+            .MarkSetWhenMade()
             .Build();
     return Description;
 }

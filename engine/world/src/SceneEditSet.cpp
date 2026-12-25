@@ -1,6 +1,8 @@
 #include "plana/world/SceneEditSet.h"
 
+#include <algorithm>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -28,7 +30,66 @@ void CollectUuids(const core::Json& Value, std::set<core::Uuid>& Out) {
     }
 }
 
+[[nodiscard]] std::string FieldKey(std::string_view Component, std::string_view Field) {
+    return std::format("{}.{}", Component, Field);
+}
+
 }  // namespace
+
+usize SceneEditSet::EntityEdits::MergeNewer(const EntityEdits& Other) {
+    if (Destroyed || Other.Destroyed) {
+        const usize Lost = Destroyed == Other.Destroyed ? 0u : 1u;
+        if (!Destroyed) {
+            *this = Other;
+        }
+        return Lost;
+    }
+    const auto OtherIsNewer = [this, &Other](std::string_view Key) {
+        const auto Mine = RecordedAt.find(Key);
+        const auto Theirs = Other.RecordedAt.find(Key);
+        return Theirs != Other.RecordedAt.end() && (Mine == RecordedAt.end() || Theirs->second > Mine->second);
+    };
+    usize Lost = 0;
+    const auto TakeValue = [&](core::Json& Values, const std::string& Name, const core::Json& Value, const auto& Key) {
+        const core::Json* const Mine = Values.Find(Name);
+        const bool Differs = Mine != nullptr && *Mine != Value;
+        Lost += Differs ? 1u : 0u;
+        if (Mine == nullptr || (Differs && OtherIsNewer(Key))) {
+            Values[Name] = Value;
+        }
+    };
+    if (const core::Json* const Name = Other.Header.Find("name")) {
+        TakeValue(Header, "name", *Name, "name");
+    }
+    for (const std::string& Component : Other.RemovedComponents) {
+        if (const auto Changed = ChangedFields.find(Component); Changed != ChangedFields.end()) {
+            ++Lost;
+            if (!OtherIsNewer(Component)) {
+                continue;
+            }
+            ChangedFields.erase(Changed);
+        }
+        RemovedComponents.insert(Component);
+    }
+    for (const auto& [Component, Fields] : Other.ChangedFields) {
+        if (RemovedComponents.contains(Component)) {
+            ++Lost;
+            if (!OtherIsNewer(Component)) {
+                continue;
+            }
+            RemovedComponents.erase(Component);
+        }
+        core::Json& Mine = ChangedFields.try_emplace(Component, core::Json::MakeObject()).first->second;
+        for (const auto& [Field, Value] : Fields.Members()) {
+            TakeValue(Mine, Field, Value, FieldKey(Component, Field));
+        }
+    }
+    for (const auto& [Key, Count] : Other.RecordedAt) {
+        u64& Mine = RecordedAt[Key];
+        Mine = std::max(Mine, Count);
+    }
+    return Lost;
+}
 
 core::Uuid ReadParentUuid(const core::Json& FileEntry) {
     const core::Json* const Components = FileEntry.Find("components");
@@ -81,7 +142,11 @@ void SceneEditSet::RecordFields(
     const bool AddedBack = Edits->RemovedComponents.erase(ComponentName) > 0;
     core::Json& Changed =
         Edits->Spawned ? Edits->Header["components"][ComponentName] : Edits->ChangedFields[ComponentName];
+    Edits->RecordedAt[ComponentName] = RecordCount;
     if (AddedBack) {
+        for (const auto& [Field, Value] : Whole.Members()) {
+            Edits->RecordedAt[FieldKey(Component, Field)] = RecordCount;
+        }
         Changed = std::move(Whole);
         return;
     }
@@ -91,6 +156,21 @@ void SceneEditSet::RecordFields(
     for (const std::string& Field : Fields) {
         if (const core::Json* Value = Whole.Find(Field)) {
             Changed[Field] = *Value;
+            Edits->RecordedAt[FieldKey(Component, Field)] = RecordCount;
+        }
+    }
+}
+
+void SceneEditSet::ReplaceRecordedFields(const core::Uuid& EntityUuid, const core::Json& Components) {
+    const auto Found = Entities.find(EntityUuid);
+    if (Found == Entities.end()) {
+        return;
+    }
+    EntityEdits& Edits = Found->second;
+    for (const auto& [Component, Fields] : Components.Members()) {
+        core::Json& Recorded = Edits.Spawned ? Edits.Header["components"][Component] : Edits.ChangedFields[Component];
+        for (const auto& [Field, Value] : Fields.Members()) {
+            Recorded[Field] = Value;
         }
     }
 }
@@ -100,6 +180,7 @@ void SceneEditSet::RecordName(const World& SourceWorld, EntityId Entity) {
     if (EntityEdits* const Edits = FindOrAddEdits(SourceWorld, Entity)) {
         const auto* const Name = SourceWorld.TryGet<NameComponent>(Entity);
         Edits->Header["name"] = Name != nullptr ? Name->Name : std::string{};
+        Edits->RecordedAt["name"] = RecordCount;
     }
 }
 
@@ -111,6 +192,7 @@ void SceneEditSet::RecordComponentRemoved(const World& SourceWorld, EntityId Ent
     }
     const std::string ComponentName(Component);
     Edits->ChangedFields.erase(ComponentName);
+    Edits->RecordedAt[ComponentName] = RecordCount;
     if (Edits->Spawned && Edits->Header.Contains("components")) {
         core::Json& Components = Edits->Header["components"];
         Components.Erase(ComponentName);
@@ -286,7 +368,7 @@ core::Json SceneEditSet::Inspect() const {
         }
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
             for (const auto& [Field, _] : Fields.Members()) {
-                Components.PushBack(std::format("{}.{}", Component, Field));
+                Components.PushBack(FieldKey(Component, Field));
             }
         }
         core::Json Removed = core::Json::MakeArray();
@@ -309,6 +391,13 @@ core::Json SceneEditSet::Inspect() const {
 }
 
 core::Json SceneEditSet::ToJson() const {
+    // Only the order matters to a later read, so the same edits give the same file.
+    std::set<u64> Counts;
+    for (const auto& [Id, Edits] : Entities) {
+        for (const auto& [Key, Count] : Edits.RecordedAt) {
+            Counts.insert(Count);
+        }
+    }
     core::Json List = core::Json::MakeArray();
     for (const auto& [Id, Edits] : Entities) {
         core::Json Changed = core::Json::MakeObject();
@@ -319,6 +408,10 @@ core::Json SceneEditSet::ToJson() const {
         for (const std::string& Component : Edits.RemovedComponents) {
             Removed.PushBack(Component);
         }
+        core::Json RecordedAt = core::Json::MakeObject();
+        for (const auto& [Key, Count] : Edits.RecordedAt) {
+            RecordedAt[Key] = static_cast<u64>(std::distance(Counts.begin(), Counts.find(Count))) + 1u;
+        }
         List.PushBack(
             core::Json{
                 {"uuid", Id.ToString()},
@@ -328,6 +421,7 @@ core::Json SceneEditSet::ToJson() const {
                 {"header", Edits.Header},
                 {"changed_fields", std::move(Changed)},
                 {"removed_components", std::move(Removed)},
+                {"recorded_at", std::move(RecordedAt)},
                 {"prefab_local_uuid", Edits.PrefabLocalUuid.IsValid() ? Edits.PrefabLocalUuid.ToString() : ""},
             }
         );
@@ -352,6 +446,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         std::string UuidText;
         std::string LocalUuidText;
         core::Json Changed = core::Json::MakeObject();
+        core::Json RecordedAt = core::Json::MakeObject();
         std::vector<std::string> Removed;
         core::JsonObjectReader Reader(*List.Element(Index), Path);
         Reader.ReadRequired("uuid", UuidText);
@@ -361,18 +456,25 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         Reader.Read("header", Edits.Header);
         Reader.Read("changed_fields", Changed);
         Reader.Read("removed_components", Removed);
+        Reader.Read("recorded_at", RecordedAt);
         Reader.Read("prefab_local_uuid", LocalUuidText);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
         const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
-        if (!Id.has_value() || !Id->IsValid() || !Edits.Header.IsObject() || !Changed.IsObject()) {
+        if (!Id.has_value() || !Id->IsValid() || !Edits.Header.IsObject() || !Changed.IsObject() ||
+            !RecordedAt.IsObject()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: not a recorded entity edit", Path));
         }
         for (const auto& [Component, Fields] : Changed.Members()) {
             Edits.ChangedFields.emplace(Component, Fields);
         }
         Edits.RemovedComponents.insert(Removed.begin(), Removed.end());
+        for (const auto& [Key, Count] : RecordedAt.Members()) {
+            const u64 At = Count.AsU64().value_or(0u);
+            Edits.RecordedAt.emplace(Key, At);
+            Set.RecordCount = std::max(Set.RecordCount, At);
+        }
         Edits.PrefabLocalUuid = core::Uuid::Parse(LocalUuidText).value_or(core::Uuid{});
         Set.SetEntityEdits(*Id, std::move(Edits));
     }
