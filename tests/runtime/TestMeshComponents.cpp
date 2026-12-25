@@ -22,8 +22,7 @@ using namespace plana;
     if (Parent.IsValid()) {
         World.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
     }
-    World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     return Entity;
 }
 

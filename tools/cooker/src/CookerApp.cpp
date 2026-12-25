@@ -14,6 +14,7 @@
 
 #include "CookerFiles.h"
 #include "FbxToGltf.h"
+#include "UsedEngineAssets.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
@@ -56,7 +57,12 @@ std::string GetCookerUsageText() {
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
            "                             folder --output: the executable and Data/ (<GAME>.pak with the cooked\n"
-           "                             shaders, licenses)\n"
+           "                             shaders and the engine assets the game names, licenses)\n"
+           "  --game-source <DIR>        With --package: games/<GAME> of the checkout, whose C++ names assets too\n"
+           "  --check-game <DIR>         Fail when a package of games/<GAME> could miss an engine asset the game "
+           "names;\n"
+           "                             --input is the engine's content folder with its cooked/\n"
+           "  --check-engine <DIR>       The same for the C++ in engine/\n"
            "  --list-textures            .fbx only: print the image files it needs beside it as JSON, and cook "
            "nothing\n"
            "  --json                     Print structured JSON cook report to stdout\n"
@@ -70,7 +76,7 @@ struct ValueArgument {
     std::string CookerCliOptions::* Target = nullptr;
 };
 
-constexpr std::array<ValueArgument, 8> ValueArguments{{
+constexpr std::array<ValueArgument, 11> ValueArguments{{
     {.Name = "--input", .Target = &CookerCliOptions::InputPath},
     {.Name = "-i", .Target = &CookerCliOptions::InputPath},
     {.Name = "--output", .Target = &CookerCliOptions::OutputCookedDirectory},
@@ -79,6 +85,9 @@ constexpr std::array<ValueArgument, 8> ValueArguments{{
     {.Name = "--model", .Target = &CookerCliOptions::ModelPath},
     {.Name = "--model-prefix", .Target = &CookerCliOptions::ModelPrefix},
     {.Name = "--package", .Target = &CookerCliOptions::PackageGame},
+    {.Name = "--game-source", .Target = &CookerCliOptions::GameSourceDirectory},
+    {.Name = "--check-game", .Target = &CookerCliOptions::CheckedGame},
+    {.Name = "--check-engine", .Target = &CookerCliOptions::CheckedEngine},
 }};
 
 struct SwitchArgument {
@@ -125,6 +134,9 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
 
     if (Options.InputPath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
+    }
+    if (!Options.PackageGame.empty() && Options.GameSourceDirectory.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "--package needs --game-source <DIR>, the game's games/<name>");
     }
     if (Options.OutputCookedDirectory.empty()) {
         if (!Options.PackageGame.empty()) {
@@ -416,8 +428,12 @@ i32 RunWaterFlowCook(
 }
 
 i32 RunPackage(const CookerCliOptions& Options) {
-    const core::Result<GamePackageSummary> Packaged =
-        PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
+    const core::Result<GamePackageSummary> Packaged = PackageGame(
+        {.BinDirectory = Options.InputPath,
+         .GameName = Options.PackageGame,
+         .GameSourceDirectory = Options.GameSourceDirectory,
+         .OutputDirectory = Options.OutputCookedDirectory}
+    );
     if (!Packaged) {
         std::cerr << "Error packaging '" << Options.PackageGame << "': " << Packaged.error().Message << "\n";
         return 1;
@@ -429,6 +445,19 @@ i32 RunPackage(const CookerCliOptions& Options) {
         Packaged->PackedFileCount,
         Packaged->PakPath
     );
+    return 0;
+}
+
+i32 RunNameCheck(const CookerCliOptions& Options) {
+    const std::filesystem::path Content = Utf8ToPath(Options.InputPath);
+    const std::filesystem::path Game = Utf8ToPath(Options.CheckedGame);
+    const core::Result<void> Checked = Options.CheckedGame.empty()
+        ? CheckEngineCode(Content, Utf8ToPath(Options.CheckedEngine))
+        : CheckEngineNames({.EngineContent = Content, .GameContent = Game / "content", .GameSource = Game});
+    if (!Checked) {
+        std::cerr << "Error: " << Checked.error().Message << "\n";
+        return 1;
+    }
     return 0;
 }
 
@@ -592,6 +621,9 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     if (!std::filesystem::exists(Input, Ec)) {
         std::cerr << "Error: Input path not found: " << PathToUtf8(Input) << "\n";
         return 1;
+    }
+    if (!Options.CheckedGame.empty() || !Options.CheckedEngine.empty()) {
+        return RunNameCheck(Options);
     }
     if (!Options.PackageGame.empty()) {
         return RunPackage(Options);

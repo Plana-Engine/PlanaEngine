@@ -15,6 +15,7 @@
 #include "CameraLensSystems.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -572,7 +573,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             if (const std::optional<render::RenderMeshKind> Primitive =
                     render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();

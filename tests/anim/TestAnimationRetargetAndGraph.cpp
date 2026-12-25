@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/PathText.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -77,8 +78,8 @@ struct TwoRigs {
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(ModelFolder + "/skeleton");
-        Mesh.AvatarAssetPath = core::AvatarPath(ModelFolder + "/avatar");
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{ModelFolder + "/skeleton"});
+        Mesh.AvatarAssetPath = core::AvatarPath(core::PathText{ModelFolder + "/avatar"});
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -433,11 +434,11 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
-        Mesh.AvatarAssetPath = core::AvatarPath(AvatarPath);
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{TargetSkeletonPath});
+        Mesh.AvatarAssetPath = core::AvatarPath(core::PathText{AvatarPath});
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
-            core::AnimationClipPath(ClipPath);
+            core::AnimationClipPath(core::PathText{ClipPath});
         return Entity;
     };
     const auto HipsRotation = [](const world::World& World, world::EntityId Entity) {
@@ -1256,11 +1257,11 @@ TEST_CASE(
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{TargetSkeletonPath});
         Mesh.AvatarAssetPath = core::AvatarPath("engine://test_mmd_retarget/target_avatar");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
-            core::AnimationClipPath(ClipPath);
+            core::AnimationClipPath(core::PathText{ClipPath});
         test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
         const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(Matrices.size() == Target.Joints.size());
@@ -1290,8 +1291,8 @@ TEST_CASE("A clip whose source avatar cannot be found is not played by joint ind
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const char* SkeletonPath = "engine://test_missing_source/target_skeleton";
-    const char* ClipPath = "engine://test_missing_source/anim_Lean";
+    constexpr std::string_view SkeletonPath = "engine://test_missing_source/target_skeleton";
+    constexpr std::string_view ClipPath = "engine://test_missing_source/anim_Lean";
     asset::SkeletonAssetData Skeleton{};
     Skeleton.ContentHash = core::Uuid{9u, 9u};
     Skeleton.Joints.push_back(

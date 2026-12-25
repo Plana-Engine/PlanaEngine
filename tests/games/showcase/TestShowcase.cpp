@@ -120,7 +120,7 @@ TEST_CASE("Showcase: every page opens its screen without an error", "[showcase][
     for (u32 Page = 0; Page < Count; ++Page) {
         Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "ui_showcase.choose_page"_id, .Item = Page});
         REQUIRE(Engine.StepFrames(3) == 3u);
-        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen;
+        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen.GetPath();
         CAPTURE(Screen);
         CHECK(
             Engine.TryGetUi()->GetOpenScreens() ==
