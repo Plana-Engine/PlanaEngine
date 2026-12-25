@@ -1,7 +1,7 @@
 {
   "schema_version": 5,
   "required_game_module": "showcase",
-  "scene_name": "ui_showcase",
+  "scene_name": "ui",
   "entities": [
     {
       "name": "Desk",

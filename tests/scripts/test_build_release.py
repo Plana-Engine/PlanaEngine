@@ -101,18 +101,25 @@ class BuildReleaseTest(unittest.TestCase):
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
             self.assertEqual(archive.getnames(), paths["sample"])
 
-    def test_every_level_of_a_level_menu_is_a_product(self) -> None:
-        levels = [{"name": name, "scene": f"game://scenes/{name}.scene.json"} for name in ["ui", "toon"]]
-        menu = {"entities": [{"components": {"LevelMenu": {"levels": levels}}}]}
+    def test_every_scene_of_a_game_with_levels_is_a_product(self) -> None:
+        game = GAME | {"name": "showcase", "display_name": "Showcase", "executable": "plana_showcase"}
         texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
-        write(self.root / "games/sample/content/prefabs/level_menu.prefab.json", json.dumps(menu))
-        write(self.root / "games/sample/content/localization/ko.json", json.dumps(texts))
-        products = {product["name"]: product for product in self.build("1")["products"]}
-        self.assertEqual(list(products), ["editor", "sample_ui", "sample_toon", "template_3d"])
-        toon = products["sample_toon"]
-        self.assertEqual((toon["display_name"], toon["description"]), ("Toon Sample", "Anime"))
+        content = self.root / "games/showcase/content"
+        for level in ["ui", "toon"]:
+            write(content / f"scenes/{level}.scene.json", "{}")
+        write(content / "localization/ko.json", json.dumps(texts))
+        products = {product["name"]: product for product in build_release.game_products(self.root, game)}
+        self.assertEqual(list(products), ["showcase_toon", "showcase_ui"])
+        toon = products["showcase_toon"]
+        self.assertEqual((toon["display_name"], toon["description"]), ("Toon Showcase", "Anime"))
         self.assertEqual(toon["default_scene"], "game://scenes/toon.scene.json")
-        self.assertEqual(toon["packs"], ["sample_program", "sample"])
+        self.assertEqual(toon["packs"], ["showcase_program", "showcase"])
+
+    def test_every_level_of_this_repository_has_its_texts(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for game in build_release.read_released_games(root):
+            for product in build_release.game_products(root, game):
+                self.assertTrue(product["display_name"], product["name"])
 
     def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
         self.build("1")
