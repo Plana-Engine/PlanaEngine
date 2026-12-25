@@ -58,16 +58,19 @@ float SampleShadowSmooth(uint ShadowArrayBindless, uint CasterMapBindless, float
     const float2 TapWeight[3] = {4.0 - 3.0 * T, float2(7.0, 7.0), 1.0 + 3.0 * T};
     const float2 TapOffset[3] = {(3.0 - 2.0 * T) / TapWeight[0] - 2.0, (3.0 + T) / 7.0, T / TapWeight[2] + 2.0};
     float Sum = 0.0;
+    // Their sum is 144 but for rounding. Dividing by it as it came out gives a surface in full light exactly 1.
+    float WeightSum = 0.0;
     [unroll]
     for (int Y = 0; Y < 3; ++Y) {
         [unroll]
         for (int X = 0; X < 3; ++X) {
             const float2 Tap = Base + float2(TapOffset[X].x, TapOffset[Y].y) - 0.5;
             const float2 SampleUv = clamp(lerp(Position, Tap, FilterScale) * Texel, MinUv, MaxUv);
-            Sum += TapWeight[X].x * TapWeight[Y].y *
-                   SampleShadowTap(ShadowArrayBindless, CasterMapBindless, SampleUv, Layer, RefDepth,
-                                   ReceiverCharacter);
+            const float Weight = TapWeight[X].x * TapWeight[Y].y;
+            WeightSum += Weight;
+            Sum += Weight * SampleShadowTap(ShadowArrayBindless, CasterMapBindless, SampleUv, Layer, RefDepth,
+                                            ReceiverCharacter);
         }
     }
-    return Sum / 144.0;
+    return Sum / WeightSum;
 }
