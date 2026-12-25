@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -317,6 +318,18 @@ void DropUnreachableColliderRefs(
     OutRig.ColliderRefs = std::move(JointRefs);
 }
 
+// The body has the last word over other cloth when both push a joint.
+void ResolveBodyLast(const std::vector<i32>& DriverOfCollider, SpringBoneRig& OutRig) {
+    for (const SpringBoneSimJoint& Joint : OutRig.SimJoints) {
+        std::ranges::stable_partition(
+            std::span(OutRig.ColliderRefs).subspan(Joint.ColliderRefBegin, Joint.ColliderRefCount),
+            [&](u32 ColliderIndex) {
+                return DriverOfCollider[ColliderIndex] >= 0;
+            }
+        );
+    }
+}
+
 void ComputeColliderAllowances(const std::vector<core::Mat4>& BindModel, SpringBoneRig& OutRig) {
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         Joint.ColliderAllowanceBegin = static_cast<u32>(OutRig.ColliderAllowances.size());
@@ -327,12 +340,79 @@ void ComputeColliderAllowances(const std::vector<core::Mat4>& BindModel, SpringB
             const core::Mat4& ColliderMatrix = BindModel[Collider.JointIndex];
             const core::Vec3 PointA = TransformPoint(ColliderMatrix, Collider.Offset);
             const core::Vec3 PointB = TransformPoint(ColliderMatrix, Collider.Tail);
-            const core::Vec3 Probe = Joint.Locked
-                ? glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointB))
-                : BindTail;
+            const core::Vec3 Probe =
+                glm::mix(BindHead, BindTail, ClosestParamToSegment(BindHead, BindTail, PointA, PointB));
             const f32 Overlap = Joint.HitRadius - BindDistanceToCollider(BindModel, Collider, Probe);
             OutRig.ColliderAllowances.push_back(std::isfinite(Overlap) ? std::max(0.0f, Overlap) : 0.0f);
         }
+    }
+}
+
+void LinkParentJoints(
+    const asset::SkeletonAssetData& Skeleton,
+    const std::vector<i32>& SimIndexOfJoint,
+    SpringBoneRig& OutRig
+) {
+    for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
+        i32 Cursor = Skeleton.Joints[Joint.JointIndex].ParentIndex;
+        while (IsValidJointIndex(Cursor, Skeleton.Joints.size()) && SimIndexOfJoint[static_cast<usize>(Cursor)] < 0) {
+            Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
+        }
+        Joint.ParentSimIndex =
+            IsValidJointIndex(Cursor, Skeleton.Joints.size()) ? SimIndexOfJoint[static_cast<usize>(Cursor)] : -1;
+    }
+}
+
+[[nodiscard]] bool CarriesJoint(const asset::SkeletonAssetData& Skeleton, u32 Carrier, i32 JointIndex) {
+    while (IsValidJointIndex(JointIndex, Skeleton.Joints.size())) {
+        if (std::cmp_equal(JointIndex, Carrier)) {
+            return true;
+        }
+        JointIndex = Skeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex;
+    }
+    return false;
+}
+
+// Weighs each body collider from 1 at its surface to 0 one radius away. A body part that carries the strand is left
+// out: the strand already moves with it.
+void FindNearBodies(
+    const asset::SkeletonAssetData& Skeleton,
+    const std::vector<core::Mat4>& BindModel,
+    const std::vector<i32>& DriverOfCollider,
+    SpringBoneRig& OutRig
+) {
+    for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
+        Joint.NearBodyBegin = static_cast<u32>(OutRig.NearBodies.size());
+        const i32 AnchorJoint =
+            Joint.AnchorIndex >= 0 ? static_cast<i32>(OutRig.AnchorJoints[static_cast<usize>(Joint.AnchorIndex)]) : -1;
+        const core::Vec3 BindTail = TransformPoint(BindModel[TailFrameJoint(OutRig, Joint)], Joint.VirtualTailLocal);
+        for (u32 Ref = 0; Ref < Joint.ColliderRefCount && !Joint.Locked; ++Ref) {
+            const u32 ColliderIndex = OutRig.ColliderRefs[Joint.ColliderRefBegin + Ref];
+            const SpringBoneRigCollider& Collider = OutRig.Colliders[ColliderIndex];
+            if (DriverOfCollider[ColliderIndex] >= 0 || CarriesJoint(Skeleton, Collider.JointIndex, AnchorJoint)) {
+                continue;
+            }
+            const core::Mat4& ColliderMatrix = BindModel[Collider.JointIndex];
+            const core::Vec3 PointA = TransformPoint(ColliderMatrix, Collider.Offset);
+            const core::Vec3 PointB = TransformPoint(ColliderMatrix, Collider.Tail);
+            const core::Vec3 Outward = BindTail - ClosestPointOnSegment(BindTail, PointA, PointB);
+            const f32 Distance = glm::length(Outward);
+            const f32 Radius = Collider.Radius * glm::length(core::Vec3{ColliderMatrix[0]});
+            if (!(Distance > MinBoneLength) || !(Distance < 2.0f * Radius)) {
+                continue;
+            }
+            const core::Mat4 ToCollider = glm::inverse(ColliderMatrix);
+            OutRig.NearBodies.push_back(
+                SpringBoneNearBody{
+                    .ColliderIndex = ColliderIndex,
+                    .Weight = std::min(1.0f, 2.0f - Distance / Radius),
+                    .BindGap = Distance - Radius,
+                    .BindTail = TransformPoint(ToCollider, BindTail),
+                    .Outward = core::Vec3{ToCollider * core::Vec4{Outward, 0.0f}},
+                }
+            );
+        }
+        Joint.NearBodyCount = static_cast<u32>(OutRig.NearBodies.size()) - Joint.NearBodyBegin;
     }
 }
 
@@ -372,6 +452,7 @@ void BuildSpringBoneRig(
     }
 
     LinkSideJoints(Skeleton, Description, SimIndexOfJoint, OutRig);
+    LinkParentJoints(Skeleton, SimIndexOfJoint, OutRig);
     const std::vector<u8> Affected = AddRigNodes(Skeleton, SimIndexOfJoint, OutRig);
     AssignAnchors(Skeleton, Affected, OutRig);
 
@@ -379,7 +460,9 @@ void BuildSpringBoneRig(
     asset::ComputeSkeletonBindModelMatrices(Skeleton, BindModel);
     const std::vector<i32> DriverOfCollider = AssignDrivenColliders(Skeleton, SimIndexOfJoint, Affected, OutRig);
     DropUnreachableColliderRefs(Skeleton, BindModel, DriverOfCollider, OutRig);
+    ResolveBodyLast(DriverOfCollider, OutRig);
     ComputeColliderAllowances(BindModel, OutRig);
+    FindNearBodies(Skeleton, BindModel, DriverOfCollider, OutRig);
 }
 
 }  // namespace plana::anim

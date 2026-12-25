@@ -1068,15 +1068,15 @@ TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[ani
 }
 
 TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springbone]") {
-    // A leg sphere behind the hair's first tail. Linked strands clear it even past their swing limit, and the strand
-    // next to the one it touches swings along (MMD's sideways skirt joints).
+    // A leg sphere behind the hair's first tail. It pushes a strand up to three times its swing limit, linked or not,
+    // and the strand next to the one it touches swings along (MMD's sideways skirt joints).
     const core::Vec3 Center{0.0f, 1.45f, -0.13f};
     constexpr f32 Radius = 0.05f;
-    const auto Run = [&](bool Linked, f32& OutDistance, f32& OutNeighborSwing) {
+    const auto Run = [&](bool Linked, f32 MaxAngleRad, f32& OutDistance, f32& OutNeighborSwing) {
         asset::SpringBoneSetDescription Description{};
         Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
         Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
-        Description.Springs[0].Joints[0].MaxAngleRad = 0.02f;
+        Description.Springs[0].Joints[0].MaxAngleRad = MaxAngleRad;
         Description.Springs[0].ColliderGroupIndices = {0u};
         Description.ColliderGroups.push_back(
             asset::SpringBoneColliderGroupDescription{.Name = "Leg", .ColliderIndices = {0u}}
@@ -1097,19 +1097,25 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
         }
         OutDistance = glm::length(Harness.JointPosition(HairAJoint + 1u) - Center);
         OutNeighborSwing = glm::length(Harness.JointPosition(RibAJoint + 1u) - Harness.RestPosition(RibAJoint + 1u));
+        const f32 Swing = glm::length(Harness.JointPosition(HairAJoint + 1u) - Harness.RestPosition(HairAJoint + 1u));
+        CHECK(Swing < 0.15f * 3.0f * MaxAngleRad + 1.0e-5f);
     };
     f32 LooseDistance = 0.0f;
     f32 LooseNeighbor = 0.0f;
     f32 LinkedDistance = 0.0f;
     f32 LinkedNeighbor = 0.0f;
-    Run(false, LooseDistance, LooseNeighbor);
-    Run(true, LinkedDistance, LinkedNeighbor);
+    f32 WideDistance = 0.0f;
+    f32 WideNeighbor = 0.0f;
+    Run(false, 0.02f, LooseDistance, LooseNeighbor);
+    Run(true, 0.02f, LinkedDistance, LinkedNeighbor);
+    Run(true, 0.2f, WideDistance, WideNeighbor);
     INFO(
         "distance " << LooseDistance << " -> " << LinkedDistance << ", neighbor " << LooseNeighbor << " -> "
                     << LinkedNeighbor
     );
     CHECK(LooseDistance < Radius - 0.005f);
-    CHECK(LinkedDistance > Radius - 0.001f);
+    CHECK(LinkedDistance < Radius - 0.005f);
+    CHECK(WideDistance > Radius - 0.001f);
     CHECK(LooseNeighbor < 1.0e-4f);
     CHECK(LinkedNeighbor > 0.002f);
 
@@ -1120,6 +1126,36 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
         Tunings.GetTuning<anim::SpringBoneTuningParams>().SideShareFraction ==
         anim::SpringBoneTuningParams{}.SideShareFraction
     );
+}
+
+TEST_CASE("A strand moves along with a body part that comes closer than in the bind pose", "[anim][springbone]") {
+    constexpr f32 Radius = 0.1f;
+    constexpr usize HairCJoint = HairAJoint + 2u;
+    const auto DistanceToBody = [](f32 BodyFollowFraction) {
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+        for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
+            Joint.MaxAngleRad = 0.01f;
+        }
+        Description.Springs[0].ColliderGroupIndices = {0u};
+        Description.ColliderGroups.push_back({.Name = "Thigh", .ColliderIndices = {0u}});
+        // RibA is not simulated here, so its animated pose moves the sphere.
+        const core::Vec3 OffsetM{0.01f, -0.2f, -0.1f};
+        Description.Colliders.push_back({.JointName = "RibA", .Offset = OffsetM, .Tail = OffsetM, .Radius = Radius});
+        SolverHarness Harness(Description);
+        Harness.Tuning.BodyFollowFraction = BodyFollowFraction;
+        for (i32 Tick = 0; Tick < 60; ++Tick) {
+            Harness.LocalPoses[RibAJoint].Translation.x = 0.1f - 0.001f * static_cast<f32>(Tick);
+            Harness.Tick();
+            REQUIRE(Harness.MaxBoneLengthError() < 1e-5f);
+        }
+        return glm::distance(Harness.JointPosition(HairCJoint), Harness.JointPosition(RibAJoint) + OffsetM);
+    };
+    const f32 Left = DistanceToBody(0.0f);
+    const f32 Following = DistanceToBody(1.0f);
+    INFO("distance " << Left << " -> " << Following);
+    CHECK(Left < Radius - 0.02f);
+    CHECK(Following > Radius - 0.005f);
 }
 
 TEST_CASE("SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone]") {
