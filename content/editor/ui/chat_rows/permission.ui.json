@@ -118,8 +118,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -183,8 +182,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -248,8 +246,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -313,8 +310,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

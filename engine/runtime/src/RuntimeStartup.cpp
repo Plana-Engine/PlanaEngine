@@ -404,7 +404,7 @@ core::Result<void> Runtime::StartUi() {
         CandidateUi->SetActionNames(Actions->Names);
     }
     if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
-        PLANA_LOG_ERROR("UI styles: {}; styled nodes do not draw", Styles.error().Message);
+        PLANA_LOG_ERROR("UI styles: {}; a screen that uses a wrong style does not open", Styles.error().Message);
     }
     const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
     const ui::UiStartLanguage Start = ui::PickStartLanguage(

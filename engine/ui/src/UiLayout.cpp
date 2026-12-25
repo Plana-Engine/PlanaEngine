@@ -452,13 +452,13 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
 }
 
 const UiTextStyle* FindShownTextStyle(LayoutWorld& World, world::EntityId Entity, UiTextService& Text) {
-    const auto* Source = World.TryGet<TextComponent>(Entity);
-    if (Source == nullptr || !World.Has<TextRuntimeComponent>(Entity)) {
+    const auto* Shown = World.TryGet<TextRuntimeComponent>(Entity);
+    if (Shown == nullptr) {
         return nullptr;
     }
-    const UiTextStyle* Style = World.GetResource<UiStyles>().FindText(Source->Style);
-    if (Style == nullptr && Text.ReportOnce("text style", Source->Style)) {
-        PLANA_LOG_ERROR("Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
+    const UiTextStyle* Style = World.GetResource<UiStyles>().FindText(Shown->Style);
+    if (Style == nullptr && Text.ReportOnce("text style", Shown->Style)) {
+        PLANA_LOG_ERROR("Text style '{}' does not exist; the text is not shown", Shown->Style.GetText());
     }
     return Style;
 }
@@ -481,6 +481,7 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
         const UiTextService::Measure Wanted{
             .ShapeRevision = Item.ShapeRevision,
             .EmPixels = EmPixels,
+            .OutlinePixels = Style->OutlinePixels * Factor,
             .LineHeightPixels = EmPixels * Style->LineHeightFactor,
             .LineBreak = TextLayout != nullptr ? TextLayout->LineBreak : UiLineBreak::WordOrCharacter,
         };
