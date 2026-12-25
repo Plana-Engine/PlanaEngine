@@ -16,26 +16,12 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
 #include "plana/runtime/AssetCooking.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::agent {
 
 namespace {
-
-[[nodiscard]] bool LoadCookedMaterial(
-    asset::AssetManager& Assets,
-    std::string_view MaterialPath,
-    asset::MaterialBinaryDescription& OutDescription,
-    std::string& OutSourceName
-) {
-    const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease.Get());
-    if (Material) {
-        OutDescription = Material->Description;
-        OutSourceName = Material->SourceName;
-    }
-    return Material != nullptr;
-}
 
 [[nodiscard]] std::vector<std::string> ResolveMaterialTargets(asset::AssetManager& Assets, std::string_view Target) {
     std::vector<std::string> Paths;
@@ -170,7 +156,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     }
     asset::MaterialBinaryDescription Cooked{};
     std::string SourceName;
-    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
+    if (!runtime::LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("material '{}' not found", MaterialPath));
     }
     const std::optional<MaterialSource> Source = FindMaterialSource(TargetRuntime, MaterialPath);
@@ -226,7 +212,7 @@ core::Result<core::Json> InspectMaterials(runtime::Runtime& TargetRuntime, std::
     for (const std::string& Path : ResolveMaterialTargets(Assets, Target)) {
         asset::MaterialBinaryDescription Cooked{};
         std::string SourceName;
-        if (!LoadCookedMaterial(Assets, Path, Cooked, SourceName)) {
+        if (!runtime::LoadCookedMaterial(Assets, Path, Cooked, SourceName)) {
             return core::Fail(
                 core::ErrorCode::NotFound,
                 "material '" + Path + "' not found (expected <model>/mat_<n> or a cooked model name)"
@@ -275,7 +261,7 @@ core::Result<core::Json> PatchMaterial(
 
     asset::MaterialBinaryDescription Cooked{};
     std::string SourceName;
-    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
+    if (!runtime::LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
         return core::Fail(
             core::ErrorCode::NotFound,
             "material '" + std::string(MaterialPath) + "' not found (expected <model>/mat_<n>)"
@@ -303,82 +289,6 @@ core::Result<core::Json> PatchMaterial(
         {"values", Values},
         {"cook_json_rule", MakeCookJsonRule(SourceName, CookedFields, Values)},
     };
-}
-
-u32 ResetMaterialOverrides(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
-    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
-    if (!Current || Current->empty()) {
-        return 0u;
-    }
-    if (MaterialPath.empty()) {
-        const auto Count = static_cast<u32>(Current->size());
-        TargetRuntime.SetMaterialOverrides(nullptr);
-        return Count;
-    }
-    if (!Current->contains(MaterialPath)) {
-        return 0u;
-    }
-    auto Next = std::make_shared<render::MaterialOverrideMap>(*Current);
-    Next->erase(Next->find(MaterialPath));
-    TargetRuntime.SetMaterialOverrides(Next->empty() ? nullptr : std::move(Next));
-    return 1u;
-}
-
-core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
-    const std::shared_ptr<const render::MaterialOverrideMap> Current = SourceRuntime.GetMaterialOverrides();
-    core::Json Overrides = core::Json::MakeObject();
-    if (Current) {
-        for (const auto& [Path, Description] : *Current) {
-            Overrides[Path] = asset::DescribeMaterialRuleFields(Description);
-        }
-    }
-    return Overrides;
-}
-
-core::Json DescribeMaterialLook(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
-    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
-    if (Current && Current->contains(MaterialPath)) {
-        return asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
-    }
-    asset::MaterialBinaryDescription Cooked{};
-    std::string SourceName;
-    return LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)
-        ? asset::DescribeMaterialRuleFields(Cooked)
-        : core::Json{};
-}
-
-core::Result<void> RestoreMaterialLook(
-    runtime::Runtime& TargetRuntime,
-    std::string_view MaterialPath,
-    const core::Json& FieldsBefore
-) {
-    asset::MaterialBinaryDescription Cooked{};
-    std::string SourceName;
-    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("material '{}' not found", MaterialPath));
-    }
-    core::Json Look = DescribeMaterialLook(TargetRuntime, MaterialPath);
-    for (const auto& [Field, Value] : FieldsBefore.Members()) {
-        if (Value.IsNull()) {
-            Look.Erase(Field);
-        } else {
-            Look[Field] = Value;
-        }
-    }
-    if (Look == asset::DescribeMaterialRuleFields(Cooked)) {
-        ResetMaterialOverrides(TargetRuntime, MaterialPath);
-        return {};
-    }
-    core::Result<asset::MaterialBinaryDescription> Restored = asset::ApplyMaterialRuleFields(Look, Cooked);
-    if (!Restored) {
-        return core::Fail(std::move(Restored).error().WithContext(MaterialPath));
-    }
-    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
-    auto Next = Current ? std::make_shared<render::MaterialOverrideMap>(*Current)
-                        : std::make_shared<render::MaterialOverrideMap>();
-    Next->insert_or_assign(std::string(MaterialPath), *std::move(Restored));
-    TargetRuntime.SetMaterialOverrides(std::move(Next));
-    return {};
 }
 
 }  // namespace plana::agent

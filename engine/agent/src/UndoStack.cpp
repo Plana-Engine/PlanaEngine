@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -21,6 +20,7 @@
 #include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
@@ -346,7 +346,7 @@ std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) c
         ListFields("tuning " + Domain, Fields, SourceWorld.TuningToJson(Domain, core::FieldFilter::Editable));
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        ListFields("material " + Path, Fields, DescribeMaterialLook(TargetRuntime, Path));
+        ListFields("material " + Path, Fields, runtime::DescribeMaterialLook(TargetRuntime, Path));
     }
     for (const auto& [Path, Edit] : ParticleEffectEdits) {
         Changes.push_back({.Target = "particle effect", .What = Path, .Before = "before", .Now = "changed"});
@@ -403,7 +403,10 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
         Inverse.TuningFieldsBefore.emplace(Domain, SelectFields(Now, Fields));
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        Inverse.LookFieldsBefore.emplace(Path, SelectFields(DescribeMaterialLook(TargetRuntime, Path), Fields));
+        Inverse.LookFieldsBefore.emplace(
+            Path,
+            SelectFields(runtime::DescribeMaterialLook(TargetRuntime, Path), Fields)
+        );
     }
     for (const auto& [Path, Edit] : PrefabFileEdits) {
         Inverse.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path);
@@ -697,7 +700,7 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
         }
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {
-        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Fields); Restored) {
+        if (const core::Result<void> Restored = runtime::RestoreMaterialLook(TargetRuntime, Path, Fields); Restored) {
             Result.MaterialsRestored = true;
         } else {
             Result.Problems.push_back(std::format("Material: {}", Restored.error().Message));

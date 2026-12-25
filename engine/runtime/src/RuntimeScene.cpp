@@ -48,6 +48,7 @@
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/AssetCooking.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
@@ -787,9 +788,6 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
 }
 
 core::Result<core::Json> Runtime::SaveFastRestart() const {
-    if (GetLoadedScenePath().empty()) {
-        return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
-    }
     core::Json UnsavedTuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot);
@@ -803,12 +801,14 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
         .RandomSeed = Self->ActiveWorld.GetDeterministicSeed(),
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
+        .NewSceneName = GetLoadedScenePath().empty() ? Self->ActiveWorld.GetSceneName() : std::string{},
         .SceneEdits = Self->SceneEdits.ToJson(),
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
         .UnsavedTuning = std::move(UnsavedTuning),
         .UnsavedParticleEffects = DescribeUnsavedParticleEffects(),
+        .UnsavedMaterials = CaptureMaterialOverrides(*this),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
 }
@@ -845,7 +845,10 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     };
     world::SceneEditSet Edits = ReadEdits(Contents->Run.SceneEdits);
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
-    if (core::Result<void> Loaded = ReplaceWorldFromSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
+    if (core::Result<void> Loaded = Contents->Scene.IsSet()
+            ? ReplaceWorldFromSceneFile(Contents->Scene.GetPath(), &*Contents)
+            : ReplaceWorldFromSceneJson({}, MakeEmptyScene(Contents->Run.NewSceneName, {}), {}, &*Contents, {});
+        !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
     for (const auto& [Domain, Fields] : Contents->Run.UnsavedTuning.Members()) {
@@ -858,6 +861,9 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
     for (std::string& Problem : RestoreUnsavedParticleEffects(Contents->Run.UnsavedParticleEffects)) {
+        Dropped.push_back(std::move(Problem));
+    }
+    for (std::string& Problem : RestoreMaterialOverrides(*this, Contents->Run.UnsavedMaterials)) {
         Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
@@ -892,6 +898,9 @@ core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Mo
         gameplay::SaveGameFromJson(std::move(Saved), Trial, gameplay::SaveScope::FastRestart);
     if (!Contents) {
         return core::Fail(std::move(Contents).error());
+    }
+    if (!Contents->Scene.IsSet()) {
+        return {};
     }
     const core::Result<SceneFile> File = ReadSceneFile(Trial, Self->Vfs, Contents->Scene.GetPath());
     if (!File) {

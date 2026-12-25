@@ -5,7 +5,6 @@
 #include <system_error>
 #include <utility>
 
-#include "plana/agent/MaterialOverrides.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
@@ -13,6 +12,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
@@ -153,7 +153,7 @@ core::Json UnsavedEditsFile::Describe(const runtime::Runtime& SourceRuntime) con
         {"scene_path", Scene.Path},
         {"scene_edits", Scene.Edits.ToJson()},
         {"tunings", DescribeTunings(SourceRuntime, ChangedTunings)},
-        {"materials", CaptureMaterialOverrides(SourceRuntime)},
+        {"materials", runtime::CaptureMaterialOverrides(SourceRuntime)},
         {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
     };
 }
@@ -200,11 +200,8 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Problems.PushBack(Replaced.error().Message);
         }
     }
-    ResetMaterialOverrides(TargetRuntime, {});
-    for (const auto& [Path, Look] : std::as_const(Found->Materials).Members()) {
-        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Look); !Restored) {
-            Problems.PushBack(Restored.error().Message);
-        }
+    for (std::string& Problem : runtime::RestoreMaterialOverrides(TargetRuntime, Found->Materials)) {
+        Problems.PushBack(std::move(Problem));
     }
     for (std::string& Problem : TargetRuntime.RestoreUnsavedParticleEffects(Found->ParticleEffects)) {
         Problems.PushBack(std::move(Problem));
@@ -214,7 +211,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         {"edited_entities", TargetRuntime.GetSceneEdits().GetEntityCount()},
         {"skipped_edit_entities", std::move(SkippedJson)},
         {"tunings", std::move(TuningNames)},
-        {"materials", CaptureMaterialOverrides(TargetRuntime).Size()},
+        {"materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
         {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
         {"problems", std::move(Problems)},
     };

@@ -9,6 +9,7 @@ add_library(plana_runtime STATIC
     src/JobPools.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
+    src/MaterialOverrides.cpp
     src/PlayRecording.cpp
     src/PlayerJoin.cpp
     src/PreviewStage.cpp
