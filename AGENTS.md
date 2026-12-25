@@ -48,7 +48,7 @@ Hold every change against these; cite rules by slug.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
   Use `core::Axis::*`, `GetForward()`, `core::YawForward`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
-  - Type suffixes: `Config` immutable after creation, `Params` tuning or `Gpu*Params`, `Settings` player choices or per-frame render/debug, `Description` creation or binary record, `Options` one call or CLI, `State` mutable runtime, `Info` query result, `Request` `SendRequest`, `Message` `WriteMessage`, `Resource` `GameResource`, `Item` array element or `UiList` row.
+  - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` `SendRequest`; `Message` `WriteMessage`; `Resource` `GameResource`; `Item` array element or `UiList` row.
   - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `world::Commands` for ECS structural edits).
   - A constructor parameter that shadows takes `In` (`InSkeleton`); angular velocities stay `f32`.
 - **Typed Names and Paths** (`string-ids`): Compared names are `core::StringId`, stored content paths `core::AssetPath` types, closed sets enums; `std::string` is for the rest.
