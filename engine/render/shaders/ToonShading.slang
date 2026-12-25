@@ -138,11 +138,14 @@ bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float M
     const float Aspect = Globals.ViewportSizeAndInverse.x * Globals.ViewportSizeAndInverse.w;
     const float HalfHeight = Globals.CameraParams.z * (Globals.CameraOrthographic != 0u ? 1.0 : -View.z);
     const float2 Uv = 0.5 + 0.5 * float2(View.x / Aspect, -View.y) / HalfHeight;
-    const float Gap = -View.z - SampleToonSceneViewDepth(Globals, Uv);
+    const float LidDeviceDepth =
+        BindlessTextures[NonUniformResourceIndex(Globals.ToonFaceDepthBindless)].SampleLevel(saturate(Uv), 0.0).r;
+    const float Gap = -View.z - LinearizeSceneDepth(Globals, LidDeviceDepth);
     return Gap > 0.0015 * ModelScale && Gap < 0.022 * ModelScale;
 }
 
-// How much the lid and lashes shade the eye below them, from the depth already drawn, so it follows a blink.
+// How much the lid and lashes shade the eye below them, from the depth of the face without its
+// hair, so it follows a blink.
 float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
     const int Steps = 6;
     for (int Step = 1; Step <= Steps; ++Step) {
@@ -231,19 +234,28 @@ float StrandNoise(float Strand) {
     return lerp(Ends.x, Ends.y, smoothstep(0.0, 1.0, Strand - Cell));
 }
 
-// The painted eye seen as a glass bead: dark under the lid, light gathered across from the sun, a small second glint.
+// The wet surface mirrors the sky as a tilted oval. Red bends less than blue, so its rim is warm.
+float3 EvaluateCatchlight(float2 FromMiddle, float2 Radii) {
+    const float2 Tilted = float2(FromMiddle.x * 0.90 + FromMiddle.y * 0.44, FromMiddle.y * 0.90 - FromMiddle.x * 0.44);
+    const float Edge = length(Tilted / Radii);
+    return 1.0 - smoothstep(float3(1.00, 0.93, 0.86), float3(1.14, 1.03, 0.96), float3(Edge, Edge, Edge));
+}
+
+// The painted eye seen as a glass bead: dark under the lid, light gathered across from the sun, the sky on its wet
+// surface.
 float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, ToonSurface S, bool IsIris,
                          float ModelScale) {
     const float3 FaceForward = normalize(Instance.FaceForward.xyz);
     const float3 FaceRight = normalize(Instance.FaceRight.xyz);
     const float LightSide = dot(S.L, FaceRight);
     float LidShade = 0.0;
-    if (S.AllowSceneDepth && Globals.PrepassDepthBindless != 0xFFFFFFFFu) {
+    if (Globals.ToonFaceDepthBindless != 0xFFFFFFFFu) {
         const float3 ToLid = cross(FaceRight, FaceForward) + FaceRight * clamp(LightSide, -0.6, 0.6);
         LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), ModelScale);
     }
     float3 Color = S.BaseColor;
     float3 Glow = float3(0.0, 0.0, 0.0);
+    float3 Catchlight = float3(0.0, 0.0, 0.0);
     if (IsIris) {
         const float2 LookSlope = FindLookSlope(Instance, S.V);
         const float2 Deep = S.OnIris + FindBowlOffset(S.OnIris, LookSlope);
@@ -253,19 +265,20 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
         const float2 Gather = float2(-0.34 * clamp(LightSide * 1.6, -1.0, 1.0), -0.50);
         const float2 FromGather = (Deep - Gather) / float2(0.62, 0.40);
         const float Angle = atan2(Deep.y, Deep.x);
-        const float Threads = lerp(0.75, 1.25, StrandNoise(Angle * 9.0 + 40.0)) *
-                              lerp(0.88, 1.12, StrandNoise(Angle * 23.0 + 90.0));
+        const float Threads = lerp(0.55, 1.45, StrandNoise(Angle * 9.0 + 40.0)) *
+                              lerp(0.75, 1.25, StrandNoise(Angle * 23.0 + 90.0));
         const float Peak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
         const float3 Pure = pow(S.BaseColor / max(Peak, 1e-3), float3(1.8, 1.8, 1.8));
-        Glow = Pure * (0.75 * exp(-dot(FromGather, FromGather)) * Inside *
+        Glow = (Pure + 0.12) * (1.0 * exp(-dot(FromGather, FromGather)) * Inside *
                        lerp(1.0, Threads, smoothstep(0.15, 0.55, length(Deep))));
 
-        const float2 FromGlint = S.OnIris + LookSlope * 0.10 - Gather - float2(0.10, -0.03);
-        const float GlintEdge = length(FromGlint / float2(0.13, 0.085));
-        Glow += float3(1.0, 0.92, 0.95) * (0.8 * (1.0 - smoothstep(0.85, 1.05, GlintEdge)));
+        const float2 OnCornea = S.OnIris + LookSlope * float2(0.10, 0.35);
+        const float2 Catch = float2(0.42 * LightSide * rsqrt(LightSide * LightSide + 0.01), 0.42);
+        Catchlight = EvaluateCatchlight(OnCornea - Catch, float2(0.27, 0.21)) +
+                     EvaluateCatchlight(OnCornea + Catch * float2(0.45, 1.25), float2(0.09, 0.07));
     }
     Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.55, 0.76), LidShade);
-    return Color + Glow * (1.0 - 0.6 * LidShade);
+    return Color + Glow * (1.0 - 0.6 * LidShade) + Catchlight;
 }
 
 // Single hairs, lighter and darker than their lock, from -0.5 to 0.5. They fade out before a hair is thinner than a
