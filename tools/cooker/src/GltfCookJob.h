@@ -60,6 +60,12 @@ struct MaterialTextureSlot {
     void Set(const std::pair<std::string, core::Uuid>& Cooked);
 };
 
+// The emission of a mesh added up over its area, triangle by triangle.
+struct EmissionSum {
+    core::Vec3 NitsM2{0.0f, 0.0f, 0.0f};
+    f32 SquaredLuminanceM2 = 0.0f;
+};
+
 // A glTF skin on the model's one skeleton.
 struct SkinBinding {
     // The skeleton joint of each entry of the skin's joints list.
@@ -160,6 +166,12 @@ private:
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
+    [[nodiscard]] core::Result<void> AddEmission(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices,
+        EmissionSum& Sum
+    );
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
     [[nodiscard]] core::Result<asset::SkeletonAssetData> CookSkeleton();
