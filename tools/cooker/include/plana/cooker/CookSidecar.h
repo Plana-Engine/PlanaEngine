@@ -22,6 +22,8 @@ struct CookSidecarMaterialRule {
     std::string MatCap;
     std::string DetailNormal;
     std::string ToonControl;
+    // Draws the control map of hair with this many locks around the head instead of reading one.
+    std::optional<u32> HairShadeLocks;
     core::Json LookFields = core::Json::MakeObject();
 };
 

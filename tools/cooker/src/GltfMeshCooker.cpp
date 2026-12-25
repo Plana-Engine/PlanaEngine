@@ -601,15 +601,15 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     return {};
 }
 
-std::vector<FaceShadeVertex> GltfCookJob::ReadTriangles(usize MaterialIndex) const {
-    std::vector<FaceShadeVertex> Triangles;
+std::vector<UvVertex> GltfCookJob::ReadTriangles(usize MaterialIndex) const {
+    std::vector<UvVertex> Triangles;
     for (const fastgltf::Mesh& Mesh : Gltf.meshes) {
         for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
             const std::optional<PrimitiveAccessors> Accessors = FindTriangleAccessors(Gltf, Primitive);
             if (Primitive.materialIndex != MaterialIndex || !Accessors) {
                 continue;
             }
-            std::vector<FaceShadeVertex> Vertices(Accessors->Positions->count);
+            std::vector<UvVertex> Vertices(Accessors->Positions->count);
             VisitAttribute<glm::vec3>(
                 Gltf,
                 Primitive.attributes,

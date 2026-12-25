@@ -16,6 +16,7 @@
 #include "plana/asset/MaterialRule.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/HairShadeCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -343,20 +344,19 @@ core::Result<void> GltfCookJob::CookSidecarTexture(
     return {};
 }
 
-core::Result<void> GltfCookJob::CookFaceShade(
-    const FaceShadeLandmarks& Landmarks,
+core::Result<void> GltfCookJob::CookDrawnMap(
+    const core::Result<DecodedImageRgba>& Map,
+    std::string_view Name,
     usize MaterialIndex,
-    asset::MaterialAssetData& MaterialData
+    MaterialTextureSlot OutSlot
 ) {
-    const std::string LogicalPath = std::format("{}/tex_face_shade_{}", Prefix, MaterialIndex);
-    const core::Result<DecodedImageRgba> Shade = DrawFaceShade(Landmarks, ReadTriangles(MaterialIndex));
-    core::Result<core::Uuid> Hash =
-        Shade ? CookAndSaveTexture(*Shade, TextureSemantic::LinearData, LogicalPath, false) : core::Fail(Shade.error());
+    const std::string LogicalPath = std::format("{}/tex_{}_{}", Prefix, Name, MaterialIndex);
+    const core::Result<core::Uuid> Hash =
+        Map ? CookAndSaveTexture(*Map, TextureSemantic::LinearData, LogicalPath, false) : core::Fail(Map.error());
     if (!Hash) {
-        return core::Fail(Hash.error().WithContext("face shade"));
+        return core::Fail(Hash.error().WithContext(std::string(Name)));
     }
-    MaterialData.FaceSdfTexturePath = LogicalPath;
-    MaterialData.Description.FaceSdfTextureHash = {Hash->High, Hash->Low};
+    OutSlot.Set({LogicalPath, *Hash});
     return {};
 }
 
@@ -423,9 +423,24 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
                 return Cooked;
             }
         }
-        if (const auto& FaceShade = Rule.FaceShade; FaceShade.has_value()) {
-            if (core::Result<void> Shaded = CookFaceShade(*FaceShade, MaterialIndex, MaterialData); !Shaded) {
-                return Shaded;
+        if (Rule.FaceShade) {
+            const MaterialTextureSlot Slot{
+                .LogicalPath = MaterialData.FaceSdfTexturePath,
+                .Hash = Description.FaceSdfTextureHash,
+            };
+            const auto Map = DrawFaceShade(*Rule.FaceShade, ReadTriangles(MaterialIndex));
+            if (core::Result<void> Cooked = CookDrawnMap(Map, "face_shade", MaterialIndex, Slot); !Cooked) {
+                return Cooked;
+            }
+        }
+        if (Rule.HairShadeLocks) {
+            const MaterialTextureSlot Slot{
+                .LogicalPath = MaterialData.ToonControlTexturePath,
+                .Hash = Description.ToonControlTextureHash,
+            };
+            const auto Map = DrawHairShade(*Rule.HairShadeLocks, ReadTriangles(MaterialIndex));
+            if (core::Result<void> Cooked = CookDrawnMap(Map, "hair_shade", MaterialIndex, Slot); !Cooked) {
+                return Cooked;
             }
         }
     }

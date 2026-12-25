@@ -148,12 +148,13 @@ private:
         usize MaterialIndex,
         asset::MaterialAssetData& MaterialData
     );
-    [[nodiscard]] core::Result<void> CookFaceShade(
-        const FaceShadeLandmarks& Landmarks,
+    [[nodiscard]] core::Result<void> CookDrawnMap(
+        const core::Result<DecodedImageRgba>& Map,
+        std::string_view Name,
         usize MaterialIndex,
-        asset::MaterialAssetData& MaterialData
+        MaterialTextureSlot OutSlot
     );
-    [[nodiscard]] std::vector<FaceShadeVertex> ReadTriangles(usize MaterialIndex) const;
+    [[nodiscard]] std::vector<UvVertex> ReadTriangles(usize MaterialIndex) const;
 
     [[nodiscard]] core::Result<void> CookMaterials();
     [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);

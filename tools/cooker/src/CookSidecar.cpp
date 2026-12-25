@@ -35,6 +35,10 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
     Reader.Read("matcap", Rule.MatCap);
     Reader.Read("detail_normal", Rule.DetailNormal);
     Reader.Read("toon_control", Rule.ToonControl);
+    Reader.Read("hair_shade_locks", Rule.HairShadeLocks);
+    if (Rule.HairShadeLocks && !Rule.ToonControl.empty()) {
+        Reader.Fail("hair_shade_locks", "cannot be used together with toon_control");
+    }
     for (const std::string& Key : Reader.Keys()) {
         if (asset::IsMaterialRuleField(Key)) {
             Reader.Read(Key, Rule.LookFields[Key]);

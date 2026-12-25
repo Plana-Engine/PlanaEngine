@@ -25,9 +25,9 @@ constexpr plana::cooker::FaceShadeLandmarks Landmarks{
 };
 
 // A flat face that fills the whole UV square.
-[[nodiscard]] std::vector<plana::cooker::FaceShadeVertex> MakeFace(f32 LastU = 1.0f) {
+[[nodiscard]] std::vector<plana::cooker::UvVertex> MakeFace(f32 LastU = 1.0f) {
     const auto At = [LastU](f32 Right, f32 Down) {
-        return plana::cooker::FaceShadeVertex{
+        return plana::cooker::UvVertex{
             .PositionM = {std::lerp(-HalfWidthM, HalfWidthM, Right), std::lerp(HighM, LowM, Down), -0.1f},
             .Uv = {Right * LastU, Down},
         };

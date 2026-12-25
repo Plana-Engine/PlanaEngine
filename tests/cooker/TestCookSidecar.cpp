@@ -86,6 +86,8 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).EyeHeightM == 1.4f);
         CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).ChinHeightM == 1.3f);
         CHECK(SidecarError(R"({"materials": [{"face_sdf": "a.png", "face_shade": {}}]})").contains("face_shade"));
+        CHECK(SidecarError(R"({"materials": [{"toon_control": "a.png", "hair_shade_locks": 9}]})")
+                  .contains("hair_shade_locks"));
     }
 
     SECTION("humanoid bones name the model's own joints") {

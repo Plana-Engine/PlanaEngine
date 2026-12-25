@@ -170,15 +170,10 @@ private:
     std::array<std::vector<core::Vec2>, 12> CheekOutlines;
 };
 
-struct FaceTexels {
-    std::vector<core::Vec3> PositionsM = std::vector<core::Vec3>(usize{MapSize} * MapSize);
-    std::vector<u8> Used = std::vector<u8>(usize{MapSize} * MapSize);
-};
-
 // Moves a point of the model's face to the same feature of the average face.
 class FaceFit {
 public:
-    FaceFit(const FaceShadeLandmarks& InLandmarks, const FaceTexels& Texels)
+    FaceFit(const FaceShadeLandmarks& InLandmarks, const TexelPositions& Texels)
         : Landmarks(InLandmarks) {
         const f32 EyeToNose = Landmarks.EyeHeightM - Landmarks.NoseTipHeightM;
         for (usize Texel = 0; Texel < Texels.Used.size(); ++Texel) {
@@ -234,46 +229,8 @@ private:
     f32 NoseForwardM = std::numeric_limits<f32>::lowest();
 };
 
-[[nodiscard]] FaceTexels FindTexelPositions(std::span<const FaceShadeVertex> Triangles) {
-    FaceTexels Texels;
-    for (usize First = 0; First + 2 < Triangles.size(); First += 3) {
-        const std::span<const FaceShadeVertex> Corners = Triangles.subspan(First, 3);
-        std::array<core::Vec2, 3> Uv{};
-        for (usize Corner = 0; Corner < 3; ++Corner) {
-            Uv[Corner] = Corners[Corner].Uv * static_cast<f32>(MapSize) - 0.5f;
-        }
-        const auto Cross = [](core::Vec2 A, core::Vec2 B) {
-            return A.x * B.y - A.y * B.x;
-        };
-        const f32 Area = Cross(Uv[1] - Uv[0], Uv[2] - Uv[0]);
-        if (std::abs(Area) < 1e-6f) {
-            continue;
-        }
-        const core::Vec2 Low = glm::min(Uv[0], glm::min(Uv[1], Uv[2]));
-        const core::Vec2 High = glm::max(Uv[0], glm::max(Uv[1], Uv[2]));
-        constexpr f32 Last = static_cast<f32>(MapSize - 1);
-        const auto FirstX = static_cast<u32>(std::clamp(std::ceil(Low.x), 0.0f, Last));
-        const auto FirstY = static_cast<u32>(std::clamp(std::ceil(Low.y), 0.0f, Last));
-        for (u32 Y = FirstY; Y < MapSize && static_cast<f32>(Y) <= High.y; ++Y) {
-            for (u32 X = FirstX; X < MapSize && static_cast<f32>(X) <= High.x; ++X) {
-                const core::Vec2 Point{static_cast<f32>(X), static_cast<f32>(Y)};
-                const f32 Second = Cross(Point - Uv[0], Uv[2] - Uv[0]) / Area;
-                const f32 Third = Cross(Uv[1] - Uv[0], Point - Uv[0]) / Area;
-                if (Second < 0.0f || Third < 0.0f || Second + Third > 1.0f) {
-                    continue;
-                }
-                const usize Texel = usize{Y} * MapSize + X;
-                Texels.PositionsM[Texel] = Corners[0].PositionM * (1.0f - Second - Third) +
-                    Corners[1].PositionM * Second + Corners[2].PositionM * Third;
-                Texels.Used[Texel] = 1;
-            }
-        }
-    }
-    return Texels;
-}
-
 // How far, on average, a texel and its mirror image are from mirrored places on the face.
-[[nodiscard]] f32 FindMirrorErrorM(const FaceTexels& Texels) {
+[[nodiscard]] f32 FindMirrorErrorM(const TexelPositions& Texels) {
     f32 Sum = 0.0f;
     u32 Count = 0;
     for (usize Texel = 0; Texel < Texels.Used.size(); ++Texel) {
@@ -287,43 +244,9 @@ private:
     return Count == 0 ? std::numeric_limits<f32>::max() : Sum / static_cast<f32>(Count);
 }
 
-// Spreads the values over the edges of the UV islands, where filtering reads past them.
-void PadIslands(std::vector<f32>& Values, std::vector<u8>& Used) {
-    constexpr u32 Passes = 6;
-    for (u32 Pass = 0; Pass < Passes; ++Pass) {
-        const std::vector<u8> Before = Used;
-        for (usize Texel = 0; Texel < Values.size(); ++Texel) {
-            if (Before[Texel] != 0) {
-                continue;
-            }
-            const usize X = Texel % MapSize;
-            const usize Y = Texel / MapSize;
-            f32 Sum = 0.0f;
-            u32 Count = 0;
-            const auto Add = [&](bool Exists, usize Neighbor) {
-                if (Exists && Before[Neighbor] != 0) {
-                    Sum += Values[Neighbor];
-                    ++Count;
-                }
-            };
-            Add(X > 0, Texel - 1);
-            Add(X + 1 < MapSize, Texel + 1);
-            Add(Y > 0, Texel - MapSize);
-            Add(Y + 1 < MapSize, Texel + MapSize);
-            if (Count > 0) {
-                Values[Texel] = Sum / static_cast<f32>(Count);
-                Used[Texel] = 1;
-            }
-        }
-    }
-}
-
 }  // namespace
 
-core::Result<DecodedImageRgba> DrawFaceShade(
-    const FaceShadeLandmarks& Landmarks,
-    std::span<const FaceShadeVertex> Triangles
-) {
+core::Result<DecodedImageRgba> DrawFaceShade(const FaceShadeLandmarks& Landmarks, std::span<const UvVertex> Triangles) {
     if (!(Landmarks.EyeHeightM > Landmarks.NoseTipHeightM && Landmarks.NoseTipHeightM > Landmarks.MouthHeightM &&
           Landmarks.MouthHeightM > Landmarks.ChinHeightM)) {
         return core::Fail(
@@ -331,7 +254,7 @@ core::Result<DecodedImageRgba> DrawFaceShade(
             "the heights of eye, nose tip, mouth and chin must follow from high to low"
         );
     }
-    FaceTexels Texels = FindTexelPositions(Triangles);
+    TexelPositions Texels = FindTexelPositions(Triangles, MapSize);
     const FaceFit Fit(Landmarks, Texels);
     if (!Fit.FindsFace()) {
         return core::Fail(core::ErrorCode::InvalidData, "no part of the face lies at the given heights");
@@ -348,7 +271,7 @@ core::Result<DecodedImageRgba> DrawFaceShade(
             Values[Texel] = 0.5f - 0.5f * std::cos(core::ToRadians(Limit).Value);
         }
     }
-    PadIslands(Values, Texels.Used);
+    PadIslands(Values, Texels.Used, MapSize);
 
     DecodedImageRgba Image{.Width = MapSize, .Height = MapSize};
     Image.PixelsRgba8.reserve(Values.size() * 4u);
