@@ -1,13 +1,19 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "TestRuntimeConfig.h"
 #include "ThirdPersonSampleSession.h"
@@ -44,8 +50,6 @@ constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Project
     return std::string(SystemName.substr(0, SystemName.find('.')));
 }
 
-using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
-
 [[nodiscard]] std::set<u64> EntitiesMovedByPhysics(const world::World& WorldRef) {
     std::set<u64> Moved;
     WorldRef.Each<world::TransformComponent>([&](world::EntityId Entity,
@@ -57,21 +61,68 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
     return Moved;
 }
 
-[[nodiscard]] WorldSnapshot TakeSnapshot(const world::World& WorldRef) {
-    WorldSnapshot Snapshot;
-    for (const core::TypeDescriptor* Descriptor : WorldRef.GetRegisteredComponents()) {
-        const world::IComponentPool* Pool = WorldRef.FindPoolByName(Descriptor->Name);
-        if (Pool == nullptr || Pool->HasWriteOwner()) {
-            continue;
-        }
-        for (const world::EntityId Entity : Pool->GetDenseEntities()) {
-            if (std::optional<core::Json> Fields = Pool->SerializeEntityJson(Entity, core::FieldFilter::All)) {
-                Snapshot.emplace(std::make_pair(Descriptor->Name, Entity.Pack64()), *std::move(Fields));
+// Text, lists and objects keep their values outside the component, so they can change while its bytes stay the same.
+[[nodiscard]] bool MayChangeElsewhere(const core::FieldDescriptor& Field) {
+    return Field.Kind == core::FieldKind::String || Field.Kind == core::FieldKind::Array ||
+        Field.Kind == core::FieldKind::Object;
+}
+
+struct FieldChange {
+    const world::IComponentPool* Pool = nullptr;
+    u64 Entity = 0;
+    std::shared_ptr<const core::Json> Before;
+    std::shared_ptr<const core::Json> After;
+};
+
+// Finds the components whose fields changed since the last read. While the bytes of a component stay the same, it reads
+// only the fields that can change without them: JSON of the whole world around every system takes minutes.
+class ComponentWatcher final {
+public:
+    [[nodiscard]] std::vector<FieldChange> ReadChanges(const world::World& WorldRef) {
+        std::vector<FieldChange> Changes;
+        ++ReadNumber;
+        for (const core::TypeDescriptor* Descriptor : WorldRef.GetRegisteredComponents()) {
+            const world::IComponentPool* Pool = WorldRef.FindPoolByName(Descriptor->Name);
+            if (Pool == nullptr || Pool->HasWriteOwner()) {
+                continue;
+            }
+            std::unordered_map<u64, LastRead>& PoolReads = LastReads[Descriptor->Name];
+            for (const world::EntityId Entity : Pool->GetDenseEntities()) {
+                const void* Component = Pool->GetRaw(Entity);
+                const std::span Bytes(static_cast<const std::byte*>(Component), Descriptor->SizeBytes);
+                LastRead& Last = PoolReads[Entity.Pack64()];
+                const bool WasThere = Last.ReadNumber + 1u == ReadNumber;
+                Last.ReadNumber = ReadNumber;
+                if (WasThere && std::memcmp(Last.Bytes.data(), Component, Descriptor->SizeBytes) == 0 &&
+                    std::ranges::none_of(Descriptor->Fields, [&](const core::FieldDescriptor& Field) {
+                        return MayChangeElsewhere(Field) &&
+                            Field.ReadJson(Component, core::FieldFilter::All) != (*Last.Fields)[Field.JsonKey];
+                    })) {
+                    continue;
+                }
+                Last.Bytes.assign(Bytes.begin(), Bytes.end());
+                auto Fields = std::make_shared<const core::Json>(
+                    Pool->SerializeEntityJson(Entity, core::FieldFilter::All).value()
+                );
+                if (WasThere && *Fields != *Last.Fields) {
+                    Changes.push_back(FieldChange{Pool, Entity.Pack64(), Last.Fields, Fields});
+                }
+                Last.Fields = std::move(Fields);
             }
         }
+        return Changes;
     }
-    return Snapshot;
-}
+
+private:
+    struct LastRead {
+        u64 ReadNumber = 0;
+        std::vector<std::byte> Bytes;
+        std::shared_ptr<const core::Json> Fields;
+    };
+
+    std::map<std::string, std::unordered_map<u64, LastRead>> LastReads;
+    u64 ReadNumber = 1;
+};
 
 class EngineWriteRecorder final {
 public:
@@ -103,35 +154,30 @@ public:
 private:
     void Observe(const world::SystemDescription& System, bool Finished) {
         const world::World& WorldRef = Engine.GetWorld();
+        const std::vector<FieldChange> Changes = Watcher.ReadChanges(WorldRef);
         if (!Finished) {
-            Before = TakeSnapshot(WorldRef);
             MovedBefore = EntitiesMovedByPhysics(WorldRef);
             return;
         }
-        const WorldSnapshot After = TakeSnapshot(WorldRef);
         const std::set<u64> MovedAfter = EntitiesMovedByPhysics(WorldRef);
         const bool EngineSystem = !IsGameSystem(Engine, System.Name);
-        for (const auto& [Key, Fields] : After) {
-            const auto Previous = Before.find(Key);
-            if (Previous == Before.end() || Fields == Previous->second) {
-                continue;
-            }
-            if (Key.first == TransformName) {
+        for (const FieldChange& Change : Changes) {
+            const core::TypeDescriptor& Type = Change.Pool->GetTypeDescriptor();
+            if (Type.Name == TransformName) {
                 ObserveTransformWrite(
                     System.Name,
-                    Key.second,
-                    MovedBefore.contains(Key.second) || MovedAfter.contains(Key.second)
+                    Change.Entity,
+                    MovedBefore.contains(Change.Entity) || MovedAfter.contains(Change.Entity)
                 );
-            } else if (IsPerEntityOwned(Key.first)) {
-                EntityWriters[Key].insert(ModuleOf(System.Name));
+            } else if (IsPerEntityOwned(Type.Name)) {
+                EntityWriters[{Type.Name, Change.Entity}].insert(ModuleOf(System.Name));
             }
-            if (!EngineSystem || IsPerEntityOwned(Key.first)) {
+            if (!EngineSystem || IsPerEntityOwned(Type.Name)) {
                 continue;
             }
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(Key.first);
-            for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
-                if (Fields[Field.JsonKey] != std::as_const(Previous->second)[Field.JsonKey]) {
-                    Written[Key.first + "." + Field.CppName].insert(System.Name);
+            for (const core::FieldDescriptor& Field : Type.Fields) {
+                if ((*Change.After)[Field.JsonKey] != (*Change.Before)[Field.JsonKey]) {
+                    Written[Type.Name + "." + Field.CppName].insert(System.Name);
                 }
             }
         }
@@ -154,7 +200,7 @@ private:
     }
 
     runtime::Runtime& Engine;
-    WorldSnapshot Before;
+    ComponentWatcher Watcher;
     std::set<u64> MovedBefore;
 };
 
