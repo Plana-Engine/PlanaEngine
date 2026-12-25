@@ -16,8 +16,6 @@ namespace plana::anim {
 
 namespace {
 
-constexpr f32 TeleportSpeedMps = 60.0f;
-
 f32 SmoothRamp(f32 X) noexcept {
     const f32 P = std::clamp(X, 0.0f, 1.0f);
     return P * P * P * ((P * ((P * 6.0f) - 15.0f)) + 10.0f);
@@ -544,10 +542,7 @@ void TrackLocomotionVelocity(
     OutVelocityMps = core::Vec3{0.0f};
     if (State.HasPreviousEntity) {
         OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.PreviousEntityWorld)} / Frame.DeltaSec;
-        if (glm::length(OutVelocityMps) > TeleportSpeedMps) {
-            ResetLocomotionAdjustment(State);
-            OutVelocityMps = core::Vec3{0.0f};
-        } else if (State.HasPreviousVelocity) {
+        if (State.HasPreviousVelocity) {
             OutAccelerationMps2 = (OutVelocityMps - State.PreviousVelocityMps) / Frame.DeltaSec;
         }
         State.PreviousVelocityMps = OutVelocityMps;

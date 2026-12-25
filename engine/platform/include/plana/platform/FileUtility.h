@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,6 +16,18 @@ namespace plana::platform {
 [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
 
 [[nodiscard]] std::string LocalTimeStampForFileName();
+
+// Differs after a write; cheap, because the content is not read.
+struct FileStamp {
+    std::filesystem::file_time_type WriteTime{};
+    u64 SizeBytes = 0;
+
+    [[nodiscard]] bool operator==(const FileStamp&) const = default;
+};
+
+// Nothing when it is not a file. A listed folder's entry often holds the answer already.
+[[nodiscard]] std::optional<FileStamp> ReadFileStamp(const std::filesystem::directory_entry& Entry);
+[[nodiscard]] std::optional<FileStamp> ReadFileStamp(const std::filesystem::path& Path);
 
 [[nodiscard]] core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path);
 [[nodiscard]] core::Result<std::string> ReadFileText(const std::filesystem::path& Path);

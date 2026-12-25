@@ -6,15 +6,45 @@
       "name": "mark",
       "components": {
         "Node": {
-          "border_left_pixels": 1,
           "height": "100%",
           "left": "0%",
-          "padding_left": "3px",
           "position_type": "Absolute",
           "top": "0px"
         },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "line",
+      "components": {
+        "ChildOf": {
+          "parent": "mark"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "100%",
+          "width": "1px"
+        },
         "Panel": {
-          "style": "editor_timeline_mark"
+          "style": "editor_separator"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "components": {
+        "ChildOf": {
+          "parent": "mark"
+        },
+        "Node": {
+          "margin_left": "4px"
         },
         "Text": {
           "key": "editor.text",
@@ -25,10 +55,6 @@
         },
         "UiBind": {
           "bindings": [
-            {
-              "from": "item.left",
-              "to": "Node.left"
-            },
             {
               "from": "item.label",
               "to": "Text.args.text"

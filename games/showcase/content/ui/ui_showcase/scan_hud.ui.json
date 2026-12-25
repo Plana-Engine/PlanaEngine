@@ -1499,8 +1499,7 @@
           "parent": "hit"
         },
         "Text": {
-          "key": "scan_hud.hit_text",
-          "style": "scan_text"
+          "key": "scan_hud.hit_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

@@ -319,7 +319,7 @@ TEST_CASE("Panel style images read from the style files", "[ui][image][style]") 
         );
         REQUIRE(File.has_value());
         const std::vector<core::Json> Files = {std::move(File).value_or(core::Json())};
-        return ui::UiStyles::FromJson(Files);
+        return test::ReadUiStyles(Files);
     };
     const core::Result<ui::UiStyles> Styles =
         Read(R"({"image": "game://ui/frame.png", "slice_pixels": [4, 5, 6, 7], "image_color": "gold"})");

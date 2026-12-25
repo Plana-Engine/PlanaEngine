@@ -3,12 +3,14 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <thread>
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
@@ -119,11 +121,11 @@ struct ImageSize {
     return ImageSize{.Width = std::max(1u, Size.Width / 2u), .Height = std::max(1u, Size.Height / 2u)};
 }
 
-// Writes the area average of the larger image for each texel of the next mip. Texel offsets count from the first
-// component, four components a texel.
+// Writes the area average of the larger image for each texel of the next mip, bands of rows at once. Texel offsets
+// count from the first component, four components a texel.
 template <typename ReadTexelType, typename WriteTexelType>
 void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTexel, WriteTexelType&& WriteTexel) {
-    for (u32 Y = 0; Y < Next.Height; ++Y) {
+    const auto AverageRow = [&](u32 Y) {
         const TexelSpan Rows = SpanUnderTexel(Y, Source.Height, Next.Height);
         for (u32 X = 0; X < Next.Width; ++X) {
             const TexelSpan Columns = SpanUnderTexel(X, Source.Width, Next.Width);
@@ -138,6 +140,19 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
             }
             WriteTexel((static_cast<usize>(Y) * Next.Width + X) * 4u, Sum / WeightSum);
         }
+    };
+    constexpr u32 RowsPerBand = 64;
+    std::vector<std::jthread> Bands;
+    for (u32 First = RowsPerBand; First < Next.Height; First += RowsPerBand) {
+        const u32 End = std::min(First + RowsPerBand, Next.Height);
+        Bands.emplace_back([&AverageRow, First, End] {
+            for (u32 Y = First; Y < End; ++Y) {
+                AverageRow(Y);
+            }
+        });
+    }
+    for (u32 Y = 0; Y < std::min(RowsPerBand, Next.Height); ++Y) {
+        AverageRow(Y);
     }
 }
 

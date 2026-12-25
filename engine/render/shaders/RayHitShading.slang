@@ -20,22 +20,57 @@ uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
     return GiUintBuffers[NonUniformResourceIndex(Globals.IndexBufferBindless)][Index];
 }
 
+// The corners of the triangle a ray hit and how much each one counts at the hit.
+struct HitCorners {
+    uint3 Vertices;
+    uint3 ExtraVertices;
+    float3 Weights;
+};
+
+HitCorners FindHitCorners(GpuSceneGlobals Globals, GpuInstanceData Instance, uint PrimitiveIndex,
+                          float2 Barycentrics) {
+    const uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
+    const uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
+                                LoadIndex(Globals, FirstIndex + 2u));
+    HitCorners Corners;
+    Corners.Vertices = uint3(int3(Indices) + Instance.BaseVertex);
+    Corners.ExtraVertices = Indices + Instance.ExtraVertexBase;
+    Corners.Weights = float3(1.0 - Barycentrics.x - Barycentrics.y, Barycentrics.x, Barycentrics.y);
+    return Corners;
+}
+
+float2 HitUv(GpuSceneGlobals Globals, HitCorners Corners) {
+    return LoadVertexUv(Globals, Corners.Vertices.x) * Corners.Weights.x +
+           LoadVertexUv(Globals, Corners.Vertices.y) * Corners.Weights.y +
+           LoadVertexUv(Globals, Corners.Vertices.z) * Corners.Weights.z;
+}
+
+float4 LoadVertexColor(GpuSceneGlobals Globals, uint ExtraVertex) {
+    return UnpackRgba8Unorm(
+        ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)][ExtraVertex].Color0Rgba8);
+}
+
+// The colour that a drawn picture multiplies the material with.
+float4 HitTint(GpuSceneGlobals Globals, GpuInstanceData Instance, HitCorners Corners) {
+    const uint ExtraColorFlags = InstanceFlagHasExtra | InstanceFlagColor0;
+    if ((Instance.Flags & ExtraColorFlags) != ExtraColorFlags) {
+        return Instance.TintColor;
+    }
+    return Instance.TintColor * (LoadVertexColor(Globals, Corners.ExtraVertices.x) * Corners.Weights.x +
+                                 LoadVertexColor(Globals, Corners.ExtraVertices.y) * Corners.Weights.y +
+                                 LoadVertexColor(Globals, Corners.ExtraVertices.z) * Corners.Weights.z);
+}
+
 // Whether a ray stops at a triangle of a cut-out material, by the same test as in the shadow maps.
 bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
-    const uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    const uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
-                                LoadIndex(Globals, FirstIndex + 2u));
-    const uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
-    const float2 Uv = LoadVertexUv(Globals, Vertices.x) * (1.0 - Barycentrics.x - Barycentrics.y) +
-                      LoadVertexUv(Globals, Vertices.y) * Barycentrics.x +
-                      LoadVertexUv(Globals, Vertices.z) * Barycentrics.y;
+    const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
     const float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
-                            .SampleLevel(Uv * Instance.UvScale, 0.0)
+                            .SampleLevel(HitUv(Globals, Corners) * Instance.UvScale, 0.0)
                             .a *
-                        Material.BaseColorFactor.a * Instance.TintColor.a;
+                        Material.BaseColorFactor.a * HitTint(Globals, Instance, Corners).a;
     return Alpha >= Material.GetAlphaCutoff();
 }
 
@@ -118,11 +153,9 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
-    uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
-                          LoadIndex(Globals, FirstIndex + 2u));
-    uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
-    float3 Weights = float3(1.0 - Barycentrics.x - Barycentrics.y, Barycentrics.x, Barycentrics.y);
+    const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
+    const uint3 Vertices = Corners.Vertices;
+    const float3 Weights = Corners.Weights;
 
     float3 P0 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.x, 0u), 1.0)).xyz;
     float3 P1 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.y, 0u), 1.0)).xyz;
@@ -148,13 +181,11 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     }
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
-    float2 MeshUv = LoadVertexUv(Globals, Vertices.x) * Weights.x + LoadVertexUv(Globals, Vertices.y) * Weights.y +
-                    LoadVertexUv(Globals, Vertices.z) * Weights.z;
-    float2 Uv = SurfaceUv(Globals, Material, MeshUv, HitP, GeomN) * Instance.UvScale;
+    float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
     float3 BaseColor = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
-                       Material.BaseColorFactor.rgb * Instance.TintColor.rgb;
+                       Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *

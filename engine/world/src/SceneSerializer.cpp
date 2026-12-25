@@ -369,7 +369,7 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
 
 namespace {
 
-void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
+void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
     for (core::Json& Entry : Entities.Elements()) {
         core::Json* const Components = Entry.Find("components");
         if (Components == nullptr || !Components->IsObject()) {
@@ -428,12 +428,18 @@ core::Json SceneSerializer::MakeSceneEntry(const World& SourceWorld, EntityId En
     return Full;
 }
 
+void SceneSerializer::DropDefaultFields(const World& ComponentSource, core::Json& Document) {
+    if (core::Json* const Entities = Document.Find("entities")) {
+        DropDefaultFieldsOf(ComponentSource, *Entities);
+    }
+}
+
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
     }
-    DropDefaultFields(ComponentSource, *Entities);
+    DropDefaultFieldsOf(ComponentSource, *Entities);
 
     const std::unordered_map<std::string, usize> NameCounts = CountNames(*Entities);
     std::unordered_map<std::string, std::string> NameOfUuid;
@@ -619,6 +625,7 @@ core::Result<void> SceneSerializer::FromJson(
 
 namespace {
 
+using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::UuidHasher>;
 
 [[nodiscard]] EntriesByUuid IndexEntriesByUuid(const core::Json& SceneJson) {
@@ -643,11 +650,12 @@ using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::Uu
 
 // A patch of its components would leave the old prefab's parts behind and bring in none of the new one's, so an entity
 // whose file entry changed to another prefab (or to or from none) is made again as a whole.
-void DespawnEntitiesOfChangedPrefabs(
+[[nodiscard]] UuidSet DespawnEntitiesOfChangedPrefabs(
     World& Target,
     const std::vector<SceneEntry>& Entries,
     const EntriesByUuid& PreviousEntries
 ) {
+    UuidSet Despawned;
     for (const SceneEntry& Entry : Entries) {
         const EntityId Entity = Target.FindEntityByUuid(Entry.Id);
         if (!Entity.IsValid()) {
@@ -659,9 +667,13 @@ void DespawnEntitiesOfChangedPrefabs(
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
         const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["components"]) != NewPath;
         if (ChangedInFile && LivePath != NewPath) {
+            for (const EntityId Member : Target.CollectWithDescendants(Entity)) {
+                Despawned.insert(Target.GetUuid(Member));
+            }
             Target.Despawn(Entity);
         }
     }
+    return Despawned;
 }
 
 [[nodiscard]] core::Json FindChangedComponents(
@@ -796,13 +808,19 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
     TargetWorld.SetSceneName(File->SceneName);
     TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
-    DespawnEntitiesOfChangedPrefabs(TargetWorld, File->Entities, PreviousEntries);
+    const UuidSet MadeAgain = DespawnEntitiesOfChangedPrefabs(TargetWorld, File->Entities, PreviousEntries);
 
     std::vector<PlacedPrefab> PlacedPrefabs;
     for (const SceneEntry& Entry : File->Entities) {
         const EntityId Existing = TargetWorld.FindEntityByUuid(Entry.Id);
+        const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
+        const bool RemovedInPlayOrEdit =
+            !Existing.IsValid() && PreviousEntry != nullptr && !MadeAgain.contains(Entry.Id);
+        if (RemovedInPlayOrEdit) {
+            continue;
+        }
         core::Result<void> Reloaded = Existing.IsValid()
-            ? PatchEntityFromEntry(TargetWorld, Existing, Entry, FindEntry(PreviousEntries, Entry.Id))
+            ? PatchEntityFromEntry(TargetWorld, Existing, Entry, PreviousEntry)
             : SpawnEntry(TargetWorld, Entry, PlacedPrefabs);
         if (!Reloaded) {
             return Reloaded;
@@ -812,7 +830,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         return Expanded;
     }
 
-    std::unordered_set<core::Uuid, core::UuidHasher> KeptUuids = CollectInstanceMembers(TargetWorld);
+    UuidSet KeptUuids = CollectInstanceMembers(TargetWorld);
     for (const SceneEntry& Entry : File->Entities) {
         KeptUuids.insert(Entry.Id);
     }

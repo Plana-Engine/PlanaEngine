@@ -40,6 +40,8 @@ struct SequenceTrack {
     // Audio tracks only: the volume setting they follow; Music when left out.
     std::optional<audio::SoundCategory> SoundCategory;
     f32 OffsetSec = 0.0f;
+    // Only for a preview: what stands in for an entity that the game spawns and binds while it plays.
+    core::PrefabPath PreviewPrefab;
 };
 
 struct SequenceDescription {

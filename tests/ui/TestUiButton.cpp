@@ -44,7 +44,7 @@ constexpr const char* Menu = R"({
       "UiAction": {"name": "menu.resume"}}},
     {"name": "resume_label", "components": {
       "Node": {},
-      "Text": {"key": "menu.resume", "style": "button"},
+      "Text": {"key": "menu.resume"},
       "ChildOf": {"parent": "resume"}}},
     {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
@@ -380,10 +380,21 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
 
     Test.Update();
     const world::EntityId Label = Test.Find("resume_label");
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "button"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "button"_id);
     Test.Pointer(OnResume, false, false, false);
     Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "title"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+}
+
+TEST_CASE("A button's text that names a style of its own keeps it", "[ui][button]") {
+    MenuWorld Test;
+    const world::EntityId Label = Test.Find("resume_label");
+    Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style = "title"_id;
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+    Test.Pointer(OnResume, false, false, false);
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
 }
 
 TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {
@@ -558,4 +569,22 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     CHECK(Log().Resumed == 1u);
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
+}
+
+TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
+    MenuWorld Test;
+    core::Json Overlapping = Parse(Menu);
+    core::Json& Entities = Overlapping["entities"];
+    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    const auto Click = [&Test] {
+        return Test.Pointer(core::Vec2{200.0f, 150.0f}, true, false, true).Actions;
+    };
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+
+    std::swap(Entities[0], Entities[2]);
+    REQUIRE(Test.Ui.ReloadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
 }

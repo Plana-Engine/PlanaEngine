@@ -39,7 +39,12 @@ struct MountEntry {
     i32 Priority = 0;
     bool Writable = false;
     std::shared_ptr<const PakIndex> Pak{};
+    // A build copies content beside the executable. While the folder it was copied from is mounted too, only what the
+    // cooker wrote into the copy counts: a file deleted at the source is gone, not back as the build left it.
+    bool CookedOnly = false;
 };
+
+constexpr std::string_view CookedFolder = "cooked/";
 
 struct FileLocation {
     std::filesystem::path PhysicalPath;
@@ -61,6 +66,9 @@ std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
 }
 
 std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_view Subpath) {
+    if (Entry.CookedOnly && !Subpath.starts_with(CookedFolder)) {
+        return std::nullopt;
+    }
     if (Entry.Pak == nullptr) {
         return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
     }
@@ -332,6 +340,15 @@ struct VirtualFileSystem::ImplState {
         return RepoRoot;
     }
 
+    void HideCopiesOfSourceContentUnlocked() {
+        for (MountEntry& Copy : Mounts) {
+            Copy.CookedOnly = Copy.Priority == MountPriority::BesideExecutable && Copy.Pak == nullptr &&
+                IsContentRootAlias(Copy.Alias) && std::ranges::any_of(Mounts, [&Copy](const MountEntry& Source) {
+                                  return Source.Alias == Copy.Alias && Source.Priority == MountPriority::SourceTree;
+                              });
+        }
+    }
+
     [[nodiscard]] std::filesystem::path FindCaptureFolder(const std::filesystem::path& RepoRoot) const {
         if (!Config.CaptureDirectory.empty()) {
             return Utf8ToPath(Config.CaptureDirectory);
@@ -369,6 +386,7 @@ struct VirtualFileSystem::ImplState {
             if (Existing.Alias == Alias && Existing.PhysicalRoot == NormalizedRoot) {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
+                Existing.CookedOnly = false;
                 SortMountsUnlocked();
                 return;
             }
@@ -433,6 +451,7 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     );
     Impl->MountPackagesUnlocked();
     const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
+    Impl->HideCopiesOfSourceContentUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
@@ -612,15 +631,18 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         if (!std::filesystem::is_directory(Physical, Ec)) {
             continue;
         }
+        std::set<std::string> InMount;
         if (Recursive) {
-            ListLooseFiles<std::filesystem::recursive_directory_iterator>(
-                Physical,
-                Folder->LogicalPrefix,
-                LogicalPaths
-            );
+            ListLooseFiles<std::filesystem::recursive_directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         } else {
-            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, LogicalPaths);
+            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         }
+        if (Entry.CookedOnly) {
+            std::erase_if(InMount, [Cooked = Entry.Alias + "://" + std::string(CookedFolder)](const std::string& Path) {
+                return !Path.starts_with(Cooked);
+            });
+        }
+        LogicalPaths.merge(InMount);
     }
     std::erase_if(LogicalPaths, [&](const std::string& Path) {
         return !Path.ends_with(SuffixFilter);
@@ -770,6 +792,7 @@ core::Json VirtualFileSystem::Inspect() const {
             {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
             {"priority", Entry.Priority},
             {"writable", Entry.Writable},
+            {"cooked_only", Entry.CookedOnly},
             {"pak", Entry.Pak != nullptr},
         });
     }

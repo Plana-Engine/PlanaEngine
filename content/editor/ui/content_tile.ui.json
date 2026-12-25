@@ -6,21 +6,22 @@
       "name": "tile",
       "components": {
         "Button": {
-          "style": "editor_item"
+          "style": "editor_tile"
         },
         "DragSource": {
           "payload": ""
         },
         "Node": {
-          "align_items": "Center",
+          "align_items": "Stretch",
+          "border_radius_pixels": [5, 5, 5, 5],
           "flex_direction": "Column",
-          "height": "116px",
-          "margin_bottom": "4px",
-          "margin_right": "4px",
-          "width": "124px"
+          "height": "156px",
+          "margin_bottom": "8px",
+          "margin_right": "8px",
+          "width": "112px"
         },
         "Panel": {
-          "style": "row"
+          "style": "editor_card"
         },
         "UiAction": {
           "name": "editor.content_tile"
@@ -43,10 +44,11 @@
         },
         "Node": {
           "align_items": "Center",
+          "border_radius_pixels": [5, 5, 0, 0],
           "flex_shrink_factor": 0,
-          "height": "76px",
+          "height": "100px",
           "justify_content": "Center",
-          "width": "76px"
+          "width": "100%"
         },
         "Panel": {
           "style": "editor_field"
@@ -86,6 +88,7 @@
           "parent": "picture"
         },
         "Node": {
+          "border_radius_pixels": [5, 5, 0, 0],
           "height": "100%",
           "left": "0px",
           "position_type": "Absolute",
@@ -106,20 +109,45 @@
       }
     },
     {
+      "name": "strip",
+      "components": {
+        "ChildOf": {
+          "parent": "tile"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "3px"
+        },
+        "Panel": {
+          "style": "editor_asset_prefab"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.kind_style",
+              "to": "Panel.style"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "label_box",
       "components": {
         "ChildOf": {
           "parent": "tile"
         },
         "Node": {
-          "align_items": "Center",
+          "align_items": "FlexStart",
           "flex_direction": "Column",
           "flex_shrink_factor": 0,
-          "height": "36px",
-          "margin_top": "2px",
+          "height": "34px",
+          "margin_top": "4px",
           "overflow_x": "Clip",
           "overflow_y": "Clip",
-          "width": "120px"
+          "padding_left": "6px",
+          "padding_right": "4px",
+          "width": "100%"
         }
       }
     },
@@ -131,20 +159,58 @@
         },
         "Node": {
           "flex_shrink_factor": 0,
-          "max_width": "120px"
+          "max_width": "102px"
         },
         "Text": {
           "key": "editor.text",
           "style": "editor_body"
         },
         "TextLayout": {
-          "justify": "Center"
+          "justify": "Left"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "item.label",
               "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "kind_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tile"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "padding_left": "6px"
+        }
+      }
+    },
+    {
+      "name": "kind",
+      "components": {
+        "ChildOf": {
+          "parent": "kind_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.asset.prefab",
+          "style": "editor_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.kind",
+              "to": "Text.key"
             }
           ]
         }
@@ -163,6 +229,7 @@
         "Node": {
           "border_bottom_pixels": 1,
           "border_left_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "left": "0px",
@@ -172,7 +239,7 @@
           "padding_right": "8px",
           "padding_top": "4px",
           "position_type": "Absolute",
-          "top": "116px"
+          "top": "156px"
         },
         "Panel": {
           "style": "editor_popup"

@@ -673,16 +673,14 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     const std::vector<core::Uuid> SourceVertexMorphHashes =
         Layout.HasMorph ? HashMorphDeltasPerVertex(Input, Layout.MorphTargetCount) : std::vector<core::Uuid>{};
 
-    std::vector<RawSubmeshInput> SubmeshInputs = Input.Submeshes;
-    if (SubmeshInputs.empty()) {
-        SubmeshInputs.push_back(
-            RawSubmeshInput{
-                .FirstIndex = 0,
-                .IndexCount = static_cast<u32>(Input.Indices.size()),
-                .MaterialSlot = 0,
-            }
-        );
-    }
+    const RawSubmeshInput WholeMesh{
+        .FirstIndex = 0,
+        .IndexCount = static_cast<u32>(Input.Indices.size()),
+        .MaterialSlot = 0,
+    };
+    const std::span<const RawSubmeshInput> SubmeshInputs = Input.Submeshes.empty()
+        ? std::span<const RawSubmeshInput>(&WholeMesh, 1u)
+        : std::span<const RawSubmeshInput>(Input.Submeshes);
 
     MergedMesh Merged;
     Merged.Submeshes.reserve(SubmeshInputs.size());
@@ -706,7 +704,6 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     Result.Header.TotalVertexCount = static_cast<u32>(Merged.Vertices.Base.size());
     Result.Header.TotalIndexCount = static_cast<u32>(Merged.Indices.size());
     Result.Header.SubmeshCount = static_cast<u32>(Merged.Submeshes.size());
-    Result.Header.MaterialSlotCount = static_cast<u32>(Input.MaterialSlotPaths.size());
     Result.Header.VertexFlags = FindCookedVertexFlags(Input, Layout);
     Result.Header.MorphTargetCount = Layout.HasMorph ? Layout.MorphTargetCount : 0u;
     std::vector<asset::SubmeshBinaryDescription> CookedSubmeshes = Merged.Submeshes;

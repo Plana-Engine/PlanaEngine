@@ -100,10 +100,11 @@ bool ApplyTickRequests(
             }
         }
         const bool DriveSent = Sent != Requests.Drives.end();
-        if (Advancing) {
+        // A paused tick keeps the last drive, so the frames drawn until the next tick show the same pose.
+        if (Advancing || DriveSent) {
             Run.ExternalDriveApplied = DriveSent;
         }
-        ExternalDrive = DriveSent || Run.ExternalDriveApplied;
+        ExternalDrive = Run.ExternalDriveApplied;
 
         if (const auto Action = Requests.Actions.find(Entity);
             Action != Requests.Actions.end() && CanPlayAction(Graph, GraphPlayer, Action->second)) {
@@ -302,7 +303,8 @@ struct AnimationEngine::ImplState {
         return Pair;
     }
 
-    // Without a clip while the clip or the skeleton it was made for is still loading.
+    // Without a clip while the clip or the skeleton it was made for is still loading, and when one of them failed to
+    // load.
     ResolvedClipRef ResolveClipWithRetarget(
         asset::AssetManager& Assets,
         ClipLeaseSlot& Slot,
@@ -323,6 +325,7 @@ struct AnimationEngine::ImplState {
             Slot.Path = std::string(LogicalPath);
             Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
             Slot.SourceAvatar.reset();
+            Slot.RetargetFailureLogged = false;
         } else if (WaitIfLoading && ClipState == asset::AssetLoadState::Loading) {
             Assets.Wait(Slot.Lease.Get());
         }
@@ -330,15 +333,28 @@ struct AnimationEngine::ImplState {
             return Out;
         }
         Out.Clip = Assets.GetAnimation(Slot.Lease.Get());
-        if (!Out.Clip || Out.Clip->SourceAvatarPath.empty() || TargetAvatar == nullptr) {
+        Out.LoadFailed = Assets.GetState(Slot.Lease.Get()) == asset::AssetLoadState::Failed;
+        if (!Out.Clip || Out.Clip->SourceAvatarPath.empty()) {
             return Out;
         }
 
         const std::string& AvatarPath = Out.Clip->SourceAvatarPath;
         const asset::HumanoidAvatarPtr& SourceAvatar = ResolveSourceAvatar(Assets, Slot, AvatarPath);
-        if (!SourceAvatar || SourceAvatar->SkeletonLogicalPath.empty() ||
-            SourceAvatar->SkeletonLogicalPath == TargetSkeleton.LogicalPath) {
+        if (SourceAvatar && SourceAvatar->SkeletonLogicalPath == TargetSkeleton.LogicalPath) {
             return Out;
+        }
+        if (!SourceAvatar || SourceAvatar->SkeletonLogicalPath.empty() || TargetAvatar == nullptr) {
+            // Its joint numbers mean other joints here, so it cannot play as it is.
+            if (!std::exchange(Slot.RetargetFailureLogged, true)) {
+                PLANA_LOG_ERROR(
+                    "Clip '{}' does not play on skeleton '{}': it was made for avatar '{}', and {}",
+                    LogicalPath,
+                    TargetSkeleton.LogicalPath,
+                    AvatarPath,
+                    TargetAvatar == nullptr ? "this skeleton has no avatar" : "that avatar names no skeleton that loads"
+                );
+            }
+            return ResolvedClipRef{.LoadFailed = true};
         }
         Out.SourceSkeleton = LoadSkeleton(
             Assets,
@@ -348,7 +364,8 @@ struct AnimationEngine::ImplState {
             WaitIfLoading
         );
         if (!Out.SourceSkeleton) {
-            return {};
+            const asset::AssetLoadState SkeletonState = Assets.GetState(Slot.SourceSkeletonLease.Get());
+            return ResolvedClipRef{.LoadFailed = SkeletonState == asset::AssetLoadState::Failed};
         }
         // The avatar finds its joints once its skeleton is loaded.
         const RetargetPairKey PairKey{
@@ -732,6 +749,7 @@ struct AnimationEngine::ImplState {
         BindPoseSettings(TargetWorld, Item);
         if (Transform != nullptr) {
             Item.EntityWorldPosition = Transform->Position;
+            Item.PositionOnGround = Transform->Position.Translated(-Item.Input->GroundTravelM);
             Item.EntityWorldRotation = Transform->Rotation;
             Item.EntityWorldScale = Transform->Scale;
             Item.EntityTeleportSerial = Transform->TeleportSerial;

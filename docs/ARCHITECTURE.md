@@ -68,7 +68,7 @@ flowchart TD
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
     Gameplay --> AI & Anim & Water
-    RenderExtract --> Render & Physics & Anim & Particles
+    RenderExtract --> Render & Water & Anim & Particles
     AI --> Navigation --> Physics
     Water --> Physics
     Physics & Anim --> World & Asset
@@ -104,12 +104,12 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
 | `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
-| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
+| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `audio`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
 | `plana::launcher_lib` | Installs and updates released engines | `core`, `platform` |
 | `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
@@ -148,7 +148,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://config/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
-  Editor도 저장되는 곳으로 나눕니다: World Settings는 씬에 저장되는 룩, Project Settings 창은 `config/`에 저장되는 튜닝입니다.
+  Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `config/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.
@@ -195,6 +195,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
+- **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`base_prefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
+  엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `removed_entities`와 `removed_components`에 적습니다.
+  원본에 없는 것을 가리키면 오타와 구별할 수 없으므로 오류입니다.
+  변형은 읽을 때 온전한 프리팹으로 채워지므로 스폰, 씬, 세이브는 변형을 따로 알지 못합니다.
+  프리팹 안에 다른 프리팹을 넣거나 씬의 인스턴스마다 값을 바꾸는 기능은 없습니다: 값이 다르면 변형을 만듭니다.
 - **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `double`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `float`가 됩니다.
   셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점(`physics::NavigationGeometry`)에서 잰 `float`입니다.
 - **축** (AGENTS.md 규칙 `axis-convention`): 외부 모델은 쿠커가 한 번만 돌리고, 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
@@ -292,7 +297,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **플레이어 설정**: 설정 화면에서 고르는 값은 세이브·튜닝과 따로 `save://settings.json`에 있고 요청으로만 바꿉니다.
   그래픽 품질은 `render` 튜닝을 고치지 않고 그 위에 상한만 씌웁니다.
 - **Hot Reload와 Fast Restart**: 데이터·셰이더·UI는 Hot Reload로 바로 반영합니다.
-  게임 콘텐츠의 원본 모델·텍스처·사운드가 바뀌면 그 파일만 `plana_cooker`로 다시 쿠킹하고, 매니페스트를 다시 읽을 때 쓰던 에셋을 새 것으로 바꿉니다.
+  게임과 엔진 콘텐츠의 원본 모델·텍스처·사운드가 바뀌면 그 파일만 `plana_cooker`로 다시 쿠킹하고, 매니페스트를 다시 읽을 때 쓰던 에셋을 새 것으로 바꿉니다.
   바뀐 에셋을 쥐고 있던 리스는 `Unloaded`가 되므로, 에셋에서 만든 것(GPU 사본, 충돌 모양, 포즈 캐시)을 들고 있는 쪽은 그때 다시 만듭니다.
   C++는 켠 채로 빌드해 성공했을 때만 게임 DLL을 바꾸거나 프로세스를 다시 띄우고, 월드를 JSON으로 저장·복원해 이어 갑니다(`engine_rebuild_restart`).
   새 게임 DLL은 시험용 `World`에서 등록과 씬 읽기까지 성공해야 넘겨받고, 실패하면 게임은 쓰던 코드로 그대로 이어지며 AI가 이유를 받습니다.
@@ -327,13 +332,14 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **프리팹 편집**: 프리팹은 따로 만든 편집기가 아니라 `scene_load`로 연 씬과 같은 길을 씁니다.
   둘레의 조명·바닥·카메라(`PreviewStage`)는 실행 중 생성 엔티티라 어떤 저장에도 들어가지 않습니다.
   루트의 `Transform`은 놓인 인스턴스마다 다르므로 여기서 고칠 수 없습니다.
+  변형은 원본의 부분까지 모두 보이게 열리고 다른 값만 저장되며, 변형을 깨뜨리는 원본 저장은 거절합니다.
 - **파티클 편집**: 파티클도 `scene_load`로 파일 하나만 열고, 같은 `PreviewStage` 위에서 바로 재생됩니다.
   효과는 엔티티가 아니라 파일의 값이라 변경 세트에 들어가지 않습니다: 머티리얼처럼 켠 채로 바꾸고(`particle_patch`) 저장할 때만 파일에 씁니다.
   이미터는 이름, 모듈은 종류로 가리키므로 순서가 바뀌어도 같은 값을 고칩니다.
   저장 안 된 값이 있으면 디스크에서 바뀐 파일로 덮지 않고, 저장도 그 파일을 덮어쓰지 않습니다.
 - **짧은 녹화** (`render_record`): 뷰포트에 보이는 그림을 고정 간격으로 녹화해 시간별 그림 한 장과 MP4를 만들고, Editor의 녹화 버튼과 에이전트가 같은 녹화기를 씁니다.
   프레임은 ffmpeg의 표준 입력으로 바로 보내고, 창에서는 실제 시간보다 빨리 가지 않아 사람이 플레이하면서 녹화할 수 있습니다.
-  30초까지이고 소리는 담지 않습니다.
+  30초까지이고, 게임 소리는 영상에 담기며 듣지 못하는 AI를 위해 크기, 좌우, 음역이 숫자로도 나옵니다.
   MP4와 그림 파일에는 캡처 PNG와 같은 재현 정보에 더해 0.1초 간격의 카메라·게임 시간·프레임 시간·움직인 엔티티의 위치, 입력, 로그, 리플레이가 들어 있습니다.
   영상만 받은 에이전트는 `capture_read`의 `at_sec`로 문제가 난 순간을 읽고, `replay_play`로 같은 플레이를 다시 돌린 뒤 `sim_rewind`로 그 순간의 모든 상태를 봅니다.
 - **비정상 종료 뒤 복구** (`scene_recover`): Editor는 저장 안 된 편집(씬, tuning, 머티리얼, 파티클)을 AI Chat 상태 폴더의 파일에 최대 1초 간격으로 베껴 두고 정상 종료할 때 지웁니다.
@@ -342,6 +348,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   다시 켜진 실행이 1분을 못 버티고 또 크래시 나면 멈추므로, 시작하자마자 나는 크래시가 끝없이 반복되지 않습니다.
 - **편집/플레이 분리** (`sim_stop`): Stop은 플레이를 시작한 씬을 다시 불러오고 저장 안 된 편집을 얹습니다.
   시뮬레이션이 바꾼 것은 사라지고, 플레이 중에 명령으로 한 편집은 남습니다.
+- **난수 시드**: 사람이 창이나 Editor에서 하는 플레이는 시작할 때마다(Editor는 Stop마다) 새 시드를 뽑고, 에이전트·스크립트·headless 실행은 고정 시드를 써서 고치기 전후를 비교할 수 있습니다.
+  프로젝트 설정에는 두지 않습니다: 개발 중에 고정한 값이 그대로 배포되기 쉽습니다.
+  시드는 로그, 캡처 메타데이터, 크래시 리포트, 리플레이에 남고 `--seed`로 다시 씁니다.
+- **컷신 미리 보기** (`sequence_preview`): 편집 중에 게임을 시작하지 않고 `.sequence.json`의 한 순간을 보여 줍니다.
+  시뮬레이션은 멈춘 채로 두고, 재생할 때도 시퀀스의 시계·소리·애니메이션만 움직입니다(`FixedTime::PreviewsSequence`).
+  컷신이 움직인 값은 따로 되돌리지 않고 Stop과 같은 길로 씬을 다시 불러와 버리므로, 저장에도 이어지는 플레이에도 남지 않습니다.
+  게임이 플레이 중에 만들어 연결하는 대상은 트랙의 `preview_prefab`이 대신 보여 줍니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 기록한 입력을 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
   리플레이는 씬 시작부터, 되감기는 플레이 중 게임 시간 몇 초마다 메모리에 남긴 키프레임 중 목표 직전 것부터 돌리고, 맞는 키프레임이 없거나 복원이 거절되면 씬 시작부터 돌립니다.
@@ -353,12 +366,18 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
-- **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **엔진 도움말**: 내용은 [help.md](../content/editor/ui/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
+  컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
+  PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
+  목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
+  로그인은 에이전트가 알려 주는 방식을 채팅의 버튼으로 시작하고, 계정 정보는 에이전트만 가집니다.
   AI가 일하는 중에 생긴 경고·에러는 MCP 도구 응답에 함께 싣고, 쉬는 중에는 바뀐 파일(에셋, 셰이더, JSON)이 반영되지 못했을 때만 엔진이 먼저 말을 겁니다.
-  에이전트 세션은 중계 `scripts/dev/plana_mcp.py`로 붙고, 세션 하나가 엔진 하나를 점유합니다.
+  채팅의 에이전트는 엔진의 에이전트 서버에 MCP over HTTP로 바로 붙고(요청마다 토큰, 웹 페이지의 요청은 거절), 저장소에서 연 에이전트 세션은 중계 `scripts/dev/plana_mcp.py`로 붙습니다.
+  어느 쪽이든 세션 하나가 엔진 하나를 점유합니다.
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
@@ -380,7 +399,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
   래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
-- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
+- **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
+  게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
+  물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
+- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
@@ -393,6 +415,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 - **게임 로직은 C++ 하나**: 스크립트 VM 없이 AI가 한 언어로 디버깅하고, 빠른 반복은 튜닝 JSON과 게임 DLL 교체가 맡습니다.
 - **Debug에서도 핵심 모듈은 최적화** (`plana_optimize_in_debug`): 실행기가 Debug 빌드로 씬을 열므로 Debug에서도 60 FPS여야 합니다.
+- **PC 빌드는 컴파일 결과를 worktree끼리 나눠 씀** (`cmake/CompilerCache.cmake`): 병렬 컴파일이 이미 CPU를 다 쓰므로 같은 것을 다시 컴파일하지 않는 것이 가장 빠릅니다.
 - **플랫폼**: Windows 창과 Headless, Linux는 Headless입니다(서버 후보, 창은 실험적).
 - **영상은 AV1**: 로열티 없는 코덱이고 같은 파일로 하드웨어 디코딩으로 옮길 수 있습니다.
 
@@ -427,7 +450,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 잘못 나간 배포본 되돌리기 | main에서 되돌린 뒤 `Release`를 수동 실행 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
-| 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
+| 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 

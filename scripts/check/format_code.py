@@ -2,7 +2,7 @@
 """Formats (or checks) the repository's tracked files. The one place that knows which formatter a file gets:
 
     C++                 clang-format, .clang-format
-    JSON data files     scripts/check/format_json.py (canonical layout; content/, games/, tests/scenes/)
+    JSON data files     scripts/check/format_json.py (canonical layout; content/, games/, tests/content/)
     Markdown            scripts/check/format_markdown.py (one sentence per line)
     Python              ruff format and ruff check (pyproject.toml), and scripts/check/check_python_names.py
                         (banned abbreviations: reported, never rewritten)

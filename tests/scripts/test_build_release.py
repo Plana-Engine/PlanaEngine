@@ -19,6 +19,7 @@ GAME = {
     "display_name": "Sample",
     "description": "",
     "executable": "plana_sample",
+    "default_language": "ko",
     "default_scene": "game://a.scene.json",
 }
 
@@ -37,6 +38,10 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "content/scenes/a.scene.json", "{}")
         write(self.root / "games/sample/content/a.scene.json", "{}")
         write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
+        for name in build_release.GAMES_FOR_ALL:
+            blank = GAME | {"name": name, "executable": "plana_blank"}
+            write(self.root / f"games/{name}/plana_project.json", json.dumps(blank))
+            write(self.root / f"games/{name}/content/a.scene.json", "{}")
         for name in build_release.UNRELEASED_GAMES:
             write(self.root / f"games/{name}/plana_project.json", json.dumps(GAME | {"name": name}))
             write(self.root / f"games/{name}/content/a.scene.json", "{}")
@@ -45,7 +50,14 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "content/untracked.txt", "left behind by someone")
         write(self.root / "content/cooked/a.passet", "cooked")
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
-        for name in ["plana.exe", "plana_cooker.exe", "plana_sample.exe", "plana_tests.exe", "slang.dll"]:
+        for name in [
+            "plana.exe",
+            "plana_cooker.exe",
+            "plana_sample.exe",
+            "plana_blank.exe",
+            "plana_tests.exe",
+            "slang.dll",
+        ]:
             write(self.folder / "bin" / name, name)
         write(self.folder / "bin/shaders/pbr.slang", "shader")
         write(self.folder / "libraries/share/yoga/copyright", "notice")
@@ -72,24 +84,49 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(
             paths,
             {
-                "program": ["plana.exe", "plana_cooker.exe", "plana_sample.exe", "shaders/pbr.slang"],
+                "program": ["plana.exe", "plana_blank.exe", "plana_cooker.exe", "shaders/pbr.slang"],
                 "libraries": ["licenses/third_party/yoga.txt", "slang.dll", "vcruntime140.dll"],
                 "content": ["content/scenes/a.scene.json"],
                 "cooked": ["content/cooked/a.passet"],
+                "sample_program": ["plana_sample.exe"],
                 "sample": ["games/sample/content/a.scene.json", "games/sample/content/cooked/b.passet"],
+                "template_3d": ["games/template_3d/content/a.scene.json"],
             },
         )
-        self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
+        self.assertEqual(
+            {product["name"]: product["packs"] for product in manifest["products"]},
+            {"editor": [], "sample": ["sample_program", "sample"], "template_3d": []},
+        )
         self.assertEqual(manifest["notes"], ["one", "two"])
         with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
             self.assertEqual(archive.getnames(), paths["sample"])
+
+    def test_every_scene_of_a_game_with_levels_is_a_product(self) -> None:
+        game = GAME | {"name": "showcase", "display_name": "Showcase", "executable": "plana_showcase"}
+        texts = {"level.ui": "UI", "level.ui.note": "Screens", "level.toon": "Toon", "level.toon.note": "Anime"}
+        content = self.root / "games/showcase/content"
+        for level in ["ui", "toon"]:
+            write(content / f"scenes/{level}.scene.json", "{}")
+        write(content / "localization/ko.json", json.dumps(texts))
+        products = {product["name"]: product for product in build_release.game_products(self.root, game)}
+        self.assertEqual(list(products), ["showcase_toon", "showcase_ui"])
+        toon = products["showcase_toon"]
+        self.assertEqual((toon["display_name"], toon["description"]), ("Toon Showcase", "Anime"))
+        self.assertEqual(toon["default_scene"], "game://scenes/toon.scene.json")
+        self.assertEqual(toon["packs"], ["showcase_program", "showcase"])
+
+    def test_every_level_of_this_repository_has_its_texts(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for game in build_release.read_released_games(root):
+            for product in build_release.game_products(root, game):
+                self.assertTrue(product["display_name"], product["name"])
 
     def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
         self.build("1")
         write(self.root / "content/scenes/a.scene.json", '{"changed": 1}')
         manifest = self.build("2", self.folder / "1/manifest.json")
         tags = {pack["name"]: pack["archive"]["release_tag"] for pack in manifest["packs"]}
-        self.assertEqual(tags, {"program": "v1", "libraries": "v1", "content": "v2", "cooked": "v1", "sample": "v1"})
+        self.assertEqual({name for name, tag in tags.items() if tag == "v2"}, {"content"})
         self.assertTrue((self.folder / "2/content.tar.gz").exists())
         self.assertFalse((self.folder / "2/program.tar.gz").exists())
 

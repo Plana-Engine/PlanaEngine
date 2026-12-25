@@ -200,12 +200,16 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     const f32 OpenGain = 0.25f * (26.0f / 29.0f);
     CHECK(test::ValueOf(Behind["gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
     CHECK(test::ValueOf(Behind["low_pass_hz"].AsF32()) == Catch::Approx(1000.0f));
-    CHECK(test::ValueOf(Starting["gain"].AsF32()) < OpenGain);
-    CHECK(test::ValueOf(Starting["gain"].AsF32()) > OpenGain * 0.251189f);
+    CHECK(test::ValueOf(Starting["gain"].AsF32()) == Catch::Approx(OpenGain * 0.251189f));
+    CHECK(test::ValueOf(Starting["low_pass_hz"].AsF32()) == Catch::Approx(1000.0f));
 
     REQUIRE(World.IsAlive(Wall));
     World.Despawn(Wall);
-    REQUIRE(Engine.StepFrames(12) == 12ULL);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    const core::Json Opening = OnlyStream(Engine);
+    CHECK(test::ValueOf(Opening["gain"].AsF32()) < OpenGain);
+    CHECK(test::ValueOf(Opening["gain"].AsF32()) > OpenGain * 0.251189f);
+    REQUIRE(Engine.StepFrames(10) == 10ULL);
     const core::Json Open = OnlyStream(Engine);
     CHECK(test::ValueOf(Open["gain"].AsF32()) == Catch::Approx(OpenGain));
     CHECK(test::ValueOf(Open["low_pass_hz"].AsF32()) > 15000.0f);

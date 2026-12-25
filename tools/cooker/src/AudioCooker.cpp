@@ -161,14 +161,6 @@ using OpusEncoderOwner = std::unique_ptr<OpusEncoder, OpusEncoderDeleter>;
     return Encoder;
 }
 
-// Each packet is stored as its 16-bit length and its bytes.
-struct OpusStream {
-    std::vector<u8> Packets;
-    std::vector<asset::AudioSeekEntryBinaryDescription> SeekTable;
-    // The bytes before the second seek point, which is as much as a player loads ahead.
-    u32 PreloadHeadBytes = 0;
-};
-
 // The samples of one packet, with silence past the end of the audio.
 void CopyPacketSamples(const DecodedAudio& Audio, u64 FirstFrame, std::span<f32> OutSamples) {
     const usize First = std::min<usize>(FirstFrame * Audio.Channels, Audio.Samples.size());
@@ -177,22 +169,18 @@ void CopyPacketSamples(const DecodedAudio& Audio, u64 FirstFrame, std::span<f32>
     std::fill(Copied.out, OutSamples.end(), 0.0f);
 }
 
-[[nodiscard]] core::Result<OpusStream> EncodePackets(OpusEncoder& Encoder, const DecodedAudio& Audio, u32 PacketCount) {
+// Each packet is stored as its 16-bit length and its bytes.
+[[nodiscard]] core::Result<std::vector<u8>> EncodePackets(
+    OpusEncoder& Encoder,
+    const DecodedAudio& Audio,
+    u32 PacketCount
+) {
     constexpr u32 FramesPerPacket = asset::PaudioOpusFramesPerPacket;
-    OpusStream Stream;
+    std::vector<u8> Packets;
     std::vector<f32> PacketSamples(static_cast<usize>(FramesPerPacket) * Audio.Channels);
     std::array<u8, 4000> PacketBuffer{};
     for (u32 Packet = 0; Packet < PacketCount; ++Packet) {
         const u64 FirstFrame = static_cast<u64>(Packet) * FramesPerPacket;
-        if ((Packet % asset::PaudioSeekIntervalPackets) == 0u) {
-            Stream.SeekTable.push_back(
-                asset::AudioSeekEntryBinaryDescription{
-                    .EncodedFrame = FirstFrame,
-                    .PacketIndex = Packet,
-                    .ByteOffset = static_cast<u32>(Stream.Packets.size()),
-                }
-            );
-        }
         CopyPacketSamples(Audio, FirstFrame, PacketSamples);
         const opus_int32 Bytes = opus_encode_float(
             &Encoder,
@@ -208,15 +196,13 @@ void CopyPacketSamples(const DecodedAudio& Audio, u64 FirstFrame, std::span<f32>
             );
         }
         const auto Length = static_cast<u16>(Bytes);
-        AppendBytes(Stream.Packets, &Length, sizeof(Length));
-        AppendBytes(Stream.Packets, PacketBuffer.data(), Length);
-        if (Stream.Packets.size() > 0xFFFFFFFFu) {
+        AppendBytes(Packets, &Length, sizeof(Length));
+        AppendBytes(Packets, PacketBuffer.data(), Length);
+        if (Packets.size() > 0xFFFFFFFFu) {
             return core::Fail(core::ErrorCode::Unsupported, "encoded audio is too large");
         }
     }
-    Stream.PreloadHeadBytes =
-        Stream.SeekTable.size() > 1u ? Stream.SeekTable[1].ByteOffset : static_cast<u32>(Stream.Packets.size());
-    return Stream;
+    return Packets;
 }
 
 }  // namespace
@@ -247,29 +233,22 @@ core::Result<CookedAudio> CookAudioData(
         return core::Fail(core::ErrorCode::Unsupported, "audio is too long");
     }
     const auto PacketCount = static_cast<u32>(WantedPackets);
-    const core::Result<OpusStream> Stream = EncodePackets(**Encoder, Audio, PacketCount);
-    if (!Stream) {
-        return core::Fail(Stream.error());
+    const core::Result<std::vector<u8>> Packets = EncodePackets(**Encoder, Audio, PacketCount);
+    if (!Packets) {
+        return core::Fail(Packets.error());
     }
 
     const asset::AudioHeaderBinaryDescription Header{
         .SampleRateHz = core::AudioSampleRateHz,
         .ChannelCount = static_cast<u16>(Audio.Channels),
         .EncodingKind = static_cast<u8>(asset::AudioEncodingKind::RawOpus),
-        .IsStreaming = 1u,
         .TotalFrames = TotalFrames,
         .PreSkipSamples = PreSkip,
         .PreRollMs = asset::PaudioPreRollMs,
-        .SeekTableEntryCount = static_cast<u32>(Stream->SeekTable.size()),
-        .PreloadHeadBytes = Stream->PreloadHeadBytes,
     };
-    const std::array<asset::AssetChunkWriteInput, 3> Chunks = {{
+    const std::array<asset::AssetChunkWriteInput, 2> Chunks = {{
         {.ChunkId = asset::ChunkAudioHeader, .Payload = core::BytesOf(Header)},
-        {.ChunkId = asset::ChunkAudioSeekTable, .Payload = core::BytesOfArray(Stream->SeekTable)},
-        {.ChunkId = asset::ChunkAudioPackets,
-         .Param0 = FramesPerPacket,
-         .Param1 = PacketCount,
-         .Payload = Stream->Packets},
+        {.ChunkId = asset::ChunkAudioPackets, .Param0 = FramesPerPacket, .Param1 = PacketCount, .Payload = *Packets},
     }};
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Audio, SourceHash, Chunks);

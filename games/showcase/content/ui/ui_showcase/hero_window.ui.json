@@ -962,8 +962,7 @@
           "parent": "level_up"
         },
         "Text": {
-          "key": "hero_window.level_up_text",
-          "style": "hero_button"
+          "key": "hero_window.level_up_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -1286,8 +1285,7 @@
           "parent": "equip"
         },
         "Text": {
-          "key": "hero_window.equip_text",
-          "style": "hero_button"
+          "key": "hero_window.equip_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -1556,8 +1554,7 @@
           "parent": "learn"
         },
         "Text": {
-          "key": "hero_window.learn_text",
-          "style": "hero_button"
+          "key": "hero_window.learn_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -1963,15 +1960,15 @@
         "ChildOf": {
           "parent": "hero_window"
         },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/scrim_bottom"
-        },
         "Node": {
           "bottom": "0px",
           "height": "420px",
           "left": "0px",
           "position_type": "Absolute",
           "width": "100%"
+        },
+        "Panel": {
+          "style": "hero_scrim"
         },
         "UiBind": {
           "bindings": [

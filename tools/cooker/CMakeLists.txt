@@ -43,6 +43,7 @@ add_library(plana_cooker_lib STATIC
     src/StbImageUsage.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
+    src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
     src/WaterFlowCooker.cpp
@@ -50,6 +51,7 @@ add_library(plana_cooker_lib STATIC
     src/WaterSurface.cpp
 )
 add_library(plana::cooker_lib ALIAS plana_cooker_lib)
+plana_optimize_in_debug(plana_cooker_lib)
 
 target_include_directories(plana_cooker_lib
     PUBLIC
@@ -123,6 +125,7 @@ else()
 endif()
 
 set(_plana_stamps "")
+set(_plana_cook_keys "")
 # Cooks SOURCE (a path in content/) to engine://KEY.
 macro(_plana_cook_engine_asset SOURCE KEY)
     plana_cook_asset(_plana_stamps
@@ -132,6 +135,7 @@ macro(_plana_cook_engine_asset SOURCE KEY)
         STAMP_DIR "${_plana_stamp_dir}"
         DEPENDS ${ARGN}
     )
+    list(APPEND _plana_cook_keys "  \"${SOURCE}\": \"engine://${KEY}\"")
 endmacro()
 
 foreach(_plana_model IN ITEMS
@@ -157,10 +161,12 @@ if(NOT PLANA_SHIPPING)
     _plana_cook_engine_asset(
         "editor/models/editor_camera/editor_camera.gltf" "editor/models/editor_camera" ${_plana_editor_camera_files}
     )
+    file(GLOB _plana_editor_images CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
+        "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
-# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py) and IES
-# light profiles: the key is the path in content/ without the extension.
+# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
+# light profiles and the Editor's images: the key is the path in content/ without the extension.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
@@ -168,7 +174,7 @@ file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/co
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
 )
-foreach(_plana_file IN LISTS _plana_single_files)
+foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)
     string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
     _plana_cook_engine_asset("${_plana_file}" "${_plana_key}")
 endforeach()
@@ -179,6 +185,13 @@ foreach(_plana_sky IN LISTS _plana_skies)
     get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)
     _plana_cook_engine_asset("${_plana_sky}" "skies/${_plana_sky_name}")
 endforeach()
+
+# A running engine cooks a changed one of these by itself (runtime::ReadEngineCookKeys).
+list(JOIN _plana_cook_keys ",\n" _plana_cook_keys)
+file(CONFIGURE
+    OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/engine_cook_keys.json"
+    CONTENT "{\n${_plana_cook_keys}\n}\n"
+    @ONLY)
 
 if(PLANA_SHIPPING)
     # plana_cooker --package reads <bin>/content/cooked.
@@ -196,3 +209,17 @@ if(PLANA_SHIPPING)
     list(APPEND _plana_stamps "${_plana_staged_stamp}")
 endif()
 add_custom_target(plana_cook_default_assets ALL DEPENDS ${_plana_stamps})
+# The engine opens these assets, so building it alone (scripts/dev/launcher.ps1) cooks the changed ones too.
+if(TARGET plana_cli)
+    add_dependencies(plana_cli plana_cook_default_assets)
+endif()
+if(NOT PLANA_SHIPPING)
+    add_custom_target(plana_check_engine_names ALL
+        COMMAND $<TARGET_FILE:plana_cooker>
+            --check-engine "${CMAKE_SOURCE_DIR}/engine"
+            --input "${CMAKE_SOURCE_DIR}/content"
+        COMMENT "Checking the cooked engine assets that engine code names"
+        VERBATIM
+    )
+    add_dependencies(plana_check_engine_names plana_cooker plana_cook_default_assets)
+endif()

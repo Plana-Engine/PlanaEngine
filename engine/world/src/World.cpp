@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <functional>
 #include <mutex>
@@ -16,6 +17,7 @@
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -41,6 +43,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<CameraRuntimeComponent>();
     RegisterComponent<ProjectionComponent>();
     RegisterComponent<ExposureComponent>();
     RegisterComponent<DepthOfFieldComponent>();
@@ -371,6 +374,13 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
 }
 
+void World::NoteTuningIsAsInFile(std::string_view Name) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found != Tunings.end()) {
+        Found->Saved = TuningToJson(Name, core::FieldFilter::Saved);
+    }
+}
+
 core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
     const TuningSlot* const Slot = FindTuning(Name);
     return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), Filter) : core::Json{};
@@ -401,6 +411,18 @@ template <typename QueueMap>
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
+}
+
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
 }
 
 core::Json World::WaitingRequestsToJson() const {
@@ -767,6 +789,33 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
+}
+
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    std::string Message;
+    if (!Entity.IsValid()) {
+        Message =
+            std::format("{} was asked of no entity: the Find or reference it came from found nothing", ComponentName);
+    } else if (!IsAlive(Entity)) {
+        Message = std::format("{} was asked of an entity that is gone ({:#x})", ComponentName, Entity.Pack64());
+    } else {
+        const auto* const Name = TryGet<NameComponent>(Entity);
+        Message = std::format(
+            "entity '{}' ({}) has no {}",
+            Name != nullptr ? Name->Name : std::string{},
+            Slots[Entity.Index].Id.ToString(),
+            ComponentName
+        );
+    }
+    if (core::ReportAssertionFailure("the entity has the component", Message, Where) == core::AssertionAction::Abort) {
+        PLANA_DEBUG_BREAK();
+        std::abort();
+    }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {

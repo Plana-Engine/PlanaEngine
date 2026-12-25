@@ -18,6 +18,26 @@ function Enter-VsDevShellIfNeeded {
     & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 }
 
+# Whether $BuildDirectory must be configured before a build. Ninja runs CMake again by itself when a CMake file changed, but
+# it knows neither the preset nor the cache entries a script passes ("NAME=VALUE", as in -DNAME=VALUE).
+function Test-ConfigureNeeded {
+    param(
+        [Parameter(Mandatory = $true)][string]$BuildDirectory,
+        [Parameter(Mandatory = $true)][string]$PresetsFile,
+        [string[]]$CacheEntries = @()
+    )
+    $BuildFile = Join-Path $BuildDirectory "build.ninja"
+    $Cache = Join-Path $BuildDirectory "CMakeCache.txt"
+    if (-not (Test-Path -LiteralPath $BuildFile) -or -not (Test-Path -LiteralPath $Cache)) { return $true }
+    if ((Get-Item -LiteralPath $BuildFile).LastWriteTime -lt (Get-Item -LiteralPath $PresetsFile).LastWriteTime) { return $true }
+    foreach ($Entry in $CacheEntries) {
+        $Name, $Value = $Entry.Split("=", 2)
+        $Pattern = "^{0}:[A-Z]+={1}$" -f [regex]::Escape($Name), [regex]::Escape($Value)
+        if (-not (Select-String -LiteralPath $Cache -Pattern $Pattern -Quiet)) { return $true }
+    }
+    return $false
+}
+
 # For Start-Process -ArgumentList, which joins the arguments with spaces and quotes none of them.
 function ConvertTo-QuotedArguments {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
@@ -69,8 +89,8 @@ function Remove-StaleCompilerCache {
 $EngineSourceFolders = @("engine", "tools", "games", "cmake")
 
 # Newest file the executables are built from (C++/Slang sources, CMake files, vcpkg manifest, game
-# descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable older
-# than this was built before the pulled changes; running it anyway runs old code against new content.
+# descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable whose build
+# started before this lacks the pulled changes; running it anyway runs old code against new content.
 function Get-NewestSourceFile {
     param([Parameter(Mandatory = $true)][string]$RepoRoot, [string[]]$SourceFolders = $EngineSourceFolders)
     $Extensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
@@ -91,6 +111,14 @@ function Get-NewestSourceFile {
     return $Files | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
+# When the last build that finished $Exe started, in seconds since 1970 (cmake/BuildRecord.cmake); 0 when none says so.
+function Get-BuildStartSec {
+    param([Parameter(Mandatory = $true)][string]$Exe)
+    $Record = "$Exe.built"
+    if (-not (Test-Path -LiteralPath $Record)) { return 0.0 }
+    return [double](Get-Content -LiteralPath $Record -TotalCount 1)
+}
+
 function Test-ExeStale {
     param(
         [Parameter(Mandatory = $true)][string]$Exe,
@@ -99,7 +127,9 @@ function Test-ExeStale {
     )
     if (-not (Test-Path $Exe)) { return $true }
     $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot -SourceFolders $SourceFolders
-    return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
+    if ($null -eq $Newest) { return $false }
+    $NewestSec = ([DateTimeOffset]$Newest.LastWriteTimeUtc).ToUnixTimeMilliseconds() / 1000.0
+    return (Get-BuildStartSec -Exe $Exe) -lt $NewestSec
 }
 
 # WSL distros of the Linux-only CI checks (scripts/check/wsl_checks.sh), by step, each on its CI job's Ubuntu release:

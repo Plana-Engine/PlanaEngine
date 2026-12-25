@@ -20,7 +20,6 @@ using DVec2 = glm::dvec2;
 using DVec3 = glm::dvec3;
 
 using IVec2 = glm::ivec2;
-using IVec3 = glm::ivec3;
 using UVec2 = glm::uvec2;
 using UVec3 = glm::uvec3;
 using UVec4 = glm::uvec4;

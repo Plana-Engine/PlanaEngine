@@ -15,6 +15,7 @@
 #include "CameraLensSystems.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -68,6 +69,9 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
     Scene.Camera.Orthographic = false;
+    if (Viewer.FovY.has_value()) {
+        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
+    }
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
@@ -359,7 +363,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
                     .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
                     .SortOrder = Decal.SortOrder,
-                    .EntityId = Entity.Pack64(),
                 }
             );
         }
@@ -517,6 +520,27 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     }
 }
 
+void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts& Contacts) {
+    Scene.WaterSteps.reserve(Contacts.RecentSteps.size());
+    for (const water::WaterStep& Step : Contacts.RecentSteps) {
+        render::RenderWaterStep& Out =
+            Scene.WaterSteps.emplace_back(render::RenderWaterStep{.Tick = Step.Tick, .DeltaSec = Step.DeltaSec});
+        Out.Contacts.reserve(Step.Contacts.size());
+        for (const water::WaterContact& Contact : Step.Contacts) {
+            Out.Contacts.push_back(
+                render::RenderWaterContact{
+                    .Center = Contact.Center,
+                    .MovedM = Contact.MovedM,
+                    .WaterVelocityMps = Contact.WaterVelocityMps,
+                    .SurfaceY = Contact.SurfaceY,
+                    .HalfWidthM = Contact.HalfWidthM,
+                    .HalfHeightM = Contact.HalfHeightM,
+                }
+            );
+        }
+    }
+}
+
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -552,7 +576,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             if (const std::optional<render::RenderMeshKind> Primitive =
                     render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
@@ -646,12 +670,9 @@ std::span<const core::Mat4> ResolveDrawPalette(
     std::span<const core::Mat4> Current,
     std::vector<core::Mat4>& Scratch
 ) {
-    if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::PreviousGlobalTransformRuntimeComponent>(PoseOwner);
-    if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
-        Previous->SkinningMatrices.size() != Current.size()) {
+    const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
+    if (Previous == nullptr || Previous->SkinningMatrices.size() != Current.size() ||
+        world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
         return Current;
     }
     const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
@@ -1269,7 +1290,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = From.FramesExecuted;
     Scene.SimTick = From.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
@@ -1298,6 +1318,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
+    ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
@@ -1306,6 +1327,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
+    Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
     render::MotionHistoryCache NoHistory;
     render::MotionHistoryCache& Motion = Options.HoldStill ? NoHistory : Extractor.MotionHistory;

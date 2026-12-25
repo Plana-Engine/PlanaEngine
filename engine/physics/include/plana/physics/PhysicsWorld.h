@@ -124,6 +124,12 @@ private:
     std::unique_ptr<Data> Saved;
 };
 
+struct BodyBounds {
+    core::WorldPosition64 Center{};
+    core::Vec3 HalfExtentsM{0.0f, 0.0f, 0.0f};
+    core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
+};
+
 class PhysicsWorld {
 public:
     static constexpr std::string_view ServiceName = "PhysicsWorld";
@@ -185,11 +191,18 @@ public:
     [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const SphereOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapBox(const BoxOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapCapsule(const CapsuleOverlapQuery& Query) const;
+    // On the entity's body, or From itself inside a solid one. None while the entity has no body.
+    [[nodiscard]] std::optional<core::WorldPosition64> FindClosestPoint(
+        world::EntityId Entity,
+        const core::WorldPosition64& From
+    ) const;
     [[nodiscard]] NavigationGeometry CollectNavigationGeometry() const;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
+    // Replaces what Out holds: one for each limb of an active ragdoll, hips first, none for an entity without a body.
+    void FindBodyBounds(world::EntityId Entity, std::vector<BodyBounds>& Out) const;
 
     void EmitDebugDraw(
         PhysicsDebugDrawWorld TargetWorld,

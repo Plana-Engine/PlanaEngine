@@ -883,7 +883,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     break;
             }
         }
-        Impl->ReadGamepads(Frame, HasWindowFocus());
+        Frame.WindowFocused = HasWindowFocus();
+        Impl->ReadGamepads(Frame, Frame.WindowFocused);
     }
 #endif
 

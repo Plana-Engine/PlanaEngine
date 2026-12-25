@@ -117,6 +117,10 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Range(15.0, 80.0)
             .Step(0.5)
             .Field("MaxStepHeightM", &CharacterControllerComponent::MaxStepHeightM)
+            .Describe(
+                "Height the capsule is lifted to get over a step; its round foot climbs about 0.1 m more, so a step "
+                "that must block has to be higher than that"
+            )
             .AtLeast(0.0)
             .Step(0.01)
             .Field("StickToFloorStepDownM", &CharacterControllerComponent::StickToFloorStepDownM)
@@ -172,9 +176,11 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         )
             .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Describe("Velocity of the ground that carries it, a lift or a moving platform")
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Describe("Speed over the ground it stands on")
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
-            .Field("SteppingDown", &CharacterControllerRuntimeComponent::SteppingDown)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
@@ -377,14 +383,17 @@ void SetTuning(
 [[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Record,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId,
     bool Collides
 ) {
     const CharacterControllerComponent& Character = Record.ActiveTuning;
     const JPH::RefConst<JPH::Shape> Shape = Record.AppliedCrouchShape ? Record.CrouchingShape : Record.StandingShape;
     JPH::CharacterVirtualSettings Settings;
-    Settings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+    Settings.mID = Id;
     Settings.mShape = Shape;
     Settings.mInnerBodyShape = Collides ? Shape : Sim.EmptyCharacterShape;
+    Settings.mInnerBodyIDOverride = InnerBodyId;
     Settings.mInnerBodyLayer = EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
     Settings.mMass = Character.CharacterMassKg;
     Settings.mMaxStrength = Character.MaxPushStrengthN;
@@ -428,6 +437,26 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
     };
 }
 
+}  // namespace
+
+bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+) {
+    auto Record = std::make_unique<TrackedCharacterRecord>(Saved);
+    Record->Character = MakeJoltCharacter(Sim, *Record, Id, InnerBodyId, true);
+    if (Record->Character->GetInnerBodyID() != InnerBodyId) {
+        return false;
+    }
+    TrackInnerBody(Sim, *Record);
+    Sim.CharactersByEntity.insert_or_assign(Saved.Entity, std::move(Record));
+    return true;
+}
+
+namespace {
+
 void StartTrackingCharacter(
     JoltSimulationState& Sim,
     world::EntityId Entity,
@@ -443,7 +472,8 @@ void StartTrackingCharacter(
     Record->LastPosition = Transform.Position;
     Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
     Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-    Record->Character = MakeJoltCharacter(Sim, *Record, Collides);
+    Record->Character =
+        MakeJoltCharacter(Sim, *Record, JPH::CharacterID(Sim.NextCharacterId++), JPH::BodyID{}, Collides);
     if (Collides) {
         Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
     }
@@ -551,12 +581,15 @@ void ParkCharacter(
     CharacterControllerRuntimeComponent& CharacterRun,
     SnapVelocity Velocity
 ) {
-    CharacterRun.HorizontalSpeedMps = 0.0f;
-    CharacterRun.IsGrounded = false;
-    CharacterRun.SteppingDown = false;
-    if (Velocity == SnapVelocity::Clear) {
-        CharacterRun.VelocityMps = core::Vec3{0.0f};
-    }
+    // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
+    CharacterRun = CharacterControllerRuntimeComponent{
+        .State = CharacterRun.State,
+        .VelocityMps = Velocity == SnapVelocity::Clear ? core::Vec3{0.0f} : CharacterRun.VelocityMps,
+        .GroundTravelM = CharacterRun.GroundTravelM,
+        .StateTimerSec = CharacterRun.StateTimerSec,
+        .RecoveryDurationSec = CharacterRun.RecoveryDurationSec,
+        .UsingCrouchShape = CharacterRun.UsingCrouchShape,
+    };
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
 }
@@ -730,34 +763,79 @@ void StopRiseAtCeiling(TrackedCharacterRecord& Record, const core::WorldPosition
     }
 }
 
+[[nodiscard]] bool HasGroundWithinStepDown(
+    const JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Record,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter
+) {
+    constexpr f32 UpMarginM = 0.10f;
+    const JPH::RRayCast Ray(
+        Record.Character->GetPosition() + JPH::Vec3(0.0f, UpMarginM, 0.0f),
+        JPH::Vec3(0.0f, -(UpMarginM + Record.ActiveTuning.StickToFloorStepDownM), 0.0f)
+    );
+    JPH::RayCastResult Hit{};
+    return Sim.JoltSystem.GetNarrowPhaseQuery()
+        .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
+}
+
+struct CharacterSupport {
+    SurfaceType Surface = SurfaceType::Default;
+    bool Touching = false;  // false on the way down to the next stair
+};
+
+// What holds the character up, or nothing in a fall, a jump or on the edge of a drop. A character that had support
+// keeps it while the ground is no further below than a step down, so a flight of stairs is one ground.
+[[nodiscard]] std::optional<CharacterSupport> FindSupport(
+    const JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Record,
+    const std::optional<SurfaceType>& SurfaceBefore,
+    const core::Vec3& MoveDirection,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter
+) {
+    const JPH::CharacterVirtual& Character = *Record.Character;
+    if (IsStandingOnGround(Character) &&
+        !IsPerchedOnEdge(Sim, Character, Record.ActiveTuning, MoveDirection, ObjectFilter, BodyFilter)) {
+        return CharacterSupport{.Surface = ExtractMaterialSurface(Character.GetGroundMaterial()), .Touching = true};
+    }
+    if (SurfaceBefore.has_value() && HasGroundWithinStepDown(Sim, Record, ObjectFilter, BodyFilter)) {
+        return CharacterSupport{.Surface = *SurfaceBefore, .Touching = false};
+    }
+    return std::nullopt;
+}
+
 void StoreCharacterStepResults(
     TrackedCharacterRecord& Record,
     CharacterControllerRuntimeComponent& CharacterRun,
-    bool PostGrounded,
+    const std::optional<CharacterSupport>& Support,
     bool DidJump,
     const core::WorldPosition64& StartPosition,
     f32 DeltaSec
 ) {
     const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-    CharacterRun.VelocityMps = RequestedVelocity;
+    // Also while the ground drops away faster than the character falls: it still sticks to that ground.
+    const bool TouchesGround = Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+    CharacterRun.GroundVelocityMps =
+        TouchesGround && !DidJump ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f};
+    CharacterRun.GroundTravelM += core::DVec3{CharacterRun.GroundVelocityMps} * static_cast<f64>(DeltaSec);
+    constexpr f32 BlockedHalfLifeSec = 0.05f;
+    core::Vec3 BlockedMps = RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
+    BlockedMps.y = 0.0f;
+    CharacterRun.BlockedVelocityMps =
+        glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / BlockedHalfLifeSec));
+    CharacterRun.VelocityMps = RequestedVelocity - CharacterRun.BlockedVelocityMps;
+    const core::Vec3 RequestedMove = RequestedVelocity - CharacterRun.GroundVelocityMps;
+    const core::Vec3 Move = CharacterRun.MoveVelocityMps();
     CharacterRun.HorizontalSpeedMps =
-        std::sqrt(RequestedVelocity.x * RequestedVelocity.x + RequestedVelocity.z * RequestedVelocity.z);
-    if (DeltaSec > 0.0f) {
-        constexpr f32 HalfLifeSec = 0.05f;
-        core::Vec3 BlockedMps =
-            RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
-        BlockedMps.y = 0.0f;
-        CharacterRun.BlockedVelocityMps =
-            glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
-    }
-    CharacterRun.IsGrounded = PostGrounded;
-    CharacterRun.GroundSurface =
-        PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
+        std::min(std::hypot(RequestedMove.x, RequestedMove.z), std::hypot(Move.x, Move.z));
+    CharacterRun.IsGrounded = Support.has_value();
+    CharacterRun.GroundSurface = Support.value_or(CharacterSupport{}).Surface;
 
     if (CharacterRun.State != CharacterMovementState::RecoveringFromRagdoll) {
-        if (DidJump || (!PostGrounded && RequestedVelocity.y > 0.25f)) {
+        if (DidJump || (!Support.has_value() && RequestedVelocity.y > 0.25f)) {
             CharacterRun.State = CharacterMovementState::Jumping;
-        } else if (!PostGrounded) {
+        } else if (!Support.has_value()) {
             CharacterRun.State = CharacterMovementState::Falling;
         } else if (CharacterRun.UsingCrouchShape) {
             CharacterRun.State = CharacterMovementState::Crouching;
@@ -765,43 +843,6 @@ void StoreCharacterStepResults(
             CharacterRun.State = CharacterMovementState::Grounded;
         }
     }
-}
-
-[[nodiscard]] bool HasGroundWithinStepDown(
-    const JoltSimulationState& Sim,
-    const TrackedCharacterRecord& Record,
-    const CharacterControllerComponent& Tuning,
-    const JPH::ObjectLayerFilter& ObjectFilter,
-    const JPH::BodyFilter& BodyFilter
-) {
-    constexpr f32 UpMarginM = 0.10f;
-    const JPH::RRayCast Ray(
-        ToJoltRVec3(Record.LastPosition) + JPH::Vec3(0.0f, UpMarginM, 0.0f),
-        JPH::Vec3(0.0f, -(UpMarginM + Tuning.StickToFloorStepDownM), 0.0f)
-    );
-    JPH::RayCastResult Hit{};
-    return Sim.JoltSystem.GetNarrowPhaseQuery()
-        .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
-}
-
-// Returns the surface the character stands on, or nothing in the air and on the edge of a ledge.
-[[nodiscard]] std::optional<SurfaceType> UpdateGroundContact(
-    const JoltSimulationState& Sim,
-    TrackedCharacterRecord& Record,
-    CharacterControllerRuntimeComponent& CharacterRun,
-    const core::Vec3& MoveDirection,
-    const JPH::ObjectLayerFilter& ObjectFilter,
-    const JPH::BodyFilter& BodyFilter,
-    f32 DeltaSec
-) {
-    Record.Character->UpdateGroundVelocity();
-    if (!IsStandingOnGround(*Record.Character) ||
-        IsPerchedOnEdge(Sim, *Record.Character, Record.ActiveTuning, MoveDirection, ObjectFilter, BodyFilter)) {
-        CharacterRun.CoyoteTimerSec = std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
-        return std::nullopt;
-    }
-    CharacterRun.CoyoteTimerSec = Record.ActiveTuning.CoyoteTimeSec;
-    return ExtractMaterialSurface(Record.Character->GetGroundMaterial());
 }
 
 // Horizontal velocity relative to the ground the character stands on.
@@ -894,16 +935,28 @@ void MoveCharacter(
     const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
     const CharacterMoveDirection Move = ResolveMoveDirection(MoveIntent, IsRecoveringRagdoll);
 
+    Record.Character->UpdateGroundVelocity();
+    const std::optional<CharacterSupport> Support = FindSupport(
+        Sim,
+        Record,
+        CharacterRun.IsGrounded ? std::optional(CharacterRun.GroundSurface) : std::nullopt,
+        Move.Direction,
+        ObjectFilter,
+        BodyFilter
+    );
+    CharacterRun.CoyoteTimerSec =
+        Support.has_value() ? Tuning.CoyoteTimeSec : std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
+    // Feet push off and gravity rests only where they touch.
     const std::optional<SurfaceType> Ground =
-        UpdateGroundContact(Sim, Record, CharacterRun, Move.Direction, ObjectFilter, BodyFilter, DeltaSec);
+        Support.has_value() && Support->Touching ? std::optional(Support->Surface) : std::nullopt;
     const bool WantsJump = UpdateJumpTimers(
         CharacterRun,
         Tuning,
         Requests.Jumps.contains(Entity) && !IsRecoveringRagdoll,
-        Ground.has_value(),
+        Support.has_value(),
         DeltaSec
     );
-    UpdateCrouchShape(Sim, Record, CharacterRun, MoveIntent.Crouch && Ground.has_value(), ObjectFilter, BodyFilter);
+    UpdateCrouchShape(Sim, Record, CharacterRun, MoveIntent.Crouch && Support.has_value(), ObjectFilter, BodyFilter);
 
     const auto Turn = Requests.Turns.find(Entity);
     const std::optional<f32> AnimationTurnRad =
@@ -926,14 +979,14 @@ void MoveCharacter(
 
     const core::Vec3 GravityMps2 = State.Config.Gravity * Tuning.GravityScale;
     const bool DidJump =
-        WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
+        WantsJump && (Support.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
     f32 VerticalMps = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
     if (DidJump) {
         // Half a tick of gravity: the jump then follows the same arc at every tick rate.
         VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps + 0.5f * GravityMps2.y * DeltaSec;
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
-    } else if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {
+    } else if (!Ground.has_value()) {
         VerticalMps += GravityMps2.y * DeltaSec;
     }
 
@@ -953,11 +1006,16 @@ void MoveCharacter(
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
     StopRiseAtCeiling(Record, StartPosition, DeltaSec);
-    const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
-        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, Move.Direction, ObjectFilter, BodyFilter);
-    StoreCharacterStepResults(Record, CharacterRun, PostGrounded, DidJump, StartPosition, DeltaSec);
-    CharacterRun.SteppingDown = !PostGrounded && CharacterRun.CoyoteTimerSec > 0.0f &&
-        HasGroundWithinStepDown(Sim, Record, Tuning, ObjectFilter, BodyFilter);
+    const std::optional<SurfaceType> SurfaceBefore =
+        Support.has_value() && !DidJump ? std::optional(Support->Surface) : std::nullopt;
+    StoreCharacterStepResults(
+        Record,
+        CharacterRun,
+        FindSupport(Sim, Record, SurfaceBefore, Move.Direction, ObjectFilter, BodyFilter),
+        DidJump,
+        StartPosition,
+        DeltaSec
+    );
 }
 
 }  // namespace

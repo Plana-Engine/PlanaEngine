@@ -146,11 +146,12 @@ void FinishActionState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const bool PlaysAction = Item.Graph != nullptr && !Run.ActionStateName.IsEmpty() &&
         Run.ActiveState == LocomotionAnimationState::CustomState && Run.ActiveCustomStateName == Run.ActionStateName;
-    if (!PlaysAction || Item.StateSettings->Looping || !Item.ActiveStateClip.Clip) {
+    if (!PlaysAction || Item.StateSettings->Looping) {
         return;
     }
-    const f32 DurationSec = Item.ActiveStateClip.Clip->DurationSec;
-    if (DurationSec <= 1e-4f || Run.StateLocalTimeSec < DurationSec) {
+    const f32 DurationSec = Item.ActiveStateClip.Clip ? Item.ActiveStateClip.Clip->DurationSec : 0.0f;
+    const bool PlayedToEnd = DurationSec > 1e-4f && Run.StateLocalTimeSec >= DurationSec;
+    if (!PlayedToEnd && !Item.ActiveStateClip.LoadFailed) {
         return;
     }
     Item.State->LocalNotifies.push_back(
@@ -314,7 +315,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         }
     }
     UseMovingStateClips(Item);
-    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
+    // A body moved by physics or by a timeline shows that pose alone: nothing of the walk before it blends in.
+    if (Run.ActiveState == LocomotionAnimationState::Ragdoll || Item.ExternalDrive) {
         ResetGroundedMotion(Run);
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
@@ -450,7 +452,29 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 
 }  // namespace
 
+namespace {
+
+// What the body did before a teleport must not be read as motion to the new place, however near it is.
+void ForgetMotionBeforeTeleport(EvaluationWorkItem& Item) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    if (Run.TeleportSerial == Item.EntityTeleportSerial) {
+        return;
+    }
+    Run.TeleportSerial = Item.EntityTeleportSerial;
+    ResetLocomotionAdjustment(Run.Locomotion);
+    Run.Trajectory = LocomotionTrajectoryState{};
+    Run.MotionMatching.Active = false;
+    Run.MotionMatching.History = MotionRootHistory{};
+    Run.MotionMatching.HasRootFollow = false;
+    if (Item.SpringRun != nullptr) {
+        ResetSpringBoneSimulation(Item.SpringRun->Simulation);
+    }
+}
+
+}  // namespace
+
 void RunStateStage(EvaluationWorkItem& Item) {
+    ForgetMotionBeforeTeleport(Item);
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
 

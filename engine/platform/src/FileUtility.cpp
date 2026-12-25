@@ -80,6 +80,28 @@ std::string LocalTimeStampForFileName() {
     );
 }
 
+std::optional<FileStamp> ReadFileStamp(const std::filesystem::directory_entry& Entry) {
+    std::error_code Ec;
+    if (!Entry.is_regular_file(Ec)) {
+        return std::nullopt;
+    }
+    const auto WriteTime = Entry.last_write_time(Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    const std::uintmax_t SizeBytes = Entry.file_size(Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    return FileStamp{.WriteTime = WriteTime, .SizeBytes = SizeBytes};
+}
+
+std::optional<FileStamp> ReadFileStamp(const std::filesystem::path& Path) {
+    std::error_code Ec;
+    const std::filesystem::directory_entry Entry(Path, Ec);
+    return Ec ? std::nullopt : ReadFileStamp(Entry);
+}
+
 namespace {
 
 template <typename ContentType>

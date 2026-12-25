@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "DeviceInternal.h"
+#include "ValidationLayerDirectory.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -39,9 +40,9 @@ void SetEnvironmentVar(const char* Name, const std::string& Value) {
 
 void ConfigureValidationLayerSearchPath() {
     std::vector<std::filesystem::path> CandidateDirs;
-#if defined(PLANA_VCPKG_VALIDATION_LAYER_DIR)
-    CandidateDirs.emplace_back(PLANA_VCPKG_VALIDATION_LAYER_DIR);
-#endif
+    if (const char* Installed = FindInstalledValidationLayerDirectory()) {
+        CandidateDirs.emplace_back(Installed);
+    }
     std::error_code Ec;
     const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
     if (!Ec) {
@@ -185,7 +186,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     }
 
     const bool UseDebugMessenger = State.ValidationEnabled && HasDebugUtilities;
-    if (UseDebugMessenger) {
+    // RenderDoc offers it without the validation layer, and shows the names and labels given through it.
+    if (HasDebugUtilities) {
         EnabledInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
     if (core::Result<void> Added = AddSwapchainInstanceExtensions(Config, EnabledInstanceExtensions); !Added) {
@@ -690,13 +692,15 @@ void SetBindlessCapacities(DeviceImplState& State, const AdapterLimits& Limits) 
     if (core::Result<void> Created = CreateBindlessDescriptors(State); !Created) {
         return Created;
     }
-    if (Config.EnableSwapchain &&
-        !CreateOrRecreateSwapchain(
+    if (Config.EnableSwapchain) {
+        core::Result<SwapchainBuild> Built = CreateOrRecreateSwapchain(
             State,
             Config.TargetPlatform->GetWindowWidth(),
             Config.TargetPlatform->GetWindowHeight()
-        )) {
-        return core::Fail(core::ErrorCode::DeviceLost, "CreateOrRecreateSwapchain failed");
+        );
+        if (!Built) {
+            return core::Fail(std::move(Built).error());
+        }
     }
     return {};
 }
@@ -823,6 +827,27 @@ bool Device::IsValidationEnabled() const noexcept {
 
 const DeviceProperties& Device::GetProperties() const noexcept {
     return Impl->Properties;
+}
+
+GpuMemoryStats Device::GetMemoryStats() const {
+    GpuMemoryStats Stats;
+    if (Impl->Allocator == VK_NULL_HANDLE) {
+        return Stats;
+    }
+    const VkPhysicalDeviceMemoryProperties* Memory = nullptr;
+    vmaGetMemoryProperties(Impl->Allocator, &Memory);
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> Budgets{};
+    vmaGetHeapBudgets(Impl->Allocator, Budgets.data());
+    for (u32 Heap = 0; Heap < Memory->memoryHeapCount; ++Heap) {
+        const VmaStatistics& Use = Budgets[Heap].statistics;
+        Stats.UsedBytes += Use.allocationBytes;
+        Stats.ReservedBytes += Use.blockBytes;
+        Stats.AllocationCount += Use.allocationCount;
+        if ((Memory->memoryHeaps[Heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0u) {
+            Stats.VideoMemoryUsedBytes += Use.allocationBytes;
+        }
+    }
+    return Stats;
 }
 
 ValidationStats Device::GetValidationStats() const {

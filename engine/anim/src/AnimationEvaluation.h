@@ -30,6 +30,7 @@ struct ResolvedClipRef {
     asset::AnimationAssetPtr Clip;
     asset::SkeletonAssetPtr SourceSkeleton;
     RetargetRigPairPtr RigPair;
+    bool LoadFailed = false;
 };
 
 struct RetargetPairKey {
@@ -65,6 +66,7 @@ struct ClipLeaseSlot {
     asset::SkeletonLease SourceSkeletonLease;
     RetargetPairKey RigPairKey;
     RetargetRigPairPtr RigPair;
+    bool RetargetFailureLogged = false;
 };
 
 struct CachedHumanoidJoints {
@@ -176,6 +178,9 @@ struct EvaluationWorkItem {
     const ExpressionComponent* Expression = nullptr;
     bool ExternalDrive = false;
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
+    // EntityWorldPosition less the way moving ground carried the entity. The entity's own motion is a difference of
+    // this one: its speed, its steps and where its feet stand.
+    core::WorldPosition64 PositionOnGround{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     u32 EntityTeleportSerial = 0;

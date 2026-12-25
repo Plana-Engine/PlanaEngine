@@ -57,6 +57,9 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
             .Field("Corners", &NavigationAgentRuntimeComponent::Corners)
             .Field("NextCorner", &NavigationAgentRuntimeComponent::NextCorner)
             .Field("PlannedMeshVersion", &NavigationAgentRuntimeComponent::PlannedMeshVersion)
+            .Field("ProgressFromM", &NavigationAgentRuntimeComponent::ProgressFromM)
+            .Field("SinceProgressSec", &NavigationAgentRuntimeComponent::SinceProgressSec)
+            .Field("ReplannedWhenStuck", &NavigationAgentRuntimeComponent::ReplannedWhenStuck)
             .Build();
     return Descriptor;
 }
@@ -239,8 +242,13 @@ using BuildNavigationMeshWorld = world::SystemWorld<
     world::Takes<NavigationRebuildRequest>>;
 
 using FollowPathsWorld = world::SystemWorld<
-    world::
-        Reads<NavigationSurfaceComponent, NavigationAgentComponent, world::GlobalTransformComponent, NavigationService>,
+    world::Reads<
+        world::FixedTime,
+        NavigationSurfaceComponent,
+        NavigationAgentComponent,
+        world::GlobalTransformComponent,
+        physics::CharacterControllerRuntimeComponent,
+        NavigationService>,
     world::Writes<NavigationAgentRuntimeComponent, physics::CharacterMoveInputComponent>,
     world::Sends<>,
     world::Takes<NavigationMoveRequest, NavigationStopRequest>>;
@@ -296,14 +304,48 @@ void Halt(physics::CharacterMoveInputComponent* MoveInput) {
     return {Offset.x, Offset.z};
 }
 
+void RestartProgress(NavigationAgentRuntimeComponent& Agent, f32 ToCornerM) {
+    Agent.ProgressFromM = ToCornerM;
+    Agent.SinceProgressSec = 0.0f;
+}
+
+// Whether the agent walks but has come no nearer to its next corner for a while, as against a locked door, which the
+// mesh knows nothing of.
+[[nodiscard]] bool IsStuck(NavigationAgentRuntimeComponent& Agent, f32 ToCornerM, f32 MoveSpeedMps, f32 DeltaSec) {
+    constexpr f32 StuckAfterSec = 1.0f;
+    constexpr f32 LeastProgressFraction = 0.1f;  // of what the asked speed would cover in that time
+    if (MoveSpeedMps <= 0.0f) {
+        RestartProgress(Agent, ToCornerM);
+        return false;
+    }
+    if (Agent.ProgressFromM - ToCornerM >= MoveSpeedMps * StuckAfterSec * LeastProgressFraction) {
+        RestartProgress(Agent, ToCornerM);
+        Agent.ReplannedWhenStuck = false;
+        return false;
+    }
+    Agent.SinceProgressSec += DeltaSec;
+    return Agent.SinceProgressSec >= StuckAfterSec;
+}
+
+// A ragdoll, or a character a cutscene moves, does not walk and so is not stuck either.
+[[nodiscard]] bool WalksByItself(const physics::CharacterControllerRuntimeComponent* Character) {
+    return Character == nullptr ||
+        (Character->State != physics::CharacterMovementState::Ragdoll &&
+         Character->State != physics::CharacterMovementState::RecoveringFromRagdoll &&
+         Character->State != physics::CharacterMovementState::ExternalControl);
+}
+
 void Steer(
     NavigationAgentRuntimeComponent& Agent,
     const NavigationAgentComponent& Settings,
     const NavigationService& Navigation,
     const NavigationMesh& Mesh,
     const core::WorldPosition64& Position,
-    physics::CharacterMoveInputComponent* MoveInput
+    physics::CharacterMoveInputComponent* MoveInput,
+    bool Walks,
+    f32 DeltaSec
 ) {
+    bool NewCorner = false;
     if (Agent.PlannedMeshVersion != Navigation.GetMeshVersion()) {
         Agent.PlannedMeshVersion = Navigation.GetMeshVersion();
         Agent.Corners.clear();
@@ -317,10 +359,12 @@ void Steer(
             Halt(MoveInput);
             return;
         }
+        NewCorner = true;
     }
     while (Agent.NextCorner < Agent.Corners.size() &&
            glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <= Settings.ArriveDistanceM) {
         ++Agent.NextCorner;
+        NewCorner = true;
     }
     if (Agent.NextCorner >= Agent.Corners.size()) {
         Agent.Status = NavigationAgentStatus::Arrived;
@@ -331,6 +375,19 @@ void Steer(
         return;
     }
     const core::Vec2 Offset = GroundOffset(Position, Agent.Corners[Agent.NextCorner]);
+    const f32 ToCornerM = glm::length(Offset);
+    if (NewCorner || !Walks) {
+        RestartProgress(Agent, ToCornerM);
+    }
+    if (IsStuck(Agent, ToCornerM, MoveInput->MoveSpeedMps, DeltaSec)) {
+        if (Agent.ReplannedWhenStuck) {
+            Agent.Status = NavigationAgentStatus::Unreachable;
+            Halt(MoveInput);
+            return;
+        }
+        Agent.ReplannedWhenStuck = true;
+        Agent.PlannedMeshVersion.reset();
+    }
     const core::Vec3 Direction = glm::normalize(core::Vec3{Offset.x, 0.0f, Offset.y});
     MoveInput->ReferenceYawRad = core::Radians{0.0f};
     MoveInput->MoveInput = core::Vec2{glm::dot(Direction, core::Axis::Right), glm::dot(Direction, core::Axis::Forward)};
@@ -350,6 +407,7 @@ void FollowPaths(FollowPathsWorld& World) {
         }
     }
     const NavigationService& Navigation = World.GetResource<NavigationService>();
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     const bool WaitsForFirstBuild = World.Find<NavigationSurfaceComponent>().IsValid() && !Navigation.IsBuilt();
     World.Each<NavigationAgentComponent, NavigationAgentRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
@@ -363,6 +421,7 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Destination = Move.Destination;
                     Agent.Corners.clear();
                     Agent.PlannedMeshVersion.reset();
+                    Agent.ReplannedWhenStuck = false;
                 }
             }
             for (const world::EntityId Target : Stops) {
@@ -383,7 +442,16 @@ void FollowPaths(FollowPathsWorld& World) {
                 Halt(MoveInput);
                 return;
             }
-            Steer(Agent, Settings, Navigation, *Mesh, Place.Position, MoveInput);
+            Steer(
+                Agent,
+                Settings,
+                Navigation,
+                *Mesh,
+                Place.Position,
+                MoveInput,
+                WalksByItself(World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity)),
+                DeltaSec
+            );
         }
     );
 }

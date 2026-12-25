@@ -12,6 +12,7 @@
 #include "TestValueOf.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Sound.h"
@@ -64,12 +65,18 @@ struct Stage {
     }
 
     void Play(const char* Cue, const world::EntityRef& Emitter) {
-        Engine.GetWorld().SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Cue), .Emitter = Emitter});
+        Engine.GetWorld().SendRequest(
+            world::SoundPlayRequest{.Cue = core::SoundCuePath(core::PathText{Cue}), .Emitter = Emitter}
+        );
     }
 
     void PlayFlat(const char* Cue, f32 VolumeDb = 0.0f) {
         Engine.GetWorld().SendRequest(
-            world::SoundPlayRequest{.Cue = core::SoundCuePath(Cue), .Spatial = false, .VolumeDb = VolumeDb}
+            world::SoundPlayRequest{
+                .Cue = core::SoundCuePath(core::PathText{Cue}),
+                .Spatial = false,
+                .VolumeDb = VolumeDb
+            }
         );
     }
 

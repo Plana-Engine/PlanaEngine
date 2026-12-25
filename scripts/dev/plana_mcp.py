@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The engine's MCP server for agent sessions: a relay between MCP on stdin/stdout and a running engine's agent server
 (127.0.0.1, newline-delimited JSON-RPC), which answers MCP itself. Agent sessions opened in this repository start it
-(.mcp.json for Claude Code, .gemini/settings.json, .codex/config.toml), and the Editor AI chat starts it with
---port. It holds no engine file open, so builds can relink plana while a session is open.
+(.mcp.json for Claude Code, .gemini/settings.json, .codex/config.toml); the Editor AI chat needs no relay, its agent
+speaks HTTP with the engine. It holds no engine file open, so builds can relink plana while a session is open.
 
-Without --port, tool calls go to the newest engine or game running in a window on this machine that was built in this
+Tool calls go to the newest engine or game running in a window on this machine that was built in this
 checkout and that no other agent session holds; a session holds its engine until it ends, also through an Editor
 rebuild-and-restart. When every running engine is held or built elsewhere, the session starts its own: the same
 executable from this checkout's build folder, without a window (--mcp), saving to a temporary folder, ended with the
@@ -14,8 +14,7 @@ engine/agent/src/AgentAuth.cpp); the relay sends that token in `agent.auth` firs
 initialize and tools/list are answered from the catalog the newest started engine wrote there (mcp_catalog.json),
 and a tool call says how to start one.
 
-    python -B scripts/dev/plana_mcp.py               # agents start it, people do not
-    python -B scripts/dev/plana_mcp.py --port 51234  # only the engine on that port (Editor AI chat)
+    python -B scripts/dev/plana_mcp.py  # agents start it, people do not
 """
 
 import argparse
@@ -163,6 +162,14 @@ def newest_source(repo_root):
     return newest
 
 
+def build_start_sec(executable):
+    """When the last build that finished this executable started (cmake/BuildRecord.cmake); 0 when none says so."""
+    try:
+        return float(read_text(executable + ".built"))
+    except ValueError:
+        return 0.0
+
+
 def find_own_executable(repo_root, running_executable):
     """This checkout's build of the executable another session's engine runs (plana when unknown): the one in the
     same preset folder, else the newest. (path, None) or (None, why not)."""
@@ -174,9 +181,9 @@ def find_own_executable(repo_root, running_executable):
         os.path.basename(os.path.dirname(os.path.dirname(running_executable))) if running_executable else ""
     )
     same_preset = [path for path in found if os.path.basename(os.path.dirname(os.path.dirname(path))) == running_preset]
-    executable = max(same_preset or found, key=os.path.getmtime)
+    executable = max(same_preset or found, key=build_start_sec)
     source_sec, source = newest_source(repo_root)
-    if source_sec > os.path.getmtime(executable):
+    if source_sec > build_start_sec(executable):
         preset = os.path.basename(os.path.dirname(os.path.dirname(executable)))
         return None, (
             f"{executable} is older than {os.path.relpath(source, repo_root)}; build it first "
@@ -368,9 +375,8 @@ def add_notice(answer, notice):
 
 
 class Relay:
-    def __init__(self, directory, port=None, repo_root=REPO_ROOT, max_own_engines=DEFAULT_MAX_OWN_ENGINES):
+    def __init__(self, directory, repo_root=REPO_ROOT, max_own_engines=DEFAULT_MAX_OWN_ENGINES):
         self.directory = directory
-        self.port = port  # --port: only that engine, never one of its own
         self.repo_root = repo_root
         self.max_own_engines = max_own_engines
         self.held_port = None  # the window engine this session holds, found again on that port after a restart
@@ -382,16 +388,10 @@ class Relay:
         self.engine_error = ""
 
     def connect(self):
-        """Connects to the engine on --port, the engine this session holds, a free running one or one of its own;
-        False when none answers."""
+        """Connects to the engine this session holds, a free running one or one of its own; False when none answers."""
         if self.connection is not None:
             return True
         self.engine_error = ""
-        if self.port:
-            return (
-                self.connect_to_port(self.port, claim=True) is not None
-                or self.connect_to_port(self.port, claim=False) is not None
-            )
         if self.own_engine is not None:
             executable = self.own_engine.executable
             self.own_engine.close()
@@ -474,10 +474,6 @@ class Relay:
             return None
         try:
             executable = connection.authenticate(token, claim)
-        except EngineHeldError:
-            if port == self.port:
-                return None
-            raise
         except (OSError, ValueError):
             connection.close()
             return None
@@ -588,8 +584,6 @@ class Relay:
             error = {"error": NO_ENGINE_TEXT.format(directory=self.directory)}
             if self.engine_error:
                 error = {"error": self.engine_error}
-            elif self.port:
-                error = {"error": f"no PlanaEngine answers on port {self.port}"}
             result = {
                 "isError": True,
                 "content": [{"type": "text", "text": json.dumps(error, indent=2)}],
@@ -621,10 +615,9 @@ class Relay:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--port", type=int, help="relay only to the engine on this port")
-    options = parser.parse_args(argv)
+    parser.parse_args(argv)
     maximum = int(os.environ.get("PLANA_MCP_MAX_OWN_ENGINES") or DEFAULT_MAX_OWN_ENGINES)
-    relay = Relay(agent_token_directory(), options.port, max_own_engines=maximum)
+    relay = Relay(agent_token_directory(), max_own_engines=maximum)
     try:
         for raw in sys.stdin.buffer:
             line = raw.decode("utf-8").strip()

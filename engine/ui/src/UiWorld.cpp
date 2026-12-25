@@ -136,29 +136,47 @@ struct UiWorld::Impl {
 
 namespace {
 
-core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Purpose) {
+// Fails when a file cannot be read; a style that is wrong is a problem of its own.
+core::Result<UiStylesRead> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Purpose, const UiStyles& Previous) {
     std::vector<core::Json> Files;
-    core::Result<UiStyles> Styles = UiStyles{};
+    std::vector<core::Error> Problems;
+    UiStylesRead Read;
     for (const std::string_view Path : Purpose == UiPurpose::Editor ? EditorUiStyleFiles : UiStyleFiles) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
             if (Bytes.error().Code == core::ErrorCode::NotFound && Path.starts_with("game://")) {
                 continue;
             }
-            return core::Fail(Bytes.error().Code, std::format("style file '{}': {}", Path, Bytes.error().Message));
+            return core::Fail(Bytes.error().WithContext(std::format("style file '{}'", Path)));
         }
         core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
         if (!Parsed) {
             return core::Fail(Parsed.error().WithContext(std::format("style file '{}' is not valid JSON", Path)));
         }
         Files.push_back(std::move(*Parsed));
-        // Read again with each file, so that an error names the file that brought it.
-        Styles = UiStyles::FromJson(Files);
-        if (!Styles) {
-            return core::Fail(Styles.error().Code, std::format("style file '{}': {}", Path, Styles.error().Message));
+        // Read again with each file, so that a problem names the file that brought it.
+        Read = UiStyles::FromJson(Files, Previous);
+        for (const core::Error& Problem : Read.Problems) {
+            if (std::ranges::none_of(Problems, [&Problem](const core::Error& Known) {
+                    return Known.Message.ends_with(Problem.Message);
+                })) {
+                Problems.push_back(Problem.WithContext(std::format("style file '{}'", Path)));
+            }
         }
     }
-    return Styles;
+    Read.Problems = std::move(Problems);
+    return Read;
+}
+
+core::Result<void> JoinProblems(const std::vector<core::Error>& Problems) {
+    if (Problems.empty()) {
+        return {};
+    }
+    std::string Message;
+    for (const core::Error& Problem : Problems) {
+        Message += Message.empty() ? Problem.Message : "; " + Problem.Message;
+    }
+    return core::Fail(Problems.front().Code, std::move(Message));
 }
 
 }  // namespace
@@ -454,10 +472,8 @@ core::Result<void> UiWorld::CheckStyles() const {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile, Self->Purpose); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    return {};
+    const core::Result<UiStylesRead> Read = ReadStyleFiles(Self->ReadFile, Self->Purpose, UiStyles{});
+    return Read ? JoinProblems(Read->Problems) : core::Fail(Read.error());
 }
 
 core::Result<void> UiWorld::LoadStyles() {
@@ -468,12 +484,12 @@ core::Result<void> UiWorld::LoadStyles() {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile, Self->Purpose);
+    core::Result<UiStylesRead> Loaded = ReadStyleFiles(Self->ReadFile, Self->Purpose, *Current);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
     for (const ScreenFile& Open : Self->Screens) {
-        if (core::Result<void> Checked = CheckScreenStyles(Open.Scene, *Loaded); !Checked) {
+        if (core::Result<void> Checked = CheckScreenStyles(Open.Scene, Loaded->Styles); !Checked) {
             return core::Fail(
                 Checked.error().Code,
                 std::format("screen '{}' with the new styles: {}", Open.Path, Checked.error().Message)
@@ -481,15 +497,15 @@ core::Result<void> UiWorld::LoadStyles() {
         }
     }
     for (const auto& [TemplatePath, Template] : Self->Templates) {
-        if (core::Result<void> Checked = CheckScreenStyles(Template, *Loaded); !Checked) {
+        if (core::Result<void> Checked = CheckScreenStyles(Template, Loaded->Styles); !Checked) {
             return core::Fail(
                 Checked.error().Code,
                 std::format("template '{}' with the new styles: {}", TemplatePath, Checked.error().Message)
             );
         }
     }
-    *Current = std::move(*Loaded);
-    return {};
+    *Current = std::move(Loaded->Styles);
+    return JoinProblems(Loaded->Problems);
 }
 
 UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
@@ -550,6 +566,13 @@ void UiWorld::SetPseudoLocalized(bool PseudoLocalized) {
     if (auto* Locale = Self->Entities.TryGetResource<UiLocale>(); Locale != nullptr) {
         Locale->PseudoLocalized = PseudoLocalized;
     }
+}
+
+std::string UiWorld::GetText(core::StringId Key, const UiTextArgs& Args) const {
+    const auto* Locale = Self->Entities.TryGetResource<UiLocale>();
+    const auto* Table = Self->Entities.TryGetResource<UiStringTable>();
+    return Locale != nullptr && Table != nullptr ? LocalizedText(Key, Args, *Table, *Locale, Self->Text)
+                                                 : std::string(Key.GetText());
 }
 
 const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
@@ -694,6 +717,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent<VideoNodeComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiTransformComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiOpacityComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiRadialFillComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiWorldAnchorComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiTransitionComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiTransitionRuntimeComponent>();

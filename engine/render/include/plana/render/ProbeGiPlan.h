@@ -35,4 +35,7 @@ struct GiProbeUpdateRange {
 
 [[nodiscard]] GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept;
 
+// Frames until about one percent of the light the probes hold is from before the scene last changed.
+[[nodiscard]] u32 CountGiSettleFrames(u32 TotalProbes, u32 ProbesPerFrame, f32 HistoryWeight) noexcept;
+
 }  // namespace plana::render

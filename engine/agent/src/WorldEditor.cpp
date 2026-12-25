@@ -4,11 +4,13 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <optional>
 #include <utility>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
 #include "plana/agent/MaterialOverrides.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
@@ -144,6 +146,27 @@ void RecordBefore(
     }
     const core::Result<core::Uuid> Id = core::FieldCodec<core::Uuid>::FromJson(*Parent);
     return Id && !Id->IsValid();
+}
+
+// The Collider fields that differ from its defaults, which fit the box.
+[[nodiscard]] core::Json MakePrimitiveCollider(std::string_view MeshAssetPath) {
+    if (MeshAssetPath == asset::BuiltinSphereMeshPath) {
+        return {{"shape", "Sphere"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCapsuleMeshPath) {
+        return {{"shape", "Capsule"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCylinderMeshPath) {
+        return {{"shape", "Cylinder"}};
+    }
+    if (MeshAssetPath == asset::BuiltinPlaneMeshPath) {
+        // The plane has no thickness: a thin box whose top is the plane.
+        return {{"half_extents_m", {0.5, 0.05, 0.5}}, {"local_offset_m", {0.0, -0.05, 0.0}}};
+    }
+    if (MeshAssetPath == asset::BuiltinConeMeshPath || MeshAssetPath == asset::BuiltinRampMeshPath) {
+        return {{"shape", "ConvexHull"}, {"mesh_asset_path", MeshAssetPath}};
+    }
+    return core::Json::MakeObject();
 }
 
 }  // namespace
@@ -298,6 +321,7 @@ void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
 core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Uuid& Id,
     const std::string& Name,
+    std::string_view PrimitiveMeshPath,
     const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
@@ -312,6 +336,20 @@ core::Result<world::EntityId> WorldEditor::Spawn(
             Components = core::Json::MakeObject();
         }
         Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+    }
+    if (!PrimitiveMeshPath.empty()) {
+        core::Json WithPrimitive{
+            {"Transform", core::Json::MakeObject()},
+            {"Mesh", {{"mesh_asset_path", PrimitiveMeshPath}}},
+        };
+        // A Collider works only on an entity without a parent.
+        if (SetsNoParent(Components)) {
+            WithPrimitive["Collider"] = MakePrimitiveCollider(PrimitiveMeshPath);
+        }
+        if (!Components.IsNull()) {
+            WithPrimitive.MergePatch(Components);
+        }
+        Components = std::move(WithPrimitive);
     }
     if (core::Result<void> Checked =
             CheckChanges(world::EntityId{}, EntityChanges{.Components = Components, .LookAt = LookAtPoint});
@@ -625,21 +663,8 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
     return Discarded;
 }
 
-core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
-    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy of it"
-        );
-    }
-    world::World& TargetWorld = MutableWorld();
-    const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
-    for (const world::EntityId Entity : Selection) {
-        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
-            return core::Fail(std::move(Free).error());
-        }
-    }
-    const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path.GetPath());
+core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath& Path) const {
+    std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path.GetPath());
     if (Physical.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -655,6 +680,66 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Path.GetPath()
             )
         );
+    }
+    return Physical;
+}
+
+core::Result<std::shared_ptr<const world::PrefabTemplate>> WorldEditor::WriteNewPrefabFile(
+    UndoStep& Step,
+    const core::PrefabPath& Path,
+    const std::string& Physical,
+    const core::Json& File
+) {
+    world::World& TargetWorld = MutableWorld();
+    Step.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
+    if (core::Result<void> Written =
+            TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(File));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("prefab"));
+    }
+    Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
+    auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path);
+    if (!ReadBack) {
+        std::error_code FileError;
+        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
+        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
+    }
+    return ReadBack;
+}
+
+core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path) {
+    world::World& TargetWorld = MutableWorld();
+    if (const auto Read = world::ReadPrefabFile(TargetWorld, TargetRuntime.GetVfs(), Base); !Read) {
+        return core::Fail(Read.error());
+    }
+    const core::Result<std::string> Physical = FindNewPrefabFile(Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
+    }
+    if (const auto Written = WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+        !Written) {
+        return core::Fail(Written.error());
+    }
+    return {};
+}
+
+core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
+    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy of it"
+        );
+    }
+    world::World& TargetWorld = MutableWorld();
+    const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
+    for (const world::EntityId Entity : Selection) {
+        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+            return core::Fail(std::move(Free).error());
+        }
+    }
+    const core::Result<std::string> Physical = FindNewPrefabFile(Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
     }
     core::Result<core::Json> Prefab = world::BuildPrefabFromEntities(TargetWorld, Root);
     if (!Prefab) {
@@ -676,21 +761,18 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
     UndoStep& Step = RecordStep();
-    Step.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
-    if (core::Result<void> Written =
-            TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(*Prefab));
-        !Written) {
-        return core::Fail(std::move(Written).error().WithContext("prefab"));
-    }
-    Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
-    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
-        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
+    const auto Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab);
+    if (!Written) {
+        return core::Fail(Written.error());
     }
 
+    std::map<core::Uuid, core::Uuid> Moved;
     for (const world::EntityId Entity : Selection) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
         RecordDestroyed(Step, Entity);
     }
+    const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
@@ -701,6 +783,14 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Spawned.error().Message
             )
         );
+    }
+    for (const world::EntityFields& Linking : LinksIntoIt) {
+        for (const auto& [Component, Fields] : Linking.Components.Members()) {
+            Step.BeforeComponentFields(TargetWorld, Linking.Entity, Component, KeysOf(Fields));
+        }
+        if (core::Result<void> Linked = ApplyFields(Linking.Entity, Linking.Components); !Linked) {
+            return core::Fail(std::move(Linked).error());
+        }
     }
     const world::EntityId Instance = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
     TargetWorld.SyncTransforms();

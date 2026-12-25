@@ -8,6 +8,7 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/platform/Process.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -76,7 +77,7 @@ core::Json Runtime::InspectSelf() const {
                    Self->ViewerCamera.Pose.Position.Z}
               )},
          }},
-        {"random_seed", Self->Config.RandomSeed},
+        {"random_seed", Self->ActiveWorld.GetDeterministicSeed()},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",
          {
@@ -97,7 +98,8 @@ core::Json Runtime::Impl::InspectHotReload() const {
     }
     return core::Json{
         {"failed", std::move(Failed)},
-        {"asset_cooking", Recooker != nullptr ? Recooker->Inspect() : core::Json()},
+        {"asset_cooking", GameRecooker != nullptr ? GameRecooker->Inspect() : core::Json()},
+        {"engine_asset_cooking", EngineRecooker != nullptr ? EngineRecooker->Inspect() : core::Json()},
     };
 }
 
@@ -338,6 +340,22 @@ core::Json Runtime::BuildSlowestRecentFrameJson() const {
     };
 }
 
+core::Json Runtime::BuildMemoryJson() const {
+    constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
+    core::Json Memory = core::Json::MakeObject();
+    if (const std::optional<u64> Process = platform::GetProcessMemoryBytes(); Process.has_value()) {
+        Memory["process_mb"] = static_cast<f64>(*Process) / BytesPerMegabyte;
+    }
+    if (IsGraphicsActive()) {
+        const rhi::GpuMemoryStats Gpu = Self->RendererLayer->GetDevice().GetMemoryStats();
+        Memory["gpu_used_mb"] = static_cast<f64>(Gpu.UsedBytes) / BytesPerMegabyte;
+        Memory["gpu_reserved_mb"] = static_cast<f64>(Gpu.ReservedBytes) / BytesPerMegabyte;
+        Memory["video_memory_used_mb"] = static_cast<f64>(Gpu.VideoMemoryUsedBytes) / BytesPerMegabyte;
+        Memory["gpu_allocations"] = Gpu.AllocationCount;
+    }
+    return Memory;
+}
+
 core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options) {
     core::Json ValidationJson{
         {"enabled", false},
@@ -396,6 +414,7 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
              {"debug_lines", Self->ActiveWorld.GetDebugDraw().GetLineCount()},
              {"hot_reload_events", Self->Stats.HotReloadEventsApplied},
          }},
+        {"memory", BuildMemoryJson()},
         {"validation", std::move(ValidationJson)},
     };
 

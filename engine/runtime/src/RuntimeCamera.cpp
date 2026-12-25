@@ -83,6 +83,12 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
+core::Degrees Runtime::Impl::GameCameraFovY() const {
+    const world::World& World = ActiveWorld;
+    const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
+    return Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+}
+
 void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept {
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     Viewer.Pose.Position = Position;
@@ -92,9 +98,7 @@ void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const cor
 }
 
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
-    const world::World& World = Self->ActiveWorld;
-    const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
-    const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    const core::Degrees FovY = Self->ViewerCamera.FovY.value_or(Self->GameCameraFovY());
     const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
     const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;

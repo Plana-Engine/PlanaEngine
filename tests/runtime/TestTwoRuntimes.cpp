@@ -151,7 +151,7 @@ TEST_CASE("Two Runtimes of different games in one process do not share state", "
          .Game = SampleGame::FirstPerson,
          .RandomSeed = 0x504C414E415F3246ULL},
         {.InstanceName = "plana-two-runtimes-humanoid",
-         .ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json",
+         .ScenePath = "game://scenes/humanoid_showcase.scene.json",
          .RandomSeed = 0x504C414E415F3248ULL,
          .MirrorInput = true}
     );

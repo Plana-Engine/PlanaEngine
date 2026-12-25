@@ -733,6 +733,13 @@ void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {
         }
     );
     Frame.NextTimestampQuery += 2u;
+    if (vkCmdBeginDebugUtilsLabelEXT != nullptr) {
+        const VkDebugUtilsLabelEXT LabelInfo{
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+            .pLabelName = Scope.Name.c_str(),
+        };
+        vkCmdBeginDebugUtilsLabelEXT(static_cast<VkCommandBuffer>(NativeCommand), &LabelInfo);
+    }
     vkCmdWriteTimestamp2(
         static_cast<VkCommandBuffer>(NativeCommand),
         VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
@@ -755,6 +762,9 @@ void CommandList::EndGpuTimestampScope() {
         Frame.TimestampPool,
         Frame.OpenTimestampScope->EndQuery
     );
+    if (vkCmdEndDebugUtilsLabelEXT != nullptr) {
+        vkCmdEndDebugUtilsLabelEXT(static_cast<VkCommandBuffer>(NativeCommand));
+    }
     Frame.TimestampScopes.push_back(std::move(*Frame.OpenTimestampScope));
     Frame.OpenTimestampScope.reset();
 }

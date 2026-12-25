@@ -46,11 +46,10 @@ std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Pre
 
 }  // namespace
 
-void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
-    platform::TextInputFrame Typed = Platform.TakeTextInput();
-    Input.TypedText = std::move(Typed.Typed);
-    Input.ComposingText = std::move(Typed.Composition);
-    for (const platform::TextEditKeyPress& Press : Typed.Presses) {
+void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input) {
+    Input.TypedText += Text.Typed;
+    Input.ComposingText += Text.Composition;
+    for (const platform::TextEditKeyPress& Press : Text.Presses) {
         if (const std::optional<ui::UiEditPress> Edit = ToEditPress(Press); Edit.has_value()) {
             Input.EditPresses.push_back(*Edit);
             if (Edit->Key == ui::UiEditKey::Paste && Input.ClipboardText.empty()) {
@@ -58,6 +57,10 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
             }
         }
     }
+}
+
+void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
+    AddUiTextInput(Platform, Platform.TakeTextInput(), Input);
 }
 
 platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow) {
@@ -120,6 +123,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .GamepadInUse = Self->LastInputDevice == platform::InputDeviceKind::Gamepad,
     };
     TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
+    AddUiTextInput(Self->PlatformLayer, Input.Text, UiFrameInput);
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
     SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
@@ -182,17 +186,18 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     if (Target != nullptr) {
         const platform::WindowSafeArea Safe =
             Target->IsViewportCompositionMode() ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
-        const render::CameraData& Camera = Target->GetRenderCamera();
         Options.SafeArea = ui::UiSafeArea{
             .LeftPixels = static_cast<f32>(Safe.LeftPixels),
             .TopPixels = static_cast<f32>(Safe.TopPixels),
             .RightPixels = static_cast<f32>(Safe.RightPixels),
             .BottomPixels = static_cast<f32>(Safe.BottomPixels),
         };
+    }
+    if (const std::optional<render::CameraData> Camera = FindDrawnCamera()) {
         Options.WorldView = ui::UiWorldView{
             .Present = true,
-            .CameraPosition = Camera.WorldOrigin,
-            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
+            .CameraPosition = Camera->WorldOrigin,
+            .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };
     }
     if (!Self->Ui->Update(Options)) {

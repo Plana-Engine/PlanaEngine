@@ -1,7 +1,9 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,10 +50,21 @@ struct FinishedProcess {
     std::vector<std::string> ErrorLines;
 };
 
-// Starts the program without input and returns once it ended.
+// Runs a program that needs no input and blocks until it ends. Fails with ErrorCode::Cancelled, killing it, when Stop
+// is requested. WhileRunning is called about every 10 ms.
 [[nodiscard]] core::Result<FinishedProcess> RunProcess(
     const ProcessLaunchRequest& Request,
-    std::string_view WorkingDirectory
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop = {},
+    const std::function<void()>& WhileRunning = {}
+);
+
+// As RunProcess, and an exit code that is not 0 fails with the last line the program wrote to stderr.
+[[nodiscard]] core::Result<void> RunToEnd(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop,
+    const std::function<void()>& WhileRunning = {}
 );
 
 }  // namespace plana::platform

@@ -12,7 +12,6 @@ add_library(plana_render STATIC
     src/LocalShadowAtlas.cpp
     src/MeshLod.cpp
     src/MotionHistory.cpp
-    src/ParticleSlots.cpp
     src/ProceduralGeometry.cpp
     src/ProbeGiPlan.cpp
     src/ReflectionProbePlan.cpp
@@ -45,6 +44,7 @@ add_library(plana_render STATIC
     src/RendererShadows.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
+    src/RendererWaterRipples.cpp
     src/SampledTexture.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp
@@ -53,7 +53,7 @@ add_library(plana::render ALIAS plana_render)
 if(PLANA_SHIPPING)
     target_sources(plana_render PRIVATE src/ShaderLoaderCooked.cpp)
 else()
-    target_sources(plana_render PRIVATE src/ShaderLoaderSlang.cpp)
+    target_sources(plana_render PRIVATE src/ShaderLoaderSlang.cpp src/ShaderSourceDirectory.cpp)
 endif()
 plana_optimize_in_debug(plana_render)
 
@@ -62,9 +62,8 @@ target_include_directories(plana_render
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
-target_compile_definitions(plana_render
-    PRIVATE
-        PLANA_SHADER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+set_source_files_properties(src/ShaderSourceDirectory.cpp PROPERTIES
+    COMPILE_DEFINITIONS "PLANA_SHADER_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/shaders\""
 )
 
 target_link_libraries(plana_render

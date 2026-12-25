@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/world/World.h"

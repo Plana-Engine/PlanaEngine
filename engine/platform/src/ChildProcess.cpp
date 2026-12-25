@@ -559,23 +559,60 @@ void ChildProcess::Terminate() {
     Impl->Release();
 }
 
-core::Result<FinishedProcess> RunProcess(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
+core::Result<FinishedProcess> RunProcess(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop,
+    const std::function<void()>& WhileRunning
+) {
     ChildProcess Process;
     if (core::Result<void> Started = Process.Start(Request, WorkingDirectory); !Started) {
         return core::Fail(std::move(Started).error());
     }
     Process.CloseInput();
     FinishedProcess Finished;
-    // The exit code comes only once the child ended and both pipes are read to the end; IsRunning turns false earlier.
-    std::optional<i32> ExitCode;
-    while (!ExitCode) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        ExitCode = Process.GetExitCode();
+    const auto KeepLines = [&] {
         std::ranges::move(Process.TakeOutputLines(), std::back_inserter(Finished.OutputLines));
         std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Finished.ErrorLines));
+    };
+    // Empty until the program has ended and all it wrote has arrived.
+    while (!Process.GetExitCode().has_value()) {
+        if (Stop.stop_requested()) {
+            Process.Terminate();
+            return core::Fail(core::ErrorCode::Cancelled, "stopped");
+        }
+        KeepLines();
+        if (WhileRunning) {
+            WhileRunning();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    Finished.ExitCode = *ExitCode;
+    KeepLines();
+    Finished.ExitCode = Process.GetExitCode().value_or(-1);
     return Finished;
+}
+
+core::Result<void> RunToEnd(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop,
+    const std::function<void()>& WhileRunning
+) {
+    const core::Result<FinishedProcess> Finished = RunProcess(Request, WorkingDirectory, Stop, WhileRunning);
+    if (!Finished) {
+        return core::Fail(Finished.error());
+    }
+    if (Finished->ExitCode == 0) {
+        return {};
+    }
+    const auto LastError =
+        std::ranges::find_if(Finished->ErrorLines.rbegin(), Finished->ErrorLines.rend(), [](const std::string& Line) {
+            return !Line.empty();
+        });
+    return core::Fail(
+        core::ErrorCode::InvalidData,
+        LastError == Finished->ErrorLines.rend() ? std::format("exit code {}", Finished->ExitCode) : *LastError
+    );
 }
 
 }  // namespace plana::platform

@@ -12,6 +12,7 @@
 
 #if defined(_WIN32)
 #include <Windows.h>
+#include <psapi.h>
 #include <shellapi.h>
 #else
 #include <spawn.h>
@@ -31,6 +32,24 @@ extern char** environ;
 #endif
 
 namespace plana::platform {
+
+std::optional<std::uint64_t> GetProcessMemoryBytes() {
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS Counters{};
+    if (::K32GetProcessMemoryInfo(::GetCurrentProcess(), &Counters, sizeof(Counters)) == FALSE) {
+        return std::nullopt;
+    }
+    return Counters.WorkingSetSize;
+#else
+    std::ifstream Pages("/proc/self/statm");
+    u64 Total = 0;
+    u64 Resident = 0;
+    if (!(Pages >> Total >> Resident)) {
+        return std::nullopt;
+    }
+    return Resident * static_cast<u64>(::sysconf(_SC_PAGESIZE));
+#endif
+}
 
 std::string QuoteWindowsCommandLineArgument(std::string_view Argument) {
     if (!Argument.empty() && Argument.find_first_of(" \t\n\v\"") == std::string_view::npos) {
@@ -168,9 +187,7 @@ core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
     return Info;
 }
 
-namespace {
-
-[[nodiscard]] std::string WideToUtf8(std::wstring_view Text) {
+std::string WideToUtf8(std::wstring_view Text) {
     if (Text.empty()) {
         return {};
     }
@@ -180,8 +197,6 @@ namespace {
     WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed, nullptr, nullptr);
     return Out;
 }
-
-}  // namespace
 
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());

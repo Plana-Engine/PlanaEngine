@@ -1,21 +1,25 @@
 #pragma once
 
 // The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
-// regions (tab rows and splitters) and the status bar from engine://editor/ui/shell.ui.json. The 3D view fills the
+// regions (tab rows and splitters) and the status bar from engine://editor/ui/shell.ui.json, with every panel's own
+// screen in its place (ShellPanel). The 3D view fills the
 // center over the bottom panel (AI Chat, Content Browser, Output Log, Changes, Timeline, Profiler), which
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
-// Details / World Settings / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
-// world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
-// TextureNode, and the dialogs, Editor Preferences and the engine help lie over the regions.
+// Details / Env. Mixer / Project Settings. It has its own UiWorld, which reads EditorShellResource and the
+// panels' resources from a small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its
+// pages; the 3D view is a TextureNode, and the dialogs, Editor Preferences and the engine help lie over the regions.
 
+#include <array>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
-#include "FieldRows.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -23,7 +27,7 @@
 #include "plana/core/UiDrawList.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
-#include "plana/world/EntityRef.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -34,108 +38,13 @@ namespace plana::editor {
 // One row of a shell menu: Label is a string-table key, Text its {text} argument (a scene path, a mode name), Keys
 // the shortcut shown on the right. GroupStart draws a line above the row.
 struct EditorMenuItem {
+    // String key of the icon before the label; only the Create menu's rows show one.
+    std::string Icon;
     std::string Label;
     std::string Text;
     std::string Keys;
     bool Checked = false;
     bool GroupStart = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One row of the Outliner: the entity's name, set in by Indent ("14px") under its parent, the arrow that shows or hides
-// the entities under it, and string keys of the icon for its kind and of its eye (shown or hidden).
-struct EditorEntityItem {
-    // The click target and the label travel together when rows move.
-    world::EntityRef Target;
-    std::string Name;
-    std::string Text;
-    std::string Style = "row";
-    std::string Indent = "0px";
-    bool HasChildren = false;
-    std::string Arrow = "editor.icon.closed";
-    std::string KindIcon = "editor.icon.entity";
-    std::string VisibilityIcon = "editor.icon.eye";
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One row of a report page (Profiler, Output Log, help). Template names its row file, empty for a line of text; a
-// meter row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
-struct EditorReportItem {
-    std::string Template;
-    std::string Label;
-    std::string Value;
-    std::string Third;
-    std::string Fourth;
-    std::string Fill = "0%";
-    std::string Style = "editor_body";
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One line of the key list in Editor Preferences: a shortcut with its key button, or a group heading (Template).
-struct EditorKeyItem {
-    std::string Template;
-    std::string Action;
-    std::string Keys;
-    std::string KeysStyle = "editor_body";
-    // It has another key than it starts with, so its Reset button shows.
-    bool Changed = false;
-    // Its key can be removed.
-    bool CanClear = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One bar of the Profiler frame graph: its height in the graph ("40%") and its panel style.
-struct EditorBarItem {
-    std::string Height = "0%";
-    std::string Style = "editor_bar_fill";
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
-// thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
-struct EditorContentItem {
-    std::string Path;
-    std::string Label;
-    std::string Texture;
-    std::string Mark;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
-// or error with details or a finished reply's steps (detail, detail_open: Title shown, Text once opened) or a
-// permission question (Title the question, up to four answer buttons). Style is the text style of the line or Title.
-struct EditorChatItem {
-    std::string Template;
-    std::string Title;
-    std::string Text;
-    std::string Style = "editor_body";
-    std::string Choice0;
-    std::string Choice1;
-    std::string Choice2;
-    std::string Choice3;
-    bool ShowChoice0 = false;
-    bool ShowChoice1 = false;
-    bool ShowChoice2 = false;
-    bool ShowChoice3 = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// One row of the Timeline page: a track (Label its name), a mark of the ruler, or a block on the tracks. Left, Top and
-// Width place a block over the tracks ("40%", "26px"); Template names its row file: empty for a stretch of time, or a
-// moment.
-struct EditorTimelineItem {
-    std::string Template;
-    std::string Left = "0%";
-    std::string Top = "0px";
-    std::string Width = "0%";
-    std::string Label;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -146,14 +55,13 @@ struct ShellMenuRow {
     std::function<void()> Run;
 };
 
-// What the shell screen shows; EditorSession rewrites it every frame.
+// What shell.ui.json shows; EditorSession rewrites it every frame. What a panel shows is in the panel's header.
 struct EditorShellResource {
     static constexpr std::string_view ResourceName = "EditorShell";
 
     // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
     // options.
     std::vector<EditorMenuItem> FileMenu;
-    std::vector<EditorMenuItem> LoadSceneMenu;
     std::vector<EditorMenuItem> EditMenu;
     std::vector<EditorMenuItem> CreateMenu;
     std::vector<EditorMenuItem> ViewMenu;
@@ -168,6 +76,8 @@ struct EditorShellResource {
     std::string UndoKeys;
     std::string RedoKeys;
     bool UndoDisabled = true;
+    // Nothing plays, so there is nothing to stop.
+    bool StopDisabled = true;
     bool RedoDisabled = true;
     // The capture button's shortcut, and the record button, which stops a running recording.
     std::string CaptureKeys;
@@ -190,61 +100,16 @@ struct EditorShellResource {
     std::string PlayKeys;
     std::string StopKeys;
     std::string StepKeys;
-    // Timeline page: the playhead's place on the ruler (0 to 1, and as a length for the line over the tracks), the
-    // time shown, the string key of the line beside it, the ruler's marks, the tracks and the blocks on them (one list,
-    // each block placed on its track's row).
-    f32 TimelineFraction = 0.0f;
-    std::string TimelinePlayhead = "0%";
-    std::string TimelineText;
-    std::string TimelineNote = "editor.timeline.empty";
-    std::string TimelinePlayIcon = "editor.icon.play";
-    std::vector<EditorTimelineItem> TimelineMarks;
-    std::vector<EditorTimelineItem> TimelineTracks;
-    std::vector<EditorTimelineItem> TimelineItems;
-    // The sideways scroll bar under the tracks, shown when the timeline is longer than one width: where the shown
-    // window starts, 0 to 1.
-    bool TimelineScrollShown = false;
-    f32 TimelineScroll = 0.0f;
     std::string StepBackKeys;
     std::string PlayState = "editor.state.editing";
     std::string PlayStateStyle = "editor_muted";
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
     std::string Status;
-    std::vector<EditorEntityItem> Entities;
-    // The line over the Outliner's rows: the scene and how many entities it lists.
-    std::string OutlinerCount;
-    std::string InspectorTitle;
-    std::string InspectorNote;
-    bool InspectorCanAdd = false;
-    bool InspectorCanOpenPrefab = false;
-    std::vector<EditorFieldItem> InspectorRows;
-    std::vector<EditorFieldItem> WorldSettingsRows;
-    // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
-    // the number at the top of the graph.
-    bool ValueShown = false;
-    std::string ValueTitle;
-    bool ValueHasKeys = false;
-    bool ValueHasColor = false;
-    bool ValueHasNumber = false;
-    bool ValueHasAlpha = false;
-    bool ValueCanRemoveKey = false;
-    std::string ValueKeysHeight = "120px";
-    std::string ValueTop;
-    std::string ValueLife;
-    std::string ValueNumber;
-    std::string ValueHex;
-    std::string ValueBrightness;
-    std::vector<EditorBarItem> FrameBars;
-    std::vector<EditorReportItem> PerformanceRows;
-    // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
-    std::vector<EditorReportItem> OutputLogRows;
-    std::string OutputLogNote;
-    // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
-    // changed, Third who did). None greys out Save All and Discard All.
-    std::string ChangesTab = "Changes";
-    std::vector<EditorReportItem> ChangesRows;
-    std::string ChangesNote;
-    bool ChangesNone = true;
+    // The Git checkout the game's content is in ("PlanaEngine / main").
+    std::string GitStatus = "editor.git.not_connected";
+    std::string GitCheckout;
+    std::string GitStatusStyle = "editor_muted";
+    std::string GitIconStyle = "editor_icon_muted";
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";
@@ -257,61 +122,6 @@ struct EditorShellResource {
     // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.
     bool BottomPanelShown = true;
     bool StatusButtonsShown = false;
-    std::vector<EditorContentItem> ContentTiles;
-    // String key of the line shown when no prefab is listed.
-    std::string ContentNote = "editor.field.empty";
-    std::string ContentStatus;
-    bool ContentShowEngine = false;
-    // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
-    // Undo, how full the agent's context is, the new log errors and warnings, and the conversation rows.
-    std::string ChatAgent;
-    bool ChatShowAgent = false;
-    std::string ChatMode;
-    bool ChatShowMode = false;
-    std::string ChatStatus = "editor.chat.not_connected";
-    std::string ChatStatusStyle = "editor_question";
-    std::string ChatButton = "editor.chat.connect";
-    std::string ChatButtonTip = "editor.chat.connect_tip";
-    bool ChatShowButton = true;
-    bool ChatUndoDisabled = true;
-    std::string ChatUndoTip;
-    bool ChatShowContext = false;
-    u64 ChatContextPercent = 0;
-    bool ChatShowLog = false;
-    u64 ChatLogErrors = 0;
-    u64 ChatLogWarnings = 0;
-    std::string ChatLogStyle = "editor_question";
-    std::vector<EditorChatItem> ChatRows;
-    // The modal dialog over the Editor: title, lines (Label, Style), the path field, and the confirm button's label.
-    bool DialogShown = false;
-    std::string DialogTitle;
-    std::vector<EditorReportItem> DialogLines;
-    bool DialogShowField = false;
-    // String key of what the empty field shows.
-    std::string DialogHint = "editor.dialog.path_hint";
-    // The rows a search dialog lists (Label, Value beside it, Style the row's panel style).
-    bool DialogShowChoices = false;
-    std::vector<EditorReportItem> DialogChoices;
-    bool DialogShowConfirm = false;
-    std::string DialogConfirm;
-    bool DialogConfirmDisabled = false;
-    // The third button of the unsaved changes dialog.
-    bool DialogShowDiscard = false;
-    // String key of its label.
-    std::string DialogDiscard = "editor.dialog.discard";
-    bool DialogShowCancel = true;
-    // Editor Preferences: the key list and the line under it.
-    bool PreferencesShown = false;
-    std::vector<EditorKeyItem> KeyRows;
-    std::string PreferencesNote;
-    // Project Settings: the categories (Label, Style the row's panel) and the picked one's fields.
-    bool ProjectSettingsShown = false;
-    std::vector<EditorReportItem> ProjectCategories;
-    std::vector<EditorFieldItem> ProjectSettingsRows;
-    // The engine help: its topics (Label the title, Style the row's panel) and the open topic's lines (Label, Style).
-    bool HelpShown = false;
-    std::vector<EditorReportItem> HelpTopics;
-    std::vector<EditorReportItem> HelpLines;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -329,7 +139,11 @@ public:
     [[nodiscard]] core::Result<void> Initialize(runtime::Runtime& Engine);
     void Shutdown();
 
-    [[nodiscard]] EditorShellResource& GetResource() noexcept;
+    // What the shell, or the panel whose resource is named, shows.
+    template <typename ResourceType = EditorShellResource>
+    [[nodiscard]] ResourceType& GetResource() noexcept {
+        return *GetState().TryGetResource<ResourceType>();
+    }
 
     // Takes the pointer of this frame, and the typed text while one of its fields is edited; returns the actions asked.
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
@@ -353,6 +167,21 @@ public:
     // Scrolls the node named Name as little as needed to show Top to Bottom of its content, in display pixels.
     void ScrollIntoView(std::string_view Name, f32 TopPixels, f32 BottomPixels);
     void ScrollToStart(std::string_view Name);
+    // How far the node named Name is scrolled down, in display pixels.
+    [[nodiscard]] f32 GetScrollPixels(std::string_view Name) const;
+    // The languages the Editor has string tables for: code and its own name, English first.
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 2> Languages = {{
+        {"en", "English"},
+        {"ko", "한국어"},
+    }};
+    // Shows the Editor in one of Languages.
+    [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    [[nodiscard]] std::string_view GetLanguage() const;
+    // The text of a string key in the shown language, with its {arguments} filled in.
+    [[nodiscard]] std::string Translate(
+        std::string_view Key,
+        std::initializer_list<std::pair<std::string_view, core::Json>> Args = {}
+    ) const;
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
@@ -371,6 +200,8 @@ public:
     [[nodiscard]] bool IsMenuOpen() const noexcept;
 
 private:
+    [[nodiscard]] world::World& GetState() noexcept;
+
     struct Impl;
     std::unique_ptr<Impl> Self;
 };

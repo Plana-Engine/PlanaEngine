@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
 #include <sstream>
 #include <string>
@@ -10,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestSystem.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -18,18 +20,20 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/Player.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace {
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeShowcaseConfig() {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
     plana::test::UsePlayerInputGame(Config);
     return Config;
@@ -260,6 +264,108 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
 
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Agent sim_step gives each input frame its own tick while paused, at any frame rate",
+    "[runtime][sim_step][agent]"
+) {
+    using namespace plana;
+    using core::Json;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    const f64 FramesPerSec = GENERATE(30.0, 60.0, 120.0, 144.0);
+    INFO(FramesPerSec << " frames per second");
+    runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-inputs");
+    Config.DeterministicFrameDeltaSec = 1.0 / FramesPerSec;
+    plana::test::UsePlayerInputGame(Config);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.SetSimulationPaused(true);
+    std::string WalkedTicks;
+    const plana::test::ScopedTestSystem Watch(
+        Engine,
+        {.Name = "test.watch_walking",
+         .Stage = world::SystemStage::Gameplay,
+         .Run = [&](world::SystemContext& Context) {
+             const world::World& World = *Context.TargetWorld;
+             const auto* const Time = World.TryGetResource<world::FixedTime>();
+             const auto* const Inputs = World.TryGetResource<gameplay::PlayerInputs>();
+             if (Time != nullptr && Inputs != nullptr && !Time->IsPaused()) {
+                 WalkedTicks += Inputs->Slots[0].MoveVector.y > 0.5f ? 'w' : '.';
+             }
+         }}
+    );
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Step = [&](const Json& Params) {
+        return Dispatcher.InvokeMethod("sim_step", Params);
+    };
+    const Json Walk{{"move_axis", {0.0, 1.0}}, {"repeat", 5}};
+
+    const core::Result<Json> Stepped = Step({{"frames", 12}, {"inputs", Json::MakeArray({{{"repeat", 5}}, Walk})}});
+    REQUIRE(Stepped.has_value());
+    CHECK(WalkedTicks == ".....wwwww..");
+    CHECK((*Stepped)["frames_executed"] == 12u);
+    CHECK((*Stepped)["paused_ticks_stepped"] == 12u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Agent sim_step refuses more input frames than frames, and keeps none for later",
+    "[runtime][sim_step][agent]"
+) {
+    using namespace plana;
+    using core::Json;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-too-many-inputs");
+    plana::test::UsePlayerInputGame(Config);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const Json Walk = Json::MakeArray({{{"move_axis", {0.0, 1.0}}, {"repeat", 60}}});
+
+    const u64 FramesBefore = Engine.GetStats().FramesExecuted;
+    for (const Json& Params : {Json{{"inputs", Walk}}, Json{{"frames", 0}, {"inputs", Walk}}}) {
+        const core::Result<Json> Refused = Dispatcher.InvokeMethod("sim_step", Params);
+        REQUIRE_FALSE(Refused.has_value());
+        CHECK(Refused.error().Message.contains("'inputs' hold 60 frames"));
+    }
+    CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
+
+    REQUIRE(Dispatcher.InvokeMethod("sim_step", {{"frames", 10}}).has_value());
+    const auto* const Inputs = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>();
+    REQUIRE(Inputs != nullptr);
+    CHECK(Inputs->Slots[0].MoveVector.y == 0.0f);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Agent sim_step says why its frame failed", "[runtime][sim_step][agent]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-failed-step")));
+    Engine.SetSimulationPaused(true);
+    {
+        const test::ScopedTestSystem NeverRuns(
+            Engine,
+            world::SystemDescription{
+                .Name = "test.after_itself",
+                .Stage = world::SystemStage::Physics,
+                .After = {"test.after_itself"},
+                .Run = [](world::SystemContext&) {},
+            }
+        );
+        agent::EditorCommandRegistry Commands(Engine);
+        const core::Result<core::Json> Stepped =
+            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Human());
+        REQUIRE_FALSE(Stepped);
+        INFO(Stepped.error().Message);
+        CHECK(Stepped.error().Message.contains("test.after_itself"));
+    }
     Engine.Shutdown();
 }
 

@@ -9,10 +9,12 @@ Run by CTest `plana_localization_check`; standard library only.
 A game's strings are the engine's tables with the game's over them, as the UI loads them (ui::UiWorld::SetLanguage).
 Errors (exit 1):
 - a key a screen file (*.ui.json) names in a Text has no string in the default language;
-- a key another language has that the default language lacks (a typo, or a string the default language lost).
+- a key another language has that the default language lacks (a typo, or a string the default language lost);
+- in the Editor, also a key a language has not translated and an "editor.<group>.<name>" in its C++ without a string.
 Reported, not errors: keys another language has not translated yet (they fall back to the default language), and keys
 nothing in the project's content or code names (unused).
-The engine's default language is ui::EngineContentLanguage (engine/ui/include/plana/ui/UiWorld.h); a game's is the
+The default language of the engine and the Editor is ui::EngineContentLanguage
+(engine/ui/include/plana/ui/UiWorld.h); a game's is the
 "default_language" of its plana_project.json, the engine's when it has none.
 """
 
@@ -142,6 +144,23 @@ def check_project(name, tables, default_language, searched_directories, root, ow
     return errors, notes
 
 
+def check_editor_strings(tables, source_directory, root):
+    """Errors for the strings a person would see in another language or as a bare key. Names with one dot
+    (editor.save) are UiAction names."""
+    keys = set().union(*tables.values()) if tables else set()
+    errors = [
+        f"editor: '{key}' has no string in localization/{language}.json"
+        for language, table in sorted(tables.items())
+        for key in sorted(keys - set(table))
+    ]
+    for path in walk_files([source_directory]):
+        if path.endswith((".cpp", ".h")):
+            with open(path, encoding="utf-8") as source:
+                named = set(re.findall(r'"(editor\.\w+\.\w+)"', source.read()))
+            errors += [f"{os.path.relpath(path, root)}: '{key}' has no string" for key in sorted(named - keys)]
+    return errors
+
+
 def read_game_language(project_directory, engine_language):
     with open(os.path.join(project_directory, "plana_project.json"), encoding="utf-8") as descriptor:
         return json.load(descriptor).get("default_language", engine_language)
@@ -168,6 +187,7 @@ def check_repository(root=ROOT):
         "editor", editor_tables, engine_language, [editor_content, os.path.join(root, "tools", "editor")], root
     )
     errors += table_errors + editor_errors
+    errors += check_editor_strings(editor_tables, os.path.join(root, "tools", "editor"), root)
     notes += editor_notes
     games_directory = os.path.join(root, "games")
     for game in sorted(os.listdir(games_directory)) if os.path.isdir(games_directory) else []:

@@ -93,6 +93,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         {"material_overrides", Self->MaterialOverrides ? Self->MaterialOverrides->size() : 0U},
         {"frame", Self->Stats.FramesExecuted},
         {"sim_tick", Self->Stats.SimTicksExecuted},
+        {"random_seed", WorldRef.GetDeterministicSeed()},
         {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"sim_paused", Self->SimulationPaused},
         {"time_sec", GetRewindTimeline().CurrentSec},

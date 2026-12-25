@@ -5,8 +5,10 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/Renderer.h"
@@ -51,7 +53,7 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
 
     const auto Capture = [&](std::string_view MaterialPath, f32 SizeM, f32 UvScale) {
         auto& Material = World.Get<world::MaterialOverrideComponent>(Floor);
-        Material.MaterialAssetPath = core::MaterialPath(MaterialPath);
+        Material.MaterialAssetPath = core::MaterialPath(core::PathText{MaterialPath});
         Material.UvScale = core::Vec2{UvScale, UvScale};
         {
             auto Edited = World.Get<world::TransformComponent>(Floor);
@@ -65,12 +67,12 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     };
 
     // The sandbox floor before the grid: 24 m wide, 12 checker repeats of 8 squares, so 4 squares per meter.
-    const render::ImageRgba8 Checker24 = Capture(render::BuiltinCheckerMaterialPath, 24.0f, 12.0f);
-    const render::ImageRgba8 Checker48 = Capture(render::BuiltinCheckerMaterialPath, 48.0f, 12.0f);
-    const render::ImageRgba8 Grid24 = Capture(render::BuiltinGridMaterialPath, 24.0f, 4.0f);
-    const render::ImageRgba8 Grid48 = Capture(render::BuiltinGridMaterialPath, 48.0f, 4.0f);
-    const render::ImageRgba8 Grid16 = Capture(render::BuiltinGridMaterialPath, 16.0f, 4.0f);
-    const render::ImageRgba8 GridHalfMeter = Capture(render::BuiltinGridMaterialPath, 24.0f, 2.0f);
+    const render::ImageRgba8 Checker24 = Capture(asset::BuiltinCheckerMaterialPath, 24.0f, 12.0f);
+    const render::ImageRgba8 Checker48 = Capture(asset::BuiltinCheckerMaterialPath, 48.0f, 12.0f);
+    const render::ImageRgba8 Grid24 = Capture(asset::BuiltinGridMaterialPath, 24.0f, 4.0f);
+    const render::ImageRgba8 Grid48 = Capture(asset::BuiltinGridMaterialPath, 48.0f, 4.0f);
+    const render::ImageRgba8 Grid16 = Capture(asset::BuiltinGridMaterialPath, 16.0f, 4.0f);
+    const render::ImageRgba8 GridHalfMeter = Capture(asset::BuiltinGridMaterialPath, 24.0f, 2.0f);
 
     const double CheckerScaled = plana::test::MeanAbsoluteDifference(Checker24, Checker48);
     const double GridScaledUp = plana::test::MeanAbsoluteDifference(Grid24, Grid48);
@@ -113,7 +115,7 @@ TEST_CASE("The grid material looks the same 30 km from the world origin", "[rend
     REQUIRE(Floor.IsValid());
     REQUIRE(Camera.IsValid());
     auto& Material = World.Get<world::MaterialOverrideComponent>(Floor);
-    Material.MaterialAssetPath = core::MaterialPath(render::BuiltinGridMaterialPath);
+    Material.MaterialAssetPath = core::MaterialPath(asset::BuiltinGridMaterialPath);
     Material.UvScale = core::Vec2{4.0f, 4.0f};
     {
         auto Edited = World.Get<world::TransformComponent>(Floor);

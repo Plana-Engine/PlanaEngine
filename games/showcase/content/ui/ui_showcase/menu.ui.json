@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.open_level_menu",
+  "cancel_action": "showcase.quit",
   "input_mode": "menu",
   "screen": "menu",
   "entities": [

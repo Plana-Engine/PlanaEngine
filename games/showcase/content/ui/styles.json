@@ -252,24 +252,6 @@
         "text": "poster_button_black"
       }
     },
-    "poster_level": {
-      "disabled": {
-        "panel": "black",
-        "text": "poster_level"
-      },
-      "hovered": {
-        "panel": "red",
-        "text": "poster_level_on"
-      },
-      "normal": {
-        "panel": "black",
-        "text": "poster_level"
-      },
-      "pressed": {
-        "panel": "red",
-        "text": "poster_level_on"
-      }
-    },
     "poster_menu": {
       "disabled": {
         "panel": "clear",
@@ -419,6 +401,8 @@
     "doc_tab": [0.1725, 0.1412, 0.1098, 0.86],
     "doc_tint": [0.4784, 0.1725, 0.1255, 0.1],
     "flap": [0.2118, 0.2118, 0.2118, 1.0],
+    "glow": [0.949, 0.949, 0.949, 0.13],
+    "glow_clear": [0.949, 0.949, 0.949, 0.0],
     "hero_clear": [0.9137, 0.9255, 0.9608, 0.0],
     "hero_dim": [0.9137, 0.9255, 0.9608, 0.6],
     "hero_gold": [0.9255, 0.851, 0.6784, 1],
@@ -443,6 +427,8 @@
     "scan_ink": [0.0157, 0.0667, 0.051, 1.0],
     "scan_line": [0.7216, 0.9608, 0.8627, 1],
     "scan_warn": [1.0, 0.4157, 0.2392, 1],
+    "scrim": [0.0157, 0.0275, 0.051, 0.95],
+    "scrim_clear": [0.0157, 0.0275, 0.051, 0.0],
     "wood_brass": [0.851, 0.6627, 0.3059, 1],
     "wood_cream": [0.9451, 0.8745, 0.7529, 1],
     "wood_dark": [0.1137, 0.0667, 0.0431, 1],
@@ -470,6 +456,11 @@
     },
     "bench_flash": {
       "background_color": "bench_flash"
+    },
+    "bench_glow": {
+      "background_color": "glow",
+      "background_direction": [1, 0],
+      "background_end_color": "glow_clear"
     },
     "bench_gold": {
       "background_color": "bench_gold"
@@ -553,7 +544,9 @@
       "background_color": "hero_dim"
     },
     "hero_glow": {
-      "image": "game://ui/ui_showcase/row_fade"
+      "background_color": "glow",
+      "background_direction": [1, 0],
+      "background_end_color": "glow_clear"
     },
     "hero_gold": {
       "background_color": "hero_gold"
@@ -584,6 +577,10 @@
     },
     "hero_plate_off": {
       "image": "game://ui/ui_showcase/hero/plate_off"
+    },
+    "hero_scrim": {
+      "background_color": "scrim_clear",
+      "background_end_color": "scrim"
     },
     "hero_soft": {
       "background_color": "hero_soft"
@@ -705,536 +702,516 @@
   "text_styles": {
     "bar_muted": {
       "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 18
     },
     "bar_number": {
       "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bar_text": {
       "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bar_text_on": {
       "color": "black",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bench_cost": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
       "size_pixels": 28
     },
     "bench_cost_short": {
       "color": "bench_red",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_done": {
       "color": "bench_gold",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_hold": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_label": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 26
     },
     "bench_label_on": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 26
     },
     "bench_name": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 46
     },
     "bench_note": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.55,
       "size_pixels": 25
     },
     "bench_place": {
       "color": "bench_gold",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 21
     },
     "bench_scrap": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
       "size_pixels": 44
     },
     "bench_small": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "bench_stat": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 23
     },
     "bench_title": {
       "color": "bench_white",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 60
     },
     "doc_field": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 58
     },
     "doc_fine": {
       "color": "doc_print",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 20
     },
     "doc_head": {
       "color": "doc_print",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 70
     },
     "doc_no": {
       "color": "doc_print",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 27
     },
     "doc_pen": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 46
     },
     "doc_pen_body": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
       "line_height_factor": 1.24,
       "size_pixels": 42
     },
     "doc_placeholder": {
       "color": "doc_pen_soft",
-      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
+      "font": "game://fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 46
     },
     "doc_print": {
       "color": "doc_print",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 26
     },
     "doc_stamp": {
       "color": "doc_red",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 36
     },
     "doc_stamp_on": {
       "color": "doc_cream",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 36
     },
     "doc_tab": {
       "color": "doc_tab",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 27
     },
     "hero_big": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 46
     },
     "hero_bonus": {
       "color": "hero_gold",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 24
     },
     "hero_button": {
       "color": "hero_gold",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 28
     },
     "hero_button_off": {
       "color": "hero_dim",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 28
     },
     "hero_button_on": {
       "color": "hero_ink",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 28
     },
     "hero_head": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
       "size_pixels": 25
     },
     "hero_label": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "hero_latin": {
       "color": "hero_gold",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 21
     },
     "hero_level": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 84
     },
     "hero_level_max": {
       "color": "hero_dim",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 28
     },
     "hero_line_text": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
       "line_height_factor": 1.6,
       "size_pixels": 35
     },
     "hero_name": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 80
     },
     "hero_node_level": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 18
     },
     "hero_quote": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Regular.ttf",
+      "font": "game://fonts/GowunBatang-Regular.ttf",
       "line_height_factor": 1.6,
       "size_pixels": 27
     },
     "hero_small": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 20
     },
     "hero_tab": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "hero_tab_on": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GowunBatang-Bold.ttf",
+      "font": "game://fonts/GowunBatang-Bold.ttf",
       "size_pixels": 31
     },
     "hero_text": {
       "color": "hero_white",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.7,
       "size_pixels": 24
     },
     "hero_title": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 24
     },
     "hero_value": {
       "color": "hero_white",
-      "font": "game://ui/fonts/GildaDisplay-Regular.ttf",
+      "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 30
     },
     "min_body": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.65,
       "size_pixels": 27
     },
     "min_label": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "min_label_on": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 25
     },
     "min_menu": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 40
     },
     "min_menu_on": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 40
     },
     "min_name": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 84
     },
     "min_small": {
       "color": "min_muted",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 20
     },
     "min_title": {
       "color": "min_text",
-      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 132
     },
     "poster_amount": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 58
     },
     "poster_back": {
       "color": "blue_deep",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 900
     },
     "poster_board_title": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 170
     },
     "poster_body": {
       "color": "yellow",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "line_height_factor": 1.5,
       "size_pixels": 29
     },
     "poster_button": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 42
     },
     "poster_button_black": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 42
     },
     "poster_button_ivory": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 42
     },
     "poster_count": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 36
     },
     "poster_count_on": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 52
-    },
-    "poster_cover": {
-      "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 350
     },
     "poster_flap": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 54
     },
     "poster_flap_yellow": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 50
     },
     "poster_giant": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 400
     },
     "poster_giant_ivory": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 310
     },
     "poster_grade": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 520
     },
     "poster_grade_letter": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 330
     },
     "poster_head": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 30
     },
     "poster_huge": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 250
-    },
-    "poster_level": {
-      "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
-    },
-    "poster_level_note": {
-      "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
-      "size_pixels": 34
-    },
-    "poster_level_on": {
-      "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
     },
     "poster_line": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 50
     },
     "poster_menu": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 58
     },
     "poster_menu_ivory": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 44
     },
     "poster_menu_on": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 58
     },
     "poster_page": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 44
     },
     "poster_page_on": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 44
     },
     "poster_row": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 62
     },
     "poster_row_on": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 86
     },
     "poster_score": {
       "color": "yellow",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 150
     },
     "poster_small": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 30
     },
     "poster_small_ivory": {
       "color": "ivory",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 30
     },
     "poster_style": {
       "color": "black",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_style_on": {
       "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_tag": {
       "color": "ivory",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_title": {
       "color": "black",
-      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 440
     },
     "scan_big": {
       "color": "scan_line",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
       "size_pixels": 64
     },
     "scan_button_on": {
       "color": "scan_ink",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "font": "game://fonts/Orbit-Regular.ttf",
       "size_pixels": 24
     },
     "scan_note": {
       "color": "scan_line",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "font": "game://fonts/Orbit-Regular.ttf",
       "line_height_factor": 1.5,
       "size_pixels": 24
     },
     "scan_number": {
       "color": "scan_line",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
       "size_pixels": 26
     },
     "scan_small": {
       "color": "scan_dim",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "font": "game://fonts/Orbit-Regular.ttf",
       "size_pixels": 19
     },
     "scan_text": {
       "color": "scan_line",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "font": "game://fonts/Orbit-Regular.ttf",
       "size_pixels": 24
     },
     "scan_tick": {
       "color": "scan_line",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "font": "game://fonts/ChakraPetch-Medium.ttf",
       "size_pixels": 20
     },
     "scan_warn": {
       "color": "scan_ink",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "wood_body": {
       "color": "wood_cream",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "line_height_factor": 1.55,
       "size_pixels": 30
     },
     "wood_button": {
       "color": "wood_dark",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 34
     },
     "wood_count": {
       "color": "wood_cream",
-      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 24
     },
     "wood_small": {
       "color": "wood_muted",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 26
     },
     "wood_title": {
       "color": "wood_cream",
-      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "font": "game://fonts/SongMyung-Regular.ttf",
       "size_pixels": 58
     }
   }

@@ -52,8 +52,23 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
 
 struct MeshCookWork;
 
-// One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
-// CookGltfTexture and CookSidecarTexture leave a texture that does not cook out: they warn and write no output.
+// Where a material names one of its cooked textures.
+struct MaterialTextureSlot {
+    std::string& LogicalPath;
+    std::array<u64, 2>& Hash;
+
+    void Set(const std::pair<std::string, core::Uuid>& Cooked);
+};
+
+// A glTF skin on the model's one skeleton.
+struct SkinBinding {
+    // The skeleton joint of each entry of the skin's joints list.
+    std::vector<u16> SkeletonJoints;
+    // Per skeleton joint: from the skin's own vertex space to the model space that the skeleton's inverse bind matrices
+    // start from. Empty when the vertices are already there.
+    std::vector<core::Mat4> JointToModel;
+};
+
 struct AnimationChannelSource {
     usize TargetNode = 0;
     const fastgltf::Accessor& Times;
@@ -69,6 +84,7 @@ struct AnimationChannelSource {
     }
 };
 
+// One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
 class GltfCookJob {
 public:
     GltfCookJob(
@@ -89,45 +105,50 @@ private:
     [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
     [[nodiscard]] core::Result<void> ReadNodes();
     [[nodiscard]] core::Result<void> MergeSkinsIntoOneSkeleton();
-    void ReadInverseBindMatrices(const fastgltf::Skin& Skin);
+    void PlaceSkinsInModelSpace();
     [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
         const core::Uuid& ContentHash,
         std::span<const u8> ContainerBytes
     );
-    const DecodedImageRgba* TryGetDecodedGltfTextureImage(usize GltfTextureIndex);
+    // Null for a texture without an image of its own (one that only an unread extension gives), which is left out.
+    [[nodiscard]] core::Result<const DecodedImageRgba*> DecodeGltfTextureImage(usize GltfTextureIndex);
     [[nodiscard]] core::Result<core::Uuid> CookAndSaveTexture(
         const DecodedImageRgba& Image,
         TextureSemantic Semantic,
         const std::string& LogicalPath,
         bool GenerateMipmaps
     );
-    void CookGltfTexture(
+    [[nodiscard]] core::Result<void> CookGltfTexture(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
         std::string_view RoleSuffix,
-        std::string& OutLogicalPath,
-        std::array<u64, 2>& OutHash
+        MaterialTextureSlot OutSlot
     );
     // Optional `<model>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
-    void CookSidecarTexture(
+    [[nodiscard]] core::Result<void> CookSidecarTexture(
         const std::string& RelativeFile,
         TextureSemantic Semantic,
         bool AllowMipmaps,
-        std::string& OutLogicalPath,
-        std::array<u64, 2>& OutHash
+        MaterialTextureSlot OutSlot
     );
     // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
     // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
-    void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
+    [[nodiscard]] core::Result<void> ApplySidecarMaterialOverrides(
+        std::string_view MaterialName,
+        asset::MaterialAssetData& MaterialData
+    );
 
     [[nodiscard]] core::Result<void> CookMaterials();
     [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);
-    void ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::MaterialAssetData& MaterialData);
-    void CookOrmTexture(
+    [[nodiscard]] core::Result<void> ApplyVrmMaterialHint(
+        const VrmMaterialHint& Hint,
+        asset::MaterialAssetData& MaterialData
+    );
+    [[nodiscard]] core::Result<void> CookOrmTexture(
         const fastgltf::Material& SourceMaterial,
         usize MaterialIndex,
         asset::MaterialAssetData& MaterialData
@@ -149,6 +170,7 @@ private:
         usize AnimationIndex,
         std::unordered_map<std::string, u32>& UsedClipIds
     );
+    void WarnAboutUnplayedNodes(const fastgltf::Animation& SourceAnimation, const std::string& ClipPath) const;
     void AppendAnimationChannel(
         const fastgltf::Animation& SourceAnimation,
         const fastgltf::AnimationChannel& SourceChannel,
@@ -186,7 +208,7 @@ private:
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
     std::unordered_map<usize, core::Mat4> NodeInverseBindMatrices;
-    std::vector<std::vector<u16>> SkinJointRemap;
+    std::vector<SkinBinding> SkinBindings;
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.

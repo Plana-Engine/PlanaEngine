@@ -96,6 +96,9 @@ struct Runtime::Impl {
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
+    // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
+    // spawns what the scene file does not hold (the player's character).
+    bool LoadedSceneAwaitsTick = false;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
@@ -105,7 +108,8 @@ struct Runtime::Impl {
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
-    std::unique_ptr<AssetRecooker> Recooker;
+    std::unique_ptr<AssetRecooker> GameRecooker;
+    std::unique_ptr<AssetRecooker> EngineRecooker;
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
@@ -200,7 +204,6 @@ struct Runtime::Impl {
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
-        .FramesExecuted = Stats.FramesExecuted,
         .SimTicksExecuted = Stats.SimTicksExecuted,
         .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,
@@ -254,11 +257,12 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         f64 SimTimeSec = 0.0;
+        f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
 
         [[nodiscard]] f64 GetPlayedSec() const noexcept {
-            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount()) + LeftOutSec;
         }
     };
     InputRecordingState Recording;
@@ -280,7 +284,6 @@ struct Runtime::Impl {
         }
     };
     ReplayState Replay;
-    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
         std::shared_ptr<const PlayRecording> Recorded;
@@ -299,13 +302,26 @@ struct Runtime::Impl {
         world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
+
+    struct SequencePreviewState {
+        core::Uuid Player;
+        bool Playing = false;
+        std::optional<f64> SeekSec;  // until a tick takes it
+    };
+    std::optional<SequencePreviewState> Preview;
+    [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
+    void SetRandomSeed(u64 Seed);
+    void ChooseRandomSeed();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
+    // The open scene without its file, which may be gone or broken by now.
+    [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneAsLastRead() const;
+    [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
     void StopWatchingScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Json InspectHotReload() const;

@@ -77,10 +77,11 @@ void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) n
     }
 }
 
-void InputTickLog::Reset(u64 MaxTicks) {
+void InputTickLog::Reset(u64 MaxMovingTicks) {
     Runs.clear();
     TickCount = 0;
-    MaxTickCount = MaxTicks;
+    MovingTickCount = 0;
+    MaxMovingTickCount = MaxMovingTicks;
 }
 
 InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
@@ -90,6 +91,7 @@ InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInpu
         .LookDelta = WithoutNegativeZero(Actions.LookDelta),
         .Context = Actions.ActiveContext,
         .UiOverlayActive = Actions.UiOverlayActive,
+        .WindowFocused = Actions.WindowFocused,
         .Down = ListTrueNames(Actions.ActionDown),
         .Pressed = ListTrueNames(Actions.ActionPressed),
         .Released = ListTrueNames(Actions.ActionReleased),
@@ -114,6 +116,7 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
     }
     ++Runs.back().Count;
     ++TickCount;
+    MovingTickCount += SimDeltaSec > 0.0 ? 1u : 0u;
     return true;
 }
 
@@ -125,6 +128,10 @@ void InputTickLog::KeepFirst(u64 Ticks) {
     if (!Runs.empty()) {
         Runs.back().Count = TickCount - Runs.back().FirstTick;
     }
+    MovingTickCount = 0;
+    for (const Run& Kept : Runs) {
+        MovingTickCount += Kept.Input.SimDeltaSec > 0.0 ? Kept.Count : 0u;
+    }
 }
 
 void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const {
@@ -135,6 +142,7 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
     OutSimDeltaSec = Input.SimDeltaSec;
     OutActions.ActiveContext = Input.Context;
     OutActions.UiOverlayActive = Input.UiOverlayActive;
+    OutActions.WindowFocused = Input.WindowFocused;
     OutActions.MoveVector = Input.MoveVector;
     OutActions.LookDelta = Input.LookDelta;
     OutActions.ActionDown = MakeTrueNames(Input.Down);
@@ -269,6 +277,9 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         if (Input.UiOverlayActive) {
             Entry["ui_overlay"] = true;
         }
+        if (!Input.WindowFocused) {
+            Entry["window_focused"] = false;
+        }
         if (Input.MoveVector != core::Vec2{0.0f, 0.0f}) {
             Entry["move"] = core::Json::MakeArray({Input.MoveVector.x, Input.MoveVector.y});
         }
@@ -309,6 +320,7 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
         Entry.Read("sim_delta_sec", SimDeltaSec);
         Entry.Read("context", Actions.ActiveContext);
         Entry.Read("ui_overlay", Actions.UiOverlayActive);
+        Entry.Read("window_focused", Actions.WindowFocused);
         Entry.Read("move", Actions.MoveVector);
         Entry.Read("look", Actions.LookDelta);
         ReadActionNames(Entry, "down", Actions.ActionDown);

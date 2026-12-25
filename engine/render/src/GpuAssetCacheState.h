@@ -44,6 +44,8 @@ struct CachedGpuMesh {
     asset::MeshLease CpuLease{};
     ArenaRange Vertices;
     ArenaRange Indices;
+    // The same triangles the other way round. Empty until something mirrored draws the mesh.
+    ArenaRange ReversedIndices;
     ArenaRange ExtraVertices;
     ArenaRange SkinVertices;
     ArenaRange MorphDeltas;
@@ -55,6 +57,11 @@ struct CachedGpuMesh {
     asset::MeshAssetHandle UploadedFrom{};
     u64 LastUseMark = 0;
 };
+
+[[nodiscard]] std::vector<u32> ReverseTriangles(std::span<const u32> Indices);
+
+// Points a slice of the range From at the same place in the range To.
+void MoveIndices(GpuSubmeshDrawSlice& Slice, ArenaRange From, ArenaRange To) noexcept;
 
 // The GPU may still read the range until the device's timeline reaches the value.
 struct PendingArenaFree {
@@ -152,6 +159,8 @@ struct GpuAssetCache::ImplState {
     SampledTexture Checker;
 
     std::array<GpuSubmeshDrawSlice, RenderMeshKindCount> ProceduralSlices{};
+    ArenaRange ProceduralIndices;
+    ArenaRange ReversedProceduralIndices;
 
     // One entry per material index; the shader path is not part of what the GPU reads.
     std::vector<GpuMaterialData> MaterialTable;
@@ -186,6 +195,13 @@ struct GpuAssetCache::ImplState {
 
     // Replaces what the entry had on the GPU. False, with the entry unchanged, when it does not fit now.
     [[nodiscard]] bool UploadCookedMesh(CachedGpuMesh& Entry, const asset::MeshAssetData& CpuMesh, bool ForceImmediate);
+
+    // False when it does not fit now.
+    [[nodiscard]] bool UploadReversedIndices(
+        CachedGpuMesh& Entry,
+        const asset::MeshAssetData& CpuMesh,
+        bool ForceImmediate
+    );
 
     u32 ResolveTextureBindless(
         asset::AssetManager& Assets,

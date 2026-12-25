@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "plana/core/Types.h"
@@ -16,7 +17,14 @@ namespace plana::core {
 }
 
 [[nodiscard]] inline f32 SrgbByteToLinear(u8 Encoded) noexcept {
-    return SrgbToLinear(static_cast<f32>(Encoded) / 255.0f);
+    static const std::array<f32, 256> LinearValues = [] {
+        std::array<f32, 256> Values{};
+        for (usize Byte = 0; Byte < Values.size(); ++Byte) {
+            Values[Byte] = SrgbToLinear(static_cast<f32>(Byte) / 255.0f);
+        }
+        return Values;
+    }();
+    return LinearValues[Encoded];
 }
 
 [[nodiscard]] inline u8 LinearToSrgbByte(f32 Linear) noexcept {
