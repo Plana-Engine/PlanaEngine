@@ -276,7 +276,7 @@ TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][sh
     const auto ListUnsaved = [&Test] {
         return agent::FindUnsavedWork(Test.Engine, agent::WorkLostBy::Quitting);
     };
-    constexpr const char* Material = "engine://models/toon_test_kit/mat_5";
+    constexpr const char* Material = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     Test.Run("tuning_patch", MakeTuningPatch());
     Test.Run("material_patch", {{"path", Material}, {"fields", {{"role", "Hair"}}}});
     REQUIRE(Test.Engine.StepFrames(2) == 2);
