@@ -204,7 +204,7 @@ std::filesystem::path SaveTestImage(std::string_view FileStem, const render::Ima
 }
 
 bool IsReviewRequested() {
-    return !platform::ReadEnvironmentVariable("PLANA_REVIEW_MOVIE_DIR").empty();
+    return !platform::ReadEnvironmentVariable("PLANA_REVIEW_FRAMES").empty();
 }
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {
