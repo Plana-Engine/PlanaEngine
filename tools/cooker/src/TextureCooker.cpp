@@ -3,12 +3,14 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <thread>
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
@@ -22,11 +24,16 @@ namespace plana::cooker {
 namespace {
 
 f32 SrgbByteToLinear(u8 Value) noexcept {
-    const f32 Normalized = static_cast<f32>(Value) / 255.0f;
-    if (Normalized <= 0.04045f) {
-        return Normalized / 12.92f;
-    }
-    return std::pow((Normalized + 0.055f) / 1.055f, 2.4f);
+    static const std::array<f32, 256> LinearValues = [] {
+        std::array<f32, 256> Values{};
+        for (usize Byte = 0; Byte < Values.size(); ++Byte) {
+            const f32 Normalized = static_cast<f32>(Byte) / 255.0f;
+            Values[Byte] =
+                Normalized <= 0.04045f ? Normalized / 12.92f : std::pow((Normalized + 0.055f) / 1.055f, 2.4f);
+        }
+        return Values;
+    }();
+    return LinearValues[Value];
 }
 
 u8 LinearToSrgbByte(f32 Value) noexcept {
@@ -133,11 +140,11 @@ struct ImageSize {
     return ImageSize{.Width = std::max(1u, Size.Width / 2u), .Height = std::max(1u, Size.Height / 2u)};
 }
 
-// Writes the area average of the larger image for each texel of the next mip. Texel offsets count from the first
-// component, four components a texel.
+// Writes the area average of the larger image for each texel of the next mip, bands of rows at once. Texel offsets
+// count from the first component, four components a texel.
 template <typename ReadTexelType, typename WriteTexelType>
 void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTexel, WriteTexelType&& WriteTexel) {
-    for (u32 Y = 0; Y < Next.Height; ++Y) {
+    const auto AverageRow = [&](u32 Y) {
         const TexelSpan Rows = SpanUnderTexel(Y, Source.Height, Next.Height);
         for (u32 X = 0; X < Next.Width; ++X) {
             const TexelSpan Columns = SpanUnderTexel(X, Source.Width, Next.Width);
@@ -152,6 +159,19 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
             }
             WriteTexel((static_cast<usize>(Y) * Next.Width + X) * 4u, Sum / WeightSum);
         }
+    };
+    constexpr u32 RowsPerBand = 64;
+    std::vector<std::jthread> Bands;
+    for (u32 First = RowsPerBand; First < Next.Height; First += RowsPerBand) {
+        const u32 End = std::min(First + RowsPerBand, Next.Height);
+        Bands.emplace_back([&AverageRow, First, End] {
+            for (u32 Y = First; Y < End; ++Y) {
+                AverageRow(Y);
+            }
+        });
+    }
+    for (u32 Y = 0; Y < std::min(RowsPerBand, Next.Height); ++Y) {
+        AverageRow(Y);
     }
 }
 

@@ -217,6 +217,51 @@ void CheckRefused(std::string_view Tracks, std::string_view Reason) {
     CHECK_THAT(Parsed.error().Message, Catch::Matchers::ContainsSubstring(std::string(Reason)));
 }
 
+[[nodiscard]] runtime::RuntimeConfig MakeRestartConfig(const std::filesystem::path& GameRoot) {
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-sequence-restart", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = GameRoot.generic_string();
+    return Config;
+}
+
+// By name, because a rebuilt world has new entity ids.
+[[nodiscard]] const world::SequencePlayerRuntimeComponent& RunOf(runtime::Runtime& Engine) {
+    const world::World& World = Engine.GetWorld();
+    const auto* const Run = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByName("Cutscene"));
+    REQUIRE(Run != nullptr);
+    return *Run;
+}
+
+[[nodiscard]] bool ShotIsActive(runtime::Runtime& Engine) {
+    const world::World& World = Engine.GetWorld();
+    const auto* const Shot = World.TryGet<world::CameraComponent>(World.FindEntityByName("ShotCamera"));
+    REQUIRE(Shot != nullptr);
+    return Shot->IsActive;
+}
+
+// Two seconds after the start of the run a one second cutscene starts, and plays to its middle.
+void PlayToTheMiddle(runtime::Runtime& Engine) {
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Shot = World.Spawn("ShotCamera");
+    World.AddOrReplace<world::TransformComponent>(Shot);
+    auto& Camera = World.AddOrReplace<world::CameraComponent>(Shot);
+    Camera.IsActive = false;
+    Camera.Order = 10;
+    World.AddOrReplace<world::ProjectionComponent>(Shot);
+    const world::EntityId Player = World.Spawn("Cutscene");
+    World.AddOrReplace<world::TransformComponent>(Player);
+    auto& Sequence = World.AddOrReplace<world::SequencePlayerComponent>(Player);
+    Sequence.Sequence = core::SequencePath("game://sequences/shot.sequence.json");
+    Sequence.Bindings.emplace("Shot"_id, World.MakeRef(Shot));
+
+    REQUIRE(Engine.StepFrames(120) == 120ULL);
+    World.SendRequest(world::SequencePlayRequest{.Target = World.MakeRef(Player), .TimeSec = 0.0f});
+    REQUIRE(Engine.StepFrames(31) == 31ULL);
+    REQUIRE(RunOf(Engine).IsRunning());
+    REQUIRE(RunOf(Engine).TimeSec > 0.4f);
+    REQUIRE(ShotIsActive(Engine));
+}
+
 }  // namespace
 
 TEST_CASE("Clip channel sampler reads the later sample at a cut", "[runtime][anim][sequence]") {
@@ -554,6 +599,38 @@ TEST_CASE("Sequence stops by itself at its end and says so once", "[runtime][seq
     CHECK(S.GetRun().TimeSec == Catch::Approx(1.5f).margin(1e-5f));
 }
 
+TEST_CASE("A sequence whose clip cannot load still ends and gives the input back", "[runtime][sequence]") {
+    const test::ScopedConsoleSilence Quiet;
+    Stage S(
+        R"({"schema_version": 1, "lock_player_input": true, "tracks": [
+            {"name": "Camera", "type": "Camera", "keys": [
+                {"time_sec": 0.0, "position": [0, 2, 6]},
+                {"time_sec": 0.5, "position": [0, 2, 4]}]},
+            {"name": "Actor", "type": "Animation", "clip": "engine://test_sequence/missing_clip"}]})",
+        false
+    );
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+    S.Play(0.0f);
+
+    usize Finished = 0;
+    for (u32 Tick = 0; Tick < 120u; ++Tick) {
+        REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+        Finished += S.FinishedMessages();
+    }
+    CHECK(S.GetRun().Started);
+    CHECK(S.GetRun().AtEnd);
+    CHECK(S.GetRun().TimeSec == Catch::Approx(0.5f));
+    CHECK(Finished == 1u);
+
+    platform::ResolvedInputActions Input{};
+    Input.MoveVector = core::Vec2{1.0f, 0.0f};
+    REQUIRE(S.Engine.SubmitPlayerInput(1u, Input));
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+    const auto* Inputs = std::as_const(S.Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>();
+    REQUIRE(Inputs != nullptr);
+    CHECK(Inputs->Slots[1].MoveVector.x == 1.0f);
+}
+
 TEST_CASE("Sequence music with a negative offset starts that much later", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
     Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": -0.5})"));
@@ -860,4 +937,41 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     REQUIRE(SendPlay(std::nullopt, false).Contains("result"));
     REQUIRE(S.Engine.StepFrames(6) == 6ULL);
     CHECK(S.GetRun().TimeSec == Catch::Approx(3.1f).margin(1e-5f));
+}
+
+TEST_CASE("A cutscene goes on and gives the view back after a rebuild or a Fast Restart", "[runtime][sequence]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory GameRoot("plana_sequence_restart");
+    std::filesystem::create_directories(GameRoot.Path / "sequences");
+    std::ofstream(GameRoot.Path / "sequences" / "shot.sequence.json")
+        << R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 2, 6]}, {"time_sec": 1.0, "position": [0, 2, 4]}]}]})";
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeRestartConfig(GameRoot.Path)));
+    PlayToTheMiddle(Engine);
+    const f32 TimeBefore = RunOf(Engine).TimeSec;
+
+    SECTION("the world is rebuilt in the same process (game code reload)") {
+        REQUIRE(Engine.RebuildWorld());
+        REQUIRE(Engine.StepFrames(5) == 5ULL);
+        CHECK(RunOf(Engine).TimeSec > TimeBefore);
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        CHECK(RunOf(Engine).AtEnd);
+        CHECK_FALSE(ShotIsActive(Engine));
+    }
+    SECTION("another process goes on from the Fast Restart file") {
+        const std::string Snapshot = (GameRoot.Path / "fast_restart.json").string();
+        REQUIRE(Engine.WriteFastRestart(Snapshot));
+        runtime::Runtime Restarted;
+        REQUIRE(Restarted.Initialize(MakeRestartConfig(GameRoot.Path)));
+        REQUIRE(Restarted.LoadFastRestart(Snapshot));
+        REQUIRE(Restarted.StepFrames(5) == 5ULL);
+        CHECK(RunOf(Restarted).TimeSec > TimeBefore);
+        REQUIRE(Restarted.StepFrames(60) == 60ULL);
+        CHECK(RunOf(Restarted).AtEnd);
+        CHECK_FALSE(ShotIsActive(Restarted));
+        Restarted.Shutdown();
+    }
+    Engine.Shutdown();
 }

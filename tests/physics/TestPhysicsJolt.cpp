@@ -557,17 +557,13 @@ TEST_CASE("Walking off a step is a step down, walking off a drop is a fall", "[p
         REQUIRE(CharacterRunOf().IsGrounded);
 
         bool LeftGround = false;
-        bool SteppedDown = false;
         for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
             SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = plana::core::Vec2{0.0f, 1.0f};
             StepTick();
             const physics::CharacterControllerRuntimeComponent& CharacterRun = CharacterRunOf();
-            CHECK_FALSE((CharacterRun.IsGrounded && CharacterRun.SteppingDown));
             LeftGround = LeftGround || !CharacterRun.IsGrounded;
-            SteppedDown = SteppedDown || CharacterRun.SteppingDown;
         }
-        CHECK(LeftGround);
-        CHECK(SteppedDown == Edge.StepsDown);
+        CHECK(LeftGround != Edge.StepsDown);
         Physics.Shutdown();
     }
     Jobs.Shutdown();

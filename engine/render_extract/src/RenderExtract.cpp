@@ -359,7 +359,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
                     .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
                     .SortOrder = Decal.SortOrder,
-                    .EntityId = Entity.Pack64(),
                 }
             );
         }
@@ -520,6 +519,27 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
             continue;
         }
         ExtractInstanceParticles(Scene, Instance, Exposure);
+    }
+}
+
+void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts& Contacts) {
+    Scene.WaterSteps.reserve(Contacts.RecentSteps.size());
+    for (const water::WaterStep& Step : Contacts.RecentSteps) {
+        render::RenderWaterStep& Out =
+            Scene.WaterSteps.emplace_back(render::RenderWaterStep{.Tick = Step.Tick, .DeltaSec = Step.DeltaSec});
+        Out.Contacts.reserve(Step.Contacts.size());
+        for (const water::WaterContact& Contact : Step.Contacts) {
+            Out.Contacts.push_back(
+                render::RenderWaterContact{
+                    .Center = Contact.Center,
+                    .MovedM = Contact.MovedM,
+                    .WaterVelocityMps = Contact.WaterVelocityMps,
+                    .SurfaceY = Contact.SurfaceY,
+                    .HalfWidthM = Contact.HalfWidthM,
+                    .HalfHeightM = Contact.HalfHeightM,
+                }
+            );
+        }
     }
 }
 
@@ -1275,7 +1295,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = From.FramesExecuted;
     Scene.SimTick = From.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
@@ -1304,6 +1323,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
+    ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);

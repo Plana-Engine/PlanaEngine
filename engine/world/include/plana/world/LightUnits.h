@@ -8,22 +8,6 @@
 
 namespace plana::world::light_units {
 
-constexpr f32 DirectSunLux = 100000.0f;
-constexpr f32 OvercastDayLux = 1000.0f;
-constexpr f32 OfficeLux = 400.0f;
-constexpr f32 TwilightLux = 10.0f;
-constexpr f32 FullMoonLux = 0.3f;
-
-constexpr f32 CandleLm = 12.0f;
-constexpr f32 HouseholdBulbLm = 800.0f;
-constexpr f32 StageWashLm = 1000.0f;
-constexpr f32 StageMovingHeadLm = 30000.0f;
-
-constexpr f32 SunnyDayEv100 = 14.5f;
-constexpr f32 OvercastEv100 = 12.0f;
-constexpr f32 IndoorEv100 = 8.0f;
-constexpr f32 NightStageEv100 = 5.0f;
-
 [[nodiscard]] inline f32 ExposureFromEv100(f32 Ev100) noexcept {
     return 1.0f / (1.2f * std::exp2(Ev100));
 }

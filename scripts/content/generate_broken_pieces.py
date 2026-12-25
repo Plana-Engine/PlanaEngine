@@ -10,8 +10,13 @@ import itertools
 import math
 import os
 import random
+import sys
 
-from generate_editor_camera import ROOT, MeshBuilder, cross, dot, normalize, pbr, sub, write_gltf
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from generate_editor_camera import cross, dot, normalize, sub  # noqa: E402
+from gltf_kit import MeshBuilder, pbr, write_gltf  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def fracture_planes(random_generator, count):
@@ -53,13 +58,15 @@ def build_piece(seed, fracture_count, proportions):
         across = cross(facing, along)
         corners.sort(key=lambda p: math.atan2(dot(sub(p, center), across), dot(sub(p, center), along)))
         uvs = [(0.5 + dot(sub(p, center), along), 0.5 + dot(sub(p, center), across)) for p in corners]
-        piece.polygon(corners, facing, uvs)
+        first, *others = (piece.vertex(p, facing, uv) for p, uv in zip(corners, uvs, strict=True))
+        for left, right in itertools.pairwise(others):
+            piece.indices.extend((first, left, right))
     return piece
 
 
 def write_piece(directory_name, name, mesh, material):
     directory = os.path.join(ROOT, "content", "models", directory_name)
-    write_gltf(directory, name, [(name, mesh)], {name: material}, "generate_broken_pieces.py")
+    write_gltf(directory, directory_name, name, [(name, [(name, mesh)])], {name: material})
     print(f"[generate_broken_pieces] wrote {directory}")
 
 

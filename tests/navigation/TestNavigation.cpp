@@ -298,3 +298,28 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     REQUIRE(Service->TryGetMesh());
     CHECK_FALSE(Service->TryGetMesh()->FindPath(From, To).empty());
 }
+
+TEST_CASE("A navigation agent that cannot get past a locked door says so", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    // Fills the only gap. It can move, so the navigation mesh leads through it.
+    const world::EntityId Door = World.Spawn("Door");
+    World.AddOrReplace<world::TransformComponent>(Door, world::TransformComponent{.Position = {0.0, 1.0, 4.5}});
+    World.AddOrReplace<physics::ColliderComponent>(Door).HalfExtentsM = {0.1f, 1.0f, 1.5f};
+    World.AddOrReplace<physics::RigidBodyComponent>(Door).MotionKind = physics::BodyMotionKind::Kinematic;
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, 3.0});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, 3.0}}
+    );
+    REQUIRE(Engine.StepFrames(60) == 60ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Moving);
+    REQUIRE(Engine.StepFrames(180) == 180ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Unreachable);
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK(World.Get<world::TransformComponent>(Walker).Position.X < 0.0);
+    Engine.Shutdown();
+}

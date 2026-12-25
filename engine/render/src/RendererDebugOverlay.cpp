@@ -260,6 +260,9 @@ void Renderer::ImplState::DrawUiLayer(
         Push.GradientDirection = CommandItem.Rect.GradientDirection;
         Push.GradientEndColorRgba8 = CommandItem.Rect.GradientEndColorRgba8;
         Push.RectRotationRadians = CommandItem.Rect.Rotation.Value;
+        Push.RadialFraction = CommandItem.Rect.RadialFraction;
+        Push.RadialStartRadians = CommandItem.Rect.RadialStart.Value;
+        Push.TextGrowPixels = CommandItem.TextGrowPixels;
         Push.ChromaBlueTextureIndex = CommandItem.Video.ChromaBlueTextureIndex;
         Push.ChromaRedTextureIndex = CommandItem.Video.ChromaRedTextureIndex;
         PassCommand.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);

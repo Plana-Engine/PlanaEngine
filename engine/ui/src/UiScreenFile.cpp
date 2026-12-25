@@ -395,14 +395,24 @@ core::Result<core::StringId> ReadCancelAction(
     return Action;
 }
 
-core::Result<core::FieldKind> FindRowListElementKind(const UiBindSource& Source, const UiListItemKind& Row) {
+core::Result<UiListItemKind> FindRowListItemKind(const UiBindSource& Source, const UiListItemKind& Row) {
     if (Source.Resource != UiListItemSource || Source.Field.empty() || Row.ElementKind != core::FieldKind::Object) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             R"(a list in a list template lists a field of its row's item, such as "item.options")"
         );
     }
-    return core::FieldKind::Object;
+    if (Row.Type == nullptr) {
+        return UiListItemKind{};
+    }
+    const core::FieldDescriptor* Field = Row.Type->FindField(Source.Field);
+    if (Field == nullptr || Field->Kind != core::FieldKind::Array) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("list source '{}' is not an array field of a {}", SourceText(Source), Row.Type->Name)
+        );
+    }
+    return UiListItemKind::OfList(*Field);
 }
 
 core::Result<void> CheckScreenPurpose(UiPurpose Purpose, std::string_view Path, std::string_view Kind) {
@@ -449,15 +459,15 @@ core::Result<ListSettings> ReadListSettings(
     if (!From) {
         return core::Fail(std::move(From).error());
     }
-    core::Result<core::FieldKind> ElementKind =
-        Row != nullptr ? FindRowListElementKind(*From, *Row) : FindListElementKind(Rules.Game, *From);
-    if (!ElementKind) {
-        return core::Fail(std::move(ElementKind).error());
+    const core::Result<UiListItemKind> Item =
+        Row != nullptr ? FindRowListItemKind(*From, *Row) : FindListItemKind(Rules.Game, *From);
+    if (!Item) {
+        return core::Fail(Item.error());
     }
     ListSettings Settings{
         .From = *std::move(From),
         .TemplatePaths = {TextOf(List["template"])},
-        .Item = {.ElementKind = *ElementKind},
+        .Item = *Item,
         .Virtual = List["virtual"].AsBool().value_or(false),
     };
     for (const core::Json& Other : List["item_templates"].Elements()) {
@@ -472,7 +482,7 @@ core::Result<ListSettings> ReadListSettings(
     if (Has<UiTreeComponent>(Entity) && !Settings.Virtual) {
         return core::Fail(core::ErrorCode::InvalidData, R"(the list of a UiTree is virtual: "virtual": true)");
     }
-    if (Has<UiTreeComponent>(Entity) && *ElementKind != core::FieldKind::Object) {
+    if (Has<UiTreeComponent>(Entity) && Item->ElementKind != core::FieldKind::Object) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "the items of a UiTree are objects with a whole-number \"depth\""
@@ -666,6 +676,23 @@ core::Result<ScreenFile> ReadCheckedScreen(const ScreenRules& Rules, std::string
 
 }  // namespace
 
+namespace {
+
+// By name and by uuid: a parent is named either way.
+std::set<std::string> FindButtons(const core::Json& Screen) {
+    std::set<std::string> Buttons;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (Has<ButtonComponent>(Entity)) {
+            Buttons.insert(TextOf(Entity["name"]));
+            Buttons.insert(TextOf(Entity["uuid"]));
+        }
+    }
+    Buttons.erase("");
+    return Buttons;
+}
+
+}  // namespace
+
 core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles) {
     static const std::array StyledComponents{
         Styled<TextComponent, &UiStyles::FindText>("text"),
@@ -675,15 +702,25 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
         Styled<SliderComponent, &UiStyles::FindSlider>("slider"),
         Styled<TextInputComponent, &UiStyles::FindTextInput>("text input"),
     };
+    const std::set<std::string> Buttons = FindButtons(Screen);
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         for (const StyledComponent& Rule : StyledComponents) {
             const core::Json* Fields = Entity["components"].Find(Rule.Component);
             if (Fields == nullptr) {
                 continue;
             }
+            const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]));
+            if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
+                continue;
+            }
             if (core::Result<void> Checked = CheckStyleName(*Fields, Rule, Styles); !Checked) {
                 return Checked;
             }
+        }
+        if (const core::StringId Color =
+                core::StringId::FromText(TextOf(FieldsOf<ImageNodeComponent>(Entity)["color"]));
+            !Color.IsEmpty() && Styles.FindColor(Color) == nullptr) {
+            return Refuse(std::format("'ImageNode' color '{}' is not a palette color", Color.GetText()));
         }
         if (core::Result<void> Checked = CheckSliderRange(FieldsOf<SliderComponent>(Entity)); !Checked) {
             return Checked;

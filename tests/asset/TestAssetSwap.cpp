@@ -141,3 +141,41 @@ TEST_CASE("A manifest reload leaves unused, unchanged and memory assets alone", 
     CHECK(Assets.GetState(Unused) == asset::AssetLoadState::Unloaded);
     CHECK(Assets.Inspect()["completed_async_loads"].AsU64() == LoadsBefore);
 }
+
+TEST_CASE("A manifest reload drops the assets and models its manifest no longer names", "[asset]") {
+    const test::ScopedConsoleSilence Silence;
+    SwapFixture Fixture;
+    asset::AssetManager& Assets = Fixture.Assets;
+    Fixture.WriteTriangles("one.passet", 1u);
+    Fixture.WriteTriangles("two.passet", 2u);
+    Fixture.LoadRoutes({{"engine://rock/anim_old", "cooked/one.passet"}, {"engine://tree", "cooked/two.passet"}});
+    const asset::MeshLease Old = Assets.LoadMeshSync("engine://rock/anim_old");
+    const asset::MeshLease Tree = Assets.LoadMeshSync("engine://tree");
+    REQUIRE(Assets.GetState(Old.Get()) == asset::AssetLoadState::Ready);
+
+    // The old cooked file is still on disk.
+    Fixture.LoadRoutes({{"engine://rock/anim_new", "cooked/one.passet"}, {"engine://tree", "cooked/two.passet"}});
+
+    CHECK(Assets.GetState(Old.Get()) == asset::AssetLoadState::Unloaded);
+    CHECK(Fixture.CountCorners("engine://rock/anim_old") == 0u);
+    const asset::MeshLease New = Assets.LoadMeshSync("engine://rock/anim_new");
+    CHECK(Assets.GetState(New.Get()) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetState(Tree.Get()) == asset::AssetLoadState::Ready);
+}
+
+TEST_CASE("A manifest reload keeps what another manifest names", "[asset]") {
+    SwapFixture Fixture;
+    asset::AssetManager& Assets = Fixture.Assets;
+    Fixture.WriteTriangles("one.passet", 1u);
+    Fixture.LoadRoutes({{"engine://rock", "cooked/one.passet"}});
+    const core::Json Other{
+        {"schema_version", asset::AssetManifestSchemaVersion},
+        {"assets", {{"engine://tree", "cooked/one.passet"}}},
+    };
+    REQUIRE(Fixture.Vfs.WriteTextAtomic("cooked/other_manifest.json", core::ToCanonicalJsonText(Other)));
+    REQUIRE(Assets.ReloadManifest("cooked/other_manifest.json"));
+    const asset::MeshLease Rock = Assets.LoadMeshSync("engine://rock");
+    const asset::MeshLease Tree = Assets.LoadMeshSync("engine://tree");
+    CHECK(Assets.GetState(Rock.Get()) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetState(Tree.Get()) == asset::AssetLoadState::Ready);
+}

@@ -10,6 +10,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestSystem.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -260,6 +261,32 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("Agent sim_step says why its frame failed", "[runtime][sim_step][agent]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-failed-step")));
+    Engine.SetSimulationPaused(true);
+    {
+        const test::ScopedTestSystem NeverRuns(
+            Engine,
+            world::SystemDescription{
+                .Name = "test.after_itself",
+                .Stage = world::SystemStage::Physics,
+                .After = {"test.after_itself"},
+                .Run = [](world::SystemContext&) {},
+            }
+        );
+        agent::EditorCommandRegistry Commands(Engine);
+        const core::Result<core::Json> Stepped =
+            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Human());
+        REQUIRE_FALSE(Stepped);
+        INFO(Stepped.error().Message);
+        CHECK(Stepped.error().Message.contains("test.after_itself"));
+    }
     Engine.Shutdown();
 }
 
