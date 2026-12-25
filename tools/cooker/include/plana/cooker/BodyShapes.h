@@ -14,11 +14,14 @@ namespace plana::cooker {
 struct BodyPoint {
     core::Vec3 PositionM{0.0f, 0.0f, 0.0f};
     u32 Joint = 0;
+    // Its share of the triangles around it.
+    f32 AreaM2 = 0.0f;
 };
 
 void AppendBodyPoints(
     std::span<const asset::PbrStaticVertex> Vertices,
     std::span<const asset::SkinnedVertexBinary> SkinVertices,
+    std::span<const u32> Indices,
     std::vector<BodyPoint>& OutPoints
 );
 

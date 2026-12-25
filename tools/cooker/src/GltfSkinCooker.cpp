@@ -413,7 +413,6 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
     }
     CookedAvatar = *std::move(Avatar);
-    CookedAvatar.BodyShapes = MeasureBodyShapes(Skeleton, CookedAvatar, BodyPoints);
     Summary.Humanoid = HumanoidCookSummary{
         .Model = Prefix,
         .MappedBones = CookedAvatar.MappedBoneCount(),
@@ -426,6 +425,7 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
     } else {
         PLANA_LOG_WARN("Spring bones skipped: {}", SpringBones.error().Message);
     }
+    CookedAvatar.BodyShapes = MeasureBodyShapes(Skeleton, CookedAvatar, BodyPoints);
     HasCookedAvatar = CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty();
     if (!HasCookedAvatar) {
         return {};

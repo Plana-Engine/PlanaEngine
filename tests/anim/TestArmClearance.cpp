@@ -41,7 +41,7 @@ struct Rig {
         const i32 Shoulder = AddBone(Upper, Hips, {SideM, 2.0f * ArmM, 0.0f});
         const i32 Elbow = AddBone(Lower, Shoulder, {0.0f, -ArmM, 0.0f});
         AddBone(Hand, Elbow, {0.0f, -ArmM, 0.0f});
-        Made.Avatar.BodyShapes.push_back({.Bone = Hand, .RadiusM = HandRadiusM});
+        Made.Avatar.BodyShapes.push_back({.Bone = Hand, .StartRadiusM = HandRadiusM, .EndRadiusM = HandRadiusM});
     };
     AddArm(HumanoidBoneId::LeftUpperArm, HumanoidBoneId::LeftLowerArm, HumanoidBoneId::LeftHand, -ShoulderM);
     AddArm(HumanoidBoneId::RightUpperArm, HumanoidBoneId::RightLowerArm, HumanoidBoneId::RightHand, ShoulderM);
@@ -49,7 +49,8 @@ struct Rig {
         .Bone = HumanoidBoneId::Hips,
         .StartM = {0.0f, -0.1f, 0.0f},
         .EndM = {0.0f, 0.1f, 0.0f},
-        .RadiusM = BodyRadiusM,
+        .StartRadiusM = BodyRadiusM,
+        .EndRadiusM = BodyRadiusM,
     });
     return Made;
 }
@@ -104,8 +105,16 @@ TEST_CASE("A retargeted clip leaves arms that touch nothing as they are", "[anim
     CHECK(Hands.RightM.y == Catch::Approx(0.0f).margin(1e-5));
 }
 
-TEST_CASE("An arm that swings past the body is pushed without a jerk", "[anim][retarget]") {
-    const Rig Target = MakeRig(2u, 0.12f, 0.12f);
+TEST_CASE("An arm that swings through a skirt under its shoulder is pushed without a jerk", "[anim][retarget]") {
+    Rig Target = MakeRig(2u, 0.12f, 0.12f);
+    Target.Avatar.BodyShapes.push_back({
+        .Bone = HumanoidBoneId::Hips,
+        .StartM = {0.12f, 0.1f, 0.0f},
+        .EndM = {0.12f, -0.1f, 0.0f},
+        .StartRadiusM = 0.1f,
+        .EndRadiusM = 0.15f,
+        .FlatEnds = true,
+    });
     constexpr f32 StepRad = 0.02f;
     std::optional<core::Vec3> LastM;
     for (f32 SwingRad = -1.0f; SwingRad < 1.0f; SwingRad += StepRad) {

@@ -267,7 +267,9 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
             {"bone", HumanoidBoneIdToVrmName(Shape.Bone)},
             {"start_m", Vec3ToJson(Shape.StartM)},
             {"end_m", Vec3ToJson(Shape.EndM)},
-            {"radius_m", Shape.RadiusM},
+            {"start_radius_m", Shape.StartRadiusM},
+            {"end_radius_m", Shape.EndRadiusM},
+            {"flat_ends", Shape.FlatEnds},
         });
     }
     return ShapesArray;
@@ -282,7 +284,9 @@ void ReadBodyShape(core::JsonObjectReader& Shape, BodyShapeDescription& Out) {
     }
     Shape.Read("start_m", Out.StartM);
     Shape.Read("end_m", Out.EndM);
-    Shape.Read("radius_m", Out.RadiusM);
+    Shape.Read("start_radius_m", Out.StartRadiusM);
+    Shape.Read("end_radius_m", Out.EndRadiusM);
+    Shape.Read("flat_ends", Out.FlatEnds);
 }
 
 void ReadBones(core::JsonObjectReader& Bones, std::array<HumanoidBoneMapping, HumanoidBoneCount>& OutBones) {

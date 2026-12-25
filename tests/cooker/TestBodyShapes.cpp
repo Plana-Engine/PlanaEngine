@@ -40,14 +40,17 @@ struct Body {
     }
 
     // Rings of points around an upright line.
-    void AddTube(u32 Joint, const core::Vec3& TopM, f32 LengthM, f32 RadiusM) {
+    void AddTube(u32 Joint, const core::Vec3& TopM, f32 LengthM, f32 TopRadiusM, f32 BottomRadiusM) {
         for (i32 Row = 0; Row <= 10; ++Row) {
+            const f32 Share = static_cast<f32>(Row) / 10.0f;
+            const f32 Down = LengthM * Share;
+            const f32 RadiusM = std::lerp(TopRadiusM, BottomRadiusM, Share);
             for (i32 Step = 0; Step < 24; ++Step) {
                 const f32 Angle = static_cast<f32>(Step) * std::numbers::pi_v<f32> / 12.0f;
-                const f32 Down = LengthM * static_cast<f32>(Row) / 10.0f;
                 Points.push_back({
                     .PositionM = TopM + core::Vec3{std::cos(Angle) * RadiusM, -Down, std::sin(Angle) * RadiusM},
                     .Joint = Joint,
+                    .AreaM2 = 1e-3f,
                 });
             }
         }
@@ -61,23 +64,27 @@ TEST_CASE("The cooker measures the thigh and the skirt around it from the mesh",
     const u32 Hips = Made.AddBone(HumanoidBoneId::Hips, -1, {0.0f, 1.0f, 0.0f});
     const u32 Thigh = Made.AddBone(HumanoidBoneId::RightUpperLeg, static_cast<i32>(Hips), {0.1f, 0.9f, 0.0f});
     Made.AddBone(HumanoidBoneId::RightLowerLeg, static_cast<i32>(Thigh), {0.1f, 0.5f, 0.0f});
-    Made.AddTube(Thigh, {0.1f, 0.9f, 0.0f}, 0.4f, 0.07f);
+    Made.AddTube(Thigh, {0.1f, 0.9f, 0.0f}, 0.4f, 0.07f, 0.07f);
 
     const std::vector<asset::BodyShapeDescription> Bare =
         cooker::MeasureBodyShapes(Made.Skeleton, Made.Avatar, Made.Points);
     REQUIRE(Bare.size() == 1u);
     CHECK(Bare[0].Bone == HumanoidBoneId::RightUpperLeg);
-    CHECK(Bare[0].RadiusM == Catch::Approx(0.07f).margin(1e-4));
+    CHECK(Bare[0].StartRadiusM == Catch::Approx(0.07f).margin(1e-4));
     CHECK(Bare[0].StartM.y == Catch::Approx(0.0f).margin(1e-4));
     CHECK(Bare[0].EndM.y == Catch::Approx(-0.4f).margin(1e-4));
 
     const u32 Skirt = Made.AddJoint("Skirt", static_cast<i32>(Hips), {0.0f, 1.0f, 0.0f});
-    Made.AddTube(Skirt, {0.0f, 0.88f, 0.0f}, 0.3f, 0.25f);
+    Made.AddTube(Skirt, {0.0f, 0.88f, 0.0f}, 0.3f, 0.2f, 0.3f);
+    Made.Avatar.SpringBones.Springs.push_back({.Name = "Skirt", .Joints = {{.JointName = "Skirt"}}});
     const std::vector<asset::BodyShapeDescription> Dressed =
         cooker::MeasureBodyShapes(Made.Skeleton, Made.Avatar, Made.Points);
     REQUIRE(Dressed.size() == 2u);
     CHECK(Dressed[1].Bone == HumanoidBoneId::Hips);
-    CHECK(Dressed[1].RadiusM == Catch::Approx(0.15f).margin(0.01));
+    CHECK(Dressed[1].StartRadiusM == Catch::Approx(0.12f).margin(0.01));
+    CHECK(Dressed[1].EndRadiusM == Catch::Approx(0.19f).margin(0.01));
+    CHECK(Dressed[1].FlatEnds);
+    CHECK(Dressed[1].EndM.y == Catch::Approx(-0.42f).margin(1e-3));
 
     Made.Avatar.BodyShapes = Dressed;
     const core::Result<asset::HumanoidAvatarData> Read =
@@ -85,6 +92,22 @@ TEST_CASE("The cooker measures the thigh and the skirt around it from the mesh",
     REQUIRE(Read);
     REQUIRE(Read->BodyShapes.size() == 2u);
     CHECK(Read->BodyShapes[1].Bone == HumanoidBoneId::Hips);
-    CHECK(Read->BodyShapes[1].RadiusM == Catch::Approx(Dressed[1].RadiusM));
+    CHECK(Read->BodyShapes[1].StartRadiusM == Catch::Approx(Dressed[1].StartRadiusM));
+    CHECK(Read->BodyShapes[1].EndRadiusM == Catch::Approx(Dressed[1].EndRadiusM));
+}
+
+TEST_CASE("The cooker finds a thigh that is skinned to a helper joint under the hips", "[cooker]") {
+    Body Made;
+    const u32 Hips = Made.AddBone(HumanoidBoneId::Hips, -1, {0.0f, 1.0f, 0.0f});
+    const u32 Thigh = Made.AddBone(HumanoidBoneId::RightUpperLeg, static_cast<i32>(Hips), {0.1f, 0.9f, 0.0f});
+    Made.AddBone(HumanoidBoneId::RightLowerLeg, static_cast<i32>(Thigh), {0.1f, 0.5f, 0.0f});
+    const u32 Helper = Made.AddJoint("mmd_502", static_cast<i32>(Hips), {0.1f, 0.9f, 0.0f});
+    Made.AddTube(Helper, {0.1f, 0.89f, 0.0f}, 0.7f, 0.07f, 0.07f);
+
+    const std::vector<asset::BodyShapeDescription> Shapes =
+        cooker::MeasureBodyShapes(Made.Skeleton, Made.Avatar, Made.Points);
+    REQUIRE(Shapes.size() == 1u);
+    CHECK(Shapes[0].Bone == HumanoidBoneId::RightUpperLeg);
+    CHECK(Shapes[0].EndRadiusM == Catch::Approx(0.07f).margin(1e-4));
 }
 #endif

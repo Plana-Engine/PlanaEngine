@@ -22,6 +22,7 @@ struct ArmClearanceRig {
         std::vector<JointSphere> Spheres;
     };
 
+    usize Hips = 0;
     std::vector<JointCapsule> Body;
     std::array<Arm, 2> Arms;
 };

@@ -108,7 +108,9 @@ struct JointCapsule {
     usize Joint = 0;
     core::Vec3 StartM{0.0f, 0.0f, 0.0f};
     core::Vec3 EndM{0.0f, 0.0f, 0.0f};
-    f32 RadiusM = 0.0f;
+    f32 StartRadiusM = 0.0f;
+    f32 EndRadiusM = 0.0f;
+    bool FlatEnds = false;
 };
 
 struct AnimationWorkerScratch {

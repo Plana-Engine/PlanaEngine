@@ -196,12 +196,16 @@ struct SpringBoneSetDescription {
     [[nodiscard]] u32 TotalJointCount() const noexcept;
 };
 
-// A capsule on a bone, in the space of the bone's joint, that stands for the body and its clothes around it.
+// A capsule on a bone, in the space of the bone's joint, that stands for the body and its clothes around it. It may be
+// thicker at one end, like a skirt.
 struct BodyShapeDescription {
     HumanoidBoneId Bone = HumanoidBoneId::Invalid;
     core::Vec3 StartM{0.0f, 0.0f, 0.0f};
     core::Vec3 EndM{0.0f, 0.0f, 0.0f};
-    f32 RadiusM = 0.0f;
+    f32 StartRadiusM = 0.0f;
+    f32 EndRadiusM = 0.0f;
+    // The ends bulge only a little, so that a wide skirt does not reach far past its hem.
+    bool FlatEnds = false;
 };
 
 struct HumanoidAvatarData {

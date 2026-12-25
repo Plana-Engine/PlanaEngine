@@ -12,29 +12,40 @@ namespace plana::anim {
 namespace {
 
 // The push starts this far from a body shape and grows smoothly, so an arm that swings past it does not jerk.
-constexpr f32 SoftContactM = 0.02f;
+constexpr f32 SoftContactM = 0.04f;
 constexpr f32 MaxSwingRad = 0.45f;
 constexpr i32 SolveIterations = 4;
+// Keeps a hand that swings past the middle of the body on its own side.
+constexpr f32 OwnSideBiasM = 0.15f;
+// How far a flat end bulges, as a share of its radius.
+constexpr f32 FlatEndBulgeRatio = 0.35f;
 
-[[nodiscard]] core::Vec3 PushOutM(std::span<const JointCapsule> Body, const core::Vec3& CenterM, f32 RadiusM) {
-    f32 DeepestM = -SoftContactM;
-    core::Vec3 Direction{0.0f, 0.0f, 0.0f};
-    for (const JointCapsule& Capsule : Body) {
-        const core::Vec3 AlongM = Capsule.EndM - Capsule.StartM;
-        const f32 LengthSquared = glm::dot(AlongM, AlongM);
-        const f32 Share = LengthSquared > 1e-8f
-            ? std::clamp(glm::dot(CenterM - Capsule.StartM, AlongM) / LengthSquared, 0.0f, 1.0f)
-            : 0.0f;
-        const core::Vec3 FromAxis = CenterM - Capsule.StartM - AlongM * Share;
-        const f32 DistanceM = glm::length(FromAxis);
-        const f32 DepthM = Capsule.RadiusM + RadiusM - DistanceM;
-        if (DepthM > DeepestM && DistanceM > 1e-5f) {
-            DeepestM = DepthM;
-            Direction = FromAxis / DistanceM;
+[[nodiscard]] f32 DepthM(const JointCapsule& Capsule, const core::Vec3& PointM) {
+    const core::Vec3 AlongM = Capsule.EndM - Capsule.StartM;
+    const f32 LengthSquared = glm::dot(AlongM, AlongM);
+    const f32 LineShare = LengthSquared > 1e-8f ? glm::dot(PointM - Capsule.StartM, AlongM) / LengthSquared : 0.0f;
+    const f32 Share = std::clamp(LineShare, 0.0f, 1.0f);
+    const core::Vec3 FromLine = PointM - Capsule.StartM - AlongM * LineShare;
+    const core::Vec3 PastEnd = AlongM * ((LineShare - Share) * (Capsule.FlatEnds ? 1.0f / FlatEndBulgeRatio : 1.0f));
+    return glm::mix(Capsule.StartRadiusM, Capsule.EndRadiusM, Share) - glm::length(FromLine + PastEnd);
+}
+
+// How far a sphere has to move along a direction to leave the body.
+[[nodiscard]] f32 PushOutM(
+    std::span<const JointCapsule> Body,
+    const core::Vec3& CenterM,
+    f32 RadiusM,
+    const core::Vec3& Direction
+) {
+    f32 MovedM = 0.0f;
+    for (i32 Step = 0; Step < SolveIterations; ++Step) {
+        f32 DeepestM = 0.0f;
+        for (const JointCapsule& Capsule : Body) {
+            DeepestM = std::max(DeepestM, DepthM(Capsule, CenterM + Direction * MovedM) + RadiusM + SoftContactM);
         }
+        MovedM += DeepestM;
     }
-    const f32 SoftM = DeepestM + SoftContactM;
-    return Direction * (DeepestM < SoftContactM ? SoftM * SoftM / (4.0f * SoftContactM) : DeepestM);
+    return MovedM < 2.0f * SoftContactM ? MovedM * MovedM / (4.0f * SoftContactM) : MovedM - SoftContactM;
 }
 
 [[nodiscard]] core::Quat TurnBetween(const core::Vec3& From, const core::Vec3& To) {
@@ -70,6 +81,11 @@ ArmClearanceRig BuildArmClearanceRig(
         }
         Rig.Arms[Side].Shoulder = static_cast<usize>(Shoulder);
     }
+    const i32 Hips = Avatar.FindJointIndex(HumanoidBoneId::Hips);
+    if (!IsValidJointIndex(Hips, JointCount)) {
+        return {};
+    }
+    Rig.Hips = static_cast<usize>(Hips);
     for (const asset::BodyShapeDescription& Shape : Avatar.BodyShapes) {
         const i32 JointIndex = Avatar.FindJointIndex(Shape.Bone);
         if (!IsValidJointIndex(JointIndex, JointCount)) {
@@ -79,15 +95,23 @@ ArmClearanceRig BuildArmClearanceRig(
         const bool IsLeftArm = Shape.Bone == HumanoidBoneId::LeftLowerArm || Shape.Bone == HumanoidBoneId::LeftHand;
         const bool IsRightArm = Shape.Bone == HumanoidBoneId::RightLowerArm || Shape.Bone == HumanoidBoneId::RightHand;
         if (!IsLeftArm && !IsRightArm) {
-            Rig.Body.push_back({.Joint = Joint, .StartM = Shape.StartM, .EndM = Shape.EndM, .RadiusM = Shape.RadiusM});
+            Rig.Body.push_back({
+                .Joint = Joint,
+                .StartM = Shape.StartM,
+                .EndM = Shape.EndM,
+                .StartRadiusM = Shape.StartRadiusM,
+                .EndRadiusM = Shape.EndRadiusM,
+                .FlatEnds = Shape.FlatEnds,
+            });
             continue;
         }
         std::vector<JointSphere>& Spheres = Rig.Arms[IsLeftArm ? 0 : 1].Spheres;
         const core::Vec3 MiddleM = (Shape.StartM + Shape.EndM) * 0.5f;
-        Spheres.push_back({.Joint = Joint, .CenterM = MiddleM, .RadiusM = Shape.RadiusM});
+        const f32 MiddleRadiusM = (Shape.StartRadiusM + Shape.EndRadiusM) * 0.5f;
+        Spheres.push_back({.Joint = Joint, .CenterM = MiddleM, .RadiusM = MiddleRadiusM});
         if (Shape.Bone == HumanoidBoneId::LeftHand || Shape.Bone == HumanoidBoneId::RightHand) {
-            Spheres.push_back({.Joint = Joint, .CenterM = Shape.StartM, .RadiusM = Shape.RadiusM});
-            Spheres.push_back({.Joint = Joint, .CenterM = Shape.EndM, .RadiusM = Shape.RadiusM});
+            Spheres.push_back({.Joint = Joint, .CenterM = Shape.StartM, .RadiusM = Shape.StartRadiusM});
+            Spheres.push_back({.Joint = Joint, .CenterM = Shape.EndM, .RadiusM = Shape.EndRadiusM});
         }
     }
     return Rig;
@@ -112,18 +136,34 @@ void KeepArmsOutOfBody(
             .Joint = Capsule.Joint,
             .StartM = ToModel(Capsule.Joint, Capsule.StartM),
             .EndM = ToModel(Capsule.Joint, Capsule.EndM),
-            .RadiusM = Capsule.RadiusM,
+            .StartRadiusM = Capsule.StartRadiusM,
+            .EndRadiusM = Capsule.EndRadiusM,
+            .FlatEnds = Capsule.FlatEnds,
         });
     }
 
-    for (const ArmClearanceRig::Arm& Arm : Rig.Arms) {
-        const core::Vec3 ShoulderM = Scratch.TargetModelPositionsM[Arm.Shoulder];
+    // Every push leads away from the line through the middle of the body. Its direction does not depend on the shape
+    // the arm is in, so it cannot flip from one frame to the next.
+    const core::Vec3& HipsM = Scratch.TargetModelPositionsM[Rig.Hips];
+    const std::array ShouldersM{
+        Scratch.TargetModelPositionsM[Rig.Arms[0].Shoulder],
+        Scratch.TargetModelPositionsM[Rig.Arms[1].Shoulder],
+    };
+    const core::Vec3 Up = glm::normalize((ShouldersM[0] + ShouldersM[1]) * 0.5f - HipsM);
+    for (usize Side = 0; Side < Rig.Arms.size(); ++Side) {
+        const ArmClearanceRig::Arm& Arm = Rig.Arms[Side];
+        const core::Vec3& ShoulderM = ShouldersM[Side];
+        const core::Vec3 ToOwnSide = glm::normalize(ShoulderM - ShouldersM[1 - Side]);
         core::Quat Swing{1.0f, 0.0f, 0.0f, 0.0f};
         for (i32 Iteration = 0; Iteration < SolveIterations; ++Iteration) {
             bool Moved = false;
             for (const JointSphere& Sphere : Arm.Spheres) {
                 const core::Vec3 ReachM = Swing * (ToModel(Sphere.Joint, Sphere.CenterM) - ShoulderM);
-                const core::Vec3 PushM = PushOutM(Body, ShoulderM + ReachM, Sphere.RadiusM);
+                const core::Vec3 CenterM = ShoulderM + ReachM;
+                const core::Vec3 FromHipsM = CenterM - HipsM;
+                const core::Vec3 Direction =
+                    glm::normalize(FromHipsM - Up * glm::dot(FromHipsM, Up) + ToOwnSide * OwnSideBiasM);
+                const core::Vec3 PushM = Direction * PushOutM(Body, CenterM, Sphere.RadiusM, Direction);
                 if (glm::dot(PushM, PushM) < 1e-8f || glm::dot(ReachM, ReachM) < 1e-6f) {
                     continue;
                 }
