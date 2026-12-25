@@ -578,8 +578,8 @@ template <typename ValuesType, typename GetValuesType>
         Emitter{
             .Render = {
                 .SixWayLight = {
-                    .PositiveTexture = core::TexturePath("engine://particles/textures/smoke_billow_8x8_positive"),
-                    .NegativeTexture = core::TexturePath("engine://particles/textures/smoke_billow_8x8_negative"),
+                    .PositiveTexture = core::TexturePath(core::DefaultParticleTexture),
+                    .NegativeTexture = core::TexturePath(core::DefaultParticleTexture),
                 },
             }
         }
