@@ -95,9 +95,12 @@ struct Pose {
     asset::SubmeshBinaryDescription Submesh{};
     Submesh.VertexCount = Mesh.Header.TotalVertexCount;
     Submesh.BoundingSphere = Mesh.Header.BoundingSphere;
+    Submesh.BoundsMin = {-0.5f, 0.0f, -0.5f};
+    Submesh.BoundsMax = {0.5f, ColumnHeightM, 0.5f};
     Submesh.Lods[0].IndexCount = Mesh.Header.TotalIndexCount;
     // The coarser level keeps the first side alone.
     Submesh.Lods[1].IndexCount = Mesh.Header.TotalIndexCount / 4u;
+    Submesh.Lods[1].SimplifyErrorRelative = 0.5f;
     Submesh.LodCount = 2;
     Mesh.Submeshes.push_back(Submesh);
     return Mesh;

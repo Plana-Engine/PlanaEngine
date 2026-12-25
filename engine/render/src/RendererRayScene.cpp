@@ -180,8 +180,6 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
         return false;
     }
     RayScene.Active = true;
-    LastStats.RayMeshesBuilt =
-        static_cast<u32>(std::ranges::count(RayScene.Builds, false, &rhi::BottomLevelBuild::Refit));
     return true;
 }
 
@@ -205,6 +203,8 @@ void Renderer::ImplState::AddRayScenePass() {
     if (!RayScene.Active) {
         return;
     }
+    LastStats.RayMeshesBuilt =
+        static_cast<u32>(std::ranges::count(RayScene.Builds, false, &rhi::BottomLevelBuild::Refit));
     Graph.AddPass(
         "RayScenePass",
         [&](RenderGraph::PassBuilder& Builder) {
