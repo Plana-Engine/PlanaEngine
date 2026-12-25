@@ -9,6 +9,7 @@ namespace {
 
 constexpr f32 GravityMps2 = 9.81f;
 constexpr f32 SheetDepthM = 0.6f;  // where the water that runs up the beach is lost under the waves
+constexpr f32 AshoreMarginM = 0.6f;  // a little past the shore, where arrival times no longer change fast
 
 [[nodiscard]] u32 Scramble(u32 Value) {
     const u32 Word = ((Value >> ((Value >> 28u) + 4u)) ^ Value) * 277803737u;
@@ -43,7 +44,7 @@ f32 ShoreWater::SurfaceHeightM(f32 WindWavesM) const {
     if (DepthM >= SheetDepthM) {
         return WavesM;
     }
-    constexpr f32 BlendM = 0.02f;
+    constexpr f32 BlendM = 0.05f;
     const f32 Overlap = std::max(BlendM - std::abs(WavesM - SheetHeightM), 0.0f) / BlendM;
     return std::max(WavesM, SheetHeightM) + (0.25f * BlendM * Overlap * Overlap);
 }
@@ -82,10 +83,17 @@ std::optional<ShoreWater> FindShoreWater(
     const i32 WaveNumber = static_cast<i32>(WavesBefore);
     const f32 SincePassedSec =
         static_cast<f32>(TimeSec - (WavesBefore * static_cast<f64>(Waves.PeriodSec))) - Sample->Arrival.TimeSec;
-    const f32 SinceAshoreSec = SincePassedSec - (2.0f * std::sqrt(WetDepthM / GravityMps2) / Slope);
+    const bool SheetIsNear = Out.DepthM < SheetDepthM;
+    // The run up starts when the wave gets to the shore in front of this place.
+    f32 SinceAshoreSec = SincePassedSec;
+    if (SheetIsNear && WetDepthM > 0.0f) {
+        const core::Vec2 AshoreM = PlaceM + Out.TravelXz * ((WetDepthM / Slope) + AshoreMarginM);
+        if (const std::optional<asset::SeaShoreSample> Ashore = asset::SampleSeaShore(Beach, AshoreM, SeaLevelM)) {
+            SinceAshoreSec += Sample->Arrival.TimeSec - Ashore->Arrival.TimeSec;
+        }
+    }
     const i32 Latest = static_cast<i32>(std::floor(SincePassedSec / Waves.PeriodSec));
     const i32 LatestAshore = static_cast<i32>(std::floor(SinceAshoreSec / Waves.PeriodSec));
-    const bool SheetIsNear = Out.DepthM < SheetDepthM;
     for (i32 Wave = SheetIsNear ? LatestAshore - 3 : Latest - 1; Wave <= Latest + 2; ++Wave) {
         const i32 Number = WaveNumber + Wave;
         const f32 Rough = Unevenness(PlaceM, 14.0f, Number, 0u);

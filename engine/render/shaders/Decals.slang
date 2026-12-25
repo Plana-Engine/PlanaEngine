@@ -41,6 +41,19 @@ WetSurface WetTheSurface(float3 N, float3 WaterNormal, float Roughness, float Me
     return Wet;
 }
 
+// Ground and things on it that the waves of the sea ran over: dark at once, shining until the water has sunk in.
+WetSurface WetFromWaves(float3 N, float3 GeomN, float Roughness, float Metallic, float SinceWetSec) {
+    const float Damp = exp(-SinceWetSec / 9.0);
+    const float Film = exp(-SinceWetSec / 2.6);
+    const float WetSandShare = 0.55;
+    WetSurface Wet;
+    Wet.WaterCoverage = 0.0;
+    Wet.Darkening = lerp(1.0, WetSandShare, Damp * EstimatePorosity(Roughness, Metallic));
+    Wet.Roughness = lerp(lerp(Roughness, min(Roughness, 0.45), Damp), min(Roughness, 0.08), Film);
+    Wet.N = normalize(lerp(N, GeomN, 0.85 * Damp));
+    return Wet;
+}
+
 DecalBlend NoDecals() {
     DecalBlend Blend;
     Blend.Color = float3(0.0, 0.0, 0.0);

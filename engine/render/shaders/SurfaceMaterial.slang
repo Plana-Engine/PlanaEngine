@@ -50,12 +50,6 @@ public struct SeaWaves {
         return OnSea.x * AxisX + OnSea.y * float2(-AxisX.y, AxisX.x);
     }
 
-    // The beach at any place, for ground that gets wet. CameraRelativeXz: x and z of the place.
-    public ShoreWater BeachAt(float2 CameraRelativeXz) {
-        const float2 From = CameraRelativeXz - Origin;
-        return Shore.At(float2(dot(From, AxisX), dot(From, float2(-AxisX.y, AxisX.x))), 0.0);
-    }
-
     float4 PatchWaves(uint Patch, float2 RestM) {
         return BindlessTextures[NonUniformResourceIndex(PatchBindless[Patch])].Sample(RestM / PatchSizesM[Patch]);
     }

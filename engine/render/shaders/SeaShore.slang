@@ -9,6 +9,7 @@ import PbrCommon;
 
 static const float GravityMps2 = 9.81;
 static const float SheetDepthM = 0.6; // where the water that runs up the beach is lost under the waves
+static const float AshoreMarginM = 0.6; // a little past the shore, where arrival times no longer change fast
 
 public struct ShoreWater {
     public float DepthM; // of the still water; below 0 on land
@@ -75,6 +76,16 @@ public struct SeaShore {
         return Data.LevelM - BindlessTextures[NonUniformResourceIndex(Data.GroundBindless)].SampleLevel(Uv, 0.0).r;
     }
 
+    // asset::SeaShoreArrival at the level of the sea.
+    float4 ArrivalAt(float2 PlaceM) {
+        const float2 Uv = (PlaceM - Data.MinM) / Data.SizeM;
+        return lerp(
+            BindlessTextures[NonUniformResourceIndex(Data.LowerLevelBindless)].SampleLevel(Uv, 0.0),
+            BindlessTextures[NonUniformResourceIndex(Data.HigherLevelBindless)].SampleLevel(Uv, 0.0),
+            Data.LevelBlend
+        );
+    }
+
     // SecondsAgo: 0 for now.
     public ShoreWater At(float2 PositionXz, float SecondsAgo) {
         ShoreWater Out;
@@ -94,29 +105,29 @@ public struct SeaShore {
             return Out;
         }
         const float2 PlaceM = ToBeach(PositionXz);
-        const float2 Uv = (PlaceM - Data.MinM) / Data.SizeM;
-        const float4 Arrival = lerp(
-            BindlessTextures[NonUniformResourceIndex(Data.LowerLevelBindless)].SampleLevel(Uv, 0.0),
-            BindlessTextures[NonUniformResourceIndex(Data.HigherLevelBindless)].SampleLevel(Uv, 0.0),
-            Data.LevelBlend
-        );
+        const float4 Arrival = ArrivalAt(PlaceM);
         const float Strength = length(Arrival.yz);
         const float Slope = Arrival.w;
         if (Slope <= 0.0 || Strength <= 0.0) {
             return Out;
         }
-        const float2 Travel = DirectionFromBeach(Arrival.yz / Strength);
+        const float2 TravelOnBeach = Arrival.yz / Strength;
+        const float2 Travel = DirectionFromBeach(TravelOnBeach);
         const float WetDepthM = max(Out.DepthM, 0.0);
         const float Pace = Data.PeriodSec / 6.8; // the shape below was tuned for waves this many seconds apart
         const float SincePassedSec = Data.TimeInWaveSec - SecondsAgo - Arrival.x;
-        const float SinceAshoreSec = SincePassedSec - 2.0 * sqrt(WetDepthM / GravityMps2) / Slope;
+        const bool SheetIsNear = Out.DepthM < SheetDepthM;
+        // The run up starts when the wave gets to the shore in front of this place.
+        const float2 AshoreM = PlaceM + TravelOnBeach * (WetDepthM / Slope + AshoreMarginM);
+        const float SinceAshoreSec = SheetIsNear && WetDepthM > 0.0
+            ? Data.TimeInWaveSec - SecondsAgo - ArrivalAt(AshoreM).x
+            : SincePassedSec;
         const int Latest = int(floor(SincePassedSec / Data.PeriodSec));
         const int LatestAshore = int(floor(SinceAshoreSec / Data.PeriodSec));
 
         const float RunSlowdown = 0.82 * GravityMps2 * Slope;
         float RunUpM = 0.0;
         float RunUpMps = 0.0;
-        const bool SheetIsNear = Out.DepthM < SheetDepthM;
         for (int Wave = SheetIsNear ? LatestAshore - 3 : Latest - 1; Wave <= Latest + 2; ++Wave) {
             const int Number = Data.WaveNumber + Wave;
             const float Rough = Unevenness(PlaceM, 14.0, Number, 0u);
@@ -197,7 +208,7 @@ public float ShoreSurfaceHeightM(ShoreWater Shore, float WindWavesM) {
     if (Shore.DepthM >= SheetDepthM) {
         return WavesM;
     }
-    const float BlendM = 0.02;
+    const float BlendM = 0.05;
     const float Overlap = max(BlendM - abs(WavesM - Shore.SheetHeightM), 0.0) / BlendM;
     return max(WavesM, Shore.SheetHeightM) + 0.25 * BlendM * Overlap * Overlap;
 }
