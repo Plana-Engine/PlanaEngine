@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CI only: the line counts of the tests that ran in a build directory, as one gcovr JSON file (scripts/ci/coverage.sh).
 
-gcovr reads one object after the other, so this runs one gcovr per core, each on its part of the objects, and adds the
-parts up. Only line coverage is reported: the branches, calls and functions of each line, most of the file, are left out.
+gcovr reads one object after the other, so this runs one gcovr per core, each on a part of the objects, and adds the
+parts up. Only line coverage is reported, so the branches, calls and functions, most of the file, are left out.
 
 Usage: coverage_counts.py <build dir> <counts file> <gcovr option>...
 """

@@ -1082,6 +1082,9 @@ jobs:
     if: ${{ !cancelled() && needs.linux-debug-tests.result == 'success' && (github.event_name == 'merge_group' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # slow_tests.py reads the test logs
     steps:
       # HEAD^1, the base the check compares against, is the queue entry ahead or main.
       - *linux-checkout
@@ -1106,6 +1109,14 @@ jobs:
             exit 1
           fi
           bash scripts/ci/coverage.sh report scratch/coverage/report "$BASE" "${counts[@]}"
+
+      # Warns, and never fails, when a test this change adds takes over 30 s.
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event_name == 'merge_group' && '--base=HEAD^1' || '' }}
+        run: python3 -B scripts/ci/slow_tests.py "$GITHUB_RUN_ID" ${BASE:+"$BASE"}
 
       - name: Upload engine coverage numbers
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
