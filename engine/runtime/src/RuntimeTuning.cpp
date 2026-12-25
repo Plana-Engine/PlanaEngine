@@ -1,9 +1,13 @@
 #include <format>
+#include <string>
+#include <utility>
 
 #include "RuntimeImpl.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
 
@@ -53,6 +57,23 @@ core::Result<void> Runtime::WriteTuning(const RepeatedChange& Change) {
         return Written;
     }
     RecordRepeatedChange(Change);
+    return {};
+}
+
+core::Result<void> Runtime::ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson) {
+    const std::string Name(Slot.Name);
+    const core::Json Unsaved = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot);
+    if (core::Result<void> Replaced = ReplaceTuning(Name, FileJson); !Replaced) {
+        return Replaced;
+    }
+    Self->ActiveWorld.NoteTuningIsAsInFile(Name);
+    if (Unsaved.IsEmpty()) {
+        return {};
+    }
+    PLANA_LOG_INFO("Tuning '{}' keeps its unsaved values over the ones its file now has", Name);
+    if (core::Result<core::Json> Kept = PatchTuning(Name, Unsaved); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     return {};
 }
 

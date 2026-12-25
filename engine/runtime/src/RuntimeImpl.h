@@ -311,6 +311,8 @@ struct Runtime::Impl {
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
+    // The open scene without its file, which may be gone or broken by now.
+    [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneAsLastRead() const;
     [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
     void StopWatchingScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
