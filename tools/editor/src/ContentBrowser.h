@@ -84,7 +84,8 @@ public:
 
     // Takes added, deleted and changed files, renders missing thumbnails one at a time and writes the page's tiles into
     // the shell; Shown: its tab is selected.
-    void Update(bool Shown, f64 FrameDeltaSec);
+    // Fails when the file this window loaded is open in another one.
+    [[nodiscard]] core::Result<void> Update(bool Shown, f64 FrameDeltaSec);
     // The page's "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
     // Opens a prefab or an effect in its own Editor window; the status says when it cannot.

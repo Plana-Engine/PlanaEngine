@@ -23,6 +23,8 @@ class EditorShell;
 // The particle effect open by itself, as particle_inspect shows it. Path is empty while something else is open.
 struct OpenParticleEffect {
     std::string Path;
+    // Why the file cannot be read now; the values below are the last ones that could.
+    std::string Problem;
     core::Json Root;
     bool Unsaved = false;
     std::vector<std::string> HiddenEmitters;
