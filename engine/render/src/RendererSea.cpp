@@ -188,7 +188,7 @@ GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderSea& Drawn, const Rend
     const RenderSeaShore& Shore = *Drawn.Shore;
     const core::Quat ToSea = glm::inverse(Water.Rotation);
     const core::Vec3 Origin = ToSea * core::Vec3{Shore.WorldPosition.OffsetFrom(Water.WorldPosition)};
-    const core::Vec3 AxisX = ToSea * Shore.Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
+    const core::Vec3 AxisX = ToSea * Shore.Rotation * core::Axis::Right;
     const f32 LevelM = -Origin.y;
     const f32 LevelAt =
         std::clamp((LevelM - Header.LowestLevelM) / Header.LevelStepM, 0.0f, static_cast<f32>(Header.LevelCount - 1u));
@@ -227,7 +227,7 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
         PLANA_LOG_ERROR("The shore of the sea could not be uploaded");
         return false;
     }
-    const core::Vec3 AxisX = Object->Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
+    const core::Vec3 AxisX = Object->Rotation * core::Axis::Right;
     Globals.SeaAxisX = glm::normalize(core::Vec2{AxisX.x, AxisX.z});
     const core::Vec3 Origin = Object->WorldPosition.ToCameraRelative(F.Camera.WorldOrigin);
     Globals.SeaLevelY = Origin.y;
