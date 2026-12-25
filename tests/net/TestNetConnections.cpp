@@ -149,7 +149,7 @@ TEST_CASE("The sender hears once about each state packet, and never that a lost 
 TEST_CASE("A large message uses the line and does not wait for each packet", "[net]") {
     TwoMachines Two({.LatencySec = 0.05});
     Two.Open();
-    const std::vector<u8> Sent = RandomBytes(4u * 1024u * 1024u, 11);
+    const std::vector<u8> Sent = RandomBytes(usize{4} * 1024u * 1024u, 11);
     Two.AtHost().SendMessage(Sent);
     u32 Frames = 0;
     std::optional<std::vector<u8>> Received;
@@ -159,7 +159,7 @@ TEST_CASE("A large message uses the line and does not wait for each packet", "[n
         ++Frames;
     }
     REQUIRE(Received);
-    CHECK(*Received == Sent);
+    CHECK(Received == Sent);
     // 256 KB every round trip of 0.1 s would be 1.6 s.
     CHECK(Frames < 60 * 5);
 }

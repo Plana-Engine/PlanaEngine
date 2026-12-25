@@ -63,7 +63,7 @@ TEST_CASE("Two machines talk over real UDP", "[net]") {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     REQUIRE(Received);
-    CHECK(*Received == Sent);
+    CHECK(Received == Sent);
 }
 
 TEST_CASE("A UDP port that is taken is an error that names it", "[net]") {

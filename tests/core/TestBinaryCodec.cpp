@@ -49,6 +49,12 @@ template <typename ValueType>
     return Received;
 }
 
+template <typename ValueType>
+[[nodiscard]] ValueType Taken(const std::optional<ValueType>& Received) {
+    REQUIRE(Received.has_value());
+    return Received.value_or(ValueType{});
+}
+
 }  // namespace
 
 TEST_CASE("Values come back from their binary form", "[core][net]") {
@@ -63,8 +69,8 @@ TEST_CASE("Values come back from their binary form", "[core][net]") {
     CHECK(SendAndReceive("Wave"_id) == "Wave"_id);
     CHECK(SendAndReceive(core::StringId{}) == core::StringId{});
     CHECK(SendAndReceive(Mood::Afraid) == Mood::Afraid);
-    CHECK_FALSE(SendAndReceive(std::optional<i32>{}).value().has_value());
-    CHECK(SendAndReceive(std::optional<i32>{-3}).value() == -3);
+    CHECK_FALSE(Taken(SendAndReceive(std::optional<i32>{})).has_value());
+    CHECK(Taken(SendAndReceive(std::optional<i32>{-3})) == -3);
     CHECK(SendAndReceive(std::vector<i32>{1, 2, 3}) == std::vector<i32>{1, 2, 3});
     CHECK(SendAndReceive(core::Uuid{}) == core::Uuid{});
     CHECK(SendAndReceive(core::Uuid{5u, 9u}) == core::Uuid{5u, 9u});
@@ -74,11 +80,10 @@ TEST_CASE("Values come back from their binary form", "[core][net]") {
 
 TEST_CASE("A rounded number stays within half a step", "[core][net]") {
     const core::WorldPosition64 Far{123456.78949, -0.00049, 3.0};
-    const auto Received = SendAndReceive(Far, 0.001);
-    REQUIRE(Received.has_value());
-    CHECK(Received->X == Catch::Approx(Far.X).margin(0.00051));
-    CHECK(Received->Y == Catch::Approx(Far.Y).margin(0.00051));
-    CHECK(Received->Z == Catch::Approx(Far.Z).margin(1.0e-9));
+    const core::WorldPosition64 Received = Taken(SendAndReceive(Far, 0.001));
+    CHECK(Received.X == Catch::Approx(Far.X).margin(0.00051));
+    CHECK(Received.Y == Catch::Approx(Far.Y).margin(0.00051));
+    CHECK(Received.Z == Catch::Approx(Far.Z).margin(1.0e-9));
 }
 
 TEST_CASE("Rotations come back turning the same way", "[core][net]") {
@@ -92,9 +97,8 @@ TEST_CASE("Rotations come back turning the same way", "[core][net]") {
                 Random.NextFloatInRange(-1.0f, 1.0f),
             }
         );
-        const auto Received = SendAndReceive(Rotation, 0.0005);
-        REQUIRE(Received.has_value());
-        CHECK(std::abs(glm::dot(*Received, Rotation)) > 0.99999f);
+        const core::Quat Received = Taken(SendAndReceive(Rotation, 0.0005));
+        CHECK(std::abs(glm::dot(Received, Rotation)) > 0.99999f);
     }
     CHECK(SendAndReceive(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, 0.0005) == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 }
@@ -135,14 +139,15 @@ TEST_CASE("A field marked Replicated reads and writes its binary form", "[core][
     CHECK_FALSE(Type.FindField("local")->Replication.has_value());
     const core::FieldDescriptor& Position = *Type.FindField("position");
     REQUIRE(Position.Replication.has_value());
-    CHECK(Position.Replication->Rule.DecidedBy == core::FieldDecider::Owner);
+    const core::FieldReplication Replication = Position.Replication.value_or(core::FieldReplication{});
+    CHECK(Replication.Rule.DecidedBy == core::FieldDecider::Owner);
 
     const Sample Source{.HealthPoints = 3.0f, .Position = core::WorldPosition64{4.0, 5.0, 6.0}, .Local = 1};
     core::BitWriter Writer;
-    Position.Replication->Write(&Source, Writer);
+    Replication.Write(&Source, Writer);
     Sample Target{};
     core::BitReader Reader(Writer.GetBytes());
-    REQUIRE(Position.Replication->Read(&Target, Reader));
+    REQUIRE(Replication.Read(&Target, Reader));
     CHECK(Target.Position.ToDVec3() == core::DVec3{4.0, 5.0, 6.0});
     CHECK(Target.HealthPoints == 100.0f);
 }

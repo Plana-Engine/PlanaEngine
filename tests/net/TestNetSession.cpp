@@ -20,6 +20,10 @@ namespace {
 
 constexpr f64 TickSec = 1.0 / 60.0;
 
+[[nodiscard]] constexpr u32 TicksIn(f64 Sec) {
+    return static_cast<u32>(Sec / TickSec);
+}
+
 const core::PersonId Ann{core::Uuid::FromName("plana://test/person/ann")};
 const core::PersonId Ben{core::Uuid::FromName("plana://test/person/ben")};
 const core::PersonId Cho{core::Uuid::FromName("plana://test/person/cho")};
@@ -104,7 +108,7 @@ struct Room {
         }
     }
     [[nodiscard]] bool RunUntil(const std::function<bool()>& Reached, f64 LimitSec = 10.0) {
-        for (f64 PassedSec = 0.0; PassedSec < LimitSec; PassedSec += TickSec) {
+        for (u32 Tick = 0; Tick < TicksIn(LimitSec); ++Tick) {
             Step();
             if (Reached()) {
                 return true;
@@ -113,13 +117,15 @@ struct Room {
         return false;
     }
     void Run(f64 Sec) {
-        for (f64 PassedSec = 0.0; PassedSec < Sec; PassedSec += TickSec) {
+        for (u32 Tick = 0; Tick < TicksIn(Sec); ++Tick) {
             Step();
         }
     }
 };
 
-const net::NetSessionConfig Game{.GameName = "test_game"};
+[[nodiscard]] net::NetSessionConfig TestGame() {
+    return {.GameName = "test_game"};
+}
 
 [[nodiscard]] u32 PeerOf(const Player& Seen, const core::PersonId& Person) {
     const auto Players = Seen.Session->GetPlayers();
@@ -132,12 +138,12 @@ const net::NetSessionConfig Game{.GameName = "test_game"};
 
 TEST_CASE("A machine joins, loads the host's scene and sees what already changed", "[net][session]") {
     Room Table;
-    Player& Host = Table.Open(Game, Ann);
+    Player& Host = Table.Open(TestGame(), Ann);
     Host.Load("town");
     Host.World.Despawn(Host.World.FindEntityByUuid(EntityOf("town", "Lamp")));
     Host.Move("town", "Door", 4.0);
 
-    const Player& Guest = Table.Join(Game, {Ben, Cho});
+    const Player& Guest = Table.Join(TestGame(), {Ben, Cho});
     REQUIRE(Table.RunUntil([&] {
         return Guest.State() == net::NetSessionState::Playing;
     }));
@@ -155,9 +161,9 @@ TEST_CASE("A machine joins, loads the host's scene and sees what already changed
 
 TEST_CASE("Everyone follows the host into the next scene", "[net][session]") {
     Room Table;
-    Player& Host = Table.Open(Game, Ann);
+    Player& Host = Table.Open(TestGame(), Ann);
     Host.Load("town");
-    const Player& Guest = Table.Join(Game, {Ben});
+    const Player& Guest = Table.Join(TestGame(), {Ben});
     REQUIRE(Table.RunUntil([&] {
         return Guest.State() == net::NetSessionState::Playing;
     }));
@@ -178,9 +184,9 @@ TEST_CASE("Everyone follows the host into the next scene", "[net][session]") {
 
 TEST_CASE("Someone who lost the connection comes back as the same person", "[net][session]") {
     Room Table;
-    Player& Host = Table.Open(Game, Ann);
+    Player& Host = Table.Open(TestGame(), Ann);
     Host.Load("town");
-    Player& Guest = Table.Join(Game, {Ben});
+    Player& Guest = Table.Join(TestGame(), {Ben});
     REQUIRE(Table.RunUntil([&] {
         return Guest.State() == net::NetSessionState::Playing;
     }));
@@ -199,7 +205,7 @@ TEST_CASE("Someone who lost the connection comes back as the same person", "[net
         CHECK(Host.Session->GetPlayers().size() == 2u);
     }
 
-    const Player& Again = Table.Join(Game, {Ben});
+    const Player& Again = Table.Join(TestGame(), {Ben});
     REQUIRE(Table.RunUntil([&] {
         return Again.State() == net::NetSessionState::Playing;
     }));
@@ -211,7 +217,7 @@ TEST_CASE("Someone who lost the connection comes back as the same person", "[net
 
 TEST_CASE("The host turns away who cannot play", "[net][session]") {
     Room Table;
-    net::NetSessionConfig Small = Game;
+    net::NetSessionConfig Small = TestGame();
     Small.MaxPlayers = 2;
     Player& Host = Table.Open(Small, Ann);
     Host.Load("town");
@@ -227,20 +233,20 @@ TEST_CASE("The host turns away who cannot play", "[net][session]") {
     };
 
     CHECK(ReasonFor({.GameName = "other_game"}, {Ben}) == net::NetCloseReason::DifferentGame);
-    CHECK(ReasonFor({.GameName = Game.GameName, .TickHz = 30}, {Ben}) == net::NetCloseReason::DifferentVersion);
-    CHECK(ReasonFor(Game, {Ann}) == net::NetCloseReason::SamePerson);
-    CHECK(ReasonFor(Game, {Ben, Cho}) == net::NetCloseReason::Full);
+    CHECK(ReasonFor({.GameName = TestGame().GameName, .TickHz = 30}, {Ben}) == net::NetCloseReason::DifferentVersion);
+    CHECK(ReasonFor(TestGame(), {Ann}) == net::NetCloseReason::SamePerson);
+    CHECK(ReasonFor(TestGame(), {Ben, Cho}) == net::NetCloseReason::Full);
     CHECK(Host.Session->GetPlayers().size() == 1u);
 
     Host.Session->Close(net::NetCloseReason::Left);
-    CHECK(ReasonFor(Game, {Ben}) == net::NetCloseReason::NoAnswer);
+    CHECK(ReasonFor(TestGame(), {Ben}) == net::NetCloseReason::NoAnswer);
 }
 
 TEST_CASE("A guest hears that the host is gone", "[net][session]") {
     Room Table;
-    Player& Host = Table.Open(Game, Ann);
+    Player& Host = Table.Open(TestGame(), Ann);
     Host.Load("town");
-    const Player& Guest = Table.Join(Game, {Ben});
+    const Player& Guest = Table.Join(TestGame(), {Ben});
     REQUIRE(Table.RunUntil([&] {
         return Guest.State() == net::NetSessionState::Playing;
     }));
