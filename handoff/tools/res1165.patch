@@ -1,0 +1,69 @@
+diff --git a/content/editor/localization/en.json b/content/editor/localization/en.json
+index 02a52b9ee..29c0e07e1 100644
+--- a/content/editor/localization/en.json
++++ b/content/editor/localization/en.json
+@@ -279,6 +279,7 @@
+   "editor.item.preferences": "Editor Preferences...",
+   "editor.item.ramp": "Ramp",
+   "editor.item.record_viewport": "Record Viewport",
++  "editor.item.rect_light": "Rect Light",
+   "editor.item.redo": "Redo",
+   "editor.item.reload_all": "Reload All",
+   "editor.item.rename": "Rename...",
+diff --git a/content/editor/localization/ko.json b/content/editor/localization/ko.json
+index 00252a520..afe169a45 100644
+--- a/content/editor/localization/ko.json
++++ b/content/editor/localization/ko.json
+@@ -279,6 +279,7 @@
+   "editor.item.preferences": "에디터 개인설정...",
+   "editor.item.ramp": "경사로",
+   "editor.item.record_viewport": "뷰포트 녹화",
++  "editor.item.rect_light": "렉트 라이트",
+   "editor.item.redo": "다시 실행",
+   "editor.item.reload_all": "모두 다시 불러오기",
+   "editor.item.rename": "이름 변경...",
+diff --git a/tests/editor/TestEditorShell.cpp b/tests/editor/TestEditorShell.cpp
+index bc35b561e..1ba3518df 100644
+--- a/tests/editor/TestEditorShell.cpp
++++ b/tests/editor/TestEditorShell.cpp
+@@ -539,7 +539,7 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
+     world::World& World = Test.Engine.GetWorld();
+ 
+     // Rows start under the popup's border and padding; a row that starts a group has a separator line above it.
+-    constexpr std::array<std::string_view, 12> Names = {
++    constexpr std::array<std::string_view, 13> Names = {
+         "Entity",
+         "Cube",
+         "Sphere",
+@@ -550,6 +550,7 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
+         "Ramp",
+         "Point Light",
+         "Spot Light",
++        "Rect Light",
+         "Directional Light",
+         "Camera",
+     };
+diff --git a/tools/editor/src/EditorSessionMenus.cpp b/tools/editor/src/EditorSessionMenus.cpp
+index 0eaabcd17..ec857bcb0 100644
+--- a/tools/editor/src/EditorSessionMenus.cpp
++++ b/tools/editor/src/EditorSessionMenus.cpp
+@@ -139,7 +139,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
+         bool GroupStart = false;
+     };
+     // Primitives come with their mesh and collider; lights and the camera start with their defaults.
+-    static constexpr std::array<CreateKind, 12> Kinds = {{
++    static constexpr std::array<CreateKind, 13> Kinds = {{
+         {.Icon = "editor.icon.entity", .Label = "editor.item.empty_entity", .Name = "Entity"},
+         {.Icon = "editor.icon.entity_mesh",
+          .Label = "editor.item.cube",
+@@ -179,6 +179,10 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
+          .Label = "editor.item.spot_light",
+          .Name = "Spot Light",
+          .Component = "SpotLight"},
++        {.Icon = "editor.icon.entity_light",
++         .Label = "editor.item.rect_light",
++         .Name = "Rect Light",
++         .Component = "RectLight"},
+         {.Icon = "editor.icon.entity_sun",
+          .Label = "editor.item.directional_light",
+          .Name = "Directional Light",
