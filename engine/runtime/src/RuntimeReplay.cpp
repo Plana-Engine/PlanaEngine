@@ -160,7 +160,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
 }
 
 void Runtime::BeginInputRecording() {
-    const gameplay::IGameModule* const Module = Self->Config.GameModule;
+    const gameplay::IGameModule* const Module = Self->GameModule;
     const f64 TimestepSec = Self->Config.GetFixedTimestepSec();
     Impl::InputRecordingState& Recording = Self->Recording;
     Recording = Impl::InputRecordingState{
@@ -330,7 +330,7 @@ core::Json Runtime::StartReplayTicks() {
 core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Recording) {
     const RecordedStart& Start = Recording.Start;
     core::Json Warnings = core::Json::MakeArray();
-    const gameplay::IGameModule* const Module = Self->Config.GameModule;
+    const gameplay::IGameModule* const Module = Self->GameModule;
     const std::string ModuleName = Module != nullptr ? std::string(Module->GetName()) : std::string();
     if (Recording.GameModule != ModuleName) {
         Warnings.PushBack(

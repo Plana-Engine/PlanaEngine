@@ -122,7 +122,6 @@ struct LaunchFlag {
 void ApplyLogLevels(const LaunchOptions& Options);
 [[nodiscard]] runtime::RuntimeConfig BuildRuntimeConfig(
     const LaunchOptions& Options,
-    gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project = {}
 );
 [[nodiscard]] u64 GetMovieFrames(const LaunchOptions& Options, const runtime::RuntimeConfig& Config) noexcept;

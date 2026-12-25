@@ -180,9 +180,8 @@ TEST_CASE(
     JoinCountingModule Module;
     runtime::RuntimeConfig Config =
         test::InTestGame(test::MakeHeadlessConfig("plana-player-join", "game://scenes/humanoid_showcase.scene.json"));
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& World = Engine.GetWorld();
 
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
@@ -215,9 +214,8 @@ TEST_CASE("A new scene joins this machine's player at its first Play", "[gamepla
     ControlledOnJoin.clear();
     JoinCountingModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-player-join-new-scene");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     Engine.ClearWorldScene("blank");
     CHECK(Engine.GetWorld().GetAliveEntityCount() == 0u);
 

@@ -28,10 +28,9 @@ TEST_CASE(
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::RuntimeConfig Config =
         plana::test::MakeHeadlessConfig("plana-stairs-and-spring-arm", "game://scenes/third_person_sample.scene.json");
-    Config.GameModule = &Module;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
 
     world::World& WorldRef = Engine.GetWorld();

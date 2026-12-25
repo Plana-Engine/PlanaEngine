@@ -48,7 +48,7 @@ Hold every change against these; cite rules by slug.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
   Use `core::Axis::*`, `GetForward()`, `core::YawForward`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
-  - Type suffixes: `Config` fixed at creation, `Params` tuning or `Gpu*Params`, `Settings` per-frame render/debug, `Description` creation or binary record, `Options` one call or CLI, `State` mutable runtime, `Info` query result, `Request` `SendRequest`, `Message` `WriteMessage`, `Resource` `GameResource`, `Item` array element or `UiList` row.
+  - Type suffixes: `Config` immutable after creation, `Params` tuning or `Gpu*Params`, `Settings` player choices or per-frame render/debug, `Description` creation or binary record, `Options` one call or CLI, `State` mutable runtime, `Info` query result, `Request` `SendRequest`, `Message` `WriteMessage`, `Resource` `GameResource`, `Item` array element or `UiList` row.
   - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `world::Commands` for ECS structural edits).
   - A constructor parameter that shadows takes `In` (`InSkeleton`); angular velocities stay `f32`.
 - **Typed Names and Paths** (`string-ids`): Compared names are `core::StringId`, stored content paths `core::AssetPath` types, closed sets enums; `std::string` is for the rest.
@@ -77,7 +77,7 @@ Know these before designing; the errors explain the fix.
 - `headless-builds`: Everything builds with `PLANA_HEADLESS_ONLY` `ON` and `OFF`.
 - `exception-boundary`: No exceptions; return `core::Result<T>`, or `optional`/`bool` for a single failure reason.
 - `interface-only-inheritance`: Derive only from pure `I*` interfaces, as `final`.
-- `tuning-single-source`: Shared values are a `world::TuningResource` (defaults in code, changes in `config/<name>.json`); per-kind values are component fields in prefabs; no profiles.
+- `tuning-single-source`: Shared values are a `world::TuningResource` (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
 - `json-keys-from-names`: JSON keys are the snake_case C++ names, default values are left out, and renames go in `scripts/content/migrate_scenes.py`.
 - `source-conventions`: Foreign axis and unit conversion only in the cooker's `SourceConventions.h`.
 - `game-projects`: Games live in `games/<name>/` (`scripts/dev/new_game.py`) with no engine or root CMake edits; content paths start with `engine://` or `game://`.

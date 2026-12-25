@@ -86,11 +86,10 @@ struct SampleEngine {
         plana::runtime::RuntimeConfig Config{};
         Config.Mode = plana::runtime::RuntimeMode::Headless;
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
-        Config.GameModule = &GameModule;
 #if defined(PLANA_TEST_CONTENT_DIR)
         Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
 #endif
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &GameModule));
     }
 
     ~SampleEngine() {
