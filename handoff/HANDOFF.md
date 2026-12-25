@@ -5,15 +5,15 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-25 21:00 KST (newest)
+## State of 2026-12-25 22:00 KST (newest)
 
-- The one combined pull request is the local branch `tmp-one2` on `tmp-base5` (#1164 + #1141 at 59808991 + main 3dc9595d0).
-- `tools/res1165.patch`: what #1164 adds to the three files that conflict with #1165. In the real merge take main's side
-  of them, then apply this patch.
-- `tools/one_last_fixes.patch`: its last commits: relief test path, usize, exposure that has arrived stays as it is, and
-  the shadow filter divided by the sum of its weights. The last two make
-  "Vulkan 1.3 Headless Renderer ... Golden Diff" pass its zero difference far from the origin again.
-- Next: full suites on it, record the seven approved goldens once, GPU times, blanks of `pr/pr_one_ko.md`.
+- #1164 holds main 7b83b3d8 (head e79bc449a), auto-merge on.
+- `claude/graphics-quality` is the one combined pull request on that head: 63 commits, goldens recorded, all tests and
+  clang-tidy passed. Text: `pr/pr_one_ko.md`, complete.
+- When #1164 is in main: `git rebase --onto origin/main e79bc449a`, fold the one `fixup!` commit, check that the tree is
+  the same as before, push, open the pull request, assignee, auto-merge.
+- After it is in main: recook `content/local` (schema 3) with `scripts/content/fetch_city_alley.py`. The models alone are
+  not enough: textures and sky are refused too, and the road is then drawn without its texture.
 
 ## Branches
 
