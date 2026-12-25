@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 2u;
+inline constexpr u32 AssetSchemaVersion = 3u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -287,7 +287,7 @@ struct MaterialBinaryDescription {
     std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
-    f32 Reserved0 = 0.0f;
+    f32 ReliefDepthM = 0.0f;
     std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;

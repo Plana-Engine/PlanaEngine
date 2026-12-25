@@ -327,6 +327,29 @@ TEST_CASE("Prefab variant: a change of the base reaches live instances of its va
     CHECK(Content.BulbHeight(Red) == Approx(3.0));
 }
 
+TEST_CASE("Prefab variant: a base refuses what a placed instance of its variant cannot hold", "[world][prefab]") {
+    LampContent Content;
+    Content.Write(RedLamp(), MakeVariantOf(Lamp(), "[]"));
+    const world::EntityId Table = Content.Target.Spawn("Table");
+    Content.Target.AddOrReplace<world::TransformComponent>(Table);
+    const world::EntityId Red = Content.Spawn(RedLamp(), core::Uuid::FromName("red"));
+    Content.Target.AddOrReplace<world::ChildOfComponent>(
+        Red,
+        world::ChildOfComponent{.Parent = world::EntityRef{.Id = Content.Target.GetUuid(Table)}}
+    );
+
+    core::Json Heavy = MakeLamp();
+    EntryOf(Heavy, "Post")["components"]["Collider"] = core::Json::MakeObject();
+    EntryOf(Heavy, "Post")["components"]["RigidBody"] = core::Json::MakeObject();
+    CHECK_THAT(
+        test::FailureMessage(world::CheckPrefabVariants(Content.Target, Content.Files, Lamp(), Heavy)),
+        ContainsSubstring("Collider only works on an entity without a parent")
+    );
+    Content.Write(Lamp(), Heavy);
+    CHECK_FALSE(Content.Target.GetPrefabs().Reload(Content.Target, Lamp(), Heavy));
+    CHECK(Content.BulbHeight(Red) == Approx(2.0));
+}
+
 TEST_CASE("Prefab variant: a library that read only the variant follows its base", "[world][prefab]") {
     LampContent Content;
     Content.Write(RedLamp(), world::MakeEmptyPrefabVariant(Lamp()));

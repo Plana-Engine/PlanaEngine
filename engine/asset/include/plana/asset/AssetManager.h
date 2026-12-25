@@ -78,6 +78,7 @@ using AnimationLease = AssetLease<AnimationAssetHandle>;
 class AssetManager {
 public:
     static constexpr std::string_view ServiceName = "AssetManager";
+    static constexpr bool OutsideSimulation = true;
 
     AssetManager();
     ~AssetManager();

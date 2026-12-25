@@ -43,6 +43,7 @@ private:
 class JobSystem {
 public:
     static constexpr std::string_view ServiceName = "JobSystem";
+    static constexpr bool OutsideSimulation = true;
 
     JobSystem() = default;
     ~JobSystem();

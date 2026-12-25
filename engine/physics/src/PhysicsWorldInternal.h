@@ -389,12 +389,20 @@ struct TrackedRagdollRecord {
     }
 };
 
+// What a step leaves to the next one besides the bodies, characters and Jolt's own state. A snapshot copies all of it.
+struct CarriedStepState {
+    u32 NextCharacterId = 1u;
+    u32 NextRagdollGroupId = 1u;
+    std::vector<CollisionMessage> LastContacts;
+    f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
+    u64 StepsExecuted = 0;
+};
+
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
-    u32 NextCharacterId = 1u;
-    u32 NextRagdollGroupId = 1u;
+    CarriedStepState Carried;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
     std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
@@ -419,11 +427,8 @@ struct JoltSimulationState {
     std::map<world::EntityId, TrackedBodyRecord> BodiesByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
-    std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
-    u64 StepsExecuted = 0;
     bool WarnedBodyCapacity = false;
     bool WarnedOutOfBodies = false;
     u32 WarnedUpdateErrors = 0;

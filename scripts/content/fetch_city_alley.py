@@ -2,7 +2,7 @@
 """Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them:
 the scene for judging the renderer on a picture close to a real game.
 
-    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker and Pillow (pip install pillow)
+    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker, Pillow and numpy
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
         --scene-dir engine://local/scenes/city_alley
@@ -17,7 +17,7 @@ Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused
   content/local/models/<asset>/      README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
   content/local/skies/<name>/        README.md of the sky
-  content/local/textures/city_alley/ how wet the road is, by day and by night
+  content/local/textures/city_alley/ how wet the road is, by day and by night, and the stains of city_alley_stains.py
   content/cooked/                    keys engine://models/<asset>, engine://skies/<name> and engine://textures/city_alley/<name>
   content/local/scenes/city_alley/   lookdev_day.scene.json, lookdev_night.scene.json
 
@@ -49,12 +49,21 @@ from cc0_assets import (  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from fetch_material_samples import MATERIALS, OUTDOOR_SKY  # noqa: E402
 from format_json import write_canonical  # noqa: E402
+from material_library import PINS, Scan  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "city_alley"
 MODELS_DIRECTORY = LOCAL_CONTENT / "models"
 SCENES_DIRECTORY = LOCAL_CONTENT / "scenes" / "city_alley"
 TEXTURES_DIRECTORY = LOCAL_CONTENT / "textures" / "city_alley"
+TEXTURES_KEY = "engine://textures/city_alley"
 ROAD_WETNESS = {False: "road_puddles", True: "road_after_rain"}  # by whether it is night
+
+APARTMENTS = "modular_urban_apartments_facade"
+FACTORY = "modular_factory_facade"
+# The "dirt" of LayeredSurface.slang on the walls: marks them, and hides that the scans repeat every three meters.
+WALL_DIRT = {(APARTMENTS, "plaster"): 0.12, (FACTORY, "brick"): 0.25}
+# Walls whose scan gets a relief: the meters its texture spans, and the radius under which the normal map keeps detail.
+WALL_RELIEF = {(FACTORY, "brick"): (3.0, 0.005)}
 
 MODELS = {
     asset: PolyHavenModel(asset, files)
@@ -75,6 +84,7 @@ GROUND_MATERIALS = {
     "concrete": next(material.source for material in MATERIALS if material.name == "concrete"),
 }
 # fmt: on
+ASPHALT_SCAN = Scan("asphalt_02")  # The same files with the height map, which GROUND_MATERIALS has no place for.
 
 # glTF cannot say what these materials need: Poly Haven ships cut-out masks as separate files, and its previews show
 # glass opaque and lamps unlit. "cutout" is (base color, mask), "glass" an opacity, "glow" a lamp's nits. The
@@ -90,7 +100,7 @@ MATERIAL_EDITS = {
     "weed_plant_02": {"weed_plant_02": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
     "nettle_plant": {"nettle_plant": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
     "modular_urban_apartments_facade": {"modular_urban_apartments_facade_glass": {"glass": 0.35}},
-    "modular_factory_facade": {"modular_factory_facade_windows_glass": {"glass": 0.35}},
+    FACTORY: {"modular_factory_facade_windows_glass": {"glass": 0.35}},
     "security_camera_01": {"security_camera_01_glass": {"glass": 0.3}},
     "industrial_wall_lamp": {
         "industrial_wall_lamp": {"glow": 127.0},
@@ -136,22 +146,6 @@ def write_model(asset, directory):
     path = directory / f"{asset}.gltf"
     path.write_text(json.dumps(gltf, indent=1) + "\n", encoding="utf-8", newline="\n")
     return path
-
-
-def draw_road_wetness(path, after_rain):
-    """The road seen from above, far end first: white, with the wetness in alpha."""
-    from PIL import Image  # noqa: PLC0415
-
-    width, height = 512, 3072
-    image = Image.new("RGBA", (width, height))
-    pixels = image.load()
-    for row in range(height):
-        z = kit.ALLEY_FAR_Z + (row + 0.5) / height * (kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z)
-        for column in range(width):
-            x = ((column + 0.5) / width * 2 - 1) * kit.HALF_ROAD_M
-            pixels[column, row] = (255, 255, 255, round(255 * kit.road_wetness(x, z, after_rain)))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
 
 
 def rotation_matrix(pitch, yaw, roll):
@@ -259,23 +253,29 @@ class Level:
             },
         )
 
-    def decal(self, texture, position, rotation, size, color, opacity):
-        self.add(
-            "Decal",
-            {
-                "Decal": {
-                    "base_color_texture_path": texture,
-                    "color": color,
-                    "opacity": opacity,
-                    "size_m": size,
-                },
-                "Transform": {"position": position, "rotation": rotation},
-            },
-        )
-
 
 BAY_M = 3.0
 FLOOR_M = 3.0
+ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its window.
+ROOMS_END_M = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05  # From the facade to the building's body behind the rooms.
+
+
+# x and z on the wall, and the yaw of the wall: two over the alley, then those across the streets at its ends.
+STREET_LAMPS = (
+    (-kit.HALF_ALLEY_M + 0.02, -4.4, -90.0),
+    (kit.HALF_ALLEY_M - 0.02, 8.6, 90.0),
+    (-2.2, -22.98, 180.0),
+    (2.35, 21.98, 0.0),
+    (-16.5, -22.98, 180.0),
+    (16.5, 21.98, 0.0),
+)
+
+
+def facing(yaw):
+    return transform(rotation_matrix(0.0, yaw, 0.0), (0.0, 0.0, -1.0))
+
+
+HOUSE_DEPTH_M = 3 * BAY_M
 
 
 def bay_width(piece):
@@ -307,8 +307,10 @@ def facade(level, asset, floors, position, yaw, generator, crown_height):
             if "window" in piece:
                 lit = level.night and generator.random() < 0.42
                 room = generator.choice(("room_warm", "room_warm", "room_cool")) if lit else "room_dark"
-                center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, 0.55))
-                level.kit(room, [position[i] + center[i] for i in range(3)], yaw)
+                curtains = "half" if round(along / BAY_M + 2 * floor) % 3 == 0 else "open"
+                center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, ROOM_FRONT_M))
+                # The facade and the building's body already keep the sun out.
+                level.kit(f"{room}_{curtains}", [position[i] + center[i] for i in range(3)], yaw, cast_shadows=False)
             for bay in range(round(width / BAY_M)):
                 bay_end = along + (bay + 1) * BAY_M
                 if floor + 1 < len(floors):
@@ -330,6 +332,61 @@ APARTMENT_WINDOWS = (
     "window_centered_small",
 )
 FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_centered_double", "window_centered_large")
+
+
+STREET_GROUND_FLOORS = {
+    APARTMENTS: ("window_centered_large_02", "door_centered_small_01", "window_centered_double_02",
+                 "door_centered_large_01", "window_centered_large_02", "window_centered_double_02"),
+    FACTORY: ("window_centered_double_02", "door_garage_centered_01", "door_recessed_small_01",
+              "window_centered_large_02", "window_centered_double_02"),
+}  # fmt: skip
+
+
+def street_house(level, asset, bays, floors, position, yaw, generator):
+    """A house along the streets at the alley's ends: a facade as facade() places it, and the body behind its rooms."""
+    ground = []
+    for piece in STREET_GROUND_FLOORS[asset]:
+        if sum(map(bay_width, ground)) < bays * BAY_M:
+            ground.append(piece)
+    windows, variants = (APARTMENT_WINDOWS, 3) if asset == APARTMENTS else (FACTORY_WINDOWS, 2)
+    first = generator.randrange(4)
+    upper = [
+        [f"{windows[(bay + floor + first) % 4]}_{(floor - 1) % variants + 1:02}" for bay in range(bays)]
+        for floor in range(1, floors)
+    ]
+    facade(level, asset, [ground, *upper], position, yaw, generator, 0.0)
+    turn = rotation_matrix(0, yaw, 0)
+    width, top = bays * BAY_M, floors * FLOOR_M + 0.1 - position[1]
+    for name, low, high in (
+        ("Body", (-width, -position[1], ROOMS_END_M), (0.0, top, 6.0)),
+        ("Eaves", (-width, top - 0.05, 0.02), (0.0, top, ROOMS_END_M)),
+        ("Gable", (-width, -position[1], 0.02), (0.01 - width, top, ROOMS_END_M)),
+        ("Gable", (-0.01, -position[1], 0.02), (0.0, top, ROOMS_END_M)),
+    ):
+        corners = zip(transform(turn, low), transform(turn, high), position, strict=True)
+        sides = [sorted((a + at, b + at)) for a, b, at in corners]
+        level.box(f"Street{name}", [side[0] for side in sides], [side[1] for side in sides], (0.3, 0.28, 0.26))
+
+
+def build_cross_streets(level, generator):
+    """The streets go on past the alley's own houses, and a house across each of their ends closes the view."""
+    curb = kit.KERB_HEIGHT_M
+    end = kit.STREET_END_M
+    for alley_z, wall_z, yaw, opposite, floors in (
+        (kit.ALLEY_FAR_Z, -23.0, 180.0, FACTORY, 4),
+        (kit.ALLEY_NEAR_Z, 22.0, 0.0, APARTMENTS, 3),
+    ):
+        back = 1 if yaw else -1  # Toward the alley.
+        for side in (-1, 1):
+            # A facade begins at its left end as seen from the street.
+            start = 9.0 if side * back > 0 else 9.0 + 4 * BAY_M
+            street_house(level, opposite, 4, floors, (side * start, curb, wall_z), yaw, generator)
+            beside, beside_floors = (FACTORY, 4) if side < 0 else (APARTMENTS, 3)
+            start = end if side * back > 0 else end - 3 * BAY_M
+            street_house(level, beside, 3, beside_floors, (side * start, 0.0, alley_z), 180.0 - yaw, generator)
+            low_z, high_z = sorted((alley_z, wall_z))
+            across = low_z if side > 0 else high_z
+            street_house(level, APARTMENTS, 3, 4, (side * end, curb, across), side * 90.0, generator)
 
 
 def build_street(level):
@@ -365,7 +422,7 @@ def build_street(level):
         "window_centered_large_02",
     ]
     upper = [[f"{FACTORY_WINDOWS[(bay * 3 + floor) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", [ground, *upper], (half, curb, far), 90.0, generator, 0.0)
+    facade(level, FACTORY, [ground, *upper], (half, curb, far), 90.0, generator, 0.0)
     # Both ends look across a street at another house.
     ends = [["window_centered_large_02", "door_centered_large_01", "window_centered_double_02",
              "door_centered_small_01", "window_centered_large_02", "standard_standard_01"]]  # fmt: skip
@@ -374,22 +431,31 @@ def build_street(level):
     ends = [["window_centered_large_02", "door_garage_centered_01", "door_recessed_small_01",
              "window_centered_double_02", "window_centered_large_02"]]  # fmt: skip
     ends += [[f"{FACTORY_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
+    facade(level, FACTORY, ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
+    # The ends of the alley's houses on those streets have no windows: their rooms would lie across the alley's rooms.
+    for side, asset, floors in ((-1, "modular_urban_apartments_facade", 4), (1, FACTORY, 3)):
+        for z, yaw in ((far, 0.0), (near, 180.0)):
+            plain = "standard_standard_01"
+            rows = [[plain, "door_centered_small_01", plain]] + [[plain] * 3] * (floors - 1)
+            left = half if side > 0 else -half - HOUSE_DEPTH_M
+            start = left if yaw else left + HOUSE_DEPTH_M
+            facade(level, asset, rows, (start, 0.0, z), yaw, generator, 0.0)
     # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
     wall = (0.3, 0.28, 0.26)
-    inside = 0.75
-    level.box("BodyLeft", [-12.0, 0.0, far], [-half - inside, 12.1, near], wall)
-    level.box("BodyRight", [half + inside, 0.0, far], [12.0, 9.1, near], wall)
-    level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - inside], wall)
-    level.box("BodyNear", [-9.0, 0.0, 22.0 + inside], [9.0, 9.1, 28.0], wall)
+    outer = half + HOUSE_DEPTH_M
+    level.box("BodyLeft", [-outer, 0.0, far + 0.3], [-half - ROOMS_END_M, 12.1, near - 0.3], wall)
+    level.box("BodyRight", [half + ROOMS_END_M, 0.0, far + 0.3], [outer, 9.1, near - 0.3], wall)
+    level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - ROOMS_END_M], wall)
+    level.box("BodyNear", [-9.0, 0.0, 22.0 + ROOMS_END_M], [9.0, 9.1, 28.0], wall)
     for side, top in ((-1, 12.1), (1, 9.1)):  # Gable ends, which also close the rooms off from the sky.
-        for z0, z1 in ((far, far + 0.02), (near - 0.02, near)):
-            x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+        for z0, z1 in ((far + 0.01, far + 0.02), (near - 0.02, near - 0.01)):
+            x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
             level.box("Gable", [x0, 0.0, z0], [x1, top, z1], wall)
-        x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+        x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
         level.box("Eaves", [x0, top - 0.05, far], [x1, top, near], wall)
-    for z0, z1, top in ((-23.0 - inside, -23.02, 12.1), (22.02, 22.0 + inside, 9.1)):
+    for z0, z1, top in ((-23.0 - ROOMS_END_M, -23.02, 12.1), (22.02, 22.0 + ROOMS_END_M, 9.1)):
         level.box("Eaves", [-9.0, top - 0.05, z0], [9.0, top, z1], wall)
+    build_cross_streets(level, generator)
 
 
 def fire_escape(level, z):
@@ -450,10 +516,10 @@ def build_props(level):
     ):
         level.place("industrial_wall_lamp", [x, y, z], yaw)
     level.place("security_camera_01", [right - 0.31, 3.0, 5.6], right_yaw + 25.0)
-    for x, z, yaw in ((left + 0.02, -4.4, left_yaw), (right - 0.02, 8.6, right_yaw)):
+    for x, z, yaw in STREET_LAMPS:
         level.kit("lamp_arm", [x, 4.7, z], yaw)
-        out = 1.0 if x < 0 else -1.0
-        level.place("security_light", [x + out * 1.1, 4.82, z], yaw)
+        out_x, _, out_z = facing(yaw)
+        level.place("security_light", [x + out_x * 1.1, 4.82, z + out_z * 1.1], yaw)
     level.kit("awning", [left + 0.02, 2.95, 8.5], left_yaw)
     level.kit("sign_board_lit" if level.night else "sign_board", [right - 0.02, 2.5, -2.6], right_yaw)
     level.place("rollershutter_door", [left + 0.02, curb, -6.5], left_yaw, parts=["rollershutter_door_graffiti"])
@@ -501,7 +567,10 @@ def build_props(level):
     level.place("potted_plant_02", [right - 0.42, curb, 1.75], 200.0, scale=0.9)
 
     # Street.
-    level.place("water_manhole_cover", [0.55, -0.045, 3.4], 15.0)
+    level.kit("leaves")
+    manhole_x, manhole_z = kit.MANHOLE
+    # The model reaches 0.039 m up: its rim ends a few millimeters above the road.
+    level.place("water_manhole_cover", [manhole_x, kit.road_height(*kit.MANHOLE) - 0.034, manhole_z], 15.0)
     level.place("covered_car", [3.6, 0.0, -18.2], 90.0)
     level.place("covered_car", [-4.4, 0.0, 17.4], 90.0)
 
@@ -526,35 +595,33 @@ def build_props(level):
 
 
 def build_decals(level):
-    grime = "engine://decals/grime_stain"
-    level.add(
-        "RoadWetness",
-        {
-            "Decal": {
-                "base_color_texture_path": f"engine://textures/city_alley/{ROAD_WETNESS[level.night]}",
-                "opacity": 0.0,
-                "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
-                "wetness_ratio": 1.0,
+    def cover_road(name, image, **fields):
+        level.add(
+            name,
+            {
+                "Decal": {
+                    "base_color_texture_path": f"{TEXTURES_KEY}/{image}",
+                    "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
+                    **fields,
+                },
+                "Transform": {
+                    "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
+                    "rotation": [-90.0, 0.0, 0.0],
+                },
             },
-            "Transform": {
-                "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
-                "rotation": [-90.0, 0.0, 0.0],
-            },
-        },
-    )
-    left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
-    for x, yaw, y, z, width, height, opacity in (
-        (left, 90.0, 1.0, 4.0, 1.0, 2.2, 0.75),
-        (left, 90.0, 0.8, 0.6, 2.4, 1.6, 0.7),
-        (left, 90.0, 0.8, -3.4, 2.0, 1.6, 0.7),
-        (left, 90.0, 5.4, -8.0, 0.9, 3.0, 0.6),
-        (left, 90.0, 6.0, 5.4, 1.2, 2.0, 0.5),
-        (right, -90.0, 0.8, -1.4, 2.0, 1.5, 0.7),
-        (right, -90.0, 2.9, 0.7, 1.8, 2.0, 0.6),
-        (right, -90.0, 0.9, 4.9, 2.2, 1.7, 0.6),
-        (right, -90.0, 0.8, -4.9, 2.0, 1.6, 0.7),
-    ):  # A decal shines along -Z: into the wall.
-        level.decal(grime, [x, y, z], [0.0, yaw, 0.0], [width, height, 0.3], [0.12, 0.1, 0.08], opacity)
+        )
+
+    cover_road("RoadMarks", "road_marks", roughness=0.55, roughness_blend=0.7)
+    cover_road("RoadSand", "road_sand", roughness=0.95, roughness_blend=1.0, sort_order=1)
+    cover_road("RoadWetness", ROAD_WETNESS[level.night], opacity=0.0, wetness_ratio=1.0)
+    import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
+
+    # Mud would hardly show on brick, which is as dark; what marks old brick is soot.
+    for houses, side, color in (
+        (APARTMENTS, -1, city_alley_stains.MUD),
+        (FACTORY, 1, city_alley_stains.SOOT),
+    ):
+        city_alley_stains.place_stains(level, houses, side, color, gltf_path, TEXTURES_KEY)
 
 
 def light(level, name, kind, position, components, target=None):
@@ -606,27 +673,32 @@ def build_lighting(level):
                 "Fog": {
                     "fog_ambient_radiance_nits": [0.253, 0.304, 0.456],
                     "fog_anisotropy": 0.5,
-                    "fog_density_per_m": 0.012,
+                    "fog_density_per_m": 0.006,
                     "fog_enabled": True,
+                    "fog_height_density_per_m": 0.02,
+                    "fog_height_falloff_per_m": 0.6,
                     "fog_max_distance_m": 45.0,
                 },
                 "Transform": {"rotation": [-52.0, 28.0, 0.0]},
             },
         )
         left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
-        # Each lamp stands in the order of build_street, so that the light names the bulb that shines.
-        for source, x, z in (("security_light", left + 1.12, -4.4), ("security_light_2", right - 1.12, 8.6)):
+        for index, (x, z, yaw) in enumerate(STREET_LAMPS):
+            out_x, _, out_z = facing(yaw)
+            x, z = x + out_x * 1.1, z + out_z * 1.1
+            in_alley = abs(out_x) > 0.5
             lamp = {
-                "cast_shadows": True,
+                "cast_shadows": in_alley,
                 "color": [1.0, 0.84, 0.62],
                 "inner_cone_deg": 38.0,
                 "intensity_lm": 5200.0,
                 "outer_cone_deg": 68.0,
                 "range_m": 16.0,
-                "source_mesh": source,
-                "toon_key_light": True,
+                "source_mesh": "security_light" if index == 0 else f"security_light_{index + 1}",
+                "toon_key_light": in_alley,
             }
-            light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, [x * 0.55, 0.0, z])
+            target = [x * 0.55, 0.0, z] if in_alley else [x, 0.0, z + out_z]
+            light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, target)
         for source, x, y, z in (
             ("industrial_wall_lamp", right - 0.28, 2.75, 2.5),
             ("industrial_wall_lamp_2", left + 0.28, 2.65, -1.0),
@@ -653,24 +725,28 @@ def build_lighting(level):
         light(level, "SignLight", "RectLight", [right - 0.44, 2.95, -2.6], sign)
         shop = {"cast_shadows": True, "color": [0.45, 0.85, 1.0], "intensity_lm": 420.0, "range_m": 6.0}
         light(level, "AwningLight", "PointLight", [left + 0.45, 2.25, 8.5], shop)
-        light(
-            level,
-            "CrossStreetLamp",
-            "PointLight",
-            [-3.0, 5.0, -19.0],
-            {"color": [1.0, 0.8, 0.55], "intensity_lm": 5000.0, "range_m": 14.0},
-        )
-        light(
-            level,
-            "CrossStreetLamp",
-            "PointLight",
-            [3.0, 5.0, 17.5],
-            {"color": [1.0, 0.8, 0.55], "intensity_lm": 4000.0, "range_m": 14.0},
-        )
 
+    # The volume holds the rooms too: a surface outside it gets the light of the open sky.
     level.add(
-        "AlleyGi", {"GiVolume": {"half_extents_m": [3.2, 6.6, 22.0]}, "Transform": {"position": [0.0, 6.3, -0.5]}}
+        "AlleyGi",
+        {
+            "GiVolume": {"half_extents_m": [round(kit.HALF_ALLEY_M + ROOMS_END_M, 4), 6.6, 22.5 + ROOMS_END_M]},
+            "Transform": {"position": [0.0, 6.3, -0.5]},
+        },
     )
+    # The streets are seen from afar, so their probes stand further apart. Where volumes overlap, the smaller one wins.
+    for alley_z, wall_z in ((kit.ALLEY_FAR_Z, -23.0), (kit.ALLEY_NEAR_Z, 22.0)):
+        half_z = abs(wall_z - alley_z) / 2 + ROOMS_END_M
+        level.add(
+            "StreetGi",
+            {
+                "GiVolume": {
+                    "half_extents_m": [kit.STREET_END_M + ROOMS_END_M, 6.6, half_z],
+                    "probe_spacing_m": 3.0,
+                },
+                "Transform": {"position": [0.0, 6.3, (alley_z + wall_z) / 2]},
+            },
+        )
     # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
     for z in (8.5, -0.5, -9.5):
         level.add(
@@ -728,7 +804,53 @@ def build_scene(night):
     }
 
 
+def cook_wall(cooker, asset, name, dirt):
+    """Puts LayeredSurface.slang over the scan's textures, in place of the model's own material."""
+    from height_from_normal import write_color_with_height  # noqa: PLC0415  (only building the level needs numpy)
+
+    gltf = json.loads(gltf_path(asset).read_text(encoding="utf-8"))
+    model_key = f"engine://models/{asset}"
+    index = next(i for i, material in enumerate(gltf["materials"]) if material["name"] == f"{asset}_{name}")
+    material = gltf["materials"][index]
+    color_index = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    normal_index = material["normalTexture"]["index"]
+    albedo_key = f"{model_key}/tex_{color_index}_albedo"
+    relief = {}
+    if (asset, name) in WALL_RELIEF:
+        color, normal = (
+            gltf_path(asset).parent / gltf["images"][gltf["textures"][texture]["source"]]["uri"]
+            for texture in (color_index, normal_index)
+        )
+        image = TEXTURES_DIRECTORY / f"{name}_color_height.png"
+        relief["relief_depth_m"] = round(write_color_with_height(image, color, normal, *WALL_RELIEF[asset, name]), 4)
+        albedo_key = f"{TEXTURES_KEY}/{image.stem}"
+        cook(cooker, image, albedo_key, "--compress-textures")
+    path = MODELS_DIRECTORY / asset / f"{name}.material.json"
+    write_canonical(
+        path,
+        {
+            "schema_version": 1,
+            "albedo_texture": albedo_key,
+            "base_color": [1.0, 1.0, 1.0, 1.0],
+            "custom_params": [0.0, dirt, 0.0, 0.0],
+            "custom_shader": "engine://shaders/LayeredSurface.slang",
+            "custom_texture": f"{TEXTURES_KEY}/layer_noise",
+            "double_sided": True,
+            "metallic": 0.0,
+            "normal_texture": f"{model_key}/tex_{normal_index}_normal",
+            "orm_texture": f"{model_key}/orm_mat_{index}",
+            "roughness": 1.0,
+            **relief,
+        },
+    )
+    cook(cooker, path, f"{model_key}/mat_{index}")
+
+
 def cook_content(cooker):
+    import city_alley_road  # noqa: PLC0415  (only building the level needs numpy)
+    import city_alley_stains  # noqa: PLC0415
+    from material_library_maps import write_layer_noise  # noqa: PLC0415
+
     for asset, model in MODELS.items():
         print(f"[fetch_city_alley] building {asset}")
         directory = MODELS_DIRECTORY / asset
@@ -743,10 +865,16 @@ def cook_content(cooker):
         orm_file = write_maps(source, DOWNLOADS, directory / name)
         texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
     cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
-    for night, name in ROAD_WETNESS.items():
-        path = TEXTURES_DIRECTORY / f"{name}.png"
-        draw_road_wetness(path, after_rain=night)
-        cook(cooker, path, f"engine://textures/city_alley/{name}", "--compress-textures")
+    asphalt_height = DOWNLOADS / PINS[ASPHALT_SCAN.asset]["height"][0]
+    for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY, asphalt_height).items():
+        cook(cooker, path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
+    for name, path in city_alley_stains.write_images(TEXTURES_DIRECTORY).items():
+        cook(cooker, path, f"{TEXTURES_KEY}/{name}")
+    noise = TEXTURES_DIRECTORY / "layer_noise.png"
+    write_layer_noise(noise)
+    cook(cooker, noise, f"{TEXTURES_KEY}/layer_noise")
+    for (asset, name), dirt in WALL_DIRT.items():
+        cook_wall(cooker, asset, name, dirt)
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
     cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
@@ -760,7 +888,7 @@ def main():
     parser.add_argument("--scenes-only", action="store_true", help="write the scenes, keep the cooked models")
     args = parser.parse_args()
 
-    download_all([*MODELS.values(), *GROUND_MATERIALS.values(), OUTDOOR_SKY], DOWNLOADS)
+    download_all([*MODELS.values(), *GROUND_MATERIALS.values(), ASPHALT_SCAN, OUTDOOR_SKY], DOWNLOADS)
     if not args.scenes_only:
         cook_content(args.cooker or default_cooker())
     SCENES_DIRECTORY.mkdir(parents=True, exist_ok=True)

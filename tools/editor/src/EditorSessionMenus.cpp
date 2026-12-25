@@ -40,7 +40,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
             .Run =
                 [this] {
-                    AskAboutUnsaved(false, [this] {
+                    AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this] {
                         if (!Editor.InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
                             return;
                         }
@@ -458,6 +458,13 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     }
     if (ChatPanel != nullptr) {
         ChatPanel->RunAction(Action, MakeChatContext());
+        if (Action.Action == "editor.chat_undo"_id) {
+            if (ChatPanel->ListFilesToUndo().empty()) {
+                ChatPanel->UndoLastReply();
+            } else {
+                OpenDialog(EditorDialog::UndoReply);
+            }
+        }
     }
     EditOpenValue(Action);
     RunDialogAction(Action);

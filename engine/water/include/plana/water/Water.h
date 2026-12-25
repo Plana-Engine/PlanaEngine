@@ -49,6 +49,7 @@ struct StillWaterComponent {
 class WaterService {
 public:
     static constexpr std::string_view ServiceName = "WaterService";
+    static constexpr bool OutsideSimulation = true;
 
     WaterService(const platform::VirtualFileSystem& InFiles, const asset::AssetManager& InAssets) noexcept
         : Files(&InFiles)

@@ -31,6 +31,7 @@
           "hair_shine_strength": 0.42,
           "hair_shine_view_lock_blend": 0.45,
           "light_ambient_scale": 0.7,
+          "light_far_side_shadow_ratio": 0.62,
           "light_indirect_max_saturation": 0.32,
           "light_indirect_skin_saturation": 0.4,
           "light_max_ratio": 0.92,

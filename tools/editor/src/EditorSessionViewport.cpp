@@ -48,14 +48,17 @@ void EditorSession::ImplState::PlaceViewport() {
 void EditorSession::ImplState::UpdateViewportHint() {
     EditorShellResource& State = Editor.Shell.GetResource();
     const EditorPlayState Play = CurrentPlayState();
-    if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
+    const bool PicksEntity = EntityLinks.IsWaitingForClick();
+    if (PicksEntity) {
+        State.ViewportHint = "editor.viewport.pick_entity";
+    } else if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
         State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
     } else if (IsSequenceCameraUsed()) {
         State.ViewportHint = "editor.viewport.sequence";
     } else {
         State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
     }
-    State.ViewportHintStyle = ViewportFocused ? "editor_body" : "editor_muted";
+    State.ViewportHintStyle = ViewportFocused || PicksEntity ? "editor_body" : "editor_muted";
     switch (Play) {
         case EditorPlayState::Playing:
             State.ViewportFrame = "editor_view_playing";

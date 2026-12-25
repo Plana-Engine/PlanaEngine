@@ -3,6 +3,7 @@
 #include <array>
 #include <span>
 
+#include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
@@ -361,6 +362,15 @@ const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
             "weights, avatar"
         )
             .Field("ShowsLeaderPose", &SkinnedMeshRuntimeComponent::ShowsLeaderPose)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationCacheRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationCacheRuntimeComponent>(
+            "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"
+        )
             .Build();
     return Description;
 }

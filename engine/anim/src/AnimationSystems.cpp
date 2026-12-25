@@ -46,13 +46,15 @@ using PrepareSystemWorld = world::SystemWorld<
         world::FixedTime,
         world::ActiveCamera,
         AnimationTuningParams,
-        SpringBoneTuningParams>,
+        SpringBoneTuningParams,
+        AnimationEngine>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
+        AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent,
-        AnimationEngine,
+        AnimationWorldState,
         CharacterModelsResource,
         asset::AssetManager>,
     world::Sends<>,
@@ -85,23 +87,29 @@ void Prepare(PrepareSystemWorld& World) {
             Run.PendingRootMotion = RootMotionDelta{};
         });
     }
-    AnimationEngine& Animation = World.GetResource<AnimationEngine>();
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
     if (const auto* Active = World.TryGetResource<world::ActiveCamera>(); Active != nullptr) {
         if (const auto* CameraTransform = World.TryGet<world::GlobalTransformComponent>(Active->Entity)) {
             ViewerPosition = CameraTransform->Position;
         }
     }
-    Animation.SetViewerWorldPosition(ViewerPosition);
     const AnimationTuningParams& Params = World.GetResource<AnimationTuningParams>();
-    Animation.SetLodThrottleParams(
-        AnimationLodThrottleParams{
-            .Enabled = Params.EnableLodThrottling,
-            .HalfRateDistanceM = Params.LodHalfRateDistanceM,
-            .QuarterRateDistanceM = std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
+    World.GetResource<AnimationEngine>().Prepare(
+        World,
+        World.GetResource<asset::AssetManager>(),
+        AnimationPrepareOptions{
+            .DeltaSec = Time.DeltaSec,
+            .ViewerPosition = ViewerPosition,
+            .Throttle =
+                {
+                    .Enabled = Params.EnableLodThrottling,
+                    .HalfRateDistanceM = Params.LodHalfRateDistanceM,
+                    .QuarterRateDistanceM =
+                        std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
+                },
+            .WaitForAssets = Time.Deterministic,
         }
     );
-    Animation.Prepare(World, World.GetResource<asset::AssetManager>(), Time.DeltaSec, Time.Deterministic);
 }
 
 using StageSystemWorld = world::SystemWorld<
@@ -123,13 +131,14 @@ using StageSystemWorld = world::SystemWorld<
         LookAtIkComponent,
         HandIkComponent,
         ExpressionComponent,
-        SpringBoneComponent>,
+        SpringBoneComponent,
+        AnimationEngine>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
+        AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent,
-        AnimationEngine,
         core::JobSystem>>;
 
 template <AnimationStage Stage>
@@ -158,14 +167,15 @@ using FinishSystemWorld = world::SystemWorld<
         ExpressionComponent,
         SpringBoneComponent,
         world::BoneSocketComponent,
-        world::ChildOfComponent>,
+        world::ChildOfComponent,
+        AnimationEngine>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
+        AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent,
         AnimationNotifyMessage,
-        AnimationEngine,
         asset::AssetManager,
         core::JobSystem>>;
 
@@ -175,13 +185,17 @@ void Finish(FinishSystemWorld& World) {
 }
 
 using RagdollPoseSystemWorld = world::SystemWorld<
-    world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent, world::FixedTime>,
-    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent, AnimationEngine, asset::AssetManager>,
+    world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent, world::FixedTime, AnimationEngine>,
+    world::Writes<
+        AnimatorRuntimeComponent,
+        SkinnedMeshRuntimeComponent,
+        AnimationCacheRuntimeComponent,
+        asset::AssetManager>,
     world::Sends<>,
     world::Takes<AnimationRagdollPoseRequest>>;
 
 void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
-    AnimationEngine& Animation = World.GetResource<AnimationEngine>();
+    const AnimationEngine& Animation = World.GetResource<AnimationEngine>();
     asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
     const bool WaitForAssets = World.GetResource<world::FixedTime>().Deterministic;
     for (const AnimationRagdollPoseRequest& Request : World.TakeRequests<AnimationRagdollPoseRequest>()) {

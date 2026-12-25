@@ -14,8 +14,10 @@ HALF_ROAD_M = 2.1
 HALF_ALLEY_M = 2.9
 ALLEY_NEAR_Z = 13.0
 ALLEY_FAR_Z = -14.0
+STREET_END_M = 20.9  # From the alley to the houses that close the streets across its ends.
 KERB_HEIGHT_M = 0.12
 WATER_Y = -0.009
+MANHOLE = (0.55, 3.4)  # x and z
 
 ASPHALT_TILE_M = 2.5
 PAVEMENT_TILE_M = 1.6
@@ -103,27 +105,28 @@ def noise(x, z):
     return near * (1 - fz) + far * fz
 
 
-def road_height(x, z):
-    """Worn asphalt: a shallow gutter along the middle and dents, level with the cross streets at both ends."""
-    fade = min(1.0, (ALLEY_NEAR_Z - z) / 2.0, (z - ALLEY_FAR_Z) / 2.0)
+def worn_height(x, z, noise_at):
+    """Worn asphalt: a shallow gutter along the middle and dents. `noise_at` is noise, or its version for arrays."""
     gutter = 0.018 * (abs(x) / HALF_ROAD_M) - 0.008
-    dents = 0.016 * noise(x * 0.75 + 3.0, z * 0.6) + 0.004 * noise(x * 3.1, z * 3.1)
-    return max(fade, 0.0) * (gutter + dents)
+    return gutter + 0.016 * noise_at(x * 0.75 + 3.0, z * 0.6) + 0.004 * noise_at(x * 3.1, z * 3.1)
 
 
-def road_wetness(x, z, after_rain):
-    """How wet the road is, for a decal: 1 is standing water in the dents, less is a film that thins out uphill. By day
-    only the shores of the puddles are damp; after rain the whole road is."""
-    height = road_height(x, z) - WATER_Y
-    if after_rain:
-        height += 0.0015 * noise(x * 4, z * 4) + 0.001 * noise(x * 14, z * 14) - 0.006
-    height += 0.0025 * noise(x * 7, z * 7) * min(1.0, max(0.0, height) / 0.004)
-    if height <= 0.0:
-        return 1.0
-    if not after_rain:
-        return 0.7 * max(0.0, 1.0 - height / 0.012)
-    patches = 0.1 * noise(x * 1.6 + 5, z * 1.6) + 0.05 * noise(x * 5, z * 5 + 3)
-    return min(0.94, max(0.45, 0.94 - 0.32 * min(1.0, max(0.0, height - 0.004) / 0.02) + patches))
+def road_height(x, z):
+    """Level with the cross streets at both ends."""
+    fade = min(1.0, (ALLEY_NEAR_Z - z) / 2.0, (z - ALLEY_FAR_Z) / 2.0)
+    return max(fade, 0.0) * worn_height(x, z, noise)
+
+
+def around_manhole(x, z):
+    """The plate of the manhole cover lies lower than the road, so the road has a round hole there, whose edge is under
+    the frame. Returns where to move a point of the road's grid, and how far down."""
+    from_x, from_z = x - MANHOLE[0], z - MANHOLE[1]
+    distance = math.hypot(from_x, from_z)
+    if distance < 0.28:
+        return x, z, 0.05
+    if distance < 0.38:
+        return MANHOLE[0] + from_x * 0.33 / distance, MANHOLE[1] + from_z * 0.33 / distance, 0.0
+    return x, z, 0.0
 
 
 def road():
@@ -133,10 +136,10 @@ def road():
     rows = round((ALLEY_NEAR_Z - ALLEY_FAR_Z) / step)
     positions, normals, uvs, indices = [], [], [], []
     for row in range(rows + 1):
-        z = ALLEY_FAR_Z + row * step
         for column in range(columns + 1):
-            x = -HALF_ROAD_M + column * step
-            positions.append((x, road_height(x, z), z))
+            x, z = -HALF_ROAD_M + column * step, ALLEY_FAR_Z + row * step
+            x, z, hole = around_manhole(x, z)
+            positions.append((x, road_height(x, z) - hole, z))
             slope_x = (road_height(x + 0.05, z) - road_height(x - 0.05, z)) / 0.1
             slope_z = (road_height(x, z + 0.05) - road_height(x, z - 0.05)) / 0.1
             normals.append(unit((-slope_x, 1.0, -slope_z)))
@@ -150,6 +153,55 @@ def road():
     return part
 
 
+def leaves():
+    """Dead leaves the wind has left: most lie at the kerbs in loose groups, a few on the road and the pavement."""
+    part = Part()
+    generator = random.Random(31)
+    groups = [(generator.choice((-1, 1)), generator.uniform(-11.0, 10.5)) for _ in range(6)]
+    count = 0
+    while count < 44:
+        side, group_z = generator.choice(groups)
+        z = group_z + generator.gauss(0.0, 0.35)
+        x = side * (HALF_ROAD_M - 0.03 - abs(generator.gauss(0.0, 0.12)))
+        if generator.random() < 0.25:
+            x, z = generator.uniform(-2.7, 2.7), generator.uniform(-11.0, 10.5)
+        on_pavement = abs(x) > HALF_ROAD_M
+        ground = KERB_HEIGHT_M if on_pavement else road_height(x, z)
+        if ground < WATER_Y + 0.002:
+            continue
+        leaf(part, (x, ground + 0.003, z), generator, count % 4)
+        count += 1
+    return part
+
+
+def leaf(part, center, generator, picture):
+    """A sheet of 2 by 4 quads that bends up along its middle and at its tip."""
+    length, turn = generator.uniform(0.045, 0.085), generator.uniform(0.0, 2.0 * math.pi)
+    fold, curl = generator.uniform(0.1, 0.45), generator.uniform(0.1, 0.6)
+    width = length * 0.6
+    positions, uvs = [], []
+    for row in range(5):
+        for column in range(3):
+            across, along = (column - 1) * width / 2, (row / 4 - 0.5) * length
+            lift = abs(across) * fold + curl * along * along / length * 2
+            x = across * math.cos(turn) - along * math.sin(turn)
+            z = across * math.sin(turn) + along * math.cos(turn)
+            positions.append((center[0] + x, center[1] + lift, center[2] + z))
+            uvs.append(((picture + 0.02 + 0.48 * column) / 4, row / 4))
+    normals = [(0.0, 0.0, 0.0)] * len(positions)
+    indices = []
+    for row in range(4):
+        for column in range(2):
+            a = row * 3 + column
+            for face in ((a, a + 3, a + 4), (a, a + 4, a + 1)):
+                p, q, r = (positions[i] for i in face)
+                normal = cross(sub(q, p), sub(r, p))
+                for i in face:
+                    normals[i] = tuple(normals[i][k] + normal[k] for k in range(3))
+                indices += face
+    part.mesh("dead_leaf", positions, [unit(normal) for normal in normals], uvs, indices)
+
+
 def flat(part, material, low, high, y, tile_m):
     (x0, z0), (x1, z1) = low, high
     corners = ((x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0))
@@ -157,12 +209,25 @@ def flat(part, material, low, high, y, tile_m):
 
 
 def cross_streets():
+    """The streets across the alley's ends. Their ground goes on under the walls, whose doors stand back."""
     part = Part()
-    for low, high in ((-21.0, ALLEY_FAR_Z), (ALLEY_NEAR_Z, 20.0)):
-        flat(part, "asphalt", (-14.0, low), (14.0, high), 0.0, ASPHALT_TILE_M)
-    for low, high, kerb in ((-23.0, -21.0, -21.0), (20.0, 22.0, 20.0)):
-        flat(part, "pavement", (-14.0, low), (14.0, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
-        part.box("concrete", (-14.0, -0.05, kerb - 0.08), (14.0, KERB_HEIGHT_M + 0.004, kerb + 0.08), 0.6)
+    end = STREET_END_M
+    kerb_x = end - 2.0
+    kerb_top = KERB_HEIGHT_M + 0.004
+    beside_x = HALF_ALLEY_M + 9.0
+    for alley_z, kerb_z, away in ((ALLEY_FAR_Z, -21.0, -1), (ALLEY_NEAR_Z, 20.0, 1)):
+        z0, z1 = sorted((alley_z, kerb_z))
+        flat(part, "asphalt", (-kerb_x, z0), (kerb_x, z1), 0.0, ASPHALT_TILE_M)
+        low, high = sorted((kerb_z, kerb_z + 2.6 * away))
+        flat(part, "pavement", (-end, low), (end, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+        part.box("concrete", (-kerb_x, -0.05, kerb_z - 0.08), (kerb_x, kerb_top, kerb_z + 0.08), 0.6)
+        low, high = sorted((alley_z, alley_z - 0.6 * away))
+        for side in (-1, 1):
+            x0, x1 = sorted((side * kerb_x, side * (end + 0.6)))
+            flat(part, "pavement", (x0, z0), (x1, z1), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+            part.box("concrete", (side * kerb_x - 0.08, -0.05, z0), (side * kerb_x + 0.08, kerb_top, z1), 0.6)
+            x0, x1 = sorted((side * beside_x, side * end))
+            flat(part, "asphalt", (x0, low), (x1, high), 0.0, ASPHALT_TILE_M)
     return part
 
 
@@ -176,6 +241,10 @@ def sidewalks():
         while z < ALLEY_NEAR_Z - 0.01:
             part.box("concrete", (kerb0, -0.08, z + 0.006), (kerb1, KERB_HEIGHT_M + 0.006, z + 0.894), 0.6)
             z += 0.9
+        # Across the ends, where the pavement meets the streets.
+        end0, end1 = sorted((side * (HALF_ROAD_M + 0.146), side * HALF_ALLEY_M))
+        for z in (ALLEY_FAR_Z, ALLEY_NEAR_Z - 0.14):
+            part.box("concrete", (end0, -0.08, z), (end1, KERB_HEIGHT_M + 0.006, z + 0.14), 0.6)
     return part
 
 
@@ -268,15 +337,55 @@ def lamp_arm():
     return part
 
 
-def room(material):
-    """The back wall of a room seen through a window: 2.6 m wide, 2.6 m tall, facing -Z."""
+ROOM_DEPTH_M = 2.6
+ROOM_HALF_WIDTH_M = 1.48
+ROOM_HEIGHT_M = 2.75
+# The four pictures in room.png: (column, row) of a 2 x 2 grid.
+BACK_WALL, SIDE_WALL, FLOOR, CURTAIN = (0, 0), (1, 0), (0, 1), (1, 1)
+
+
+def room_uv(tile, u, v):
+    """A place in one picture of room.png, 0 to 1, kept off its edge so that the neighbor does not bleed in."""
+    return tuple((tile[i] + 0.02 + 0.96 * value) / 2 for i, value in enumerate((u, v)))
+
+
+def room(material, curtain_widths):
+    """A furnished room behind a window that faces -Z. `curtain_widths` are how far, in meters, the curtains on the
+    viewer's left and right are drawn."""
     part = Part()
-    part.quad(
-        material,
-        ((1.3, 0.0, 0.0), (-1.3, 0.0, 0.0), (-1.3, 2.6, 0.0), (1.3, 2.6, 0.0)),
-        ((0, 1), (1, 1), (1, 0), (0, 0)),
-    )
+    w, h, d = ROOM_HALF_WIDTH_M, ROOM_HEIGHT_M, ROOM_DEPTH_M
+
+    def picture(tile, corners):
+        part.quad(material, corners, [room_uv(tile, u, v) for u, v in ((0, 1), (1, 1), (1, 0), (0, 0))])
+
+    picture(BACK_WALL, ((w, 0.0, d), (-w, 0.0, d), (-w, h, d), (w, h, d)))
+    picture(SIDE_WALL, ((w, 0.0, 0.0), (w, 0.0, d), (w, h, d), (w, h, 0.0)))
+    picture(SIDE_WALL, ((-w, 0.0, d), (-w, 0.0, 0.0), (-w, h, 0.0), (-w, h, d)))
+    picture(FLOOR, ((w, 0.0, 0.0), (-w, 0.0, 0.0), (-w, 0.0, d), (w, 0.0, d)))
+    picture(SIDE_WALL, ((w, h, d), (-w, h, d), (-w, h, 0.0), (w, h, 0.0)))
+
+    for side, width in zip((1, -1), curtain_widths, strict=True):
+        folds = max(2, round(width / 0.11))
+        steps = folds * 6
+        positions, normals, uvs, indices = [], [], [], []
+        for step in range(steps + 1):
+            along = step / steps
+            x = side * w - side * width * along
+            angle = 2.0 * math.pi * folds * along
+            slope = -side * 0.035 * math.cos(angle) * 2.0 * math.pi * folds / width
+            for y, v in ((0.05, 1.0), (h - 0.05, 0.0)):
+                positions.append((x, y, 0.08 + 0.035 * math.sin(angle)))
+                normals.append(unit((slope, 0.0, -1.0)))
+                uvs.append(room_uv(CURTAIN, along, v))
+        for step in range(steps):
+            a, b = 2 * step, 2 * step + 2
+            corners = (a, b, b + 1, a + 1) if side > 0 else (b, a, a + 1, b + 1)
+            indices += [corners[i] for i in (0, 1, 2, 0, 2, 3)]
+        part.mesh(material, positions, normals, uvs, indices)
     return part
+
+
+ROOM_CURTAINS = {"open": (0.55, 0.45), "half": (1.15, 0.35)}
 
 
 # What pure white in the sign's texture gives off. Internally lit signs measured at night: white 75 to 700 nits, red 8
@@ -295,45 +404,96 @@ PARTS = {
     "sign_board": lambda: sign_board("sign_face"),
     "sign_board_lit": lambda: sign_board("sign_face_lit"),
     "lamp_arm": lamp_arm,
-    "room_dark": lambda: room("room_dark"),
-    "room_warm": lambda: room("room_warm"),
-    "room_cool": lambda: room("room_cool"),
+    **{
+        f"{light}_{name}": functools.partial(room, light, widths)
+        for light in ("room_dark", "room_warm", "room_cool")
+        for name, widths in ROOM_CURTAINS.items()
+    },
+    "leaves": leaves,
 }
 PART_NAMES = tuple(PARTS)
 
 
 def draw_room(path):
-    """Curtains, a lit wall and a shelf, as a camera outside sees them through a window."""
+    """What the surfaces of a room behind a window look like, each with the light a room has at that place."""
     from PIL import Image, ImageDraw, ImageFilter  # noqa: PLC0415  (only this step needs Pillow)
 
     size = 512
-    image = Image.new("RGB", (size, size))
-    pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            glow = math.exp(-(((x - 300) / 210) ** 2) - ((y - 130) / 190) ** 2)
-            value = 0.25 + 0.75 * glow
-            pixels[x, y] = tuple(round(channel * value) for channel in (235, 215, 185))
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((330, 215, 470, 222), fill=(60, 45, 35))
+
+    def shaded(color, brightness):
+        """`brightness(x, y)` takes 0 to 1 from the left and from the top."""
+        picture = Image.new("RGB", (size, size))
+        picture.putdata(
+            [
+                tuple(round(channel * brightness(x / size, y / size)) for channel in color)
+                for y in range(size)
+                for x in range(size)
+            ]
+        )
+        return picture
+
+    def lamp(x, y):
+        return 0.3 + 0.7 * math.exp(-(((x - 0.6) / 0.42) ** 2) - ((y - 0.28) / 0.45) ** 2)
+
     generator = random.Random(3)
-    x = 336
-    while x < 460:
-        width = generator.randint(6, 14)
-        color = generator.choice(((90, 50, 40), (50, 60, 80), (110, 95, 70), (40, 60, 45)))
-        draw.rectangle((x, 215 - generator.randint(28, 48), x + width, 215), fill=color)
-        x += width + 1
-    draw.rectangle((0, 400, size, size), fill=(70, 52, 40))
-    draw.rounded_rectangle((90, 330, 290, 430), 18, fill=(74, 60, 58))
-    image = image.filter(ImageFilter.GaussianBlur(2.5))
-    pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            edge = min(x, size - 1 - x)
-            if edge < 118 + 6 * math.sin(y / 90):
-                fold = 0.62 + 0.3 * math.sin(edge / 5.2) + 0.08 * math.sin(edge / 2.1)
-                shade = fold * (0.55 + 0.45 * edge / 118)
-                pixels[x, y] = tuple(round(channel * shade) for channel in (205, 190, 165))
+    back = shaded((225, 208, 182), lamp)
+    draw = ImageDraw.Draw(back)
+    draw.rectangle((70, 130, 170, 260), fill=(58, 46, 38))  # A framed picture.
+    draw.rectangle((78, 138, 162, 252), fill=(116, 128, 122))
+    draw.polygon(((78, 252), (118, 180), (162, 252)), fill=(70, 88, 74))
+    draw.rectangle((330, 120, 480, 500), fill=(66, 48, 36))  # A bookcase.
+    for shelf in range(4):
+        bottom = 200 + shelf * 92
+        draw.rectangle((338, bottom - 78, 472, bottom), fill=(38, 28, 22))
+        x = 342
+        while x < 462:
+            width = generator.randint(6, 13)
+            color = generator.choice(((112, 60, 46), (60, 72, 98), (134, 116, 84), (48, 74, 56), (150, 140, 124)))
+            draw.rectangle((x, bottom - generator.randint(44, 68), x + width, bottom), fill=color)
+            x += width + 1
+    draw.rounded_rectangle((30, 330, 300, 500), 22, fill=(84, 70, 68))  # A sofa.
+    draw.rounded_rectangle((44, 400, 286, 470), 14, fill=(98, 82, 78))
+    draw.rectangle((0, 498, size, size), fill=(150, 138, 120))
+    back = back.filter(ImageFilter.GaussianBlur(0.8))
+
+    side = shaded((222, 206, 182), lambda x, y: 0.42 + 0.3 * math.sin(math.pi * x) * (1.0 - 0.5 * y))
+    floor = shaded((112, 78, 52), lambda x, y: (0.6 + 0.3 * (1.0 - y)) * (0.9 + 0.1 * math.sin(int(x * 14) * 2.4)))
+    draw = ImageDraw.Draw(floor)
+    draw.rectangle((110, 120, 410, 380), fill=(96, 62, 56))  # A rug.
+    draw.rectangle((124, 134, 396, 366), outline=(150, 128, 100), width=6)
+    curtain = shaded((206, 192, 168), lambda x, y: 0.86 + 0.1 * math.sin(x * 60.0) - 0.12 * y)
+
+    atlas = Image.new("RGB", (2 * size, 2 * size))
+    for picture, tile in ((back, BACK_WALL), (side, SIDE_WALL), (floor, FLOOR), (curtain, CURTAIN)):
+        atlas.paste(picture, (tile[0] * size, tile[1] * size))
+    atlas.save(path)
+
+
+def draw_leaves(path):
+    """Four dead leaves side by side, tip up, cut out by their alpha."""
+    from PIL import Image, ImageDraw  # noqa: PLC0415
+
+    size = 256
+    image = Image.new("RGBA", (4 * size, size))
+    draw = ImageDraw.Draw(image)
+    colors = ((104, 72, 38), (122, 92, 48), (84, 58, 36), (112, 78, 34))
+    for picture, color in enumerate(colors):
+        middle = (picture + 0.5) * size
+        image.paste((*color, 0), (picture * size, 0, (picture + 1) * size, size))
+        rim = []
+        for step in range(41):
+            t = step / 40
+            teeth = 1.0 + 0.05 * math.sin(step * 2.6 + picture)
+            rim.append((size * 0.44 * math.sin(math.pi * t**0.8) ** 0.9 * teeth, size * (0.03 + 0.85 * t)))
+        outline = [(middle + half, y) for half, y in rim] + [(middle - half, y) for half, y in reversed(rim)]
+        draw.polygon(outline, fill=(*color, 255))
+        vein = (*(round(channel * 0.68) for channel in color), 255)
+        draw.line((middle, size * 0.06, middle, size * 0.99), fill=vein, width=6)
+        for step in range(1, 7):
+            y = size * (0.12 + 0.11 * step)
+            reach = size * 0.34 * math.sin(math.pi * min(1.0, 0.12 + 0.13 * step))
+            for side in (-1, 1):
+                draw.line((middle, y, middle + side * reach, y - size * 0.1), fill=vein, width=3)
     image.save(path)
 
 
@@ -380,6 +540,7 @@ def write_kit(directory, texture_sets):
     draw_room(directory / "room.png")
     draw_sign(directory / "sign.png")
     draw_awning(directory / "awning.png")
+    draw_leaves(directory / "leaves.png")
     images, materials = [], {}
 
     def texture(uri):
@@ -414,6 +575,9 @@ def write_kit(directory, texture_sets):
     materials["room_dark"] = textured("room.png", (0.12, 0.12, 0.12), 0.9)
     materials["room_warm"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((1.0, 0.72, 0.42), ROOM_NITS / 0.758))
     materials["room_cool"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((0.75, 0.9, 1.0), ROOM_NITS / 0.875))
+
+    materials["dead_leaf"] = textured("leaves.png", (1.0, 1.0, 1.0), 0.75)
+    materials["dead_leaf"].update({"alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": True})
 
     names = list(materials)
     data = bytearray()

@@ -38,6 +38,7 @@ add_library(plana_agent STATIC
     src/TuningCommands.cpp
     src/UndoStack.cpp
     src/UnsavedEditsFile.cpp
+    src/UnsavedWork.cpp
     src/WorldCommands.cpp
     src/WorldEditor.cpp
 )

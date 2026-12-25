@@ -73,6 +73,8 @@ Open a closed panel again from the Window menu.
 - {keys:duplicate_selected} duplicates, {keys:delete_selected} deletes, {keys:rename_selected} renames.
 - Make new entities from the Create menu.
 - Add components with the + Add Component button in Details.
+- A field that links to another entity, such as Focus Target, shows its name.
+  Click the name to pick from a list, or the pipette and then the entity in the viewport.
 
 ## Colors and curves
 - Click a color in Details, Env.

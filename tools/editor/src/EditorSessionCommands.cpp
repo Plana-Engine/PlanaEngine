@@ -42,12 +42,40 @@ void EditorSession::ImplState::StopPlay() {
     if (!CanStop()) {
         return;
     }
-    const bool Editing = CurrentPlayState() == EditorPlayState::Editing;
-    if (Editor.InvokeAsPerson("sim_stop")) {
-        Editor.Selection.Clear();
-        Outliner.SelectFirstEntity(false);
-        Editor.StatusBanner = Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped");
+    if (Editor.RuntimePtr->HasPlayLeftItsScene()) {
+        AskAboutUnsaved(agent::WorkLostBy::LeavingOpenScene, [this] {
+            ReturnToEditing();
+        });
+    } else {
+        ReturnToEditing();
     }
+}
+
+void EditorSession::ImplState::ReturnToEditing() {
+    const bool Editing = CurrentPlayState() == EditorPlayState::Editing;
+    const core::Result<core::Json> Stopped = Editor.InvokeAsPerson("sim_stop");
+    if (!Stopped) {
+        return;
+    }
+    Editor.Selection.Clear();
+    Outliner.SelectFirstEntity(false);
+    Editor.StatusBanner = Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped");
+    if (const core::Json* const Skipped = Stopped->Find("skipped_edit_entities");
+        Skipped != nullptr && !Skipped->IsEmpty()) {
+        Editor.StatusBanner += "; " + Editor.Translate("editor.status.restore_skipped", {{"count", Skipped->Size()}});
+    }
+}
+
+void EditorSession::ImplState::RunActions(const std::vector<ui::UiRequestedAction>& Actions) {
+    for (const ui::UiRequestedAction& Action : Actions) {
+        if (!Editor.Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
+            RunShellAction(Action);
+        }
+    }
+}
+
+void EditorSession::ImplState::FinishTyping() {
+    RunActions(Editor.Shell.FinishTyping());
 }
 
 void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
@@ -256,6 +284,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             RunVisualizationShortcut(*Editor.Commands, Command);
             return;
         case ShortcutCommand::SaveScene:
+            FinishTyping();
             if (Editor.RuntimePtr->GetLoadedScenePath().empty()) {
                 OpenDialog(EditorDialog::SavePath);
             } else {

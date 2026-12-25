@@ -58,6 +58,7 @@ using BehaviorLibrary = platform::JsonFileLibrary<BehaviorFormat>;
 class BehaviorService {
 public:
     static constexpr std::string_view ServiceName = "BehaviorService";
+    static constexpr bool OutsideSimulation = true;
 
     [[nodiscard]] BehaviorLibrary& GetBehaviors() noexcept {
         return Behaviors;

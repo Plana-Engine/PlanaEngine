@@ -192,10 +192,31 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
+    };
+}
+
+std::vector<ShaderRecipe> DisplayShaderRecipes() {
+    return {
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
         Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
         Stage("Fxaa", "Fxaa.slang", "FragmentMain", ShaderStage::Fragment, "FxaaFS", &Shaders::FxaaFs),
+        Stage(
+            "DisplayOutput",
+            "DisplayOutput.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "DisplayOutputVS",
+            &Shaders::DisplayOutputVs
+        ),
+        Stage(
+            "DisplayOutput",
+            "DisplayOutput.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "DisplayOutputFS",
+            &Shaders::DisplayOutputFs
+        ),
     };
 }
 
@@ -229,13 +250,13 @@ static void AppendScreenReflectionRecipes(std::vector<PipelineRecipe>& Out) {
         }
     ));
     Out.back().Needs = DeviceNeed::RayQuery;
-    Out.push_back(Graphics("ReflectionDepthCopyPipeline", &Pipes::ReflectionDepthCopyPipeline, [](const Shaders& S) {
+    Out.push_back(Graphics("DepthCopyPipeline", &Pipes::DepthCopyPipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ScreenReflectionVs,
             S.ReflectionDepthCopyFs,
             ScreenReflectionFormat,
             sizeof(ScreenReflectionPushConstants),
-            "ReflectionDepthCopyPipeline"
+            "DepthCopyPipeline"
         );
         Description.ColorAttachmentFormats = {};
         Description.DepthAttachmentFormat = rhi::Format::D32Float;
@@ -426,7 +447,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         return FullscreenDescription(
             S.ToneMapVs,
             S.ToneMapFs,
-            rhi::Format::RGBA8Unorm,
+            rhi::Format::RGBA16Float,
             sizeof(ToneMapPushConstants),
             "ToneMapPipeline"
         );
@@ -438,6 +459,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             rhi::Format::RGBA8Unorm,
             sizeof(FxaaPushConstants),
             "FxaaPipeline"
+        );
+    }));
+    Out.push_back(Graphics("DisplayOutputPipeline", &Pipes::DisplayOutputPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.DisplayOutputVs,
+            S.DisplayOutputFs,
+            rhi::Format::RGBA8Unorm,
+            sizeof(DisplayOutputPushConstants),
+            "DisplayOutputPipeline"
         );
     }));
     return Out;

@@ -72,6 +72,7 @@ struct ScreenReflectionTraceShape {
 
 inline constexpr u32 FogFlagXyJitter = 1u << 2u;
 inline constexpr f32 FogLightResetThreshold = 0.1f;
+inline constexpr f32 FogEvenDepthM = 1.0f;
 
 [[nodiscard]] inline f32 BloomDiffusionGlowScale(f32 ScatterFraction, u32 LevelCount) noexcept {
     f32 WeightSum = 0.0f;
@@ -108,6 +109,7 @@ struct ExplicitDraw {
     bool OpaqueFacePart = false;
     bool CoversEyes = false;
     f32 SeeThroughOpacity = 0.0f;  // How strongly it shows through the hair; 0 = not at all.
+    bool Toon = false;
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
@@ -134,6 +136,7 @@ struct CustomSurfacePassPipelines {
 
 struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines OpaqueWithoutToon;
     CustomSurfacePassPipelines Transparent;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;

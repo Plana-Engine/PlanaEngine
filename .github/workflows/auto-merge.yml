@@ -37,7 +37,7 @@ jobs:
       # this step working if the queue is ever turned off.
       - name: Enable auto-merge (squash)
         env:
-          # The merge queue makes the merge itself, so the push-to-main CI run (which saves the build caches)
+          # The merge queue makes the merge itself, so the push-to-main CI run (the checks after the merge)
           # starts whichever token turned auto-merge on. AUTO_MERGE_TOKEN (fine-grained PAT: Contents + Pull
           # requests read/write) is only used when set; without it this uses GITHUB_TOKEN.
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
