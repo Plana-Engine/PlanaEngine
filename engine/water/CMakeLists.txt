@@ -1,6 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Water)
 add_library(plana_water STATIC
     src/Water.cpp
+    src/WaterContacts.cpp
 )
 add_library(plana::water ALIAS plana_water)
 plana_optimize_in_debug(plana_water)

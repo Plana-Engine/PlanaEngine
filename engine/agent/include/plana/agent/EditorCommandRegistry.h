@@ -84,6 +84,7 @@ struct EntitySpawnParams;
 struct EntityPatchParams;
 struct PrefabSpawnParams;
 struct PrefabCreateParams;
+struct PrefabCreateVariantParams;
 struct PrefabThumbnailParams;
 struct AssetImportParams;
 struct ContentCheckParams;
@@ -282,6 +283,10 @@ private:
     [[nodiscard]] static core::Result<core::Json> HandlePrefabCreate(
         WorldEditor& Editor,
         const PrefabCreateParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandlePrefabCreateVariant(
+        WorldEditor& Editor,
+        const PrefabCreateVariantParams& Params
     );
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const PrefabThumbnailParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleAssetImport(const AssetImportParams& Params);

@@ -88,6 +88,10 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
     return {};
 }
 
+bool FileWatcher::IsWatching(std::string_view LogicalPath) const {
+    return std::ranges::contains(Impl->Files, LogicalPath, &WatchedFile::LogicalPath);
+}
+
 void FileWatcher::UnwatchFile(std::string_view LogicalPath) {
     std::erase_if(Impl->Files, [LogicalPath](const WatchedFile& File) {
         return File.LogicalPath == LogicalPath;
