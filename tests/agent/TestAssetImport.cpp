@@ -157,16 +157,16 @@ TEST_CASE("asset_import cooks a sound under the path its cue names", "[agent][co
     }
 }
 
-TEST_CASE("asset_import refuses a name another image or material is cooked under", "[agent][cooker]") {
+TEST_CASE("asset_import takes an image beside a material of the same name", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     std::filesystem::create_directories(Fixture.GameRoot.Path / "materials");
     std::ofstream(Fixture.GameRoot.Path / "materials" / "rock.material.json") << "{}";
 
-    const auto Refused = Import(Commands, Fixture.Write("rock.png", "png"));
-    REQUIRE_FALSE(Refused);
-    CHECK(Refused.error().Message.find("rock.material.json' already exists") != std::string::npos);
-    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.png"));
+    const auto Imported = Import(Commands, Fixture.Copy("particles/textures/leaf.png", "rock.png"));
+    REQUIRE(Imported);
+    CHECK((*Imported)["asset"] == "game://materials/rock.png");
+    CHECK(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.material.json"));
 }
 
 TEST_CASE("asset_import passes on what the cooker left out", "[agent][cooker]") {
@@ -230,7 +230,7 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
-    CHECK((*Imported)["asset"] == "game://models/props/camera/camera");
+    CHECK((*Imported)["asset"] == "game://models/props/camera/camera.gltf");
     CHECK((*Imported)["prefab"] == "game://prefabs/camera.prefab.json");
     CHECK(plana::test::ValueOf((*Imported)["cooked"]["meshes_cooked"].AsU64()) >= 1u);
     CHECK(plana::test::ValueOf((*Imported)["cooked"]["skeletons_cooked"].AsU64()) == 0u);
@@ -240,7 +240,9 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "cooked" / "asset_manifest.json"));
 
     // The game had no cooked manifest when the runtime started; the import read the new one.
-    CHECK(Fixture.Engine.GetAssetManager().ResolveCookedPath("game://models/props/camera/camera").ends_with(".passet"));
+    CHECK(Fixture.Engine.GetAssetManager()
+              .ResolveCookedPath("game://models/props/camera/camera.gltf")
+              .ends_with(".passet"));
 
     const plana::core::Result<plana::core::Json> Spawned = Commands.Invoke(
         "prefab_spawn",
@@ -254,7 +256,7 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     const plana::core::Uuid Root = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));
     const auto* const Mesh = WorldRef.TryGet<plana::world::MeshComponent>(WorldRef.FindEntityByUuid(Root));
     REQUIRE(Mesh != nullptr);
-    CHECK(Mesh->MeshAssetPath.GetPath() == "game://models/props/camera/camera");
+    CHECK(Mesh->MeshAssetPath.GetPath() == "game://models/props/camera/camera.gltf");
 }
 
 TEST_CASE(
@@ -266,7 +268,7 @@ TEST_CASE(
 
     const auto Image = Import(Commands, Fixture.Copy("particles/textures/leaf.png", "Leaf.png"), "game://ui/leaf");
     REQUIRE(Image);
-    CHECK((*Image)["asset"] == "game://ui/leaf");
+    CHECK((*Image)["asset"] == "game://ui/leaf.png");
     CHECK_FALSE(Image->Contains("prefab"));
     CHECK(std::filesystem::is_regular_file(Fixture.GameRoot.Path / "ui" / "leaf.png"));
 
@@ -278,14 +280,14 @@ TEST_CASE(
         WorldRef.GetPrefabs().GetOrLoad(WorldRef, plana::core::PrefabPath("game://prefabs/dummy.prefab.json"));
     REQUIRE(Template);
     const plana::core::Json& Components = (*Template)->Entities.front().Components;
-    CHECK(Components["SkinnedMesh"]["skeleton_asset_path"] == "game://models/dummy/skeleton");
+    CHECK(Components["SkinnedMesh"]["skeleton_asset_path"] == "game://models/dummy.glb/skeleton");
     CHECK(Components.Contains("Animator"));
     CHECK((*Mannequin)["cooked"]["humanoids"][0]["missing_required_bones"].Size() == 0u);
     // The prefab names only the skeleton; the avatar cooked with it, not one guessed from joint names, comes with it.
     const plana::asset::HumanoidAvatarPtr Avatar =
-        Fixture.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy/skeleton");
+        Fixture.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy.glb/skeleton");
     REQUIRE(Avatar != nullptr);
-    CHECK(Avatar->SkeletonLogicalPath == "game://models/dummy/skeleton");
+    CHECK(Avatar->SkeletonLogicalPath == "game://models/dummy.glb/skeleton");
     CHECK(Avatar->TurnedToEngineForward);
 
     const auto Broken = Import(Commands, Fixture.Write("broken.glb", "not a glb"));
@@ -309,16 +311,16 @@ TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agen
         return Commands.Invoke(Name, Params, plana::agent::EditSource::Human());
     };
     const auto Save = [&](const plana::core::Json& Bones) {
-        return Run("humanoid_save", {{"model", "game://models/dummy"}, {"bones", Bones}});
+        return Run("humanoid_save", {{"model", "game://models/dummy.glb"}, {"bones", Bones}});
     };
     REQUIRE(Import(Commands, Fixture.Copy("models/ual_mannequin/ual_mannequin.glb", "dummy.glb")));
 
-    const plana::core::Json Inspect{{"model", "game://models/dummy"}, {"include_joints", true}};
+    const plana::core::Json Inspect{{"model", "game://models/dummy.glb"}, {"include_joints", true}};
     const plana::core::Json Found = plana::test::ValueOf(Run("humanoid_inspect", Inspect));
     CHECK(Found["bones"]["leftHand"] == "hand_l");
     CHECK(Found["bones"]["leftToes"] == "ball_l");
     CHECK(Found["missing_required_bones"].Size() == 0u);
-    CHECK(Found["file"] == "game://models/dummy.cook.json");
+    CHECK(Found["file"] == "game://models/dummy.glb.cook.json");
     CHECK(Found["set_in_file"].IsEmpty());
     CHECK(Found["joints"][0] == "root");
 
@@ -326,7 +328,7 @@ TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agen
     CHECK(Save({{"leftToes", "NoSuchJoint"}}).error().Message.find("NoSuchJoint") != std::string::npos);
     CHECK(Save({{"leftToes", 3}}).error().Message.find("leftToes") != std::string::npos);
     CHECK(Save({{"leftToes", "ball_l"}, {"leftFoot", "ball_l"}}).error().Message.find("both") != std::string::npos);
-    const std::filesystem::path Sidecar = Fixture.GameRoot.Path / "models" / "dummy.cook.json";
+    const std::filesystem::path Sidecar = Fixture.GameRoot.Path / "models" / "dummy.glb.cook.json";
     CHECK_FALSE(std::filesystem::exists(Sidecar));
 
     std::ofstream(Sidecar) << R"({"outline_normals": true})";
@@ -334,15 +336,16 @@ TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agen
     const plana::core::Json Saved = plana::test::ValueOf(Save({{"rightFoot", nullptr}}));
     CHECK(Saved["set_in_file"] == plana::core::Json{{"leftToes", "ball_leaf_l"}, {"rightToes", ""}});
     CHECK(
-        plana::test::ValueOf(Fixture.Engine.GetVfs().ReadJson("game://models/dummy.cook.json"))["outline_normals"] ==
-        true
+        plana::test::ValueOf(
+            Fixture.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json")
+        )["outline_normals"] == true
     );
 
     REQUIRE(
         plana::cooker::CookGltfFile(
             (Fixture.GameRoot.Path / "models" / "dummy.glb").string(),
             (Fixture.GameRoot.Path / "cooked").string(),
-            {.LogicalPrefix = "game://models/dummy"}
+            {.LogicalPrefix = "game://models/dummy.glb"}
         )
     );
     REQUIRE(Fixture.Engine.GetAssetManager().ReloadManifest("game://cooked/asset_manifest.json"));
@@ -353,7 +356,7 @@ TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agen
 
     REQUIRE(Save({{"leftToes", nullptr}, {"rightToes", nullptr}}));
     CHECK_FALSE(
-        plana::test::ValueOf(Fixture.Engine.GetVfs().ReadJson("game://models/dummy.cook.json"))
+        plana::test::ValueOf(Fixture.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json"))
             .Contains("humanoid_bones")
     );
 }
@@ -367,7 +370,7 @@ TEST_CASE("asset_import takes an .fbx with the image it names", "[agent][cooker]
     const auto Imported = Import(Commands, Fbx);
     INFO((Imported ? std::string() : Imported.error().Message));
     REQUIRE(Imported);
-    CHECK((*Imported)["asset"] == "game://models/walk/walk");
+    CHECK((*Imported)["asset"] == "game://models/walk/walk.fbx");
     CHECK((*Imported)["prefab"] == "game://prefabs/walk.prefab.json");
     CHECK(plana::test::ValueOf((*Imported)["cooked"]["textures_cooked"].AsU64()) == 1u);
     const std::filesystem::path Folder = Fixture.GameRoot.Path / "models" / "walk";
@@ -417,7 +420,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
         REQUIRE(File.good());
         return std::string(std::istreambuf_iterator<char>(File), {});
     };
-    constexpr std::string_view ModelKey = "game://models/props/rock/rock";
+    constexpr std::string_view ModelKey = "game://models/props/rock/rock.gltf";
     constexpr const char* SceneFile = "scenes/yard.scene.json";
     constexpr const char* PrefabFile = "prefabs/rock.prefab.json";
     std::filesystem::create_directories(Fixture.GameRoot.Path / "scenes");

@@ -51,12 +51,12 @@
         "type": "Sprite",
         "flipbook": {
           "columns": 8,
-          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
           "rows": 8
         },
         "six_way_light": {
-          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
-          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
           "self_shadow": 0.5
         }
       },
@@ -155,7 +155,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 40000.0,
-        "texture": "engine://particles/textures/explosion_4x4",
+        "texture": "engine://particles/textures/explosion_4x4.png",
         "flipbook": {
           "columns": 4,
           "rows": 4
@@ -236,7 +236,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 12000.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.012
       },
       "spawn": {

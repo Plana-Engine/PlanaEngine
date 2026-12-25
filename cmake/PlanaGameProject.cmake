@@ -274,10 +274,9 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances
-# (.material.json), rivers (.water.json) and videos (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under
-# content/ (minus local/ and cooked/) to the keys game://<path without extension>, and sounds (.wav/.mp3/.flac, to Opus
-# .paudio) to game://<path with extension>, the path sound cues and sequences name.
+# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json),
+# rivers (.water.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos (.mp4/.mov/.webm/.mkv; cooking them needs
+# ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the file's own path, game://<path in content/>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -304,7 +303,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     list(SORT _sources_rel)
     file(GLOB_RECURSE _rivers_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.water.json")
     list(FILTER _rivers_rel EXCLUDE REGEX "^(local|cooked)/")
-    # A model's or an image's <name>.cook.json is read by its cook, so a change to it alone must cook again.
+    # A model's or an image's <file>.cook.json is read by its cook, so a change to it alone must cook again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
@@ -336,19 +335,13 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     foreach(_rel IN LISTS _sources_rel)
         set(_reads "")
         if(_rel MATCHES "\\.material\\.json$")
-            string(REGEX REPLACE "\\.material\\.json$" "" _key "${_rel}")
             set(_reads ${_referenced})
-        elseif(_rel MATCHES "\\.(wav|mp3|flac)$")
-            set(_key "${_rel}")
-        else()
-            string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
-            if(_rel MATCHES "\\.(gltf|glb|vrm|fbx)$")
-                set(_reads ${_referenced} ${_sidecars} ${_buffers})
-            endif()
+        elseif(_rel MATCHES "\\.(gltf|glb|vrm|fbx)$")
+            set(_reads ${_referenced} ${_sidecars} ${_buffers})
         endif()
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
-            KEY "game://${_key}"
+            KEY "game://${_rel}"
             COOKED_DIR "${_cooked_dir}"
             STAMP_DIR "${_stamp_dir}"
             DEPENDS ${_reads}
@@ -357,10 +350,9 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     # A river is simulated over a cooked model, and only its file says which.
     set(_before_rivers ${_stamps})
     foreach(_rel IN LISTS _rivers_rel)
-        string(REGEX REPLACE "\\.water\\.json$" "" _key "${_rel}")
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
-            KEY "game://${_key}"
+            KEY "game://${_rel}"
             COOKED_DIR "${_cooked_dir}"
             STAMP_DIR "${_stamp_dir}"
             DEPENDS ${_before_rivers}

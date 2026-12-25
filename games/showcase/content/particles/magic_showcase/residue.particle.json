@@ -25,7 +25,7 @@
         "emissive_nits": 13,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_band"
+        "texture": "game://particles/textures/magic_showcase/seal_band.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -71,7 +71,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 60,
           "edge_width": 0.03,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -107,7 +107,7 @@
         "emissive_nits": 9,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_orbit"
+        "texture": "game://particles/textures/magic_showcase/seal_orbit.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -153,7 +153,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 60,
           "edge_width": 0.03,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -364,7 +364,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 2.4,
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/wisp_8x8",
+        "texture": "game://particles/textures/magic_showcase/wisp_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8

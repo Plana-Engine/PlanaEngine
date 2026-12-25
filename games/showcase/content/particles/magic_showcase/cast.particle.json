@@ -36,7 +36,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 16,
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/smoke_8x8",
+        "texture": "game://particles/textures/magic_showcase/smoke_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -106,7 +106,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 10,
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1
@@ -171,7 +171,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 46,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1
@@ -309,7 +309,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 38,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -388,7 +388,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/smoke_8x8",
+        "texture": "game://particles/textures/magic_showcase/smoke_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -466,7 +466,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 300,
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.085
       },
       "spawn": {
@@ -543,7 +543,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 240,
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.07
       },
       "spawn": {
@@ -614,7 +614,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 30,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/wisp_8x8",
+        "texture": "game://particles/textures/magic_showcase/wisp_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -693,7 +693,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 130,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,
@@ -747,7 +747,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 60,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/burst_rays"
+        "texture": "game://particles/textures/magic_showcase/burst_rays.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -807,7 +807,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 40,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -874,7 +874,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 320,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -930,7 +930,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 50,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -997,7 +997,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 320,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -1053,7 +1053,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 60,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -1120,7 +1120,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 320,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -1181,7 +1181,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 85,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/orb_4x4",
+        "texture": "game://particles/textures/magic_showcase/orb_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 15,
@@ -1269,7 +1269,7 @@
         "emissive_nits": 26,
         "facing": "Effect",
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "delay_sec": 0.5,
@@ -1345,7 +1345,7 @@
         "emissive_nits": 20,
         "facing": "Effect",
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "delay_sec": 0.9,
@@ -1419,7 +1419,7 @@
         "emissive_nits": 26,
         "facing": "Effect",
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -1492,7 +1492,7 @@
         "emissive_nits": 30,
         "facing": "Effect",
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "burst_count": 2,
@@ -1565,7 +1565,7 @@
         "emissive_nits": 34,
         "facing": "Effect",
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "burst_count": 3,
@@ -1626,7 +1626,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 520,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -1687,7 +1687,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 95,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/burst_rays"
+        "texture": "game://particles/textures/magic_showcase/burst_rays.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -1761,7 +1761,7 @@
         "emissive_nits": 62,
         "facing": "Effect",
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/inflow"
+        "texture": "game://particles/textures/magic_showcase/inflow.png"
       },
       "spawn": {
         "burst_count": 3,
@@ -1821,7 +1821,7 @@
         "emissive_nits": 48,
         "facing": "Effect",
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/shockwave"
+        "texture": "game://particles/textures/magic_showcase/shockwave.png"
       },
       "spawn": {
         "burst_count": 1,

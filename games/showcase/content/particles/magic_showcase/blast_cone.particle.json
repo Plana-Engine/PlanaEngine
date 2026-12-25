@@ -34,7 +34,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 420,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {
@@ -99,7 +99,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 380,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {
@@ -165,7 +165,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 240,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.045
       },
       "spawn": {
@@ -248,7 +248,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_46"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_46"
       },
       "spawn": {
         "burst_count": 10,
@@ -314,7 +314,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_15"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_15"
       },
       "spawn": {
         "burst_count": 10,
@@ -380,7 +380,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_16"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_16"
       },
       "spawn": {
         "burst_count": 10,
@@ -446,7 +446,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_67"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
       },
       "spawn": {
         "burst_count": 90,
@@ -512,7 +512,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_26"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_26"
       },
       "spawn": {
         "burst_count": 90,
@@ -581,7 +581,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 36,
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -697,7 +697,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -809,7 +809,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -921,7 +921,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -1022,7 +1022,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 120,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,
@@ -1091,7 +1091,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 300,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.03
       },
       "spawn": {
@@ -1176,7 +1176,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_51"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_51"
       },
       "spawn": {
         "burst_count": 18,
@@ -1242,7 +1242,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_39"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_39"
       },
       "spawn": {
         "burst_count": 18,
@@ -1308,7 +1308,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_30"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_30"
       },
       "spawn": {
         "burst_count": 18,
@@ -1368,7 +1368,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 85,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,
@@ -1442,7 +1442,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_67"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
       },
       "spawn": {
         "burst_count": 250,
@@ -1508,7 +1508,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_26"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_26"
       },
       "spawn": {
         "burst_count": 250,
@@ -1574,7 +1574,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_51"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_51"
       },
       "spawn": {
         "delay_sec": 0.34,
@@ -1637,7 +1637,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_39"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_39"
       },
       "spawn": {
         "delay_sec": 0.34,
@@ -1700,7 +1700,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_30"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_30"
       },
       "spawn": {
         "delay_sec": 0.34,
@@ -1763,7 +1763,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/broken_statue/broken_statue/mesh_67"
+        "mesh": "game://models/broken_statue/broken_statue.glb/mesh_67"
       },
       "spawn": {
         "delay_sec": 0.34,
@@ -1838,7 +1838,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8

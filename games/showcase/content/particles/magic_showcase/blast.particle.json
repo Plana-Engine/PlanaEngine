@@ -19,7 +19,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 420,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -86,7 +86,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 300,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.045
       },
       "spawn": {
@@ -148,7 +148,7 @@
         "blend_mode": "Distortion",
         "refraction_strength": 0.02,
         "sort_priority": 7,
-        "texture": "game://particles/textures/magic_showcase/shockwave"
+        "texture": "game://particles/textures/magic_showcase/shockwave.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -200,7 +200,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 330,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4",
+        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 60,

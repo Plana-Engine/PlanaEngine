@@ -24,7 +24,7 @@
           "parent": "crosshair_root"
         },
         "ImageNode": {
-          "image": "game://ui/crosshair"
+          "image": "game://ui/crosshair.png"
         },
         "Node": {
           "height": "32px",

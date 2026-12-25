@@ -32,7 +32,7 @@
           "parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/lookdev_kit"
+          "mesh_asset_path": "engine://models/lookdev_kit/lookdev_kit.gltf"
         },
         "Transform": {
           "position": [-0.62, 0.0, -0.1]

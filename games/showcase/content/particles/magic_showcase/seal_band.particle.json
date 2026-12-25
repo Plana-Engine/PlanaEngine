@@ -24,7 +24,7 @@
         "blend_mode": "AlphaBlend",
         "facing": "Effect",
         "sort_priority": -4,
-        "texture": "game://particles/textures/magic_showcase/seal_band_ink"
+        "texture": "game://particles/textures/magic_showcase/seal_band_ink.png"
       },
       "spawn": {
         "burst_count": 1
@@ -71,7 +71,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 0.0,
           "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -107,7 +107,7 @@
         "emissive_nits": 62,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_band"
+        "texture": "game://particles/textures/magic_showcase/seal_band.png"
       },
       "spawn": {
         "burst_count": 1
@@ -170,7 +170,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 260,
           "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -201,7 +201,7 @@
         "emissive_nits": 2.2,
         "facing": "Effect",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1
@@ -332,7 +332,7 @@
         "emissive_nits": 85,
         "facing": "Effect",
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/seal_comet"
+        "texture": "game://particles/textures/magic_showcase/seal_comet.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -383,7 +383,7 @@
         "emissive_nits": 26,
         "facing": "Effect",
         "sort_priority": 2,
-        "texture": "game://particles/textures/magic_showcase/shockwave"
+        "texture": "game://particles/textures/magic_showcase/shockwave.png"
       },
       "spawn": {
         "burst_count": 1,

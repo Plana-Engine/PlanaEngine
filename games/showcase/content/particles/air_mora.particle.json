@@ -33,7 +33,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 14.0,
-        "texture": "game://particles/textures/mote"
+        "texture": "game://particles/textures/mote.png"
       },
       "spawn": {
         "rate_per_sec": 9.0
@@ -104,7 +104,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 16.0,
-        "texture": "game://particles/textures/glint"
+        "texture": "game://particles/textures/glint.png"
       },
       "spawn": {
         "rate_per_sec": 2.5

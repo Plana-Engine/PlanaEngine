@@ -149,7 +149,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
             Light.CookieTexturePath = core::TexturePath(core::PathText{Path});
         });
     };
-    SetCookie("engine://lights/cookies/window_blinds");
+    SetCookie("engine://lights/cookies/window_blinds.png");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Blinds{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Blinds, true));
@@ -207,7 +207,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
             Light.IesProfilePath = core::LightProfilePath(core::PathText{Path});
         });
     };
-    SetProfile("engine://lights/ies/halo_rings");
+    SetProfile("engine://lights/ies/halo_rings.ies");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Rings{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Rings, true));
@@ -331,7 +331,7 @@ TEST_CASE("An IES profile is as bright on the axis of the light as beside it", "
     Light.RangeM = 20.0f;
     Light.InnerConeRadians = 0.7f;
     Light.OuterConeRadians = 0.8f;
-    Light.IesProfilePath = "engine://lights/ies/halo_rings";
+    Light.IesProfilePath = "engine://lights/ies/halo_rings.ies";
     Scene.LocalLights.push_back(Light);
     TargetRenderer.SetRenderScene(std::move(Scene));
     for (u32 Frame = 0; Frame < 4u; ++Frame) {

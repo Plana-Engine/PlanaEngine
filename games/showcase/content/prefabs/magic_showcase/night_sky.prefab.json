@@ -18,7 +18,7 @@
           "ground_color": [0.02, 0.025, 0.04],
           "sky_horizon_color": [0.1, 0.16, 0.32],
           "sky_luminance_nits": 3.0,
-          "sky_texture_path": "engine://skies/kloppenheim_02_puresky_2k",
+          "sky_texture_path": "engine://skies/kloppenheim_02_puresky_2k/kloppenheim_02_puresky_2k.hdr",
           "sky_zenith_color": [0.02, 0.04, 0.12]
         },
         "Fog": {

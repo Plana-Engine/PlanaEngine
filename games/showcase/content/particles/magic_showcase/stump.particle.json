@@ -52,7 +52,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -140,7 +140,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 95,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,
@@ -208,7 +208,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 240,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.02
       },
       "spawn": {
@@ -303,7 +303,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8
@@ -390,7 +390,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 210,
         "sort_priority": 3,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.02
       },
       "spawn": {
@@ -470,7 +470,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 120,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,

@@ -19,7 +19,7 @@
           "parent": "Crater"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/scorch",
+          "base_color_texture_path": "game://particles/textures/magic_showcase/scorch.png",
           "opacity": 0.96,
           "roughness": 0.95,
           "roughness_blend": 1.0,
@@ -47,7 +47,7 @@
           "shrink_sec": 1.0
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_46"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_46"
         },
         "Transform": {
           "position": [3.746476203616512, 0.07998427749795121, -0.033262966844508975],
@@ -70,7 +70,7 @@
           "shrink_sec": 1.0
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_46"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_46"
         },
         "Transform": {
           "position": [-2.9903334550870957, -0.031815133879672955, -1.2052711522990236],
@@ -93,7 +93,7 @@
           "shrink_sec": 1.0
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_46"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_46"
         },
         "Transform": {
           "position": [-1.331081600976138, 0.09374888618424544, -3.068873614885309],
@@ -116,7 +116,7 @@
           "shrink_sec": 1.0
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_46"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_46"
         },
         "Transform": {
           "position": [1.8940034807290977, -0.036989132835674, -3.7268595717704684],
@@ -139,7 +139,7 @@
           "shrink_sec": 1.0
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_46"
+          "mesh_asset_path": "game://models/broken_statue/broken_statue.glb/mesh_46"
         },
         "Transform": {
           "position": [3.9483986359316323, 0.06761481619085788, -1.5966848175813804],

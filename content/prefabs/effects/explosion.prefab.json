@@ -31,7 +31,7 @@
           "parent": "Explosion"
         },
         "Decal": {
-          "base_color_texture_path": "engine://decals/scorch_mark",
+          "base_color_texture_path": "engine://decals/scorch_mark.png",
           "opacity": 1.0,
           "roughness": 1.0,
           "roughness_blend": 1.0,

@@ -53,7 +53,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/smoke_8x8",
+        "texture": "game://particles/textures/magic_showcase/smoke_8x8.png",
         "flipbook": {
           "columns": 8,
           "rows": 8

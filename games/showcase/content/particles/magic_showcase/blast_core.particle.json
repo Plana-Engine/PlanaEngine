@@ -34,7 +34,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 420,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/glow",
+        "texture": "game://particles/textures/magic_showcase/glow.png",
         "velocity_stretch_sec": 0.06
       },
       "spawn": {
@@ -81,7 +81,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 170,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4",
+        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 26,
@@ -168,7 +168,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 60,
         "sort_priority": 5,
-        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4",
+        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 37,
@@ -225,7 +225,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 16,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -285,7 +285,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 320,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4",
+        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 60,
@@ -342,7 +342,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 48,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1
@@ -411,7 +411,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 95,
         "sort_priority": 6,
-        "texture": "game://particles/textures/magic_showcase/burst_rays"
+        "texture": "game://particles/textures/magic_showcase/burst_rays.png"
       },
       "spawn": {
         "burst_count": 2

@@ -25,7 +25,7 @@
         "emissive_nits": 190,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/cracks"
+        "texture": "game://particles/textures/magic_showcase/cracks.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -69,7 +69,7 @@
           "edge_color": [0.4, 0.6, 1.0],
           "edge_nits": 60,
           "edge_width": 0.04,
-          "texture": "game://particles/textures/magic_showcase/crack_sweep",
+          "texture": "game://particles/textures/magic_showcase/crack_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.98],
@@ -104,7 +104,7 @@
         "emissive_nits": 210,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/cracks"
+        "texture": "game://particles/textures/magic_showcase/cracks.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -148,7 +148,7 @@
           "edge_color": [0.4, 0.6, 1.0],
           "edge_nits": 40,
           "edge_width": 0.04,
-          "texture": "game://particles/textures/magic_showcase/crack_sweep",
+          "texture": "game://particles/textures/magic_showcase/crack_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.98],

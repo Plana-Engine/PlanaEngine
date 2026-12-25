@@ -16,7 +16,7 @@
           "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/steel_barrel/steel_barrel/mesh_1"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_1"
         },
         "Transform": {
           "position": [0, 0, 0],
@@ -31,7 +31,7 @@
           "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/steel_barrel/steel_barrel/mesh_0"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_0"
         },
         "Transform": {
           "position": [-0.95, 0, -0.35],
@@ -46,7 +46,7 @@
           "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/steel_barrel/steel_barrel/mesh_0"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_0"
         },
         "Transform": {
           "position": [0.75, 0, -0.75],
@@ -61,7 +61,7 @@
           "parent": "SmokingBarrel"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/steel_barrel/steel_barrel/mesh_0"
+          "mesh_asset_path": "game://models/steel_barrel/steel_barrel.glb/mesh_0"
         },
         "Transform": {
           "position": [1.7, 0.3, 0.45],

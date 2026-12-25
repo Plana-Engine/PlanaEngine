@@ -54,7 +54,7 @@
         "emissive_nits": 1.6,
         "lighting": "Lit",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -148,7 +148,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/stone_chip/stone_chip"
+        "mesh": "game://models/stone_chip/stone_chip.glb"
       },
       "spawn": {
         "burst_count": 14

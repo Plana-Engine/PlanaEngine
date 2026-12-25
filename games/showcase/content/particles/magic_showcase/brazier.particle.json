@@ -27,7 +27,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 150,
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/brazier_8x8",
+        "texture": "game://particles/textures/magic_showcase/brazier_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 17,

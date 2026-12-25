@@ -620,7 +620,7 @@ def build_asphalt_break(directory):
 
 
 def build_debris():
-    """Three chunks, engine://models/explosion_debris/mesh_0..2: a lump, a slab and a shard."""
+    """Three chunks, engine://models/explosion_debris/explosion_debris.gltf/mesh_0..2: a lump, a slab and a shard."""
     generator = np.random.default_rng(3)
     directory = ROOT / "content" / "models" / "explosion_debris"
     directory.mkdir(parents=True, exist_ok=True)

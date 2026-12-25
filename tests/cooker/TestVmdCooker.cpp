@@ -414,7 +414,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
     if (!Summary) {
         FAIL(Summary.error().Message);
     }
-    CHECK(Summary->LogicalKey == "engine://motions/dance");
+    CHECK(Summary->LogicalKey == "engine://motions/dance.vmd");
     CHECK(Summary->CutTimes.size() == 1u);
 
     platform::VirtualFileSystem Vfs;
@@ -426,7 +426,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
     {
         asset::AssetManager Assets;
         REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-        const asset::AnimationLease Handle = Assets.LoadAnimationSync("engine://motions/dance");
+        const asset::AnimationLease Handle = Assets.LoadAnimationSync("engine://motions/dance.vmd");
         const asset::AnimationAssetPtr Clip = Assets.GetAnimation(Handle.Get());
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
@@ -465,7 +465,7 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
     const std::string Model = Utf8(ModelPath);
     const std::string Output = Utf8(Directory / "cooked");
     const std::array<std::string_view, 8>
-        Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "engine://motions/dance"};
+        Args{"--input", Input, "--model", Model, "--output", Output, "--prefix", "engine://motions/dance.vmd"};
     CHECK(cooker::RunCookerCli(Args) == 0);
     CHECK(std::filesystem::exists(Directory / "cooked" / "asset_manifest.json"));
     std::error_code Ec;

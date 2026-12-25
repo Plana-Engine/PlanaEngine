@@ -53,7 +53,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -164,7 +164,7 @@
         "blend_mode": "AlphaBlend",
         "lighting": "Lit",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/dust_8x8",
+        "texture": "game://particles/textures/magic_showcase/dust_8x8.png",
         "flipbook": {
           "columns": 8,
           "frames_per_sec": 16,
@@ -264,7 +264,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/stone_chip/stone_chip"
+        "mesh": "game://models/stone_chip/stone_chip.glb"
       },
       "spawn": {
         "duration_sec": 0.9,
@@ -321,7 +321,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 95,
         "sort_priority": 4,
-        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 0.01,

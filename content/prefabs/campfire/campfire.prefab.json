@@ -16,11 +16,11 @@
           "parent": "Campfire"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://models/campfire/mat_0"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_0"
         },
         "Mesh": {
           "cast_shadows": true,
-          "mesh_asset_path": "engine://models/campfire/mesh_0"
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_0"
         }
       }
     },
@@ -32,11 +32,11 @@
           "parent": "Campfire"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://models/campfire/mat_1"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_1"
         },
         "Mesh": {
           "cast_shadows": true,
-          "mesh_asset_path": "engine://models/campfire/mesh_1"
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_1"
         }
       }
     },
@@ -48,11 +48,11 @@
           "parent": "Campfire"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://models/campfire/mat_2"
+          "material_asset_path": "engine://models/campfire/campfire.gltf/mat_2"
         },
         "Mesh": {
           "cast_shadows": false,
-          "mesh_asset_path": "engine://models/campfire/mesh_2"
+          "mesh_asset_path": "engine://models/campfire/campfire.gltf/mesh_2"
         }
       }
     },

@@ -25,7 +25,7 @@
         "emissive_nits": 24,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_orbit"
+        "texture": "game://particles/textures/magic_showcase/seal_orbit.png"
       },
       "spawn": {
         "burst_count": 1
@@ -88,7 +88,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 260,
           "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -124,7 +124,7 @@
         "emissive_nits": 20,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_band"
+        "texture": "game://particles/textures/magic_showcase/seal_band.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -188,7 +188,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 260,
           "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -224,7 +224,7 @@
         "emissive_nits": 20,
         "facing": "Effect",
         "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_lattice"
+        "texture": "game://particles/textures/magic_showcase/seal_lattice.png"
       },
       "spawn": {
         "burst_count": 1,
@@ -288,7 +288,7 @@
           "edge_color": [1.0, 0.78, 0.45],
           "edge_nits": 260,
           "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
           "amount": {
             "over_life": [
               [0, 0.97],
@@ -319,7 +319,7 @@
         "emissive_nits": 3.2,
         "facing": "Effect",
         "sort_priority": 0,
-        "texture": "game://particles/textures/magic_showcase/glow"
+        "texture": "game://particles/textures/magic_showcase/glow.png"
       },
       "spawn": {
         "burst_count": 1

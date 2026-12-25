@@ -10,17 +10,17 @@
         "HandIk": {},
         "Transform": {},
         "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+          "clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
         },
         "Expression": {
           "auto_blink_enabled": true
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/vroid_sample_a"
+          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         },
         "SpringBone": {
           "wind_scale": 1.2
@@ -34,7 +34,7 @@
           "parent": "Mage"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/mage_cape/mage_cape"
+          "mesh_asset_path": "game://models/mage_cape/mage_cape.glb"
         },
         "Sway": {
           "pitch_deg": 3.0,
@@ -55,7 +55,7 @@
           "parent": "Cape"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/mage_cape/mage_cape/mesh_1"
+          "mesh_asset_path": "game://models/mage_cape/mage_cape.glb/mesh_1"
         },
         "Transform": {
           "position": [0, 0, 0],

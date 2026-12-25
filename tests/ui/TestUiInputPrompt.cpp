@@ -57,16 +57,16 @@ TEST_CASE("An InputPrompt node shows the image of its action for the device in u
     CHECK(ShownImage().empty());
 
     world::InputPrompts Prompts{};
-    Prompts.ActionImages.emplace("interact"_id, "engine://ui/input_prompts/keyboard/e");
+    Prompts.ActionImages.emplace("interact"_id, "engine://ui/input_prompts/keyboard/e.png");
     Game.SetResource(Prompts);
     Update();
-    CHECK(ShownImage() == "engine://ui/input_prompts/keyboard/e");
+    CHECK(ShownImage() == "engine://ui/input_prompts/keyboard/e.png");
 
     Prompts.Device = platform::InputDeviceKind::Gamepad;
-    Prompts.ActionImages["interact"_id] = "engine://ui/input_prompts/xbox/west";
+    Prompts.ActionImages["interact"_id] = "engine://ui/input_prompts/xbox/west.png";
     Game.SetResource(Prompts);
     Update();
-    CHECK(ShownImage() == "engine://ui/input_prompts/xbox/west");
+    CHECK(ShownImage() == "engine://ui/input_prompts/xbox/west.png");
 
     Prompts.ActionImages.clear();
     Game.SetResource(Prompts);

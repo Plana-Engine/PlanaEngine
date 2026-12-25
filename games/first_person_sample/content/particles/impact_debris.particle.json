@@ -45,7 +45,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/rock_chip/rock_chip/mesh_0"
+        "mesh": "game://models/rock_chip/rock_chip.gltf/mesh_0"
       },
       "spawn": {
         "burst_count": 28
@@ -121,12 +121,12 @@
         "type": "Sprite",
         "flipbook": {
           "columns": 8,
-          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
           "rows": 8
         },
         "six_way_light": {
-          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
-          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
           "self_shadow": 0.5
         }
       },
@@ -236,12 +236,12 @@
         "type": "Sprite",
         "flipbook": {
           "columns": 8,
-          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion",
+          "motion_texture": "engine://particles/textures/smoke_billow_8x8_motion.png",
           "rows": 8
         },
         "six_way_light": {
-          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
-          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
+          "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
+          "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
           "self_shadow": 0.5
         }
       },
