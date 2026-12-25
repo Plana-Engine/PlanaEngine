@@ -39,7 +39,7 @@ if [ "${MODE}" = counts ]; then
     done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
     echo "Removed ${orphans} counts files without a notes file."
 
-    gcovr --root . \
+    gcovr -j "$(nproc)" --root . \
         --filter 'engine/' --filter 'tools/' --filter 'games/' \
         --merge-lines \
         --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \

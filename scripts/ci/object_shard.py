@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""CI only: prints the object files of one clang-tidy shard, one per line, for `cmake --build --target`.
+"""CI only: prints the object files of one shard of a build, one per line, for `cmake --build --target`.
 
-The CI build jobs compile without clang-tidy; each clang-tidy job configures the same preset with
-PLANA_CLANG_TIDY_ON_COMPILE=ON and builds only its shard's objects, so clang-tidy runs on every C++ file exactly once
-across the shards. A file's shard comes from a hash of its path relative to the source directory, so it stays in the
-same shard (and its cache entry) from run to run.
+The clang-tidy jobs and the compile jobs each build only their shard's objects, so every C++ file is checked or compiled
+exactly once across the shards. A file's shard comes from a hash of its path relative to the source directory, so it
+stays in the same shard (and its cache entry) from run to run.
 
-Usage: clang_tidy_shard.py <build dir> <shard, 1-based> <shard count>
+Usage: object_shard.py <build dir> <shard, 1-based> <shard count>
 """
 
 from __future__ import annotations
@@ -54,7 +53,7 @@ def main() -> int:
         except ValueError:
             print(output)
         selected += 1
-    print(f"clang-tidy shard {shard}/{shard_count}: {selected} of {len(entries)} compile commands", file=sys.stderr)
+    print(f"shard {shard}/{shard_count}: {selected} of {len(entries)} compile commands", file=sys.stderr)
     return 0 if selected else 1
 
 
