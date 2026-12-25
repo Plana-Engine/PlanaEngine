@@ -1,0 +1,85 @@
+From b2f08f469145157ed5853dae506604db77809349 Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 17:31:45 +0900
+Subject: [PATCH] Capture reflection probes in perspective whatever the main
+ camera is
+
+A probe face kept the orthographic flag of the main view, so highlights in
+the capture lay where a parallel view direction put them.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../render/src/RendererReflectionProbes.cpp   |  1 +
+ tests/render/TestReflectionProbes.cpp         | 44 +++++++++++++++++++
+ 2 files changed, 45 insertions(+)
+
+diff --git a/engine/render/src/RendererReflectionProbes.cpp b/engine/render/src/RendererReflectionProbes.cpp
+index 2d45ad3b7..5cff6a5a3 100644
+--- a/engine/render/src/RendererReflectionProbes.cpp
++++ b/engine/render/src/RendererReflectionProbes.cpp
+@@ -263,6 +263,7 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
+         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
+         FaceGlobals.CameraParams =
+             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
++        FaceGlobals.CameraOrthographic = 0;
+         FaceGlobals.VisualizationMode = 0;
+         FaceGlobals.LightSourceShare = 0.0f;
+         FaceGlobals.ClusterTilesX = 0;
+diff --git a/tests/render/TestReflectionProbes.cpp b/tests/render/TestReflectionProbes.cpp
+index 07a7d6c99..6ea1cbd9c 100644
+--- a/tests/render/TestReflectionProbes.cpp
++++ b/tests/render/TestReflectionProbes.cpp
+@@ -223,6 +223,50 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
+     TargetRenderer.Shutdown();
+ }
+ 
++TEST_CASE("A reflection probe captures the same room under an orthographic camera", "[render][probes]") {
++    const plana::test::ScopedConsoleSilence ConsoleSilence;
++
++    render::Renderer TargetRenderer;
++    render::RendererConfig Config{};
++    Config.Width = 320;
++    Config.Height = 240;
++    Config.EnableValidation = true;
++    Config.EnableSwapchain = false;
++    Config.EnableReadback = true;
++    if (!TargetRenderer.Initialize(Config)) {
++        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping orthographic probe capture test");
++    }
++
++    const auto RenderRoom = [&TargetRenderer](bool Orthographic, u32 RecaptureSerial) {
++        render::RenderScene Scene = MakeClosedRoom(true);
++        Scene.Environment.IblIntensity = 0.0f;
++        Scene.Camera.Orthographic = Orthographic;
++        Scene.Camera.OrthographicHeight = 2.0f;
++        Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
++        render::RenderLocalLight Lamp{};
++        Lamp.Type = render::RenderLocalLightType::Point;
++        Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
++        Lamp.Intensity = 20.0f;
++        Lamp.RangeM = 10.0f;
++        Scene.LocalLights.push_back(Lamp);
++        TargetRenderer.SetRenderScene(std::move(Scene));
++        for (u32 Frame = 0; Frame < 10u; ++Frame) {
++            REQUIRE(TargetRenderer.RenderFrame(true));
++        }
++        render::ImageRgba8 Image{};
++        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
++        return Image;
++    };
++    (void)RenderRoom(false, 0u);
++    const render::ImageRgba8 CapturedInPerspective = RenderRoom(true, 0u);
++    const render::ImageRgba8 CapturedInOrthographic = RenderRoom(true, 1u);
++    const double Difference = plana::test::MeanAbsoluteDifference(CapturedInPerspective, CapturedInOrthographic);
++    INFO("mean difference " << Difference * 255.0 << " of 255");
++    CHECK(Difference * 255.0 < 0.05);
++
++    TargetRenderer.Shutdown();
++}
++
+ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between frames", "[render][probes]") {
+     const plana::test::ScopedConsoleSilence ConsoleSilence;
+ 
+-- 
+2.54.0.windows.1
+
