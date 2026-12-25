@@ -765,7 +765,7 @@ core::Result<void> CreateCommands(const DeviceImplState& State, VkCommandPool& O
 }
 
 Device::Device()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(DeviceConfig{})) {}
 
 Device::~Device() {
     Shutdown();
@@ -775,8 +775,7 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
     if (Impl->Initialized) {
         return {};
     }
-    Impl->Config = Config;
-    ResetValidationStats();
+    Impl = std::make_unique<ImplState>(Config);
     if (Config.EnableValidation) {
         ConfigureValidationLayerSearchPath();
     }
@@ -813,7 +812,7 @@ void Device::Shutdown() {
     }
     // What validation reported stays readable, also what it reported about this shutdown.
     const ValidationStats Reported = GetValidationStats();
-    Impl = std::make_unique<ImplState>();
+    Impl = std::make_unique<ImplState>(DeviceConfig{});
     Impl->Validation = Reported;
 }
 

@@ -65,9 +65,8 @@ TEST_CASE("A UI action reaches the game's systems once, on the next tick", "[gam
     const test::ScopedConsoleSilence ConsoleSilence;
     MenuGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-ui-action");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const auto* Found = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::UiActionNames>();
     REQUIRE(Found != nullptr);

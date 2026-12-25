@@ -24,9 +24,8 @@ struct SampleEngine {
     explicit SampleEngine(std::optional<u64> RandomSeed) {
         runtime::RuntimeConfig Config =
             test::MakeHeadlessConfig("random_seed", "game://scenes/third_person_sample.scene.json");
-        Config.GameModule = &Module;
         Config.RandomSeed = RandomSeed;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
     }
     ~SampleEngine() {
         Engine.Shutdown();

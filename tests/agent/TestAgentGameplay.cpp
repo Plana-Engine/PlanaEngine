@@ -27,8 +27,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config =
         plana::test::MakeHeadlessConfig("plana-agent-tuning", "game://scenes/humanoid_showcase.scene.json");
-    plana::test::UsePlayerInputGame(Config);
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
 
@@ -133,10 +132,9 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::RuntimeConfig Config =
         plana::test::MakeHeadlessConfig("plana-agent-direct-play", "game://scenes/third_person_sample.scene.json");
-    Config.GameModule = &Module;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");

@@ -34,7 +34,6 @@ namespace {
 }
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeConfig(
-    plana::gameplay::IGameModule& Module,
     const std::filesystem::path& SaveDirectory,
     const std::string& Scene
 ) {
@@ -45,7 +44,6 @@ namespace {
     Config.InitialScenePath = Scene;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     Config.SaveDirectory = SaveDirectory.string();
     return Config;
 }
@@ -58,7 +56,7 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
     core::Result<runtime::GameLibrary> Library = runtime::GameLibrary::Load(PLANA_TEST_GAME_LIBRARY);
     REQUIRE(Library);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(Library->GetModule(), Saves.Path, "game://scenes/horror_sample.scene.json")));
+    REQUIRE(Engine.Initialize(MakeConfig(Saves.Path, "game://scenes/horror_sample.scene.json"), &Library->GetModule()));
     world::World& World = Engine.GetWorld();
     const auto ReadDoor = [&World] {
         return World.SerializeEntity(World.FindEntityByName("LobbyDoor"), core::FieldFilter::All)["components"]["Door"];
@@ -104,11 +102,11 @@ TEST_CASE("A game library that cannot take over leaves the old one running", "[r
     REQUIRE(Library);
     const gameplay::IGameModule* const Module = &Library->GetModule();
     runtime::Runtime Engine;
-    runtime::RuntimeConfig Config = MakeConfig(Library->GetModule(), Saves.Path, "game://room.scene.json");
+    runtime::RuntimeConfig Config = MakeConfig(Saves.Path, "game://room.scene.json");
     const test::ScopedTemporaryDirectory Game{"plana_game_library_scene"};
     Config.GameContentRootDirectory = Game.Path.string();
     std::ofstream(Game.Path / "room.scene.json") << R"({"schema_version": 5, "entities": []})";
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Library->GetModule()));
 
     std::ofstream(Game.Path / "room.scene.json") << "{ not json";
     const core::Result<std::vector<std::string>> Dropped = Library->Reload(Engine);
@@ -127,7 +125,7 @@ TEST_CASE("A game library takes over a world that no file holds", "[runtime][gam
     REQUIRE(Library);
     const gameplay::IGameModule* const Module = &Library->GetModule();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(Library->GetModule(), Saves.Path, {})));
+    REQUIRE(Engine.Initialize(MakeConfig(Saves.Path, {}), &Library->GetModule()));
     REQUIRE(Library->Reload(Engine));
     CHECK(Engine.TryGetGameModule() == &Library->GetModule());
     CHECK(Engine.TryGetGameModule() != Module);

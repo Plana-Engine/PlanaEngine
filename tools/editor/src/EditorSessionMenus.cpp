@@ -139,7 +139,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
         bool GroupStart = false;
     };
     // Primitives come with their mesh and collider; lights and the camera start with their defaults.
-    static constexpr std::array<CreateKind, 12> Kinds = {{
+    static constexpr std::array<CreateKind, 13> Kinds = {{
         {.Icon = "editor.icon.entity", .Label = "editor.item.empty_entity", .Name = "Entity"},
         {.Icon = "editor.icon.entity_mesh",
          .Label = "editor.item.cube",
@@ -179,6 +179,10 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
          .Label = "editor.item.spot_light",
          .Name = "Spot Light",
          .Component = "SpotLight"},
+        {.Icon = "editor.icon.entity_light",
+         .Label = "editor.item.rect_light",
+         .Name = "Rect Light",
+         .Component = "RectLight"},
         {.Icon = "editor.icon.entity_sun",
          .Label = "editor.item.directional_light",
          .Name = "Directional Light",

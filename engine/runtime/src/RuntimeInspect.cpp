@@ -104,7 +104,7 @@ core::Json Runtime::Impl::InspectHotReload() const {
 }
 
 core::Json Runtime::Impl::InspectGame() const {
-    gameplay::IGameModule* const Module = Config.GameModule;
+    const gameplay::IGameModule* const Module = GameModule;
     core::Json Game{
         {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
         {"scene_required", ActiveWorld.GetRequiredGameModule()},

@@ -236,7 +236,7 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
 }
 
 TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][shell][unsaved_edits]") {
-    const std::filesystem::path Content = test::GetContentDirectory() / "config" / "animation.json";
+    const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "animation.json";
     WorkEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -250,7 +250,7 @@ TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][sh
     Test.Run("tuning_patch", MakeTuningPatch(), Ai());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Save();
-    CHECK(std::filesystem::exists(Engine / "config" / "animation.json"));
+    CHECK(std::filesystem::exists(Engine / "tuning" / "animation.json"));
     CHECK_FALSE(std::filesystem::exists(Content));
 }
 
