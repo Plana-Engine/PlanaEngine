@@ -492,6 +492,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
+    void NoteTuningIsAsInFile(std::string_view Name);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
@@ -680,6 +681,7 @@ private:
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
                 .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
+                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },

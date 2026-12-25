@@ -31,6 +31,8 @@ struct TuningSlot {
     std::string_view Name;
     const core::TypeDescriptor* Descriptor = nullptr;
     core::Json Defaults;
+    // What the tuning's file holds, as last read or written; the defaults without a file.
+    core::Json Saved;
     std::function<const void*(const World&)> Find;
     std::function<core::Result<void>(World&, const core::Json& Values, TuningWriteStart Start)> Write;
     std::function<core::Result<void>(const core::Json& Values)> Check;

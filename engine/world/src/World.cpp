@@ -373,6 +373,13 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
 }
 
+void World::NoteTuningIsAsInFile(std::string_view Name) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found != Tunings.end()) {
+        Found->Saved = TuningToJson(Name, core::FieldFilter::Saved);
+    }
+}
+
 core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
     const TuningSlot* const Slot = FindTuning(Name);
     return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), Filter) : core::Json{};
