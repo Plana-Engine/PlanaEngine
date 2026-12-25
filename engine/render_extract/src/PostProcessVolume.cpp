@@ -30,6 +30,8 @@ void DescribeOverridesAsPostProcess(core::TypeDescriptor& Volume) {
         Override.Minimum = Replaced->Minimum;
         Override.Maximum = Replaced->Maximum;
         Override.Step = Replaced->Step;
+        Override.SliderMinimum = Replaced->SliderMinimum;
+        Override.SliderMaximum = Replaced->SliderMaximum;
         Override.ValueWhenSet = Replaced->ReadJson(&Defaults, core::FieldFilter::Saved);
     }
 }
