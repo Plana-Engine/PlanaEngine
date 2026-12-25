@@ -137,6 +137,28 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK_FALSE(Engine.IsInitialized());
 }
 
+TEST_CASE("Loud sounds together are turned down instead of clipped, then the mix returns to normal", "[audio]") {
+    audio::AudioEngine Engine;
+    REQUIRE(Engine.Initialize({}));
+    const std::vector<f32> Loud(static_cast<usize>(TickFrames) * 2u * Channels, 0.8f);
+    const std::vector<f32> Quiet(static_cast<usize>(TickFrames) * 80u * Channels, 0.25f);
+    for (const std::vector<f32>& Samples : {Loud, Loud, Quiet}) {
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Engine.OpenStreamFromPcm(Samples, Channels, audio::SoundCategory::Effects, "constant");
+        REQUIRE(Opened);
+        Engine.Play(*Opened);
+    }
+    const std::vector<f32> Together = ReadTicks(Engine, 2u);
+    CHECK(std::ranges::max(Together) <= 1.0f + 1.0e-6f);
+    CHECK(std::ranges::min(Together) > 0.99f);
+    const std::vector<f32> After = ReadTicks(Engine, 1u);
+    CHECK(After.front() < 0.25f);
+    CHECK(After.back() > After.front());
+    ReadTicks(Engine, 60u);
+    CHECK(ReadTicks(Engine, 1u) == std::vector<f32>(static_cast<usize>(TickFrames) * Channels, 0.25f));
+    Engine.Shutdown();
+}
+
 TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
     constexpr u64 Target = (TickFrames64 * 12u) + 123u;

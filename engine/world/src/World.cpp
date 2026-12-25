@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <functional>
 #include <mutex>
@@ -781,6 +782,33 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
+}
+
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    std::string Message;
+    if (!Entity.IsValid()) {
+        Message =
+            std::format("{} was asked of no entity: the Find or reference it came from found nothing", ComponentName);
+    } else if (!IsAlive(Entity)) {
+        Message = std::format("{} was asked of an entity that is gone ({:#x})", ComponentName, Entity.Pack64());
+    } else {
+        const auto* const Name = TryGet<NameComponent>(Entity);
+        Message = std::format(
+            "entity '{}' ({}) has no {}",
+            Name != nullptr ? Name->Name : std::string{},
+            Slots[Entity.Index].Id.ToString(),
+            ComponentName
+        );
+    }
+    if (core::ReportAssertionFailure("the entity has the component", Message, Where) == core::AssertionAction::Abort) {
+        PLANA_DEBUG_BREAK();
+        std::abort();
+    }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {

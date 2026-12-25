@@ -122,6 +122,7 @@ core::Result<ReleaseManifest> ParseReleaseManifest(std::string_view Text) {
         ReadInsidePath(Item, "executable", Out.Executable);
         Item.ReadRequired("default_scene", Out.DefaultScene);
         Item.ReadRequired("is_game", Out.IsGame);
+        Item.Read("packs", Out.Packs);
     });
     Reader.ReadArray("packs", Manifest.Packs, [](core::JsonObjectReader& Item, ReleasePack& Out) {
         Item.ReadRequired("name", Out.Name);
@@ -157,6 +158,7 @@ std::string WriteReleaseManifest(const ReleaseManifest& Manifest) {
         Item["executable"] = Product.Executable;
         Item["default_scene"] = Product.DefaultScene;
         Item["is_game"] = Product.IsGame;
+        Item["packs"] = core::Json(Product.Packs);
         Products.PushBack(std::move(Item));
     }
     Root["products"] = std::move(Products);
@@ -187,6 +189,11 @@ bool IsOlderVersion(std::string_view Version, std::string_view Than) {
 const ReleasePack* FindPack(const ReleaseManifest& Manifest, std::string_view Name) {
     const auto Found = std::ranges::find(Manifest.Packs, Name, &ReleasePack::Name);
     return Found == Manifest.Packs.end() ? nullptr : &*Found;
+}
+
+const ReleaseProduct* FindProduct(const ReleaseManifest& Manifest, std::string_view Name) {
+    const auto Found = std::ranges::find(Manifest.Products, Name, &ReleaseProduct::Name);
+    return Found == Manifest.Products.end() ? nullptr : &*Found;
 }
 
 }  // namespace plana::launcher

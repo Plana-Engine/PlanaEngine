@@ -31,6 +31,8 @@ enum class LauncherPhase : u8 {
     Installing,
     // Comparing every installed file with its release.
     Verifying,
+    // Deleting one product.
+    Removing,
     Uninstalling,
     Uninstalled,
 };
@@ -83,8 +85,10 @@ public:
     [[nodiscard]] LauncherState GetState() const;
 
     void CheckForUpdate();
-    // Installs or updates to the newest release.
-    void Update();
+    // Installs or updates to the newest release: the products that are here, and NewProduct when it names one.
+    void Update(std::string NewProduct = {});
+    // Deletes the packs that no other installed product needs.
+    void RemoveProduct(std::string Name);
     // Finds changed and missing files and installs them again.
     void Repair();
     void Uninstall();
@@ -101,7 +105,7 @@ private:
     void ChangeState(const std::function<void(LauncherState&)>& Change);
     void SettlePhase(core::Result<void> Outcome);
     [[nodiscard]] core::Result<void> FetchLatest();
-    [[nodiscard]] core::Result<void> DownloadAndInstall(const std::stop_token& Stop);
+    [[nodiscard]] core::Result<void> DownloadAndInstall(const std::string& NewProduct, const std::stop_token& Stop);
     [[nodiscard]] core::Result<void> UpdateLauncherProgram(const std::stop_token& Stop);
     [[nodiscard]] core::Result<std::filesystem::path> DownloadAsset(
         const ReleaseAsset& Asset,
