@@ -625,13 +625,17 @@ GPU of A alone in its own alley, 3 runs: night 5.93 to 6.03, day 3.53 ms (`scrat
 Local commit a5eca8fed on `tmp-trial` (worktree lightbase, detached; NEVER push, it holds another PR). Windows debug builds.
 After "#1141 is in main": merge origin/main into `claude/graphics-lighting`, run the script, compare with `git diff tmp-trial`, push once.
 
-## Dark blocks between the balls of lookdev_day (round 41, open)
+## Dark blocks between the balls of lookdev_day (round 41, approved)
 Cause, measured: the ambient occlusion takes 2 directions x 4 steps per pixel, and the noise repeats every 4x4 pixels, so all of a block
 misses or meets a ball together. The rough dark pedestal shows mostly probe specular, which `ComputeSpecularOcclusion` cuts by that value.
 With 32 directions it is smooth. Shadow, GI and TAA are not the cause; with reflections High it does not show.
 Same cost, no gain (rmse to 32 directions in the shade 12.4 now): golden-ratio frames, stratified directions, XeGTAO's Hilbert R2 noise
 (9.3, but cloudy patches). 4 directions: a quarter of the error of the picture (0.65 to 0.21). Next: measure its GPU time. It moves goldens.
+Measured: 0.09 ms at 1080p, day and night. Only lookdev_day_medium, _fxaa and _taa go over their limits.
+Approved by the owner on 2026-12-25 10:16 UTC (card "넣기"): `b_ao4.patch` goes into B; the three day goldens carry it in the same single
+recording; tolerances unchanged. Goes in after e9a0466b4. PR B's text has it as item 20, the orthographic fix as item 21.
 
 ## For B
+Patches to apply last, in this order: `b_ortho.patch`, `b_ao4.patch` (git am).
 Small commit with a test: `CameraOrthographic = 0` in `UploadReflectionProbeFaceGlobals` (captures under an orthographic camera).
 Test: capture under a perspective camera, switch to an orthographic one, picture; recapture, picture; both the same.
