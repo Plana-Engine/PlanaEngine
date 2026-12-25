@@ -19,6 +19,14 @@ const std::vector<ParticleRendererType> AnyRenderer = {
     ParticleRendererType::Sprite,
     ParticleRendererType::Ribbon,
     ParticleRendererType::Mesh,
+    ParticleRendererType::Light,
+};
+
+// A Light stays at the effect, so nothing moves or sizes it.
+const std::vector<ParticleRendererType> MovingRenderers = {
+    ParticleRendererType::Sprite,
+    ParticleRendererType::Ribbon,
+    ParticleRendererType::Mesh,
 };
 
 // GetValues finds the section's struct in an emitter: a member of Emitter, or a function.
@@ -111,7 +119,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Starts particles inside a sphere instead of at one point",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::SpawnSphere,
                 std::move(
                     core::TypeBuilder<ParticleSpawnSphere>()
@@ -126,7 +134,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Throws particles out in a cone, such as sparks or a fountain",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::ConeVelocity,
                 std::move(
                     core::TypeBuilder<ParticleConeVelocity>()
@@ -134,6 +142,9 @@ template <typename ValuesType, typename GetValuesType>
                         .Required()
                         .Range(0.0, 180.0)
                         .Describe("How far from the effect's forward a particle may start; 180 is every way")
+                        .Field("InnerAngleDeg", &ParticleConeVelocity::InnerAngleDeg)
+                        .Range(0.0, 180.0)
+                        .Describe("No particle starts closer to forward than this; near angle_deg it makes a flat ring")
                         .Field("SpeedMps", &ParticleConeVelocity::SpeedMps)
                         .Required()
                         .Describe("Starting speed in meters per second")
@@ -145,7 +156,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "How big each particle starts",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Size,
                 std::move(
                     core::TypeBuilder<ParticleSize>()
@@ -206,7 +217,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Pushes particles steadily one way, such as gravity, wind or rising smoke",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Acceleration,
                 std::move(
                     core::TypeBuilder<ParticleAcceleration>()
@@ -221,7 +232,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Slows particles down, as air does",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Drag,
                 std::move(
                     core::TypeBuilder<ParticleDrag>()
@@ -237,7 +248,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Swirls particles like moving air does; add Drag to hold it",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::Turbulence,
                 std::move(
                     core::TypeBuilder<ParticleTurbulence>()
@@ -257,7 +268,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Grows or shrinks particles as they age",
-                AnyRenderer,
+                MovingRenderers,
                 &Emitter::SizeOverLife,
                 std::move(
                     core::TypeBuilder<ParticleSizeOverLife>()
@@ -352,6 +363,12 @@ template <typename ValuesType, typename GetValuesType>
         .Field("EmissiveNits", &ParticleRender::EmissiveNits)
         .AtLeast(0.0)
         .Describe("Light the particle gives off, in nits")
+        .Field("ExposureWeight", &ParticleRender::ExposureWeight)
+        .Range(0.0, 1.0)
+        .Describe(
+            "How much the camera's exposure changes the glow: 1 is real light, white at night; lower keeps a fire's "
+            "colors at night, with emissive_nits set for a sunny day"
+        )
         .Field("Texture", &ParticleRender::Texture)
         .Field("SortPriority", &ParticleRender::SortPriority)
         .Describe("A higher one draws over a lower one");
@@ -378,6 +395,10 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("Texture widths moved each second; needs a texture without a flipbook")
                         .Field("AlphaMask", &ParticleRender::AlphaMask)
                         .Describe("A texture whose alpha stays still while the main one moves")
+                        .Field("EmissionTexture", &ParticleRender::EmissionTexture)
+                        .Describe(
+                            "The parts of the texture that glow, on the same frames: emissive_nits lights only these"
+                        )
                         .Field("RefractionStrength", &ParticleRender::RefractionStrength)
                         .Range(0.0, ParticleMaxRefractionStrength)
                         .Describe("Only with blend_mode Distortion: the bend, as a fraction of the view height")
@@ -409,6 +430,35 @@ template <typename ValuesType, typename GetValuesType>
                 Emitter{
                     .Render = {.Type = ParticleRendererType::Mesh, .Mesh = core::MeshPath("engine://primitives/box")}
                 }
+            );
+        case ParticleRendererType::Light:
+            return MakeSection(
+                Kind,
+                Name,
+                "One point light at the effect for its newest particle: Color and ColorOverLife color and dim it",
+                {Type},
+                &Emitter::Render,
+                std::move(
+                    core::TypeBuilder<ParticleRender>()
+                        .Field("IntensityLm", &ParticleRender::IntensityLm)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("Light in lumens before the color dims it")
+                        .Field("ExposureWeight", &ParticleRender::ExposureWeight)
+                        .Range(0.0, 1.0)
+                        .Describe(
+                            "How much the camera's exposure changes the light: 1 is real light; lower dims it at "
+                            "night, with intensity_lm set for a sunny day"
+                        )
+                        .Field("RangeM", &ParticleRender::RangeM)
+                        .Required()
+                        .AtLeast(0.01)
+                        .Describe("How far it reaches, in meters")
+                        .Field("ForwardOffsetM", &ParticleRender::ForwardOffsetM)
+                        .Describe("How far along the effect's forward it stands, in meters")
+                        .Field("CastShadows", &ParticleRender::CastShadows)
+                ),
+                Emitter{.Render = {.Type = ParticleRendererType::Light}}
             );
     }
     return {};

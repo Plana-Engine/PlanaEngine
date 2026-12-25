@@ -44,9 +44,10 @@ float RandomInRange(inout uint State, float2 Range) {
     return Range.y > Range.x ? lerp(Range.x, Range.y, Blend) : Range.x;
 }
 
-float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
-    float CosHalfAngle = cos(clamp(ConeHalfAngle, 0.0, Pi));
-    float CosTheta = 1.0 - NextRandom01(State) * (1.0 - CosHalfAngle);
+float3 RandomConeDirection(inout uint State, float3 Axis, float InnerHalfAngle, float HalfAngle) {
+    float CosOuter = cos(clamp(HalfAngle, 0.0, Pi));
+    float CosInner = cos(clamp(InnerHalfAngle, 0.0, clamp(HalfAngle, 0.0, Pi)));
+    float CosTheta = CosInner - NextRandom01(State) * (CosInner - CosOuter);
     float SinTheta = sqrt(max(0.0, 1.0 - CosTheta * CosTheta));
     float Phi = NextRandom01(State) * 2.0 * Pi;
     float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(-1.0, 0.0, 0.0);
@@ -310,10 +311,14 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     uint Random = HashUint(Spawn.Seed ^ HashUint(SpawnIndex));
-    float3 Direction = RandomConeDirection(Random, Spawn.Axis.xyz, Emitter.ConeHalfAngleRadians);
+    float3 Direction = RandomConeDirection(
+        Random,
+        Spawn.Axis.xyz,
+        Emitter.ConeInnerHalfAngleRadians,
+        Emitter.ConeHalfAngleRadians);
     float3 Offset = float3(0.0, 0.0, 0.0);
     if (Emitter.SpawnRadiusM > 0.0) {
-        float3 SphereDirection = RandomConeDirection(Random, float3(0.0, 1.0, 0.0), Pi);
+        float3 SphereDirection = RandomConeDirection(Random, float3(0.0, 1.0, 0.0), 0.0, Pi);
         Offset = SphereDirection * (Emitter.SpawnRadiusM * pow(NextRandom01(Random), 1.0 / 3.0));
     }
     float Speed = max(RandomInRange(Random, Emitter.SpeedAndLifetime.xy), 0.0);
@@ -395,7 +400,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
     uint Flags = Emitter.Flags;
-    float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
+    bool GlowsByTexture = Emitter.EmissionBindless != InvalidBindlessIndex;
+    float3 Radiance = GlowsByTexture ? float3(0.0, 0.0, 0.0) : Color.rgb * Emitter.SizeAndEmissive.z;
     GpuParticle Particle;
     Particle.LightFromRightUpFront = uint4(0u, 0u, 0u, 0u);
     Particle.LightFromLeftDownBack = uint4(0u, 0u, 0u, 0u);
@@ -436,26 +442,35 @@ static const uint MaxShadingPuffs = 512u;
 
 static const float FarAwayMeters = 1e6;
 
-// How much light the emitter's other puffs let through to P from a light Distance away in Direction. Light scattered on
+// How much light the effect's other puffs let through to P from a light Distance away in Direction. Light scattered on
 // the way still arrives, so thick smoke turns dim and not black.
 float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, float3 Direction, float Distance,
                         float PathLength = 1.0) {
-    uint Stride = (Emitter.Capacity + MaxShadingPuffs - 1u) / MaxShadingPuffs;
     float Depth = 0.0;
-    for (uint Local = OwnLocal % Stride; Local < Emitter.Capacity; Local += Stride) {
-        GpuParticlePuff Other =
-            PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Emitter.SlotOffset + Local];
-        if (Other.DrawIndex == InvalidBindlessIndex || Local == OwnLocal) {
+    for (uint Index = 0u; Index < Emitter.EffectEmitterCount; ++Index) {
+        GpuParticleEmitter Smoke =
+            EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][Emitter.FirstEffectEmitter + Index];
+        if ((Smoke.Flags & ParticleFlagSixWayLight) == 0u) {
             continue;
         }
-        float Radius = max(Other.PositionAndRadius.w, 1e-3);
-        float3 ToOther = (Other.PositionAndRadius.xyz - P) / Radius;
-        float Along = dot(ToOther, Direction);
-        float AsideSquared = dot(ToOther, ToOther) - Along * Along;
-        float InFrontOfLight = smoothstep(-1.0, 1.0, Along) - smoothstep(-1.0, 1.0, Along - Distance / Radius);
-        Depth += Other.ColorAndOpticalDepth.w * exp(-AsideSquared) * InFrontOfLight;
+        uint Stride = (Smoke.Capacity + MaxShadingPuffs - 1u) / MaxShadingPuffs;
+        float EmitterDepth = 0.0;
+        for (uint Local = OwnLocal % Stride; Local < Smoke.Capacity; Local += Stride) {
+            uint Slot = Smoke.SlotOffset + Local;
+            GpuParticlePuff Other = PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot];
+            if (Other.DrawIndex == InvalidBindlessIndex || Slot == Emitter.SlotOffset + OwnLocal) {
+                continue;
+            }
+            float Radius = max(Other.PositionAndRadius.w, 1e-3);
+            float3 ToOther = (Other.PositionAndRadius.xyz - P) / Radius;
+            float Along = dot(ToOther, Direction);
+            float AsideSquared = dot(ToOther, ToOther) - Along * Along;
+            float InFrontOfLight = smoothstep(-1.0, 1.0, Along) - smoothstep(-1.0, 1.0, Along - Distance / Radius);
+            EmitterDepth += Other.ColorAndOpticalDepth.w * exp(-AsideSquared) * InFrontOfLight;
+        }
+        Depth += EmitterDepth * float(Stride);
     }
-    Depth *= float(Stride) * PathLength;
+    Depth *= PathLength;
     return 0.6 * exp(-Depth) + 0.3 * exp(-0.3 * Depth) + 0.1 * exp(-0.08 * Depth);
 }
 
@@ -684,7 +699,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeBlendAndRotation.y) *
         EvaluateColorGradient(Emitter, LifeFraction);
     uint AxisRandom = ParticleRandom(State, 0u);
-    float3 Axis = RandomConeDirection(AxisRandom, float3(0.0, 1.0, 0.0), Pi);
+    float3 Axis = RandomConeDirection(AxisRandom, float3(0.0, 1.0, 0.0), 0.0, Pi);
     float Angle = State.SizeBlendAndRotation.z;
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
     float3 CameraMove = float3(Push.CameraMoveX, Push.CameraMoveY, Push.CameraMoveZ);

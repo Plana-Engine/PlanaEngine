@@ -143,7 +143,7 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
     Out.Blend = FrameCount > 1u ? frac(Frame) : 0.0;
     Out.FirstUv = FlipbookUv(Uv, First, Columns, Rows);
     Out.SecondUv = FlipbookUv(Uv, Second, Columns, Rows);
-    uint MotionTexture = SpriteEmitter(Input).FlipbookMotionBindless;
+    uint MotionTexture = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)].FlipbookMotionBindless;
     if (MotionTexture != InvalidBindlessIndex && Out.Blend > 0.0) {
         Sampler2D Motion = BindlessTextures[NonUniformResourceIndex(MotionTexture)];
         float2 FromFirst = (Motion.Sample(Out.FirstUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
@@ -246,14 +246,16 @@ SpriteSurface ShadeSprite(ParticleVertexOutput Input, float2 Uv) {
 struct SpriteMaterial {
     float2 Uv;
     float Visible;
-    float3 EdgeRadiance;
+    float3 AddedRadiance;
+    bool Burning;  // Has an emission texture.
 };
 
 SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     SpriteMaterial Out;
     Out.Uv = Uv;
     Out.Visible = 1.0;
-    Out.EdgeRadiance = float3(0.0, 0.0, 0.0);
+    Out.AddedRadiance = float3(0.0, 0.0, 0.0);
+    Out.Burning = false;
     if ((Input.Sprite.w & ParticleFlagMaterial) == 0u) {
         return Out;
     }
@@ -269,6 +271,11 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     if (Emitter.AlphaMaskBindless != InvalidBindlessIndex) {
         Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.AlphaMaskBindless)].Sample(Uv).a;
     }
+    if (Emitter.EmissionBindless != InvalidBindlessIndex) {
+        float4 Emission = SampleFlipbook(Emitter.EmissionBindless, LocateFlipbook(Input, Out.Uv));
+        Out.AddedRadiance = Emission.rgb * (Emission.a * Emitter.SizeAndEmissive.z);
+        Out.Burning = true;
+    }
     bool Smoke = (Input.Sprite.w & ParticleFlagSixWayLight) != 0u;
     if (Emitter.DissolveMaskBindless != InvalidBindlessIndex && !Smoke) {
         float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)].Sample(MaskUv).r;
@@ -276,7 +283,7 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
         Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);
         float EdgeWidth = Emitter.DissolveEdge.w;
         if (EdgeWidth > 0.0 && Input.Material.x > 0.0) {
-            Out.EdgeRadiance = Emitter.DissolveEdge.rgb * (1.0 - saturate(Above / EdgeWidth)) * Out.Visible;
+            Out.AddedRadiance += Emitter.DissolveEdge.rgb * (1.0 - saturate(Above / EdgeWidth)) * Out.Visible;
         }
     }
     return Out;
@@ -300,7 +307,10 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
     float SceneViewDepth = LinearizeSceneDepth(Globals, DeviceDepth);
     float ParticleViewDepth = Input.DepthFadeAndBlend.x;
-    float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y);
+    // A cloud that burns inside is a ball, not a flat card: its middle bulges towards the viewer, so it meets the ground
+    // in a curve instead of one straight line.
+    float Bulge = Material.Burning ? sqrt(saturate(1.0 - dot(Input.Corner, Input.Corner))) : 0.0;
+    float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y + Bulge);
     Fade *= saturate((ParticleViewDepth - Near) / NearFadeDistanceM);
 
     float Alpha = Surface.Opacity * Material.Visible * Fade;
@@ -314,9 +324,11 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
         Out.Refraction = float4(RefractionShift(Input, Material.Uv) * Alpha, 0.0, 1.0);
         return Out;
     }
+    // Fire is far brighter than white, so a faint rest of it would still end in a hard edge.
+    Material.AddedRadiance *= Material.Burning ? Fade * Fade : 1.0;
     bool Additive = Input.DepthFadeAndBlend.z > 0.5;
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
-    float3 Color = Surface.Radiance + Material.EdgeRadiance;
+    float3 Color = Surface.Radiance + Material.AddedRadiance;
     if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
         GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
         float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);

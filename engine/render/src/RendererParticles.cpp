@@ -22,6 +22,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.AnchorAndDrag = core::Vec4{Anchor.ToCameraRelative(CameraOrigin), std::max(Emitter.DragPerSec, 0.0f)};
     Gpu.SpawnRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f);
     Gpu.ConeHalfAngleRadians = Emitter.ConeHalfAngleRadians;
+    Gpu.ConeInnerHalfAngleRadians = Emitter.ConeInnerHalfAngleRadians;
     Gpu.SpeedAndLifetime =
         core::Vec4{Emitter.SpeedMps.x, Emitter.SpeedMps.y, Emitter.LifetimeSec.x, Emitter.LifetimeSec.y};
     Gpu.SizeAndEmissive = core::Vec4{
@@ -84,6 +85,7 @@ struct ParticleMaskTextures {
     u32 Dissolve = InvalidBindlessIndex;
     u32 Distortion = InvalidBindlessIndex;
     u32 Alpha = InvalidBindlessIndex;
+    u32 Emission = InvalidBindlessIndex;
 };
 
 void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& Emitter, ParticleMaskTextures Masks) {
@@ -94,6 +96,7 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     Gpu.DistortionMaskBindless = Masks.Distortion;
     Gpu.DissolveKeyCount = DissolveKeyCount;
     Gpu.AlphaMaskBindless = Masks.Alpha;
+    Gpu.EmissionBindless = Masks.Emission;
     for (u32 Key = 0; Key < DissolveKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.DissolveKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.DissolveKeys[Key].x;
@@ -109,7 +112,7 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     };
     const bool HasMaterial = Gpu.DissolveMaskBindless != InvalidBindlessIndex ||
         Gpu.DistortionMaskBindless != InvalidBindlessIndex || Gpu.AlphaMaskBindless != InvalidBindlessIndex ||
-        Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
+        Gpu.EmissionBindless != InvalidBindlessIndex || Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
     if (HasMaterial) {
         Gpu.Flags |= ParticleFlagMaterial;
     }
@@ -234,6 +237,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
                 .Dissolve = ResolveParticleTexture(Emitter.DissolveTexturePath),
                 .Distortion = ResolveParticleTexture(Emitter.DistortionTexturePath),
                 .Alpha = ResolveParticleTexture(Emitter.AlphaMaskPath),
+                .Emission = ResolveParticleTexture(Emitter.EmissionTexturePath),
             }
         );
         Gpu.FlipbookMotionBindless = ResolveParticleTexture(Emitter.FlipbookMotionPath);
@@ -258,10 +262,16 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
         }
         Gpu.SlotOffset = Range.Slots.Offset;
         Gpu.Capacity = Range.Slots.Count;
+        const bool SameEffect = Index > 0u && ActiveScene.ParticleEmitters[Index - 1u].EffectKey == Emitter.EffectKey;
+        Gpu.FirstEffectEmitter = SameEffect ? State.CpuEmitters.back().FirstEffectEmitter : static_cast<u32>(Index);
         State.CpuEmitters.push_back(Gpu);
+        ++State.CpuEmitters[Gpu.FirstEffectEmitter].EffectEmitterCount;
         Keys.push_back(Emitter.Key);
         State.FrameMaxCapacity = std::max(State.FrameMaxCapacity, Range.Slots.Count);
         State.FrameSlotCount += Range.Slots.Count;
+    }
+    for (GpuParticleEmitter& Gpu : State.CpuEmitters) {
+        Gpu.EffectEmitterCount = State.CpuEmitters[Gpu.FirstEffectEmitter].EffectEmitterCount;
     }
 }
 

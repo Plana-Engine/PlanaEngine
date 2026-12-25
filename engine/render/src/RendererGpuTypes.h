@@ -74,7 +74,7 @@ static_assert(sizeof(GpuParticle) == 112, "GpuParticle must be 112 bytes");
 static_assert(sizeof(GpuParticlePuff) == 48, "GpuParticlePuff must be 48 bytes");
 static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
 
-static_assert(sizeof(GpuParticleEmitter) == 576, "GpuParticleEmitter must be 576 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 592, "GpuParticleEmitter must be 592 bytes");
 static_assert(sizeof(GpuParticleSpawn) == 64, "GpuParticleSpawn must be 64 bytes");
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
 static_assert(sizeof(ParticleSimulatePushConstants) == 100, "ParticleSimulatePushConstants must be 100 bytes");

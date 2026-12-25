@@ -179,6 +179,9 @@ void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) 
     if (Render.Has("uv_distortion") && !HasTexture) {
         Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
     }
+    if (Render.Has("emission_texture") && !HasTexture) {
+        Render.Fail("emission_texture", R"(needs a "texture" whose frames it lights up)");
+    }
 }
 
 void CheckStanding(Reader& Render) {

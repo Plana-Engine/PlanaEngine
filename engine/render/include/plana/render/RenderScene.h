@@ -168,9 +168,13 @@ inline constexpr usize RenderParticleCurveMaxKeys = 8;
 
 struct RenderParticleEmitter {
     u64 Key = 0;
+    // The same for all emitters of one effect, which stand next to each other in the scene: their smoke shades each
+    // other.
+    u64 EffectKey = 0;
     u32 MaxParticles = 256;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     f32 ConeHalfAngleRadians = 0.0f;
+    f32 ConeInnerHalfAngleRadians = 0.0f;
     f32 SpawnSphereRadiusM = 0.0f;
     core::Vec2 SpeedMps{0.0f, 0.0f};
     core::Vec2 LifetimeSec{1.0f, 1.0f};
@@ -210,6 +214,7 @@ struct RenderParticleEmitter {
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
     std::string AlphaMaskPath;
+    std::string EmissionTexturePath;
     std::string DistortionTexturePath;
     f32 DistortionStrength = 0.0f;
     core::Vec2 DistortionScrollPerSec{0.0f, 0.0f};

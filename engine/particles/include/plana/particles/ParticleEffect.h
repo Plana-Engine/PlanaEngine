@@ -34,6 +34,7 @@ enum class ParticleRendererType : u8 {
     Sprite = 0,
     Ribbon = 1,
     Mesh = 2,
+    Light = 3,
 };
 
 enum class ParticleLighting : u8 {
@@ -95,6 +96,7 @@ struct ParticleSpawnSphere {
 
 struct ParticleConeVelocity {
     core::Degrees AngleDeg{0.0f};
+    core::Degrees InnerAngleDeg{0.0f};
     ParticleRange SpeedMps{};
 };
 
@@ -179,6 +181,7 @@ struct ParticleRender {
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
     ParticleLighting Lighting = ParticleLighting::Unlit;
     f32 EmissiveNits = 0.0f;
+    f32 ExposureWeight = 1.0f;
     core::TexturePath Texture;
     ParticleSixWayLight SixWayLight{};
     ParticleFlipbook Flipbook{};
@@ -186,11 +189,16 @@ struct ParticleRender {
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScroll{0.0f, 0.0f};
     core::TexturePath AlphaMask;
+    core::TexturePath EmissionTexture;
     ParticleUvDistortion UvDistortion{};
     f32 RefractionStrength = 0.0f;
     i32 SortPriority = 0;
     core::MeshPath Mesh;
     core::MaterialPath Material;
+    f32 IntensityLm = 1000.0f;
+    f32 RangeM = 8.0f;
+    f32 ForwardOffsetM = 0.0f;
+    bool CastShadows = false;
 };
 
 struct ParticleEmitterDescription {

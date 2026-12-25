@@ -101,6 +101,9 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
         EmitBursts(Instance);
         EmitContinuous(Instance, FrameDeltaSec);
     }
+    for (ParticleEmitterState& State : Instance.States) {
+        State.SinceSpawnSec = State.FrameSpawnCount > 0u ? 0.0f : State.SinceSpawnSec + FrameDeltaSec;
+    }
     Instance.AgeSec += FrameDeltaSec;
     if (Instance.Detached) {
         Instance.DetachedAgeSec += FrameDeltaSec;

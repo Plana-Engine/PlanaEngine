@@ -550,6 +550,37 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
+void ExtractParticleLight(
+    render::RenderScene& Scene,
+    const particles::ParticleEffectInstance& Instance,
+    usize EmitterIndex,
+    f32 Exposure
+) {
+    const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[EmitterIndex];
+    const particles::ParticleEmitterState& State = Instance.States[EmitterIndex];
+    const f32 LifeFraction = State.SinceSpawnSec / std::max(Emitter.Lifetime.Sec.Max, 0.01f);
+    if (State.SpawnedTotal == 0u || LifeFraction >= 1.0f) {
+        return;
+    }
+    const core::Vec4 Color = Emitter.Color.Color.Max * Emitter.ColorOverLife.Color.Evaluate(LifeFraction);
+    const f32 IntensityLm = Emitter.Render.IntensityLm * Color.a;
+    if (!(IntensityLm > 0.0f)) {
+        return;
+    }
+    Scene.LocalLights.push_back(
+        render::RenderLocalLight{
+            .Type = render::RenderLocalLightType::Point,
+            .WorldPosition = Instance.Origin.Translated(Instance.Axis * Emitter.Render.ForwardOffsetM),
+            .Direction = Instance.Axis,
+            .Color = core::Vec3{Color},
+            .Intensity = world::light_units::CandelaFromLumens(IntensityLm) *
+                world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight),
+            .RangeM = Emitter.Render.RangeM,
+            .CastShadows = Emitter.Render.CastShadows,
+        }
+    );
+}
+
 void ExtractInstanceParticles(
     render::RenderScene& Scene,
     const particles::ParticleEffectInstance& Instance,
@@ -557,11 +588,18 @@ void ExtractInstanceParticles(
 ) {
     for (usize Index = 0; Index < Instance.States.size(); ++Index) {
         const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
+        if (Emitter.Render.Type == particles::ParticleRendererType::Light) {
+            ExtractParticleLight(Scene, Instance, Index, Exposure);
+            continue;
+        }
+        const f32 GlowExposure = world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight);
         render::RenderParticleEmitter Out{
             .Key = Instance.States[Index].RenderKey,
+            .EffectKey = Instance.States.front().RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .Origin = Instance.Origin,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
+            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
             .SpeedMps = core::Vec2{Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max},
             .LifetimeSec = core::Vec2{Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max},
@@ -587,7 +625,7 @@ void ExtractInstanceParticles(
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Min}).Value,
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Max}).Value,
                 },
-            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * Exposure,
+            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * GlowExposure,
             .Lit = Emitter.Render.Lighting == particles::ParticleLighting::Lit,
             .Additive = Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive,
             .RefractionStrength = Emitter.Render.RefractionStrength,
@@ -606,12 +644,14 @@ void ExtractInstanceParticles(
             .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
             .UvScrollPerSec = Emitter.Render.UvScroll,
             .AlphaMaskPath = Emitter.Render.AlphaMask.GetPath(),
+            .EmissionTexturePath = Emitter.Render.EmissionTexture.GetPath(),
             .DistortionTexturePath = Emitter.Render.UvDistortion.Texture.GetPath(),
             .DistortionStrength = Emitter.Render.UvDistortion.Strength,
             .DistortionScrollPerSec = Emitter.Render.UvDistortion.Scroll,
             .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.Texture.GetPath() : std::string{},
             .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
-            .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
+            .DissolveEdgeRadiance =
+                Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * GlowExposure),
             .Ribbon = Emitter.Render.Type == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.Render.SortPriority,
             .MeshPath = Emitter.Render.Type == particles::ParticleRendererType::Mesh ? Emitter.Render.Mesh.GetPath()

@@ -599,6 +599,10 @@ struct GpuParticleEmitter {
     Vec4 DissolveEdge = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 UvMotion = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 Distortion = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 EmissionBindless = InvalidBindlessIndex;
+    f32 ConeInnerHalfAngleRadians = 0.0f;
+    u32 FirstEffectEmitter = 0u;
+    u32 EffectEmitterCount = 0u;
 };
 
 struct GpuParticleSpawn {
