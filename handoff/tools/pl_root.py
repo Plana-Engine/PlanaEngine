@@ -2,6 +2,9 @@
 import sys,json,subprocess,os,glob,statistics as st; sys.path.insert(0,"scratch"); import cachecost as c; from PIL import Image
 exe,d,R,T=sys.argv[1:5]; VAR={"base":{}}
 BASE={"sun_shadow_map_resolution":2048,"local_shadow_atlas_resolution":4096,"force_mesh_lod":-1}
+# A mismatch between the executable and its shader folder hangs the GPU, and --no-validation hides it: check it first.
+_k=subprocess.run([os.path.abspath(f"{R}/build/windows-release/bin/{exe}.exe"),"--render","--frames","3","--width","320","--height","180","--scene",f"engine://local/scenes/city_alley/lookdev_{d}.scene.json"],cwd=R,capture_output=True,text=True,encoding="utf8",errors="replace",timeout=90)
+_o=_k.stdout+_k.stderr; assert _k.returncode==0 and "validation=true" in _o and "[ERROR]" not in _o,_o[-1500:]
 P=subprocess.Popen([os.path.abspath(f"{R}/build/windows-release/bin/{exe}.exe"),"--render","--no-validation","--no-hot-reload","--scene",f"engine://local/scenes/city_alley/lookdev_{d}.scene.json","--width","1920","--height","1080","--frames","0","--mcp"],cwd=R,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open("scratch/err.log","w"),text=True,encoding="utf8"); n=0
 def call(m,a):
   global n; n+=1; P.stdin.write(json.dumps({"jsonrpc":"2.0","id":n,"method":m,"params":a})+"\n"); P.stdin.flush()

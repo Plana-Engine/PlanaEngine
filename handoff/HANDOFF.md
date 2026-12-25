@@ -576,7 +576,17 @@ Seen, not fixed: blocky vertical streaks of ambient occlusion in the shade betwe
   push once, open the pull request with `pr/pr_bundle_a_ko.md`, auto-merge on.
 - Suite 1775 of 1775 on 0de1f93a3. Showcase: `tools/pages.py <root> <out>` captures its pages (RMSE to main at most 1.1).
 - GPU, each branch's own alley: day main 3.4, A 3.5 ms; night main 5.3, A 6.3 ms (`tools/pl_root.py`). Over the 6.0 ms limit until B.
-- Throwaway branch `claude/tmp-speed`: ten speed commits of B on A (277e078f8 4bd4c378d ea3c17825 f10f3178f 705177d49 3257797f3
-  0133f3c6b 78129d211 b2147da65 08b07d686), to see whether they can go first.
+- Throwaway branch `claude/next-b-speed`: ten speed commits of B on A (277e078f8 4bd4c378d ea3c17825 f10f3178f 705177d49 3257797f3
+  0133f3c6b 78129d211 b2147da65 08b07d686), the first part of B. Night 6.27 to 4.46 ms, day 3.53 to 2.85.
 - main reads asset schema 2: `recook.sh`, then the textures of `content/local/textures/city_alley`, the two wall materials and the sky.
   Do not run `keepmat.py` after a schema change: it puts back files of the old schema.
+
+## State of 2026-12-25 15:45 KST
+- Pull request A is https://github.com/Plana-Engine/PlanaEngine/pull/1164 (`claude/graphics-lighting`, head 3fdee4632), auto-merge on.
+- Owner approved round 40 (card 05:18Z "넣기"): e9a0466b4 goes into B; its three goldens are among the seven recorded once at the port.
+- B starts from `claude/next-b-speed` (ten speed commits on A before #1151), after #1141 is in main. No fifth pull request.
+- Night of A outside the GPU error window: 5.90 ms, day 3.50. To do: two or three clean repeats, one value in the text of #1164.
+- 13:52-14:03 KST: an old exe with newer shaders and --no-validation gave NVIDIA driver errors. `pl_root.py` now checks with validation first.
+- `/root/plana-checks` in WSL is shared with `wsl_checks.sh` of every worktree: touch it only under its lock. Its old `bin/content` (12-13)
+  makes the two content_check tests fail on a main with #1140; remove it under the lock once the coordinator agrees.
+- Next round: dark square blocks in the shadow between the two balls of lookdev_day (guess: ambient occlusion or contact shadow).
