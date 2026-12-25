@@ -1517,7 +1517,7 @@ namespace {
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
-            .CloudCoverage = Atmosphere->CloudCoverage,
+            .CloudCoverRatio = Atmosphere->CloudCoverRatio,
             .CloudWindMps = Atmosphere->CloudWindMps,
         };
         Drawn.SkyAtmosphere = Air;

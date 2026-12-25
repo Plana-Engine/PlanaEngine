@@ -317,7 +317,7 @@ GpuCloudLayer Renderer::ImplState::MakeCloudLayer(
     };
     return GpuCloudLayer{
         .SunShare = LightThroughAtmosphere(Atmosphere.HazeScale, GroundRadiusKm + CloudHeightKm, SunDirection.y),
-        .Coverage = Atmosphere.CloudCoverage,
+        .Coverage = Atmosphere.CloudCoverRatio,
         .PatternOffset =
             {PlaceInPattern(Camera.X, Atmosphere.CloudWindMps.x), PlaceInPattern(Camera.Z, Atmosphere.CloudWindMps.y)},
         .NoiseBindless = Ibl.CloudNoise.BindlessIndex,

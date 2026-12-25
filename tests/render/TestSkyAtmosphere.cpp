@@ -216,7 +216,7 @@ TEST_CASE("Clouds cover a part of the sky and move with the wind", "[render][sky
     const auto DrawWithClouds = [&](core::Vec2 WindMps) {
         Engine.GetWorld().AddOrReplace<render_extract::SkyAtmosphereComponent>(
             Sun,
-            render_extract::SkyAtmosphereComponent{.CloudCoverage = 0.5f, .CloudWindMps = WindMps}
+            render_extract::SkyAtmosphereComponent{.CloudCoverRatio = 0.5f, .CloudWindMps = WindMps}
         );
         for (u32 Frame = 0; Frame < 10u; ++Frame) {
             StepFrame(Engine);

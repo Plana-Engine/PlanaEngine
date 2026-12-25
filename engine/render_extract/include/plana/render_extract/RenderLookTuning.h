@@ -128,7 +128,7 @@ struct FogComponent {
 struct SkyAtmosphereComponent {
     f32 HazeScale = 1.0f;
     f32 GroundHeightM = 0.0f;
-    f32 CloudCoverage = 0.0f;
+    f32 CloudCoverRatio = 0.0f;
     core::Vec2 CloudWindMps{8.0f, 3.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

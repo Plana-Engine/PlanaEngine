@@ -1133,7 +1133,7 @@ const core::TypeDescriptor& SkyAtmosphereComponent::DescribeType() {
             .Range(0.0, 20000.0)
             .SliderRange(0.0, 4000.0)
             .Describe("Height of the world's y = 0 above the sea")
-            .Field("CloudCoverage", &Self::CloudCoverage)
+            .Field("CloudCoverRatio", &Self::CloudCoverRatio)
             .Range(0.0, 1.0)
             .Describe(
                 "How much of the sky a thin, flat layer of clouds covers: 0 = none, 0.5 = broken clouds. The clouds "
