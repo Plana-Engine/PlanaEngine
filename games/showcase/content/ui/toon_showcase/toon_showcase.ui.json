@@ -291,7 +291,7 @@
         },
         "Node": {
           "flex_direction": "Column",
-          "max_height": "620px",
+          "max_height": "740px",
           "overflow_y": "Scroll",
           "row_gap": "2px"
         },
