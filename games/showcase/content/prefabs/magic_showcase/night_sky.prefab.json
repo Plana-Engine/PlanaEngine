@@ -1,0 +1,65 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "night_sky",
+  "entities": [
+    {
+      "name": "MoonAndSky",
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            0.55,
+            0.7,
+            1
+          ],
+          "contact_shadow_length_m": 0.2,
+          "illuminance_lux": 14.0,
+          "shadow_max_distance_m": 95.0,
+          "shadow_normal_bias_m": 0.03
+        },
+        "Environment": {
+          "ground_color": [
+            0.02,
+            0.025,
+            0.04
+          ],
+          "sky_horizon_color": [
+            0.1,
+            0.16,
+            0.32
+          ],
+          "sky_luminance_nits": 3.0,
+          "sky_texture_path": "engine://skies/kloppenheim_02_puresky_2k",
+          "sky_zenith_color": [
+            0.02,
+            0.04,
+            0.12
+          ]
+        },
+        "Fog": {
+          "fog_albedo": [
+            0.8,
+            0.87,
+            1.0
+          ],
+          "fog_anisotropy": 0.55,
+          "fog_density_per_m": 0.0045,
+          "fog_enabled": true,
+          "fog_height_density_per_m": 0.014,
+          "fog_height_falloff_per_m": 0.28,
+          "fog_local_light_scatter_scale": 0.6,
+          "fog_max_distance_m": 120.0,
+          "fog_spot_beams_enabled": false
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Toon": {
+          "shading_ambient_scale": 0.6,
+          "shading_light_max_ratio": 0.33
+        },
+        "Transform": {}
+      }
+    }
+  ]
+}

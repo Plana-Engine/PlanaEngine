@@ -1,0 +1,119 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_74",
+  "entities": [
+    {
+      "name": "Piece74",
+      "components": {
+        "BreakAway": {
+          "delay_sec": 5.713,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+        },
+        "Collider": {
+          "enabled": false,
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_74",
+          "override_friction": 0.75,
+          "override_restitution": 0.08,
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_74"
+        },
+        "RigidBody": {
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [
+            3.72,
+            -0.34,
+            3.54
+          ],
+          "initial_linear_velocity_mps": [
+            0.84,
+            -0.53,
+            -1.01
+          ],
+          "mass_kg": 31.6
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Glow_seams_74",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece74"
+        },
+        "Grow": {
+          "delay_sec": 5.566,
+          "grow_sec": 0.02,
+          "hold_sec": 0.22,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.04
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_233"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    },
+    {
+      "name": "Glow_hot_74",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece74"
+        },
+        "Grow": {
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.28,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.5
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_155"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    }
+  ]
+}

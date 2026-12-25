@@ -1,0 +1,92 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "mage",
+  "entities": [
+    {
+      "name": "Mage",
+      "components": {
+        "Animator": {},
+        "HandIk": {},
+        "AnimationClipPlayer": {
+          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+        },
+        "Expression": {
+          "auto_blink_enabled": true
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://models/vroid_sample_a"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 1.2
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Cape",
+      "components": {
+        "ChildOf": {
+          "parent": "Mage"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/mage_cape/mage_cape"
+        },
+        "Sway": {
+          "pitch_deg": 3.0,
+          "speed_hz": 0.33,
+          "stretch_ratio": 0.1
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "CapeTrim",
+      "components": {
+        "ChildOf": {
+          "parent": "Cape"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/mage_cape/mage_cape/mesh_1"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}

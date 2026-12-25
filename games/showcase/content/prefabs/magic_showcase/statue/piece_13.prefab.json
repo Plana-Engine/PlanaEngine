@@ -1,0 +1,94 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_13",
+  "entities": [
+    {
+      "name": "Piece13",
+      "components": {
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_13"
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Glow_hot_13",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece13"
+        },
+        "Grow": {
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.71,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.35
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_94"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    },
+    {
+      "name": "Glow_warm_13",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece13"
+        },
+        "Grow": {
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 4.21,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.7
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_170"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    }
+  ]
+}

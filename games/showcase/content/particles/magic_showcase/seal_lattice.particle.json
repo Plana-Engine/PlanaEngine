@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "ink",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.5500000000000003
+        },
+        {
+          "type": "Size",
+          "m": 1.22
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": -24
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "facing": "Effect",
+        "sort_priority": -4,
+        "texture": "game://particles/textures/magic_showcase/seal_lattice_ink"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.94],
+              [0.27, 1],
+              [0.7850704225352112, 1],
+              [0.8350704225352112, 0.965],
+              [1, 1.17]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.01, 0.015, 0.03, 0.4]
+              ],
+              [
+                0.86,
+                [0.01, 0.015, 0.03, 0.4]
+              ],
+              [
+                0.95,
+                [0.01, 0.015, 0.03, 0]
+              ],
+              [
+                1,
+                [0.01, 0.015, 0.03, 0]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "aligned": true,
+          "edge_color": [1.0, 0.78, 0.45],
+          "edge_nits": 0.0,
+          "edge_width": 0.025,
+          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "amount": {
+            "over_life": [
+              [0, 0.97],
+              [0.27, 0],
+              [0.8450704225352113, 0],
+              [1, 0.55]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lattice",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.5500000000000003
+        },
+        {
+          "type": "Size",
+          "m": 1.22
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": -24
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 31,
+        "facing": "Effect",
+        "sort_priority": 1,
+        "texture": "game://particles/textures/magic_showcase/seal_lattice"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.94],
+              [0.27, 1],
+              [0.7850704225352112, 1],
+              [0.8350704225352112, 0.965],
+              [1, 1.17]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.92, 0.96, 1, 0.85]
+              ],
+              [
+                0.24300000000000002,
+                [0.92, 0.96, 1, 0.85]
+              ],
+              [
+                0.32,
+                [0.92, 0.96, 1, 1.25]
+              ],
+              [
+                0.45,
+                [0.92, 0.96, 1, 0.66]
+              ],
+              [
+                0.7950704225352112,
+                [0.92, 0.96, 1, 0.4]
+              ],
+              [
+                0.8330704225352112,
+                [0.92, 0.96, 1, 0.34]
+              ],
+              [
+                0.8450704225352113,
+                [0.92, 0.96, 1, 1.9]
+              ],
+              [
+                1,
+                [0.38, 0.72, 1, 0]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "aligned": true,
+          "edge_color": [1.0, 0.78, 0.45],
+          "edge_nits": 260,
+          "edge_width": 0.025,
+          "texture": "game://particles/textures/magic_showcase/seal_sweep",
+          "amount": {
+            "over_life": [
+              [0, 0.97],
+              [0.27, 0],
+              [0.8450704225352113, 0],
+              [1, 0.55]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,9 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/QuitAction.h"
+#include "plana/games/showcase/magic_showcase/FilmShots.h"
+#include "plana/games/showcase/magic_showcase/SpellCast.h"
+#include "plana/games/showcase/magic_showcase/TimedEffects.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
 #include "plana/games/showcase/material_showcase/UnitCamera.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
@@ -23,6 +26,9 @@ void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Comp
     RegisterAgedUnitsComponents(Components);
     RegisterUnitCameraComponents(Components);
     RegisterLevelVariantsComponents(Components);
+    RegisterSpellCastComponents(Components);
+    RegisterTimedEffectsComponents(Components);
+    RegisterFilmShotsComponents(Components);
     RegisterBagComponents(Components);
     RegisterScheduleComponents(Components);
     RegisterReportComponents(Components);
@@ -40,6 +46,9 @@ void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     RegisterAgedUnitsSystems(Systems);
     RegisterUnitCameraSystems(Systems);
     RegisterLevelVariantsSystems(Systems);
+    RegisterSpellCastSystems(Systems);
+    RegisterTimedEffectsSystems(Systems);
+    RegisterFilmShotsSystems(Systems);
     RegisterBagSystems(Systems);
     RegisterScheduleSystems(Systems);
     RegisterReportSystems(Systems);

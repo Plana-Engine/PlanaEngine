@@ -9,10 +9,14 @@ From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh,
   old_drill_press, bench_vice_01, metal_tool_chest, desk_lamp_arm_01, metal_toolbox, vintage_radio_transceiver,
   small_oil_can_01, oil_tin, can_rusted, screwdrivers_02, tongue_groove_pliers, measuring_tape_01, brass_blowtorch,
   retro_multimeter, lightbulb_01, handsaw_wood, cross_pein_hammer, adjustable_wrench, pliers, metal_jerrycan
+  boulder_01, and stone_chip (one stone of rock_moss_set_01)
+  broken_statue: gothic_statue, cut into 81 pieces with new inner faces; its moss color was reduced
+  ruined_nave and floor_slabs: shapes made for Plana Engine with the textures monastery_stone_floor, castle_wall_slates
+  and stone_tiles_02
 
 VRoid Studio sample models by pixiv, CC0 1.0, from https://opengameart.org/content/vroid-studio-cc0-models.
 Some textures were made smaller.
   avatar_mora (AvatarSample_D_Darkness), avatar_lumen (AvatarSample_F), avatar_flora (AvatarSample_G)
 
 Made for Plana Engine
-  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame
+  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame, mage_cape

@@ -1,0 +1,124 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "piece_68",
+  "entities": [
+    {
+      "name": "Piece68",
+      "components": {
+        "BreakAway": {
+          "delay_sec": 5.751,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json",
+          "trail": "game://particles/magic_showcase/piece_trail.particle.json"
+        },
+        "Collider": {
+          "enabled": false,
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_68",
+          "override_friction": 0.75,
+          "override_restitution": 0.08,
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_68"
+        },
+        "ParticleEffect": {
+          "effect_path": "",
+          "playback": "Continuous"
+        },
+        "RigidBody": {
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [
+            -0.46,
+            -2.25,
+            1.34
+          ],
+          "initial_linear_velocity_mps": [
+            0.67,
+            0.35,
+            -1.05
+          ],
+          "mass_kg": 197.8
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Glow_seams_68",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece68"
+        },
+        "Grow": {
+          "delay_sec": 5.585,
+          "grow_sec": 0.02,
+          "hold_sec": 0.2,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.04
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_227"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    },
+    {
+      "name": "Glow_hot_68",
+      "components": {
+        "ChildOf": {
+          "parent": "Piece68"
+        },
+        "Grow": {
+          "delay_sec": 5.707,
+          "grow_sec": 0.02,
+          "hold_sec": 0.29,
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "shrink_sec": 0.5
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_149"
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.001,
+            0.001,
+            0.001
+          ]
+        }
+      }
+    }
+  ]
+}

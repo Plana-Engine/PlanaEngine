@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "flash",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.09
+        },
+        {
+          "type": "Size",
+          "m": 7.0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 420,
+        "sort_priority": 6,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.0
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.8],
+              [0.4, 1],
+              [1, 1.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.45,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sparks_slow",
+      "max_particles": 110,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.7, 2.2]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 110,
+          "speed_mps": {
+            "random": [1.5, 14]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.014, 0.045]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.045
+      },
+      "spawn": {
+        "burst_count": 96,
+        "delay_sec": 0.15
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [0, -8, 0]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "DepthCollision",
+          "bounce": 0.35,
+          "friction": 0.3,
+          "lifetime_loss": 0.1,
+          "surface_thickness_m": 0.4
+        }
+      ]
+    },
+    {
+      "name": "bend",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.45
+        },
+        {
+          "type": "Size",
+          "m": 15
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Distortion",
+        "refraction_strength": 0.02,
+        "sort_priority": 7,
+        "texture": "game://particles/textures/magic_showcase/shockwave"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.15
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.06],
+              [0.35, 0.6],
+              [1, 1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 1]
+              ],
+              [
+                1,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "contact",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.2
+        },
+        {
+          "type": "Size",
+          "m": 9.0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 330,
+        "sort_priority": 6,
+        "texture": "game://particles/textures/magic_showcase/burst_flash_4x4",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 60,
+          "random_start_frame": false,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.8],
+              [1, 1.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 1]
+              ],
+              [
+                1,
+                [1, 1, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

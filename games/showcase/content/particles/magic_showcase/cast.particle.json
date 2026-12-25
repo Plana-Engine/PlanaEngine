@@ -1,0 +1,1863 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "wisps",
+      "max_particles": 40,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [1.2, 1.8]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.8
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.5, 0.9]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [-60, 60]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 16,
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/smoke_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "spawn": {
+        "delay_sec": 0.4,
+        "duration_sec": 2.4000000000000004,
+        "rate_per_sec": 14
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 1.2
+        },
+        {
+          "type": "Vortex",
+          "end_radius_m": 0.05,
+          "pull_mps2": 3,
+          "swirl_mps2": 3
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1.1],
+              [1, 0.25]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.4,
+                [0.13, 0.28, 1, 0.16]
+              ],
+              [
+                1,
+                [0.38, 0.72, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "halo",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.62
+        },
+        {
+          "type": "Size",
+          "m": 1.9
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 10,
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.42,
+                [0.13, 0.28, 1, 0.35]
+              ],
+              [
+                0.45,
+                [0.13, 0.28, 1, 0.8]
+              ],
+              [
+                0.72,
+                [0.13, 0.28, 1, 0.7]
+              ],
+              [
+                0.75,
+                [0.13, 0.28, 1, 1.6]
+              ],
+              [
+                0.87,
+                [0.13, 0.28, 1, 1.6]
+              ],
+              [
+                0.92,
+                [0.13, 0.28, 1, 0.12]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0.12]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "core",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.62
+        },
+        {
+          "type": "Size",
+          "m": 0.21
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 46,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.06],
+              [0.13, 0.36],
+              [0.41, 0.32],
+              [0.44, 0.7],
+              [0.71, 0.66],
+              [0.74, 1.1],
+              [0.86, 1.18],
+              [0.92, 0.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.5]
+              ],
+              [
+                0.9,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "release_sparks",
+      "max_particles": 64,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.3, 0.8]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 48,
+          "speed_mps": {
+            "random": [1.0, 16]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.002, 0.007]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 240,
+        "sort_priority": 3,
+        "velocity_stretch_sec": 0.012
+      },
+      "spawn": {
+        "burst_count": 64,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 30.0
+        },
+        {
+          "type": "Acceleration",
+          "mps2": [0, -3, 0]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 3
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.25,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                0.6,
+                [0.13, 0.28, 1, 0.8]
+              ],
+              [
+                1,
+                [0.36, 0.16, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "release_glow",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.22
+        },
+        {
+          "type": "Size",
+          "m": 1.7
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 38,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.25,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                0.6,
+                [0.13, 0.28, 1, 0.8]
+              ],
+              [
+                1,
+                [0.36, 0.16, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "release_dust",
+      "max_particles": 9,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.5, 1.0]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 26,
+          "speed_mps": {
+            "random": [3.0, 12.0]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.35, 0.8]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [0.26, 0.3, 0.4, 0.05],
+              [0.36, 0.4, 0.5, 0.12]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [-30, 30]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "lighting": "Lit",
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/smoke_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "spawn": {
+        "burst_count": 9,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 2.6
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.5],
+              [1, 2.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 0]
+              ],
+              [
+                0.1,
+                [1, 1, 1, 1]
+              ],
+              [
+                1,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "inflow",
+      "max_particles": 260,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.42, 0.62]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.0
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [0.0, 0.12]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.01, 0.022]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.085
+      },
+      "spawn": {
+        "delay_sec": 0.6,
+        "duration_sec": 2.45,
+        "rate_per_sec": 80
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 1.1
+        },
+        {
+          "type": "Vortex",
+          "end_radius_m": 0.05,
+          "pull_mps2": 17,
+          "swirl_mps2": 4.0
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.2,
+                [0.13, 0.28, 1, 0.8]
+              ],
+              [
+                0.7,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "gold_inflow",
+      "max_particles": 90,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.42, 0.62]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.1
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [0.0, 0.12]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.008, 0.016]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 240,
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.07
+      },
+      "spawn": {
+        "delay_sec": 0.8,
+        "duration_sec": 2.45,
+        "rate_per_sec": 24
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 1.1
+        },
+        {
+          "type": "Vortex",
+          "end_radius_m": 0.05,
+          "pull_mps2": 15,
+          "swirl_mps2": 4.5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 0.62, 0.25, 0]
+              ],
+              [
+                0.2,
+                [1, 0.62, 0.25, 0.9]
+              ],
+              [
+                1,
+                [0.92, 0.96, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "swirl",
+      "max_particles": 30,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.35, 0.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.26, 0.46]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [260, 420]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 30,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/wisp_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "spawn": {
+        "delay_sec": 0.8,
+        "duration_sec": 2.2,
+        "rate_per_sec": 22
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1.2],
+              [1, 0.5]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.3,
+                [0.13, 0.28, 1, 1.0]
+              ],
+              [
+                0.7,
+                [0.38, 0.72, 1, 0.6]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "arcs",
+      "max_particles": 10,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.05, 0.11]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.05
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.38, 0.72]
+          }
+        },
+        {
+          "type": "Rotation",
+          "speed_deg_per_sec": 0,
+          "angle_deg": {
+            "random": [0, 360]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 130,
+        "sort_priority": 4,
+        "texture": "game://particles/textures/magic_showcase/arcs_4x4",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 0.01,
+          "random_start_frame": true,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "delay_sec": 1.85,
+        "duration_sec": 1.35,
+        "rate_per_sec": 13
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0.2]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rays",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.72
+        },
+        {
+          "type": "Size",
+          "m": 1.25
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 40
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 60,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/burst_rays"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 2.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.3],
+              [0.9, 1],
+              [1, 0.4]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.38, 0.72, 1, 0]
+              ],
+              [
+                0.7,
+                [0.38, 0.72, 1, 0.55]
+              ],
+              [
+                0.92,
+                [0.85, 0.93, 1, 0.9]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_0",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 1.1
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 40,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.65
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.5],
+              [0.2, 1],
+              [1, 0.8]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.7]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_0",
+      "max_particles": 40,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.25, 0.7]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [1.2, 4.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.005, 0.013]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 320,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "spawn": {
+        "burst_count": 10,
+        "delay_sec": 0.65
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 6
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.4,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_1",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 1.7
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 50,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 1.6500000000000001
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.5],
+              [0.2, 1],
+              [1, 0.8]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.7]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_1",
+      "max_particles": 40,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.25, 0.7]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [1.2, 4.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.005, 0.013]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 320,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "spawn": {
+        "burst_count": 20,
+        "delay_sec": 1.6500000000000001
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 6
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.4,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_2",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 2.6
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 60,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 2.75
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.5],
+              [0.2, 1],
+              [1, 0.8]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.7]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_2",
+      "max_particles": 40,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.25, 0.7]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [1.2, 4.5]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.005, 0.013]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 320,
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "spawn": {
+        "burst_count": 34,
+        "delay_sec": 2.75
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 6
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.4,
+                [0.38, 0.72, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "orb",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.62
+        },
+        {
+          "type": "Size",
+          "m": 0.66
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 46
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 85,
+        "sort_priority": 4,
+        "texture": "game://particles/textures/magic_showcase/orb_4x4",
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 15,
+          "random_start_frame": false,
+          "rows": 4
+        }
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.06],
+              [0.13, 0.36],
+              [0.41, 0.32],
+              [0.44, 0.7],
+              [0.71, 0.66],
+              [0.74, 1.1],
+              [0.86, 1.18],
+              [0.92, 0.2]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.08,
+                [0.85, 0.93, 1, 0.7]
+              ],
+              [
+                0.86,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.92,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stream",
+      "max_particles": 8,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.62, 0.78]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [2.1, 2.6]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [150, 230]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 26,
+        "facing": "Effect",
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "delay_sec": 0.5,
+        "duration_sec": 2.55,
+        "rate_per_sec": 4.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.4, 0.66],
+              [0.75, 0.3],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.22,
+                [0.38, 0.72, 1, 0.75]
+              ],
+              [
+                0.75,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stream_gold",
+      "max_particles": 4,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.7, 0.85]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [2.3, 2.7]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [130, 200]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 20,
+        "facing": "Effect",
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "delay_sec": 0.9,
+        "duration_sec": 2.2,
+        "rate_per_sec": 1.8
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.4, 0.66],
+              [0.75, 0.3],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 0.62, 0.25, 0]
+              ],
+              [
+                0.25,
+                [1, 0.62, 0.25, 0.8]
+              ],
+              [
+                0.8,
+                [0.85, 0.93, 1, 0.9]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "gulp_0",
+      "max_particles": 3,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.46
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [2.2, 2.7]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [240, 330]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 26,
+        "facing": "Effect",
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.21000000000000002
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.4, 0.7],
+              [0.75, 0.34],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.22,
+                [0.38, 0.72, 1, 0.75]
+              ],
+              [
+                0.75,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "gulp_1",
+      "max_particles": 3,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.46
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [2.2, 2.7]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [240, 330]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 30,
+        "facing": "Effect",
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "burst_count": 2,
+        "delay_sec": 1.21
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.4, 0.7],
+              [0.75, 0.34],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.22,
+                [0.38, 0.72, 1, 0.75]
+              ],
+              [
+                0.75,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "gulp_2",
+      "max_particles": 3,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.46
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [2.2, 2.7]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [240, 330]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 34,
+        "facing": "Effect",
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "burst_count": 3,
+        "delay_sec": 2.31
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [0.4, 0.7],
+              [0.75, 0.34],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.22,
+                [0.38, 0.72, 1, 0.75]
+              ],
+              [
+                0.75,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "needle",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.2
+        },
+        {
+          "type": "Size",
+          "m": 0.34
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 520,
+        "sort_priority": 6,
+        "texture": "game://particles/textures/magic_showcase/glow"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.41
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1.6],
+              [0.3, 0.8],
+              [1, 0.55]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 0]
+              ],
+              [
+                0.25,
+                [0.85, 0.93, 1, 0.8]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "pinch_star",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.2
+        },
+        {
+          "type": "Size",
+          "m": 1.5
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 20,
+          "speed_deg_per_sec": 70
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 95,
+        "sort_priority": 5,
+        "texture": "game://particles/textures/magic_showcase/burst_rays"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.41
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1.2],
+              [0.4, 0.55],
+              [1, 0.95]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.38, 0.72, 1, 0]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.5]
+              ],
+              [
+                0.9,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "last_gulp",
+      "max_particles": 3,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.26, 0.34]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [1.0, 1.5]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [420, 560]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 62,
+        "facing": "Effect",
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/inflow"
+      },
+      "spawn": {
+        "burst_count": 3,
+        "delay_sec": 3.24
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 1],
+              [1, 0.1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.9]
+              ],
+              [
+                0.85,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                1,
+                [0.85, 0.93, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "push",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.2
+        },
+        {
+          "type": "Size",
+          "m": 2.4
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 48,
+        "facing": "Effect",
+        "sort_priority": 3,
+        "texture": "game://particles/textures/magic_showcase/shockwave"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.15],
+              [0.35, 0.8],
+              [1, 1.25]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.4,
+                [0.38, 0.72, 1, 0.7]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

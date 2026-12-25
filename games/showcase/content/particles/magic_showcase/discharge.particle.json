@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "channel",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.17
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 0,
+          "speed_mps": 1.0
+        },
+        {
+          "type": "Size",
+          "m": 2.3
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 115,
+        "sort_priority": 5,
+        "texture": "game://particles/textures/magic_showcase/discharge_4x1",
+        "velocity_stretch_sec": 6.2,
+        "flipbook": {
+          "columns": 4,
+          "frames_per_sec": 24,
+          "random_start_frame": false,
+          "rows": 1
+        }
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 1]
+              ],
+              [
+                1,
+                [1, 1, 1, 1]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

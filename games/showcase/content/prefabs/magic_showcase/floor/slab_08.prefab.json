@@ -1,0 +1,41 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "slab_08",
+  "entities": [
+    {
+      "name": "Slab8",
+      "components": {
+        "BreakAway": {
+          "delay_sec": 5.763,
+          "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
+        },
+        "Collider": {
+          "enabled": false,
+          "mesh_asset_path": "game://models/floor_slabs/floor_slabs/mesh_8",
+          "override_friction": 0.8,
+          "override_restitution": 0.05,
+          "shape": "ConvexHull"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/floor_slabs/floor_slabs/mesh_8"
+        },
+        "RigidBody": {
+          "enabled": false,
+          "initial_angular_velocity_rad_per_sec": [
+            -1.66,
+            -1.0,
+            0.98
+          ],
+          "initial_linear_velocity_mps": [
+            -1.27,
+            4.43,
+            -2.15
+          ],
+          "mass_kg": 483.0
+        },
+        "Transform": {}
+      }
+    }
+  ]
+}
