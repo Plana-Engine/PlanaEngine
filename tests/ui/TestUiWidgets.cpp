@@ -369,7 +369,7 @@ TEST_CASE("Checkbox and slider styles name panel styles that exist", "[ui][widge
     const auto Read = [](std::string_view Text) {
         const core::Json Panels = Parse(R"({"palette": {"white": [1, 1, 1, 1]},
                                              "panel_styles": {"box": {"background_color": "white"}}})");
-        return ui::UiStyles::FromJson(std::vector<core::Json>{Panels, Parse(Text)});
+        return test::ReadUiStyles(std::vector<core::Json>{Panels, Parse(Text)});
     };
     const core::Result<ui::UiStyles> Good = Read(R"({
       "checkbox_styles": {"check": {"box": "box", "check": "box", "box_size_pixels": 40}},
@@ -388,7 +388,7 @@ TEST_CASE("Scroll bar styles name panel styles that exist", "[ui][widgets][style
     const auto Read = [](std::string_view Text) {
         const core::Json Panels = Parse(R"({"palette": {"white": [1, 1, 1, 1]},
                                              "panel_styles": {"box": {"background_color": "white"}}})");
-        return ui::UiStyles::FromJson(std::vector<core::Json>{Panels, Parse(Text)});
+        return test::ReadUiStyles(std::vector<core::Json>{Panels, Parse(Text)});
     };
     const core::Result<ui::UiStyles> Good = Read(R"({"scroll_bar_styles": {"bar": {
       "track": "box", "thumb": "box", "thumb_dragged": "box", "width_pixels": 12, "min_thumb_pixels": 40}}})");

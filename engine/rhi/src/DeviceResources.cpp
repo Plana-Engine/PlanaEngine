@@ -172,6 +172,7 @@ BufferHandle CreateBufferWithUsage(
         return {};
     }
     Buffer.MappedData = AllocationInfo.pMappedData;
+    SetDebugName(State, VK_OBJECT_TYPE_BUFFER, Buffer.Buffer, Description.DebugName);
 
     if ((Usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0) {
         const VkBufferDeviceAddressInfo AddressInfo{
@@ -232,6 +233,7 @@ bool Device::UploadBufferData(
     );
     const bool Uploaded =
         UploadBufferData(Staging, Data, SizeBytes) && RecordBeforeFrame([&](CommandList& Command) {
+            ++Impl->UploadCount;
             Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
             Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
         });
@@ -293,6 +295,8 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
         DestroyObject(*Impl, std::move(Texture));
         return {};
     }
+    SetDebugName(*Impl, VK_OBJECT_TYPE_IMAGE, Texture.Image, Description.DebugName);
+    SetDebugName(*Impl, VK_OBJECT_TYPE_IMAGE_VIEW, Texture.View, Description.DebugName);
     return Impl->Textures.Add(std::move(Texture));
 }
 
@@ -351,6 +355,7 @@ bool Device::UploadTextureSubresources(
     }
     if (Uploaded) {
         Uploaded = RecordBeforeFrame([&](CommandList& Command) {
+            ++Impl->UploadCount;
             Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
             for (usize Index = 0; Index < Slices.size(); ++Index) {
                 Command.CopyBufferToTextureSubresource(
@@ -424,6 +429,7 @@ SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
         return {};
     }
 
+    SetDebugName(*Impl, VK_OBJECT_TYPE_SAMPLER, Sampler, Description.DebugName);
     return Impl->Samplers.Add(SamplerObject{.Sampler = Sampler, .Description = Description});
 }
 
@@ -454,6 +460,7 @@ ShaderHandle Device::CreateShader(
         return {};
     }
 
+    SetDebugName(*Impl, VK_OBJECT_TYPE_SHADER_MODULE, Module, std::string(DebugName));
     return Impl->Shaders.Add(
         ShaderObject{
             .Module = Module,

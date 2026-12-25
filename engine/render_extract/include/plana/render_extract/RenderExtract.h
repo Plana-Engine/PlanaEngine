@@ -57,7 +57,6 @@ public:
     struct Sources {
         const RenderExtractConfig& Config;
         const platform::VirtualFileSystem& Vfs;
-        const u64& FramesExecuted;
         const u64& SimTicksExecuted;
         const u64& HotReloadEventsApplied;
         const platform::Platform& PlatformLayer;

@@ -68,6 +68,7 @@ struct AnimatorRuntimeComponent {
     std::vector<f32> BlendWeightsLeading;
     TurnAroundState TurnAround;
     bool RagdollDriven = false;
+    u32 TeleportSerial = 0;  // of the entity's Transform at the last evaluation
 
     RootMotionDelta PendingRootMotion{};
 

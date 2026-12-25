@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -289,7 +290,7 @@ TEST_CASE(
         REQUIRE(WindowRuntime.IsGraphicsActive());
         REQUIRE(WindowRuntime.TryGetRenderer()->GetDevice().HasSwapchain());
 
-        const auto WinStats = WindowRuntime.Run();
+        const plana::runtime::RuntimeStats WinStats = plana::test::ValueOf(WindowRuntime.Run());
         REQUIRE(WinStats.FramesExecuted == 5);
 
         const auto WindowValidationStats = WindowRuntime.TryGetRenderer()->GetDevice().GetValidationStats();

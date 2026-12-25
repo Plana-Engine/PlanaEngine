@@ -60,8 +60,7 @@
           "parent": "label"
         },
         "Text": {
-          "key": "item.compass",
-          "style": "min_label"
+          "key": "item.compass"
         },
         "TextLayout": {
           "line_break": "NoWrap"

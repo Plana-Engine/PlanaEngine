@@ -101,8 +101,7 @@ struct WorkbenchResource {
     bool CanBuild = false;
     bool Built = false;
     bool Short = false;
-    core::Degrees RingRight{};
-    core::Degrees RingLeft{};
+    f32 HeldRatio = 0.0f;
     u32 Selections = 0;
     u32 Builds = 0;
 

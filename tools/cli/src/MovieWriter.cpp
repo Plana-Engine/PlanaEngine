@@ -308,7 +308,13 @@ core::Result<MovieWriteSummary> WriteMovie(runtime::Runtime& EngineRuntime, cons
     }
     const u64 TotalFrames = Options.WarmupFrames + Options.Frames;
     for (u64 FrameNumber = 0; FrameNumber < TotalFrames; ++FrameNumber) {
-        if (!EngineRuntime.StepFrame()) {
+        core::Result<runtime::FrameEnd> Ended = EngineRuntime.StepFrame();
+        if (!Ended) {
+            return core::Fail(
+                std::move(Ended).error().WithContext(std::format("frame {} of {}", FrameNumber, TotalFrames))
+            );
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
             return core::Fail(
                 core::ErrorCode::Cancelled,
                 std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames)

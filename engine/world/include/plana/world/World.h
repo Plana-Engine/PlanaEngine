@@ -7,6 +7,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <queue>
 #include <set>
 #include <span>
@@ -518,6 +519,14 @@ public:
         return std::exchange(Queue.Entries, {});
     }
 
+    // For a request that makes sense once a tick: the last one counts, and a warning names it when others came before.
+    template <ReflectableRequest RequestType>
+    [[nodiscard]] std::optional<RequestType> TakeLastRequest() {
+        WarnAboutOverruledRequests(GetEventQueue<RequestType>());
+        std::vector<RequestType> Requests = TakeRequests<RequestType>();
+        return Requests.empty() ? std::nullopt : std::optional(std::move(Requests.back()));
+    }
+
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
@@ -1013,6 +1022,7 @@ private:
             WaitedOneTickCount = Source.WaitedOneTickCount;
         }
     };
+    static void WarnAboutOverruledRequests(const IEventQueue& Requests);
     template <typename EventType>
     EventQueue<EventType>& GetEventQueue() {
         std::unique_ptr<IEventQueue>& Queue = EventQueues[std::type_index(typeid(EventType))];

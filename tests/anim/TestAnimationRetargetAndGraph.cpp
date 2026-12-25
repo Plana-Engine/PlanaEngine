@@ -533,6 +533,41 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     CHECK(WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActiveState == anim::LocomotionAnimationState::Grounded);
 }
 
+TEST_CASE("A one-shot action whose clip did not load still ends", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-action-failed-clip");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Engine.GetAnimationEngine().GetAnimationGraphs(),
+            Engine.GetVfs(),
+            test::BlendSpaceGraph,
+            core::Json{{"states", {{"Rolling", {{"clip", "engine://test_graph/missing_clip"}}}}}}
+        )
+    );
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Rolling"_id});
+    usize Finished = 0;
+    for (i32 Tick = 0; Tick < 10; ++Tick) {
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+        for (const auto& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
+            Finished += Notify.EventName == "StateFinished:Rolling"_id ? 1u : 0u;
+        }
+    }
+    CHECK(Finished == 1u);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName.IsEmpty());
+}
+
 TEST_CASE("A state plays clips that were loaded before it; an action the graph does not have is ignored", "[anim]") {
     using namespace plana;
 
@@ -1235,6 +1270,70 @@ TEST_CASE(
     CHECK(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Retargeted"), Kick));
     // The rig's own clip (a VMD) leaves its IK chain on, as MMD does: the leg goes back to the IK bone.
     CHECK_FALSE(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Own"), Kick));
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("A clip whose source avatar cannot be found is not played by joint index", "[anim][retarget]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    constexpr std::string_view SkeletonPath = "engine://test_missing_source/target_skeleton";
+    constexpr std::string_view ClipPath = "engine://test_missing_source/anim_Lean";
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.ContentHash = core::Uuid{9u, 9u};
+    Skeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "Hips",
+            .ParentIndex = -1,
+            .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
+        }
+    );
+    Assets.RegisterMemorySkeleton(SkeletonPath, std::move(Skeleton));
+
+    const core::Quat Lean = glm::angleAxis(0.6f, core::Vec3{1.0f, 0.0f, 0.0f});
+    asset::AnimationAssetData Clip{};
+    Clip.ClipName = "Lean";
+    Clip.SourceAvatarPath = "engine://test_missing_source/no_such_model/avatar";
+    Clip.DurationSec = 1.0f;
+    Clip.KeyframeTimes = {0.0f, 1.0f};
+    Clip.KeyframeValues = {Lean.x, Lean.y, Lean.z, Lean.w, Lean.x, Lean.y, Lean.z, Lean.w};
+    Clip.Channels.push_back(
+        asset::AnimationChannelBinaryDescription{
+            .TargetJointIndex = 0u,
+            .TargetProperty = asset::AnimationTargetProperty::Rotation,
+            .Interpolation = asset::AnimationInterpolation::Linear,
+            .SampleCount = 2u,
+            .FirstTimeIndex = 0u,
+            .FirstValueIndex = 0u,
+        }
+    );
+    Assets.RegisterMemoryAnimation(ClipPath, std::move(Clip));
+
+    anim::AnimationEngine Animation;
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("Target");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath = core::SkeletonPath(SkeletonPath);
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = core::AnimationClipPath(ClipPath);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+
+    const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
+    REQUIRE(Matrices.size() == 1u);
+    const core::Quat Shown = glm::quat_cast(Matrices[0]);
+    CHECK(std::abs(glm::dot(Shown, core::Quat{1.0f, 0.0f, 0.0f, 0.0f})) > 0.99999f);
 
     Assets.Shutdown();
     Jobs.Shutdown();

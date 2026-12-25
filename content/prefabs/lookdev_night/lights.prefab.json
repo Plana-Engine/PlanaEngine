@@ -23,9 +23,9 @@
         },
         "Environment": {
           "ground_color": [0.05, 0.05, 0.06],
-          "sky_horizon_color": [0.08, 0.1, 0.2],
-          "sky_luminance_nits": 0.5,
-          "sky_zenith_color": [0.02, 0.04, 0.12]
+          "sky_horizon_color": [0.04, 0.13, 0.34],
+          "sky_luminance_nits": 4.0,
+          "sky_zenith_color": [0.008, 0.028, 0.085]
         },
         "Tag": {
           "tag": "Environment"

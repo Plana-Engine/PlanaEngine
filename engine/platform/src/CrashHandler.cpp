@@ -61,6 +61,7 @@ struct CrashHandlerGlobals {
     std::mutex Mutex;
     std::filesystem::path ReportDirectory;
     std::string ExecutableStem;
+    std::string Note;
     std::optional<ProcessLaunchRequest> Relaunch;
     bool Installed = false;
     std::atomic<bool> Handling{false};
@@ -84,6 +85,19 @@ std::filesystem::path MakeReportBasePath() {
     std::filesystem::create_directories(Directory, Error);
     const auto Now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
+}
+
+std::string DescribeCrash(const std::string& Reason) {
+    std::string Note;
+    {
+        std::scoped_lock Lock(GetGlobals().Mutex);
+        Note = GetGlobals().Note;
+    }
+    return std::format(
+        "[FATAL][Crash] {}\n{}[FATAL][Crash] callstack:\n",
+        Reason,
+        Note.empty() ? std::string() : std::format("[FATAL][Crash] {}\n", Note)
+    );
 }
 
 void PrintToStandardError(const std::string& Text) {
@@ -319,7 +333,7 @@ void ReportCrash(const std::string& Reason, const std::vector<DWORD64>& Frames, 
     DumpPath += ".dmp";
     const core::Result<void> DumpWritten = WriteMinidumpFile(DumpPath, Exception);
 
-    std::string Report = std::format("[FATAL][Crash] {}\n[FATAL][Crash] callstack:\n{}", Reason, FormatFrames(Frames));
+    std::string Report = DescribeCrash(Reason) + FormatFrames(Frames);
     if (DumpWritten) {
         Report += std::format("[FATAL][Crash] minidump: {}\n", PathToUtf8(DumpPath));
     } else {
@@ -424,7 +438,7 @@ void OnFatalSignal(i32 Signal) {
         const std::filesystem::path BasePath = MakeReportBasePath();
         std::filesystem::path TextPath = BasePath;
         TextPath += ".txt";
-        const std::string Header = std::format("[FATAL][Crash] {}\n[FATAL][Crash] callstack:\n", Reason);
+        const std::string Header = DescribeCrash(Reason);
         const std::string Footer = std::format(
             "[FATAL][Crash] report: {}\n[FATAL][Crash] frames are module(+offset); "
             "`addr2line -f -C -e <module> <offset>` gives function and line\n",
@@ -525,6 +539,12 @@ std::string GetCrashReportDirectory() {
     CrashHandlerGlobals& Globals = GetGlobals();
     std::scoped_lock Lock(Globals.Mutex);
     return Globals.Installed ? PathToUtf8(Globals.ReportDirectory) : std::string();
+}
+
+void SetCrashReportNote(std::string Note) {
+    CrashHandlerGlobals& Globals = GetGlobals();
+    std::scoped_lock Lock(Globals.Mutex);
+    Globals.Note = std::move(Note);
 }
 
 void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request) {

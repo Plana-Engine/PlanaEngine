@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "PrefabVariant.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/PathText.h"
@@ -252,17 +253,15 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
 
 }  // namespace
 
-core::Result<PrefabTemplate> ReadPrefabJson(
+core::Result<PrefabTemplate> CheckWholePrefab(
     const World& ComponentSource,
     const core::PrefabPath& Path,
-    const core::Json& FileJson
+    WholePrefab Whole
 ) {
-    core::Json RootJson = FileJson;
-    if (core::Result<void> Resolved = SceneSerializer::ResolveFileNames(ComponentSource, RootJson); !Resolved) {
-        return core::Fail(std::move(Resolved).error());
-    }
+    const core::Json& RootJson = Whole.Document;
     PrefabTemplate Parsed;
     Parsed.Path = Path;
+    Parsed.Bases = std::move(Whole.Bases);
     std::vector<PrefabEntity> Entities;
     if (core::Result<void> Read = ReadEntities(RootJson, Entities, Parsed.RequiredGameModule); !Read) {
         return core::Fail(std::move(Read).error());
@@ -283,6 +282,15 @@ core::Result<PrefabTemplate> ReadPrefabJson(
     Parsed.Entities = SortParentsFirst(std::move(Entities));
     Parsed.ContentHash = core::HashString64(core::ToCanonicalJsonText(RootJson));
     return Parsed;
+}
+
+core::Result<PrefabTemplate> ReadPrefabJson(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Path,
+    const core::Json& FileJson
+) {
+    return ReadTemplate(ComponentSource, MakePrefabFileReader(Files), Path, FileJson);
 }
 
 core::Result<PrefabTemplate> ReadPrefabFile(
@@ -306,7 +314,7 @@ core::Result<PrefabTemplate> ReadPrefabFile(
     if (!Root) {
         return core::Fail(Root.error().WithContext("prefab"));
     }
-    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Path, *Root);
+    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Vfs, Path, *Root);
     if (!Read) {
         return core::Fail(std::move(Read).error().WithContext(std::format("prefab '{}'", Path.GetPath())));
     }
@@ -360,6 +368,13 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
     return Description;
 }
 
+bool PrefabLibrary::Contains(std::string_view Path) const {
+    return Templates.contains(Path) ||
+        std::ranges::any_of(Templates | std::views::values, [Path](const auto& Template) {
+               return std::ranges::contains(Template->Bases, Path, &core::PrefabPath::GetPath);
+           });
+}
+
 core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::GetOrLoad(
     const World& ComponentSource,
     const core::PrefabPath& Path
@@ -380,6 +395,9 @@ core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::GetOrLoad(
     std::shared_ptr<const PrefabTemplate> Shared = std::make_shared<const PrefabTemplate>(*std::move(Loaded));
     Templates.emplace(Path.GetPath(), Shared);
     NewlyReadPaths.push_back(Path.GetPath());
+    for (const core::PrefabPath& Base : Shared->Bases) {
+        NewlyReadPaths.push_back(Base.GetPath());
+    }
     return Shared;
 }
 

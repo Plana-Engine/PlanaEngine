@@ -12,6 +12,54 @@
 #include "EditorShell.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorTimelineItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorTimelineItem>("One block of an Editor timeline track")
+            .Field("Template", &EditorTimelineItem::Template)
+            .Field("Left", &EditorTimelineItem::Left)
+            .Field("Top", &EditorTimelineItem::Top)
+            .Field("Width", &EditorTimelineItem::Width)
+            .Field("Label", &EditorTimelineItem::Label)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorTimelineResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorTimelineResource>("What the Timeline page shows")
+            .Field("Fraction", &EditorTimelineResource::Fraction)
+            .Field("Playhead", &EditorTimelineResource::Playhead)
+            .Field("Text", &EditorTimelineResource::Text)
+            .Field("Note", &EditorTimelineResource::Note)
+            .Field("PlayIcon", &EditorTimelineResource::PlayIcon)
+            .Field("Marks", &EditorTimelineResource::Marks)
+            .Field("Tracks", &EditorTimelineResource::Tracks)
+            .Field("Items", &EditorTimelineResource::Items)
+            .Field("ScrollShown", &EditorTimelineResource::ScrollShown)
+            .Field("Scroll", &EditorTimelineResource::Scroll)
+            .Build();
+    return Descriptor;
+}
+
+ShellPanel TimelinePanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.timeline_scrub"_id,
+        "editor.timeline_scroll"_id,
+        "editor.timeline_to_start"_id,
+        "editor.timeline_step_back"_id,
+        "editor.timeline_play"_id,
+        "editor.timeline_step_forward"_id,
+        "editor.timeline_to_end"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/timeline.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorTimelineResource>,
+        .Actions = Actions,
+    };
+}
+
 namespace {
 
 constexpr std::string_view MomentItem = "engine://editor/ui/timeline_rows/moment.ui.json";
@@ -55,12 +103,12 @@ std::vector<EditorTimelineItem> ListMarks(f64 StartSec, f64 WindowSec) {
 }
 
 // One row per track, and the blocks inside the shown window in one list, each moved down to its track's row.
-void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 StartSec, f64 WindowSec, EditorShellResource& State) {
-    State.TimelineTracks.clear();
-    State.TimelineItems.clear();
+void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 StartSec, f64 WindowSec, EditorTimelineResource& State) {
+    State.Tracks.clear();
+    State.Items.clear();
     const f64 EndSec = StartSec + WindowSec;
     for (usize Row = 0; Row < Tracks.size(); ++Row) {
-        State.TimelineTracks.push_back(EditorTimelineItem{.Label = Tracks[Row].Name});
+        State.Tracks.push_back(EditorTimelineItem{.Label = Tracks[Row].Name});
         const std::string Top = std::format("{:.0f}px", (static_cast<f64>(Row) * TrackPitchPixels) + BlockInsetPixels);
         for (const TimelineItem& Item : Tracks[Row].Items) {
             if (Item.EndSec < StartSec || Item.StartSec > EndSec) {
@@ -68,7 +116,7 @@ void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 StartSec, f64 Win
             }
             const bool Moment = Item.EndSec <= Item.StartSec;
             const f64 ShownStart = std::max(Item.StartSec, StartSec);
-            State.TimelineItems.push_back(
+            State.Items.push_back(
                 EditorTimelineItem{
                     .Template = Moment ? std::string(MomentItem) : std::string(),
                     .Left = Percent((ShownStart - StartSec) / WindowSec),
@@ -93,7 +141,7 @@ f64 TimelinePanel::ClampStart(f64 StartSec) const {
     return std::clamp(StartSec, 0.0, std::max(0.0, Shown.LengthSec - GetWindowSec()));
 }
 
-void TimelinePanel::Update(const TimelineView& View, EditorShellResource& State) {
+void TimelinePanel::Update(const TimelineView& View, EditorTimelineResource& State) {
     const bool TimeMoved = View.TimeSec != Shown.TimeSec;
     const bool TracksChanged = View.LengthSec != Shown.LengthSec || View.Tracks != Shown.Tracks;
     if (TracksChanged) {
@@ -116,20 +164,20 @@ void TimelinePanel::Update(const TimelineView& View, EditorShellResource& State)
 
     const f64 ShownSec = DraggedSec.value_or(View.TimeSec);
     const f64 Place = (ShownSec - ViewStartSec) / WindowSec;
-    State.TimelineFraction = static_cast<f32>(std::clamp(Place, 0.0, 1.0));
+    State.Fraction = static_cast<f32>(std::clamp(Place, 0.0, 1.0));
     // A playhead outside the window is left of the clipped area.
-    State.TimelinePlayhead = Place >= 0.0 && Place <= 1.0 ? Percent(Place) : std::string("-100%");
-    State.TimelineText = std::format("{:.2f} / {:.2f} s", ShownSec, View.LengthSec);
-    State.TimelineNote = View.Note;
-    State.TimelinePlayIcon = View.Playing ? "editor.icon.pause" : "editor.icon.play";
+    State.Playhead = Place >= 0.0 && Place <= 1.0 ? Percent(Place) : std::string("-100%");
+    State.Text = std::format("{:.2f} / {:.2f} s", ShownSec, View.LengthSec);
+    State.Note = View.Note;
+    State.PlayIcon = View.Playing ? "editor.icon.pause" : "editor.icon.play";
     const f64 ScrollRangeSec = View.LengthSec - WindowSec;
-    State.TimelineScrollShown = ScrollRangeSec > 0.0;
-    State.TimelineScroll = ScrollRangeSec > 0.0 ? static_cast<f32>(ViewStartSec / ScrollRangeSec) : 0.0f;
+    State.ScrollShown = ScrollRangeSec > 0.0;
+    State.Scroll = ScrollRangeSec > 0.0 ? static_cast<f32>(ViewStartSec / ScrollRangeSec) : 0.0f;
     if (!TracksChanged && RowsStartSec == ViewStartSec) {
         return;
     }
     RowsStartSec = ViewStartSec;
-    State.TimelineMarks = ListMarks(ViewStartSec, WindowSec);
+    State.Marks = ListMarks(ViewStartSec, WindowSec);
     WriteTracks(View.LengthSec > 0.0 ? Shown.Tracks : std::vector<TimelineTrack>{}, ViewStartSec, WindowSec, State);
 }
 

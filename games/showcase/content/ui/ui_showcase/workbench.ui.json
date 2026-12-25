@@ -479,123 +479,31 @@
       }
     },
     {
-      "name": "half_right",
+      "name": "ring_fill",
       "components": {
         "ChildOf": {
           "parent": "ring"
-        },
-        "Node": {
-          "height": "84px",
-          "left": "46px",
-          "overflow_x": "Clip",
-          "overflow_y": "Clip",
-          "position_type": "Absolute",
-          "top": "4px",
-          "width": "42px"
-        }
-      }
-    },
-    {
-      "name": "half_right_turn",
-      "components": {
-        "UiTransform": {},
-        "ChildOf": {
-          "parent": "half_right"
-        },
-        "Node": {
-          "height": "84px",
-          "left": "-42px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "84px"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Workbench.ring_right",
-              "to": "UiTransform.rotation"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "half_right_image",
-      "components": {
-        "ChildOf": {
-          "parent": "half_right_turn"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring_half"
-        },
-        "Node": {
-          "height": "84px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "84px"
-        }
-      }
-    },
-    {
-      "name": "half_left",
-      "components": {
-        "ChildOf": {
-          "parent": "ring"
+          "image": "game://ui/ui_showcase/ring"
         },
         "Node": {
           "height": "84px",
           "left": "4px",
-          "overflow_x": "Clip",
-          "overflow_y": "Clip",
           "position_type": "Absolute",
           "top": "4px",
-          "width": "42px"
-        }
-      }
-    },
-    {
-      "name": "half_left_turn",
-      "components": {
-        "UiTransform": {},
-        "ChildOf": {
-          "parent": "half_left"
-        },
-        "Node": {
-          "height": "84px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
           "width": "84px"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "Workbench.ring_left",
-              "to": "UiTransform.rotation"
+              "from": "Workbench.held_ratio",
+              "to": "UiRadialFill.fraction"
             }
           ]
-        }
-      }
-    },
-    {
-      "name": "half_left_image",
-      "components": {
-        "ChildOf": {
-          "parent": "half_left_turn"
         },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/ring_half"
-        },
-        "Node": {
-          "height": "84px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "84px"
-        },
-        "UiTransform": {
-          "rotation": 180.0
+        "UiRadialFill": {
+          "fraction": 0.0
         }
       }
     },

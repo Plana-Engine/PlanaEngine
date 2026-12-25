@@ -332,7 +332,7 @@ TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", 
     const u32 Scrap = Bench.Scrap;
     Game.Send({.Action = "ui_showcase.build_part"_id});
     CHECK(Bench.Builds == 0u);
-    CHECK(Bench.RingRight > core::Degrees{0.0f});
+    CHECK(Bench.HeldRatio > 0.0f);
     REQUIRE(Game.Engine.StepFrames(200) == 200u);
     CHECK(Bench.Builds == 1u);
     CHECK(Bench.Built);

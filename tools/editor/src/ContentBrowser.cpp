@@ -1,6 +1,7 @@
 #include "ContentBrowser.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -26,6 +27,44 @@
 #include "plana/world/World.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorContentItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorContentItem>("One prefab tile of the Content Browser")
+            .Field("Path", &EditorContentItem::Path)
+            .Field("Label", &EditorContentItem::Label)
+            .Field("Texture", &EditorContentItem::Texture)
+            .Field("Mark", &EditorContentItem::Mark)
+            .Field("Kind", &EditorContentItem::Kind)
+            .Field("KindStyle", &EditorContentItem::KindStyle)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorContentResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorContentResource>("What the Content Browser page shows")
+            .Field("Tiles", &EditorContentResource::Tiles)
+            .Field("Note", &EditorContentResource::Note)
+            .Field("Status", &EditorContentResource::Status)
+            .Field("ShowEngine", &EditorContentResource::ShowEngine)
+            .Build();
+    return Descriptor;
+}
+
+ShellPanel ContentBrowserPanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.content_refresh"_id,
+        "editor.content_engine"_id,
+        "editor.content_tile"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/content_browser.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorContentResource>,
+        .Actions = Actions,
+    };
+}
 
 namespace {
 
@@ -352,18 +391,22 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
     if (!Shown) {
         return;
     }
-    EditorShellResource& State = Shell.GetResource();
-    State.ContentTiles.clear();
-    State.ContentShowEngine = ShowEngineContent;
-    State.ContentStatus = StatusLine;
+    auto& State = Shell.GetResource<EditorContentResource>();
+    State.Tiles.clear();
+    State.ShowEngine = ShowEngineContent;
+    State.Status = StatusLine;
     if (!Files.empty()) {
-        State.ContentNote = "editor.field.empty";
+        State.Note = "editor.field.empty";
     } else {
-        State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
+        State.Note = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    State.ContentTiles.reserve(Files.size());
+    State.Tiles.reserve(Files.size());
     for (const std::string& Path : Files) {
         EditorContentItem Tile{.Path = Path, .Label = TileLabel(Path), .Mark = "?"};
+        if (IsParticleEffect(Path)) {
+            Tile.Kind = "editor.asset.particle";
+            Tile.KindStyle = "editor_asset_particle";
+        }
         if (const auto Found = Thumbnails.find(Path); Found != Thumbnails.end()) {
             const Thumbnail& Entry = Found->second;
             if (Entry.State == ThumbnailState::Ready) {
@@ -380,7 +423,7 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
                 Tile.Mark = "...";
             }
         }
-        State.ContentTiles.push_back(std::move(Tile));
+        State.Tiles.push_back(std::move(Tile));
     }
 }
 

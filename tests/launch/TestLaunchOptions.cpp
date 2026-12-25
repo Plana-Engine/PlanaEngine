@@ -359,14 +359,19 @@ TEST_CASE("RunGame runs a shipping game headless and refuses development options
     CHECK(RunGame({"first_person_sample", "--help"}) == 0);
 }
 
-TEST_CASE("A window start draws a new random seed; a repeatable run keeps one", "[launch]") {
+TEST_CASE("Only a person's play draws its random seed; runs of agents and scripts repeat one", "[launch]") {
     const auto SeedOf = [](std::vector<std::string_view> Args) {
         const ParseOutcome Parsed = Parse(std::move(Args));
         REQUIRE(Parsed.Ok);
         return plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr).RandomSeed;
     };
-    CHECK(SeedOf({"--window"}) != SeedOf({"--window"}));
-    CHECK(SeedOf({}) == SeedOf({}));
+    CHECK(SeedOf({"--window"}) == std::nullopt);
+    CHECK(SeedOf({"--editor", "--agent-port", "0"}) == std::nullopt);
+    CHECK(SeedOf({}) == plana::runtime::DefaultRandomSeed);
+    CHECK(SeedOf({"--mcp", "--render"}) == plana::runtime::DefaultRandomSeed);
+    CHECK(SeedOf({"--editor", "--mcp"}) == plana::runtime::DefaultRandomSeed);
+    CHECK(SeedOf({"--window", "--rpc", "{}"}) == plana::runtime::DefaultRandomSeed);
+    CHECK(SeedOf({"--window", "--frames", "60"}) == plana::runtime::DefaultRandomSeed);
     CHECK(SeedOf({"--window", "--seed", "7"}) == 7u);
 }
 

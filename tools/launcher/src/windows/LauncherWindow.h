@@ -26,6 +26,8 @@ public:
         std::function<void()> OnTick
     );
     void SendToPage(const core::Json& Message);
+    // Without this in time, the window says that it cannot open and closes.
+    void ConfirmPageDrawn();
     void Minimize();
     void Close();
     [[nodiscard]] HWND GetHandle() const noexcept;

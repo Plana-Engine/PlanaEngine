@@ -415,13 +415,12 @@ TEST_CASE("The glTF cooker says which texture placement it does not apply", "[co
         Temporary.Path,
         R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
         R"("extensionsUsed": ["KHR_texture_transform"], "textures": [{"source": 0}],
-           "images": [{"uri": "missing.png"}],
+           "images": [{"uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],
            "materials": [{"name": "Tiled", "emissiveTexture": {"index": 0, "texCoord": 1},
                           "pbrMetallicRoughness": {"baseColorTexture": {"index": 0,
                               "extensions": {"KHR_texture_transform": {"scale": [2, 2]}}}},
                           "normalTexture": {"index": 0}}],)"
     );
-    WriteFile(Temporary.Path / "missing.png", "not an image");
     std::vector<std::string> Warnings;
     const u64 Sink = core::Logger::AddSink([&](const core::LogRecord& Record) {
         if (Record.Message.contains("UV set")) {
@@ -439,6 +438,42 @@ TEST_CASE("The glTF cooker says which texture placement it does not apply", "[co
     REQUIRE(Warnings.size() == 2u);
     CHECK(Warnings[0].contains("'Tiled': the base color"));
     CHECK(Warnings[1].contains("'Tiled': the emissive"));
+}
+
+TEST_CASE("A glTF cook fails when a texture its material names cannot be cooked", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_texture");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("textures": [{"source": 0}], "images": [{"uri": "paint.png"}],
+           "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],)"
+    );
+    WriteFile(Temporary.Path / "paint.png", "not an image");
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
+        (Temporary.Path / "triangle.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        {.GenerateLods = false}
+    );
+    CheckFails(Cooked, core::ErrorCode::InvalidData, "material 0 ('Paint'): albedo texture: image 'paint.png'");
+}
+
+TEST_CASE("A glTF cook fails when a texture its sidecar names is missing", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_sidecar_texture");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("materials": [{"name": "Face"}],)"
+    );
+    WriteFile(
+        Temporary.Path / "triangle.cook.json",
+        R"({"materials": [{"match": "Face", "face_sdf": "face_sfd.png"}]})"
+    );
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
+        (Temporary.Path / "triangle.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        {.GenerateLods = false}
+    );
+    CheckFails(Cooked, core::ErrorCode::IoFailed, "sidecar texture 'face_sfd.png'");
 }
 
 TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it cannot use", "[cooker]") {
@@ -530,6 +565,66 @@ TEST_CASE("Clips that share a name each keep their own cooked file", "[cooker][a
     REQUIRE(Cooked->AnimationsCooked == 3u);
     const std::vector<std::string>& Paths = Cooked->Model.AnimationLogicalPaths;
     CHECK(std::set<std::string>(Paths.begin(), Paths.end()).size() == 3u);
+}
+
+TEST_CASE("The glTF cooker names the animated nodes that no skin holds", "[cooker][anim]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_unplayed_nodes");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1}])",
+        R"("animations": [{"name": "open", "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}],
+                           "samplers": [{"input": 2, "output": 0}]}],)"
+    );
+    std::vector<std::string> Warnings;
+    const u64 Sink = core::Logger::AddSink([&](const core::LogRecord& Record) {
+        if (Record.Level == core::LogLevel::Warn) {
+            Warnings.emplace_back(Record.Message);
+        }
+    });
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
+        (Temporary.Path / "triangle.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        {.GenerateLods = false}
+    );
+    core::Logger::RemoveSink(Sink);
+    REQUIRE(Cooked);
+    CHECK(Cooked->AnimationsCooked == 0u);
+    REQUIRE(Warnings.size() == 1u);
+    CHECK(Warnings.front().contains("anim_open' does not move 'Tri'"));
+}
+
+TEST_CASE("A glTF cook fails when two skins bind a joint in different poses", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_two_bind_poses");
+    const auto CookWithSecondBindHeight = [&](f32 HeightM) {
+        std::array<f32, 32> Matrices{};
+        for (usize Diagonal = 0; Diagonal < 4u; ++Diagonal) {
+            Matrices[Diagonal * 5u] = 1.0f;
+            Matrices[16u + (Diagonal * 5u)] = 1.0f;
+        }
+        Matrices[16u + 13u] = HeightM;
+        {
+            std::ofstream Out(Temporary.Path / "skins.bin", std::ios::binary);
+            Out.write(reinterpret_cast<const char*>(Matrices.data()), sizeof(Matrices));
+        }
+        WriteFile(
+            Temporary.Path / "skins.gltf",
+            R"({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "Hips"}],
+                "skins": [{"name": "Body", "joints": [0], "inverseBindMatrices": 0},
+                          {"name": "Outfit", "joints": [0], "inverseBindMatrices": 1}],
+                "buffers": [{"uri": "skins.bin", "byteLength": 128}],
+                "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 64},
+                                {"buffer": 0, "byteOffset": 64, "byteLength": 64}],
+                "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1, "type": "MAT4"},
+                              {"bufferView": 1, "componentType": 5126, "count": 1, "type": "MAT4"}]})"
+        );
+        return cooker::CookGltfFile(
+            (Temporary.Path / "skins.gltf").string(),
+            (Temporary.Path / "cooked").string(),
+            {.GenerateLods = false}
+        );
+    };
+    CHECK(CookWithSecondBindHeight(0.0f));
+    CheckFails(CookWithSecondBindHeight(0.5f), core::ErrorCode::InvalidData, "Skin 'Outfit' binds joint 'Hips'");
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {

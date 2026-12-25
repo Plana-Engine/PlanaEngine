@@ -1,0 +1,217 @@
+{
+  "schema_version": 5,
+  "screen": "editor_details",
+  "entities": [
+    {
+      "name": "page_details",
+      "components": {
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "4px",
+          "padding_top": "6px"
+        },
+        "TabPage": {
+          "name": "details"
+        }
+      }
+    },
+    {
+      "name": "inspector_header",
+      "components": {
+        "ChildOf": {
+          "parent": "page_details"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "min_height": "24px"
+        }
+      }
+    },
+    {
+      "name": "inspector_title",
+      "components": {
+        "ChildOf": {
+          "parent": "inspector_header"
+        },
+        "Node": {
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_heading_small"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDetails.title",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "open_prefab",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "inspector_header"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "8px",
+          "padding_right": "8px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.open_prefab"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDetails.can_open_prefab",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "open_prefab_text",
+      "components": {
+        "ChildOf": {
+          "parent": "open_prefab"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.details.open_prefab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "add_component",
+      "components": {
+        "Button": {
+          "style": "editor_primary_tool"
+        },
+        "ChildOf": {
+          "parent": "inspector_header"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "8px",
+          "padding_right": "8px"
+        },
+        "Panel": {
+          "style": "editor_primary"
+        },
+        "UiAction": {
+          "name": "editor.add_component"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDetails.can_add",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "add_component_text",
+      "components": {
+        "ChildOf": {
+          "parent": "add_component"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.details.add_component"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "inspector_note",
+      "components": {
+        "ChildOf": {
+          "parent": "page_details"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_bottom": "4px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDetails.note",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "inspector_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "page_details"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorDetails.rows",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/subgroup.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/spread.ui.json", "engine://editor/ui/field_rows/color.ui.json", "engine://editor/ui/field_rows/life_keys.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    }
+  ]
+}
