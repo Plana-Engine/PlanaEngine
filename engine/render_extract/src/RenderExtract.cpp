@@ -552,36 +552,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
-// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
-// them.
-void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
-    struct ActiveVolume {
-        const PostProcessVolumeComponent* Volume = nullptr;
-        f32 Weight = 0.0f;
-        core::Uuid Id;
-    };
-    std::vector<ActiveVolume> Active;
-    EachVisible<PostProcessVolumeComponent>(
-        Context,
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& TickTransform,
-            const PostProcessVolumeComponent& Volume) {
-            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
-            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
-            if (Weight > 0.0f) {
-                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
-            }
-        }
-    );
-    // The Uuid only keeps equal priorities in one order between runs.
-    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
-        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
-    });
-    for (const ActiveVolume& Entry : Active) {
-        Entry.Volume->BlendOver(Look, Entry.Weight);
-    }
-}
-
 void ExtractInstanceParticles(
     render::RenderScene& Scene,
     const particles::ParticleEffectInstance& Instance,
@@ -1307,6 +1277,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
         ViewOrigin = Viewer.Pose.Position;
     }
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
+}
+
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
 }
 
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
