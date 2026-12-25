@@ -15,13 +15,19 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
+def run_powershell(*arguments):
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", *arguments], capture_output=True
+    )
+    if result.returncode != 0:
+        printed = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        raise AssertionError(f"PowerShell exited with {result.returncode}:\n{printed}")
+    return result.stdout
+
+
 def run_helper(command):
     helpers = os.path.join(ROOT, "scripts", "dev", "build_helpers.ps1")
-    script = f". '{helpers}'\n{command}"
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, check=True
-    )
-    return result.stdout.decode("utf-8").strip()
+    return run_powershell("-Command", f". '{helpers}'\n{command}").decode("utf-8").strip()
 
 
 def remove_stale_compiler_cache(build_directory):
@@ -127,12 +133,7 @@ class RestartPlanTest(unittest.TestCase):
             with open(plan_path, "w", encoding="utf-8") as handle:
                 json.dump(plan, handle, ensure_ascii=False)
             script = os.path.join(ROOT, "scripts", "dev", "rebuild_and_restart.ps1")
-            subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]
-                + ["-PlanPath", plan_path],
-                capture_output=True,
-                check=True,
-            )
+            run_powershell("-File", script, "-PlanPath", plan_path)
             with open(plan["result_path"], encoding="ascii") as handle:
                 self.assertNotEqual(json.load(handle)["build_exit_code"], 0)
 
