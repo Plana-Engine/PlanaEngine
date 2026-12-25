@@ -498,7 +498,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
         BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
         World.Set(Box, BoxTransform);
         World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
-            core::MaterialPath("game://materials/" + Name);
+            core::MaterialPath::InGame("materials/" + Name);
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
