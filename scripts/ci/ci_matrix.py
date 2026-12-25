@@ -1,8 +1,9 @@
 """CI only: the Windows and Linux jobs of one CI run (.github/workflows/ci.yml), by event.
 
-Prints `windows=<json>`, `linux=<json>`, `sanitizer_builds=<json>` and `sanitizer_tests=<json>` lines for
-$GITHUB_OUTPUT; each is the matrix of the job of that name. A job that a run does not need is not in its matrix at all,
-so no step has to skip itself; a matrix without any job is an empty value, which skips the whole job.
+Prints `windows=<json>`, `linux=<json>`, `debug_builds=<json>`, `debug_tests=<json>`, `sanitizer_builds=<json>` and
+`sanitizer_tests=<json>` lines for $GITHUB_OUTPUT; each is the matrix of the job of that name. A job that a run does not
+need is not in its matrix at all, so no step has to skip itself; a matrix without any job is an empty value, which skips
+the whole job.
 
   pull_request   the fast jobs: windows-debug and headless-debug (build + tests, clang-tidy in three parts) and the
                  headless-release shipping games.
@@ -43,7 +44,6 @@ def main() -> int:
 
     windows = [{"preset": "windows-debug", "name": "build"}, *tidy_parts("windows-debug")]
     linux = [
-        {"preset": "headless-debug", "name": "build"},
         *tidy_parts("headless-debug"),
         {"preset": "headless-release", "name": "shipping games"},
     ]
@@ -54,6 +54,9 @@ def main() -> int:
         windows += [
             {**part, "name": f"tests with drawing {part['test_shard']}/4"} for part in test_shards("windows-debug", 4)
         ]
+
+    debug_builds = [{"preset": "headless-debug", "name": "build"}]
+    debug_tests = [] if event == "push" else test_shards("headless-debug", 6)
 
     sanitizer_builds = []
     sanitizer_tests = []
@@ -69,6 +72,8 @@ def main() -> int:
 
     print(f"windows={matrix(windows)}")
     print(f"linux={matrix(linux)}")
+    print(f"debug_builds={matrix(debug_builds)}")
+    print(f"debug_tests={matrix(debug_tests)}")
     print(f"sanitizer_builds={matrix(sanitizer_builds)}")
     print(f"sanitizer_tests={matrix(sanitizer_tests)}")
     return 0

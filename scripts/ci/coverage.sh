@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest). Always reports the whole-engine line
-# coverage of engine/tools/games, in total and per module (scripts/ci/coverage_summary.py: one line in the log, a table
-# in the job summary, ${BUILD_DIR}/coverage/engine_coverage.json); that part never fails.
+# CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest). The tests run on several runners, so:
+#   coverage.sh counts <build dir> <counts file>    the line counts of the tests that ran in this build directory.
+#   coverage.sh report <report dir> <base commit or ''> <counts file>...
+#                                                   adds the counts up and reports.
+# The report always gives the whole-engine line coverage of engine/tools/games, in total and per module
+# (scripts/ci/coverage_summary.py: one line in the log, a table in the job summary, <report dir>/engine_coverage.json);
+# that part never fails.
 # With a base commit it also checks the change: it fails when the tests run less than
 # MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
 # not compile (Windows-only or SDL3 window code) carry no coverage data and are not counted. A line that
@@ -9,41 +13,54 @@
 # failing), and they hold no logic. Lines that only moved (a file split; git --color-moved) are not
 # counted either; see coverage_diff.py. Every other changed line still counts. The per-file report,
 # with the uncovered line numbers, goes to the job summary.
-#
-# usage: scripts/ci/coverage.sh <build dir> [<base commit>]
 set -euo pipefail
 
-BUILD_DIR="$1"
-BASE="${2:-}"
+usage="usage: coverage.sh counts <build dir> <counts file> | report <report dir> <base commit or ''> <counts file>..."
+MODE="${1:?${usage}}"
 MIN_PERCENT=80
-REPORT_DIR="${BUILD_DIR}/coverage"
-
-mkdir -p "${REPORT_DIR}"
-
-# sccache does not hash an object's output path, so an object cached before its target was renamed or split (e.g.
-# plana_tests -> plana_tests_objects) still writes its counts (.gcda) under the old object directory, which holds no
-# notes file (.gcno). gcovr stops at such a file. It carries nothing gcov can read, so remove it: that object's lines
-# then have no counts and are never reported as covered.
-orphans=0
-while IFS= read -r -d '' counts; do
-    if [ ! -f "${counts%.gcda}.gcno" ]; then
-        echo "Removing counts without a notes file: ${counts}"
-        rm -f "${counts}"
-        orphans=$((orphans + 1))
-    fi
-done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
-echo "Removed ${orphans} counts files without a notes file."
 python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
 
-gcovr --root . \
-    --filter 'engine/' --filter 'tools/' --filter 'games/' \
-    --merge-lines \
-    --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
-    --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
-    --exclude-lines-by-pattern '^\s*PLANA_LOG_[A-Z]+\(.*' \
+if [ "${MODE}" = counts ]; then
+    BUILD_DIR="${2:?${usage}}"
+    COUNTS="${3:?${usage}}"
+    mkdir -p "$(dirname "${COUNTS}")"
+
+    # sccache does not hash an object's output path, so an object cached before its target was renamed or split (e.g.
+    # plana_tests -> plana_tests_objects) still writes its counts (.gcda) under the old object directory, which holds no
+    # notes file (.gcno). gcovr stops at such a file. It carries nothing gcov can read, so remove it: that object's lines
+    # then have no counts and are never reported as covered.
+    orphans=0
+    while IFS= read -r -d '' counts; do
+        if [ ! -f "${counts%.gcda}.gcno" ]; then
+            echo "Removing counts without a notes file: ${counts}"
+            rm -f "${counts}"
+            orphans=$((orphans + 1))
+        fi
+    done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
+    echo "Removed ${orphans} counts files without a notes file."
+
+    gcovr --root . \
+        --filter 'engine/' --filter 'tools/' --filter 'games/' \
+        --merge-lines \
+        --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+        --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
+        --exclude-lines-by-pattern '^\s*PLANA_LOG_[A-Z]+\(.*' \
+        --json "${COUNTS}" \
+        "${BUILD_DIR}"
+    exit 0
+fi
+
+if [ "${MODE}" != report ] || [ "$#" -lt 4 ]; then
+    echo "${usage}" >&2
+    exit 2
+fi
+REPORT_DIR="$2"
+BASE="$3"
+shift 3
+mkdir -p "${REPORT_DIR}"
+gcovr --root . --merge-lines "${@/#/--add-tracefile=}" \
     --cobertura "${REPORT_DIR}/coverage.xml" \
-    --json-summary "${REPORT_DIR}/summary.json" \
-    "${BUILD_DIR}"
+    --json-summary "${REPORT_DIR}/summary.json"
 
 python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}/summary.json" \
     --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" --json "${REPORT_DIR}/engine_coverage.json"

@@ -457,7 +457,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
-PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images`와 `GOLDEN64` 로그 줄로 남깁니다.
+PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*`와 `GOLDEN64` 로그 줄로 남깁니다.
 
 ---
 
