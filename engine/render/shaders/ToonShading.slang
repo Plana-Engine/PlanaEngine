@@ -162,14 +162,14 @@ bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float M
 }
 
 float TraceLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
-    const int Steps = 6;
+    const int Steps = 12;
     for (int Step = 1; Step <= Steps; ++Step) {
         float Open = float(Step - 1) / float(Steps);
         float Covered = float(Step) / float(Steps);
         if (!IsBehindLid(Globals, CameraRelativePosition + ToLid * Covered, ModelScale)) {
             continue;
         }
-        for (int Halving = 0; Halving < 4; ++Halving) {
+        for (int Halving = 0; Halving < 3; ++Halving) {
             const float Middle = 0.5 * (Open + Covered);
             if (IsBehindLid(Globals, CameraRelativePosition + ToLid * Middle, ModelScale)) {
                 Covered = Middle;
