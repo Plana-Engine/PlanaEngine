@@ -614,7 +614,10 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         Append(Mesh.ExtraVertices, ExtraVertices);
     }
     if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
-        Append(Mesh.SkinVertices, ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap));
+        const std::vector<asset::SkinnedVertexBinary> SkinVertices =
+            ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap);
+        AppendBodyPoints(Vertices, SkinVertices, BodyPoints);
+        Append(Mesh.SkinVertices, SkinVertices);
     }
     if (Work.MorphTargetCount > 0) {
         Work.PrimitiveMorphs.push_back(

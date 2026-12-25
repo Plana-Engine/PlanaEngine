@@ -196,6 +196,14 @@ struct SpringBoneSetDescription {
     [[nodiscard]] u32 TotalJointCount() const noexcept;
 };
 
+// A capsule on a bone, in the space of the bone's joint, that stands for the body and its clothes around it.
+struct BodyShapeDescription {
+    HumanoidBoneId Bone = HumanoidBoneId::Invalid;
+    core::Vec3 StartM{0.0f, 0.0f, 0.0f};
+    core::Vec3 EndM{0.0f, 0.0f, 0.0f};
+    f32 RadiusM = 0.0f;
+};
+
 struct HumanoidAvatarData {
     std::string LogicalPath;
     std::string SkeletonLogicalPath;
@@ -206,6 +214,7 @@ struct HumanoidAvatarData {
     std::vector<BoneSocketDescription> Sockets;
     std::vector<ExpressionBindingDescription> Expressions;
     SpringBoneSetDescription SpringBones;
+    std::vector<BodyShapeDescription> BodyShapes;
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;

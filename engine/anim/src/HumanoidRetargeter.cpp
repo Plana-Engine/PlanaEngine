@@ -121,6 +121,7 @@ RetargetRigPair BuildRetargetRigPair(
         Destination.TargetTPoseModelRotation = glm::normalize(TargetMap.TPoseModelRotation);
     }
 
+    Pair.ArmClearance = BuildArmClearanceRig(TargetSkeleton, TargetAvatar);
     return Pair;
 }
 
@@ -151,6 +152,7 @@ void SampleClipRetargeted(
     const usize TargetJointCount = TargetSkeleton.Joints.size();
     InitializeBindPose(TargetSkeleton, OutLocalPoses);
 
+    Scratch.TargetModelPositionsM.resize(TargetJointCount);
     Scratch.TargetModelRotations.assign(TargetJointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.TargetModelScales.assign(TargetJointCount, core::Vec3{1.0f, 1.0f, 1.0f});
 
@@ -193,7 +195,13 @@ void SampleClipRetargeted(
         } else {
             Scratch.TargetModelRotations[JIndex] = glm::normalize(ParentModelRotation * OutLocalPoses[JIndex].Rotation);
         }
+        const core::Vec3& TranslationM = OutLocalPoses[JIndex].Translation;
+        Scratch.TargetModelPositionsM[JIndex] = HasParent
+            ? Scratch.TargetModelPositionsM[static_cast<usize>(TargetJoint.ParentIndex)] +
+                ParentModelRotation * (ParentModelScale * TranslationM)
+            : TranslationM;
     }
+    KeepArmsOutOfBody(OptionalRigPair->ArmClearance, Scratch, OutLocalPoses);
 }
 
 }  // namespace plana::anim

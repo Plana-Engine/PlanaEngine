@@ -260,6 +260,31 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
     return ExpressionsArray;
 }
 
+[[nodiscard]] core::Json BodyShapesToJson(const HumanoidAvatarData& Avatar) {
+    core::Json ShapesArray = core::Json::MakeArray();
+    for (const BodyShapeDescription& Shape : Avatar.BodyShapes) {
+        ShapesArray.PushBack({
+            {"bone", HumanoidBoneIdToVrmName(Shape.Bone)},
+            {"start_m", Vec3ToJson(Shape.StartM)},
+            {"end_m", Vec3ToJson(Shape.EndM)},
+            {"radius_m", Shape.RadiusM},
+        });
+    }
+    return ShapesArray;
+}
+
+void ReadBodyShape(core::JsonObjectReader& Shape, BodyShapeDescription& Out) {
+    std::string Bone;
+    Shape.ReadRequired("bone", Bone);
+    Out.Bone = ParseHumanoidBoneId(Bone);
+    if (!Bone.empty() && Out.Bone == HumanoidBoneId::Invalid) {
+        Shape.Fail("bone", "is not a humanoid bone name");
+    }
+    Shape.Read("start_m", Out.StartM);
+    Shape.Read("end_m", Out.EndM);
+    Shape.Read("radius_m", Out.RadiusM);
+}
+
 void ReadBones(core::JsonObjectReader& Bones, std::array<HumanoidBoneMapping, HumanoidBoneCount>& OutBones) {
     for (const std::string& Key : Bones.Keys()) {
         const HumanoidBoneId BoneId = ParseHumanoidBoneId(Key);
@@ -326,6 +351,9 @@ std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar) {
     if (!Avatar.SpringBones.IsEmpty()) {
         Root["spring_bones"] = SerializeSpringBonesToJson(Avatar.SpringBones);
     }
+    if (!Avatar.BodyShapes.empty()) {
+        Root["body_shapes"] = BodyShapesToJson(Avatar);
+    }
     return core::ToCanonicalJsonText(Root);
 }
 
@@ -356,6 +384,7 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     });
     Reader.ReadArray("sockets", Parsed.Sockets, ReadSocket);
     Reader.ReadArray("expressions", Parsed.Expressions, ReadExpression);
+    Reader.ReadArray("body_shapes", Parsed.BodyShapes, ReadBodyShape);
     Reader.ReadObject("spring_bones", [&Parsed](core::JsonObjectReader& SpringBones) {
         ReadSpringBones(SpringBones, Parsed.SpringBones);
     });
