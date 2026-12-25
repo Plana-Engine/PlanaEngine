@@ -93,6 +93,20 @@
               "pupil_scale": 0.9
             }
           ],
+          "poses": [
+            {
+              "name": "hand_on_hip"
+            },
+            {
+              "name": "relaxed"
+            },
+            {
+              "name": "walk"
+            },
+            {
+              "name": "run"
+            }
+          ],
           "views": [
             {
               "name": "full",

@@ -12,6 +12,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/toon_showcase/ToonStage.h"
@@ -123,6 +124,17 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
         CHECK(Face->EyeLook.PupilScale == Catch::Approx(Stage.Moods[Mood].PupilScale).margin(0.01f));
         CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlight).margin(0.01f));
         CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTremble).margin(0.01f));
+    }
+
+    const world::EntityId Character = World.Find<anim::SkinnedMeshRuntimeComponent>();
+    std::vector<core::Mat4> LastPose;
+    for (u32 Pose = 0; Pose < Stage.Poses.size(); ++Pose) {
+        INFO(Stage.Poses[Pose].Name.GetText());
+        Game.Send({.Action = "toon_showcase.choose_pose"_id, .Item = Pose});
+        REQUIRE(Game.Engine.StepFrames(60) == 60u);
+        const std::vector<core::Mat4>& Now = World.Get<anim::SkinnedMeshRuntimeComponent>(Character).ModelSpaceMatrices;
+        CHECK(Now != LastPose);
+        LastPose = Now;
     }
 }
 

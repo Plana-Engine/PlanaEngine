@@ -11,6 +11,26 @@
       "clip": "game://models/toon_2a7/toon_2a7/anim_Greeting",
       "enter_half_life_sec": 0.12,
       "looping": false
+    },
+    "hand_on_hip": {
+      "clip": "game://models/toon_2a7/toon_2a7/anim_Presence",
+      "enter_half_life_sec": 0.12,
+      "looping": true
+    },
+    "relaxed": {
+      "clip": "engine://models/mpfb2_human/anim_Idle",
+      "enter_half_life_sec": 0.12,
+      "looping": true
+    },
+    "run": {
+      "clip": "engine://models/mpfb2_human/anim_RunFwd",
+      "enter_half_life_sec": 0.12,
+      "looping": true
+    },
+    "walk": {
+      "clip": "engine://models/mpfb2_human/anim_WalkFwd",
+      "enter_half_life_sec": 0.12,
+      "looping": true
     }
   }
 }

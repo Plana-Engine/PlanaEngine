@@ -54,11 +54,18 @@ struct ToonMood {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct ToonPose {
+    core::StringId Name;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ToonStageComponent {
     core::UiScreenPath Screen;
     std::vector<ToonLight> Lights;
     std::vector<ToonView> Views;
     std::vector<ToonMood> Moods;
+    std::vector<ToonPose> Poses;
     core::PrefabPath Character;
     f32 ViewsEyeHeightM = 1.4f;
     f32 FollowPerSec = 4.0f;
@@ -92,11 +99,13 @@ struct ToonStageResource {
     u32 Light = 0;
     u32 View = 0;
     u32 Mood = 0;
+    u32 Pose = 0;
     // Degrees that the slider adds to the side of the light, -180 to 180.
     f32 LightTurn = 0.0f;
     std::vector<ToonChoiceItem> Lights;
     std::vector<ToonChoiceItem> Views;
     std::vector<ToonChoiceItem> Moods;
+    std::vector<ToonChoiceItem> Poses;
     std::vector<ToonCharacterItem> Characters;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

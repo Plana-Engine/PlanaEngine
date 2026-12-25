@@ -243,6 +243,41 @@
       }
     },
     {
+      "name": "pose_head",
+      "components": {
+        "ChildOf": {
+          "parent": "mood_bar"
+        },
+        "Node": {
+          "margin_left": "24px"
+        },
+        "Text": {
+          "key": "toon_showcase.pose_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "poses",
+      "components": {
+        "ChildOf": {
+          "parent": "mood_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "4px",
+          "height": "52px"
+        },
+        "UiList": {
+          "from": "ToonStage.poses",
+          "template": "game://ui/toon_showcase/pose_tab.ui.json"
+        }
+      }
+    },
+    {
       "name": "characters_panel",
       "components": {
         "ChildOf": {

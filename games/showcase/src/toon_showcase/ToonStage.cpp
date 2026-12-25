@@ -18,6 +18,7 @@ namespace {
 constexpr core::StringId ChooseLightAction = "toon_showcase.choose_light"_id;
 constexpr core::StringId ChooseViewAction = "toon_showcase.choose_view"_id;
 constexpr core::StringId ChooseMoodAction = "toon_showcase.choose_mood"_id;
+constexpr core::StringId ChoosePoseAction = "toon_showcase.choose_pose"_id;
 constexpr core::StringId ChooseCharacterAction = "toon_showcase.choose_character"_id;
 constexpr core::StringId TurnLightAction = "toon_showcase.turn_light"_id;
 
@@ -46,7 +47,7 @@ using FilmToonStageWorld = gameplay::GameWorld<
     world::Writes<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>>;
 using ExpressToonStageWorld = gameplay::GameWorld<
     world::Reads<ToonStageResource, ToonStageComponent, world::FixedTime>,
-    world::Writes<anim::ExpressionComponent>>;
+    world::Writes<anim::ExpressionComponent, anim::AnimationGraphPlayerComponent>>;
 
 template <typename ChoiceType>
 [[nodiscard]] std::vector<ToonChoiceItem> DescribeChoices(
@@ -85,6 +86,8 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
             Shown.View = *Message.Item;
         } else if (Message.Action == ChooseMoodAction && Message.Item && *Message.Item < Stage.Moods.size()) {
             Shown.Mood = *Message.Item;
+        } else if (Message.Action == ChoosePoseAction && Message.Item && *Message.Item < Stage.Poses.size()) {
+            Shown.Pose = *Message.Item;
         } else if (Message.Action == TurnLightAction) {
             Shown.LightTurn = Message.Input;
         }
@@ -92,6 +95,7 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
     Shown.Lights = DescribeChoices(Stage.Lights, "toon_light", Shown.Light);
     Shown.Views = DescribeChoices(Stage.Views, "toon_view", Shown.View);
     Shown.Moods = DescribeChoices(Stage.Moods, "toon_mood", Shown.Mood);
+    Shown.Poses = DescribeChoices(Stage.Poses, "toon_pose", Shown.Pose);
 }
 
 // "game://models/toon_2a7/toon_2a7" is shown as "toon_2a7".
@@ -207,13 +211,17 @@ void FilmToonStage(FilmToonStageWorld& World) {
 
 void ExpressToonStage(ExpressToonStageWorld& World) {
     const world::EntityId Camera = World.Find<ToonStageComponent>();
-    const world::EntityId Character = World.Find<anim::ExpressionComponent>();
-    const u32 MoodIndex = World.GetResource<ToonStageResource>().Mood;
-    if (!Camera.IsValid() || !Character.IsValid() || MoodIndex >= World.Get<ToonStageComponent>(Camera).Moods.size()) {
+    const world::EntityId Character = World.Find<anim::ExpressionComponent, anim::AnimationGraphPlayerComponent>();
+    if (!Camera.IsValid() || !Character.IsValid()) {
         return;
     }
     const ToonStageComponent& Stage = World.Get<ToonStageComponent>(Camera);
-    const ToonMood& Mood = Stage.Moods[MoodIndex];
+    const ToonStageResource& Shown = World.GetResource<ToonStageResource>();
+    if (Shown.Mood >= Stage.Moods.size() || Shown.Pose >= Stage.Poses.size()) {
+        return;
+    }
+    World.Get<anim::AnimationGraphPlayerComponent>(Character).CustomStateName = Stage.Poses[Shown.Pose].Name;
+    const ToonMood& Mood = Stage.Moods[Shown.Mood];
     const f32 Ratio = 1.0f - std::exp(-Stage.FollowPerSec * World.GetResource<world::FixedTime>().DeltaSec);
     anim::ExpressionComponent& Expression = World.Get<anim::ExpressionComponent>(Character);
     Expression.PupilScale += (Mood.PupilScale - Expression.PupilScale) * Ratio;
@@ -266,6 +274,15 @@ const core::TypeDescriptor& ToonMood::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& ToonPose::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonPose>("Toon showcase: how the character stands or moves")
+            .Field("Name", &ToonPose::Name)
+            .Describe("The state of the character's animation graph; its text is the key toon_pose.<Name>")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ToonStageComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ToonStageComponent>("Toon showcase: films the character and lights it as chosen")
@@ -274,6 +291,7 @@ const core::TypeDescriptor& ToonStageComponent::DescribeType() {
             .Field("Lights", &ToonStageComponent::Lights)
             .Field("Views", &ToonStageComponent::Views)
             .Field("Moods", &ToonStageComponent::Moods)
+            .Field("Poses", &ToonStageComponent::Poses)
             .Field("Character", &ToonStageComponent::Character)
             .Describe("Spawned with the mesh, skeleton and avatar of the chosen model")
             .Field("ViewsEyeHeightM", &ToonStageComponent::ViewsEyeHeightM)
@@ -297,7 +315,7 @@ const core::TypeDescriptor& ToonStageComponent::DescribeType() {
 
 const core::TypeDescriptor& ToonChoiceItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light, a view or a mood to pick")
+        core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light, a view, a mood or a pose to pick")
             .Field("NameKey", &ToonChoiceItem::NameKey)
             .Field("Current", &ToonChoiceItem::Current)
             .Build();
@@ -315,12 +333,14 @@ const core::TypeDescriptor& ToonCharacterItem::DescribeType() {
 
 const core::TypeDescriptor& ToonStageResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ToonStageResource>("Toon showcase: the chosen light, view and mood")
+        core::TypeBuilder<ToonStageResource>("Toon showcase: the chosen light, view, mood and pose")
             .Field("Light", &ToonStageResource::Light)
             .ReadOnlyNotSaved()
             .Field("View", &ToonStageResource::View)
             .ReadOnlyNotSaved()
             .Field("Mood", &ToonStageResource::Mood)
+            .ReadOnlyNotSaved()
+            .Field("Pose", &ToonStageResource::Pose)
             .ReadOnlyNotSaved()
             .Field("LightTurn", &ToonStageResource::LightTurn)
             .Describe("Degrees the slider adds to the side of the light, -180 to 180")
@@ -330,6 +350,8 @@ const core::TypeDescriptor& ToonStageResource::DescribeType() {
             .Field("Views", &ToonStageResource::Views)
             .ReadOnlyNotSaved()
             .Field("Moods", &ToonStageResource::Moods)
+            .ReadOnlyNotSaved()
+            .Field("Poses", &ToonStageResource::Poses)
             .ReadOnlyNotSaved()
             .Field("Characters", &ToonStageResource::Characters)
             .ReadOnlyNotSaved()
@@ -343,6 +365,7 @@ void RegisterToonStageComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterUiAction(ChooseLightAction.GetText());
     Components.RegisterUiAction(ChooseViewAction.GetText());
     Components.RegisterUiAction(ChooseMoodAction.GetText());
+    Components.RegisterUiAction(ChoosePoseAction.GetText());
     Components.RegisterUiAction(ChooseCharacterAction.GetText());
     Components.RegisterUiAction(TurnLightAction.GetText());
 }
