@@ -13,7 +13,6 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
-#include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
@@ -24,6 +23,7 @@
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -34,7 +34,7 @@ using namespace plana::games::showcase;
 
 namespace {
 
-constexpr const char* UiLevel = "game://scenes/ui_showcase.scene.json";
+constexpr const char* UiLevel = "game://scenes/ui.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -75,19 +75,13 @@ struct ShowcaseGame {
 
 }  // namespace
 
-TEST_CASE("Showcase: the first screen opens the UI level and the level's menu leads back", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/main.scene.json");
-    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 1u);
-    CHECK(Game.Shown<LevelMenuResource>().Levels[0].TitleKey == "level.ui");
-
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 7u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 0u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "ui_showcase");
+TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
     CHECK(Game.Shown<UiPagesResource>().MenuOpen);
-    Game.Send({.Action = "showcase.open_level_menu"_id});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    CHECK(Game.Shown<LevelMenuResource>().Opened);
+    CHECK_FALSE(Game.Engine.GetPlatform().ShouldQuit());
+    Game.Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "showcase.quit"_id});
+    REQUIRE(Game.Engine.StepFrame());
+    CHECK(Game.Engine.GetPlatform().ShouldQuit());
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {

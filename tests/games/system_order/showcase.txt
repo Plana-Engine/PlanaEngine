@@ -3,7 +3,6 @@ Gameplay gameplay.camera_rig
 Gameplay showcase.act_hero
     <- showcase.film_bench (After in showcase.act_hero)
     <- showcase.update_roster (After in showcase.act_hero)
-Gameplay showcase.choose_level
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
@@ -13,6 +12,7 @@ Gameplay showcase.greet_hero
     <- showcase.update_roster (reads Roster, Hero)
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
+Gameplay showcase.quit
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
     <- showcase.film_hero (reads Transform)
