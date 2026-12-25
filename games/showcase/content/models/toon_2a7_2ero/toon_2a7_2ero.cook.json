@@ -1,5 +1,9 @@
 {
   "outline_normals": true,
+  "humanoid_bones": {
+    "leftToes": "J_Bip_L_ToeBase",
+    "rightToes": "J_Bip_R_ToeBase"
+  },
   "materials": [
     {
       "match": "*",
