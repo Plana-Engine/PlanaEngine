@@ -62,11 +62,8 @@ public:
         Entities.clear();
         NoteFilesWritten();
     }
-    // The edits of Earlier, taken back as one more change: the counts keep going up.
-    void GoBackTo(const SceneEditSet& Earlier) {
-        Entities = Earlier.Entities;
-        ++RecordCount;
-    }
+    // Gives each entity its earlier edits (empty ones for none) as one more change: the counts keep going up.
+    void GoBackTo(const std::map<core::Uuid, EntityEdits>& Earlier);
     void NoteFilesWritten() noexcept {
         ++FileRevision;
     }

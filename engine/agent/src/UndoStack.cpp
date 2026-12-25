@@ -123,20 +123,27 @@ UndoStep::UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& Sou
     : Source(std::move(InSource))
     , Group(InGroup)
     , SceneGeneration(SourceRuntime.GetSceneGeneration())
-    , SceneEditsBefore(SourceRuntime.GetSceneEdits()) {}
+    , FileRevision(SourceRuntime.GetSceneEdits().GetFileRevision()) {}
 
-UndoStep::EntityBefore& UndoStep::Touch(const core::Uuid& Id) {
+void UndoStep::BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
+    const world::SceneEditSet::EntityEdits* const Edits = SourceRuntime.GetSceneEdits().FindEntityEdits(Id);
+    SceneEditsBefore.try_emplace(Id, Edits != nullptr ? *Edits : world::SceneEditSet::EntityEdits{});
+}
+
+UndoStep::EntityBefore& UndoStep::Touch(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
+    BeforeSceneEditsChange(SourceRuntime, Id);
     const auto Found = std::ranges::find(Entities, Id, &EntityBefore::Id);
     return Found != Entities.end() ? *Found : Entities.emplace_back(EntityBefore{.Id = Id});
 }
 
 void UndoStep::BeforeComponentFields(
-    const world::World& SourceWorld,
+    const runtime::Runtime& SourceRuntime,
     world::EntityId Entity,
     std::string_view Component,
     std::span<const std::string> Fields
 ) {
-    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    const world::World& SourceWorld = SourceRuntime.GetWorld();
+    EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
     if (!Record.Existed) {
         return;
     }
@@ -158,11 +165,12 @@ void UndoStep::BeforeComponentFields(
 }
 
 void UndoStep::BeforeComponentRemoved(
-    const world::World& SourceWorld,
+    const runtime::Runtime& SourceRuntime,
     world::EntityId Entity,
     std::string_view Component
 ) {
-    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+    const world::World& SourceWorld = SourceRuntime.GetWorld();
+    EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
     if (!Record.Existed) {
         return;
     }
@@ -177,8 +185,9 @@ void UndoStep::BeforeComponentRemoved(
     }
 }
 
-void UndoStep::BeforeName(const world::World& SourceWorld, world::EntityId Entity) {
-    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+void UndoStep::BeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
+    const world::World& SourceWorld = SourceRuntime.GetWorld();
+    EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
     if (!Record.Existed || Record.Name.has_value()) {
         return;
     }
@@ -186,8 +195,9 @@ void UndoStep::BeforeName(const world::World& SourceWorld, world::EntityId Entit
     Record.Name = Name != nullptr ? Name->Name : std::string();
 }
 
-void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity) {
-    EntityBefore& Record = Touch(SourceWorld.GetUuid(Entity));
+void UndoStep::BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity) {
+    const world::World& SourceWorld = SourceRuntime.GetWorld();
+    EntityBefore& Record = Touch(SourceRuntime, SourceWorld.GetUuid(Entity));
     if (!Record.Existed || !Record.Destroyed.IsNull()) {
         return;
     }
@@ -214,7 +224,8 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
     Record.SpawnedAtRuntime = SourceWorld.IsSpawnedAtRuntime(Entity);
 }
 
-void UndoStep::BeforeEntitySpawned(const core::Uuid& Id, bool SpawnedAtRuntime) {
+void UndoStep::BeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime) {
+    BeforeSceneEditsChange(SourceRuntime, Id);
     if (std::ranges::find(Entities, Id, &EntityBefore::Id) == Entities.end()) {
         Entities.push_back(EntityBefore{.Id = Id, .Existed = false, .SpawnedAtRuntime = SpawnedAtRuntime});
     }
@@ -365,41 +376,45 @@ std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) c
     return Changes;
 }
 
-void UndoStep::RecordPresentOf(const world::World& SourceWorld, const EntityBefore& Before) {
+void UndoStep::RecordPresentOf(const runtime::Runtime& SourceRuntime, const EntityBefore& Before) {
+    const world::World& SourceWorld = SourceRuntime.GetWorld();
     const world::EntityId Entity = SourceWorld.FindEntityByUuid(Before.Id);
     if (!SourceWorld.IsAlive(Entity)) {
         if (!Before.Destroyed.IsNull()) {
-            BeforeEntitySpawned(Before.Id, Before.SpawnedAtRuntime);
+            BeforeEntitySpawned(SourceRuntime, Before.Id, Before.SpawnedAtRuntime);
         }
         return;
     }
     if (!Before.Existed || !Before.Destroyed.IsNull()) {
         for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
-            BeforeEntityDestroyed(SourceWorld, Member);
+            BeforeEntityDestroyed(SourceRuntime, Member);
         }
         return;
     }
     for (const auto& [Component, Values] : Before.Components) {
         if (!Values.Existed || !Values.Removed.IsNull()) {
-            BeforeComponentRemoved(SourceWorld, Entity, Component);
+            BeforeComponentRemoved(SourceRuntime, Entity, Component);
             continue;
         }
         std::vector<std::string> Fields;
         for (const auto& [Field, Value] : Values.Fields.Members()) {
             Fields.push_back(Field);
         }
-        BeforeComponentFields(SourceWorld, Entity, Component, Fields);
+        BeforeComponentFields(SourceRuntime, Entity, Component, Fields);
     }
     if (Before.Name.has_value()) {
-        BeforeName(SourceWorld, Entity);
+        BeforeName(SourceRuntime, Entity);
     }
 }
 
 UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     UndoStep Inverse(Source, Group, TargetRuntime);
+    for (const auto& [Id, Edits] : SceneEditsBefore) {
+        Inverse.BeforeSceneEditsChange(TargetRuntime, Id);
+    }
     for (const EntityBefore& Before : Entities) {
-        Inverse.RecordPresentOf(SourceWorld, Before);
+        Inverse.RecordPresentOf(TargetRuntime, Before);
         const auto Recorded = std::ranges::find(Inverse.Entities, Before.Id, &EntityBefore::Id);
         if (Recorded != Inverse.Entities.end() && !Recorded->PrefabLocalUuid.IsValid()) {
             Recorded->PrefabLocalUuid = Before.PrefabLocalUuid;
@@ -580,15 +595,13 @@ void UndoStep::RecordRevivedAsSceneEdit(
     const core::Uuid& Id = Revived.Id;
     const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Id);
     const world::SceneEditSet::EntityEdits* const Now = SceneEdits.FindEntityEdits(Id);
-    const bool RemovalIsUnsaved =
-        (Now != nullptr && Now->Destroyed) || SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision();
+    const bool RemovalIsUnsaved = (Now != nullptr && Now->Destroyed) || FileRevision == SceneEdits.GetFileRevision();
     // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the scene.
     if (!RemovalIsUnsaved && !world::IsPrefabInstanceMember(RestoredWorld, Entity)) {
         SceneEdits.RecordSpawn(RestoredWorld, Entity, Revived.PrefabLocalUuid);
         return;
     }
-    const world::SceneEditSet::EntityEdits* const Before = SceneEditsBefore.FindEntityEdits(Id);
-    SceneEdits.SetEntityEdits(Id, Before != nullptr ? *Before : world::SceneEditSet::EntityEdits{});
+    SceneEdits.SetEntityEdits(Id, SceneEditsBefore.at(Id));
 }
 
 void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const {
@@ -655,7 +668,7 @@ core::Result<void> UndoStep::RestorePrefabFile(
     if (ReadPrefabFileBytes(Vfs, Path) != Edit.After) {
         return core::Fail(core::ErrorCode::Refused, "it was changed since, so it stays as it is");
     }
-    const bool SavedSince = SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision();
+    const bool SavedSince = FileRevision != TargetRuntime.GetSceneEdits().GetFileRevision();
     if (!Edit.Before.has_value() && SavedSince) {
         return core::Fail(core::ErrorCode::Refused, "it stays, because a scene saved since may use it");
     }
@@ -847,7 +860,7 @@ UndoResult UndoStack::RestoreNewest(
     if (!Step.IsEmpty()) {
         To.push_back(Step.Restore(TargetRuntime, Result));
         world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-        if (!Step.Entities.empty() && Step.SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision()) {
+        if (!Step.SceneEditsBefore.empty() && Step.FileRevision == SceneEdits.GetFileRevision()) {
             SceneEdits.GoBackTo(Step.SceneEditsBefore);
         }
     }

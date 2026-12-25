@@ -60,16 +60,21 @@ class UndoStep {
 public:
     UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& SourceRuntime);
 
+    void BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
     void BeforeComponentFields(
-        const world::World& SourceWorld,
+        const runtime::Runtime& SourceRuntime,
         world::EntityId Entity,
         std::string_view Component,
         std::span<const std::string> Fields
     );
-    void BeforeComponentRemoved(const world::World& SourceWorld, world::EntityId Entity, std::string_view Component);
-    void BeforeName(const world::World& SourceWorld, world::EntityId Entity);
-    void BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity);
-    void BeforeEntitySpawned(const core::Uuid& Id, bool SpawnedAtRuntime);
+    void BeforeComponentRemoved(
+        const runtime::Runtime& SourceRuntime,
+        world::EntityId Entity,
+        std::string_view Component
+    );
+    void BeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void BeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void BeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
     void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
     void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
@@ -89,6 +94,7 @@ public:
     // The files of prefabs are part of the scene: its saved form points to them.
     void ForgetScene() noexcept {
         Entities.clear();
+        SceneEditsBefore.clear();
         PrefabFileEdits.clear();
     }
 
@@ -132,14 +138,14 @@ private:
     [[nodiscard]] bool ChangesScene() const noexcept {
         return !Entities.empty() || !PrefabFileEdits.empty();
     }
-    [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
+    [[nodiscard]] EntityBefore& Touch(const runtime::Runtime& SourceRuntime, const core::Uuid& Id);
     [[nodiscard]] static std::vector<UndoChange> ListEntityChanges(
         const world::World& SourceWorld,
         world::EntityId Entity,
         const EntityBefore& Before
     );
     // Remembers the present state of what restoring Before would change.
-    void RecordPresentOf(const world::World& SourceWorld, const EntityBefore& Before);
+    void RecordPresentOf(const runtime::Runtime& SourceRuntime, const EntityBefore& Before);
     [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
     [[nodiscard]] core::Result<void> RestorePrefabFile(
         runtime::Runtime& TargetRuntime,
@@ -179,8 +185,10 @@ private:
     EditSource Source;
     u64 Group = 0;
     u64 SceneGeneration = 0;
-    world::SceneEditSet SceneEditsBefore;
+    u64 FileRevision = 0;
     std::vector<EntityBefore> Entities;
+    // Of the entities the step changed; empty edits for one that had none.
+    std::map<core::Uuid, world::SceneEditSet::EntityEdits> SceneEditsBefore;
     std::map<std::string, core::Json, std::less<>> TuningFieldsBefore;  // by domain
     std::map<std::string, core::Json, std::less<>> LookFieldsBefore;  // by material path; null = the field was absent
     std::map<std::string, ParticleEffectEdit, std::less<>> ParticleEffectEdits;

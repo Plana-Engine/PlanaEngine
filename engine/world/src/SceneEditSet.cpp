@@ -163,6 +163,13 @@ void SceneEditSet::SetEntityEdits(const core::Uuid& EntityUuid, EntityEdits Edit
     }
 }
 
+void SceneEditSet::GoBackTo(const std::map<core::Uuid, EntityEdits>& Earlier) {
+    for (const auto& [Id, Edits] : Earlier) {
+        SetEntityEdits(Id, Edits);
+    }
+    ++RecordCount;
+}
+
 std::vector<core::Uuid> SceneEditSet::ListSavedWith(
     const core::Json& SceneRoot,
     std::span<const core::Uuid> Picked
