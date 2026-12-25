@@ -10,10 +10,8 @@ namespace {
 
 constexpr core::StringId QuitAction = "showcase.quit"_id;
 
-using QuitWorld = gameplay::GameWorld<
-    world::Reads<gameplay::UiActionMessage>,
-    world::Writes<>,
-    world::Sends<gameplay::GameQuitRequest>>;
+using QuitWorld = gameplay::
+    GameWorld<world::Reads<gameplay::UiActionMessage>, world::Writes<>, world::Sends<gameplay::GameQuitRequest>>;
 
 void Quit(QuitWorld& World) {
     for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
