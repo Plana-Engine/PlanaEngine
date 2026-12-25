@@ -5,9 +5,10 @@
 #include "plana/asset/SeaShoreMap.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/water/SeaWaves.h"
 
 namespace plana::water {
+
+struct SeaComponent;
 
 // The waves that come ashore: the longest of the sea, one after the other.
 struct ShoreWaveTrain {

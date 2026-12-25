@@ -754,14 +754,14 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
 [[nodiscard]] render::RenderSea MakeRenderSea(
     const RenderExtractContext& Context,
     const water::SeaComponent& Sea,
-    const water::SeaSurface& Surface,
-    const water::SeaSurface* TickBefore
+    const water::SeaRuntimeComponent& Moving
 ) {
     static_assert(render::RenderSeaPatch::Cells == water::SeaWavePatch::Cells);
     static_assert(render::RenderSeaPatchCount == water::SeaSurface::PatchCount);
-    const bool Between = TickBefore != nullptr && Context.Time.InterpolationAlpha < 1.0;
+    const water::SeaSurface& Surface = *Moving.Surface;
+    const bool Between = Moving.TickBefore != nullptr && Context.Time.InterpolationAlpha < 1.0;
     const f64 Alpha = Between ? std::max(Context.Time.InterpolationAlpha, 0.0) : 1.0;
-    const water::SeaSurface& From = Between ? *TickBefore : Surface;
+    const water::SeaSurface& From = Between ? *Moving.TickBefore : Surface;
     render::RenderSea Out{
         .TimeSec = (static_cast<f64>(Context.Scene.SimTick) - 1.0 + Alpha) * static_cast<f64>(Context.Scene.DeltaSec),
         .HalfExtentsXzM = Sea.HalfExtentsXzM,
@@ -779,19 +779,18 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
 }
 
 void ExtractRiverBanks(RenderExtractContext& Context) {
-    const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
-    EachVisible<water::RiverComponent>(
+    EachVisible<water::RiverRuntimeComponent>(
         Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
-            const water::RiverComponent& River) {
-            const std::shared_ptr<const asset::RiverBanks> Banks = Water.FindBanks(River.Flow);
-            if (Banks == nullptr) {
+            const water::RiverRuntimeComponent& River) {
+            if (River.Banks == nullptr) {
                 return;
             }
+            const asset::RiverBanks& Banks = *River.Banks;
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
-            const core::Vec3 CenterM = 0.5f * (Banks->MinM + Banks->MaxM) * Transform.Scale;
-            const core::Vec3 HalfSizeM = 0.5f * glm::abs((Banks->MaxM - Banks->MinM) * Transform.Scale);
+            const core::Vec3 CenterM = 0.5f * (Banks.MinM + Banks.MaxM) * Transform.Scale;
+            const core::Vec3 HalfSizeM = 0.5f * glm::abs((Banks.MaxM - Banks.MinM) * Transform.Scale);
             constexpr f32 DampRatio = 0.4f;
             Context.Scene.Decals.push_back(
                 render::RenderDecal{
@@ -802,7 +801,7 @@ void ExtractRiverBanks(RenderExtractContext& Context) {
                     .HalfExtentsM = {HalfSizeM.x, HalfSizeM.z, HalfSizeM.y},
                     .Opacity = 0.0f,
                     .WetnessRatio = DampRatio,
-                    .Banks = Banks,
+                    .Banks = River.Banks,
                 }
             );
         }
@@ -811,25 +810,25 @@ void ExtractRiverBanks(RenderExtractContext& Context) {
 
 // One sea is drawn: the first that is visible.
 void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
-    const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
     EachVisible<water::SeaComponent>(
         Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
             const water::SeaComponent& Sea) {
-            const water::SeaSurface* const Surface = Water.FindSeaSurface(Entity);
-            if (Context.Scene.Sea || Surface == nullptr || !Sea.Material.IsSet()) {
+            const water::SeaRuntimeComponent& Moving = Context.ActiveWorld.Get<water::SeaRuntimeComponent>(Entity);
+            if (Context.Scene.Sea || Moving.Surface == nullptr || !Sea.Material.IsSet()) {
                 return;
             }
-            Context.Scene.Sea = MakeRenderSea(Context, Sea, *Surface, Water.FindSeaSurfaceTickBefore(Entity));
-            if (const std::optional<water::Beach> Beach = water::FindBeach(Context.ActiveWorld)) {
-                const water::ShoreWaveTrain& Waves = *Water.FindShoreWaves(Entity);
+            Context.Scene.Sea = MakeRenderSea(Context, Sea, Moving);
+            const auto* const Shore = Context.ActiveWorld.TryGet<water::SeaShoreRuntimeComponent>(Moving.Beach);
+            const auto* const ShorePlace = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Moving.Beach);
+            if (Shore != nullptr && Shore->Map != nullptr && ShorePlace != nullptr) {
                 Context.Scene.Sea->Shore = render::RenderSeaShore{
-                    .Map = Beach->Map,
-                    .WorldPosition = Beach->Place.Position,
-                    .Rotation = Beach->Place.Rotation,
-                    .WaveHeightM = Waves.HeightM,
-                    .WavePeriodSec = Waves.PeriodSec,
+                    .Map = Shore->Map,
+                    .WorldPosition = ShorePlace->Position,
+                    .Rotation = ShorePlace->Rotation,
+                    .WaveHeightM = Moving.ShoreWaves.HeightM,
+                    .WavePeriodSec = Moving.ShoreWaves.PeriodSec,
                 };
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);

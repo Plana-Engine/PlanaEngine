@@ -6,6 +6,7 @@
 
 #include "plana/core/Random.h"
 #include "plana/water/ShoreWaves.h"
+#include "plana/water/WaterComponents.h"
 
 namespace plana::water {
 

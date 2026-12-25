@@ -3,25 +3,12 @@
 #include <array>
 #include <vector>
 
-#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
-#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 
 namespace plana::water {
 
-// Open water whose waves follow the wind, which blows along the entity's -Z. The still water is level with the entity:
-// move the entity up and down for the tide.
-struct SeaComponent {
-    core::Vec2 HalfExtentsXzM{2000.0f, 2000.0f};
-    f32 DepthM = 20.0f;
-    f32 WindSpeedMps = 8.5f;
-    f32 FetchKm = 45.0f;
-    core::MaterialPath Material;  // unset: the sea moves things but is not seen
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] bool operator==(const SeaComponent&) const = default;
-};
+struct SeaComponent;
 
 struct SeaPoint {
     core::Vec3 OffsetM{0.0f, 0.0f, 0.0f};  // of the water that rests at this place

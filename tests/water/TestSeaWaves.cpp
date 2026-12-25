@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "plana/water/SeaWaves.h"
+#include "plana/water/WaterComponents.h"
 
 namespace {
 
