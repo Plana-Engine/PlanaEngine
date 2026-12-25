@@ -255,13 +255,17 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
     return EvaluatePbrVertex(Input, VertexId, InstanceIndex, true);
 }
 
-float3 LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 IrradianceOutsideVolumes) {
-    if (Globals.GiLookupBindless == 0xFFFFFFFFu) {
-        return IrradianceOutsideVolumes;
+GiLight LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
+    float4 Stored = float4(0.0, 0.0, 0.0, 0.0);
+    if (Globals.GiLookupBindless != 0xFFFFFFFFu) {
+        Stored = BindlessTextures[NonUniformResourceIndex(Globals.GiLookupBindless)].Load(
+            int3(int2(FragmentCoordinate), 0));
     }
-    const float4 Light = BindlessTextures[NonUniformResourceIndex(Globals.GiLookupBindless)].Load(
-        int3(int2(FragmentCoordinate), 0));
-    return Light.rgb + IrradianceOutsideVolumes * (1.0 - Light.a);
+    GiLight Light;
+    Light.InVolume = Stored.a > 0.0;
+    Light.Irradiance = Stored.rgb;
+    Light.ReflectedLuminance = Stored.a;
+    return Light;
 }
 
 // Without rays every panel takes its shadow from its shadow map.
@@ -315,15 +319,15 @@ static bool ShadesGlass = false;
 static float3 GlassSpecularWeight = float3(0.0, 0.0, 0.0);
 
 static const float MaxProbeRelight = 2.0;
-static const float FullProbeRelightRoughness = 0.5;
 
-// A reflection probe holds the light of the place where it was captured, so a dark corner would reflect a bright
-// street. A rough reflection gathers light from about the same directions as the diffuse light and takes the ratio
-// between the diffuse light here and at the probe. A mirror shows one direction, about which the ratio says little.
-float RelightProbeReflection(float3 ProbeIrradiance, float3 LocalIrradiance, float Roughness) {
-    const float3 LuminanceWeights = float3(0.2126, 0.7152, 0.0722);
-    const float Ratio = dot(LocalIrradiance, LuminanceWeights) / max(dot(ProbeIrradiance, LuminanceWeights), 1e-4);
-    return lerp(1.0, min(Ratio, MaxProbeRelight), saturate(Roughness / FullProbeRelightRoughness));
+// The sky knows nothing of the houses in front of it, and a reflection probe holds the light of the place where it was
+// captured, so a dark corner would reflect a bright street. The probes of the global illumination know how bright it is
+// around the reflected direction here; the reflection takes the ratio to the light it was captured in.
+float RelightProbeReflection(GiLight Light, float3 CapturedIrradiance) {
+    if (!Light.InVolume) {
+        return 1.0;
+    }
+    return min(Light.ReflectedLuminance / max(dot(CapturedIrradiance, GiLuminanceWeights), 1e-4), MaxProbeRelight);
 }
 
 // What occlusion leaves of the light once light from the occluders themselves is counted, fitted to path traced scenes:
@@ -858,16 +862,16 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
         float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
 
-        float3 DiffuseIrradiance =
-            ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy, Irradiance)
-                             : BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V,
-                                                 length(Input.CameraRelativePosition), Irradiance);
-
         float3 R = reflect(-V, N);
+        const GiLight Gi = ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy)
+                                            : SampleGiLight(Globals, Input.CameraRelativePosition, N, R, V,
+                                                            length(Input.CameraRelativePosition));
+        const float3 DiffuseIrradiance = Gi.InVolume ? Gi.Irradiance : Irradiance;
+        const float ProbeRelight = RelightProbeReflection(Gi, SampleBlendedIrradiance(Globals, Probes, R));
         float3 PrefilteredSpecular =
             SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod,
                                   Irradiance) *
-            RelightProbeReflection(Irradiance, DiffuseIrradiance, Roughness);
+            ProbeRelight;
 
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
         HorizonOcclusion *= HorizonOcclusion;
@@ -900,7 +904,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
             float3 CoatProbe =
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
                                       Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
-                RelightProbeReflection(Irradiance, DiffuseIrradiance, Surface.ClearcoatRoughness) *
+                ProbeRelight *
                 ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
             float3 Coat = (CoatProbe * (1.0 - ScreenReflection.a) +
                            ScreenReflection.rgb * ScreenReflection.a) *
