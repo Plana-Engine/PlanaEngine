@@ -5,8 +5,6 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<IblBakePushConstants> Push;
 
-#include "SkyAtmosphere.slang"
-
 struct FullscreenOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Uv : TEXCOORD0;
@@ -18,27 +16,6 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
     Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
     return Out;
-}
-
-float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
-    float U = Uv.x * 2.0 - 1.0;
-    float V = Uv.y * 2.0 - 1.0;
-    if (FaceIndex == 0u) {
-        return normalize(float3(1.0, -V, -U));
-    }
-    if (FaceIndex == 1u) {
-        return normalize(float3(-1.0, -V, U));
-    }
-    if (FaceIndex == 2u) {
-        return normalize(float3(U, 1.0, V));
-    }
-    if (FaceIndex == 3u) {
-        return normalize(float3(U, -1.0, -V));
-    }
-    if (FaceIndex == 4u) {
-        return normalize(float3(U, -V, 1.0));
-    }
-    return normalize(float3(-U, -V, -1.0));
 }
 
 float3 SamplePanorama(float3 Direction) {
@@ -160,13 +137,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         for (uint Tap = 0u; Tap < TapsPerAxis * TapsPerAxis; ++Tap) {
             float2 Offset = (float2(Tap % TapsPerAxis, Tap / TapsPerAxis) + 0.5) / float(TapsPerAxis) - 0.5;
             float2 TapUv = Input.Uv + Offset / float(Push.PanoramaCubeDimension);
-            const float3 TapDirection = CubeFaceUvToDirection(Push.FaceIndex, TapUv);
-            if (Push.SkyTableBindless != 0xFFFFFFFFu) {
-                Sky += SampleSkyTable(Push.SkyTableBindless, Push.CameraRadiusKm, TapDirection,
-                                      Push.SunDirectionAndRoughness.xyz);
-                continue;
-            }
-            Sky += EvaluateAnalyticalSky(TapDirection,
+            Sky += EvaluateAnalyticalSky(CubeFaceUvToDirection(Push.FaceIndex, TapUv),
                                          Push.SunDirectionAndRoughness.xyz, Push.SunLit != 0u, Push.ZenithColor.rgb,
                                          Push.HorizonColor.rgb, Push.GroundColor.rgb);
         }

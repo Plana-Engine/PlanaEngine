@@ -435,3 +435,24 @@ public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool 
     float3 Lower = lerp(HorizonColor * 0.65, GroundColor, pow(DownFactor, 0.45));
     return (V.y >= 0.0) ? Upper : lerp(Upper, Lower, smoothstep(0.0, 0.12, DownFactor));
 }
+
+public float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
+    float U = Uv.x * 2.0 - 1.0;
+    float V = Uv.y * 2.0 - 1.0;
+    if (FaceIndex == 0u) {
+        return normalize(float3(1.0, -V, -U));
+    }
+    if (FaceIndex == 1u) {
+        return normalize(float3(-1.0, -V, U));
+    }
+    if (FaceIndex == 2u) {
+        return normalize(float3(U, 1.0, V));
+    }
+    if (FaceIndex == 3u) {
+        return normalize(float3(U, -1.0, -V));
+    }
+    if (FaceIndex == 4u) {
+        return normalize(float3(U, -V, 1.0));
+    }
+    return normalize(float3(-U, -V, -1.0));
+}

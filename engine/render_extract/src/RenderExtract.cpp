@@ -1460,6 +1460,8 @@ namespace {
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
+            .CloudCoverage = Atmosphere->CloudCoverage,
+            .CloudWindMps = Atmosphere->CloudWindMps,
         };
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
