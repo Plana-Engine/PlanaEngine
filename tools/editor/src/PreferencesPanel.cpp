@@ -7,7 +7,6 @@
 #include "EditorContext.h"
 #include "EditorPreferences.h"
 #include "plana/core/AsciiText.h"
-#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 
 namespace plana::editor {
@@ -29,6 +28,7 @@ const core::TypeDescriptor& EditorPreferencesResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorPreferencesResource>("What the Editor Preferences window shows")
             .Field("Shown", &EditorPreferencesResource::Shown)
+            .Field("PreferenceRows", &EditorPreferencesResource::PreferenceRows)
             .Field("KeyRows", &EditorPreferencesResource::KeyRows)
             .Field("Note", &EditorPreferencesResource::Note)
             .Build();
@@ -41,6 +41,37 @@ constexpr std::string_view HeadingRow = "engine://editor/ui/key_rows/heading.ui.
 
 [[nodiscard]] bool ContainsText(std::string_view Text, std::string_view Search) {
     return core::ToLowerAscii(Text).find(core::ToLowerAscii(Search)) != std::string::npos;
+}
+
+[[nodiscard]] std::string_view DescribeGroup(ShortcutGroup Group) {
+    switch (Group) {
+        case ShortcutGroup::General:
+            return "editor.shortcut_group.general";
+        case ShortcutGroup::Edit:
+            return "editor.shortcut_group.edit";
+        case ShortcutGroup::Play:
+            return "editor.shortcut_group.play";
+        case ShortcutGroup::View:
+            return "editor.shortcut_group.view";
+    }
+    std::unreachable();
+}
+
+// The options are EditorShell::Languages in their order.
+[[nodiscard]] EditorFieldItem MakeLanguageRow(const EditorContext& Editor) {
+    EditorFieldItem Row{
+        .Template = FieldRowFile("enum"),
+        .Label = Editor.Translate("editor.preferences.language"),
+        .Tip = Editor.Translate("editor.preferences.language_tip"),
+    };
+    for (const auto& [Code, Name] : EditorShell::Languages) {
+        if (Code == Editor.Shell.GetLanguage()) {
+            Row.Selected = static_cast<u32>(Row.Options.size());
+        }
+        Row.Options.emplace_back(Name);
+    }
+    Row.Value = Row.Options[Row.Selected];
+    return Row;
 }
 
 }  // namespace
@@ -62,8 +93,11 @@ ShellPanel PreferencesPanel::DescribePanel() {
     };
 }
 
-void PreferencesPanel::SetFile(std::filesystem::path InFile) {
+void PreferencesPanel::Start(std::filesystem::path InFile, std::vector<std::string> InOsLanguages) {
     File = std::move(InFile);
+    OsLanguages = std::move(InOsLanguages);
+    Read();
+    ShowLanguage();
 }
 
 void PreferencesPanel::Read() {
@@ -76,6 +110,40 @@ void PreferencesPanel::Read() {
         return;
     }
     Editor.Preferences = *Read;
+    ShowLanguage();
+}
+
+void PreferencesPanel::ShowLanguage() {
+    std::vector<std::string> Supported;
+    Supported.reserve(EditorShell::Languages.size());
+    for (const auto& [Code, Name] : EditorShell::Languages) {
+        Supported.emplace_back(Code);
+    }
+    const std::string Picked = ui::PickStartLanguage({
+                                                         .Chosen = Editor.Preferences.Language,
+                                                         .OsLanguages = OsLanguages,
+                                                         .SupportedLanguages = Supported,
+                                                         .DefaultLanguage = Supported.front(),
+                                                     })
+                                   .Language;
+    if (Picked == Editor.Shell.GetLanguage()) {
+        return;
+    }
+    if (const core::Result<void> Set = Editor.Shell.SetLanguage(Picked); !Set) {
+        PLANA_LOG_ERROR("Editor language: {}", Set.error().Message);
+        return;
+    }
+    PLANA_LOG_INFO("Editor language: {}", Picked);
+}
+
+void PreferencesPanel::ChangeLanguage(usize Option) {
+    if (Option >= EditorShell::Languages.size()) {
+        return;
+    }
+    Editor.Preferences.Language = EditorShell::Languages[Option].first;
+    Note.clear();
+    ShowLanguage();
+    Save();
 }
 
 void PreferencesPanel::Save() {
@@ -83,7 +151,7 @@ void PreferencesPanel::Save() {
         return;
     }
     if (const core::Result<void> Saved = WriteEditorPreferences(File, Editor.Preferences); !Saved) {
-        Note = std::format("Not saved: {}", Saved.error().Message);
+        Note = Editor.Translate("editor.preferences.not_saved", {{"reason", Saved.error().Message}});
         PLANA_LOG_ERROR("Editor preferences: {}", Saved.error().Message);
     }
 }
@@ -96,15 +164,19 @@ void PreferencesPanel::Reset() {
 void PreferencesPanel::ChangeKey(usize Row, KeyChord Chord) {
     const KeyChange Change = Editor.Preferences.Keys.SetChord(Row, Chord);
     if (!Change.Refused.empty()) {
-        Note = Change.Refused;
+        Note = Editor.Translate(
+            Change.Refused,
+            {{"keys", KeyChordLabel(Chord)},
+             {"action", Editor.Translate(EditorShortcuts[Change.KeptBy.value_or(Row)].Action)}}
+        );
         return;
     }
-    Note = Change.LostKey.has_value() ? std::format(
-                                            "{} was the key of \"{}\", which has no key now",
-                                            KeyChordLabel(Chord),
-                                            EditorShortcuts[*Change.LostKey].Action
-                                        )
-                                      : std::string();
+    Note = Change.LostKey.has_value()
+        ? Editor.Translate(
+              "editor.preferences.key_taken",
+              {{"keys", KeyChordLabel(Chord)}, {"action", Editor.Translate(EditorShortcuts[*Change.LostKey].Action)}}
+          )
+        : std::string();
     Save();
 }
 
@@ -133,22 +205,25 @@ void PreferencesPanel::Update() {
     auto& State = Editor.Shell.GetResource<EditorPreferencesResource>();
     State.Shown = Editor.OpenWindow == EditorWindow::Preferences;
     State.Note = Note;
+    State.PreferenceRows.clear();
     State.KeyRows.clear();
     ShownKeyRows.clear();
     if (!State.Shown) {
         return;
     }
+    State.PreferenceRows.push_back(MakeLanguageRow(Editor));
     for (const ShortcutGroup Group : core::EnumValues<ShortcutGroup>) {
         bool HeadingShown = false;
         for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
             const EditorShortcut& Shortcut = EditorShortcuts[Row];
             const std::string Keys = KeyChordLabel(Editor.Preferences.Keys.GetChord(Row));
-            if (Shortcut.Group != Group || !(ContainsText(Shortcut.Action, Search) || ContainsText(Keys, Search))) {
+            const std::string Does = Editor.Translate(Shortcut.Action);
+            if (Shortcut.Group != Group || !(ContainsText(Does, Search) || ContainsText(Keys, Search))) {
                 continue;
             }
             if (!HeadingShown) {
                 State.KeyRows.push_back(
-                    EditorKeyItem{.Template = std::string(HeadingRow), .Action = std::string(core::EnumName(Group))}
+                    EditorKeyItem{.Template = std::string(HeadingRow), .Action = Editor.Translate(DescribeGroup(Group))}
                 );
                 ShownKeyRows.emplace_back();
                 HeadingShown = true;
@@ -156,8 +231,8 @@ void PreferencesPanel::Update() {
             const bool Capturing = CapturingKey == Row;
             State.KeyRows.push_back(
                 EditorKeyItem{
-                    .Action = Shortcut.Action,
-                    .Keys = Capturing  ? "Press a key..."
+                    .Action = Does,
+                    .Keys = Capturing  ? Editor.Translate("editor.preferences.press_key")
                         : Keys.empty() ? "-"
                                        : Keys,
                     .KeysStyle = Capturing                       ? "editor_question"
@@ -173,12 +248,16 @@ void PreferencesPanel::Update() {
 }
 
 void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
+    if (Action.Action == "editor.field_enum"_id && Action.List == "preference_rows"_id) {
+        ChangeLanguage(static_cast<usize>(Action.Input));
+        return;
+    }
     if (Action.Action == "editor.preferences_search"_id) {
         Search = Action.Text;
     } else if (Action.Action == "editor.key_reset_all"_id) {
         CapturingKey.reset();
         Editor.Preferences.Keys.ResetAll();
-        Note = "Every key is back to the one it starts with";
+        Note = Editor.Translate("editor.preferences.keys_reset");
         Save();
     }
     const std::optional<usize> Target =
@@ -190,7 +269,7 @@ void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.key_change"_id) {
         // A second click on the waiting button gives up.
         CapturingKey = CapturingKey == Row ? std::nullopt : std::optional(Row);
-        Note = CapturingKey.has_value() ? "Press the new key, with Ctrl, Shift or Alt held. Esc cancels." : "";
+        Note = CapturingKey.has_value() ? Editor.Translate("editor.preferences.press_new_key") : std::string();
     } else if (Action.Action == "editor.key_clear"_id) {
         CapturingKey.reset();
         ChangeKey(Row, KeyChord{});

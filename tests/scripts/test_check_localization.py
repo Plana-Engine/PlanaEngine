@@ -89,6 +89,25 @@ class CheckLocalizationTest(unittest.TestCase):
             self.assertIn("entity 'open' shows key 'editor.open'", errors[0])
             self.assertIn("editor: 1 key(s) nothing names: editor.old", notes)
 
+    def test_every_editor_string_is_in_every_language(self):
+        with tempfile.TemporaryDirectory() as root:
+            make_repository(root)
+            write(root, "content/editor/localization/ko.json", {"editor.tip.save": "저장", "editor.tip.undo": "취소"})
+            write(root, "content/editor/localization/en.json", {"editor.tip.save": "Save"})
+            write(
+                root,
+                "tools/editor/src/Shell.cpp",
+                '"editor.tip.save"; "editor.tip.undo"; "editor.tip.redo"; "editor.save";\n',
+            )
+            errors, _ = check_localization.check_repository(root)
+            self.assertEqual(
+                errors,
+                [
+                    "editor: 'editor.tip.undo' has no string in localization/en.json",
+                    f"{os.path.join('tools', 'editor', 'src', 'Shell.cpp')}: 'editor.tip.redo' has no string",
+                ],
+            )
+
     def test_the_game_default_language_comes_from_its_project(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root, game_language="en")

@@ -201,11 +201,13 @@ void OutlinerPanel::Update() {
     const std::string& ScenePath = Editor.RuntimePtr->GetLoadedScenePath();
     const std::string Scene = std::format(
         "{}{}",
-        ScenePath.empty() ? std::string_view("No scene") : FileName(ScenePath),
+        ScenePath.empty() ? Editor.Translate("editor.outliner.no_scene") : std::string(FileName(ScenePath)),
         Edits.IsEmpty() ? std::string_view{} : UnsavedMark
     );
-    State.Count = Search.empty() ? std::format("{}  ·  {} entities", Scene, Entities.size())
-                                 : std::format("{}  ·  {} of {} entities", Scene, Tree.MatchCount, Entities.size());
+    State.Count = Editor.Translate(
+        Search.empty() ? "editor.outliner.entities" : "editor.outliner.found_entities",
+        {{"scene", Scene}, {"count", Entities.size()}, {"found", Tree.MatchCount}}
+    );
 }
 
 void OutlinerPanel::Update(const OpenParticleEffect& Effect) {
@@ -226,10 +228,9 @@ void OutlinerPanel::Update(const OpenParticleEffect& Effect) {
             }
         );
     }
-    State.Count = std::format(
-        "{}  ·  {} emitters",
-        std::string_view(Effect.Path).substr(Effect.Path.find_last_of('/') + 1u),
-        Effect.Root["emitter_order"].Size()
+    State.Count = Editor.Translate(
+        "editor.outliner.emitters",
+        {{"effect", FileName(Effect.Path)}, {"count", Effect.Root["emitter_order"].Size()}}
     );
 }
 
@@ -327,7 +328,8 @@ void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
     };
     if (core::Result<core::Json> Patched = Editor.Commands->Invoke("entity_patch", Params, agent::EditSource::Human());
         !Patched) {
-        Editor.StatusBanner = std::format("Visibility: {}", Patched.error().Message);
+        Editor.StatusBanner =
+            Editor.Translate("editor.status.visibility_failed", {{"reason", Patched.error().Message}});
     }
 }
 

@@ -1,21 +1,26 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <numbers>
+#include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/PathText.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -655,4 +660,88 @@ TEST_CASE("A character is stopped by a layer that lists characters and walks thr
 
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Stopped).Position.Z > -2.0);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(PassedThrough).Position.Z < -3.0);
+}
+
+TEST_CASE("Sphere collider lines are three circles of 32 sides at its radius", "[physics][primitives]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Entity = Harness.World.Spawn("Ball");
+    const plana::core::WorldPosition64 Center{4.0, 1.0, -2.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Entity,
+        plana::world::TransformComponent{.Position = Center, .Scale = {2.0f, 2.0f, 2.0f}}
+    );
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+    Collider.Shape = plana::physics::ColliderShapeKind::Sphere;
+    Collider.RadiusM = 0.5f;
+    Harness.StepTicks();
+    Harness.Physics.EmitDebugDraw(
+        plana::physics::PhysicsDebugDrawWorld(Harness.World),
+        Harness.World.GetDebugDraw(),
+        Center,
+        {.DrawColliders = true}
+    );
+
+    const auto Lines = Harness.World.GetDebugDraw().GetLines();
+    CHECK(Lines.size() == usize{3} * 32u);
+    CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
+        return std::abs(Line.Start.DistanceSquaredTo(Center) - 1.0) < 1.0e-4 &&
+            std::abs(Line.End.DistanceSquaredTo(Center) - 1.0) < 1.0e-4;
+    }));
+}
+
+TEST_CASE("Collider lines run between the corners of the shape that collides", "[physics][primitives]") {
+    struct DrawnCollider {
+        std::string_view MeshAssetPath;
+        plana::physics::ColliderShapeKind Shape;
+        usize LineCount;
+    };
+    constexpr std::array<DrawnCollider, 3> Colliders = {{
+        {.MeshAssetPath = plana::asset::BuiltinRampMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::ConvexHull,
+         .LineCount = 9},
+        {.MeshAssetPath = plana::asset::BuiltinConeMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::ConvexHull,
+         .LineCount = 64},
+        {.MeshAssetPath = plana::asset::BuiltinCylinderMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::Cylinder,
+         .LineCount = 72},
+    }};
+    for (const DrawnCollider& Drawn : Colliders) {
+        INFO(Drawn.MeshAssetPath);
+        PhysicsTestHarness Harness;
+        const plana::world::EntityId Entity = Harness.World.Spawn("Shape");
+        const plana::world::TransformComponent Placed{
+            .Position = {4.0, 1.0, -2.0},
+            .Rotation = glm::angleAxis(0.7f, plana::core::Axis::Up),
+            .Scale = {2.0f, 3.0f, 2.0f},
+        };
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity, Placed);
+        auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+        Collider.Shape = Drawn.Shape;
+        Collider.LocalOffsetM = {0.25f, 0.5f, 0.0f};
+        if (Drawn.Shape == plana::physics::ColliderShapeKind::ConvexHull) {
+            Collider.MeshAssetPath = plana::core::MeshPath{plana::core::PathText{Drawn.MeshAssetPath}};
+        }
+        Harness.StepTicks();
+        Harness.Physics.EmitDebugDraw(
+            plana::physics::PhysicsDebugDrawWorld(Harness.World),
+            Harness.World.GetDebugDraw(),
+            Placed.Position,
+            {.DrawColliders = true}
+        );
+
+        const plana::asset::BuiltinPrimitiveMesh Mesh = plana::asset::BuildBuiltinPrimitiveMesh(Drawn.MeshAssetPath);
+        const auto IsCorner = [&](const plana::core::WorldPosition64& Point) {
+            return std::ranges::any_of(Mesh.Vertices, [&](const plana::asset::BuiltinPrimitiveVertex& Vertex) {
+                const plana::core::WorldPosition64 Corner =
+                    Placed.TransformPoint(Vertex.Position + Collider.LocalOffsetM);
+                return Corner.DistanceSquaredTo(Point) < 1.0e-6;
+            });
+        };
+        const auto Lines = Harness.World.GetDebugDraw().GetLines();
+        CHECK(Lines.size() == Drawn.LineCount);
+        CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
+            return IsCorner(Line.Start) && IsCorner(Line.End);
+        }));
+    }
 }

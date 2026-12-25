@@ -1224,11 +1224,12 @@ core::Result<core::Json> Runtime::StopPlay() {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
-    if (!Self->PlayStart.Started) {
+    if (!Self->PlayStart.Started && !Self->Preview.has_value()) {
         return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
-    const std::string ScenePath = Self->PlayStart.ScenePath;
+    const std::string ScenePath = Self->PlayStart.Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
+    const u64 StartTick = Self->PlayStart.Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
     const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
     const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
     const core::Result<std::vector<core::Uuid>> Skipped = LoadSceneWithUnsavedEdits(ScenePath, nullptr);
@@ -1236,7 +1237,7 @@ core::Result<core::Json> Runtime::StopPlay() {
         return core::Fail(Skipped.error().WithContext("stop"));
     }
     ResetRuntimeSession();
-    Self->Stats.SimTicksExecuted = Self->PlayStart.Tick;
+    Self->Stats.SimTicksExecuted = StartTick;
     Self->ChooseRandomSeed();
     Self->Rewind = {};
     Self->PlayStart = {};
@@ -1343,6 +1344,8 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
         particles::ParticleSimulation::Clear(*Instances);
     }
     SceneEdits.Clear();
+    Preview.reset();
+    ViewerCamera.FovY.reset();
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);

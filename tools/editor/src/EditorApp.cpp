@@ -97,11 +97,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     if (BottomShown && BottomTab == "output_log"_id) {
         OutputLog.Update();
     }
-    UnsavedChanges.Update(
-        *Editor.Commands,
-        Editor.Shell.GetResource<EditorChangesResource>(),
-        BottomShown && BottomTab == "changes"_id
-    );
+    UnsavedChanges.Update(BottomShown && BottomTab == "changes"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
@@ -133,7 +129,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     world::World& WorldRef = Editor.RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
-    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
+    for (const world::EntityId Entity : ListMarkedEntities()) {
         if (WorldRef.IsAlive(Entity)) {
             Outlined.push_back(Entity.Pack64());
         }
@@ -238,7 +234,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     world::World& WorldRef = Editor.RuntimePtr->GetWorld();
     const world::EntityId PrefabRoot = Editor.RuntimePtr->FindOpenPrefabRoot();
-    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
+    for (const world::EntityId Entity : ListMarkedEntities()) {
         if (WorldRef.IsAlive(Entity) && Entity != PrefabRoot) {
             MarkUndrawnEntity(WorldRef, Entity);
         }
@@ -280,8 +276,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->ShortcutRepeats = {};
     Impl->Editor.OpenWindow = EditorWindow::None;
     Impl->ProjectSettings.StopWaitingForKey();
-    Impl->PreferencesWindow.SetFile(platform::Utf8ToPath(Config.PreferencesFile));
-    Impl->PreferencesWindow.Read();
+    Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
     Impl->Editor.DirtyTuningDomains.clear();
 
     ClaimedAiChatDirectory StateDirectory = ClaimAiChatStateDirectory(
@@ -309,7 +304,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.ConnectAiChatAtStart,
         Config.AiAgents,
         Config.GameLibrary,
-        Config.CrashedProcess
+        Config.CrashedProcess,
+        Impl->Editor.Shell
     );
     TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
 
@@ -322,8 +318,13 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
             .DebugName = "EditorLinearClampSampler",
         }
     );
-    Impl->ContentBrowser =
-        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.EditorExecutablePath);
+    Impl->ContentBrowser = std::make_unique<ContentBrowserPanel>(
+        Commands,
+        Impl->Editor.Shell,
+        Impl->UiLinearSampler,
+        Config.EditorExecutablePath
+    );
+    Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
@@ -364,6 +365,7 @@ void EditorSession::Shutdown() {
         Impl->ChatPanel.reset();
     }
     Impl->ContentBrowser.reset();
+    Impl->Dialog.StopPictures();
 
     if (Impl->Editor.RuntimePtr != nullptr) {
         Impl->Editor.RuntimePtr->GetPlatform().SetCloseAsks(false);
@@ -502,7 +504,7 @@ std::vector<ShortcutInfo> EditorSession::ListShortcuts() const {
             Rows.push_back(
                 {.Name = std::string(Shortcut.Name),
                  .Keys = KeyChordLabel(Impl->Editor.Preferences.Keys.GetChord(Row)),
-                 .Action = Shortcut.Action}
+                 .Action = Impl->Editor.Translate(Shortcut.Action)}
             );
         }
     }

@@ -46,7 +46,7 @@
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "flex_direction": "Column",
-          "max_width": "720px",
+          "max_width": "920px",
           "min_width": "420px",
           "padding_bottom": "10px",
           "padding_left": "14px",
@@ -204,6 +204,41 @@
       }
     },
     {
+      "name": "dialog_tiles",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "align_content": "FlexStart",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "flex_wrap": "Wrap",
+          "height": "440px",
+          "margin_top": "8px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "width": "880px"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_tiles",
+              "to": "Node.display"
+            }
+          ]
+        },
+        "UiList": {
+          "from": "EditorDialog.tiles",
+          "item_templates": ["engine://editor/ui/dialog_heading.ui.json"],
+          "template": "engine://editor/ui/dialog_tile.ui.json"
+        }
+      }
+    },
+    {
       "name": "dialog_buttons",
       "components": {
         "ChildOf": {
@@ -214,6 +249,55 @@
           "flex_shrink_factor": 0,
           "justify_content": "FlexEnd",
           "margin_top": "10px"
+        }
+      }
+    },
+    {
+      "name": "dialog_picked",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.show_tiles",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_picked_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_picked"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorDialog.picked_path",
+              "to": "Text.args.text"
+            }
+          ]
         }
       }
     },

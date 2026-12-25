@@ -50,6 +50,8 @@ void EditorSession::ImplState::UpdateViewportHint() {
     const EditorPlayState Play = CurrentPlayState();
     if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
         State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
+    } else if (IsSequenceCameraUsed()) {
+        State.ViewportHint = "editor.viewport.sequence";
     } else {
         State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
     }
@@ -65,9 +67,9 @@ void EditorSession::ImplState::UpdateViewportHint() {
             State.ViewportFrame = ViewportFocused ? "editor_view_focused" : "editor_view_editing";
             break;
     }
-    State.HelpKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ShowHelp);
-    State.ReleaseKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ReleaseViewportFocus);
-    State.ImmersiveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ToggleImmersive);
+    State.HelpKeys = Editor.DescribeKey(ShortcutCommand::ShowHelp);
+    State.ReleaseKeys = Editor.DescribeKey(ShortcutCommand::ReleaseViewportFocus);
+    State.ImmersiveKeys = Editor.DescribeKey(ShortcutCommand::ToggleImmersive);
 }
 
 bool EditorSession::ImplState::IsPointerOnViewport() const {
@@ -117,7 +119,8 @@ bool EditorSession::ImplState::GameHasInput() const {
 }
 
 bool EditorSession::ImplState::IsViewerCameraUsed() const {
-    return CurrentPlayState() == EditorPlayState::Editing || !Editor.RuntimePtr->FindOpenParticleEffect().empty();
+    return (CurrentPlayState() == EditorPlayState::Editing && !IsSequenceCameraUsed()) ||
+        !Editor.RuntimePtr->FindOpenParticleEffect().empty();
 }
 
 }  // namespace plana::editor

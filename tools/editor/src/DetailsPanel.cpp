@@ -126,31 +126,33 @@ void DetailsPanel::Update() {
     State.CanAdd = WorldRef.IsAlive(SelectedEntity);
     State.CanOpenPrefab = false;
     if (!WorldRef.IsAlive(SelectedEntity)) {
-        State.Title = "Nothing selected";
-        State.Note = "Select an entity in the Outliner or the viewport to see its components.";
+        State.Title = Editor.Translate("editor.details.nothing_selected");
+        State.Note = Editor.Translate("editor.details.select_hint");
         State.Rows.clear();
         return;
     }
-    State.Title = Editor.Selection.GetAll().size() > 1u ? std::format(
-                                                              "{}  ·  1 of {} selected",
-                                                              EntityLabel(WorldRef, SelectedEntity),
-                                                              Editor.Selection.GetAll().size()
-                                                          )
-                                                        : EntityLabel(WorldRef, SelectedEntity);
+    State.Title = Editor.Selection.GetAll().size() > 1u
+        ? Editor.Translate(
+              "editor.details.several_selected",
+              {{"name", EntityLabel(WorldRef, SelectedEntity)}, {"count", Editor.Selection.GetAll().size()}}
+          )
+        : EntityLabel(WorldRef, SelectedEntity);
     if (std::as_const(*Editor.RuntimePtr).GetSceneEdits().FindEntityEdits(WorldRef.GetUuid(SelectedEntity)) !=
         nullptr) {
         State.Title += UnsavedMark;
     }
     State.Note.clear();
     if (SelectedEntity == Editor.RuntimePtr->FindOpenPrefabRoot()) {
-        State.Note = "Prefab root  ·  its place comes from each instance";
+        State.Note = Editor.Translate("editor.details.prefab_root");
     }
     if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.CanOpenPrefab = true;
         const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
-        State.Note = Instance->LiveInstanceCount > 1u
-            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance->LiveInstanceCount)
-            : std::string(Prefab);
+        State.Note = Instance->LiveInstanceCount > 1u ? Editor.Translate(
+                                                            "editor.details.prefab_instances",
+                                                            {{"prefab", Prefab}, {"count", Instance->LiveInstanceCount}}
+                                                        )
+                                                      : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
@@ -223,7 +225,11 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
         ListEntityMaterials(Assets, Editor.RuntimePtr->GetWorld(), Editor.Selection.GetActive());
     constexpr std::string_view Header = "Materials";
     if (SelectedMaterials.empty() ||
-        !Shown.AddHeader(Header, std::format("Materials ({})", SelectedMaterials.size()), Sections)) {
+        !Shown.AddHeader(
+            Header,
+            Editor.Translate("editor.details.materials", {{"count", SelectedMaterials.size()}}),
+            Sections
+        )) {
         return;
     }
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = Editor.RuntimePtr->GetMaterialOverrides();
@@ -240,7 +246,8 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
         }
         const std::string_view Name =
             Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
-        const std::string Label = std::format("{}{}", Name, Live != nullptr ? "  ·  changed" : "");
+        const std::string Label =
+            Live != nullptr ? Editor.Translate("editor.details.material_changed", {{"name", Name}}) : std::string(Name);
         if (!Shown.AddGroup(std::format("{}/{}", Header, Path), Label, Sections)) {
             continue;
         }
@@ -251,8 +258,18 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
             &Look
         );
         if (Live != nullptr) {
-            Shown.AddButton(FieldOwnerKind::Material, Path, FieldButton::Save, "Save to the cook file");
-            Shown.AddButton(FieldOwnerKind::Material, Path, FieldButton::Reset, "Reset to cooked");
+            Shown.AddButton(
+                FieldOwnerKind::Material,
+                Path,
+                FieldButton::Save,
+                Editor.Translate("editor.details.save_material")
+            );
+            Shown.AddButton(
+                FieldOwnerKind::Material,
+                Path,
+                FieldButton::Reset,
+                Editor.Translate("editor.details.reset_material")
+            );
         }
     }
 }

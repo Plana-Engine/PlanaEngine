@@ -15,10 +15,12 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputPrompt.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -242,6 +244,24 @@ struct SimStopParams {
     Frame.RawRightTrigger = First.RawRightTrigger;
     return {};
 }
+
+struct SequencePreviewParams {
+    std::string Uuid;
+    f64 TimeSec = 0.0;
+    bool Playing = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SequencePreviewParams>()
+                                                           .Field("Uuid", &SequencePreviewParams::Uuid)
+                                                           .Required()
+                                                           .Describe("Entity with the SequencePlayer")
+                                                           .Field("TimeSec", &SequencePreviewParams::TimeSec)
+                                                           .Range(0.0, 86400.0)
+                                                           .Field("Playing", &SequencePreviewParams::Playing)
+                                                           .Build();
+        return Descriptor;
+    }
+};
 
 [[nodiscard]] core::Result<platform::InputFrame> MakeInputFrame(
     const SimInputFrameParams& Input,
@@ -477,6 +497,38 @@ core::Result<core::Json> HandleSimStop(EditorCommandRegistry& Commands, const Si
     return Commands.GetRuntime().StopPlay();
 }
 
+core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, const SequencePreviewParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    const core::Uuid Player = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (core::Result<void> Started = TargetRuntime.PreviewSequence(Player, Params.TimeSec, Params.Playing); !Started) {
+        return core::Fail(std::move(Started).error());
+    }
+    const world::World& World = TargetRuntime.GetWorld();
+    const auto IsShown = [&] {
+        const auto* const Run = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByUuid(Player));
+        return Run != nullptr && Run->Started && Run->ClipsReady;
+    };
+    // The next tick takes the jump, and clips may still load after it.
+    constexpr u32 MaxFrames = 600;
+    for (u32 Frame = 0; Frame < MaxFrames && (Frame == 0 || !IsShown()); ++Frame) {
+        if (!TargetRuntime.StepFrame()) {
+            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the sequence loaded");
+        }
+    }
+    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
+    if (!Preview.has_value()) {
+        return core::Fail(core::ErrorCode::Internal, "the scene loaded again, which ended the preview");
+    }
+    const std::optional<runtime::SequenceInfo> Sequence =
+        TargetRuntime.DescribeSequence(World.FindEntityByUuid(Player));
+    return core::Json{
+        {"time_sec", Preview->TimeSec},
+        {"length_sec", Sequence.has_value() ? Sequence->LengthSec : 0.0},
+        {"playing", Preview->Playing},
+        {"clips_ready", IsShown()},
+    };
+}
+
 core::Result<core::Json> HandleSimSetSpeed(EditorCommandRegistry& Commands, const SimSetSpeedParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     const f64 Previous = TargetRuntime.GetPlaySpeed();
@@ -532,7 +584,15 @@ std::vector<EditorCommand> ListSimulationCommands(const world::World&) {
             "file play started in, with every unsaved scene edit, those made while playing included) and the "
             "simulation pauses, ready for editing. What the game itself changed (movement, spawns, health, "
             "game state) is gone; unsaved edits stay unsaved (scene_save keeps them). stopped is false when "
-            "play had not started"
+            "play had not started. It also ends a sequence_preview"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleSequencePreview>(
+            "sequence_preview",
+            "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity "
+            "uuid's SequencePlayer goes to time_sec and its camera, animation and lights show that moment "
+            "(render_capture to see it); playing true lets it play on from there with its sound. Only while editing "
+            "(sim_stop first). Nothing else in the scene moves, and no save keeps what it moved. Hair and cloth "
+            "start from rest at every jump. sim_stop ends it; so does starting play"
         ),
     };
 }
