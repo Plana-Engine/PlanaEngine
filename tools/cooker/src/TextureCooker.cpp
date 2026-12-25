@@ -18,6 +18,7 @@
 #include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
+#include "plana/core/Thread.h"
 
 namespace plana::cooker {
 
@@ -164,11 +165,11 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
     std::vector<std::jthread> Bands;
     for (u32 First = RowsPerBand; First < Next.Height; First += RowsPerBand) {
         const u32 End = std::min(First + RowsPerBand, Next.Height);
-        Bands.emplace_back([&AverageRow, First, End] {
+        Bands.push_back(core::StartThread([&AverageRow, First, End] {
             for (u32 Y = First; Y < End; ++Y) {
                 AverageRow(Y);
             }
-        });
+        }));
     }
     for (u32 Y = 0; Y < std::min(RowsPerBand, Next.Height); ++Y) {
         AverageRow(Y);

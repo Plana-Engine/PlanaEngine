@@ -15,6 +15,7 @@
 
 #include "ProcessSpawn.h"
 #include "plana/core/AsciiText.h"
+#include "plana/core/Thread.h"
 #include "plana/platform/Process.h"
 
 #if defined(_WIN32)
@@ -152,8 +153,8 @@ struct ChildProcess::ImplState {
     std::mutex InputMutex;
     LineBuffer Output;
     LineBuffer Error;
-    std::thread OutputThread;
-    std::thread ErrorThread;
+    std::jthread OutputThread;
+    std::jthread ErrorThread;
     bool Started = false;
 
     static void ReadLoop(HANDLE Pipe, LineBuffer& Target) {
@@ -229,10 +230,10 @@ struct ChildProcess::ImplState {
         CloseHandle(Info.hThread);
         Process = Info.hProcess;
 
-        OutputThread = std::thread([this] {
+        OutputThread = core::StartThread([this] {
             ReadLoop(OutputRead, Output);
         });
-        ErrorThread = std::thread([this] {
+        ErrorThread = core::StartThread([this] {
             ReadLoop(ErrorRead, Error);
         });
         Started = true;
@@ -328,8 +329,8 @@ struct ChildProcess::ImplState {
     std::mutex InputMutex;
     LineBuffer Output;
     LineBuffer Error;
-    std::thread OutputThread;
-    std::thread ErrorThread;
+    std::jthread OutputThread;
+    std::jthread ErrorThread;
     bool Started = false;
 
     static void ReadLoop(i32 Descriptor, LineBuffer& Target) {
@@ -400,10 +401,10 @@ struct ChildProcess::ImplState {
         OutputRead = std::exchange(OutputPipe[0], -1);
         ErrorRead = std::exchange(ErrorPipe[0], -1);
         CloseAll();
-        OutputThread = std::thread([this] {
+        OutputThread = core::StartThread([this] {
             ReadLoop(OutputRead, Output);
         });
-        ErrorThread = std::thread([this] {
+        ErrorThread = core::StartThread([this] {
             ReadLoop(ErrorRead, Error);
         });
         Started = true;

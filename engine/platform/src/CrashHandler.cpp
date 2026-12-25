@@ -1,7 +1,9 @@
 #include "plana/platform/CrashHandler.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -15,6 +17,7 @@
 #include <utility>
 
 #include "plana/core/Result.h"
+#include "plana/core/Thread.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -28,16 +31,19 @@
 #include <DbgHelp.h>
 #include <crtdbg.h>
 
-#include <array>
 #include <csignal>
 #include <vector>
 #else
 #include <execinfo.h>
 #include <fcntl.h>
+#include <spawn.h>
+#include <sys/types.h>
 #include <unistd.h>
 
-#include <array>
 #include <csignal>
+#include <vector>
+
+#include "ProcessSpawn.h"
 #endif
 
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
@@ -57,13 +63,68 @@ namespace plana::platform {
 
 namespace {
 
+// A crashed thread may hold the heap lock or have broken the heap, so what the report needs is ready before the crash,
+// and reading it takes no lock.
+template <typename ValueType>
+class CrashValue {
+public:
+    void Set(ValueType Value) {
+        const std::scoped_lock Lock(Mutex);
+        const usize Next = 1u - Current.load(std::memory_order_relaxed);
+        Values[Next] = std::move(Value);
+        Current.store(Next, std::memory_order_release);
+    }
+
+    [[nodiscard]] const ValueType& Get() const noexcept {
+        return Values[Current.load(std::memory_order_acquire)];
+    }
+
+private:
+    std::mutex Mutex;
+    std::array<ValueType, 2> Values;
+    std::atomic<usize> Current{0};
+};
+
+// Text put together without the heap; what does not fit is cut off.
+class CrashText {
+public:
+    template <typename... Args>
+    void Append(std::format_string<Args...> Format, Args&&... FormatArgs) {
+        const auto Left = static_cast<std::ptrdiff_t>(Characters.size() - 1u - Length);
+        char* const End = Characters.data() + Length;
+        Length += static_cast<usize>(std::format_to_n(End, Left, Format, std::forward<Args>(FormatArgs)...).out - End);
+    }
+
+    [[nodiscard]] std::string_view View() const noexcept {
+        return {Characters.data(), Length};
+    }
+
+    [[nodiscard]] const char* GetZeroTerminated() const noexcept {
+        return Characters.data();
+    }
+
+private:
+    std::array<char, 4096> Characters{};
+    usize Length = 0;
+};
+
+#if defined(_WIN32)
+using PreparedRelaunch = std::optional<ProcessLaunchRequest>;
+#else
+struct PreparedRelaunch {
+    std::vector<std::string> Arguments;
+    std::vector<char*> Argv;
+};
+#endif
+
 struct CrashHandlerGlobals {
     std::mutex Mutex;
     std::filesystem::path ReportDirectory;
-    std::string ExecutableStem;
-    std::string Note;
-    std::optional<ProcessLaunchRequest> Relaunch;
     bool Installed = false;
+    CrashValue<std::string> ReportPathStart;
+    CrashValue<std::string> Note;
+    CrashValue<PreparedRelaunch> Relaunch;
+    std::atomic<const char*> TerminateReason{nullptr};
     std::atomic<bool> Handling{false};
 };
 
@@ -72,67 +133,49 @@ CrashHandlerGlobals& GetGlobals() {
     return Globals;
 }
 
-std::filesystem::path MakeReportBasePath() {
-    CrashHandlerGlobals& Globals = GetGlobals();
-    std::filesystem::path Directory;
-    std::string Stem;
-    {
-        std::scoped_lock Lock(Globals.Mutex);
-        Directory = Globals.ReportDirectory;
-        Stem = Globals.ExecutableStem;
-    }
-    std::error_code Error;
-    std::filesystem::create_directories(Directory, Error);
+CrashText MakeReportBasePath() {
     const auto Now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
+    const auto Day = std::chrono::floor<std::chrono::days>(Now);
+    const std::chrono::year_month_day Date(Day);
+    const std::chrono::hh_mm_ss Time(Now - Day);
+    CrashText Path;
+    Path.Append(
+        "{}_{:04}{:02}{:02}_{:02}{:02}{:02}_{}",
+        GetGlobals().ReportPathStart.Get(),
+        static_cast<i32>(Date.year()),
+        static_cast<u32>(Date.month()),
+        static_cast<u32>(Date.day()),
+        Time.hours().count(),
+        Time.minutes().count(),
+        Time.seconds().count(),
+        GetCurrentProcessIdentifier()
+    );
+    return Path;
 }
 
-std::string DescribeCrash(const std::string& Reason) {
-    std::string Note;
-    {
-        std::scoped_lock Lock(GetGlobals().Mutex);
-        Note = GetGlobals().Note;
+CrashText DescribeCrash(std::string_view Reason) {
+    CrashText Text;
+    Text.Append("[FATAL][Crash] {}\n", Reason);
+    if (const std::string& Note = GetGlobals().Note.Get(); !Note.empty()) {
+        Text.Append("[FATAL][Crash] {}\n", Note);
     }
-    return std::format(
-        "[FATAL][Crash] {}\n{}[FATAL][Crash] callstack:\n",
-        Reason,
-        Note.empty() ? std::string() : std::format("[FATAL][Crash] {}\n", Note)
-    );
+    Text.Append("[FATAL][Crash] callstack:\n");
+    return Text;
 }
+
+[[noreturn]] void OnTerminate() {
+    GetGlobals().TerminateReason.store(
+        std::current_exception() ? "uncaught C++ exception" : "std::terminate called without an active exception"
+    );
+    std::abort();
+}
+
+#if defined(_WIN32)
 
 void PrintToStandardError(const std::string& Text) {
     std::fwrite(Text.data(), 1, Text.size(), stderr);
     std::fflush(stderr);
 }
-
-void RelaunchAfterCrash() {
-    std::optional<ProcessLaunchRequest> Relaunch;
-    {
-        std::scoped_lock Lock(GetGlobals().Mutex);
-        Relaunch = GetGlobals().Relaunch;
-    }
-    if (Relaunch.has_value()) {
-        if (const core::Result<void> Started = LaunchProcess(*Relaunch); !Started) {
-            PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
-        }
-    }
-}
-
-std::string DescribeCurrentException() {
-    return std::current_exception() ? "uncaught C++ exception" : "std::terminate called without an active exception";
-}
-
-std::string& PendingTerminateReason() {
-    static std::string Reason;
-    return Reason;
-}
-
-[[noreturn]] void OnTerminate() {
-    PendingTerminateReason() = DescribeCurrentException();
-    std::abort();
-}
-
-#if defined(_WIN32)
 
 void WriteTextFile(const std::filesystem::path& Path, const std::string& Text) {
     std::FILE* File = nullptr;
@@ -248,12 +291,12 @@ std::vector<DWORD64> CaptureFrames(std::uint32_t SkipFrames) {
     return Frames;
 }
 
-core::Result<void> WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTION_POINTERS* Exception) {
-    HANDLE File = CreateFileW(Path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+core::Result<void> WriteMinidumpFile(const wchar_t* Path, EXCEPTION_POINTERS* Exception) {
+    HANDLE File = CreateFileW(Path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (File == INVALID_HANDLE_VALUE) {
         return core::Fail(
             core::ErrorCode::IoFailed,
-            std::format("cannot create '{}' (error {})", PathToUtf8(Path), GetLastError())
+            std::format("the file cannot be created (error {})", GetLastError())
         );
     }
     MINIDUMP_EXCEPTION_INFORMATION ExceptionInformation{};
@@ -288,6 +331,8 @@ core::Result<void> WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTIO
 }
 
 constexpr DWORD MsvcCppExceptionCode = 0xE06D7363;
+// STATUS_HEAP_CORRUPTION of ntstatus.h, which cannot be included next to Windows.h.
+constexpr DWORD HeapCorruptionCode = 0xC0000374;
 
 std::string DescribeException(const EXCEPTION_RECORD& Record) {
     switch (Record.ExceptionCode) {
@@ -320,6 +365,8 @@ std::string DescribeException(const EXCEPTION_RECORD& Record) {
             return "array bounds exceeded";
         case EXCEPTION_PRIV_INSTRUCTION:
             return "privileged instruction";
+        case HeapCorruptionCode:
+            return "heap corruption";
         case MsvcCppExceptionCode:
             return "uncaught C++ exception (thrown at the top frame below)";
         default:
@@ -327,57 +374,84 @@ std::string DescribeException(const EXCEPTION_RECORD& Record) {
     }
 }
 
-void ReportCrash(const std::string& Reason, const std::vector<DWORD64>& Frames, EXCEPTION_POINTERS* Exception) {
-    const std::filesystem::path BasePath = MakeReportBasePath();
-    std::filesystem::path DumpPath = BasePath;
-    DumpPath += ".dmp";
-    const core::Result<void> DumpWritten = WriteMinidumpFile(DumpPath, Exception);
+void RelaunchAfterCrash() {
+    if (const PreparedRelaunch& Relaunch = GetGlobals().Relaunch.Get(); Relaunch.has_value()) {
+        if (const core::Result<void> Started = LaunchProcess(*Relaunch); !Started) {
+            PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
+        }
+    }
+}
 
-    std::string Report = DescribeCrash(Reason) + FormatFrames(Frames);
+// The minidump comes first: the steps after it use the heap, which may be broken.
+void ReportCrash(std::string_view AbortReason, EXCEPTION_POINTERS* Exception) {
+    const CrashText BasePath = MakeReportBasePath();
+    CrashText DumpPath = BasePath;
+    DumpPath.Append(".dmp");
+    std::array<wchar_t, 4096> WideDumpPath{};
+    MultiByteToWideChar(
+        CP_UTF8,
+        0,
+        DumpPath.GetZeroTerminated(),
+        -1,
+        WideDumpPath.data(),
+        static_cast<i32>(WideDumpPath.size())
+    );
+    const core::Result<void> DumpWritten = WriteMinidumpFile(WideDumpPath.data(), Exception);
+
+    const std::string Reason =
+        Exception != nullptr ? DescribeException(*Exception->ExceptionRecord) : std::string(AbortReason);
+    const std::vector<DWORD64> Frames = Exception != nullptr ? WalkStack(*Exception->ContextRecord) : CaptureFrames(2);
+    std::string Report = std::string(DescribeCrash(Reason).View()) + FormatFrames(Frames);
     if (DumpWritten) {
-        Report += std::format("[FATAL][Crash] minidump: {}\n", PathToUtf8(DumpPath));
+        Report += std::format("[FATAL][Crash] minidump: {}\n", DumpPath.View());
     } else {
         Report += std::format("[FATAL][Crash] minidump not written: {}\n", DumpWritten.error().Message);
     }
-    std::filesystem::path TextPath = BasePath;
-    TextPath += ".txt";
-    Report += std::format("[FATAL][Crash] report: {}\n", PathToUtf8(TextPath));
+    CrashText TextPath = BasePath;
+    TextPath.Append(".txt");
+    Report += std::format("[FATAL][Crash] report: {}\n", TextPath.View());
     PrintToStandardError(Report);
-    WriteTextFile(TextPath, Report);
+    WriteTextFile(Utf8ToPath(TextPath.View()), Report);
     if (IsDebuggerPresent() == FALSE) {
         RelaunchAfterCrash();
     }
 }
 
-LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* Exception) {
+void ReportFirstCrash(std::string_view AbortReason, EXCEPTION_POINTERS* Exception) {
     if (GetGlobals().Handling.exchange(true)) {
         TerminateProcess(GetCurrentProcess(), 3);
     }
-    ReportCrash(DescribeException(*Exception->ExceptionRecord), WalkStack(*Exception->ContextRecord), Exception);
+    ReportCrash(AbortReason, Exception);
+}
+
+LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* Exception) {
+    ReportFirstCrash({}, Exception);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-void OnAbortSignal(i32) {
-    if (GetGlobals().Handling.exchange(true)) {
-        TerminateProcess(GetCurrentProcess(), 3);
+// Windows ends a process with a broken heap without asking the unhandled exception filter.
+LONG CALLBACK OnHeapCorruption(EXCEPTION_POINTERS* Exception) {
+    if (Exception->ExceptionRecord->ExceptionCode != HeapCorruptionCode) {
+        return EXCEPTION_CONTINUE_SEARCH;
     }
-    const std::string& Pending = PendingTerminateReason();
-    const std::string Reason = Pending.empty() ? std::string("abort() called") : Pending;
-    ReportCrash(Reason, CaptureFrames(1), nullptr);
+    ReportFirstCrash({}, Exception);
+    TerminateProcess(GetCurrentProcess(), 3);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void OnAbortSignal(i32) {
+    const char* const TerminateReason = GetGlobals().TerminateReason.load();
+    ReportFirstCrash(TerminateReason != nullptr ? TerminateReason : "abort() called", nullptr);
 }
 
 void OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, u32, uintptr_t) {
-    if (GetGlobals().Handling.exchange(true)) {
-        TerminateProcess(GetCurrentProcess(), 3);
-    }
-    ReportCrash("invalid parameter passed to a C runtime function", CaptureFrames(1), nullptr);
+    ReportFirstCrash("invalid parameter passed to a C runtime function", nullptr);
     TerminateProcess(GetCurrentProcess(), 3);
 }
 
 void InstallOsHandlers() {
-    ULONG StackGuaranteeBytes = 64 * 1024;
-    SetThreadStackGuarantee(&StackGuaranteeBytes);
     SetUnhandledExceptionFilter(OnUnhandledException);
+    AddVectoredExceptionHandler(1, OnHeapCorruption);
     std::signal(SIGABRT, OnAbortSignal);
     _set_invalid_parameter_handler(OnInvalidParameter);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
@@ -412,7 +486,7 @@ const char* DescribeSignal(i32 Signal) {
     }
 }
 
-void WriteAll(i32 FileDescriptor, const std::string& Text) {
+void WriteAll(i32 FileDescriptor, std::string_view Text) {
     std::size_t Offset = 0;
     while (Offset < Text.size()) {
         const ssize_t Written = write(FileDescriptor, Text.data() + Offset, Text.size() - Offset);
@@ -430,30 +504,44 @@ void WriteCallstack(i32 FileDescriptor, i32 SkipFrames) {
     backtrace_symbols_fd(Frames.data() + Skip, Count - Skip, FileDescriptor);
 }
 
+void RelaunchAfterCrash() {
+    const std::vector<char*>& Argv = GetGlobals().Relaunch.Get().Argv;
+    if (Argv.empty()) {
+        return;
+    }
+    pid_t Child = 0;
+    if (const i32 Error = posix_spawn(&Child, Argv.front(), nullptr, nullptr, Argv.data(), environ); Error != 0) {
+        CrashText Text;
+        Text.Append("[FATAL][Crash] not started again: posix_spawn error {}\n", Error);
+        WriteAll(STDERR_FILENO, Text.View());
+    }
+}
+
+// Nothing in here may use the heap.
 void OnFatalSignal(i32 Signal) {
     if (!GetGlobals().Handling.exchange(true)) {
-        const std::string& Pending = PendingTerminateReason();
-        const std::string Reason =
-            (Signal == SIGABRT && !Pending.empty()) ? Pending + " (SIGABRT)" : std::string(DescribeSignal(Signal));
-        const std::filesystem::path BasePath = MakeReportBasePath();
-        std::filesystem::path TextPath = BasePath;
-        TextPath += ".txt";
-        const std::string Header = DescribeCrash(Reason);
-        const std::string Footer = std::format(
+        const char* const TerminateReason = GetGlobals().TerminateReason.load();
+        const CrashText Header =
+            DescribeCrash(Signal == SIGABRT && TerminateReason != nullptr ? TerminateReason : DescribeSignal(Signal));
+        CrashText Path = MakeReportBasePath();
+        Path.Append(".txt");
+        CrashText Footer;
+        Footer.Append(
             "[FATAL][Crash] report: {}\n[FATAL][Crash] frames are module(+offset); "
             "`addr2line -f -C -e <module> <offset>` gives function and line\n",
-            TextPath.string()
+            Path.View()
         );
-        for (const i32 FileDescriptor : {STDERR_FILENO, open(TextPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644)}) {
+        const i32 ReportFile = open(Path.GetZeroTerminated(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        for (const i32 FileDescriptor : {STDERR_FILENO, ReportFile}) {
             if (FileDescriptor < 0) {
                 continue;
             }
-            WriteAll(FileDescriptor, Header);
+            WriteAll(FileDescriptor, Header.View());
             WriteCallstack(FileDescriptor, 2);
-            WriteAll(FileDescriptor, Footer);
-            if (FileDescriptor != STDERR_FILENO) {
-                close(FileDescriptor);
-            }
+            WriteAll(FileDescriptor, Footer.View());
+        }
+        if (ReportFile >= 0) {
+            close(ReportFile);
         }
         // A started process keeps the signal mask, and this handler blocks the signal it handles.
         sigset_t NoSignals;
@@ -469,11 +557,9 @@ void OnFatalSignal(i32 Signal) {
 }
 
 void InstallOsHandlers() {
-    static std::array<char, 65536> AlternateStack{};
-    stack_t Stack{};
-    Stack.ss_sp = AlternateStack.data();
-    Stack.ss_size = AlternateStack.size();
-    sigaltstack(&Stack, nullptr);
+    // The first call loads a library, which uses the heap.
+    std::array<void*, 1> Frame{};
+    backtrace(Frame.data(), static_cast<i32>(Frame.size()));
 
     struct sigaction Action{};
     Action.sa_handler = OnFatalSignal;
@@ -514,23 +600,27 @@ bool IsCrashHandlerAvailable() noexcept {
 
 void InstallCrashHandler(const CrashHandlerConfig& Config) {
     const std::filesystem::path ExecutablePath = Utf8ToPath(GetCurrentExecutablePath());
+    const std::filesystem::path Directory = Utf8ToPath(
+        Config.ReportDirectory.empty()
+            ? DefaultCrashReportDirectory(PathToUtf8(ExecutablePath.parent_path()), Config.AppFolderName)
+            : Config.ReportDirectory
+    );
     CrashHandlerGlobals& Globals = GetGlobals();
     {
-        std::scoped_lock Lock(Globals.Mutex);
-        Globals.ReportDirectory = Utf8ToPath(
-            Config.ReportDirectory.empty()
-                ? DefaultCrashReportDirectory(PathToUtf8(ExecutablePath.parent_path()), Config.AppFolderName)
-                : Config.ReportDirectory
-        );
-        Globals.ExecutableStem = PathToUtf8(ExecutablePath.stem());
-        if (Globals.ExecutableStem.empty()) {
-            Globals.ExecutableStem = "plana";
-        }
-        if (Globals.Installed || !IsCrashHandlerAvailable()) {
+        const std::scoped_lock Lock(Globals.Mutex);
+        Globals.ReportDirectory = Directory;
+        const std::filesystem::path Stem = ExecutablePath.stem();
+        Globals.ReportPathStart.Set(PathToUtf8(Directory / (Stem.empty() ? std::filesystem::path("plana") : Stem)));
+        if (!IsCrashHandlerAvailable()) {
             return;
         }
-        Globals.Installed = true;
+        std::error_code Error;
+        std::filesystem::create_directories(Directory, Error);
+        if (std::exchange(Globals.Installed, true)) {
+            return;
+        }
     }
+    static const core::ThreadCrashStack InstallingThreadStack;
     std::set_terminate(OnTerminate);
     InstallOsHandlers();
 }
@@ -542,15 +632,19 @@ std::string GetCrashReportDirectory() {
 }
 
 void SetCrashReportNote(std::string Note) {
-    CrashHandlerGlobals& Globals = GetGlobals();
-    std::scoped_lock Lock(Globals.Mutex);
-    Globals.Note = std::move(Note);
+    GetGlobals().Note.Set(std::move(Note));
 }
 
 void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request) {
-    CrashHandlerGlobals& Globals = GetGlobals();
-    std::scoped_lock Lock(Globals.Mutex);
-    Globals.Relaunch = std::move(Request);
+#if defined(_WIN32)
+    GetGlobals().Relaunch.Set(std::move(Request));
+#else
+    PreparedRelaunch Relaunch;
+    if (Request.has_value()) {
+        Relaunch.Argv = BuildSpawnArgv(*Request, Relaunch.Arguments);
+    }
+    GetGlobals().Relaunch.Set(std::move(Relaunch));
+#endif
 }
 
 std::string FindCrashReport(std::uint32_t ProcessIdentifier) {
@@ -594,7 +688,7 @@ std::string CaptureCallstack(std::uint32_t SkipFrames) {
 
 core::Result<void> WriteMinidump([[maybe_unused]] std::string_view Path) {
 #if defined(_WIN32)
-    return WriteMinidumpFile(Utf8ToPath(Path), nullptr);
+    return WriteMinidumpFile(Utf8ToPath(Path).c_str(), nullptr);
 #else
     return core::Fail(
         core::ErrorCode::Unsupported,
