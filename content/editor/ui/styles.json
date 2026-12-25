@@ -402,7 +402,7 @@
     },
     "editor_check_mark": {
       "background_color": "editor_primary",
-      "image": "engine://editor/ui/images/check"
+      "image": "engine://editor/ui/images/check.png"
     },
     "editor_dim": {
       "background_color": "editor_dim"
@@ -474,14 +474,14 @@
       "background_color": "editor_subheader"
     },
     "editor_tab_hovered": {
-      "image": "engine://editor/ui/images/tab_hovered",
+      "image": "engine://editor/ui/images/tab_hovered.png",
       "slice_pixels": [6, 6, 6, 2]
     },
     "editor_tab_row": {
       "background_color": "editor_bar"
     },
     "editor_tab_selected": {
-      "image": "engine://editor/ui/images/tab_selected",
+      "image": "engine://editor/ui/images/tab_selected.png",
       "slice_pixels": [6, 6, 6, 2]
     },
     "editor_text_caret": {

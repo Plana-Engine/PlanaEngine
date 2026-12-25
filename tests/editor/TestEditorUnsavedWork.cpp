@@ -215,7 +215,10 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
     }
     SECTION("a material look") {
         Test.OpenEditor();
-        Test.Run("material_patch", {{"path", "engine://models/toon_test_kit/mat_5"}, {"fields", {{"role", "Hair"}}}});
+        Test.Run(
+            "material_patch",
+            {{"path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5"}, {"fields", {{"role", "Hair"}}}}
+        );
     }
     SECTION("a tuning value an AI changed") {
         Test.OpenEditor();

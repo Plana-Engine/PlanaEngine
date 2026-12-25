@@ -1262,7 +1262,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera";
+    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera/editor_camera.gltf";
     const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
@@ -1296,7 +1296,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
                     Part.LocalMatrix = Node.LocalToModel;
                 }
             } else {
-                Parts.emplace_back(BaseObject).CookedMeshPath = "engine://editor/models/editor_camera/mesh_0"_id;
+                Parts.emplace_back(BaseObject).CookedMeshPath =
+                    "engine://editor/models/editor_camera/editor_camera.gltf/mesh_0"_id;
             }
 
             if (!std::ranges::all_of(Parts, [&](const render::RenderObject& Part) {

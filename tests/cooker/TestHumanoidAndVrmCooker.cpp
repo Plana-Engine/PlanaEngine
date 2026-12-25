@@ -454,13 +454,15 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab =
+        Assets.FindModelPrefab("engine://models/vroid_sample_a/vroid_sample_a.vrm");
     REQUIRE(VroidPrefab != nullptr);
-    CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
-    CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/avatar");
+    CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
+    CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     CHECK_FALSE(VroidPrefab->Nodes.empty());
 
-    const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
+    const asset::HumanoidAvatarPtr VroidAvatar =
+        Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     REQUIRE(VroidAvatar != nullptr);
     CHECK(VroidAvatar->MappedBoneCount() == 54u);
     CHECK(VroidAvatar->FindJointIndex(asset::HumanoidBoneId::LeftThumbMetacarpal) >= 0);
@@ -473,7 +475,8 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
     CHECK(VroidAvatar->ReferenceHipsHeightM > 0.65f);
     CHECK(VroidAvatar->TotalHeightM > 1.40f);
 
-    const asset::SkeletonLease VroidSkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
+    const asset::SkeletonLease VroidSkeletonLease =
+        Assets.LoadSkeletonSync("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
     const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease.Get());
     REQUIRE(VroidSkeleton != nullptr);
     std::vector<core::Mat4> VroidBindModelMatrices;
@@ -503,7 +506,8 @@ TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blend
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab =
+        Assets.FindModelPrefab("engine://models/vroid_sample_a/vroid_sample_a.vrm");
     REQUIRE(VroidPrefab != nullptr);
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
@@ -548,15 +552,18 @@ TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::HumanoidAvatarPtr VroidAvatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
+    const asset::HumanoidAvatarPtr VroidAvatar =
+        Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     REQUIRE(VroidAvatar != nullptr);
-    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* CookedMpfbPrefab =
+        Assets.FindModelPrefab("engine://models/mpfb2_human/mpfb2_human.glb");
     REQUIRE(CookedMpfbPrefab != nullptr);
-    CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
-    CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/avatar");
+    CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+    CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     CHECK(CookedMpfbPrefab->Nodes.empty());
 
-    const asset::HumanoidAvatarPtr CookedMpfbAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr CookedMpfbAvatar =
+        Assets.FindOrLoadAvatar("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     REQUIRE(CookedMpfbAvatar != nullptr);
     CHECK(CookedMpfbAvatar->MappedBoneCount() == 52u);
     CHECK(CookedMpfbAvatar->HasRequiredHumanoidBones());
@@ -600,7 +607,8 @@ TEST_CASE("A cooked human clip names its humanoid bones", "[cooker][asset][human
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     LoadedContent Content;
     asset::AssetManager& Assets = Content.Assets;
-    const asset::AnimationLease IdleLease = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
+    const asset::AnimationLease IdleLease =
+        Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle");
     const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease.Get());
     REQUIRE(IdleClip != nullptr);
     CHECK_FALSE(IdleClip->ChannelTargetNames.empty());
@@ -844,10 +852,11 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
         }
     };
 
-    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/ual_mannequin/avatar");
+    const asset::HumanoidAvatarPtr Avatar =
+        Assets.FindOrLoadAvatar("engine://models/ual_mannequin/ual_mannequin.glb/avatar");
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");
-    const asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
+    const asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
     const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease.Get());
     REQUIRE(Mesh != nullptr);
     CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
@@ -856,18 +865,19 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     CHECK(std::abs(Mesh->Header.BoundsMin[1]) < 0.02f);
     CHECK(std::abs(HeightM - 1.75f) < 0.02f);
 
-    const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr ClipAvatar =
+        Assets.FindOrLoadAvatar("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
-    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human/mpfb2_human.glb");
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 
     for (const char* Clip :
-         {"engine://models/mpfb2_human/anim_Idle",
-          "engine://models/mpfb2_human/anim_WalkFwd",
-          "engine://models/mpfb2_human/anim_RunFwd",
-          "engine://models/mpfb2_human/anim_Jump"}) {
+         {"engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle",
+          "engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFwd",
+          "engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd",
+          "engine://models/mpfb2_human/mpfb2_human.glb/anim_Jump"}) {
         INFO("clip " << Clip);
         const asset::AnimationLease ClipHandle = Assets.LoadAnimationSync(Clip);
         CHECK(Assets.GetAnimation(ClipHandle.Get()) != nullptr);

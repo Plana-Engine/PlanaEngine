@@ -31,7 +31,7 @@
         },
         "VideoNode": {
           "finished_action": "horror.ending_done",
-          "video": "game://videos/ending"
+          "video": "game://videos/ending.mp4"
         }
       }
     },

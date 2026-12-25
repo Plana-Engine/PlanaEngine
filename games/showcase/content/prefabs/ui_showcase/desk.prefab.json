@@ -36,7 +36,7 @@
           "parent": "Desk"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/workbench/workbench"
+          "mesh_asset_path": "game://models/workbench/workbench.glb"
         },
         "Transform": {
           "position": [-2.2, -0.1, 0],
@@ -136,7 +136,7 @@
         },
         "Mesh": {
           "cast_shadows": false,
-          "mesh_asset_path": "game://models/lantern_flame/lantern_flame/mesh_0"
+          "mesh_asset_path": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
         },
         "PointLight": {
           "color": [1.0, 0.62, 0.3],

@@ -42,7 +42,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 6000.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.08
       },
       "spawn": {
@@ -120,7 +120,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 4000.0,
-        "texture": "engine://particles/textures/sparkle_star"
+        "texture": "engine://particles/textures/sparkle_star.png"
       },
       "spawn": {
         "burst_count": 50,
@@ -207,7 +207,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 6000.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.08
       },
       "spawn": {
@@ -285,7 +285,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 4000.0,
-        "texture": "engine://particles/textures/sparkle_star"
+        "texture": "engine://particles/textures/sparkle_star.png"
       },
       "spawn": {
         "burst_count": 50,
@@ -372,7 +372,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 6000.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.08
       },
       "spawn": {
@@ -450,7 +450,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 4000.0,
-        "texture": "engine://particles/textures/sparkle_star"
+        "texture": "engine://particles/textures/sparkle_star.png"
       },
       "spawn": {
         "burst_count": 50,

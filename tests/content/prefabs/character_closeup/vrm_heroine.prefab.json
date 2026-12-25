@@ -9,7 +9,7 @@
         "SpringBone": {},
         "Transform": {},
         "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+          "clip_asset_path": "engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle"
         },
         "Expression": {
           "auto_blink_enabled": false,
@@ -17,11 +17,11 @@
           "relaxed_weight": 0.2
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/vroid_sample_a"
+          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         }
       }
     }

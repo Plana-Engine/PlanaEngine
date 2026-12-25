@@ -8,7 +8,7 @@
       "components": {
         "Transform": {},
         "Mesh": {
-          "mesh_asset_path": "game://models/Lantern_01/Lantern_01"
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb"
         },
         "Workbench": {
           "build_sec": 1.2,
@@ -100,7 +100,7 @@
         },
         "Mesh": {
           "cast_shadows": false,
-          "mesh_asset_path": "game://models/lantern_flame/lantern_flame/mesh_0"
+          "mesh_asset_path": "game://models/lantern_flame/lantern_flame.glb/mesh_0"
         },
         "PointLight": {
           "cast_shadows": true,

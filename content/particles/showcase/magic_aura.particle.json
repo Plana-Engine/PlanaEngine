@@ -43,7 +43,7 @@
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
         "sort_priority": 1,
-        "texture": "engine://particles/textures/sparkle_star"
+        "texture": "engine://particles/textures/sparkle_star.png"
       },
       "spawn": {
         "rate_per_sec": 28.0

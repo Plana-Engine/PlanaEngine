@@ -53,8 +53,8 @@ TEST_CASE("A scene load drops the assets nothing holds once the next frame ends"
     REQUIRE(Engine.StepFrame());
 
     asset::AssetManager& Assets = Engine.GetAssetManager();
-    asset::MeshLease Kept = Assets.LoadMeshSync("engine://models/lookdev_kit/mesh_0");
-    asset::MeshLease Dropped = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
+    asset::MeshLease Kept = Assets.LoadMeshSync("engine://models/lookdev_kit/lookdev_kit.gltf/mesh_0");
+    asset::MeshLease Dropped = Assets.LoadMeshSync("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
     REQUIRE(Assets.GetState(Kept.Get()) == asset::AssetLoadState::Ready);
     REQUIRE(Assets.GetState(Dropped.Get()) == asset::AssetLoadState::Ready);
     const asset::MeshAssetHandle DroppedHandle = Dropped.Get();
