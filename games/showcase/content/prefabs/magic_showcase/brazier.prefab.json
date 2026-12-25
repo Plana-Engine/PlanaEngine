@@ -6,10 +6,10 @@
     {
       "name": "Brazier",
       "components": {
+        "Transform": {},
         "ParticleEffect": {
           "effect_path": "game://particles/magic_showcase/brazier.particle.json"
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -25,30 +25,14 @@
         },
         "PointLight": {
           "cast_shadows": false,
-          "color": [
-            1.0,
-            0.46,
-            0.14
-          ],
+          "color": [1.0, 0.46, 0.14],
           "intensity_lm": 9000.0,
           "range_m": 15.0
         },
         "Transform": {
-          "position": [
-            0,
-            0.8,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0.8, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     }

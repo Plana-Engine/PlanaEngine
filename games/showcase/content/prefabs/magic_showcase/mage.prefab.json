@@ -8,6 +8,7 @@
       "components": {
         "Animator": {},
         "HandIk": {},
+        "Transform": {},
         "AnimationClipPlayer": {
           "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
         },
@@ -23,8 +24,7 @@
         },
         "SpringBone": {
           "wind_scale": 1.2
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -42,21 +42,9 @@
           "stretch_ratio": 0.1
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -70,21 +58,9 @@
           "mesh_asset_path": "game://models/mage_cape/mage_cape/mesh_1"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     }

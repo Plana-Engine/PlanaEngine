@@ -6,6 +6,7 @@
     {
       "name": "Slab10",
       "components": {
+        "Transform": {},
         "BreakAway": {
           "delay_sec": 5.794,
           "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
@@ -22,19 +23,10 @@
         },
         "RigidBody": {
           "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [
-            0.81,
-            -0.42,
-            -3.78
-          ],
-          "initial_linear_velocity_mps": [
-            1.94,
-            3.51,
-            0.42
-          ],
+          "initial_angular_velocity_rad_per_sec": [0.81, -0.42, -3.78],
+          "initial_linear_velocity_mps": [1.94, 3.51, 0.42],
           "mass_kg": 846.2
-        },
-        "Transform": {}
+        }
       }
     }
   ]

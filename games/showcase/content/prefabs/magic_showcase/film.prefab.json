@@ -29,31 +29,15 @@
         },
         "PointLight": {
           "cast_shadows": false,
-          "color": [
-            0.45,
-            0.66,
-            1.0
-          ],
+          "color": [0.45, 0.66, 1.0],
           "intensity_lm": 0.0,
           "range_m": 6.0,
           "volumetric_scale": 0.0
         },
         "Transform": {
-          "position": [
-            -2.6,
-            3.0,
-            -1.9
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [-2.6, 3.0, -1.9],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -79,17 +63,9 @@
           "bloom_mip_count": 6,
           "color_grading_contrast": 1.08,
           "color_grading_enabled": true,
-          "color_grading_highlight_tint": [
-            1.03,
-            1.0,
-            0.98
-          ],
+          "color_grading_highlight_tint": [1.03, 1.0, 0.98],
           "color_grading_saturation": 0.98,
-          "color_grading_shadow_tint": [
-            0.84,
-            0.95,
-            1.16
-          ],
+          "color_grading_shadow_tint": [0.84, 0.95, 1.16],
           "motion_blur_enabled": true,
           "motion_blur_max_radius_pixels": 20.0,
           "motion_blur_shutter_fraction": 0.18
@@ -103,21 +79,9 @@
           "tag": "PlayerCamera"
         },
         "Transform": {
-          "position": [
-            1.2,
-            0.5,
-            5.6
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [1.2, 0.5, 5.6],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -131,47 +95,19 @@
           "focus_distance_m": 7.4,
           "fov_from_deg": 34,
           "fov_to_deg": 34,
-          "from_m": [
-            1.9,
-            0.55,
-            7.6
-          ],
-          "look_from_m": [
-            -0.2,
-            2.5,
-            -14
-          ],
-          "look_to_m": [
-            -0.1,
-            2.7,
-            -14
-          ],
+          "from_m": [1.9, 0.55, 7.6],
+          "look_from_m": [-0.2, 2.5, -14],
+          "look_to_m": [-0.1, 2.7, -14],
           "start_sec": 0.0,
-          "to_m": [
-            1.45,
-            0.62,
-            6.3
-          ]
+          "to_m": [1.45, 0.62, 6.3]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -185,47 +121,19 @@
           "focus_distance_m": 3.2,
           "fov_from_deg": 37,
           "fov_to_deg": 33,
-          "from_m": [
-            2.1,
-            1.02,
-            -2.7
-          ],
-          "look_from_m": [
-            0.16,
-            1.4,
-            0.1
-          ],
-          "look_to_m": [
-            0.22,
-            1.42,
-            0.2
-          ],
+          "from_m": [2.1, 1.02, -2.7],
+          "look_from_m": [0.16, 1.4, 0.1],
+          "look_to_m": [0.22, 1.42, 0.2],
           "start_sec": 3.0,
-          "to_m": [
-            1.55,
-            1.16,
-            -2.25
-          ]
+          "to_m": [1.55, 1.16, -2.25]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -240,50 +148,22 @@
           "focus_distance_m": 12.0,
           "fov_from_deg": 38,
           "fov_to_deg": 44,
-          "from_m": [
-            5.6,
-            1.0,
-            -4.9
-          ],
-          "look_from_m": [
-            0,
-            1.9,
-            -4.0
-          ],
-          "look_to_m": [
-            0,
-            4.8,
-            -27.6
-          ],
+          "from_m": [5.6, 1.0, -4.9],
+          "look_from_m": [0, 1.9, -4.0],
+          "look_to_m": [0, 4.8, -27.6],
           "shake_fall_sec": 0.35,
           "shake_m": 0.05,
           "shake_start_sec": 5.507,
           "start_sec": 4.79,
-          "to_m": [
-            6.0,
-            1.8,
-            -17.8
-          ]
+          "to_m": [6.0, 1.8, -17.8]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -297,50 +177,22 @@
           "focus_distance_m": 12.0,
           "fov_from_deg": 47,
           "fov_to_deg": 48,
-          "from_m": [
-            4.5,
-            1.25,
-            -38.2
-          ],
-          "look_from_m": [
-            -0.3,
-            4.7,
-            -26.5
-          ],
-          "look_to_m": [
-            -0.4,
-            5.0,
-            -26.5
-          ],
+          "from_m": [4.5, 1.25, -38.2],
+          "look_from_m": [-0.3, 4.7, -26.5],
+          "look_to_m": [-0.4, 5.0, -26.5],
           "shake_fall_sec": 0.35,
           "shake_m": 0.07,
           "shake_start_sec": 5.657,
           "start_sec": 5.47,
-          "to_m": [
-            4.75,
-            1.35,
-            -39.0
-          ]
+          "to_m": [4.75, 1.35, -39.0]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -354,47 +206,19 @@
           "focus_distance_m": 16.0,
           "fov_from_deg": 36,
           "fov_to_deg": 34,
-          "from_m": [
-            -5.6,
-            2.6,
-            -13.4
-          ],
-          "look_from_m": [
-            0,
-            3.3,
-            -28
-          ],
-          "look_to_m": [
-            0,
-            2.1,
-            -28
-          ],
+          "from_m": [-5.6, 2.6, -13.4],
+          "look_from_m": [0, 3.3, -28],
+          "look_to_m": [0, 2.1, -28],
           "start_sec": 6.57,
-          "to_m": [
-            -5.0,
-            2.3,
-            -14.6
-          ]
+          "to_m": [-5.0, 2.3, -14.6]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     },
@@ -408,47 +232,19 @@
           "focus_distance_m": 24.0,
           "fov_from_deg": 30,
           "fov_to_deg": 28,
-          "from_m": [
-            1.1,
-            1.3,
-            5.4
-          ],
-          "look_from_m": [
-            0,
-            2.4,
-            -20
-          ],
-          "look_to_m": [
-            0,
-            1.0,
-            -27
-          ],
+          "from_m": [1.1, 1.3, 5.4],
+          "look_from_m": [0, 2.4, -20],
+          "look_to_m": [0, 1.0, -27],
           "start_sec": 8.15,
-          "to_m": [
-            0.4,
-            8.2,
-            -3.0
-          ]
+          "to_m": [0.4, 8.2, -3.0]
         },
         "ChildOf": {
           "parent": "Film"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1,
-            1
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
         }
       }
     }

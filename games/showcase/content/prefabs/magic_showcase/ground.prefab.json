@@ -6,15 +6,11 @@
     {
       "name": "Ground",
       "components": {
+        "Transform": {},
         "Collider": {
-          "half_extents_m": [
-            14,
-            0.5,
-            16
-          ],
+          "half_extents_m": [14, 0.5, 16],
           "shape": "Box"
-        },
-        "Transform": {}
+        }
       }
     }
   ]

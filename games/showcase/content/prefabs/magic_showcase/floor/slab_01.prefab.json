@@ -6,6 +6,7 @@
     {
       "name": "Slab1",
       "components": {
+        "Transform": {},
         "BreakAway": {
           "delay_sec": 5.793,
           "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
@@ -22,19 +23,10 @@
         },
         "RigidBody": {
           "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [
-            1.63,
-            0.84,
-            -3.13
-          ],
-          "initial_linear_velocity_mps": [
-            1.77,
-            3.53,
-            0.92
-          ],
+          "initial_angular_velocity_rad_per_sec": [1.63, 0.84, -3.13],
+          "initial_linear_velocity_mps": [1.77, 3.53, 0.92],
           "mass_kg": 755.6
-        },
-        "Transform": {}
+        }
       }
     }
   ]

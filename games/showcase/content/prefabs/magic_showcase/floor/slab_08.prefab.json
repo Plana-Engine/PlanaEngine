@@ -6,6 +6,7 @@
     {
       "name": "Slab8",
       "components": {
+        "Transform": {},
         "BreakAway": {
           "delay_sec": 5.763,
           "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
@@ -22,19 +23,10 @@
         },
         "RigidBody": {
           "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [
-            -1.66,
-            -1.0,
-            0.98
-          ],
-          "initial_linear_velocity_mps": [
-            -1.27,
-            4.43,
-            -2.15
-          ],
+          "initial_angular_velocity_rad_per_sec": [-1.66, -1.0, 0.98],
+          "initial_linear_velocity_mps": [-1.27, 4.43, -2.15],
           "mass_kg": 483.0
-        },
-        "Transform": {}
+        }
       }
     }
   ]

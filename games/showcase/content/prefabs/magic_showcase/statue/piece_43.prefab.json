@@ -6,6 +6,7 @@
     {
       "name": "Piece43",
       "components": {
+        "Transform": {},
         "BreakAway": {
           "delay_sec": 5.707,
           "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json"
@@ -22,19 +23,10 @@
         },
         "RigidBody": {
           "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [
-            -3.24,
-            -3.71,
-            -1.7
-          ],
-          "initial_linear_velocity_mps": [
-            0.07,
-            -1.25,
-            0.03
-          ],
+          "initial_angular_velocity_rad_per_sec": [-3.24, -3.71, -1.7],
+          "initial_linear_velocity_mps": [0.07, -1.25, 0.03],
           "mass_kg": 141.7
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -47,32 +39,16 @@
           "delay_sec": 5.559,
           "grow_sec": 0.02,
           "hold_sec": 0.23,
-          "scale": [
-            1,
-            1,
-            1
-          ],
+          "scale": [1, 1, 1],
           "shrink_sec": 0.04
         },
         "Mesh": {
           "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_204"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.001,
-            0.001,
-            0.001
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     },
@@ -86,32 +62,16 @@
           "delay_sec": 5.707,
           "grow_sec": 0.02,
           "hold_sec": 0.37,
-          "scale": [
-            1,
-            1,
-            1
-          ],
+          "scale": [1, 1, 1],
           "shrink_sec": 0.5
         },
         "Mesh": {
           "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_124"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.001,
-            0.001,
-            0.001
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     }

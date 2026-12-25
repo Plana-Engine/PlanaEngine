@@ -6,6 +6,7 @@
     {
       "name": "Piece34",
       "components": {
+        "Transform": {},
         "BreakAway": {
           "delay_sec": 5.707,
           "dust": "game://prefabs/magic_showcase/piece_dust.prefab.json",
@@ -27,19 +28,10 @@
         },
         "RigidBody": {
           "enabled": false,
-          "initial_angular_velocity_rad_per_sec": [
-            -4.63,
-            0.47,
-            -0.39
-          ],
-          "initial_linear_velocity_mps": [
-            -3.1,
-            0.9,
-            -10.39
-          ],
+          "initial_angular_velocity_rad_per_sec": [-4.63, 0.47, -0.39],
+          "initial_linear_velocity_mps": [-3.1, 0.9, -10.39],
           "mass_kg": 56.3
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -52,32 +44,16 @@
           "delay_sec": 5.707,
           "grow_sec": 0.02,
           "hold_sec": 0.22,
-          "scale": [
-            1,
-            1,
-            1
-          ],
+          "scale": [1, 1, 1],
           "shrink_sec": 0.5
         },
         "Mesh": {
           "mesh_asset_path": "game://models/broken_statue/broken_statue/mesh_115"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ],
-          "scale": [
-            0.001,
-            0.001,
-            0.001
-          ]
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [0.001, 0.001, 0.001]
         }
       }
     }

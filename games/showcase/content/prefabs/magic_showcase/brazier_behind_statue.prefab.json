@@ -1,8 +1,8 @@
 {
   "schema_version": 5,
+  "base_prefab": "game://prefabs/magic_showcase/brazier.prefab.json",
   "required_game_module": "showcase",
   "scene_name": "brazier_behind_statue",
-  "base_prefab": "game://prefabs/magic_showcase/brazier.prefab.json",
   "entities": [
     {
       "name": "Light",
@@ -12,11 +12,7 @@
           "volumetric_scale": 0.0
         },
         "Transform": {
-          "position": [
-            -0.2,
-            1.7,
-            2.2
-          ]
+          "position": [-0.2, 1.7, 2.2]
         }
       }
     }
