@@ -91,7 +91,7 @@ TEST_CASE("A saved player waits for the same person", "[runtime][player][save]")
 
     const world::EntityId Joined = runtime::JoinPlayer(World, {.Person = Ann, .Slot = 0u});
     CHECK(World.Resolve(World.Get<gameplay::PlayerComponent>(Joined).Controlled) == HeroOfAnn);
-    CHECK(World.TryGet<gameplay::PlayerRuntimeComponent>(Joined) == nullptr);
+    CHECK_FALSE(World.Get<gameplay::PlayerRuntimeComponent>(Joined).Joining);
     const auto& Waiting = World.Get<gameplay::PlayerComponent>(runtime::FindPlayer(World, Ben));
     CHECK_FALSE(Waiting.Connected);
     CHECK(World.Resolve(Waiting.Controlled) == HeroOfBen);

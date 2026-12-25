@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <string>
 
 #include "RuntimeWriteKey.h"
@@ -107,11 +108,16 @@ void RestorePlayers(
         });
     };
     for (const gameplay::SaveGameContents::Player& Player : Saved) {
-        const bool TakesSlot = Player.Slot && (!Player.Person || !IsSaved(LocalPersons[*Player.Slot]));
-        const core::PersonId Person = TakesSlot ? LocalPersons[*Player.Slot] : *Player.Person;
-        world::EntityId Entity = FindPlayer(TargetWorld, Person);
+        std::optional<core::PersonId> Person = Player.Person;
+        if (Player.Slot && (!Person || !IsSaved(LocalPersons[*Player.Slot]))) {
+            Person = LocalPersons[*Player.Slot];
+        }
+        if (!Person) {
+            continue;  // reading the save refuses it
+        }
+        world::EntityId Entity = FindPlayer(TargetWorld, *Person);
         if (!Entity.IsValid()) {
-            Entity = SpawnPlayer(TargetWorld, JoiningPlayer{.Person = Person, .Slot = Player.Slot});
+            Entity = SpawnPlayer(TargetWorld, JoiningPlayer{.Person = *Person, .Slot = Player.Slot});
         }
         if (auto* const Restored = TargetWorld.TryGet<gameplay::PlayerComponent>(Entity); Restored != nullptr) {
             Restored->Controlled = world::EntityRef{.Id = Player.Controlled};
