@@ -1,0 +1,43 @@
+From 2acc0dfb67658df604309f8c9daa6cf299898e74 Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 19:16:38 +0900
+Subject: [PATCH] Look for occluders in four directions per pixel
+
+With two, whole blocks of the 4x4 noise missed or met an occluder together,
+which left square patches in narrow shade.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ engine/render/include/plana/render/RenderSettings.h | 2 +-
+ engine/render/shaders/GpuTypes.slang                | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/engine/render/include/plana/render/RenderSettings.h b/engine/render/include/plana/render/RenderSettings.h
+index 0437192a0..d2282cb4f 100644
+--- a/engine/render/include/plana/render/RenderSettings.h
++++ b/engine/render/include/plana/render/RenderSettings.h
+@@ -117,7 +117,7 @@ struct RenderAmbientOcclusionSettings {
+     f32 RadiusM = 0.75f;
+     f32 FalloffRangeFraction = 0.6f;
+     f32 PowerExponent = 1.6f;
+-    u32 SliceCount = 2;
++    u32 SliceCount = 4;
+     u32 StepsPerSlice = 4;
+ };
+ 
+diff --git a/engine/render/shaders/GpuTypes.slang b/engine/render/shaders/GpuTypes.slang
+index 43f03422b..6c6d9bef2 100644
+--- a/engine/render/shaders/GpuTypes.slang
++++ b/engine/render/shaders/GpuTypes.slang
+@@ -732,7 +732,7 @@ struct ScreenOcclusionPushConstants {
+     f32 AoRadiusM = 0.75f;
+     f32 AoFalloffRange = 0.6f;
+     f32 AoPower = 1.6f;
+-    u32 AoSliceCount = 2;
++    u32 AoSliceCount = 4;
+     u32 AoStepsPerSlice = 4;
+     f32 ContactLengthM = 0.0f;
+     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
+-- 
+2.54.0.windows.1
+
