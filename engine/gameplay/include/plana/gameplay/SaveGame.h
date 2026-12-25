@@ -108,16 +108,17 @@ enum class SaveScope : u8 {
 
 struct FastRestartRun {
     u64 Tick = 0;
-    u64 AudioClockFrames = 0;
     u64 RandomSeed = 0;
     bool Paused = false;
     bool Played = false;
+    std::string NewSceneName;  // of a scene that has no file yet
     core::Json SceneEdits;
     std::string PlayStartScene;
     u64 PlayStartTick = 0;
     core::Json PlayStartSceneEdits;
     core::Json UnsavedTuning;  // changed fields by domain
     core::Json UnsavedParticleEffects;  // file path -> the effect as edited
+    core::Json UnsavedMaterials;  // material path -> its fields as edited
 };
 
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);

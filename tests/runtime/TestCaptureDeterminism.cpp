@@ -53,17 +53,16 @@ struct CaptureCase {
     return Script;
 }
 
-[[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
+[[nodiscard]] core::Result<void> StartEngine(
+    runtime::Runtime& Engine,
+    std::string_view ScenePath,
+    gameplay::IGameModule* Module
+) {
     runtime::RuntimeConfig Config = plana::test::MakeGpuSceneConfig("plana-capture-determinism", ScenePath, 160, 120);
     Config.RandomSeed = 0x504C414E415F4D37ULL;
     Config.WorkerThreads = 4;
     Config.EnableHotReload = false;
-    if (Module != nullptr) {
-        Config.GameModule = Module;
-    } else {
-        plana::test::UsePlayerInputGame(Config);
-    }
-    return Config;
+    return Module != nullptr ? Engine.Initialize(Config, Module) : plana::test::StartPlayerInputGame(Engine, Config);
 }
 
 void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
@@ -76,7 +75,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
             Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         }
         runtime::Runtime Engine;
-        if (!Engine.Initialize(MakeConfig(Case.ScenePath, Module.get()))) {
+        if (!StartEngine(Engine, Case.ScenePath, Module.get())) {
             return false;
         }
         for (const platform::InputFrame& Frame : Script) {
@@ -123,7 +122,7 @@ TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
     "[runtime][render][determinism]"
 ) {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = "game://scenes/humanoid_showcase.scene.json"});
 }
 
 TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism]") {

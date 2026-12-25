@@ -2,6 +2,8 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -43,19 +45,6 @@ namespace {
         return Out;
     }
     return core::Mat4{1.0f};
-}
-
-// Exporters write the same pose with small rounding differences, which grow with the model's units.
-[[nodiscard]] bool IsSameBindPose(const core::Mat4& Kept, const core::Mat4& Other) {
-    for (i32 Column = 0; Column < 4; ++Column) {
-        for (i32 Row = 0; Row < 4; ++Row) {
-            const f32 Allowed = 1e-3f * std::max(1.0f, std::abs(Kept[Column][Row]));
-            if (!(std::abs(Kept[Column][Row] - Other[Column][Row]) <= Allowed)) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 
 }  // namespace
@@ -207,35 +196,101 @@ core::Result<void> GltfCookJob::ReadNodes() {
     return {};
 }
 
-core::Result<void> GltfCookJob::ReadInverseBindMatrices(const fastgltf::Skin& Skin) {
+namespace {
+
+// One matrix per joint of the skin; identity when the file leaves them out, as glTF 2.0 section 3.7.3.1 says.
+[[nodiscard]] std::vector<core::Mat4> ReadInverseBindMatrices(const fastgltf::Asset& Gltf, const fastgltf::Skin& Skin) {
+    std::vector<core::Mat4> InverseBinds(Skin.joints.size(), core::Mat4{1.0f});
     if (!Skin.inverseBindMatrices.has_value() || *Skin.inverseBindMatrices >= Gltf.accessors.size()) {
-        return {};
+        return InverseBinds;
     }
     const fastgltf::Accessor& Matrices = Gltf.accessors[*Skin.inverseBindMatrices];
     if (Matrices.count != Skin.joints.size() || Matrices.type != fastgltf::AccessorType::Mat4) {
-        return {};
+        return InverseBinds;
     }
-    std::optional<usize> OtherPoseNode;
     fastgltf::iterateAccessorWithIndex<glm::mat4>(Gltf, Matrices, [&](const glm::mat4& Matrix, std::size_t SkinJoint) {
-        const usize NodeIndex = Skin.joints[SkinJoint];
-        const auto [Kept, IsNew] = NodeInverseBindMatrices.try_emplace(NodeIndex, Matrix);
-        if (!IsNew && !OtherPoseNode.has_value() && !IsSameBindPose(Kept->second, Matrix)) {
-            OtherPoseNode = NodeIndex;
-        }
+        InverseBinds[SkinJoint] = Matrix;
     });
-    if (OtherPoseNode.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "Skin '{}' binds joint '{}' in another pose than an earlier skin of {}; "
-                "export all skinned meshes in one bind pose",
-                Skin.name,
-                NodeNames[*OtherPoseNode],
-                PathToUtf8(GltfPath)
-            )
-        );
+    return InverseBinds;
+}
+
+[[nodiscard]] bool IsInvertible(const core::Mat4& Matrix) {
+    return std::isnormal(glm::determinant(Matrix));
+}
+
+[[nodiscard]] bool IsNearlyIdentity(const core::Mat4& Matrix) {
+    constexpr f32 Tolerance = 1e-4f;
+    for (i32 Column = 0; Column < 4; ++Column) {
+        for (i32 Row = 0; Row < 4; ++Row) {
+            const f32 Expected = Column == Row ? 1.0f : 0.0f;
+            if (!(std::abs(Matrix[Column][Row] - Expected) <= Tolerance)) {
+                return false;
+            }
+        }
     }
-    return {};
+    return true;
+}
+
+// Where a skin's vertices stand in the model while the skeleton rests, by the skin's topmost joint. It holds the unit
+// and offset the file stores the vertices in.
+[[nodiscard]] core::Mat4 FindSkinPlacement(
+    const std::vector<u16>& SkeletonJoints,
+    const std::vector<core::Mat4>& InverseBinds,
+    const std::vector<core::Mat4>& JointRest
+) {
+    std::optional<usize> Topmost;
+    for (usize Index = 0; Index < SkeletonJoints.size(); ++Index) {
+        if (IsInvertible(JointRest[SkeletonJoints[Index]] * InverseBinds[Index]) &&
+            (!Topmost.has_value() || SkeletonJoints[Index] < SkeletonJoints[*Topmost])) {
+            Topmost = Index;
+        }
+    }
+    if (!Topmost.has_value()) {
+        return core::Mat4{1.0f};
+    }
+    const core::Mat4 Placement = JointRest[SkeletonJoints[*Topmost]] * InverseBinds[*Topmost];
+    return IsNearlyIdentity(Placement) ? core::Mat4{1.0f} : Placement;
+}
+
+}  // namespace
+
+// The skeleton has one inverse bind matrix per joint, but every glTF skin brings its own, for vertices in its own unit
+// and place. The skin with the most joints sets the skeleton's, moved to model space in metres; the vertices of every
+// skin then move by the difference between its matrices and the skeleton's.
+void GltfCookJob::PlaceSkinsInModelSpace() {
+    std::vector<core::Mat4> JointRest;
+    JointRest.reserve(UnifiedJointNodes.size());
+    for (const usize NodeIndex : UnifiedJointNodes) {
+        JointRest.push_back(CoordinateFix * NodeGlobalBindMatrices[NodeIndex]);
+    }
+
+    std::vector<usize> LargestFirst(Gltf.skins.size());
+    std::ranges::iota(LargestFirst, usize{0});
+    std::ranges::stable_sort(LargestFirst, std::ranges::greater{}, [this](usize Skin) {
+        return Gltf.skins[Skin].joints.size();
+    });
+    for (const usize SkinIndex : LargestFirst) {
+        const fastgltf::Skin& Skin = Gltf.skins[SkinIndex];
+        SkinBinding& Binding = SkinBindings[SkinIndex];
+        std::vector<core::Mat4> InverseBinds = ReadInverseBindMatrices(Gltf, Skin);
+        for (core::Mat4& InverseBind : InverseBinds) {
+            InverseBind = InverseBind * CoordinateFix;
+        }
+        const core::Mat4 FromPlacement =
+            glm::inverse(FindSkinPlacement(Binding.SkeletonJoints, InverseBinds, JointRest));
+        std::vector<core::Mat4> JointToModel(UnifiedJointNodes.size(), core::Mat4{1.0f});
+        for (usize Index = 0; Index < Skin.joints.size(); ++Index) {
+            const core::Mat4& Kept =
+                NodeInverseBindMatrices.try_emplace(Skin.joints[Index], InverseBinds[Index] * FromPlacement)
+                    .first->second;
+            if (IsInvertible(Kept)) {
+                JointToModel[Binding.SkeletonJoints[Index]] = glm::inverse(Kept) * InverseBinds[Index];
+            }
+        }
+        if (!std::ranges::all_of(JointToModel, IsNearlyIdentity)) {
+            Binding.JointToModel = std::move(JointToModel);
+        }
+    }
 }
 
 core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
@@ -253,23 +308,18 @@ core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
     UnifiedJointNodes = std::move(Order->JointNodes);
     UnifiedNodeToJointIndex = std::move(Order->JointOfNode);
 
-    for (const fastgltf::Skin& Skin : Gltf.skins) {
-        if (core::Result<void> Step = ReadInverseBindMatrices(Skin); !Step) {
-            return Step;
+    SkinBindings.reserve(Gltf.skins.size());
+    for (const std::vector<usize>& Joints : SkinJoints) {
+        SkinBinding& Binding = SkinBindings.emplace_back();
+        for (const usize NodeIndex : Joints) {
+            Binding.SkeletonJoints.push_back(static_cast<u16>(UnifiedNodeToJointIndex.at(NodeIndex)));
         }
     }
-    // A skin may leave its inverse bind matrices out, and VRM humanoid bones and in-between nodes are in no skin.
+    PlaceSkinsInModelSpace();
+    // VRM humanoid bones and in-between nodes are in no skin.
     for (const usize NodeIndex : UnifiedJointNodes) {
         if (!NodeInverseBindMatrices.contains(NodeIndex)) {
-            NodeInverseBindMatrices[NodeIndex] = glm::inverse(NodeGlobalBindMatrices[NodeIndex]);
-        }
-    }
-
-    SkinJointRemap.reserve(Gltf.skins.size());
-    for (const std::vector<usize>& Joints : SkinJoints) {
-        std::vector<u16>& Remap = SkinJointRemap.emplace_back();
-        for (const usize NodeIndex : Joints) {
-            Remap.push_back(static_cast<u16>(UnifiedNodeToJointIndex.at(NodeIndex)));
+            NodeInverseBindMatrices[NodeIndex] = glm::inverse(NodeGlobalBindMatrices[NodeIndex]) * CoordinateFix;
         }
     }
     return {};
@@ -278,7 +328,7 @@ core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
 asset::SkeletonJointDescription GltfCookJob::MakeJoint(usize NodeIndex) const {
     asset::SkeletonJointDescription Joint;
     Joint.Name = NodeNames[NodeIndex];
-    Joint.InverseBindMatrix = NodeInverseBindMatrices.at(NodeIndex) * CoordinateFix;
+    Joint.InverseBindMatrix = NodeInverseBindMatrices.at(NodeIndex);
 
     core::Mat4 BindLocal = NodeLocalBindMatrices[NodeIndex];
     if (const auto Ancestors = RootJointAncestorPrefix.find(NodeIndex); Ancestors != RootJointAncestorPrefix.end()) {
@@ -363,6 +413,7 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
     }
     CookedAvatar = *std::move(Avatar);
+    CookedAvatar.ArmSpreadDeg = Sidecar.ArmSpreadDeg;
     Summary.Humanoid = HumanoidCookSummary{
         .Model = Prefix,
         .MappedBones = CookedAvatar.MappedBoneCount(),

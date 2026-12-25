@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -337,6 +338,9 @@ struct BottomLevelBuild {
     bool Refit = false;
 };
 
+// A transform whose first value is NaN: rays never meet such an instance.
+inline constexpr std::array<f32, 12> InactiveInstanceTransform{std::numeric_limits<f32>::quiet_NaN()};
+
 struct AccelerationStructureInstance {
     std::array<f32, 12> Transform{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     u32 CustomIndex = 0;
@@ -385,6 +389,15 @@ struct RenderingInfo {
     std::vector<RenderAttachment> ColorAttachments;
     bool HasDepthAttachment = false;
     RenderAttachment DepthAttachment{};
+};
+
+// Memory this device's buffers and textures use. Reserved is what the driver gave, in blocks larger than their
+// contents.
+struct GpuMemoryStats {
+    u64 UsedBytes = 0;
+    u64 ReservedBytes = 0;
+    u64 VideoMemoryUsedBytes = 0;
+    u32 AllocationCount = 0;
 };
 
 struct ValidationStats {

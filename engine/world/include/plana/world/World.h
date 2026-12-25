@@ -10,6 +10,7 @@
 #include <optional>
 #include <queue>
 #include <set>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -153,8 +154,8 @@ public:
         return RequiredGameModule;
     }
 
-    // A copy of the entities (ids, generations, Uuids, the free list), every component pool, every copyable resource
-    // and every request/message queue. Not in it: the seed, the scene name, services and move-only resources.
+    // A copy of the entities (ids, generations, Uuids, the free list), every component pool, every resource, every
+    // request/message queue and the state of every SnapshotService. Not in it: the seed, the scene name.
     // Entities and Uuids spawned after a restore come out the same again.
     class Snapshot;
     [[nodiscard]] core::Result<Snapshot> CaptureSnapshot() const;
@@ -214,14 +215,23 @@ public:
 
     template <ValueComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    void Set(EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ValueComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    void Set(const typename ComponentType::WriteKey&, EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        const typename ComponentType::WriteKey&,
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ReflectableComponent ComponentType, typename... Args>
@@ -293,25 +303,38 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentAccess<ComponentType>& Get(EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) noexcept {
         auto* const Found = TryGetMutable<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
     [[nodiscard]] ComponentAccess<ComponentType>& Get(
         const typename ComponentType::WriteKey& Key,
-        EntityId Entity
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
     ) noexcept {
         auto* const Found = TryGet<ComponentType>(Key, Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] const ComponentType& Get(EntityId Entity) const noexcept {
+    [[nodiscard]] const ComponentType& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) const noexcept {
         const auto* const Found = TryGet<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
 
@@ -338,7 +361,7 @@ public:
         return TryGetOrAddRuntimeComponent<RuntimeType>(Entity);
     }
 
-    template <std::movable ResourceType>
+    template <std::copyable ResourceType>
         requires(!EngineService<ResourceType>)
     ResourceType& SetResource(ResourceType Value) {
         const std::type_index Key(typeid(ResourceType));
@@ -350,20 +373,18 @@ public:
         auto Holder = std::make_shared<ResourceType>(std::move(Value));
         ResourceType& Stored = *Holder;
         Resources.emplace(Key, std::move(Holder));
-        if constexpr (std::is_copy_constructible_v<ResourceType> && std::is_copy_assignable_v<ResourceType>) {
-            ResourceCopies.try_emplace(
-                Key,
-                ResourceCopy{
-                    .Clone = [](const void* Source) -> std::shared_ptr<void> {
-                        return std::make_shared<ResourceType>(*static_cast<const ResourceType*>(Source));
+        ResourceCopies.try_emplace(
+            Key,
+            ResourceCopy{
+                .Clone = [](const void* Source) -> std::shared_ptr<void> {
+                    return std::make_shared<ResourceType>(*static_cast<const ResourceType*>(Source));
+                },
+                .Assign =
+                    [](void* Target, const void* Source) {
+                        *static_cast<ResourceType*>(Target) = *static_cast<const ResourceType*>(Source);
                     },
-                    .Assign =
-                        [](void* Target, const void* Source) {
-                            *static_cast<ResourceType*>(Target) = *static_cast<const ResourceType*>(Source);
-                        },
-                }
-            );
-        }
+            }
+        );
         return Stored;
     }
 
@@ -373,6 +394,28 @@ public:
             std::type_index(typeid(ServiceType)),
             std::shared_ptr<void>(std::shared_ptr<void>{}, static_cast<void*>(&Service))
         );
+        if constexpr (SnapshotService<ServiceType>) {
+            ServiceCopies.try_emplace(
+                std::type_index(typeid(ServiceType)),
+                ServiceCopy{
+                    .Capture = [](const void* Source) -> core::Result<std::shared_ptr<const void>> {
+                        auto Captured = static_cast<const ServiceType*>(Source)->CaptureSnapshot();
+                        if (!Captured) {
+                            return core::Fail(std::move(Captured).error());
+                        }
+                        using SnapshotType = std::remove_reference_t<decltype(*Captured)>;
+                        return std::make_shared<const SnapshotType>(*std::move(Captured));
+                    },
+                    .Restore = [](void* Target, const void* Saved) -> core::Result<void> {
+                        using SnapshotType =
+                            std::remove_reference_t<decltype(*std::declval<const ServiceType&>().CaptureSnapshot())>;
+                        return static_cast<ServiceType*>(Target)->RestoreSnapshot(
+                            *static_cast<const SnapshotType*>(Saved)
+                        );
+                    },
+                }
+            );
+        }
     }
 
     template <typename ResourceType>
@@ -492,6 +535,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
+    void NoteTuningIsAsInFile(std::string_view Name);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
@@ -639,7 +683,9 @@ public:
     [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
     // The same for an entity still to be made, with SubtreeHeight levels of descendants.
     [[nodiscard]] core::Result<void> ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const;
+    // The first component that only works without a parent; empty when there is none.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
+    [[nodiscard]] std::string FindRootOnlyComponent(const core::Json& Components) const;
     [[nodiscard]] std::string FindComponentRuleErrors(
         EntityId Entity,
         const core::Json& AddedComponents = core::Json{},
@@ -680,6 +726,7 @@ private:
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
                 .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
+                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
@@ -773,11 +820,21 @@ private:
     );
 
     template <ValueComponent ComponentType>
-    void SetComponent(EntityId Entity, const ComponentType& Value) {
+    void SetComponent(EntityId Entity, const ComponentType& Value, std::source_location Where) {
         auto* Pool = FindStoragePool<ComponentType>();
         PLANA_VERIFY(Pool != nullptr, "component is not registered");
-        Pool->Set(Entity, Value);
+        if (!Pool->Set(Entity, Value)) [[unlikely]] {
+            ReportMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
     }
+
+    void ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept;
+    // For a caller that has nothing to go on with.
+    [[noreturn]] void FailMissing(
+        EntityId Entity,
+        std::string_view ComponentName,
+        std::source_location Where
+    ) const noexcept;
 
     friend class Commands;
     template <typename, typename, typename, typename>
@@ -941,9 +998,12 @@ private:
         std::shared_ptr<void> (*Clone)(const void* Source) = nullptr;
         void (*Assign)(void* Target, const void* Source) = nullptr;
     };
-    // How each copyable resource type is copied into and out of a Snapshot; services and move-only resources have
-    // none and are not part of one.
     std::unordered_map<std::type_index, ResourceCopy> ResourceCopies;
+    struct ServiceCopy {
+        core::Result<std::shared_ptr<const void>> (*Capture)(const void* Source) = nullptr;
+        core::Result<void> (*Restore)(void* Target, const void* Saved) = nullptr;
+    };
+    std::unordered_map<std::type_index, ServiceCopy> ServiceCopies;
     std::vector<GameResourceSlot> GameResources;
     std::vector<TuningSlot> Tunings;
 
@@ -957,7 +1017,6 @@ private:
         virtual void DropOldest(usize Count) noexcept = 0;
         [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
         [[nodiscard]] virtual core::Json EntriesJson() const = 0;
-        // A copy of the waiting entries for a Snapshot; empty when the entries can't be copied and some are waiting.
         [[nodiscard]] virtual std::unique_ptr<IEventQueue> CloneEntries() const = 0;
         virtual void RestoreEntries(const IEventQueue& Saved) = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
@@ -1004,21 +1063,13 @@ private:
         }
         [[nodiscard]] std::unique_ptr<IEventQueue> CloneEntries() const override {
             auto Copy = std::make_unique<EventQueue<EventType>>();
-            if constexpr (std::is_copy_constructible_v<EventType>) {
-                Copy->Entries = Entries;
-            } else if (!Entries.empty()) {
-                return nullptr;
-            }
+            Copy->Entries = Entries;
             Copy->WaitedOneTickCount = WaitedOneTickCount;
             return Copy;
         }
         void RestoreEntries(const IEventQueue& Saved) override {
             const auto& Source = static_cast<const EventQueue<EventType>&>(Saved);
-            if constexpr (std::is_copy_constructible_v<EventType>) {
-                Entries = Source.Entries;
-            } else {
-                Entries.clear();
-            }
+            Entries = Source.Entries;
             WaitedOneTickCount = Source.WaitedOneTickCount;
         }
     };
@@ -1070,6 +1121,7 @@ private:
     std::unordered_map<core::Uuid, EntityId, core::UuidHasher> UuidToEntity;
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+    std::unordered_map<std::type_index, std::shared_ptr<const void>> Services;
     std::unordered_map<std::type_index, std::unique_ptr<IEventQueue>> EventQueues;
 };
 

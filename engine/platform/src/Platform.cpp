@@ -307,7 +307,10 @@ constexpr AnalogKeyThresholds StickKey{.Press = 0.5f, .Release = 0.4f};
 }  // namespace
 
 struct Platform::ImplState {
-    PlatformConfig Config{};
+    explicit ImplState(PlatformConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const PlatformConfig Config;
     bool Initialized = false;
     bool QuitRequested = false;
     bool CloseAsks = false;
@@ -622,7 +625,7 @@ struct Platform::ImplState {
 };
 
 Platform::Platform()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(PlatformConfig{})) {}
 
 Platform::~Platform() {
     Shutdown();
@@ -633,19 +636,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
         return {};
     }
 
-    Impl->Config = Config;
-    Impl->QuitRequested = false;
-    Impl->CloseAsks = false;
-    Impl->CloseRequested = false;
-    Impl->LastPolledTick = 0;
-    Impl->KeyboardMouseKeysDown = {};
-    Impl->GamepadKeysDown = {};
-    Impl->PreviousKeysDown = {};
-    Impl->PointerPosition.reset();
-    {
-        std::scoped_lock Lock(Impl->InjectedMutex);
-        Impl->InjectedFrames.clear();
-    }
+    Impl = std::make_unique<ImplState>(Config);
 
     if (Config.Mode == PlatformMode::Headless) {
         Impl->Width = Config.Window.Width;
@@ -883,7 +874,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     break;
             }
         }
-        Impl->ReadGamepads(Frame, HasWindowFocus());
+        Frame.WindowFocused = HasWindowFocus();
+        Impl->ReadGamepads(Frame, Frame.WindowFocused);
     }
 #endif
 

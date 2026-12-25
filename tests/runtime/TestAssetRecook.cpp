@@ -220,7 +220,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
         Floor,
         physics::ColliderComponent{
             .Shape = physics::ColliderShapeKind::StaticTriangleMesh,
-            .MeshAssetPath = core::MeshPath(std::string(FloorKey)),
+            .MeshAssetPath = core::MeshPath(FloorKey),
         }
     );
     REQUIRE(Session.Engine.StepFrames(2) == 2);
@@ -345,7 +345,9 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     render::Renderer& Renderer = *Engine.TryGetRenderer();
     render::GpuAssetCache& Cache = Renderer.GetGpuAssetCache();
     const auto CountDrawnIndices = [&] {
-        const auto Slices = Cache.ResolveCookedMesh(Assets, core::StringId::FromText(FloorKey), {}, true);
+        const auto Slices =
+            Cache
+                .ResolveCookedMesh(Assets, core::StringId::FromText(FloorKey), {}, render::MeshWinding::AsCooked, true);
         return !Slices.empty() ? Slices.front().IndexCount : 0u;
     };
     Session.WriteFloor(0.0f);

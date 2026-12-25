@@ -26,9 +26,8 @@ TEST_CASE("Template 3D: the player's character spawns at the PlayerStart and wal
     Config.InitialScenePath = "game://scenes/main.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
 

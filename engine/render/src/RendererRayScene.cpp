@@ -21,6 +21,19 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
     return (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
 }
 
+// The rays that hit the instance.
+[[nodiscard]] u8 RayMaskOf(const GpuInstanceData& Instance) noexcept {
+    const bool LightSource = (Instance.Flags & interop::InstanceFlagLightSource) != 0u;
+    u32 Mask = LightSource ? RayMaskLightSource : RayMaskStatic;
+    if (IsDeformed(Instance)) {
+        Mask = RayMaskMoving;
+    }
+    if ((Instance.Flags & interop::InstanceFlagCastShadow) != 0u) {
+        Mask |= RayMaskShadowCaster | (LightSource ? 0u : RayMaskShadowCasterNoLightSource);
+    }
+    return static_cast<u8>(Mask);
+}
+
 }  // namespace
 
 bool Renderer::ImplState::EnsureRaySceneTopLevel(u32 InstanceCount) {
@@ -92,45 +105,7 @@ void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
     });
 }
 
-bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
-    RayScene.Active = false;
-    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !WantsProbeGi())) {
-        return true;
-    }
-    PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
-
-    if (AssetCache.GetGeometryRevision() != RayScene.GeometryRevision) {
-        ReleaseRayMeshes(std::numeric_limits<u64>::max());
-        RayScene.GeometryRevision = AssetCache.GetGeometryRevision();
-    }
-    ReleaseRayMeshes(RenderedFrames - std::min<u64>(RenderedFrames, UnusedFramesBeforeRelease));
-    RayScene.Builds.clear();
-    RayScene.Instances.clear();
-    const auto IsHit = [&](const GpuInstanceData& Instance) {
-        // Only reflection rays hit characters, so probe rays alone need no structure for them.
-        return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!IsDeformed(Instance) || F.RunScreenReflections);
-    };
-    // The submeshes of a character move together, so they share one structure: hits add the geometry index.
-    const auto SharesStructure = [&](const GpuInstanceData& Left, const GpuInstanceData& Right) {
-        return IsHit(Left) && IsHit(Right) && IsDeformed(Left) && IsDeformed(Right) &&
-            Left.CameraRelativeModel == Right.CameraRelativeModel;
-    };
-    u32 FirstInstance = 0;
-    for (const auto Submeshes : F.CpuInstances | std::views::chunk_by(SharesStructure)) {
-        if (IsHit(Submeshes.front())) {
-            AppendRaySceneInstance(std::span(Submeshes), FirstInstance);
-        }
-        FirstInstance += static_cast<u32>(Submeshes.size());
-    }
-    if (!EnsureRaySceneTopLevel(static_cast<u32>(RayScene.Instances.size()))) {
-        return false;
-    }
-    RayScene.Active = true;
-    return true;
-}
-
-void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance) {
+std::vector<RayMeshSlice> Renderer::ImplState::MakeRaySlices(std::span<const GpuInstanceData> Submeshes) const {
     std::vector<RayMeshSlice> Slices;
     Slices.reserve(Submeshes.size());
     for (const GpuInstanceData& Submesh : Submeshes) {
@@ -143,14 +118,83 @@ void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData
             }
         );
     }
+    return Slices;
+}
+
+// Only the GPU knows where the particles are: the pass that moves them writes the transform of each living one.
+void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
+    for (const ParticleMeshInstanceRange& Range : Particles.MeshInstances) {
+        if (Range.Particles == 0u) {
+            continue;
+        }
+        const auto OneParticle = std::span(F.CpuInstances).subspan(Range.First, Range.PerParticle);
+        const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(MakeRaySlices(OneParticle), false);
+        for (u32 Particle = 0; Particle < Range.Particles; ++Particle) {
+            RayScene.Instances.push_back(
+                rhi::AccelerationStructureInstance{
+                    .Transform = rhi::InactiveInstanceTransform,
+                    .CustomIndex = Range.First + Particle * Range.PerParticle,
+                    // Particles move like characters do, so probe rays pass through them too.
+                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster | RayMaskShadowCasterNoLightSource),
+                    .BottomLevel = BottomLevel,
+                }
+            );
+        }
+    }
+}
+
+bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
+    RayScene.Active = false;
+    if (!RhiDevice.GetProperties().SupportsRayQuery ||
+        (!F.RunScreenReflections && !F.RunSunVisibility && !F.RunPanelVisibility && !WantsProbeGi())) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
+
+    if (AssetCache.GetGeometryRevision() != RayScene.GeometryRevision) {
+        ReleaseRayMeshes(std::numeric_limits<u64>::max());
+        RayScene.GeometryRevision = AssetCache.GetGeometryRevision();
+    }
+    ReleaseRayMeshes(RenderedFrames - std::min<u64>(RenderedFrames, UnusedFramesBeforeRelease));
+    RayScene.Builds.clear();
+    RayScene.Instances.clear();
+    const auto IsHit = [&](const GpuInstanceData& Instance) {
+        // Only reflection and shadow rays hit characters, so probe rays alone need no structure for them.
+        return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
+            (!IsDeformed(Instance) || F.RaysHitCharacters);
+    };
+    // The submeshes of a character move together, so they share one structure: hits add the geometry index.
+    const auto SharesStructure = [&](const GpuInstanceData& Left, const GpuInstanceData& Right) {
+        return IsHit(Left) && IsHit(Right) && IsDeformed(Left) && IsDeformed(Right) &&
+            RayMaskOf(Left) == RayMaskOf(Right) && Left.CameraRelativeModel == Right.CameraRelativeModel;
+    };
+    AppendRayParticles(F);
+    u32 FirstInstance = 0;
+    for (const auto Submeshes : F.CpuInstances | std::views::chunk_by(SharesStructure)) {
+        if (IsHit(Submeshes.front())) {
+            AppendRaySceneInstance(std::span(Submeshes), FirstInstance);
+        }
+        FirstInstance += static_cast<u32>(Submeshes.size());
+    }
+    if (!EnsureRaySceneTopLevel(static_cast<u32>(RayScene.Instances.size()))) {
+        return false;
+    }
+    RayScene.Active = true;
+    LastStats.RayMeshesBuilt =
+        static_cast<u32>(std::ranges::count(RayScene.Builds, false, &rhi::BottomLevelBuild::Refit));
+    return true;
+}
+
+void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance) {
     const GpuInstanceData& Instance = Submeshes.front();
-    const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(Slices, IsDeformed(Instance));
+    const rhi::AccelerationStructureHandle BottomLevel =
+        FindOrBuildRayMesh(MakeRaySlices(Submeshes), IsDeformed(Instance));
     if (BottomLevel.IsValid()) {
         RayScene.Instances.push_back(
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = FirstInstance,
-                .Mask = static_cast<u8>(IsDeformed(Instance) ? RayMaskDeformed : RayMaskStatic),
+                .Mask = RayMaskOf(Instance),
                 .BottomLevel = BottomLevel,
             }
         );

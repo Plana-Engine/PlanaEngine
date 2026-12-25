@@ -19,6 +19,7 @@ namespace {
 using TickStartPoseWorld = world::SystemWorld<
     world::Reads<
         world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
         world::CameraComponent,
         anim::SkinnedMeshRuntimeComponent,
         world::FixedTime>,
@@ -45,6 +46,7 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.TeleportSerial = Current->TeleportSerial;
             Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
             Previous.Tick = Tick;
+            Previous.Shown = world::IsShown(World, Entity);
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
             if (Shown != nullptr && !Shown->ShowsLeaderPose) {
                 Poses.push_back({.From = &Shown->SkinningMatrices, .To = &Previous.SkinningMatrices});

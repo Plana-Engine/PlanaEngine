@@ -102,13 +102,12 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    plana::test::UsePlayerInputGame(Config);
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
     world::World& W = Engine.GetWorld();
@@ -263,13 +262,12 @@ TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling r
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-        plana::test::UsePlayerInputGame(Config);
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
 
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         world::World& W = Engine.GetWorld();
         const world::EntityId Mannequin = W.FindEntityByName("Mannequin");
@@ -315,13 +313,12 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    plana::test::UsePlayerInputGame(Config);
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
 
     world::World& WorldRef = Engine.GetWorld();
@@ -510,13 +507,12 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-        plana::test::UsePlayerInputGame(Config);
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;
         Config.WorkerThreads = WorkerThreads;
 
-        REQUIRE(OutEngine.Initialize(Config));
+        REQUIRE(plana::test::StartPlayerInputGame(OutEngine, Config));
 
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");

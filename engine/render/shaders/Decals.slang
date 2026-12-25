@@ -72,6 +72,7 @@ GpuDecal LoadDecal(GpuSceneGlobals Globals, uint Slot) {
 
 DecalBlend EvaluateDecals(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
                           float3 PositionDx, float3 PositionDy) {
+    const float MipScale = exp2(Globals.MaterialMipBias);
     DecalBlend Blend = NoDecals();
     uint2 OffsetCount = LoadDecalCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
@@ -93,7 +94,8 @@ DecalBlend EvaluateDecals(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
                 float2(0.5 * dot(PositionDx, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDx, Decal.Up.xyz));
             float2 UvDy =
                 float2(0.5 * dot(PositionDy, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDy, Decal.Up.xyz));
-            Texel = BindlessTextures[NonUniformResourceIndex(uint(Slot) - 1u)].SampleGrad(Uv, UvDx, UvDy);
+            Texel = BindlessTextures[NonUniformResourceIndex(uint(Slot) - 1u)]
+                .SampleGrad(Uv, UvDx * MipScale, UvDy * MipScale);
         }
         float Shape = saturate(Texel.a * Fade);
         float Coverage = Shape * saturate(Decal.ColorAndOpacity.a);

@@ -94,13 +94,23 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         NearestClampSampler,
         "PrepassNormalRoughnessTarget"
     );
+    Create(Targets.ReflectionDepth, rhi::Format::D32Float, NearestClampSampler, "ReflectionDepthTarget");
     Create(Targets.ScreenOcclusion[0], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionRawTarget");
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
+    Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
+    Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
+    for (GraphTexture& Traced : Targets.TracedPanelVisibility) {
+        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedPanelVisibilityTarget");
+    }
+    for (GraphTexture& Filtered : Targets.PanelVisibility) {
+        Create(Filtered, rhi::Format::RGBA8Unorm, NearestClampSampler, "PanelVisibilityTarget");
+    }
+    Create(Targets.GiLookup, rhi::Format::RGBA16Float, NearestClampSampler, "GiLookupTarget");
     Create(Targets.DofColor, rhi::Format::RGBA16Float, LinearClampSampler, "BokehDofColorTarget");
     Create(Targets.MotionBlurColor, rhi::Format::RGBA16Float, LinearClampSampler, "MotionBlurColorTarget");
     Create(Targets.HdrSceneColor, rhi::Format::RGBA16Float, LinearClampSampler, "HdrSceneColorTarget");
     Create(Targets.Velocity, rhi::Format::RG16Float, LinearClampSampler, "VelocityBufferTarget");
-    Create(Targets.LdrPostTemporary, rhi::Format::RGBA8Unorm, LinearClampSampler, "LdrToneMappedTemporary");
+    Create(Targets.ToneMappedColor, rhi::Format::RGBA16Float, LinearClampSampler, "ToneMappedColorTarget");
     Create(Targets.SelectionMask, rhi::Format::R8Unorm, LinearClampSampler, "SelectionMaskTarget");
     Create(Targets.ParticleReactive, rhi::Format::R8Unorm, LinearClampSampler, "ParticleReactiveTarget");
     Create(

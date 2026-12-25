@@ -25,7 +25,9 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    return plana::test::MakeGpuSceneConfig("plana-spot-shadow", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json");
+    return plana::test::InTestGame(
+        plana::test::MakeGpuSceneConfig("plana-spot-shadow", "game://scenes/spot_shadow.scene.json")
+    );
 }
 
 }  // namespace
@@ -121,7 +123,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow";
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
+    Config.InitialScenePath = "game://scenes/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
@@ -167,7 +169,7 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow-wall";
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
+    Config.InitialScenePath = "game://scenes/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light wall shadow test");
@@ -234,9 +236,9 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
         return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
     };
 
-    // The render tuning defaults to a 2048 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
+    // The render tuning defaults to a 4096 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(AtlasResolution() == 2048u);
+    CHECK(AtlasResolution() == 4096u);
     CHECK(SunResolution() == 2048u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     REQUIRE(Engine.PatchTuning(
@@ -278,7 +280,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
     CHECK(LightJson["shadow_atlas_tiles"] == 1u);
-    CHECK(LightJson["shadow_atlas_resolution"] == 2048u);
+    CHECK(LightJson["shadow_atlas_resolution"] == 4096u);
     REQUIRE(LightJson["shadow_tile_sizes"].Size() == 1u);
 
     render::ImageRgba8 Shadowed{};

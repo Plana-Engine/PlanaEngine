@@ -36,7 +36,7 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_scene_files");
     std::filesystem::create_directories(Content.Path / "scenes");
-    std::filesystem::create_directories(Content.Path / "config");
+    std::filesystem::create_directories(Content.Path / "tuning");
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-scene-files");
     Config.ContentRootDirectory = Content.Path.generic_string();
@@ -56,13 +56,13 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
 
     REQUIRE(Engine.GetWorld().FindTuning("render") != nullptr);
     CheckFails(
-        world::LoadTuningFile(Engine.GetWorld(), "render", Vfs, "engine://config/missing.json"),
+        world::LoadTuningFile(Engine.GetWorld(), "render", Vfs, "engine://tuning/missing.json"),
         core::ErrorCode::NotFound,
         "not found"
     );
-    REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/broken.json", "{"));
     CheckFails(
-        world::LoadTuningFile(Engine.GetWorld(), "render", Vfs, "engine://config/broken.json"),
+        world::LoadTuningFile(Engine.GetWorld(), "render", Vfs, "engine://tuning/broken.json"),
         core::ErrorCode::InvalidData,
         "JSON"
     );
@@ -80,11 +80,12 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     REQUIRE(Engine.SaveScene("engine://scenes/good.scene.json"));
     REQUIRE(Vfs.WriteTextAtomic("engine://scenes/good.scene.json", "{"));
     CheckFails(
-        Engine.SaveScene("engine://scenes/copy.scene.json"),
+        Engine.SaveScene("engine://scenes/good.scene.json"),
         core::ErrorCode::InvalidData,
         "no longer valid JSON"
     );
-    CHECK_FALSE(Vfs.Exists("engine://scenes/copy.scene.json"));
+    REQUIRE(Engine.SaveScene("engine://scenes/copy.scene.json"));
+    CHECK(Vfs.Exists("engine://scenes/copy.scene.json"));
 
     Engine.ClearWorldScene();
     CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "atomic write failed");
@@ -154,10 +155,25 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
 TEST_CASE("Runtime does not start with a tuning file it cannot read", "[runtime][tuning]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_bad_tuning");
-    std::filesystem::create_directories(Content.Path / "config");
-    std::ofstream(Content.Path / "config" / "animation.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
+    std::filesystem::create_directories(Content.Path / "tuning");
+    std::ofstream(Content.Path / "tuning" / "animation.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-bad-tuning");
     Config.ContentRootDirectory = Content.Path.generic_string();
     runtime::Runtime Engine;
-    CheckFails(Engine.Initialize(Config), core::ErrorCode::InvalidData, "engine://config/animation.json");
+    CheckFails(Engine.Initialize(Config), core::ErrorCode::InvalidData, "engine://tuning/animation.json");
+}
+
+TEST_CASE("Runtime says where a tuning file in the old config folder belongs", "[runtime][tuning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_runtime_old_tuning_folder");
+    std::filesystem::create_directories(Content.Path / "config");
+    std::ofstream(Content.Path / "config" / "animation.json") << R"({"schema_version": 1, "values": {}})";
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-old-tuning-folder");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    CheckFails(
+        Engine.Initialize(Config),
+        core::ErrorCode::InvalidData,
+        "engine://config/animation.json: move this file to engine://tuning/animation.json"
+    );
 }

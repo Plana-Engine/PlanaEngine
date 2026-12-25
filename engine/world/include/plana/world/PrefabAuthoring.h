@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
@@ -19,11 +21,26 @@ namespace plana::world {
 
 class World;
 
+// The uuid that an entity gets in the prefab file made from it.
+[[nodiscard]] core::Uuid MakePrefabLocalUuid(const core::Uuid& EntityUuid);
 [[nodiscard]] core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root);
+
+struct EntityFields {
+    EntityId Entity{};
+    core::Json Components;
+};
+
+// For every other entity that links to a key of Moved: the linking fields, with the value of that key instead.
+[[nodiscard]] std::vector<EntityFields> FindMovedLinks(
+    const World& Source,
+    const std::map<core::Uuid, core::Uuid>& Moved
+);
 
 struct PrefabInstanceInfo {
     EntityId Root{};
     core::PrefabPath Prefab;
+    // The uuid the entity has in the prefab file.
+    core::Uuid LocalUuid{};
     usize LiveInstanceCount = 0;
 };
 

@@ -49,7 +49,7 @@ concept WritableWithKey = !OwnedComponent<ComponentType> || std::same_as<typenam
 
 template <typename RequestType>
 concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<RequestType> &&
-    !std::is_volatile_v<RequestType> && std::default_initializable<RequestType> && std::movable<RequestType> &&
+    !std::is_volatile_v<RequestType> && std::default_initializable<RequestType> && std::copyable<RequestType> &&
     !requires { typename RequestType::IsMessage; } && requires {
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
@@ -75,6 +75,10 @@ public:
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
+    // Whether a person or an agent may add, change and remove it on an entity.
+    [[nodiscard]] bool IsEditable() const noexcept {
+        return !HasWriteOwner() && !GetTypeDescriptor().SetWhenMade;
+    }
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 
@@ -228,12 +232,15 @@ public:
         return Entities.GetRevision() + ValueRevision;
     }
 
-    void Set(EntityId Entity, const ComponentType& Value)
+    [[nodiscard]] bool Set(EntityId Entity, const ComponentType& Value)
         requires ValueComponent<ComponentType>
     {
         auto* Stored = TryGetStorage(Entity);
-        PLANA_VERIFY(Stored != nullptr, "entity has no {}", Descriptor.Name);
+        if (Stored == nullptr) {
+            return false;
+        }
         Assign(*Stored, Value);
+        return true;
     }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {

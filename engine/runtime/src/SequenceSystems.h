@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -11,7 +12,6 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Result.h"
 #include "plana/runtime/SequenceFormat.h"
-#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SequencePlayer.h"
@@ -30,6 +30,7 @@ class World;
 namespace plana::runtime {
 
 struct RuntimeConfig;
+struct SequenceInfo;
 
 struct SequenceTrackCache {
     asset::AnimationLease Clip;
@@ -49,7 +50,6 @@ class SequenceService;
 
 using SequenceWorld = world::SystemWorld<
     world::Reads<
-        world::AudioClock,
         world::FixedTime,
         world::SequencePlayerComponent,
         world::GlobalTransformComponent,
@@ -71,6 +71,7 @@ using SequenceWorld = world::SystemWorld<
 class SequenceService {
 public:
     static constexpr std::string_view ServiceName = "SequenceService";
+    static constexpr bool OutsideSimulation = true;
 
     SequenceService(const platform::VirtualFileSystem& InVfs, const RuntimeConfig& InConfig) noexcept
         : Vfs(InVfs)
@@ -89,6 +90,11 @@ public:
     }
 
     [[nodiscard]] bool LocksPlayerInput(const world::World& SourceWorld) const;
+    [[nodiscard]] std::optional<SequenceInfo> Describe(
+        world::EntityId Player,
+        const asset::AssetManager& Assets,
+        const audio::AudioEngine& Audio
+    ) const;
 
 private:
     SequenceLibrary Sequences;

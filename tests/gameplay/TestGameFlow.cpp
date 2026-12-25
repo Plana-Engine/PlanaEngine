@@ -170,9 +170,8 @@ struct RoundSession {
         Config.InitialScenePath = RoundScenePath;
         Config.GameContentRootDirectory = GameRoot.Path.string();
         Config.SaveDirectory = Saves.Path.string();
-        Config.GameModule = &Module;
         Config.DeterministicClock = true;
-        const core::Result<void> Initialized = Engine.Initialize(Config);
+        const core::Result<void> Initialized = Engine.Initialize(Config, &Module);
         INFO((Initialized ? std::string{} : Initialized.error().Message));
         REQUIRE(Initialized);
         REQUIRE(Engine.StepFrame());

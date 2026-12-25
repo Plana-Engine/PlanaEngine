@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "GpuAssetCacheState.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -62,10 +63,10 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.ToonControlBindlessIndex = Resolve(CpuMaterial.ToonControlTexturePath, NoTexture);
 
     Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
-    Gpu.EmissiveAndNormalScale = core::Vec4{
-        Description.EmissiveFactor[0],
-        Description.EmissiveFactor[1],
-        Description.EmissiveFactor[2],
+    Gpu.EmissiveNitsAndNormalScale = core::Vec4{
+        Description.EmissiveNits[0],
+        Description.EmissiveNits[1],
+        Description.EmissiveNits[2],
         Description.NormalScale,
     };
     Gpu.PbrFactors = core::Vec4{
@@ -75,10 +76,10 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
         Description.AlphaCutoff,
     };
     Gpu.DielectricSpecular = ComputeDielectricSpecular(Description);
-    Gpu.ClearcoatParams = core::Vec4{
+    Gpu.ClearcoatAndRelief = core::Vec4{
         std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
         std::clamp(Description.ClearcoatRoughnessFactor, MinRoughness, 1.0f),
-        0.0f,
+        Description.ReliefDepthM,
         0.0f,
     };
     Gpu.ShadingModel = static_cast<u32>(Description.ShadingModel);
@@ -140,10 +141,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     if (MaterialPath.empty()) {
         return SolidMaterialIndex;
     }
-    if (MaterialPath == BuiltinCheckerMaterialPath) {
+    if (MaterialPath == asset::BuiltinCheckerMaterialPath) {
         return CheckerMaterialIndex;
     }
-    if (MaterialPath == BuiltinGridMaterialPath) {
+    if (MaterialPath == asset::BuiltinGridMaterialPath) {
         return GridMaterialIndex;
     }
 

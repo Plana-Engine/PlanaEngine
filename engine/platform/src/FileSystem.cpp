@@ -6,12 +6,14 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
 #include <shared_mutex>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 
 #include "plana/core/Json.h"
@@ -39,7 +41,12 @@ struct MountEntry {
     i32 Priority = 0;
     bool Writable = false;
     std::shared_ptr<const PakIndex> Pak{};
+    // A build copies content beside the executable. While the folder it was copied from is mounted too, only what the
+    // cooker wrote into the copy counts: a file deleted at the source is gone, not back as the build left it.
+    bool CookedOnly = false;
 };
+
+constexpr std::string_view CookedFolder = "cooked/";
 
 struct FileLocation {
     std::filesystem::path PhysicalPath;
@@ -61,6 +68,9 @@ std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
 }
 
 std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_view Subpath) {
+    if (Entry.CookedOnly && !Subpath.starts_with(CookedFolder)) {
+        return std::nullopt;
+    }
     if (Entry.Pak == nullptr) {
         return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
     }
@@ -140,14 +150,20 @@ using ParsedPath = std::variant<MountedPath, PhysicalPath, RefusedPath>;
 }  // namespace
 
 struct VirtualFileSystem::ImplState {
+    explicit ImplState(VfsConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const VfsConfig Config;
     mutable std::shared_mutex MountMutex;
-    VfsConfig Config{};
     std::filesystem::path ExecutableDirectory;
     std::vector<MountEntry> Mounts;
     mutable std::atomic<u64> ReadCount{0};
     mutable std::atomic<u64> RangeReadCount{0};
     mutable std::atomic<u64> RangeBytesRead{0};
-    std::atomic<u64> WriteCount{0};
+    mutable std::mutex WriteMutex;
+    u64 WriteCount = 0;
+    // Each file with the number of its newest write.
+    std::map<std::string, u64> Writes;
     bool Initialized = false;
     mutable std::mutex WarnMutex;
     mutable std::unordered_set<std::string> WarnedBarePaths;
@@ -332,6 +348,15 @@ struct VirtualFileSystem::ImplState {
         return RepoRoot;
     }
 
+    void HideCopiesOfSourceContentUnlocked() {
+        for (MountEntry& Copy : Mounts) {
+            Copy.CookedOnly = Copy.Priority == MountPriority::BesideExecutable && Copy.Pak == nullptr &&
+                IsContentRootAlias(Copy.Alias) && std::ranges::any_of(Mounts, [&Copy](const MountEntry& Source) {
+                                  return Source.Alias == Copy.Alias && Source.Priority == MountPriority::SourceTree;
+                              });
+        }
+    }
+
     [[nodiscard]] std::filesystem::path FindCaptureFolder(const std::filesystem::path& RepoRoot) const {
         if (!Config.CaptureDirectory.empty()) {
             return Utf8ToPath(Config.CaptureDirectory);
@@ -369,6 +394,7 @@ struct VirtualFileSystem::ImplState {
             if (Existing.Alias == Alias && Existing.PhysicalRoot == NormalizedRoot) {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
+                Existing.CookedOnly = false;
                 SortMountsUnlocked();
                 return;
             }
@@ -387,7 +413,7 @@ struct VirtualFileSystem::ImplState {
 };
 
 VirtualFileSystem::VirtualFileSystem()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(VfsConfig{})) {}
 
 VirtualFileSystem::~VirtualFileSystem() {
     Shutdown();
@@ -414,14 +440,8 @@ std::string VirtualFileSystem::GetExecutableDirectory() {
 }
 
 void VirtualFileSystem::Initialize(const VfsConfig& Config) {
+    Impl = std::make_unique<ImplState>(Config);
     std::unique_lock Lock(Impl->MountMutex);
-    Impl->Mounts.clear();
-    Impl->Config = Config;
-    Impl->ReadCount.store(0, std::memory_order_relaxed);
-    Impl->RangeReadCount.store(0, std::memory_order_relaxed);
-    Impl->RangeBytesRead.store(0, std::memory_order_relaxed);
-    Impl->WriteCount.store(0, std::memory_order_relaxed);
-
     Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
 
     Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, MountPriority::BesideExecutable);
@@ -433,6 +453,7 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     );
     Impl->MountPackagesUnlocked();
     const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
+    Impl->HideCopiesOfSourceContentUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
@@ -612,15 +633,18 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         if (!std::filesystem::is_directory(Physical, Ec)) {
             continue;
         }
+        std::set<std::string> InMount;
         if (Recursive) {
-            ListLooseFiles<std::filesystem::recursive_directory_iterator>(
-                Physical,
-                Folder->LogicalPrefix,
-                LogicalPaths
-            );
+            ListLooseFiles<std::filesystem::recursive_directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         } else {
-            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, LogicalPaths);
+            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         }
+        if (Entry.CookedOnly) {
+            std::erase_if(InMount, [Cooked = Entry.Alias + "://" + std::string(CookedFolder)](const std::string& Path) {
+                return !Path.starts_with(Cooked);
+            });
+        }
+        LogicalPaths.merge(InMount);
     }
     std::erase_if(LogicalPaths, [&](const std::string& Path) {
         return !Path.ends_with(SuffixFilter);
@@ -740,7 +764,8 @@ core::Result<void> VirtualFileSystem::WriteBytesAtomic(
     if (core::Result<void> Written = WriteFileAtomic(Utf8ToPath(Physical), Bytes); !Written) {
         return core::Fail(Written.error().WithContext(std::format("atomic write failed for '{}'", Physical)));
     }
-    Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    Impl->Writes[Physical] = ++Impl->WriteCount;
     return {};
 }
 
@@ -761,6 +786,22 @@ core::Result<void> VirtualFileSystem::RemoveFile(std::string_view LogicalPath) {
     return {};
 }
 
+u64 VirtualFileSystem::GetWriteCount() const {
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    return Impl->WriteCount;
+}
+
+std::vector<std::string> VirtualFileSystem::ListFilesWrittenSince(u64 WriteCount) const {
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    std::vector<std::string> Files;
+    for (const auto& [File, Number] : Impl->Writes) {
+        if (Number > WriteCount) {
+            Files.push_back(File);
+        }
+    }
+    return Files;
+}
+
 core::Json VirtualFileSystem::Inspect() const {
     std::shared_lock Lock(Impl->MountMutex);
     core::Json MountsJson = core::Json::MakeArray();
@@ -770,6 +811,7 @@ core::Json VirtualFileSystem::Inspect() const {
             {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
             {"priority", Entry.Priority},
             {"writable", Entry.Writable},
+            {"cooked_only", Entry.CookedOnly},
             {"pak", Entry.Pak != nullptr},
         });
     }
@@ -781,7 +823,7 @@ core::Json VirtualFileSystem::Inspect() const {
         {"read_count", Impl->ReadCount.load(std::memory_order_relaxed)},
         {"range_read_count", Impl->RangeReadCount.load(std::memory_order_relaxed)},
         {"range_bytes_read", Impl->RangeBytesRead.load(std::memory_order_relaxed)},
-        {"write_count", Impl->WriteCount.load(std::memory_order_relaxed)},
+        {"write_count", GetWriteCount()},
         {"mounts", std::move(MountsJson)},
     };
 }

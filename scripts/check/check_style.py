@@ -238,6 +238,7 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "Init",
         "LengthSq",
         "TempAllocator",
+        "Abs",
         "TempAllocatorImpl",
         "TempAllocatorImplWithMallocFallback",  # Jolt
         "SampleCmpLevelZero",  # Slang texture method

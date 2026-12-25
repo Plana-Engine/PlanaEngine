@@ -17,6 +17,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
@@ -136,9 +137,8 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
 
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
@@ -204,9 +204,8 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-first-request");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -225,9 +224,8 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
 
     FlowGameModule UnknownModule;
     runtime::RuntimeConfig UnknownConfig = test::MakeHeadlessConfig("plana-game-state-first-unknown");
-    UnknownConfig.GameModule = &UnknownModule;
     runtime::Runtime UnknownEngine;
-    REQUIRE(UnknownEngine.Initialize(UnknownConfig));
+    REQUIRE(UnknownEngine.Initialize(UnknownConfig, &UnknownModule));
     world::World& UnknownWorld = UnknownEngine.GetWorld();
     UnknownWorld.AddOrReplace<gameplay::GameStartComponent>(UnknownWorld.Spawn("GameStart"));
     REQUIRE(UnknownWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
@@ -241,13 +239,44 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     Engine.Shutdown();
 }
 
+TEST_CASE("Game state: a player's character stops when the state that moved it ends", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-stop");
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, &Module));
+    world::World& World = Engine.GetWorld();
+    const auto AddWalker = [&World](const char* Name) {
+        const world::EntityId Walker = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Walker);
+        World.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        World.AddOrReplace<physics::CharacterMoveInputComponent>(Walker) =
+            physics::CharacterMoveInputComponent{.MoveInput = {0.0f, 1.0f}, .Crouch = true};
+        return Walker;
+    };
+    const world::EntityId Hero = AddWalker("Hero");
+    const world::EntityId Npc = AddWalker("Npc");
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")).Controlled = World.MakeRef(Hero);
+    World.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput = core::Vec2{0.0f, 1.0f};
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput.y == 1.0f);
+
+    World.SendRequest(gameplay::ChangeGameState(FlowState::GameOver));
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Hero).MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK_FALSE(World.Get<physics::CharacterMoveInputComponent>(Hero).Crouch);
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Npc).MoveInput.y == 1.0f);
+    Engine.Shutdown();
+}
+
 TEST_CASE("Game state: a new level without a GameStart enters no state until the game asks", "[gameplay][runtime]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-new-level");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -303,9 +332,8 @@ TEST_CASE(
     FlowGameModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-scene-load", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& LiveWorld = Engine.GetWorld();
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
@@ -475,8 +503,7 @@ struct PauseSession {
         std::ofstream(GameRoot.Path / "scenes" / "pause.scene.json", std::ios::binary) << PauseScene;
         Config.InitialScenePath = PauseScenePath;
         Config.GameContentRootDirectory = GameRoot.Path.string();
-        Config.GameModule = &Module;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         REQUIRE(Engine.PatchTuning(
             "input_bindings",
             {{"contexts", {{"Default", {{"actions", {{"jump", {"Space"}}, {"interact", {"KeyE"}}}}}}}}}

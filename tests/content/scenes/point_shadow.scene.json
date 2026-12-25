@@ -1,0 +1,36 @@
+{
+  "schema_version": 5,
+  "scene_name": "point_shadow",
+  "entities": [
+    {
+      "name": "MainCamera",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/point_shadow/main_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.6, -7.2],
+          "rotation": [-17.0, 180.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Lights",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/point_shadow/lights.prefab.json"
+        }
+      }
+    },
+    {
+      "name": "Props",
+      "components": {
+        "Transform": {},
+        "Prefab": {
+          "path": "game://prefabs/point_shadow/props.prefab.json"
+        }
+      }
+    }
+  ]
+}

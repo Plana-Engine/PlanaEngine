@@ -72,9 +72,10 @@ ASH_M = 1.0
 
 GROUND_Y = -0.06
 
-# The glow has no unit in the engine yet (it ignores exposure): these fit the night exposure of the campfire light.
-WOOD_GLOW = 2.0
-COAL_GLOW = 2.5
+# Dimmer than real embers (thousands of nits), so that the glow keeps its color at the night exposure (EV 5.6) that
+# the lights and flames of the campfire are made for.
+WOOD_GLOW_NITS = 116.0
+COAL_GLOW_NITS = 145.0
 
 
 def smoothstep(start, end, value):
@@ -530,12 +531,12 @@ def write_model(fire_pit, wood, coal):
     writer = GltfWriter(pathlib.Path(__file__).name)
     for name, part, textures, glow in (
         ("fire_pit", fire_pit, "pit", None),
-        ("wood", wood, "wood", WOOD_GLOW),
-        ("coal", coal, "coal", COAL_GLOW),
+        ("wood", wood, "wood", WOOD_GLOW_NITS),
+        ("coal", coal, "coal", COAL_GLOW_NITS),
     ):
         maps = [f"textures/{textures}_{suffix}.jpg" for suffix in ("base", "normal", "orm")]
         emissive = f"textures/{textures}_emissive.jpg" if glow else None
-        part.material = writer.add_material(name, *maps, emissive=emissive, emissive_strength=glow)
+        part.material = writer.add_material(name, *maps, emissive=emissive, emissive_nits=glow)
         writer.add_mesh(name, part)
     writer.write(OUTPUT / "campfire.gltf")
 

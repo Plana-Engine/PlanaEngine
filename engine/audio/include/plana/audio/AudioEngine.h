@@ -37,6 +37,7 @@ struct AudioStreamHandle {
 class AudioEngine final {
 public:
     static constexpr std::string_view ServiceName = "AudioEngine";
+    static constexpr bool OutsideSimulation = true;
 
     AudioEngine();
     ~AudioEngine();
@@ -83,6 +84,10 @@ public:
 
     u64 ReadFrames(u32 FrameCount, std::span<f32> Out);
     [[nodiscard]] u64 GetClockFrames() const noexcept;
+
+    // Keeps a copy of all sound mixed from here on, whatever else plays it, until TakeRecordedSamples.
+    void StartSampleRecording();
+    [[nodiscard]] std::vector<f32> TakeRecordedSamples();
 
     void EnableOutputRing(u32 CapacityFrames);
     void DisableOutputRing();

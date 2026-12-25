@@ -218,6 +218,32 @@ struct GitStatus {
     return AiChatFileOrigin::Committed;
 }
 
+// What an undo brings back for this file is what it holds now.
+[[nodiscard]] core::Result<void> KeepAsBefore(AiChatCodeCheckpoint& Checkpoint, const std::string& Path) {
+    const std::filesystem::path Physical = PhysicalPath(Checkpoint.RepositoryRoot, Path);
+    auto Kept = std::ranges::find(Checkpoint.DirtyBefore, Path, &AiChatCodeCheckpoint::DirtyFile::Path);
+    if (Kept == Checkpoint.DirtyBefore.end()) {
+        Kept = Checkpoint.DirtyBefore.insert(Kept, {.Path = Path});
+    }
+    std::error_code FileError;
+    Kept->Exists = std::filesystem::is_regular_file(Physical, FileError);
+    Kept->Hash = Kept->Exists ? HashPath(Physical) : std::string();
+    const auto Index = static_cast<usize>(Kept - Checkpoint.DirtyBefore.begin());
+    if (Kept->Exists &&
+        !std::filesystem::copy_file(
+            Physical,
+            SavedCopyPath(Checkpoint, Index),
+            std::filesystem::copy_options::overwrite_existing,
+            FileError
+        )) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot keep a copy of '{}': {}", Path, FileError.message())
+        );
+    }
+    return {};
+}
+
 }  // namespace
 
 bool IsRebuildFile(std::string_view RepositoryRelativePath) {
@@ -260,27 +286,24 @@ core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
         );
     }
     for (const std::string& Path : Status->Changed) {
-        const std::filesystem::path Physical = PhysicalPath(RepositoryRoot, Path);
-        AiChatCodeCheckpoint::DirtyFile File{.Path = Path};
-        File.Exists = std::filesystem::is_regular_file(Physical, FileError);
-        if (File.Exists) {
-            File.Hash = HashPath(Physical);
-            const std::filesystem::path Copy = SavedCopyPath(OutCheckpoint, OutCheckpoint.DirtyBefore.size());
-            if (!std::filesystem::copy_file(
-                    Physical,
-                    Copy,
-                    std::filesystem::copy_options::overwrite_existing,
-                    FileError
-                )) {
-                return core::Fail(
-                    core::ErrorCode::IoFailed,
-                    std::format("cannot keep a copy of '{}': {}", Path, FileError.message())
-                );
-            }
+        if (core::Result<void> Kept = KeepAsBefore(OutCheckpoint, Path); !Kept) {
+            return core::Fail(std::move(Kept).error());
         }
-        OutCheckpoint.DirtyBefore.push_back(std::move(File));
     }
     return OutCheckpoint;
+}
+
+core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string_view PhysicalPath) {
+    std::error_code Error;
+    const std::filesystem::path Relative = std::filesystem::relative(
+        platform::Utf8ToPath(PhysicalPath),
+        platform::Utf8ToPath(Checkpoint.RepositoryRoot),
+        Error
+    );
+    if (Error || Relative.empty() || *Relative.begin() == "..") {
+        return {};  // not in the repository, so no undo touches it
+    }
+    return KeepAsBefore(Checkpoint, platform::PathToUtf8(Relative));
 }
 
 core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) {

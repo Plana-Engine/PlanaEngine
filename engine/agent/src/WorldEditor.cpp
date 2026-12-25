@@ -4,13 +4,16 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <optional>
 #include <utility>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
 #include "plana/agent/MaterialOverrides.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -75,10 +78,23 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
             return Current;
         }
     }
-    for (const auto& [Component, Fields] : Components.Members()) {
+    return TargetWorld.FindRootOnlyComponent(Components);
+}
+
+[[nodiscard]] core::Result<void> CheckEditable(const world::World& TargetWorld, const EntityChanges& Changes) {
+    std::vector<std::string> Changed = KeysOf(Changes.Components);
+    Changed.insert(Changed.end(), Changes.RemoveComponents.begin(), Changes.RemoveComponents.end());
+    for (const std::string& Component : Changed) {
         const world::IComponentPool* const Pool = TargetWorld.FindPoolByName(Component);
-        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
-            return Component;
+        if (Pool != nullptr && Pool->GetTypeDescriptor().SetWhenMade) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "{} is set when the entity is made and stays: place another prefab with prefab_spawn, and delete "
+                    "the entity to take it away",
+                    Component
+                )
+            );
         }
     }
     return {};
@@ -144,6 +160,27 @@ void RecordBefore(
     }
     const core::Result<core::Uuid> Id = core::FieldCodec<core::Uuid>::FromJson(*Parent);
     return Id && !Id->IsValid();
+}
+
+// The Collider fields that differ from its defaults, which fit the box.
+[[nodiscard]] core::Json MakePrimitiveCollider(std::string_view MeshAssetPath) {
+    if (MeshAssetPath == asset::BuiltinSphereMeshPath) {
+        return {{"shape", "Sphere"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCapsuleMeshPath) {
+        return {{"shape", "Capsule"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCylinderMeshPath) {
+        return {{"shape", "Cylinder"}};
+    }
+    if (MeshAssetPath == asset::BuiltinPlaneMeshPath) {
+        // The plane has no thickness: a thin box whose top is the plane.
+        return {{"half_extents_m", {0.5, 0.05, 0.5}}, {"local_offset_m", {0.0, -0.05, 0.0}}};
+    }
+    if (MeshAssetPath == asset::BuiltinConeMeshPath || MeshAssetPath == asset::BuiltinRampMeshPath) {
+        return {{"shape", "ConvexHull"}, {"mesh_asset_path", MeshAssetPath}};
+    }
+    return core::Json::MakeObject();
 }
 
 }  // namespace
@@ -251,6 +288,9 @@ core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, c
 
 core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const {
     const world::World& SourceWorld = GetWorld();
+    if (core::Result<void> Editable = CheckEditable(SourceWorld, Changes); !Editable) {
+        return Editable;
+    }
     if (!Changes.Components.IsNull()) {
         if (core::Result<void> Valid =
                 SourceWorld.ValidateEntityComponentsJson(Entity, Changes.Components, core::FieldFilter::Editable);
@@ -275,6 +315,13 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
         !Parenting) {
         return Parenting;
     }
+    // What an instance's root gets, the prefab file gets, and with it every other instance.
+    if (const auto* const Instance = SourceWorld.TryGet<world::PrefabComponent>(Entity)) {
+        if (core::Result<void> Fits = world::CheckInstancesCanHold(SourceWorld, Instance->Path, Changes.Components);
+            !Fits) {
+            return Fits;
+        }
+    }
     if (std::string RuleErrors =
             SourceWorld.FindComponentRuleErrors(Entity, Changes.Components, Changes.RemoveComponents);
         !RuleErrors.empty()) {
@@ -298,6 +345,7 @@ void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
 core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Uuid& Id,
     const std::string& Name,
+    std::string_view PrimitiveMeshPath,
     const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
@@ -312,6 +360,20 @@ core::Result<world::EntityId> WorldEditor::Spawn(
             Components = core::Json::MakeObject();
         }
         Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+    }
+    if (!PrimitiveMeshPath.empty()) {
+        core::Json WithPrimitive{
+            {"Transform", core::Json::MakeObject()},
+            {"Mesh", {{"mesh_asset_path", PrimitiveMeshPath}}},
+        };
+        // A Collider works only on an entity without a parent.
+        if (SetsNoParent(Components)) {
+            WithPrimitive["Collider"] = MakePrimitiveCollider(PrimitiveMeshPath);
+        }
+        if (!Components.IsNull()) {
+            WithPrimitive.MergePatch(Components);
+        }
+        Components = std::move(WithPrimitive);
     }
     if (core::Result<void> Checked =
             CheckChanges(world::EntityId{}, EntityChanges{.Components = Components, .LookAt = LookAtPoint});
@@ -646,7 +708,7 @@ core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath&
     return Physical;
 }
 
-core::Result<void> WorldEditor::WriteNewPrefabFile(
+core::Result<std::shared_ptr<const world::PrefabTemplate>> WorldEditor::WriteNewPrefabFile(
     UndoStep& Step,
     const core::PrefabPath& Path,
     const std::string& Physical,
@@ -660,12 +722,13 @@ core::Result<void> WorldEditor::WriteNewPrefabFile(
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
     Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
-    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
+    auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path);
+    if (!ReadBack) {
         std::error_code FileError;
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
-    return {};
+    return ReadBack;
 }
 
 core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path) {
@@ -677,7 +740,11 @@ core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    return WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+    if (const auto Written = WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+        !Written) {
+        return core::Fail(Written.error());
+    }
+    return {};
 }
 
 core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
@@ -718,13 +785,18 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
     UndoStep& Step = RecordStep();
-    if (core::Result<void> Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab); !Written) {
-        return core::Fail(std::move(Written).error());
+    const auto Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab);
+    if (!Written) {
+        return core::Fail(Written.error());
     }
 
+    std::map<core::Uuid, core::Uuid> Moved;
     for (const world::EntityId Entity : Selection) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
         RecordDestroyed(Step, Entity);
     }
+    const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
@@ -735,6 +807,14 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Spawned.error().Message
             )
         );
+    }
+    for (const world::EntityFields& Linking : LinksIntoIt) {
+        for (const auto& [Component, Fields] : Linking.Components.Members()) {
+            Step.BeforeComponentFields(TargetWorld, Linking.Entity, Component, KeysOf(Fields));
+        }
+        if (core::Result<void> Linked = ApplyFields(Linking.Entity, Linking.Components); !Linked) {
+            return core::Fail(std::move(Linked).error());
+        }
     }
     const world::EntityId Instance = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
     TargetWorld.SyncTransforms();
@@ -753,20 +833,21 @@ core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
-    const core::Json Before = DescribeMaterialLook(TargetRuntime, Path);
+    const core::Json Before = runtime::DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
-        RecordStep().AfterMaterialChange(Path, Before, DescribeMaterialLook(TargetRuntime, Path));
+        RecordStep().AfterMaterialChange(Path, Before, runtime::DescribeMaterialLook(TargetRuntime, Path));
     }
     return Patched;
 }
 
 u32 WorldEditor::ResetMaterials(std::string_view Path) {
-    const core::Json Before = CaptureMaterialOverrides(TargetRuntime);
-    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Path);
+    const core::Json Before = runtime::CaptureMaterialOverrides(TargetRuntime);
+    const u32 ResetCount = runtime::ResetMaterialOverrides(TargetRuntime, Path);
     for (const auto& [Overridden, Look] : Before.Members()) {
         if (Path.empty() || Path == Overridden) {
-            RecordStep().AfterMaterialChange(Overridden, Look, DescribeMaterialLook(TargetRuntime, Overridden));
+            RecordStep()
+                .AfterMaterialChange(Overridden, Look, runtime::DescribeMaterialLook(TargetRuntime, Overridden));
         }
     }
     return ResetCount;

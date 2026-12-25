@@ -55,6 +55,7 @@ struct UiAtlasGlyph {
 class UiTextService {
 public:
     static constexpr std::string_view ServiceName = "UiText";
+    static constexpr bool OutsideSimulation = true;
 
     UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels);
     ~UiTextService();
@@ -113,6 +114,14 @@ private:
     struct Impl;
     std::unique_ptr<Impl> Self;
 };
+
+[[nodiscard]] std::string LocalizedText(
+    core::StringId Key,
+    const UiTextArgs& Args,
+    const UiStringTable& Table,
+    const UiLocale& Locale,
+    UiTextService& Service
+);
 
 [[nodiscard]] core::Result<void> AddTextSystems(UiScheduler& Systems);
 

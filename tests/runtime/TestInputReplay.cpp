@@ -71,6 +71,7 @@ using namespace plana;
 void CheckSameTick(const platform::ResolvedInputActions& Expected, const platform::ResolvedInputActions& Actual) {
     CHECK(Actual.ActiveContext == Expected.ActiveContext);
     CHECK(Actual.UiOverlayActive == Expected.UiOverlayActive);
+    CHECK(Actual.WindowFocused == Expected.WindowFocused);
     CHECK(SameBits(Actual.MoveVector, Expected.MoveVector));
     CHECK(SameBits(Actual.LookDelta, Expected.LookDelta));
     CHECK(TrueNames(Actual.ActionDown) == TrueNames(Expected.ActionDown));
@@ -139,6 +140,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"_id] = true;
     Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
+    Jump.WindowFocused = false;
     Jump.ActionReleased["sprint"_id] = true;
     Jump.Pointer = platform::PointerState{
         .Pixels = core::Vec2{12.5f, 0.1f},
@@ -177,6 +179,8 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK_FALSE(Json[0].Contains("context"));
     CHECK(Json[1]["context"] == "Vehicle");
     CHECK(Json[1]["ui_overlay"] == true);
+    CHECK_FALSE(Json[0].Contains("window_focused"));
+    CHECK(Json[1]["window_focused"] == false);
     CHECK(Json[1]["pressed"] == core::Json{"jump"});
     CHECK(Json[1]["released"] == core::Json{"sprint"});
     CHECK_FALSE(Json[0].Contains("pointer"));
@@ -210,6 +214,18 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(Log.IsFull());
         CHECK_FALSE(Log.Append(Walk, TickSec));
         CHECK(Log.GetTickCount() == 2u);
+    }
+
+    SECTION("ticks of a pause do not fill the log") {
+        Log.Reset(2);
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK_FALSE(Log.IsFull());
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.IsFull());
+        Log.KeepFirst(2);
+        CHECK_FALSE(Log.IsFull());
     }
 
     SECTION("hand-written ticks are checked") {
@@ -464,6 +480,39 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     REQUIRE(Engine.StepFrames(Frames) == Frames);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+}
+
+TEST_CASE(
+    "Animated characters replay the same after a play drawn faster than it ticks or started paused",
+    "[runtime][replay][anim]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    struct Start {
+        std::string_view Name;
+        u32 FrameHz = 60;
+        u64 PausedFrames = 0;
+    };
+    constexpr u64 Ticks = 90;
+    for (const Start& Case : {Start{.Name = "240 Hz", .FrameHz = 240}, Start{.Name = "paused", .PausedFrames = 5}}) {
+        INFO(Case.Name);
+        runtime::RuntimeConfig Config = test::InTestGame(
+            test::MakeHeadlessConfig("plana-replay-animated", "game://scenes/humanoid_showcase.scene.json")
+        );
+        Config.DeterministicFrameDeltaSec = 1.0 / static_cast<f64>(Case.FrameHz);
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        Engine.SetSimulationPaused(Case.PausedFrames > 0u);
+        REQUIRE(Engine.StepFrames(Case.PausedFrames) == Case.PausedFrames);
+        Engine.SetSimulationPaused(false);
+        while (Engine.GetStats().SimTicksExecuted < Case.PausedFrames + Ticks) {
+            REQUIRE(Engine.StepFrame());
+        }
+        const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+        REQUIRE(Recording);
+        REQUIRE(Engine.StartReplay(*Recording, 0.0));
+        REQUIRE(Engine.StepFrames(Ticks * 4u) == Ticks * 4u);
+        CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    }
 }
 
 TEST_CASE(

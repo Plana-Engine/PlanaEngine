@@ -97,7 +97,9 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(
-            plana::test::MakeGpuSceneConfig("plana-decals", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-decals", "game://scenes/spot_shadow.scene.json")
+            )
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping decal test");
     }

@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "AssetRecooker.h"
@@ -92,10 +93,18 @@ struct HotReloadLibrary {
 };
 
 struct Runtime::Impl {
+    Impl(RuntimeConfig InConfig, gameplay::IGameModule* InGameModule)
+        : Config(std::move(InConfig))
+        , GameModule(InGameModule) {}
+
     core::LogHistory Logs;
-    RuntimeConfig Config{};
+    const RuntimeConfig Config;
+    gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
+    // Frames show the last picture until a new scene's first tick, which poses its characters and spawns what the scene
+    // file does not hold (the player's character).
+    bool SceneAwaitsTick = true;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
@@ -132,6 +141,7 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
@@ -197,7 +207,10 @@ struct Runtime::Impl {
     bool InRenderSync = false;
     u64 CapturesTaken = 0;
 
-    render_extract::RenderExtractConfig ExtractConfig;
+    const render_extract::RenderExtractConfig ExtractConfig{
+        .DeterministicClock = Config.DeterministicClock && Config.Mode == RuntimeMode::Headless,
+        .FixedTimestepSec = Config.GetFixedTimestepSec(),
+    };
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
@@ -215,7 +228,6 @@ struct Runtime::Impl {
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
-    navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
@@ -237,12 +249,7 @@ struct Runtime::Impl {
         u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
-        physics::PhysicsSnapshot Physics;
-        anim::AnimationSnapshot Animation;
-        navigation::NavigationSnapshot Navigation;
-        u32 SoundDraws = 0;
         std::vector<std::string> UiScreens;
-        PendingUiScreens UiScreenChanges;
         // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
         f64 ParticlesGoneAtSec = 0.0;
     };
@@ -254,11 +261,12 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         f64 SimTimeSec = 0.0;
+        f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
 
         [[nodiscard]] f64 GetPlayedSec() const noexcept {
-            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount()) + LeftOutSec;
         }
     };
     InputRecordingState Recording;
@@ -280,7 +288,6 @@ struct Runtime::Impl {
         }
     };
     ReplayState Replay;
-    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
         std::shared_ptr<const PlayRecording> Recorded;
@@ -299,6 +306,14 @@ struct Runtime::Impl {
         world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
+
+    struct SequencePreviewState {
+        core::Uuid Player;
+        bool Playing = false;
+        std::optional<f64> SeekSec;  // until a tick takes it
+    };
+    std::optional<SequencePreviewState> Preview;
+    [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
@@ -308,6 +323,8 @@ struct Runtime::Impl {
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
+    // The open scene without its file, which may be gone or broken by now.
+    [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneAsLastRead() const;
     [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
     void StopWatchingScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
@@ -317,12 +334,18 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
+    // Returns the scene's own entities that hang under another part now; that is an edit of the scene.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReloadPrefab(
+        const core::PrefabPath& Path,
+        const core::Json& Root
+    );
+    [[nodiscard]] core::Result<void> RefreshCachedPrefab(std::string_view Path, const core::Json& Root);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 
-// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// Every tuning at its defaults, then as its tuning file says; the error names each wrong file, which keeps the
 // defaults.
-[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
+[[nodiscard]] core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 

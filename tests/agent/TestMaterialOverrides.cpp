@@ -14,8 +14,10 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/render/RenderScene.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 
 namespace {
@@ -28,7 +30,8 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/character_closeup.scene.json");
+    Config.InitialScenePath = "game://scenes/character_closeup.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     return Config;
 }
 
@@ -116,8 +119,8 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
     CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
 
-    CHECK(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
-    CHECK(agent::ResetMaterialOverrides(Engine, {}) == 0u);
+    CHECK(runtime::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
+    CHECK(runtime::ResetMaterialOverrides(Engine, {}) == 0u);
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
     CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/mat_5"));
 
@@ -162,19 +165,19 @@ TEST_CASE(
     const agent::UndoResult Undone = Undo.Undo(Engine);
     CHECK(Undone.MaterialsRestored);
     CHECK(Undone.Problems.empty());
-    const core::Json After = agent::CaptureMaterialOverrides(Engine);
+    const core::Json After = runtime::CaptureMaterialOverrides(Engine);
     REQUIRE(After.Contains(Cloth));
     CHECK(After[Cloth]["role"] == "Hair");
     CHECK_FALSE(After.Contains(Other));
 
     const core::Result<void> Missing =
-        agent::RestoreMaterialLook(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
+        runtime::RestoreMaterialLook(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
     REQUIRE_FALSE(Missing.has_value());
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
     CHECK(Missing.error().Message.find("no_such_mat") != std::string::npos);
-    REQUIRE(agent::RestoreMaterialLook(Engine, Cloth, {{"outline", false}}).has_value());
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["outline"] == false);
+    REQUIRE(runtime::RestoreMaterialLook(Engine, Cloth, {{"outline", false}}).has_value());
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["outline"] == false);
 
     Engine.Shutdown();
 }
@@ -188,20 +191,20 @@ TEST_CASE("Taking back an older material step keeps the newer looks", "[agent][m
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const std::string Cloth = "engine://models/toon_test_kit/mat_5";
     const std::string Hair = "engine://models/toon_test_kit/mat_2";
-    const core::Json ClothBefore = agent::DescribeMaterialLook(Engine, Cloth);
+    const core::Json ClothBefore = runtime::DescribeMaterialLook(Engine, Cloth);
 
     Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
     Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"outline", false}}}});
     Invoke(Dispatcher, "material_patch", {{"path", Hair}, {"fields", {{"outline", false}}}});
     Invoke(Dispatcher, "edit_revert", {{"step", 0}});
 
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth)["role"] == ClothBefore["role"]);
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth)["outline"] == false);
-    CHECK(agent::DescribeMaterialLook(Engine, Hair)["outline"] == false);
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth)["role"] == ClothBefore["role"]);
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth)["outline"] == false);
+    CHECK(runtime::DescribeMaterialLook(Engine, Hair)["outline"] == false);
 
     Invoke(Dispatcher, "edit_revert", {{"step", 1}});
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth) == ClothBefore);
-    CHECK_FALSE(agent::CaptureMaterialOverrides(Engine).Contains(Cloth));
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth) == ClothBefore);
+    CHECK_FALSE(runtime::CaptureMaterialOverrides(Engine).Contains(Cloth));
 
     Engine.Shutdown();
 }
@@ -223,8 +226,42 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
     REQUIRE(Undo.GetSteps().size() == 2u);
     CHECK(Invoke(Dispatcher, "edit_undo", core::Json::MakeObject())["summary"] == "material looks restored");
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("material_save changes only the rule of the saved material", "[agent][material]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory Content{"plana_material_save_shared_rule"};
+    const std::filesystem::path KitFolder = Content.Path / "models" / "toon_test_kit";
+    std::filesystem::create_directories(KitFolder);
+    std::ofstream(KitFolder / "toon_test_kit.gltf") << "{}";
+    // `match` finds its text anywhere in a name, so this rule covers more materials than the saved one.
+    const core::Json Shared{{"match", "Kit_Tops_CLOTH"}, {"role", "Cloth"}, {"roughness", 0.75}};
+    std::ofstream(KitFolder / "toon_test_kit.cook.json")
+        << core::ToCompactJsonText({{"materials", core::Json::MakeArray({Shared})}});
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeCharacterSceneConfig()));
+    Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true);
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    const auto SaveRoughness = [&](f64 Roughness) {
+        REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"roughness", Roughness}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        std::ifstream File(KitFolder / "toon_test_kit.cook.json");
+        const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+        return test::ValueOf(core::Json::Parse(Text));
+    };
+
+    CHECK(
+        SaveRoughness(0.25)["materials"] ==
+        core::Json::MakeArray({Shared, {{"name", "Kit_Tops_CLOTH"}, {"roughness", 0.25}}})
+    );
+    CHECK(
+        SaveRoughness(0.5)["materials"] ==
+        core::Json::MakeArray({Shared, {{"name", "Kit_Tops_CLOTH"}, {"roughness", 0.5}}})
+    );
     Engine.Shutdown();
 }
 
@@ -254,7 +291,7 @@ TEST_CASE(
 
     REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
 
-    SECTION("a model material becomes the last rule, keeping the textures of the rule that named it") {
+    SECTION("a model material gets a last rule of its own") {
         const core::Result<core::Json> Saved = agent::SaveMaterial(Engine, Cloth);
         REQUIRE(Saved.has_value());
         CHECK((*Saved)["file"] == "engine://models/toon_test_kit/toon_test_kit.cook.json");
@@ -266,11 +303,7 @@ TEST_CASE(
         REQUIRE(Sidecar.IsObject());
         const core::Json& Rules = Sidecar["materials"];
         const core::Json& Last = Rules[Rules.Size() - 1u];
-        CHECK(Last["match"] == "Kit_Tops_CLOTH");
-        CHECK(Last["role"] == "Hair");
-        CHECK(Last["roughness"] == 0.25);
-        CHECK(Last["ramp"] == "ramp_cloth.png");
-        CHECK(Last["fabric_sheen"] == true);
+        CHECK(Last == core::Json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"roughness", 0.25}});
         CHECK(Sidecar["outline_normals"] == true);
         CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
     }

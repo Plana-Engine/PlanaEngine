@@ -13,6 +13,9 @@
 #include "ImageSheet.h"
 #include "Mp4Metadata.h"
 #include "RecordingMetadata.h"
+#include "plana/audio/AudioEngine.h"
+#include "plana/audio/SoundFile.h"
+#include "plana/audio/SoundSummary.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
@@ -83,6 +86,11 @@ core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
         WasPaused = TargetRuntime.IsSimulationPaused();
         TargetRuntime.SetSimulationPaused(false);
     }
+    JoiningSound = false;
+    Sound = {};
+    PicturePartPath = Current.VideoPath + ".picture.mp4";
+    SoundPartPath = Current.VideoPath + ".sound.wav";
+    TargetRuntime.GetAudioEngine().StartSampleRecording();
     ShowedCameras = std::exchange(CameraMarkers(TargetRuntime), false);
     TargetRuntime.StartFrameRecording(
         1.0 / static_cast<f64>(Current.FramesPerSec),
@@ -156,6 +164,7 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
 
 void SceneRecorder::StopFrames() {
     TargetRuntime.StopFrameRecording();
+    SoundSamples = TargetRuntime.GetAudioEngine().TakeRecordedSamples();
     if (Current.PlaysSimulation) {
         TargetRuntime.SetSimulationPaused(WasPaused);
     }
@@ -165,6 +174,10 @@ void SceneRecorder::StopFrames() {
 void SceneRecorder::FinishFrames() {
     MetadataText = core::ToCanonicalJsonText(Metadata->Build());
     StopFrames();
+    if (core::Result<void> Saved = SaveSound(); !Saved) {
+        End(core::Fail(std::move(Saved).error()));
+        return;
+    }
     // A recording finished early leaves rows empty.
     Sheet.Height = CellHeight * ((Current.StillCount + Columns - 1u) / Columns);
     Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u);
@@ -216,7 +229,7 @@ core::Result<void> SceneRecorder::StartEncoder(const render::ImageRgba8& First) 
             "yuv420p",
             "-movflags",
             "+faststart",
-            Current.VideoPath,
+            PicturePartPath,
         },
     };
     core::Result<void> Started = Encoder->Start(Request, "");
@@ -224,6 +237,60 @@ core::Result<void> SceneRecorder::StartEncoder(const render::ImageRgba8& First) 
         return core::Fail(std::move(Started).error().WithContext("ffmpeg did not start"));
     }
     return {};
+}
+
+core::Result<void> SceneRecorder::SaveSound() {
+    const u32 SampleRate = TargetRuntime.GetAudioEngine().GetSampleRate();
+    std::vector<f32> Samples = std::exchange(SoundSamples, {});
+    // The ticks mix the sound, so it can be one tick longer or shorter than the frames.
+    Samples.resize(static_cast<usize>(std::llround(GetRecordedSec() * SampleRate)) * audio::DefaultChannels);
+    Sound = audio::SummarizeSound(Samples, SampleRate).ToJson();
+    if (Current.VideoPath.empty()) {
+        return {};
+    }
+    return audio::WriteWavPcm16(platform::Utf8ToPath(SoundPartPath), Samples, audio::DefaultChannels, SampleRate);
+}
+
+core::Result<void> SceneRecorder::StartJoiningSound() {
+    JoiningSound = true;
+    EncoderErrors.clear();
+    Encoder = std::make_unique<platform::ChildProcess>();
+    const platform::ProcessLaunchRequest Request{
+        .ExecutablePath = Ffmpeg,
+        .Arguments = {
+            "-nostdin",    "-v",   "error", "-y",   "-i",        PicturePartPath, "-i",
+            SoundPartPath, "-map", "0:v",   "-map", "1:a",       "-c:v",          "copy",
+            "-c:a",        "aac",  "-b:a",  "192k", "-movflags", "+faststart",    Current.VideoPath,
+        },
+    };
+    core::Result<void> Started = Encoder->Start(Request, "");
+    if (!Started) {
+        return core::Fail(std::move(Started).error().WithContext("ffmpeg did not start"));
+    }
+    Encoder->CloseInput();
+    return {};
+}
+
+void SceneRecorder::FinishVideoStep() {
+    if (!JoiningSound) {
+        if (core::Result<void> Started = StartJoiningSound(); !Started) {
+            End(core::Fail(std::move(Started).error()));
+        }
+        return;
+    }
+    core::Result<void> Added = AppendMp4CaptureMetadata(platform::Utf8ToPath(Current.VideoPath), MetadataText);
+    End(Added ? core::Result<core::Json>(core::Json{{"video_path", Current.VideoPath}})
+              : core::Fail(std::move(Added).error()));
+}
+
+void SceneRecorder::RemovePartFiles() const {
+    if (Current.VideoPath.empty()) {
+        return;
+    }
+    for (const std::string& Part : {PicturePartPath, SoundPartPath}) {
+        std::error_code Error;
+        std::filesystem::remove(platform::Utf8ToPath(Part), Error);
+    }
 }
 
 bool SceneRecorder::SendFrame(const render::ImageRgba8& Image) {
@@ -251,10 +318,7 @@ void SceneRecorder::UpdateEncoding() {
         if (const std::optional<i32> ExitCode = Encoder->GetExitCode(); ExitCode.has_value()) {
             std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
             if (*ExitCode == 0) {
-                core::Result<void> Added =
-                    AppendMp4CaptureMetadata(platform::Utf8ToPath(Current.VideoPath), MetadataText);
-                End(Added ? core::Result<core::Json>(core::Json{{"video_path", Current.VideoPath}})
-                          : core::Fail(std::move(Added).error()));
+                FinishVideoStep();
             } else {
                 End(core::Fail(
                     core::ErrorCode::IoFailed,
@@ -287,6 +351,7 @@ void SceneRecorder::End(core::Result<core::Json> Ended) {
         Encoder->Terminate();
         Encoder.reset();
     }
+    RemovePartFiles();
     if (!Ended && !Current.VideoPath.empty()) {
         std::error_code Error;
         std::filesystem::remove(platform::Utf8ToPath(Current.VideoPath), Error);
@@ -299,6 +364,7 @@ void SceneRecorder::End(core::Result<core::Json> Ended) {
         Report["cell_width"] = CellWidth;
         Report["cell_height"] = CellHeight;
         Report["stills"] = std::move(Stills);
+        Report["sound"] = std::move(Sound);
         PLANA_LOG_INFO("Recorded {} frames to '{}'", FramesTaken, Report.StringOr("video_path", Current.SheetPath));
     } else {
         PLANA_LOG_WARN("Recording failed: {}", Ended.error().Message);

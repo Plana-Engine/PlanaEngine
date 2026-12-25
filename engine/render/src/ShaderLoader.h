@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -24,20 +25,28 @@ namespace plana::render {
     return std::format("{}.{}.{}.spv", Recipe.ModuleName, Recipe.EntryPoint, core::EnumName(Recipe.Stage));
 }
 
+// Every function that a custom surface shader is compiled for; each becomes one cooked file.
+inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>({
+    "FragmentMain",
+    "FragmentMainWithoutToon",
+    "FragmentMainTransparent",
+    "FragmentMainNormalRoughness",
+    "FragmentMainGlassNormalRoughness",
+});
+
+// Keeps the whole content path, so that no two shaders share a file:
+// game://shaders/wave.slang -> custom/game/shaders/wave.slang.FragmentMain.Fragment.spv
 [[nodiscard]] inline std::string CookedCustomShaderFileName(
     std::string_view CustomShaderPath,
     std::string_view EntryPoint
 ) {
-    std::string Sanitized;
-    Sanitized.reserve(CustomShaderPath.size());
-    for (const char Character : CustomShaderPath) {
-        if (core::IsAsciiLetterOrDigit(Character) || Character == '_' || Character == '-') {
-            Sanitized.push_back(Character);
-        } else {
-            Sanitized.push_back('_');
-        }
-    }
-    return std::format("custom/{}.{}.Fragment.spv", Sanitized, EntryPoint);
+    const usize Scheme = CustomShaderPath.find("://");
+    return std::format(
+        "custom/{}/{}.{}.Fragment.spv",
+        CustomShaderPath.substr(0, Scheme),
+        CustomShaderPath.substr(Scheme + 3u),
+        EntryPoint
+    );
 }
 
 class ShaderLoader {

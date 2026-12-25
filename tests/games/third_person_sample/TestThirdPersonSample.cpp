@@ -46,7 +46,7 @@ namespace {
     return Inputs;
 }
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig() {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -55,7 +55,6 @@ namespace {
     Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     return Config;
 }
 
@@ -72,7 +71,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -140,7 +139,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
 
@@ -191,7 +190,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -329,7 +328,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -374,7 +373,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -411,10 +410,11 @@ TEST_CASE(
 
     {
         games::third_person_sample::ThirdPersonSampleModule Module;
-        runtime::RuntimeConfig Config = MakeSampleConfig(Module);
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        runtime::RuntimeConfig Config = MakeSampleConfig();
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         test::StepJoinTick(Engine);
         world::World& World = Engine.GetWorld();
         const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -426,7 +426,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));

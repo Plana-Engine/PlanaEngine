@@ -133,10 +133,9 @@ TEST_CASE("A rendering runtime plays a VideoNode's video and sends its finished 
     VideoGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-video", "", 320, 180);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     Config.InitialUiScreenPath = "engine://ui/intro.ui.json";
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI video runtime test");
     }
 

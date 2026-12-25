@@ -40,9 +40,9 @@ struct SceneRecording {
     std::optional<world::TransformComponent> View;
 };
 
-// Records a few seconds of what the viewport shows: stills spread over the time on one sheet, and a video through
-// ffmpeg. The frames of the running engine drive it, so the same recorder serves a call that waits and one that does
-// not.
+// Records a few seconds of what the viewport shows and the game sounds like: stills spread over the time on one sheet,
+// the sound in numbers, and a video with both through ffmpeg. The frames of the running engine drive it, so the same
+// recorder serves a call that waits and one that does not.
 class SceneRecorder {
 public:
     explicit SceneRecorder(runtime::Runtime& InRuntime);
@@ -77,6 +77,12 @@ private:
     void End(core::Result<core::Json> Ended);
     // The video program takes the frames as they come. It starts with the first one, whose size the video has.
     [[nodiscard]] core::Result<void> StartEncoder(const render::ImageRgba8& First);
+    // Takes the sound of the recorded time, exactly as long as the frames.
+    [[nodiscard]] core::Result<void> SaveSound();
+    // The sound is complete only after the last frame, so a second run of the video program joins the two.
+    [[nodiscard]] core::Result<void> StartJoiningSound();
+    void FinishVideoStep();
+    void RemovePartFiles() const;
     [[nodiscard]] bool SendFrame(const render::ImageRgba8& Image);
     void DrawStill(const render::ImageRgba8& Image, u32 Still);
 
@@ -96,6 +102,11 @@ private:
     u32 VideoWidth = 0;
     u32 VideoHeight = 0;
     std::vector<std::string> EncoderErrors;
+    std::string PicturePartPath;
+    std::string SoundPartPath;
+    bool JoiningSound = false;
+    std::vector<f32> SoundSamples;
+    core::Json Sound;
     std::unique_ptr<RecordingMetadata> Metadata;
     std::string MetadataText;
     core::Json Stills = core::Json::MakeArray();

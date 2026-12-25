@@ -90,6 +90,72 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ScreenReflectionResolveFS",
             &Shaders::ScreenReflectionResolveFs
         ),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "ResolveRaysMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionResolveRaysFS",
+            &Shaders::ScreenReflectionResolveRaysFs
+        ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "SunVisibilityVS",
+            &Shaders::SunVisibilityVs
+        ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "TraceMain",
+            ShaderStage::Fragment,
+            "SunVisibilityTraceFS",
+            &Shaders::SunVisibilityTraceFs
+        ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "FilterMain",
+            ShaderStage::Fragment,
+            "SunVisibilityFilterFS",
+            &Shaders::SunVisibilityFilterFs
+        ),
+        RayQueryStage(
+            "PanelVisibility",
+            "PanelVisibility.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "PanelVisibilityVS",
+            &Shaders::PanelVisibilityVs
+        ),
+        RayQueryStage(
+            "PanelVisibility",
+            "PanelVisibility.slang",
+            "TraceMain",
+            ShaderStage::Fragment,
+            "PanelVisibilityTraceFS",
+            &Shaders::PanelVisibilityTraceFs
+        ),
+        RayQueryStage(
+            "PanelVisibility",
+            "PanelVisibility.slang",
+            "FilterMain",
+            ShaderStage::Fragment,
+            "PanelVisibilityFilterFS",
+            &Shaders::PanelVisibilityFilterFs
+        ),
+        Stage("GiLookup", "GiLookup.slang", "VertexMain", ShaderStage::Vertex, "GiLookupVS", &Shaders::GiLookupVs),
+        Stage("GiLookup", "GiLookup.slang", "LookupMain", ShaderStage::Fragment, "GiLookupFS", &Shaders::GiLookupFs),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "CopyDepthMain",
+            ShaderStage::Fragment,
+            "ReflectionDepthCopyFS",
+            &Shaders::ReflectionDepthCopyFs
+        ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
         Stage(
@@ -126,11 +192,157 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
+    };
+}
+
+std::vector<ShaderRecipe> DisplayShaderRecipes() {
+    return {
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
         Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
         Stage("Fxaa", "Fxaa.slang", "FragmentMain", ShaderStage::Fragment, "FxaaFS", &Shaders::FxaaFs),
+        Stage(
+            "DisplayOutput",
+            "DisplayOutput.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "DisplayOutputVS",
+            &Shaders::DisplayOutputVs
+        ),
+        Stage(
+            "DisplayOutput",
+            "DisplayOutput.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "DisplayOutputFS",
+            &Shaders::DisplayOutputFs
+        ),
     };
+}
+
+static void AppendScreenReflectionRecipes(std::vector<PipelineRecipe>& Out) {
+    Out.push_back(
+        Graphics("ScreenReflectionTracePipeline", &Pipes::ScreenReflectionTracePipeline, [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionTraceFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionTracePipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
+        })
+    );
+    Out.push_back(Graphics(
+        "ScreenReflectionTraceWithRaysPipeline",
+        &Pipes::ScreenReflectionTraceWithRaysPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionTraceWithRaysFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionTraceWithRaysPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
+        }
+    ));
+    Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(Graphics("DepthCopyPipeline", &Pipes::DepthCopyPipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+            S.ScreenReflectionVs,
+            S.ReflectionDepthCopyFs,
+            ScreenReflectionFormat,
+            sizeof(ScreenReflectionPushConstants),
+            "DepthCopyPipeline"
+        );
+        Description.ColorAttachmentFormats = {};
+        Description.DepthAttachmentFormat = rhi::Format::D32Float;
+        Description.DepthTestEnable = true;
+        Description.DepthWriteEnable = true;
+        Description.DepthCompare = rhi::CompareOp::Always;
+        return Description;
+    }));
+    Out.push_back(
+        Graphics("ScreenReflectionResolvePipeline", &Pipes::ScreenReflectionResolvePipeline, [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionResolveFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionResolvePipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
+            return Description;
+        })
+    );
+    Out.push_back(Graphics(
+        "ScreenReflectionResolveRaysPipeline",
+        &Pipes::ScreenReflectionResolveRaysPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionResolveRaysFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionResolveRaysPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
+            return Description;
+        }
+    ));
+}
+
+// Screen passes that trace the scene for the shadows of the sun and of the largest area lights.
+static void AppendRayVisibilityRecipes(std::vector<PipelineRecipe>& Out) {
+    Out.push_back(Graphics("SunVisibilityTracePipeline", &Pipes::SunVisibilityTracePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SunVisibilityVs,
+            S.SunVisibilityTraceFs,
+            rhi::Format::RG8Unorm,
+            sizeof(SunVisibilityPushConstants),
+            "SunVisibilityTracePipeline"
+        );
+    }));
+    Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(Graphics("SunVisibilityFilterPipeline", &Pipes::SunVisibilityFilterPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SunVisibilityVs,
+            S.SunVisibilityFilterFs,
+            rhi::Format::R8Unorm,
+            sizeof(SunVisibilityPushConstants),
+            "SunVisibilityFilterPipeline"
+        );
+    }));
+    Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(Graphics("PanelVisibilityTracePipeline", &Pipes::PanelVisibilityTracePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+            S.PanelVisibilityVs,
+            S.PanelVisibilityTraceFs,
+            rhi::Format::RGBA8Unorm,
+            sizeof(PanelVisibilityPushConstants),
+            "PanelVisibilityTracePipeline"
+        );
+        Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
+        return Description;
+    }));
+    Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(
+        Graphics("PanelVisibilityFilterPipeline", &Pipes::PanelVisibilityFilterPipeline, [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.PanelVisibilityVs,
+                S.PanelVisibilityFilterFs,
+                rhi::Format::RGBA8Unorm,
+                sizeof(PanelVisibilityPushConstants),
+                "PanelVisibilityFilterPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
+            return Description;
+        })
+    );
+    Out.back().Needs = DeviceNeed::RayQuery;
 }
 
 std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
@@ -202,48 +414,17 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             );
         })
     );
-    Out.push_back(
-        Graphics("ScreenReflectionTracePipeline", &Pipes::ScreenReflectionTracePipeline, [](const Shaders& S) {
-            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
-                S.ScreenReflectionVs,
-                S.ScreenReflectionTraceFs,
-                ScreenReflectionFormat,
-                sizeof(ScreenReflectionPushConstants),
-                "ScreenReflectionTracePipeline"
-            );
-            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
-            return Description;
-        })
-    );
-    Out.push_back(Graphics(
-        "ScreenReflectionTraceWithRaysPipeline",
-        &Pipes::ScreenReflectionTraceWithRaysPipeline,
-        [](const Shaders& S) {
-            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
-                S.ScreenReflectionVs,
-                S.ScreenReflectionTraceWithRaysFs,
-                ScreenReflectionFormat,
-                sizeof(ScreenReflectionPushConstants),
-                "ScreenReflectionTraceWithRaysPipeline"
-            );
-            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
-            return Description;
-        }
-    ));
-    Out.back().Needs = DeviceNeed::RayQuery;
-    Out.push_back(
-        Graphics("ScreenReflectionResolvePipeline", &Pipes::ScreenReflectionResolvePipeline, [](const Shaders& S) {
-            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
-                S.ScreenReflectionVs,
-                S.ScreenReflectionResolveFs,
-                ScreenReflectionFormat,
-                sizeof(ScreenReflectionPushConstants),
-                "ScreenReflectionResolvePipeline"
-            );
-            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
-            return Description;
-        })
-    );
+    AppendScreenReflectionRecipes(Out);
+    AppendRayVisibilityRecipes(Out);
+    Out.push_back(Graphics("GiLookupPipeline", &Pipes::GiLookupPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.GiLookupVs,
+            S.GiLookupFs,
+            rhi::Format::RGBA16Float,
+            sizeof(GiLookupPushConstants),
+            "GiLookupPipeline"
+        );
+    }));
     Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.BloomVs,
@@ -266,7 +447,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         return FullscreenDescription(
             S.ToneMapVs,
             S.ToneMapFs,
-            rhi::Format::RGBA8Unorm,
+            rhi::Format::RGBA16Float,
             sizeof(ToneMapPushConstants),
             "ToneMapPipeline"
         );
@@ -278,6 +459,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             rhi::Format::RGBA8Unorm,
             sizeof(FxaaPushConstants),
             "FxaaPipeline"
+        );
+    }));
+    Out.push_back(Graphics("DisplayOutputPipeline", &Pipes::DisplayOutputPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.DisplayOutputVs,
+            S.DisplayOutputFs,
+            rhi::Format::RGBA8Unorm,
+            sizeof(DisplayOutputPushConstants),
+            "DisplayOutputPipeline"
         );
     }));
     return Out;

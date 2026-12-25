@@ -6,15 +6,16 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 
 namespace plana::platform {
 
 namespace {
 
-constexpr std::string_view EngineImageFolder = "engine://ui/input_prompts/";
 constexpr f32 AnalogUsedThreshold = 0.5f;
 
 [[nodiscard]] std::string WithoutPrefix(const std::string& Text, std::string_view Prefix) {
@@ -40,9 +41,10 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
 [[nodiscard]] InputPromptImage EngineImage(KeyCode Key, std::string_view Folder, std::string_view Prefix) {
     // The file stems that scripts/content/generate_input_prompt_icons.py writes.
     const std::string Stem = WithoutPrefix(core::JsonKeyFromCppName(core::EnumName(Key)), Prefix);
+    const std::string Path = std::string(core::InputPromptImageFolder) + std::string(Folder) + "/" + Stem;
     return InputPromptImage{
         .Key = Key,
-        .Image = core::TexturePath(std::string(EngineImageFolder) + std::string(Folder) + "/" + Stem),
+        .Image = core::TexturePath(core::PathText{Path}),
     };
 }
 

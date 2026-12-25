@@ -52,7 +52,8 @@ float3 ApplyColorGrading(float3 Color) {
 
     float GradedLuma = dot(Graded, float3(0.2126, 0.7152, 0.0722));
     Graded = lerp(float3(GradedLuma, GradedLuma, GradedLuma), Graded, Push.HighlightTintAndSaturation.w);
-    Graded = (Graded - 0.18) * Push.Contrast + 0.18;
+    // A power around middle gray: a straight line would push shadows below black.
+    Graded = 0.18 * pow(max(Graded, float3(0.0, 0.0, 0.0)) / 0.18, float3(Push.Contrast, Push.Contrast, Push.Contrast));
     return saturate(Graded);
 }
 

@@ -56,11 +56,10 @@ public:
         Config.DeterministicClock = true;
         Config.InputRecording = Recording;
         Config.WorkerThreads = 2;
-        Config.GameModule = &Module;
         Config.Window.Width = Width;
         Config.Window.Height = Height;
         Config.EnableFrameReadback = FrameReadback;
-        Initialized = Engine.Initialize(Config).has_value();
+        Initialized = Engine.Initialize(Config, &Module).has_value();
         if (Initialized) {
             if (Start == SampleSessionStart::PlayerJoined) {
                 test::StepJoinTick(Engine);

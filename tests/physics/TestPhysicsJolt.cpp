@@ -697,6 +697,60 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     Jobs.Shutdown();
 }
 
+TEST_CASE("A jump asked for before external control does not go off when the control ends", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Walker,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 0.05, 0.0}}
+    );
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).JumpTakeoffDelaySec = 0.13f;
+    const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    const auto StepTicks = [&](i32 Count) {
+        for (i32 Tick = 0; Tick < Count; ++Tick) {
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
+            plana::test::StepPhysics(Physics, SimWorld, 1.0 / 60.0);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        }
+    };
+    StepTicks(20);
+    REQUIRE(CharacterRunOf().IsGrounded);
+
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
+    StepTicks(2);
+    REQUIRE(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+    SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
+    StepTicks(1);
+    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
+        StepTicks(1);
+        INFO("tick " << Tick);
+        CHECK(CharacterRunOf().VelocityMps.y < 0.5f);
+    }
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "[physics][character]") {
     using namespace plana;
 
@@ -1246,7 +1300,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     Physics.EmitDebugDraw(physics::PhysicsDebugDrawWorld(SimWorld), SimWorld.GetDebugDraw(), Center, DebugSettings);
 
     const std::span<const world::DebugLineCommand> Lines = SimWorld.GetDebugDraw().GetLines();
-    REQUIRE(Lines.size() == 2u * 14u + 4u);
+    REQUIRE(Lines.size() == usize{2} * 32u + 8u);
     i32 SideLines = 0;
     for (const world::DebugLineCommand& Line : Lines) {
         for (const core::WorldPosition64& End : {Line.Start, Line.End}) {
@@ -1261,7 +1315,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
             CHECK(std::hypot(Along.x, Along.y) == Catch::Approx(0.0f).margin(1e-4));
         }
     }
-    CHECK(SideLines == 4);
+    CHECK(SideLines == 8);
 
     Physics.Shutdown();
     Jobs.Shutdown();

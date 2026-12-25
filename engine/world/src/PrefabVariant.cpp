@@ -9,6 +9,7 @@
 
 #include "ChangedFields.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
@@ -491,7 +492,7 @@ std::vector<core::PrefabPath> ListBasePrefabs(const platform::VirtualFileSystem&
         if (!File || !IsPrefabVariantFile(*File)) {
             return Bases;
         }
-        Next = core::PrefabPath(File->StringOr(BasePrefabKey));
+        Next = core::PrefabPath(core::PathText{File->StringOr(BasePrefabKey)});
         if (Next == Path || std::ranges::contains(Bases, Next)) {
             return Bases;
         }
@@ -538,7 +539,7 @@ core::Result<core::Json> MakePrefabFileJson(
         SceneSerializer::ToFileForm(ComponentSource, Whole);
         return Whole;
     }
-    const core::PrefabPath BasePath(OriginalFile->StringOr(BasePrefabKey));
+    const core::PrefabPath BasePath(core::PathText{OriginalFile->StringOr(BasePrefabKey)});
     const core::Result<core::Json> BaseFile = Files.ReadJson(BasePath.GetPath());
     if (!BaseFile) {
         return core::Fail(BaseFile.error().WithContext(BasePrefabKey));
@@ -585,13 +586,17 @@ core::Result<void> CheckPrefabVariants(
         if (!Now || !std::ranges::contains(Now->Bases, Base)) {
             continue;
         }
-        if (const auto After = ReadTemplate(ComponentSource, ReadAfterSave, Path, *File); !After) {
+        const core::Result<PrefabTemplate> After = ReadTemplate(ComponentSource, ReadAfterSave, Path, *File);
+        const core::Result<void> Fits = After
+            ? CheckInstancesCanHold(ComponentSource, Path, After->Entities.front().Components)
+            : core::Fail(After.error());
+        if (!Fits) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format(
                     "this change would break the variant '{}'; change that first: {}",
                     Path.GetPath(),
-                    After.error().Message
+                    Fits.error().Message
                 )
             );
         }

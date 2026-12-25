@@ -34,7 +34,7 @@ namespace plana::test {
             static_cast<u32>(std::ranges::count_if(Component.Fields, [](const core::FieldDescriptor& Field) {
                 return Field.PassesFilter(core::FieldFilter::Saved);
             }));
-        if (!Pool->HasWriteOwner() && (Saved > 0u || Component.Fields.empty())) {
+        if (Pool->IsEditable() && (Saved > 0u || Component.Fields.empty())) {
             Row += 1u + Saved;
         }
     }

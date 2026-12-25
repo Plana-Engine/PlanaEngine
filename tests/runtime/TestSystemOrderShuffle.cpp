@@ -75,24 +75,23 @@ struct ShuffleCase {
     return nullptr;
 }
 
-[[nodiscard]] runtime::RuntimeConfig MakeConfig(std::string_view ScenePath, gameplay::IGameModule* Module) {
+[[nodiscard]] core::Result<void> StartEngine(
+    runtime::Runtime& Engine,
+    std::string_view ScenePath,
+    gameplay::IGameModule* Module
+) {
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-system-order-shuffle");
     Config.InitialScenePath = std::string(ScenePath);
     Config.RandomSeed = 0x504C414E415F5348ULL;
     Config.WorkerThreads = 4;
-    if (Module != nullptr) {
-        Config.GameModule = Module;
-    } else {
-        plana::test::UsePlayerInputGame(Config);
-    }
-    return Config;
+    return Module != nullptr ? Engine.Initialize(Config, Module) : plana::test::StartPlayerInputGame(Engine, Config);
 }
 
 [[nodiscard]] std::string RunWithSeed(const ShuffleCase& Case, std::optional<u64> Seed) {
     const std::vector<platform::InputFrame> Script = BuildInputScript();
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(Case.Game);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(Case.ScenePath, Module.get())));
+    REQUIRE(StartEngine(Engine, Case.ScenePath, Module.get()));
     Engine.GetSystemScheduler().SetTieOrderSeed(Seed);
     for (const platform::InputFrame& Frame : Script) {
         Engine.GetPlatform().InjectInput(Frame);
@@ -122,7 +121,7 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     const std::unique_ptr<gameplay::IGameModule> Module = MakeModule(SampleGame::ThirdPerson);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig("game://scenes/third_person_sample.scene.json", Module.get())));
+    REQUIRE(StartEngine(Engine, "game://scenes/third_person_sample.scene.json", Module.get()));
     world::SystemScheduler& Systems = Engine.GetSystemScheduler();
     REQUIRE(Systems.Build());
     std::vector<std::vector<std::string>> Registered;
@@ -166,5 +165,5 @@ TEST_CASE(
     "Shuffled system order ends in the same state: humanoid showcase",
     "[runtime][world][scheduler][determinism]"
 ) {
-    CheckOrderIndependent({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
+    CheckOrderIndependent({.ScenePath = "game://scenes/humanoid_showcase.scene.json"});
 }

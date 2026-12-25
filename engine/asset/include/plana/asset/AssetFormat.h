@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 2u;
+inline constexpr u32 AssetSchemaVersion = 4u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -41,6 +41,7 @@ inline constexpr u32 ChunkMorphTargetTable = MakeFourCC('M', 'R', 'H', 'D');
 inline constexpr u32 ChunkMorphTargetNames = MakeFourCC('M', 'R', 'N', 'M');
 inline constexpr u32 ChunkVertexMorph = MakeFourCC('M', 'R', 'P', '0');
 inline constexpr u32 ChunkIndexU32 = MakeFourCC('I', 'D', 'X', '0');
+inline constexpr u32 ChunkMeshEmission = MakeFourCC('E', 'M', 'I', 'T');
 
 inline constexpr u32 ChunkTextureHeader = MakeFourCC('T', 'X', 'H', 'D');
 inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
@@ -218,6 +219,15 @@ struct SubmeshBinaryDescription {
 };
 static_assert(sizeof(SubmeshBinaryDescription) == 128, "SubmeshBinaryDescription must be 128 bytes");
 
+// What a mesh gives off, from its materials and their emission textures.
+struct MeshEmissionBinary {
+    // The nits of the whole surface added up over its area in square meters.
+    std::array<f32, 3> NitsM2{0.0f, 0.0f, 0.0f};
+    // The area that would give the same light at one even brightness.
+    f32 AreaM2 = 0.0f;
+};
+static_assert(sizeof(MeshEmissionBinary) == 16, "MeshEmissionBinary must be 16 bytes");
+
 struct MeshHeaderBinaryDescription {
     u32 TotalVertexCount = 0;
     u32 TotalIndexCount = 0;
@@ -248,7 +258,7 @@ static_assert(sizeof(TextureHeaderBinaryDescription) == 32, "TextureHeaderBinary
 
 struct MaterialBinaryDescription {
     std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
-    std::array<f32, 3> EmissiveFactor{0.0f, 0.0f, 0.0f};
+    std::array<f32, 3> EmissiveNits{0.0f, 0.0f, 0.0f};
     f32 NormalScale = 1.0f;
     f32 MetallicFactor = 0.0f;
     f32 RoughnessFactor = 1.0f;
@@ -276,7 +286,7 @@ struct MaterialBinaryDescription {
     std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
-    f32 Reserved0 = 0.0f;
+    f32 ReliefDepthM = 0.0f;
     std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;

@@ -60,7 +60,7 @@ void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& 
     core::Json Whole = *Value;
     if (Whole.IsArray()) {
         const core::Json Current = Field.ReadJson(&Look, core::FieldFilter::All);
-        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive" ? 3u : 1u;
+        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive_nits" ? 3u : 1u;
         if (Whole.Size() < MinCount || Whole.Size() > Current.Size()) {
             Reader.Fail(Field.JsonKey, std::format("must have {} to {} numbers", MinCount, Current.Size()));
             return;
@@ -81,6 +81,13 @@ void CheckLook(core::JsonObjectReader& Reader, const MaterialLook& Look) {
     if (Reader.Has("detail_uv_scale") && !(Look.DetailUvScale > 0.0f)) {
         Reader.Fail("detail_uv_scale", "must be greater than 0");
     }
+    if (Look.ReliefDepthM > 0.0f &&
+        (Look.AlphaMode != MaterialAlphaMode::Opaque || Look.ShadingModel != ShadingModelId::LitPbr)) {
+        Reader.Fail(
+            "relief_depth_m",
+            "needs shading_model LitPbr and alpha_mode Opaque, because the albedo's alpha is the height"
+        );
+    }
 }
 
 void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out) {
@@ -93,7 +100,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.ShadingModel = Look.ShadingModel;
     Out.PartRole = Look.Role;
     Out.BaseColorFactor = ToArray4(Look.BaseColor);
-    Out.EmissiveFactor = {Look.Emissive.x, Look.Emissive.y, Look.Emissive.z};
+    Out.EmissiveNits = {Look.EmissiveNits.x, Look.EmissiveNits.y, Look.EmissiveNits.z};
     Out.MetallicFactor = Look.Metallic;
     Out.RoughnessFactor = Look.Roughness;
     Out.NormalScale = Look.NormalScale;
@@ -117,6 +124,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.ClearcoatRoughnessFactor = Look.Clearcoat.y;
     Out.DetailUvScale = Look.DetailUvScale;
     Out.DetailNormalScale = Look.DetailNormalScale;
+    Out.ReliefDepthM = Look.ReliefDepthM;
 }
 
 }  // namespace
@@ -129,8 +137,9 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("BaseColor", &MaterialLook::BaseColor)
             .LinearColor()
             .Describe("Base color rgb and alpha, multiplied with the albedo texture")
-            .Field("Emissive", &MaterialLook::Emissive)
+            .Field("EmissiveNits", &MaterialLook::EmissiveNits)
             .LinearColor()
+            .Describe("Light the surface gives off, rgb in nits: a lit window ~ 100, a neon sign ~ 1000")
             .Field("Metallic", &MaterialLook::Metallic)
             .Range(0.0, 1.0)
             .Field("Roughness", &MaterialLook::Roughness)
@@ -167,6 +176,12 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Describe("Clearcoat factor, roughness")
             .Field("DetailUvScale", &MaterialLook::DetailUvScale)
             .Field("DetailNormalScale", &MaterialLook::DetailNormalScale)
+            .Field("ReliefDepthM", &MaterialLook::ReliefDepthM)
+            .AtLeast(0.0)
+            .Describe(
+                "How far the surface sinks where the albedo's alpha is 0; alpha 1 lies on the mesh. Brick ~ 0.01, 0 = "
+                "flat"
+            )
             .Build();
     return Descriptor;
 }
@@ -176,7 +191,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         return (Description.ToonFlags & Flag) != 0u;
     };
     const auto& Base = Description.BaseColorFactor;
-    const auto& Emissive = Description.EmissiveFactor;
+    const auto& Emissive = Description.EmissiveNits;
     const auto& Shade = Description.ShadeColorFactor;
     const auto& Specular = Description.SpecularColorFactor;
     const auto ToVec4 = [](const std::array<f32, 4>& Values) {
@@ -186,7 +201,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .ShadingModel = Description.ShadingModel,
         .Role = Description.PartRole,
         .BaseColor = ToVec4(Base),
-        .Emissive = {Emissive[0], Emissive[1], Emissive[2]},
+        .EmissiveNits = {Emissive[0], Emissive[1], Emissive[2]},
         .Metallic = Description.MetallicFactor,
         .Roughness = Description.RoughnessFactor,
         .NormalScale = Description.NormalScale,
@@ -209,6 +224,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .Clearcoat = {Description.ClearcoatFactor, Description.ClearcoatRoughnessFactor},
         .DetailUvScale = Description.DetailUvScale,
         .DetailNormalScale = Description.DetailNormalScale,
+        .ReliefDepthM = Description.ReliefDepthM,
     };
 }
 

@@ -1,0 +1,42 @@
+{
+  "schema_version": 5,
+  "scene_name": "night_sky",
+  "entities": [
+    {
+      "name": "NightSky",
+      "components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "color": [0.55, 0.62, 0.85],
+          "illuminance_lux": 1.92,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias_m": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.03, 0.03, 0.035],
+          "sky_horizon_color": [0.05, 0.06, 0.09],
+          "sky_luminance_nits": 3.84,
+          "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Fog": {
+          "fog_ambient_radiance_nits": [0.384, 0.461, 0.691],
+          "fog_anisotropy": 0.35,
+          "fog_beam_max_lights": 16,
+          "fog_beam_method": "Raymarch",
+          "fog_density_per_m": 0.05,
+          "fog_enabled": true,
+          "fog_froxel_tile_size_pixels": 16,
+          "fog_height_density_per_m": 0.05,
+          "fog_height_falloff_per_m": 0.4,
+          "fog_local_light_scatter_scale": 3.0,
+          "fog_max_distance_m": 40.0,
+          "fog_spot_beams_enabled": true,
+          "fog_temporal_blend": 0.85
+        },
+        "Tag": {
+          "tag": "Lighting"
+        }
+      }
+    }
+  ]
+}

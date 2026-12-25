@@ -34,6 +34,9 @@ typealias Vec4 = float4;
 
 static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 
+// Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
+static const f32 PointShadowGuardTexels = 5.0f;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
@@ -44,7 +47,17 @@ static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
-static const u32 RayMaskDeformed = 2u;
+static const u32 RayMaskMoving = 2u;
+static const u32 RayMaskShadowCaster = 8u;
+static const u32 RayMaskLightSource = 4u;
+// A light with a source mesh takes its shadows from these; its shadow map leaves out light sources too.
+static const u32 RayMaskShadowCasterNoLightSource = 16u;
+
+// RadianceAndType.w of a local light. The radiance is candelas, or nits for a rectangle.
+static const f32 LocalLightPoint = 0.0f;
+static const f32 LocalLightSpot = 1.0f;
+static const f32 LocalLightSpotBeam = 2.0f;
+static const f32 LocalLightRect = 3.0f;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
@@ -62,7 +75,7 @@ static const u32 LocalExposureSlices = 32u;
 
 struct GpuMaterialData {
     Vec4 BaseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
-    Vec4 EmissiveAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 EmissiveNitsAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
     Vec4 PbrFactors = {0.0f, 0.85f, 1.0f, 0.5f};
     u32 AlbedoBindlessIndex = 0;
     u32 NormalBindlessIndex = 0;
@@ -81,7 +94,7 @@ struct GpuMaterialData {
     u32 MatCapBindlessIndex = InvalidBindlessIndex;
     u32 ToonFlags = 0;
     Vec4 DielectricSpecular = {0.04f, 0.04f, 0.04f, 1.0f};
-    Vec4 ClearcoatParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ClearcoatAndRelief = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 DetailNormalBindlessIndex = InvalidBindlessIndex;
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
@@ -112,6 +125,10 @@ struct GpuInstanceData {
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
     u32 DeformedVertexBase = 0;
+    // What the material's nits are multiplied by.
+    Vec3 EmissionScale = {1.0f, 1.0f, 1.0f};
+    // Index of the light that shines from this mesh.
+    u32 SourceOfLight = 0xFFFFFFFFu;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -144,7 +161,7 @@ struct GpuSceneGlobals {
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
     u32 MaterialBufferBindless = InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
-    f32 ShadowPcfRadius = 1.0f / 1024.0f;
+    f32 SunShadowTexel = 1.0f / 1024.0f;
     u32 VisualizationMode = 0;
     u32 ScreenOcclusionBindless = InvalidBindlessIndex;
 
@@ -231,6 +248,26 @@ struct GpuSceneGlobals {
     u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 WaterRippleBindless = InvalidBindlessIndex;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
+    u32 SunVisibilityBindless = InvalidBindlessIndex;
+    // Turns nits into the units of the lights and the HDR image.
+    f32 CameraExposure = 1.0f;
+    u32 AreaLightTableBindless = InvalidBindlessIndex;
+    // The local lights stand in this order: plain points and spots, points and spots with a source mesh, rectangles.
+    u32 FirstLightWithSource = 0;
+    u32 FirstRectLight = 0;
+    // How much of the glow of a mesh shows when a light already shines from that mesh.
+    f32 LightSourceShare = 1.0f;
+    // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
+    u32 GiLookupBindless = InvalidBindlessIndex;
+    u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    u32 PanelSpecularBindless = InvalidBindlessIndex;
+    // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
+    // the frame has no glass, and then every reflection belongs to the opaque surface.
+    u32 ReflectionDepthBindless = InvalidBindlessIndex;
+    // Added to the mip level of every material texture on a visible surface.
+    f32 MaterialMipBias = 0.0f;
+    f32 SunShadowFilterScale = 1.0f;
+    u32 ReservedC = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -251,11 +288,14 @@ struct GiPushConstants {
     f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
+    // camera's exposure changes.
+    f32 Exposure = 1.0f;
 };
 
 struct GpuReflectionProbe {
     Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
-    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 1.0f}; // w: today's exposure over the one it was captured with
     u32 PrefilteredCubeBindless = InvalidBindlessIndex;
     u32 IrradianceCubeBindless = InvalidBindlessIndex;
     u32 Reserved0 = 0;
@@ -277,6 +317,9 @@ struct GpuLocalLight {
     Vec4 SpotParams = {1.0f, 1.0f, 1.0f, -1.0f};
     Vec4 CookieRightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 IesProfile = {0.0f, 0.0f, 0.0f, 0.0f};
+    // Half width, half height and number of lit sides of a rectangle, and the glowing area in square meters of the mesh
+    // the light shines from (0 for none).
+    Vec4 RectSizeAndSource = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuDecal {
@@ -536,6 +579,10 @@ struct GpuParticleEmitter {
     u32 InstancesPerParticle = 0u;
     f32 TurbulenceScaleM = 0.5f;
     f32 StandingHeightRatio = 0.0f;
+    u32 FirstRayInstance = 0u;
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 Reserved2 = 0u;
     u32 DissolveMaskBindless = InvalidBindlessIndex;
     u32 DistortionMaskBindless = InvalidBindlessIndex;
     u32 DissolveKeyCount = 0u;
@@ -586,6 +633,7 @@ struct ParticleSimulatePushConstants {
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
+    u32 RayInstancesBindless = InvalidBindlessIndex;
 };
 
 struct ParticlePushConstants {
@@ -688,7 +736,7 @@ struct ScreenOcclusionPushConstants {
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
-    u32 AoSliceCount = 2;
+    u32 AoSliceCount = 4;
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -731,6 +779,56 @@ struct ScreenReflectionPushConstants {
     u32 HitDistanceBindless = InvalidBindlessIndex;
 };
 
+struct SunVisibilityPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 SourceBindless = 0;
+    u32 NoiseFrame = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
+};
+
+struct PanelVisibilityPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = InvalidBindlessIndex;
+    // What the filter reads.
+    u32 DiffuseBindless = InvalidBindlessIndex;
+    u32 SpecularBindless = InvalidBindlessIndex;
+    u32 NoiseFrame = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
+};
+
+struct GiLookupPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
+};
+
 struct BloomPushConstants {
     u32 SourceTextureBindless = 0;
     u32 AddTextureBindless = InvalidBindlessIndex;
@@ -771,8 +869,16 @@ struct ParticleRefractionPushConstants {
 
 struct FxaaPushConstants {
     u32 SourceTextureBindless = 0;
-    u32 Enabled = 1;
+    f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+};
+
+struct DisplayOutputPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 Sharpness = 0.0f;
+    f32 DitherStep = 0.0f;
 };
 
 struct OverlayPushConstants {

@@ -21,6 +21,7 @@ namespace {
     };
 }
 
+// The lit pass starts from the depth of the prepass. Writing the same depth again would slow it down by a third.
 [[nodiscard]] rhi::GraphicsPipelineDescription PbrOpaqueDescription(
     const Shaders& S,
     rhi::CullMode Cull,
@@ -34,7 +35,7 @@ namespace {
         .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
         .DepthAttachmentFormat = rhi::Format::D32Float,
         .DepthTestEnable = true,
-        .DepthWriteEnable = true,
+        .DepthWriteEnable = false,
         .DepthCompare = rhi::CompareOp::LessOrEqual,
         .Cull = Cull,
         .PushConstantBytes = sizeof(PbrPushConstants),
@@ -168,6 +169,14 @@ std::vector<ShaderRecipe> SurfacesShaderRecipes() {
         Stage(
             "PbrLit",
             "PbrLit.slang",
+            "FragmentMainGlassNormalRoughness",
+            ShaderStage::Fragment,
+            "PbrGlassNormalRoughnessFS",
+            &Shaders::PbrGlassNormalRoughnessFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
             "OutlineVertexMain",
             ShaderStage::Vertex,
             "CharacterOutlineVS",
@@ -194,6 +203,13 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     Out.push_back(Graphics("PbrDoubleSidedPipeline", &Pipes::PbrDoubleSidedPipeline, [](const Shaders& S) {
         return PbrOpaqueDescription(S, CullMode::None, "PbrDoubleSidedPipeline");
     }));
+    // The faces of a reflection probe have no prepass.
+    Out.push_back(Graphics("ReflectionProbeFacePipeline", &Pipes::ReflectionProbeFacePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description =
+            PbrOpaqueDescription(S, CullMode::None, "ReflectionProbeFacePipeline");
+        Description.DepthWriteEnable = true;
+        return Description;
+    }));
     Out.push_back(
         Graphics("PbrWithoutToonSingleSidedPipeline", &Pipes::PbrWithoutToonSingleSidedPipeline, [](const Shaders& S) {
             return PbrWithoutToonDescription(S, CullMode::Back, "PbrWithoutToonSingleSidedPipeline");
@@ -207,7 +223,6 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     Out.push_back(Graphics("PbrWireframePipeline", &Pipes::PbrWireframePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
         Description.Wireframe = true;
-        Description.DepthWriteEnable = false;
         Description.DepthBiasEnable = true;
         Description.DepthBiasConstantFactor = -4.0f;
         Description.DepthBiasSlopeFactor = -1.5f;
@@ -264,11 +279,32 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
             return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
         }));
     }
+    const auto GlassNormalRoughness = [](const Shaders& S, CullMode Cull, std::string_view Name) {
+        rhi::GraphicsPipelineDescription Description = PrepassDescription(S, Cull, false, true, Name);
+        Description.FragmentShader = S.PbrGlassNormalRoughnessFs;
+        Description.DepthAttachmentFormat = rhi::Format::D32Float;
+        return Description;
+    };
+    Out.push_back(Graphics(
+        "GlassNormalRoughnessSingleSidedPipeline",
+        &Pipes::GlassNormalRoughnessSingleSidedPipeline,
+        [GlassNormalRoughness](const Shaders& S) {
+            return GlassNormalRoughness(S, CullMode::Back, "GlassNormalRoughnessSingleSidedPipeline");
+        }
+    ));
+    Out.push_back(Graphics(
+        "GlassNormalRoughnessDoubleSidedPipeline",
+        &Pipes::GlassNormalRoughnessDoubleSidedPipeline,
+        [GlassNormalRoughness](const Shaders& S) {
+            return GlassNormalRoughness(S, CullMode::None, "GlassNormalRoughnessDoubleSidedPipeline");
+        }
+    ));
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description =
             PbrOpaqueDescription(S, CullMode::Front, "CharacterOutlinePipeline");
         Description.VertexShader = S.OutlineVs;
         Description.FragmentShader = S.OutlineFs;
+        Description.DepthWriteEnable = true;
         return Description;
     }));
     Out.push_back(

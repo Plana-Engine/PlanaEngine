@@ -124,10 +124,9 @@ TEST_CASE("A body that drops into water splashes once", "[water][physics][runtim
 TEST_CASE("The limbs of a ragdoll make waves, and it splashes once", "[water][physics][ragdoll][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-water-contacts-ragdoll", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
-    test::UsePlayerInputGame(Config);
+        test::MakeHeadlessConfig("plana-water-contacts-ragdoll", "game://scenes/humanoid_showcase.scene.json");
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(test::StartPlayerInputGame(Engine, Config));
     world::World& World = Engine.GetWorld();
     Engine.StepFrames(8u);
 

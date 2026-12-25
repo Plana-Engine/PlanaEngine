@@ -408,6 +408,32 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("A character that changes its level of detail builds no ray mesh of the others again", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character ray mesh test");
+    }
+    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so no ray mesh is built");
+    }
+    render::RenderScene Scene = ColumnStage::MakeMirrorScene();
+    for (const f64 X : {-1.0, 0.0, 1.0}) {
+        ColumnStage::AddDeformed(Scene, core::WorldPosition64{X, 0.0, 0.0}, Pose{});
+    }
+    const auto CountBuilt = [&Stage](const render::RenderScene& Drawn) {
+        (void)Stage.Draw(Drawn, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().RayMeshesBuilt;
+    };
+    (void)Stage.Draw(Scene);
+    CHECK(CountBuilt(Scene) == 0u);
+    Scene.Objects[1].ForcedLodLevel = 1;
+    CHECK(CountBuilt(Scene) == 1u);
+    CHECK(CountBuilt(Scene) == 0u);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("A mirror keeps showing a character when a new mesh moves only the index buffer", "[render][reflections]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;

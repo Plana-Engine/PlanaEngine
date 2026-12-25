@@ -16,7 +16,7 @@ touch "$root/build-cache-start"
 {
     echo "CMAKE_CXX_COMPILER_LAUNCHER=sccache"
     echo "SCCACHE_DIR=$root/sccache"
-    echo "SCCACHE_CACHE_SIZE=2G"
+    echo "SCCACHE_CACHE_SIZE=6G"
     echo "PLANA_BUILD_CACHE_START=$root/build-cache-start"
     echo "PLANA_CLANG_TIDY_CACHE_DIR=$root/clang-tidy-cache"
     echo "PLANA_CLANG_TIDY_CACHE_STATS=$root/clang-tidy-cache-stats.txt"

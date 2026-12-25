@@ -5,6 +5,7 @@
 // writes the value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends
 // through the edit command, as an agent would (AGENTS.md rule `shared-editor-commands`).
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <set>
@@ -14,6 +15,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
@@ -32,6 +34,8 @@ struct EditorFieldItem {
     // Said in small letters at the right end of a header, such as the entity its values are saved on.
     std::string Note;
     std::string Value;
+    // The text style of an entity link's name.
+    std::string ValueStyle = "editor_body";
     // The number's unit ("m"), shown at the right end of its field.
     std::string Unit;
     std::string X;
@@ -149,6 +153,25 @@ struct FieldRowSource {
     [[nodiscard]] bool HasLifeKeys() const noexcept;
     // Both are the row of one field, whatever it holds now.
     [[nodiscard]] bool IsSameField(const FieldRowSource& Other) const noexcept;
+};
+
+// The actions of the row files.
+inline constexpr std::array FieldRowActions = {
+    "editor.field_header"_id,
+    "editor.field_text"_id,
+    "editor.field_bool"_id,
+    "editor.field_slider"_id,
+    "editor.field_x"_id,
+    "editor.field_y"_id,
+    "editor.field_z"_id,
+    "editor.field_w"_id,
+    "editor.field_enum"_id,
+    "editor.field_button"_id,
+    "editor.field_remove"_id,
+    "editor.field_open"_id,
+    "editor.field_key_add"_id,
+    "editor.field_entity"_id,
+    "editor.field_entity_pick"_id,
 };
 
 struct FieldRows {

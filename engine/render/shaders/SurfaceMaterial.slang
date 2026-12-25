@@ -39,21 +39,24 @@ public struct SurfaceEvaluationInput {
     public float4 VertexColor;
     public float4 ShaderParams;
     public float4 BaseColor;
-    public float3 Emissive;
+    public float3 EmissiveNits;
     public float Metallic;
     public float Roughness;
     public float Ao;
+    // Reflectance seen head-on where the surface is not metal.
+    public float3 DielectricF0;
     public float TimeSec;
     public GpuMaterialData Material;
 };
 
 public struct SurfaceEvaluationOutput {
     public float4 BaseColor;
-    public float3 Emissive;
+    public float3 EmissiveNits;
     public float3 ShadingNormal;
     public float Metallic;
     public float Roughness;
     public float Ao;
+    public float3 DielectricF0;
 };
 
 public interface ISurfaceMaterial {
@@ -66,11 +69,12 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out;
         Out.BaseColor = Input.BaseColor;
-        Out.Emissive = Input.Emissive;
+        Out.EmissiveNits = Input.EmissiveNits;
         Out.ShadingNormal = Input.ShadingNormal;
         Out.Metallic = Input.Metallic;
         Out.Roughness = Input.Roughness;
         Out.Ao = Input.Ao;
+        Out.DielectricF0 = Input.DielectricF0;
         return Out;
     }
 };

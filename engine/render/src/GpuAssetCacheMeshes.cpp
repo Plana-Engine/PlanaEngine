@@ -47,12 +47,17 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
         Slice.MaterialIndex = Sub.MaterialSlot;
         Slice.VertexFlags = CpuMesh.Header.VertexFlags;
         Slice.LodCount = std::clamp(Sub.LodCount, 1u, 4u);
+        const f32 LongestSideM = std::max(
+            {Sub.BoundsMax[0] - Sub.BoundsMin[0],
+             Sub.BoundsMax[1] - Sub.BoundsMin[1],
+             Sub.BoundsMax[2] - Sub.BoundsMin[2]}
+        );
         for (u32 LodIndex = 0; LodIndex < 4u; ++LodIndex) {
             const u32 SourceLod = std::min(LodIndex, Slice.LodCount - 1u);
             Slice.Lods[LodIndex] = GpuLodDrawRange{
                 .FirstIndex = Entry.Indices.Offset + Sub.Lods[SourceLod].FirstIndex,
                 .IndexCount = Sub.Lods[SourceLod].IndexCount,
-                .SimplifyErrorRelative = Sub.Lods[SourceLod].SimplifyErrorRelative,
+                .SimplifyErrorM = Sub.Lods[SourceLod].SimplifyErrorRelative * LongestSideM,
                 .DeformedVertexCount = Deformable ? CountLodVertices(CpuMesh.Indices, Sub.Lods[SourceLod]) : 0u,
             };
         }
@@ -77,6 +82,21 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
 }
 
 }  // namespace
+
+std::vector<u32> ReverseTriangles(std::span<const u32> Indices) {
+    std::vector<u32> Reversed(Indices.begin(), Indices.end());
+    for (usize Corner = 0; Corner + 2u < Reversed.size(); Corner += 3u) {
+        std::swap(Reversed[Corner + 1u], Reversed[Corner + 2u]);
+    }
+    return Reversed;
+}
+
+void MoveIndices(GpuSubmeshDrawSlice& Slice, ArenaRange From, ArenaRange To) noexcept {
+    Slice.FirstIndex = Slice.FirstIndex - From.Offset + To.Offset;
+    for (GpuLodDrawRange& Lod : Slice.Lods) {
+        Lod.FirstIndex = Lod.FirstIndex - From.Offset + To.Offset;
+    }
+}
 
 void GpuAssetCache::ImplState::RetireArenaRange(GpuArena& Arena, ArenaRange Range) {
     if (Range.Count > 0) {
@@ -107,6 +127,7 @@ void GpuAssetCache::ImplState::FreeRetiredArenaRanges() {
 void GpuAssetCache::ImplState::RetireMeshRanges(const CachedGpuMesh& Mesh) {
     RetireArenaRange(VertexArena, Mesh.Vertices);
     RetireArenaRange(IndexArena, Mesh.Indices);
+    RetireArenaRange(IndexArena, Mesh.ReversedIndices);
     RetireArenaRange(ExtraVertexArena, Mesh.ExtraVertices);
     RetireArenaRange(SkinVertexArena, Mesh.SkinVertices);
     RetireArenaRange(MorphDeltaArena, Mesh.MorphDeltas);
@@ -181,10 +202,28 @@ bool GpuAssetCache::ImplState::UploadCookedMesh(
     return true;
 }
 
+bool GpuAssetCache::ImplState::UploadReversedIndices(
+    CachedGpuMesh& Entry,
+    const asset::MeshAssetData& CpuMesh,
+    bool ForceImmediate
+) {
+    if (!CanAffordUpload(CpuMesh.Indices.size() * sizeof(u32), ForceImmediate)) {
+        return false;
+    }
+    const std::vector<u32> Reversed = ReverseTriangles(CpuMesh.Indices);
+    const std::span<const std::byte> Bytes = std::as_bytes(std::span(Reversed));
+    if (!IndexArena.Upload(*Device, Bytes, Entry.ReversedIndices)) {
+        return false;
+    }
+    CountUpload(Bytes.size());
+    return true;
+}
+
 std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
     asset::AssetManager& Assets,
     core::StringId MeshLogicalPath,
     core::StringId MaterialOverridePath,
+    MeshWinding Winding,
     bool WaitIfLoading
 ) {
     if (!IsInitialized() || MeshLogicalPath.IsEmpty()) {
@@ -193,7 +232,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
     CachedGpuMesh& MeshEntry = Impl->MeshesByPath[MeshLogicalPath];
     DrawnMesh& Drawn = MeshEntry.LastDrawn;
     if (Drawn.Frame == Impl->FrameNumber && Drawn.MaterialOverridePath == MaterialOverridePath &&
-        (Drawn.Waited || !WaitIfLoading)) {
+        Drawn.Winding == Winding && (Drawn.Waited || !WaitIfLoading)) {
         return Drawn.Slices;
     }
 
@@ -214,13 +253,24 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
         }
     }
 
+    if (Winding == MeshWinding::Reversed && MeshEntry.ReversedIndices.Count == 0u) {
+        const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.UploadedFrom);
+        if (CpuMesh == nullptr || !Impl->UploadReversedIndices(MeshEntry, *CpuMesh, WaitIfLoading)) {
+            return {};
+        }
+    }
+
     Drawn = DrawnMesh{
         .Frame = Impl->FrameNumber,
         .MaterialOverridePath = MaterialOverridePath,
+        .Winding = Winding,
         .Waited = WaitIfLoading,
         .Slices = MeshEntry.Submeshes,
     };
     for (GpuSubmeshDrawSlice& Slice : Drawn.Slices) {
+        if (Winding == MeshWinding::Reversed) {
+            MoveIndices(Slice, MeshEntry.Indices, MeshEntry.ReversedIndices);
+        }
         std::string_view TargetMaterialPath = MaterialOverridePath.GetText();
         if (TargetMaterialPath.empty() && Slice.MaterialIndex < MeshEntry.MaterialSlotPaths.size()) {
             TargetMaterialPath = MeshEntry.MaterialSlotPaths[Slice.MaterialIndex];

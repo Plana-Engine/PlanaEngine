@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/LocomotionAdjustment.h"
@@ -31,72 +32,6 @@ struct ResolvedClipRef {
     asset::SkeletonAssetPtr SourceSkeleton;
     RetargetRigPairPtr RigPair;
     bool LoadFailed = false;
-};
-
-struct RetargetPairKey {
-    core::Uuid SourceSkeletonHash{};
-    core::Uuid TargetSkeletonHash{};
-    asset::HumanoidAvatarPtr SourceAvatar;
-    asset::HumanoidAvatarPtr TargetAvatar;
-
-    bool operator==(const RetargetPairKey&) const noexcept = default;
-};
-
-struct RetargetPairKeyHasher {
-    [[nodiscard]] usize operator()(const RetargetPairKey& Key) const noexcept {
-        const core::UuidHasher Hasher{};
-        const std::hash<const asset::HumanoidAvatarData*> AvatarHasher{};
-        usize Hash = Hasher(Key.SourceSkeletonHash);
-        for (const usize Part :
-             {Hasher(Key.TargetSkeletonHash),
-              AvatarHasher(Key.SourceAvatar.get()),
-              AvatarHasher(Key.TargetAvatar.get())}) {
-            Hash ^= Part + 0x9E3779B97F4A7C15ULL + (Hash << 6u) + (Hash >> 2u);
-        }
-        return Hash;
-    }
-};
-
-struct ClipLeaseSlot {
-    std::string Path;
-    asset::AnimationLease Lease;
-    std::string SourceAvatarPath;
-    asset::HumanoidAvatarPtr SourceAvatar;
-    std::string SourceSkeletonPath;
-    asset::SkeletonLease SourceSkeletonLease;
-    RetargetPairKey RigPairKey;
-    RetargetRigPairPtr RigPair;
-    bool RetargetFailureLogged = false;
-};
-
-struct CachedHumanoidJoints {
-    bool Resolved = false;
-    bool HasHipsTPose = false;
-    bool HasHeadTPose = false;
-    core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    i32 Hips = -1;
-    i32 Spine = -1;
-    i32 Chest = -1;
-    i32 UpperChest = -1;
-    i32 Neck = -1;
-    i32 Head = -1;
-    i32 LeftEye = -1;
-    i32 RightEye = -1;
-    i32 LeftThigh = -1;
-    i32 LeftCalf = -1;
-    i32 LeftFoot = -1;
-    i32 LeftToes = -1;
-    i32 RightThigh = -1;
-    i32 RightCalf = -1;
-    i32 RightFoot = -1;
-    i32 RightToes = -1;
-    i32 LeftUpperArm = -1;
-    i32 LeftLowerArm = -1;
-    i32 LeftHand = -1;
-    i32 RightUpperArm = -1;
-    i32 RightLowerArm = -1;
-    i32 RightHand = -1;
 };
 
 struct EvaluateSampleInput {
@@ -126,7 +61,7 @@ struct ResolvedGraphClips {
     std::shared_ptr<const AnimationGraph> Graph;
     asset::SkeletonAssetPtr Skeleton;
     asset::HumanoidAvatarPtr Avatar;
-    u64 ResolvedInStep = 0;
+    bool ResolvedThisTick = false;
 
     std::unordered_map<std::string, ClipLeaseSlot> Leases;
     std::vector<EvaluateSampleInput> LocomotionSamples;
@@ -135,45 +70,6 @@ struct ResolvedGraphClips {
     std::vector<ResolvedClipRef> TurnAroundClips;  // empty until all are loaded
     std::vector<ResolvedClipRef> MotionClips;
     std::shared_ptr<const MotionDatabase> Motion;  // null until all motion clips are loaded
-};
-
-struct EntityAnimationCache {
-    AnimatorComponent DrivenAnimator;
-    AnimationClipPlayerComponent DrivenClipPlayer;
-
-    std::string LastActiveClipPath;
-    std::string LastLandingClipPath;
-
-    std::weak_ptr<const asset::AnimationAssetData> RootYawBaseClip;
-    std::weak_ptr<const RetargetRigPair> RootYawBaseRigPair;
-    bool RootYawBaseValid = false;
-    f32 RootYawBaseRad = 0.0f;
-
-    CachedHumanoidJoints Joints{};
-    std::string SkeletonPath;
-    std::string CachedAvatarPath;
-    asset::SkeletonLease SkeletonLease;
-    asset::SkeletonAssetPtr Skeleton;
-    asset::HumanoidAvatarPtr Avatar;
-
-    world::EntityId LeaderEntity{};
-    ClipLeaseSlot PlayerClipLease{};
-    ClipLeaseSlot OverrideClipLease{};
-    ClipLeaseSlot UpperBodyClipLease{};
-    std::shared_ptr<ResolvedGraphClips> GraphClips;
-
-    std::vector<f32> LastBlendWeights2D;
-    std::vector<std::string> LastBlendClips2D;
-
-    std::vector<ActiveMorphWeightEntry> ClipMorphs;
-    std::vector<AnimationNotifyMessage> LocalNotifies;
-
-    SpringBoneRig SpringRig;
-    asset::HumanoidAvatarPtr SpringRigAvatar;
-    asset::SkeletonAssetPtr SpringRigSkeleton;
-    u32 SpringRigMaxJoints = 0;
-
-    MmdSolveStats MmdStats{};
 };
 
 [[nodiscard]] inline const LocomotionInputRuntimeComponent& LocomotionInputOr(
@@ -209,11 +105,14 @@ struct EvaluationWorkItem {
     const ExpressionComponent* Expression = nullptr;
     bool ExternalDrive = false;
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
+    // EntityWorldPosition less the way moving ground carried the entity. The entity's own motion is a difference of
+    // this one: its speed, its steps and where its feet stand.
+    core::WorldPosition64 PositionOnGround{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     u32 EntityTeleportSerial = 0;
 
-    EntityAnimationCache* State = nullptr;
+    AnimationCacheRuntimeComponent* State = nullptr;
     AnimatorRuntimeComponent* Carried = nullptr;
     SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;

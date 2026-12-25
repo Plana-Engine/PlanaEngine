@@ -11,9 +11,11 @@
 
 namespace plana::editor {
 
-// What giving a shortcut a key did: Refused says why nothing changed, and LostKey is the row that had the key before.
+// What giving a shortcut a key did. Refused is the string key of why nothing changed, KeptBy the row that keeps the key
+// then, and LostKey the row that had the key before.
 struct KeyChange {
-    std::string Refused;
+    std::string_view Refused;
+    std::optional<usize> KeptBy;
     std::optional<usize> LostKey;
 };
 
@@ -35,8 +37,8 @@ public:
 
     // The first key that runs Command, as text for a menu; empty when it has none.
     [[nodiscard]] std::string LabelFor(ShortcutCommand Command) const;
-    // The same for a sentence: "no key" when it has none.
-    [[nodiscard]] std::string DescribeFor(ShortcutCommand Command) const;
+    // The same for a sentence: NoKey when it has none.
+    [[nodiscard]] std::string DescribeFor(ShortcutCommand Command, std::string_view NoKey) const;
 
     // The changed rows, {"save_scene": "Ctrl+Shift+S", "rename_selected": ""}: an empty text is a removed key.
     [[nodiscard]] core::Json ToJson() const;

@@ -414,9 +414,8 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     // 1920 x 1080 shows the menu at its reference size, so its pixels are the file's.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
@@ -504,9 +503,8 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     ScreenGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen-flow", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen request runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
@@ -536,9 +534,8 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     MenuGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button-replay", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button replay test");
     }
     const std::string ScenePath = "engine://scenes/empty.scene.json";
@@ -569,4 +566,22 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     CHECK(Log().Resumed == 1u);
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
+}
+
+TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
+    MenuWorld Test;
+    core::Json Overlapping = Parse(Menu);
+    core::Json& Entities = Overlapping["entities"];
+    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    const auto Click = [&Test] {
+        return Test.Pointer(core::Vec2{200.0f, 150.0f}, true, false, true).Actions;
+    };
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+
+    std::swap(Entities[0], Entities[2]);
+    REQUIRE(Test.Ui.ReloadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
 }

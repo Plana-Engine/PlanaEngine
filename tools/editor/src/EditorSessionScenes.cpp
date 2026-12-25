@@ -24,7 +24,7 @@ namespace plana::editor {
 
 namespace {
 
-[[nodiscard]] std::string ListSavedPrefabs(const core::Json& Saved) {
+[[nodiscard]] std::string ListSavedPrefabs(const EditorShell& Shell, const core::Json& Saved) {
     std::string Text;
     const core::Json* const Prefabs = Saved.Find("prefabs");
     if (Prefabs == nullptr) {
@@ -33,12 +33,8 @@ namespace {
     for (const core::Json& Prefab : Prefabs->Elements()) {
         const core::Json* const Live = Prefab.Find("live_instances");
         const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
-        Text += std::format(
-            " + prefab '{}' ({} live instance{})",
-            Prefab.StringOr("path"),
-            LiveCount,
-            LiveCount == 1u ? "" : "s"
-        );
+        Text +=
+            Shell.Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("path")}, {"count", LiveCount}});
     }
     return Text;
 }
@@ -46,15 +42,16 @@ namespace {
 }  // namespace
 
 std::string_view EditorSession::ImplState::GetActiveGameName() const noexcept {
-    const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->TryGetGameModule() : nullptr;
+    const gameplay::IGameModule* Module =
+        (Editor.RuntimePtr != nullptr) ? Editor.RuntimePtr->TryGetGameModule() : nullptr;
     return (Module != nullptr) ? Module->GetName() : std::string_view{};
 }
 
 std::string EditorSession::ImplState::ReadSceneRequiredModule(std::string_view ScenePath) const {
-    if (RuntimePtr == nullptr) {
+    if (Editor.RuntimePtr == nullptr) {
         return {};
     }
-    const core::Json Root = RuntimePtr->GetVfs().ReadJson(ScenePath).value_or(core::Json());
+    const core::Json Root = Editor.RuntimePtr->GetVfs().ReadJson(ScenePath).value_or(core::Json());
     if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
         return *Root["required_game_module"].AsString();
     }
@@ -74,7 +71,7 @@ core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
     if (!Stream.is_open()) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("project registry '{}' not found", RegistryPath.string())
+            Editor.Translate("editor.handoff.no_registry", {{"path", RegistryPath.string()}})
         );
     }
     const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
@@ -95,12 +92,15 @@ core::Result<std::filesystem::path> EditorSession::ImplState::FindHandoffExecuta
     if (Executable.empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("no registered game project provides game module '{}'", GameModule)
+            Editor.Translate("editor.handoff.no_project", {{"module", GameModule}})
         );
     }
     std::filesystem::path ExePath = RegistryPath.parent_path() / Executable;
     if (!std::filesystem::exists(ExePath)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not built yet", ExePath.string()));
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            Editor.Translate("editor.handoff.not_built", {{"path", ExePath.string()}})
+        );
     }
     return ExePath;
 }
@@ -110,23 +110,26 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
 }
 
 core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_view ScenePath, std::string_view Module) {
-    if (RuntimePtr == nullptr) {
+    if (Editor.RuntimePtr == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "Editor session is not attached to a Runtime");
     }
     if (Module.empty() || Module == GetActiveGameName()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            std::format("'{}' runs in this executable; no handoff needed", ScenePath)
+            Editor.Translate("editor.handoff.not_needed", {{"scene", ScenePath}})
         );
     }
     core::Result<std::filesystem::path> Found = FindHandoffExecutable(Module);
     if (!Found) {
-        return core::Fail(Found.error().Code, std::format("Cannot reopen '{}': {}", ScenePath, Found.error().Message));
+        return core::Fail(
+            Found.error().Code,
+            Editor.Translate("editor.handoff.failed", {{"scene", ScenePath}, {"reason", Found.error().Message}})
+        );
     }
     const std::filesystem::path& ExePath = *Found;
     PendingHandoff = platform::ProcessLaunchRequest{
         .ExecutablePath = ExePath.string(),
-        .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
+        .Arguments = BuildSceneHandoffArguments(Editor.RuntimePtr->GetConfig(), ScenePath),
     };
     PLANA_LOG_INFO(
         "Scene '{}' needs game module '{}': reopening Editor in '{}'",
@@ -134,86 +137,136 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
         Module,
         ExePath.filename().string()
     );
-    StatusBanner = std::format("Reopening in {}...", ExePath.filename().string());
-    RuntimePtr->GetPlatform().RequestQuit();
+    Editor.StatusBanner = Editor.Translate("editor.handoff.reopening", {{"program", ExePath.filename().string()}});
+    Editor.RuntimePtr->GetPlatform().RequestQuit();
     return {};
 }
 
-void EditorSession::ImplState::PickSceneFromMenu(const std::string& ScenePath) {
+void EditorSession::ImplState::AskToReopenInGame(const std::string& ScenePath, std::string Module) {
+    HandoffCandidateScene = ScenePath;
+    HandoffCandidateModule = std::move(Module);
+    OpenDialog(EditorDialog::Handoff);
+}
+
+void EditorSession::ImplState::PickScene(const std::string& ScenePath) {
     std::string Module = ReadSceneRequiredModule(ScenePath);
     if (!Module.empty() && Module != GetActiveGameName()) {
-        HandoffCandidateScene = ScenePath;
-        HandoffCandidateModule = std::move(Module);
-        OpenDialog(EditorDialog::Handoff);
+        AskToReopenInGame(ScenePath, std::move(Module));
         return;
     }
-    AskAboutUnsaved(false, [this, ScenePath] {
+    AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this, ScenePath] {
         ShowFailure(LoadSceneAndResetSelection(ScenePath));
     });
 }
 
 std::vector<std::string> EditorSession::ImplState::ListLoadableScenes() const {
-    if (RuntimePtr == nullptr) {
+    if (Editor.RuntimePtr == nullptr) {
         return {};
     }
-    const platform::VirtualFileSystem& Vfs = RuntimePtr->GetVfs();
+    const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();
     std::vector<std::string> Scenes;
     for (const std::string_view Directory :
          {"engine://scenes", "game://scenes", "engine://local/scenes", "game://local/scenes"}) {
-        for (std::string& ScenePath : Vfs.ListFiles(Directory, ".scene.json", true)) {
+        for (std::string& ScenePath : Vfs.ListFiles(Directory, SceneFileSuffix, true)) {
             Scenes.push_back(std::move(ScenePath));
         }
     }
     return Scenes;
 }
 
+std::vector<DialogChoice> EditorSession::ImplState::ListSceneChoices() {
+    const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();
+    const std::string EngineGroup = Editor.Translate("editor.dialog.group_engine");
+    const std::string GameGroup = Editor.Translate("editor.dialog.group_game");
+    // The picture is what the scene's own camera sees when it opens.
+    const auto MakeChoice = [&](const std::string& Path, const std::string& Scene, const std::string& File) {
+        const core::Result<std::string> Text = Vfs.ReadText(File);
+        return DialogChoice{
+            .Label = Path,
+            .Tile = DialogTile{
+                .Group = Scene.starts_with("engine://") ? EngineGroup : GameGroup,
+                .Name = DescribeFileName(Scene),
+                .Picture = {
+                    .Name = Path,
+                    .ContentHash = Text ? std::optional(core::HashString64(*Text)) : std::nullopt,
+                    .Scene = Scene,
+                    .Command = "render_capture",
+                },
+            },
+        };
+    };
+    std::vector<DialogChoice> Choices;
+    for (const std::string& Path : ListLoadableScenes()) {
+        DialogChoice Choice = MakeChoice(Path, Path, Path);
+        if (Path == Editor.RuntimePtr->GetLoadedScenePath()) {
+            Choice.Tile.Name = Editor.Translate("editor.dialog.open_scene", {{"name", Choice.Tile.Name}});
+        }
+        Choice.Run = [this, Path] {
+            PickScene(Path);
+        };
+        Choices.push_back(std::move(Choice));
+    }
+    for (const GameProjectScene& Other : ListOtherProjectScenes()) {
+        DialogChoice Choice =
+            MakeChoice(std::format("{}: {}", Other.Project, Other.ScenePath), Other.ScenePath, Other.FilePath);
+        // Only its own program can render it.
+        if (const core::Result<std::filesystem::path> Program = FindHandoffExecutable(Other.Project)) {
+            Choice.Tile.Picture.OtherExecutable = platform::PathToUtf8(*Program);
+        } else {
+            Choice.Tile.Picture.ContentHash.reset();
+        }
+        Choice.Run = [this, Other] {
+            AskToReopenInGame(Other.ScenePath, Other.Project);
+        };
+        Choices.push_back(std::move(Choice));
+    }
+    std::ranges::stable_partition(Choices, [&GameGroup](const DialogChoice& Choice) {
+        return Choice.Tile.Group == GameGroup;
+    });
+    return Choices;
+}
+
 void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     if (ChatPanel == nullptr || !ChatPanel->IsSwapReady()) {
         return;
     }
-    // The world is made again: entities keep their uuids, not their ids, and tuning comes from its files.
+    // The world is made again: entities keep their uuids, not their ids.
     const std::vector<core::Uuid> Selected = ListSelectedIds();
-    std::vector<std::string> Unsaved;
-    Unsaved.reserve(DirtyTuningDomains.size());
-    for (const std::string& Domain : DirtyTuningDomains) {
-        Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
-    }
-    if (!ChatPanel->SwapGameCode(std::move(Unsaved))) {
+    if (!ChatPanel->SwapGameCode()) {
         return;
     }
-    DirtyTuningDomains.clear();
-    ShowDefaultEditorGuides(*RuntimePtr);
+    ShowDefaultEditorGuides(*Editor.RuntimePtr);
     SelectIds(Selected);
 }
 
 std::vector<core::Uuid> EditorSession::ImplState::ListSelectedIds() {
-    const world::World& World = RuntimePtr->GetWorld();
-    Selection.ForgetDead(World);
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    Editor.Selection.ForgetDead(World);
     std::vector<core::Uuid> Ids;
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    for (const world::EntityId Entity : Editor.Selection.GetAll()) {
         Ids.push_back(World.GetUuid(Entity));
     }
     return Ids;
 }
 
 void EditorSession::ImplState::SelectIds(std::span<const core::Uuid> Ids) {
-    Selection.Clear();
+    Editor.Selection.Clear();
     for (const core::Uuid& Id : Ids) {
-        if (const world::EntityId Entity = RuntimePtr->GetWorld().FindEntityByUuid(Id); Entity.IsValid()) {
-            Selection.Add(Entity);
+        if (const world::EntityId Entity = Editor.RuntimePtr->GetWorld().FindEntityByUuid(Id); Entity.IsValid()) {
+            Editor.Selection.Add(Entity);
         }
     }
 }
 
 core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::string_view Path) {
-    if (RuntimePtr == nullptr) {
+    if (Editor.RuntimePtr == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "Editor session is not attached to a Runtime");
     }
     const std::string PathCopy(Path);
     if (PathCopy.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
+        return core::Fail(core::ErrorCode::InvalidData, Editor.Translate("editor.status.no_scene_path"));
     }
-    if (core::Result<core::Json> Loaded = InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
+    if (core::Result<core::Json> Loaded = Editor.InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     ShowOpenedScene(PathCopy);
@@ -222,59 +275,78 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
 
 void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     PauseIfEditorStart();
-    Selection.Clear();
-    InitialSelectionDone = false;
-    StatusBanner = std::format("Loaded '{}'", Path);
-    if (RuntimePtr->IsSceneGameModuleMismatched()) {
-        StatusBanner = std::format(
-            "Loaded '{}' without its game module '{}': open it from that game's executable (run_plana menu [1])",
-            Path,
-            RuntimePtr->GetWorld().GetRequiredGameModule()
+    Editor.Selection.Clear();
+    Outliner.SelectFirstEntity(true);
+    Editor.StatusBanner = Editor.Translate("editor.status.loaded", {{"path", Path}});
+    if (Editor.RuntimePtr->IsSceneGameModuleMismatched()) {
+        Editor.StatusBanner = Editor.Translate(
+            "editor.status.loaded_without_module",
+            {{"path", Path}, {"module", Editor.RuntimePtr->GetWorld().GetRequiredGameModule()}}
         );
     }
 }
 
 core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
-    const std::string& Path = RuntimePtr->GetLoadedScenePath();
+    const std::string& Path = Editor.RuntimePtr->GetLoadedScenePath();
     if (Path.empty()) {
-        return "No scene file is open";
+        return Editor.Translate("editor.status.no_scene_file");
     }
-    if (RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), Path)) {
-        return std::format("Scene '{}' unchanged", Path);
+    if (Editor.RuntimePtr->GetVfs().Exists(Path) && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
+        !std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        return Editor.Translate("editor.status.scene_unchanged", {{"path", Path}});
     }
-    const core::Result<core::Json> Saved = InvokeAsPerson("scene_save");
+    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save");
     if (!Saved) {
         return core::Fail(Saved.error());
     }
-    return std::format("Saved '{}'{}", Path, ListSavedPrefabs(*Saved));
+    return Editor.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}}) +
+        ListSavedPrefabs(Editor.Shell, *Saved);
+}
+
+std::string EditorSession::ImplState::MakeNewScenePath() const {
+    const std::string_view Mount = GetNewFileMount();
+    std::string Path = std::format("{}://scenes/untitled.scene.json", Mount);
+    for (u32 Number = 2; Editor.RuntimePtr->GetVfs().Exists(Path); ++Number) {
+        Path = std::format("{}://scenes/untitled_{}.scene.json", Mount, Number);
+    }
+    return Path;
+}
+
+void EditorSession::ImplState::SaveMaterials() {
+    for (const std::string& Path : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Materials) {
+        Editor.RunAsPerson("material_save", {{"path", Path}});
+    }
 }
 
 core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path) {
-    const std::string LeftPath = RuntimePtr->GetLoadedScenePath();
+    const std::string LeftPath = Editor.RuntimePtr->GetLoadedScenePath();
     if (Path == LeftPath) {
         SaveSceneAndModifiedTuning();
         return {};
     }
-    const core::Result<core::Json> Saved = InvokeAsPerson("scene_save", {{"path", Path}});
+    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"path", Path}});
     if (!Saved) {
         return core::Fail(Saved.error());
     }
-    // The new file has the changes now; the one left behind keeps what it had.
-    if (std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
-        RunAsPerson("particle_reset", {{"path", LeftPath}});
+    // The new file has the changes now; the one left behind keeps what it had. No undo step: undo would put the changes
+    // back into the file that is no longer open.
+    if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
+        ShowFailure(Editor.RuntimePtr->ResetParticleEffect(LeftPath));
     }
-    const runtime::ViewerCameraInfo View = RuntimePtr->GetViewerCameraInfo();
+    const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
     const std::vector<core::Uuid> Selected = ListSelectedIds();
     if (core::Result<void> Opened = LoadSceneAndResetSelection(Path); !Opened) {
         return Opened;
     }
     if (View.Placed) {
-        RuntimePtr->PlaceViewerCamera(View.Position, View.Rotation);
+        Editor.RuntimePtr->PlaceViewerCamera(View.Position, View.Rotation);
     }
     SelectIds(Selected);
-    InitialSelectionDone = true;
-    SaveEffectsAndTuning(std::format("Saved '{}'{}", Path, ListSavedPrefabs(*Saved)));
+    Outliner.SelectFirstEntity(false);
+    SaveEffectsAndTuning(
+        Editor.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}}) +
+        ListSavedPrefabs(Editor.Shell, *Saved)
+    );
     return {};
 }
 
@@ -282,15 +354,15 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
     if (const core::Result<std::string> Scene = SaveLoadedScene()) {
         SaveEffectsAndTuning(*Scene);
     } else {
-        StatusBanner = std::format("Save failed: {}", Scene.error().Message);
+        Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Scene.error().Message}});
     }
 }
 
 void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
-    for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
-        if (const core::Result<core::Json> Saved = InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
-            StatusBanner = std::format("Save failed: {}", Saved.error().Message);
+    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
+            Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
             return;
         }
         EffectText += std::format(" + '{}'", Path);
@@ -298,13 +370,8 @@ void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) 
 
     std::string TuningWarning;
     u32 SavedTuningCount = 0;
-    for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
-        const std::string Name(Slot.Name);
-        if (!DirtyTuningDomains.contains(Name)) {
-            continue;
-        }
-        if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", Name}})) {
-            DirtyTuningDomains.erase(Name);
+    for (const std::string& Name : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Tunings) {
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Name}})) {
             ++SavedTuningCount;
         } else if (TuningWarning.empty()) {
             TuningWarning = std::format("{} ({})", Name, Saved.error().Message);
@@ -312,11 +379,11 @@ void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) 
     }
 
     ++SavedOperationsCount;
-    StatusBanner = std::format("{}{}", SceneText, EffectText);
+    Editor.StatusBanner = std::format("{}{}", SceneText, EffectText);
     if (!TuningWarning.empty()) {
-        StatusBanner += std::format(" (tuning warning: {})", TuningWarning);
+        Editor.StatusBanner += Editor.Translate("editor.status.tuning_warning", {{"reason", TuningWarning}});
     } else if (SavedTuningCount > 0) {
-        StatusBanner += std::format(" + {} tuning file(s)", SavedTuningCount);
+        Editor.StatusBanner += Editor.Translate("editor.status.saved_tuning", {{"count", SavedTuningCount}});
     }
 }
 

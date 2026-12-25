@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -84,9 +85,15 @@ private:
         "(AGENTS.md rule `write-owner`)"
     );
     static_assert(
+        ((!EngineService<WriteTypes> || WritableService<WriteTypes>) && ...),
+        "Writes<> lists an engine service, whose state a rewind would leave out. Keep what a tick changes in a "
+        "component or a World resource and list the service in Reads<> (AGENTS.md rule `ecs-state-placement`, "
+        "plana/world/EngineService.h)"
+    );
+    static_assert(
         !(TuningResource<WriteTypes> || ...),
         "a tuning resource is only read (Reads<>): its values change only through its tuning domain (tuning_patch, "
-        "its config file), never in a system (plana/world/TuningResource.h)"
+        "its tuning file), never in a system (plana/world/TuningResource.h)"
     );
 
 public:
@@ -143,8 +150,12 @@ public:
 
     template <ValueComponent ComponentType>
         requires CanWrite<ComponentType>
-    void Set(EntityId Entity, const ComponentType& Value) const {
-        Target->SetComponent(Entity, Value);
+    void Set(
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) const {
+        Target->SetComponent(Entity, Value, Where);
     }
 
     template <ReflectableComponent ComponentType>
@@ -165,9 +176,14 @@ public:
     }
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
-    [[nodiscard]] Access<ComponentType> Get(EntityId Entity) const noexcept {
+    [[nodiscard]] Access<ComponentType> Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) const noexcept {
         auto* const Found = TryGet<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            Target->FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>

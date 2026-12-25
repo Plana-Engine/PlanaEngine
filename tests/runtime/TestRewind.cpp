@@ -8,18 +8,23 @@
 
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
 #include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/Sound.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -279,6 +284,13 @@ TEST_CASE(
     const core::Json BackAgain = RewindTo(450.0 * TickSec);
     CHECK(test::ValueOf(BackAgain["from_keyframe_sec"].AsF64()) > 300.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
+
+    // A moment before the first keyframe loads the scene again; the keyframes still work after it.
+    CHECK_FALSE(RewindTo(2.0 * TickSec).Contains("from_keyframe_sec"));
+    CHECK(RewindTo(450.0 * TickSec).Contains("from_keyframe_sec"));
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
+    RewindTo(600.0 * TickSec);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
 }
 
 TEST_CASE(
@@ -303,6 +315,102 @@ TEST_CASE(
         RewindAfterPlay(runtime::InputRecordingMode::InputOnly) ==
         RewindAfterPlay(runtime::InputRecordingMode::InputAndKeyframes)
     );
+}
+
+TEST_CASE("Rewind puts back when an ambient sound plays next", "[runtime][rewind][snapshot][audio]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-rewind-ambient");
+    Config.InputRecording = runtime::InputRecordingMode::InputAndKeyframes;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Pipe = World.Spawn("Pipe");
+    World.AddOrReplace<world::TransformComponent>(Pipe);
+    World.AddOrReplace<world::AmbientSoundComponent>(Pipe) = world::AmbientSoundComponent{
+        .Cue = core::SoundCuePath("engine://audio/blip.soundcue.json"),
+        .Looping = false,
+        .MinIntervalSec = 0.3f,
+        .MaxIntervalSec = 1.5f,
+    };
+    const auto WaitSec = [&] {
+        return test::ValueOf(std::as_const(World).Get<world::AmbientSoundRuntimeComponent>(Pipe).WaitSec);
+    };
+    REQUIRE(Engine.StepFrames(200) == 200u);
+    const f32 WaitAt200 = WaitSec();
+    REQUIRE(Engine.StepFrames(100) == 100u);
+    const f32 WaitAt300 = WaitSec();
+
+    const core::Result<core::Json> Started = Engine.RewindTo(200.0 * Engine.GetConfig().GetFixedTimestepSec());
+    REQUIRE(Started);
+    REQUIRE(Started->Contains("from_keyframe_sec"));
+    for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+        REQUIRE(Engine.StepFrames(1) == 1u);
+    }
+    CHECK(WaitSec() == WaitAt200);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(100) == 100u);
+    CHECK(WaitSec() == WaitAt300);
+}
+
+TEST_CASE("Rewind past the limit of the recording names the part that was recorded", "[runtime][rewind][slow]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-rewind-full-log");
+    Config.Project.FixedTickHz = 10;
+    Config.DeterministicFrameDeltaSec = 0.5;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    constexpr u64 FramesOfAnHour = 7200;
+    REQUIRE(Engine.StepFrames(FramesOfAnHour + 10u) == FramesOfAnHour + 10u);
+    CHECK(Engine.GetRewindTimeline().CurrentSec == Catch::Approx(3605.0));
+    Engine.SetSimulationPaused(true);
+
+    const core::Result<core::Json> TooLate = Engine.RewindTo(3604.0);
+    REQUIRE_FALSE(TooLate);
+    CHECK(TooLate.error().Message.contains("only the first 3600"));
+    CHECK(Engine.GetRewindTimeline().CurrentSec == Catch::Approx(3605.0));
+    CHECK(Engine.RewindTo(1.0));
+}
+
+namespace {
+
+enum class RoundState : u8 { First, Second };
+
+class RoundModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "round_test";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameState(RoundState::First);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Rewind to the first tick keeps the state the scene was loaded with", "[runtime][replay][rewind]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    RoundModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-rewind-first-tick", "engine://scenes/default_sandbox.scene.json");
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, &Module));
+    const world::World& World = Engine.GetWorld();
+    const core::StringId Second = gameplay::GameStateName(RoundState::Second);
+    REQUIRE(Engine.StepFrames(5) == 5u);
+    Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{.NextState = Second});
+    REQUIRE(Engine.StepFrames(10) == 10u);
+    REQUIRE(World.TryGetResource<gameplay::GameStateResource>()->Current == Second);
+
+    REQUIRE(Engine.RewindTo(0.0));
+    for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+    }
+    REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(5) == 5u);
+    CHECK(World.TryGetResource<gameplay::GameStateResource>()->Current == Second);
 }
 
 TEST_CASE("A rewind replays with the tuning of that time and ends with the live tuning", "[runtime][rewind][tuning]") {
