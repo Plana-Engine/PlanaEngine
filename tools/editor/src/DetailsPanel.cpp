@@ -8,6 +8,7 @@
 
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EntityLinkPicker.h"
 #include "EntityRows.h"
 #include "ValueEditor.h"
 #include "plana/asset/AssetManager.h"
@@ -173,6 +174,7 @@ void DetailsPanel::Update() {
             Pool->GetRaw(SelectedEntity),
             Sections
         );
+        ShowEntityLinks(Editor, Shown, First);
         MarkUnsavedFields(Editor, Shown, First);
     }
     AddMaterialRows(Shown);

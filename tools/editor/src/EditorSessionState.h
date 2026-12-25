@@ -26,6 +26,7 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EntityLinkPicker.h"
 #include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
 #include "HelpPanel.h"
@@ -139,6 +140,7 @@ struct EditorSession::ImplState {
     PreferencesPanel PreferencesWindow{Editor};
     HelpPanel HelpWindow{Editor};
     DialogPanel Dialog{Editor};
+    EntityLinkPicker EntityLinks{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance{Editor};
@@ -298,6 +300,8 @@ struct EditorSession::ImplState {
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
     // Makes Row's field show Shown.
     void WriteFieldValue(const FieldRowSource& Row, core::Json Shown);
+    // Opens the list of entities for a link's row, or waits for a click on one in the 3D view.
+    void PickEntityFor(const FieldRowSource& Row, bool InViewport);
     // The value open under the rows of the shown page: follows the pointer on it, and closes once its row is gone.
     void UpdateOpenValue();
     // A field or button of the open value asked for its action.

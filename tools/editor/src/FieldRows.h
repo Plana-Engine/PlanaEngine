@@ -34,6 +34,8 @@ struct EditorFieldItem {
     // Said in small letters at the right end of a header, such as the entity its values are saved on.
     std::string Note;
     std::string Value;
+    // The text style of an entity link's name.
+    std::string ValueStyle = "editor_body";
     // The number's unit ("m"), shown at the right end of its field.
     std::string Unit;
     std::string X;
@@ -168,6 +170,8 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_remove"_id,
     "editor.field_open"_id,
     "editor.field_key_add"_id,
+    "editor.field_entity"_id,
+    "editor.field_entity_pick"_id,
 };
 
 struct FieldRows {

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "EditorContext.h"
+#include "EntityLinkPicker.h"
 #include "EntityRows.h"
 #include "ValueEditor.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -125,6 +126,7 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
         );
         Rows.Items[First].Note =
             OnlyPreview ? Editor.Translate("editor.env_mixer.preview_only") : EntityLabel(WorldRef, Look.Entity);
+        ShowEntityLinks(Editor, Rows, First);
         MarkUnsavedFields(Editor, Rows, First);
     }
 }

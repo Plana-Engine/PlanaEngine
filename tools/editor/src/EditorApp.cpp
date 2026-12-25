@@ -201,6 +201,8 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
         Dialog.MovePick(Frame.Input);
+    } else if (EntityLinks.IsWaitingForClick() && Frame.Input.WasKeyPressed(platform::KeyCode::Escape)) {
+        EntityLinks.StopWaiting();
     } else if (
         Editor.OpenWindow != EditorWindow::None && !PreferencesWindow.IsWaitingForKey() &&
         !ProjectSettings.IsWaitingForKey() && !GameHasInput() && !Editor.Shell.IsEditingText() &&

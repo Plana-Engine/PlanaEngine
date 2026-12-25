@@ -82,10 +82,11 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         Dialog.EditText();
     } else if (Dialog.IsSearch()) {
         Dialog.SetChoices(
-            Kind == EditorDialog::SearchCommands  ? ListCommandChoices()
-                : Kind == EditorDialog::LoadScene ? ListSceneChoices()
-                : Effect.Path.empty()             ? Details.ListAddableComponents()
-                                                  : ListEffectAdditions()
+            Kind == EditorDialog::SearchCommands   ? ListCommandChoices()
+                : Kind == EditorDialog::LoadScene  ? ListSceneChoices()
+                : Kind == EditorDialog::PickEntity ? EntityLinks.ListChoices()
+                : Effect.Path.empty()              ? Details.ListAddableComponents()
+                                                   : ListEffectAdditions()
         );
     }
     // Shown this frame even when a shortcut opens it: a hidden field loses the typing.
@@ -402,6 +403,17 @@ void EditorSession::ImplState::UpdateDialog() {
                 Editor.Translate(Dialog.Kind == EditorDialog::AddComponent ? "editor.dialog.add" : "editor.dialog.run");
             State.ConfirmDisabled = !Dialog.HasMatches();
             break;
+        case EditorDialog::PickEntity:
+            State.Title = Editor.Translate("editor.dialog.pick_entity", {{"field", EntityLinks.GetFieldLabel()}});
+            State.ShowField = true;
+            State.Hint = "editor.dialog.search_hint";
+            State.ShowChoices = true;
+            Dialog.UpdateChoices(State);
+            State.Confirm = Editor.Translate("editor.dialog.pick");
+            State.ConfirmDisabled = !Dialog.HasMatches();
+            State.ShowDiscard = EntityLinks.IsLinked();
+            State.Discard = "editor.dialog.clear_link";
+            break;
         case EditorDialog::Unsaved:
             State.Title = Editor.Translate("editor.dialog.unsaved_title");
             ListUnsaved(State);
@@ -513,6 +525,7 @@ void EditorSession::ImplState::ConfirmDialog() {
             RecoverLeftoverEdits();
             break;
         case EditorDialog::AddComponent:
+        case EditorDialog::PickEntity:
         case EditorDialog::SearchCommands:
             Dialog.RunChoice(Dialog.GetPicked());
             break;
@@ -598,6 +611,9 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Recover) {
         Dialog.Kind = EditorDialog::None;
         Editor.RunAsPerson("scene_recover", {{"discard", true}});
+    } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::PickEntity) {
+        Dialog.Kind = EditorDialog::None;
+        EntityLinks.Unlink();
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

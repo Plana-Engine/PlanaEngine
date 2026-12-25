@@ -6,6 +6,9 @@
 #include <optional>
 #include <string_view>
 
+#include "EditorContext.h"
+#include "EntityLinkPicker.h"
+#include "FieldRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -18,6 +21,7 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -147,6 +151,95 @@ TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there",
     const core::Vec2 Corner = Image.value_or(ui::UiNodeRect{}).MinPixels + core::Vec2{3.0f, 3.0f};
     Test.Click(Corner);
     CHECK(Test.Session.GetSelectedEntity() != Right);
+}
+
+TEST_CASE("plana::editor a link field picks its entity from a list or with a click", "[editor][viewport][links]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left_box", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right_box", 0.4);
+    const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
+    World.AddOrReplace<world::DepthOfFieldComponent>(Camera, world::DepthOfFieldComponent{});
+    Test.Session.SelectEntity(Camera);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Target = [&] {
+        return World.Resolve(World.Get<world::DepthOfFieldComponent>(Camera).FocusTarget);
+    };
+    const core::WorldPosition64 LeftAt = World.Get<world::GlobalTransformComponent>(Left).Position;
+
+    // The search leaves the section's header and the link's row, 24 px each: its value, then the pick button.
+    Test.Click(Test.Middle("details_search"));
+    Test.Engine.GetPlatform().InjectTextInput("focus target");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Session.FindShellNode("inspector_rows").value_or(ui::UiNodeRect{});
+    const core::Vec2 Pick = Rows.MinPixels + core::Vec2{Rows.SizePixels.x - 20.0f, 24.0f + 12.0f};
+    const core::Vec2 Value = Pick - core::Vec2{60.0f, 0.0f};
+
+    Test.Click(Value);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Engine.GetPlatform().InjectTextInput("right_b");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.Middle("dialog_confirm"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Target() == Right);
+
+    // Escape and a click beside the 3D view give the pick up, so the next click there selects as always.
+    Test.Click(Pick);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.PixelsOf(LeftAt));
+    CHECK(Test.Session.GetSelectedEntity() == Left);
+    CHECK(Target() == Right);
+
+    Test.Session.SelectEntity(Camera);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Pick);
+    Test.Click(Test.PixelsOf(LeftAt));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Target() == Left);
+    CHECK(Test.Session.GetSelectedEntity() == Camera);
+
+    Test.Click(Value);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.Middle("dialog_discard"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(World.Get<world::DepthOfFieldComponent>(Camera).FocusTarget.IsSet());
+    // Each pick is one edit, undone like any other.
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Target() == Left);
+}
+
+TEST_CASE("plana::editor a link's row shows the entity's name, and marks one that is gone", "[editor][links]") {
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
+    REQUIRE(Engine.Initialize(Config).has_value());
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.Spawn("Hero");
+    editor::EditorContext Editor;
+    Editor.RuntimePtr = &Engine;
+
+    const auto ShowRow = [&](const world::EntityRef& Target) {
+        const world::DepthOfFieldComponent Lens{.FocusTarget = Target};
+        editor::FieldRows Rows;
+        Rows.AddFields(editor::FieldSection{}, world::DepthOfFieldComponent::DescribeType(), &Lens);
+        editor::ShowEntityLinks(Editor, Rows, 0);
+        Rows.KeepMatching("FocusTarget");
+        REQUIRE(Rows.Items.size() == 1u);
+        return Rows.Items.front();
+    };
+    const world::EntityRef Link = World.MakeRef(Hero);
+    CHECK(ShowRow(Link).Value == "Hero");
+    CHECK(ShowRow({}).ValueStyle == "editor_muted");
+    World.Despawn(Hero);
+    CHECK(ShowRow(Link).ValueStyle == "editor_error");
+    Engine.Shutdown();
 }
 
 TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into", "[editor][viewport][undo]") {
