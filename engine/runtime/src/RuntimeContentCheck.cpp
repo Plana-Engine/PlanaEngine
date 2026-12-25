@@ -64,13 +64,6 @@ template <typename FormatTraits>
     return core::Fail(core::ErrorCode::NotFound, core::DescribeUnknownName("tuning file", Path, Known));
 }
 
-[[nodiscard]] core::Result<void> CheckStringTable(const core::Json& Root) {
-    if (core::Result<ui::UiStringTable> Table = ui::UiStringTable::FromJson(Root); !Table) {
-        return core::Fail(std::move(Table).error());
-    }
-    return {};
-}
-
 // plana_cooker reads or writes the cooker's files and stops the build at a wrong one. The Editor alone knows the types
 // its screens bind, and playtest_run's tools exist only in the agent library.
 [[nodiscard]] bool IsReadElsewhere(std::string_view Path) {
@@ -147,7 +140,7 @@ ContentCheck Runtime::CheckContent() const {
             } else if (Path.contains("://tuning/")) {
                 Checked = CheckTuning(Active, Path, *Json);
             } else if (Path.contains("://localization/") || Path.starts_with(ui::EditorStringTableFolder)) {
-                Checked = CheckStringTable(*Json);
+                Checked = Self->Ui->CheckStringTable(Path, *Json);
             } else if (!std::ranges::contains(ui::UiStyleFiles, std::string_view(Path))) {
                 Checked = core::Fail(
                     core::ErrorCode::NotFound,

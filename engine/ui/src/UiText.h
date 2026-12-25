@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -114,6 +115,9 @@ private:
     struct Impl;
     std::unique_ptr<Impl> Self;
 };
+
+// The names of the {arguments} a string has.
+[[nodiscard]] std::set<std::string_view> FindTextArgs(std::string_view Pattern);
 
 [[nodiscard]] std::string LocalizedText(
     core::StringId Key,

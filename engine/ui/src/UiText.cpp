@@ -622,24 +622,30 @@ const std::string* FindKeyString(
     return nullptr;
 }
 
-void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
-    usize Offset = 0;
-    while (Offset < Pattern.size()) {
-        const usize Open = Pattern.find('{', Offset);
+// Calls OnArg(text before it, its name) for each {argument} and returns the text after the last one.
+template <typename OnArgFunction>
+std::string_view ReadPattern(std::string_view Pattern, OnArgFunction OnArg) {
+    while (true) {
+        const usize Open = Pattern.find('{');
         const usize Close = Open == std::string_view::npos ? Open : Pattern.find('}', Open);
         if (Close == std::string_view::npos) {
-            Out.append(Pattern.substr(Offset));
-            return;
+            return Pattern;
         }
-        Out.append(Pattern.substr(Offset, Open - Offset));
-        const std::string_view Name = Pattern.substr(Open + 1, Close - Open - 1);
+        OnArg(Pattern.substr(0, Open), Pattern.substr(Open + 1, Close - Open - 1));
+        Pattern.remove_prefix(Close + 1);
+    }
+}
+
+void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
+    const std::string_view Rest = ReadPattern(Pattern, [&](std::string_view Before, std::string_view Name) {
+        Out.append(Before);
         if (const core::Json* Value = Args.Find(Name); Value != nullptr) {
             Out.append(UiTextArgs::FormatValue(*Value));
         } else {
-            Out.append(Pattern.substr(Open, Close - Open + 1));
+            Out.append("{").append(Name).append("}");
         }
-        Offset = Close + 1;
-    }
+    });
+    Out.append(Rest);
 }
 
 void PseudoLocalize(std::string& Text) {
@@ -667,6 +673,14 @@ std::string TypedText(TextResolveWorld& World, world::EntityId Entity) {
 }
 
 }  // namespace
+
+std::set<std::string_view> FindTextArgs(std::string_view Pattern) {
+    std::set<std::string_view> Names;
+    ReadPattern(Pattern, [&Names](std::string_view, std::string_view Name) {
+        Names.insert(Name);
+    });
+    return Names;
+}
 
 std::string LocalizedText(
     core::StringId Key,
