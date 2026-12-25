@@ -16,7 +16,7 @@ struct AssetManifest {
 };
 
 // The key itself when it names its content root. Otherwise empty, with one logged error per key.
-[[nodiscard]] std::string CheckAssetKey(std::string_view Key);
+[[nodiscard]] std::string_view CheckAssetKey(std::string_view Key);
 
 [[nodiscard]] core::Result<AssetManifest> ReadAssetManifest(
     const platform::VirtualFileSystem& Vfs,

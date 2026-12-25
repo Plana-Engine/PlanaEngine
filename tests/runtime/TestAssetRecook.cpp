@@ -370,10 +370,10 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     render::Renderer& Renderer = *Engine.TryGetRenderer();
     render::GpuAssetCache& Cache = Renderer.GetGpuAssetCache();
     const auto CountDrawnIndices = [&] {
-        std::vector<render::GpuSubmeshDrawSlice> Slices;
-        return Cache.ResolveCookedMesh(Assets, FloorKey, {}, render::MeshWinding::AsCooked, true, Slices)
-            ? Slices.front().IndexCount
-            : 0u;
+        const auto Slices =
+            Cache
+                .ResolveCookedMesh(Assets, core::StringId::FromText(FloorKey), {}, render::MeshWinding::AsCooked, true);
+        return !Slices.empty() ? Slices.front().IndexCount : 0u;
     };
     Session.WriteFloor(0.0f);
     Session.WritePaint(4, 200);

@@ -3,6 +3,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -161,6 +163,17 @@ void WriteMaterialExtensionsGltf(const std::filesystem::path& Directory) {
     Out << plana::core::ToCompactJsonText(Gltf);
 }
 
+template <typename EntryType>
+std::vector<EntryType> ReadChunk(const std::vector<plana::u8>& Container, plana::u32 ChunkId) {
+    const auto Directory = plana::asset::ParseAssetContainerDirectory(Container);
+    REQUIRE(Directory);
+    const plana::asset::AssetChunkEntry* const Chunk = plana::asset::FindChunkEntry(Directory->Chunks, ChunkId);
+    REQUIRE(Chunk != nullptr);
+    std::vector<EntryType> Entries(Chunk->SizeBytes / sizeof(EntryType));
+    std::memcpy(Entries.data(), Container.data() + Chunk->OffsetBytes, Chunk->SizeBytes);
+    return Entries;
+}
+
 }  // namespace
 
 TEST_CASE("Material samples cook the Blender shader ball as one static mesh", "[cooker][asset]") {
@@ -176,6 +189,58 @@ TEST_CASE("Material samples cook the Blender shader ball as one static mesh", "[
     CHECK(Cook->MeshesCooked == 1u);
     CHECK(Cook->SkeletonsCooked == 0u);
     CHECK(Cook->AnimationsCooked == 0u);
+}
+#endif
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("A character's coarse levels of detail use its first vertices", "[cooker][skinning]") {
+    // A bumpy cloth. The joint of each vertex is its row, so a vertex that lost its bones is found.
+    constexpr plana::u32 Side = 33;
+    plana::cooker::RawMeshCookInput Cloth{};
+    Cloth.VertexFlags = plana::asset::MeshVertexFlags::HasSkinning;
+    for (plana::u32 Row = 0; Row < Side; ++Row) {
+        for (plana::u32 Column = 0; Column < Side; ++Column) {
+            const float Height = 0.1f * static_cast<float>((Row * 7u + Column * 3u) % 5u);
+            Cloth.Vertices.push_back({.Position = {static_cast<float>(Column), Height, static_cast<float>(Row)}});
+            Cloth.SkinVertices.push_back(
+                {.JointIndices = {static_cast<plana::u16>(Row), 0u, 0u, 0u}, .WeightsUnorm16 = {65535u, 0u, 0u, 0u}}
+            );
+            if (Row + 1u < Side && Column + 1u < Side) {
+                const plana::u32 Corner = Row * Side + Column;
+                for (const plana::u32 Offset : {0u, Side, 1u, 1u, Side, Side + 1u}) {
+                    Cloth.Indices.push_back(Corner + Offset);
+                }
+            }
+        }
+    }
+    Cloth.Submeshes = {{.IndexCount = static_cast<plana::u32>(Cloth.Indices.size())}};
+    Cloth.MaterialSlotPaths = {""};
+    const auto Cooked = plana::cooker::CookMeshData(Cloth, plana::core::Uuid{});
+    REQUIRE(Cooked);
+
+    const auto Indices = ReadChunk<plana::u32>(Cooked->ContainerBytes, plana::asset::ChunkIndexU32);
+    const plana::asset::SubmeshBinaryDescription& Submesh = Cooked->Submeshes.at(0);
+    REQUIRE(Submesh.LodCount > 1u);
+    const auto VerticesOf = [&](plana::u32 Lod) {
+        const auto Used = std::span(Indices).subspan(Submesh.Lods[Lod].FirstIndex, Submesh.Lods[Lod].IndexCount);
+        return std::set<plana::u32>(Used.begin(), Used.end());
+    };
+    CHECK(VerticesOf(0).size() == plana::usize{Side} * Side);
+    CHECK(*VerticesOf(0).rbegin() == Side * Side - 1u);
+    const std::set<plana::u32> Coarsest = VerticesOf(Submesh.LodCount - 1u);
+    CHECK(Coarsest.size() < VerticesOf(0).size());
+    CHECK(*Coarsest.rbegin() == Coarsest.size() - 1u);
+
+    const auto Vertices =
+        ReadChunk<plana::asset::PbrStaticVertex>(Cooked->ContainerBytes, plana::asset::ChunkVertexBase);
+    const auto Bones =
+        ReadChunk<plana::asset::SkinnedVertexBinary>(Cooked->ContainerBytes, plana::asset::ChunkVertexSkin);
+    REQUIRE(Vertices.size() == Bones.size());
+    plana::usize Misplaced = 0;
+    for (plana::usize Index = 0; Index < Vertices.size(); ++Index) {
+        Misplaced += Vertices[Index].Position[2] != static_cast<float>(Bones[Index].JointIndices[0]) ? 1u : 0u;
+    }
+    CHECK(Misplaced == 0u);
 }
 #endif
 

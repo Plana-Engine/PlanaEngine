@@ -95,7 +95,13 @@ struct Pose {
     asset::SubmeshBinaryDescription Submesh{};
     Submesh.VertexCount = Mesh.Header.TotalVertexCount;
     Submesh.BoundingSphere = Mesh.Header.BoundingSphere;
+    Submesh.BoundsMin = {-0.5f, 0.0f, -0.5f};
+    Submesh.BoundsMax = {0.5f, ColumnHeightM, 0.5f};
     Submesh.Lods[0].IndexCount = Mesh.Header.TotalIndexCount;
+    // The coarser level keeps the first side alone.
+    Submesh.Lods[1].IndexCount = Mesh.Header.TotalIndexCount / 4u;
+    Submesh.Lods[1].SimplifyErrorRelative = 0.5f;
+    Submesh.LodCount = 2;
     Mesh.Submeshes.push_back(Submesh);
     return Mesh;
 }
@@ -176,20 +182,32 @@ struct ColumnStage {
         render::RenderObject Wall{};
         Wall.MeshKind = render::RenderMeshKind::Box;
         Wall.UseBindlessChecker = false;
-        Wall.MaterialOverridePath = "engine://test/mirror";
+        Wall.MaterialOverridePath = "engine://test/mirror"_id;
         Wall.WaitForAssetLoad = true;
         Wall.Scale = core::Vec3{12.0f, 8.0f, 0.1f};
         Scene.Objects.push_back(Wall);
         return Scene;
     }
 
-    [[nodiscard]] static render::RenderObject MakeObject(std::string MeshPath, core::WorldPosition64 Position) {
+    [[nodiscard]] static render::RenderObject MakeObject(std::string_view MeshPath, core::WorldPosition64 Position) {
         render::RenderObject Object{};
-        Object.CookedMeshPath = std::move(MeshPath);
+        Object.CookedMeshPath = core::StringId::FromText(MeshPath);
         Object.UseBindlessChecker = false;
         Object.WaitForAssetLoad = true;
         Object.WorldPosition = Position;
         return Object;
+    }
+
+    [[nodiscard]] static u32 AppendPalette(
+        std::shared_ptr<const render::BonePaletteList>& Palettes,
+        const Pose& Target
+    ) {
+        auto Longer = Palettes != nullptr ? std::make_shared<render::BonePaletteList>(*Palettes)
+                                          : std::make_shared<render::BonePaletteList>();
+        const auto Offset = static_cast<u32>(Longer->Matrices.size());
+        Longer->Matrices.insert(Longer->Matrices.end(), {Target.LowerBone, Target.UpperBone});
+        Palettes = std::move(Longer);
+        return Offset;
     }
 
     // The previous pose is the current one unless the case is about motion.
@@ -206,14 +224,12 @@ struct ColumnStage {
         render::RenderObject Object = MakeObject(DeformedColumn, Position);
         Object.HasSkinning = true;
         Object.BoneCount = 2;
-        Object.BonePaletteOffset = static_cast<u32>(Scene.BoneMatrices.size());
-        Object.PreviousBonePaletteOffset = static_cast<u32>(Scene.PreviousBoneMatrices.size());
+        Object.BonePaletteOffset = AppendPalette(Scene.BonePalettes, Current);
+        Object.PreviousBonePaletteOffset = AppendPalette(Scene.PreviousBonePalettes, Previous);
         Object.HasPreviousTransform = true;
         Object.PreviousWorldPosition = Position;
         Object.MorphChannelOffset = static_cast<u32>(Scene.MorphChannels.size());
         Object.MorphChannelCount = 1;
-        Scene.BoneMatrices.insert(Scene.BoneMatrices.end(), {Current.LowerBone, Current.UpperBone});
-        Scene.PreviousBoneMatrices.insert(Scene.PreviousBoneMatrices.end(), {Previous.LowerBone, Previous.UpperBone});
         Scene.MorphChannels.push_back(
             render::RenderMorphWeight{
                 .TargetIndex = 0,
@@ -221,7 +237,7 @@ struct ColumnStage {
                 .PreviousWeight = Previous.MorphWeight
             }
         );
-        Scene.Objects.push_back(std::move(Object));
+        Scene.Objects.push_back(Object);
     }
 
     void AddExpected(render::RenderScene& Scene, core::WorldPosition64 Position, const Pose& Current) {
@@ -230,11 +246,15 @@ struct ColumnStage {
         Scene.Objects.push_back(MakeObject(Path, Position));
     }
 
-    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene, u32 FrameCount = 4) {
+    void DrawFrames(const render::RenderScene& Scene, u32 FrameCount) {
         TargetRenderer.SetRenderScene(Scene);
         for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
+    }
+
+    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene, u32 FrameCount = 4) {
+        DrawFrames(Scene, FrameCount);
         render::ImageRgba8 Image{};
         REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image;
@@ -395,6 +415,32 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("A character that changes its level of detail builds no ray mesh of the others again", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character ray mesh test");
+    }
+    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so no ray mesh is built");
+    }
+    render::RenderScene Scene = ColumnStage::MakeMirrorScene();
+    for (const f64 X : {-1.0, 0.0, 1.0}) {
+        ColumnStage::AddDeformed(Scene, core::WorldPosition64{X, 0.0, 0.0}, Pose{});
+    }
+    const auto CountBuilt = [&Stage](const render::RenderScene& Drawn) {
+        Stage.DrawFrames(Drawn, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().RayMeshesBuilt;
+    };
+    Stage.DrawFrames(Scene, 4);
+    CHECK(CountBuilt(Scene) == 0u);
+    Scene.Objects[1].ForcedLodLevel = 1;
+    CHECK(CountBuilt(Scene) == 1u);
+    CHECK(CountBuilt(Scene) == 0u);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("A mirror keeps showing a character when a new mesh moves only the index buffer", "[render][reflections]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;
@@ -427,5 +473,81 @@ TEST_CASE("A mirror keeps showing a character when a new mesh moves only the ind
     }
     REQUIRE(Cache.GetVertexCapacity() == VertexCapacity);
     REQUIRE(Cache.GetIndexBuffer().GetHandle() != IndexBuffer);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("Characters are deformed only when they or their shadows can be seen", "[render][skinning][shadow]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping hidden character test");
+    }
+    const core::WorldPosition64 InView{1.2, 0.0, 0.0};
+    const core::WorldPosition64 BehindCamera{0.0, 0.0, 11.0};
+    const auto MakeSunnyScene = [](const core::Vec3& ToSun) {
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.SunDirection = glm::normalize(ToSun);
+        Scene.Environment.SunIntensity = 3.0f;
+        render::RenderObject Floor{};
+        Floor.MeshKind = render::RenderMeshKind::Box;
+        Floor.UseBindlessChecker = false;
+        Floor.WorldPosition = core::WorldPosition64{0.0, -0.5, 0.0};
+        Floor.Scale = core::Vec3{40.0f, 1.0f, 40.0f};
+        Scene.Objects.push_back(Floor);
+        return Scene;
+    };
+    const auto CountDeformedVertices = [&Stage](const render::RenderScene& Scene) {
+        Stage.DrawFrames(Scene, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().DeformedVertices;
+    };
+    constexpr u32 ColumnVertices = RingCount * 2u * 4u;
+    const core::Vec3 SunAhead{0.0f, 0.15f, -1.0f};
+    const core::Vec3 SunBehind{0.0f, 0.15f, 1.0f};
+    const Pose Bent = BentPose(0.9f);
+
+    render::RenderScene ShadowLeadsAway = MakeSunnyScene(SunAhead);
+    ColumnStage::AddDeformed(ShadowLeadsAway, InView, Pose{});
+    ColumnStage::AddDeformed(ShadowLeadsAway, BehindCamera, Bent);
+    CHECK(CountDeformedVertices(ShadowLeadsAway) == ColumnVertices);
+    ShadowLeadsAway.PostProcess.GpuCullingEnabled = false;
+    CHECK(CountDeformedVertices(ShadowLeadsAway) == ColumnVertices * 2u);
+
+    // The camera turns to a character that was not up to date.
+    ShadowLeadsAway.PostProcess.GpuCullingEnabled = true;
+    ShadowLeadsAway.Camera.Forward = -core::Axis::Forward;
+    render::RenderScene ExpectedTurned = MakeSunnyScene(SunAhead);
+    ExpectedTurned.Camera.Forward = -core::Axis::Forward;
+    Stage.AddExpected(ExpectedTurned, InView, Pose{});
+    Stage.AddExpected(ExpectedTurned, BehindCamera, Bent);
+    CHECK(DifferentShare(Stage.Draw(ShadowLeadsAway, 1), Stage.Draw(ExpectedTurned)) <= EdgePixelShare);
+
+    render::RenderScene ShadowInView = MakeSunnyScene(SunBehind);
+    ColumnStage::AddDeformed(ShadowInView, BehindCamera, Bent);
+    render::RenderScene ExpectedShadow = MakeSunnyScene(SunBehind);
+    Stage.AddExpected(ExpectedShadow, BehindCamera, Bent);
+    const render::ImageRgba8 ShadowImage = Stage.Draw(ShadowInView);
+    test::SaveTestImage("character_deform_shadow", ShadowImage);
+    CHECK(DifferentShare(ShadowImage, Stage.Draw(ExpectedShadow)) <= EdgePixelShare);
+    CHECK(DifferentShare(ShadowImage, Stage.Draw(MakeSunnyScene(SunBehind))) > VisibleShare);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("A character is deformed by the vertices of the level of detail it is drawn in", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character detail test");
+    }
+    const core::WorldPosition64 Center{0.0, 0.0, 0.0};
+    const Pose Bent = BentPose(0.9f);
+    render::RenderScene Coarse = ColumnStage::MakeScene();
+    ColumnStage::AddDeformed(Coarse, Center, Bent);
+    Coarse.Objects.back().ForcedLodLevel = 1;
+    render::RenderScene Expected = ColumnStage::MakeScene();
+    Stage.AddExpected(Expected, Center, Bent);
+    Expected.Objects.back().ForcedLodLevel = 1;
+    const render::ImageRgba8 CoarseImage = Stage.Draw(Coarse);
+    CHECK(Stage.TargetRenderer.GetLastFrameStats().DeformedVertices == RingCount * 2u);
+    CHECK(DifferentShare(CoarseImage, Stage.Draw(Expected)) <= EdgePixelShare);
     Stage.ShutdownCleanly();
 }

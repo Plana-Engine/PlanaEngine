@@ -28,7 +28,9 @@ bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
 }
 
 void Renderer::ImplState::AddDeformPass(FrameState& F) {
-    LastStats.DeformedVertices = F.DeformedVertexCount;
+    for (const DeformPushConstants& Job : F.DeformJobs) {
+        LastStats.DeformedVertices += Job.VertexCount;
+    }
     if (F.DeformJobs.empty()) {
         return;
     }
