@@ -125,6 +125,7 @@ PipelineRegistry::PipelineRegistry()
               pipeline_recipes::SceneShaderRecipes(),
               pipeline_recipes::SurfacesShaderRecipes(),
               pipeline_recipes::PostProcessShaderRecipes(),
+              pipeline_recipes::ParticleShaderRecipes(),
               pipeline_recipes::EffectsShaderRecipes(),
               pipeline_recipes::OverlayShaderRecipes(),
           })

@@ -34,8 +34,8 @@ namespace {
 
 core::Result<SavedScreenshot> SaveScreenshot(runtime::Runtime& Engine, render::CaptureSource Source) {
     render::ImageRgba8 Image{};
-    if (!Engine.RenderAndCaptureOffscreen(Image, false, Source) || !Image.IsValid()) {
-        return core::Fail(core::ErrorCode::DeviceLost, "failed to render the screenshot");
+    if (core::Result<void> Captured = Engine.RenderAndCaptureOffscreen(Image, false, Source); !Captured) {
+        return core::Fail(std::move(Captured).error().WithContext("the screenshot was not rendered"));
     }
     const core::Result<std::vector<u8>> Png =
         render::EncodePng(Image, core::ToCanonicalJsonText(Engine.BuildCaptureMetadata()));

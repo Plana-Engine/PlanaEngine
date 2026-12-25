@@ -141,12 +141,12 @@ TEST_CASE("A text input shows its placeholder until something is typed", "[ui][t
     CHECK(Test.Shown() == "profile.name_placeholder");
     CHECK_FALSE(Test.State().Editing);
     const world::EntityId Value = Test.Ui.GetWorld().FindEntityByName("value");
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Value).Style == core::StringId::FromText("placeholder"));
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Value).Style == core::StringId::FromText("placeholder"));
 
     Test.Click(Test.Center("name"));
     Test.Type("a");
     Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Value).Style == core::StringId::FromText("body"));
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Value).Style == core::StringId::FromText("body"));
 }
 
 TEST_CASE("Clicking a text input starts editing and typing asks for its action with the text", "[ui][text_input]") {

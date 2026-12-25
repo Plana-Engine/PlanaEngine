@@ -35,15 +35,15 @@
         "ChildOf": {
           "parent": "bench_part"
         },
-        "ImageNode": {
-          "image": "game://ui/ui_showcase/row_fade"
-        },
         "Node": {
           "height": "64px",
           "left": "0px",
           "position_type": "Absolute",
           "top": "0px",
           "width": "560px"
+        },
+        "Panel": {
+          "style": "bench_glow"
         },
         "UiBind": {
           "bindings": [
@@ -92,8 +92,7 @@
           "flex_grow_factor": 1.0
         },
         "Text": {
-          "key": "bench.wick",
-          "style": "bench_label_on"
+          "key": "bench.wick"
         },
         "TextLayout": {
           "line_break": "NoWrap"

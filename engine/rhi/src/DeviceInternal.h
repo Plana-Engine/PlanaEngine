@@ -31,13 +31,16 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 #include "HandleTable.h"
+#include "plana/core/Result.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::rhi {
@@ -214,6 +217,7 @@ struct DeviceImplState {
     std::vector<PendingRelease> PendingReleases;
     u64 TotalGarbageCollected = 0;
     u64 WaitIdleCount = 0;
+    u64 UploadCount = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
     Format SwapchainFormat = Format::Undefined;
@@ -287,11 +291,38 @@ struct Device::ImplState : DeviceImplState {};
     VkCommandBuffer& OutCommand
 );
 
+// The name validation messages and RenderDoc show for the object.
+template <typename VulkanHandle>
+void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle Object, const std::string& Name) {
+    if (vkSetDebugUtilsObjectNameEXT == nullptr || Name.empty()) {
+        return;
+    }
+    const VkDebugUtilsObjectNameInfoEXT NameInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        .objectType = Type,
+        .objectHandle = std::bit_cast<u64>(Object),
+        .pObjectName = Name.c_str(),
+    };
+    vkSetDebugUtilsObjectNameEXT(State.LogicalDevice, &NameInfo);
+}
+
 // Null when Vulkan refuses it.
 [[nodiscard]] VkSemaphore CreateBinarySemaphore(const DeviceImplState& State);
 
 void DestroySwapchain(DeviceImplState& State);
-[[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
+// The one place that gives the device up: after it the device submits no more work.
+core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
+
+enum class SwapchainBuild : u8 {
+    Ready,
+    // The window has no area now, or changed size while the swapchain was made. Another try can work.
+    TryAgain,
+};
+[[nodiscard]] core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
+    DeviceImplState& State,
+    u32 RequestedWidth,
+    u32 RequestedHeight
+);
 
 inline constexpr VkImageSubresourceRange FirstColorSubresource{
     .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,

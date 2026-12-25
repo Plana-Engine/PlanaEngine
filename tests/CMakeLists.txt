@@ -7,6 +7,11 @@ target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options 
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
 plana_enable_exceptions(plana_test_crash_probe)
+if(MSVC)
+    # An incremental link of these small programs fails with LNK1235 after a pull that changed much of plana_core.
+    target_link_options(plana_test_fake_acp_agent PRIVATE /INCREMENTAL:NO)
+    target_link_options(plana_test_crash_probe PRIVATE /INCREMENTAL:NO)
+endif()
 
 # The test sources compile in an object library and plana_tests only links them. plana_tests waits for the helper
 # programs and the cooked assets (add_dependencies below), and a target-level dependency makes Ninja build it before
@@ -27,6 +32,7 @@ function(plana_configure_test_sources TARGET)
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
         "${CMAKE_SOURCE_DIR}/engine/runtime/src"
+        "${CMAKE_SOURCE_DIR}/engine/ui/src"
         "${CMAKE_SOURCE_DIR}/tools/editor/src"
     )
 

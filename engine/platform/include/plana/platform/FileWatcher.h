@@ -15,7 +15,6 @@ struct WatchedFileEvent {
     std::string LogicalPath;
     std::string PhysicalPath;
     std::string Content;
-    u64 ContentHash = 0;
     u64 Revision = 0;
 };
 
@@ -28,6 +27,7 @@ public:
     FileWatcher& operator=(const FileWatcher&) = delete;
 
     [[nodiscard]] core::Result<void> WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath);
+    [[nodiscard]] bool IsWatching(std::string_view LogicalPath) const;
     void UnwatchFile(std::string_view LogicalPath);
     void Clear();
 

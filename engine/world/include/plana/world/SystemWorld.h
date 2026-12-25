@@ -1,6 +1,7 @@
 #pragma once
 
 #include <concepts>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -258,6 +259,11 @@ public:
         requires CanTake<RequestType>
     [[nodiscard]] std::vector<RequestType> TakeRequests() const {
         return Target->template TakeRequests<RequestType>();
+    }
+    template <ReflectableRequest RequestType>
+        requires CanTake<RequestType>
+    [[nodiscard]] std::optional<RequestType> TakeLastRequest() const {
+        return Target->template TakeLastRequest<RequestType>();
     }
 
     [[nodiscard]] static SystemAccess ReadAccess() {

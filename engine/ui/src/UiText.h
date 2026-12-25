@@ -66,6 +66,7 @@ public:
     struct Measure {
         u64 ShapeRevision = 0;
         f32 EmPixels = 0.0f;
+        f32 OutlinePixels = 0.0f;
         f32 LineHeightPixels = 0.0f;
         UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
 
@@ -96,7 +97,7 @@ public:
     [[nodiscard]] Entry* Find(world::EntityId Entity) noexcept;
     void Prune(u64 Frame);
 
-    [[nodiscard]] const UiAtlasGlyph* FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, f32 EmPixels);
+    [[nodiscard]] const UiAtlasGlyph* FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels);
     void ClearAtlas();
     [[nodiscard]] u64 GetAtlasGeneration() const noexcept;
     [[nodiscard]] UiGlyphAtlasInfo GetAtlas() const noexcept;

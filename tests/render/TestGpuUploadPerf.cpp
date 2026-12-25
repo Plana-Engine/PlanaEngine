@@ -67,7 +67,6 @@ asset::MeshAssetData MakePropMesh(std::string_view MaterialKey) {
     Mesh.Header.TotalVertexCount = static_cast<u32>(Mesh.Vertices.size());
     Mesh.Header.TotalIndexCount = static_cast<u32>(Mesh.Indices.size());
     Mesh.Header.SubmeshCount = 1;
-    Mesh.Header.MaterialSlotCount = 1;
     Mesh.Header.BoundingSphere = {0.0f, 0.5f, 0.0f, 0.8f};
     asset::SubmeshBinaryDescription Submesh{};
     Submesh.VertexCount = Mesh.Header.TotalVertexCount;

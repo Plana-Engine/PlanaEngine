@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
@@ -21,7 +22,7 @@ TEST_CASE("A game that asks to quit ends the program after the frame", "[runtime
     REQUIRE(Engine.StepFrames(3) == 3u);
     CHECK_FALSE(Engine.GetPlatform().ShouldQuit());
     SendQuit(Engine);
-    CHECK_FALSE(Engine.StepFrame());
+    CHECK(test::ValueOf(Engine.StepFrame()) == runtime::FrameEnd::Quit);
     CHECK(Engine.GetPlatform().ShouldQuit());
     Engine.Shutdown();
 }
@@ -34,7 +35,7 @@ TEST_CASE("In the Editor a game that asks to quit only stops play", "[runtime][g
     REQUIRE(Engine.StepFrames(3) == 3u);
     REQUIRE(Engine.HasPlayStarted());
     SendQuit(Engine);
-    CHECK(Engine.StepFrame());
+    CHECK(test::ValueOf(Engine.StepFrame()) == runtime::FrameEnd::Continue);
     CHECK_FALSE(Engine.HasPlayStarted());
     CHECK(Engine.IsSimulationPaused());
     CHECK_FALSE(Engine.GetPlatform().ShouldQuit());
@@ -46,7 +47,7 @@ TEST_CASE("A replay goes past the point where the game asked to quit", "[runtime
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-game-quit-replay")));
     REQUIRE(Engine.StepFrames(5) == 5u);
     SendQuit(Engine);
-    CHECK_FALSE(Engine.StepFrame());
+    CHECK(test::ValueOf(Engine.StepFrame()) == runtime::FrameEnd::Quit);
     core::Result<core::Json> Recording = Engine.BuildInputRecording();
     REQUIRE(Recording);
 

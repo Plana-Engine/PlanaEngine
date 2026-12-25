@@ -22,6 +22,8 @@
           "parent": "row"
         },
         "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
           "flex_shrink_factor": 0,
           "height": "18px",
           "justify_content": "Center",
@@ -44,8 +46,7 @@
           "parent": "report_button"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

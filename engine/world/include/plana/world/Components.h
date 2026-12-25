@@ -266,6 +266,16 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CameraRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = CameraComponent;
+
+    bool TakenBySequence = false;
+    bool WasActiveBeforeSequence = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 enum class ProjectionKind : u8 {
     Perspective = 0,
     Orthographic = 1,
@@ -390,10 +400,6 @@ struct ReflectionProbeComponent {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
-
-    void MarkRecapture() noexcept {
-        ++RecaptureSerial;
-    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
