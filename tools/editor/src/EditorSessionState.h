@@ -3,11 +3,10 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPreferences.cpp (Editor Preferences and the
-// engine help), EditorSessionPanels.cpp (Outliner, Details, World
-// Settings and Output Log rows), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and
-// moving entities in it), EditorSessionParticles.cpp (an open particle effect and recording). Only the Editor's own
-// sources include this.
+// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionFields.cpp (editing fields in the pages that list
+// them), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and moving entities in it) and
+// EditorSessionParticles.cpp (an open particle effect and recording). What only one panel uses is in the panel's class,
+// not here. Only the Editor's own sources include this.
 
 #include <array>
 #include <deque>
@@ -15,24 +14,27 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 #include "AiChatPanel.h"
 #include "ChangesPanel.h"
 #include "ContentBrowser.h"
 #include "CrashRelaunch.h"
-#include "EditorPreferences.h"
-#include "EditorShell.h"
-#include "EntitySelection.h"
+#include "DetailsPanel.h"
+#include "DialogPanel.h"
+#include "EditorContext.h"
+#include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
-#include "HelpTopics.h"
+#include "HelpPanel.h"
+#include "OutlinerPanel.h"
+#include "OutputLogPanel.h"
 #include "ParticlePanel.h"
 #include "PerformancePanel.h"
+#include "PreferencesPanel.h"
+#include "ProjectSettingsPanel.h"
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
 #include "TransformGizmo.h"
@@ -57,9 +59,7 @@
 namespace plana::editor {
 
 struct EditorSession::ImplState {
-    // The commands agents also run, and their Runtime; set while the session is initialized.
-    agent::EditorCommandRegistry* Commands = nullptr;
-    runtime::Runtime* RuntimePtr = nullptr;
+    EditorContext Editor;
     EditorConfig Config{};
     bool Initialized = false;
     u64 InputCallbackId = 0;
@@ -68,35 +68,6 @@ struct EditorSession::ImplState {
 
     rhi::SamplerHandle UiLinearSampler{};
 
-    EntitySelection Selection;
-    bool InitialSelectionDone = false;
-    // What the Outliner's and Details' search fields hold; empty shows everything.
-    std::string OutlinerSearch;
-    std::string DetailsSearch;
-    // The entities whose children the Outliner lists, by uuid so they stay open when Stop or a load replaces the
-    // entities. A search lists them all.
-    std::set<core::Uuid> OpenEntities;
-    // The active entity Outliner and Details last scrolled to.
-    world::EntityId RevealedEntity{};
-    // Output Log: lines after this log sequence are shown (Clear moves it), and the last sequence shown.
-    u64 OutputLogClearedAfter = 0;
-    std::optional<u64> OutputLogShownSequence;
-    FieldRows InspectorRows;
-    FieldRows EnvironmentMixerRows;
-    // Kept until a tuning changes.
-    FieldRows ProjectSettingsRows;
-    // The input binding row (FieldRowSource::Path) that takes the next key pressed.
-    std::optional<std::vector<std::string>> AddingKeyTo;
-    // Slots are append-only within a World. A closed section shows no fields and needs no revision.
-    std::vector<std::optional<u64>> ShownTuningRevisions;
-    // Which sections of Details and Env. Mixer, and of Project Settings, a person opened or closed.
-    FieldSections Sections;
-    FieldSections ProjectSections;
-    // Project Settings: the picked category, its search text, and whether the search covers every category, as it does
-    // until a category is picked.
-    std::string ProjectCategory = "Rendering";
-    std::string ProjectSearch;
-    bool SearchesEveryCategory = true;
     // The color, curve or gradient that is open under the rows.
     ValueEditor OpenValue;
     // Its panel takes room from the rows, so its row is scrolled back into view once the panel is laid out.
@@ -127,44 +98,27 @@ struct EditorSession::ImplState {
     GizmoDragStart GizmoStart;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
-    std::string StatusBanner;
     bool CaptureAsked = false;
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
     // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
     platform::InputFrame FrameKeys;
     std::array<ChordRepeat, EditorShortcuts.size()> ShortcutRepeats{};
-    // The window open over the panels.
-    enum class EditorWindow : u8 { None, Preferences, ProjectSettings, Help };
-    EditorWindow OpenWindow = EditorWindow::None;
-    // Editor Preferences: the person's settings and the file that keeps them (none = not saved), what the search field
-    // holds, the EditorShortcuts row of each shown line (nothing for a heading), the row waiting for its new key and
-    // the line under the list.
-    EditorPreferences Preferences;
-    std::filesystem::path PreferencesFile;
     CrashRelaunch Relaunch;
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
-    std::string PreferencesSearch;
-    std::vector<std::optional<usize>> ShownKeyRows;
-    std::optional<usize> CapturingKey;
-    std::string PreferencesNote;
     bool HadWindowFocus = true;
-    std::vector<HelpTopic> HelpTopics;
-    usize HelpShownTopic = 0;
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
     // Where the 3D view was laid out in the shell; nothing while it is not shown.
     std::optional<ui::UiNodeRect> ViewportRect;
 
-    std::unordered_set<std::string> DirtyTuningDomains;
     std::vector<std::string> LoadableScenes;
     std::vector<GameProjectScene> OtherProjectScenes;
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
-    EditorShell Shell;
     // The shell's menus; each frame's rows answer the next frame's clicks.
     enum class ShellMenu : u8 {
         File,
@@ -183,53 +137,27 @@ struct EditorSession::ImplState {
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
-    // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 {
-        None,
-        Handoff,
-        LoadPath,
-        SavePath,
-        Rename,
-        Import,
-        MakePrefab,
-        Recover,
-        AddComponent,
-        SearchCommands,
-        Unsaved
-    };
-    EditorDialog Dialog = EditorDialog::None;
-    std::string DialogText;
-    // A row of a search dialog: its text, the text beside it and what choosing it does.
-    struct DialogChoice {
-        std::string Label;
-        std::string Detail;
-        std::function<void()> Run;
-    };
-    // Every row, the rows (indices) that match DialogText, and which of those Enter chooses.
-    std::vector<DialogChoice> DialogChoices;
-    std::vector<usize> DialogMatches;
-    usize DialogPicked = 0;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
     bool ImportConfirmed = false;
-    // Why the confirmed import or prefab failed; the dialog stays open to fix the path or cancel.
-    std::string DialogError;
     // What the unsaved changes dialog holds back until the person saves or gives them up.
     std::function<void()> AfterUnsaved;
+    OutlinerPanel Outliner{Editor};
+    DetailsPanel Details{Editor};
+    EnvironmentMixerPanel EnvironmentMixer{Editor};
+    ProjectSettingsPanel ProjectSettings{Editor};
+    OutputLogPanel OutputLog{Editor};
+    PreferencesPanel PreferencesWindow{Editor};
+    HelpPanel HelpWindow{Editor};
+    DialogPanel Dialog{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
     ChangesPanel UnsavedChanges;
     TimelinePanel Timeline;
     ParticlePanel Particles;
-    // The particle effect open by itself, as particle_inspect shows it; the path is empty while something else is open.
-    std::string EffectPath;
-    core::Json Effect;
-    bool EffectUnsaved = false;
-    std::vector<std::string> HiddenEmitters;
-    // Details shows only this emitter; empty shows all.
-    std::string SelectedEmitter;
+    OpenParticleEffect Effect;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
@@ -282,13 +210,6 @@ struct EditorSession::ImplState {
     void SaveEffectsAndTuning(std::string_view SceneText);
 
     // Play control and shortcut commands (EditorSessionCommands.cpp).
-    // Runs a command of the registry as the person, the same one agents call; the status bar says why it failed.
-    [[nodiscard]] core::Result<core::Json> InvokeAsPerson(
-        std::string_view CommandName,
-        const core::Json& Params = core::Json::MakeObject()
-    );
-    // The same for a caller that needs no answer.
-    void RunAsPerson(std::string_view CommandName, const core::Json& Params);
     void ShowFailure(const core::Result<void>& Done);
     void SetPaused(bool Paused);
     void StopPlay();
@@ -335,41 +256,25 @@ struct EditorSession::ImplState {
     void UpdateShellState(f64 FrameDeltaSec);
     void RunShellAction(const ui::UiRequestedAction& Action);
 
-    // Editor Preferences and the engine help (EditorSessionPreferences.cpp).
+    // Editor Preferences, Project Settings or the engine help (EditorSessionCommands.cpp).
     void ShowWindow(EditorWindow Window);
-    // Reads the preferences file: at the start, and when a person comes back to this window, because another Editor
-    // may have changed it.
-    void ReadPreferences();
-    void SavePreferences();
-    // The key pressed while a row of the key list waits for one; true while a row waits, so keys are not shortcuts.
-    [[nodiscard]] bool TakeCapturedKey(const platform::InputFrame& Keys);
-    void ChangeKey(usize Row, KeyChord Chord);
-    void UpdatePreferencesWindow();
-    void RunPreferencesAction(const ui::UiRequestedAction& Action);
-    void UpdateHelpWindow();
-    void RunHelpAction(const ui::UiRequestedAction& Action);
 
     // The modal dialog (EditorSessionDialogs.cpp).
     void OpenDialog(EditorDialog Kind);
     // Opens a dialog about the active selected entity, or says to select one.
     void OpenForSelected(EditorDialog Kind);
-    // Shows the rows of a search dialog that match its field.
-    void UpdateDialogChoices(EditorShellResource& State);
-    // Up and Down in a search dialog.
-    void MoveDialogPick(const platform::InputFrame& Input);
-    void RunDialogChoice(usize Match);
     void MakePrefabOfSelected();
     // Runs Then now when nothing is unsaved, or after the person chose to save or not to. LeavesEditor also counts
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
-    void ListUnsaved(EditorShellResource& State) const;
+    void ListUnsaved(EditorDialogResource& State) const;
     void RunAfterUnsaved();
     void GoOnIfAllSaved();
     [[nodiscard]] std::string_view GetNewFileMount() const;
     // After a crash: asks whether to restore the edits it left unsaved, or restores them when the Editor started
     // again by itself.
     void AskAboutLeftoverEdits();
-    void ListLeftover(EditorShellResource& State) const;
+    void ListLeftover(EditorDialogResource& State) const;
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
@@ -380,34 +285,10 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // Outliner, Details, Env. Mixer, Project Settings and Output Log rows (EditorSessionPanels.cpp).
-    // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
-    // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
-    void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
-    void UpdateHierarchyRows();
-    // On a newly selected entity: opens the entities above it, scrolls the Outliner to its row and Details to the top.
-    void OpenAncestorsOfNewSelection();
-    void ScrollToNewSelection();
-    void ToggleChildren(const ui::UiRequestedAction& Action);
-    void SelectOutlinerRow(usize Row, world::EntityId Picked);
-    void UpdateInspectorRows();
-    // The components the active selected entity does not have, for the Add Component dialog.
-    [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
-    // Marks the rows (from First on) of fields whose change is not saved yet, and says who made it.
-    void MarkUnsavedFields(FieldRows& Rows, usize First) const;
-    void AddMaterialRows();
+    // What a person does in the Outliner and in the field rows of Details, Env. Mixer and Project Settings
+    // (EditorSessionFields.cpp).
+    [[nodiscard]] bool RunOutlinerRowAction(const ui::UiRequestedAction& Action);
     void RunFieldButton(const FieldRowSource& Row);
-    // Env. Mixer: the light, fog and toon look that the open scene saves.
-    void UpdateEnvironmentMixerRows();
-    // Project Settings: what every scene of the game shares, the tunings by category.
-    void UpdateProjectSettingsWindow();
-    void RunProjectSettingsAction(const ui::UiRequestedAction& Action);
-    void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
-    // Gives the waiting input binding row the key pressed this frame; true while the keys are its own.
-    [[nodiscard]] bool TakeAddedKey(const platform::InputFrame& Keys);
-    // One section per look component of the scene's sun and sky, or a button that adds the missing one.
-    void AddLookRows();
-    void SaveTuning(std::string_view Name);
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
@@ -427,18 +308,13 @@ struct EditorSession::ImplState {
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
     void BeginPointerDrag(std::vector<core::Uuid> Held);
     void EndPointerDrag();
-    // The newest log lines while the Output Log page is shown.
-    void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
     [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
-    // The eye of an Outliner row: hides the row's entity or shows it again, through entity_patch.
-    void ToggleVisibility(const ui::UiRequestedAction& Action);
 
     // The particle effect that is open by itself (EditorSessionParticles.cpp).
     // Reads the open effect for this frame; false while something else is open.
     [[nodiscard]] bool ReadOpenEffect();
-    // The Outliner lists its emitters and Details their modules and values.
-    void UpdateEmitterRows();
+    // The effect's values as Details shows them.
     void UpdateEffectRows();
     void PatchEffect(core::Json Patch);
     void RunEffectButton(const FieldRowSource& Row);
