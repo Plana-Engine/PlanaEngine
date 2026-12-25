@@ -1,5 +1,5 @@
-// Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it for pull requests that touch animation and encodes
-// the folders with scripts/capture/encode_movie.py. PLANA_MOTION_VARIANTS_DIR also records each variant file of that
+// Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it after a merge and encodes the folders
+// with scripts/capture/encode_movie.py. PLANA_MOTION_VARIANTS_DIR also records each variant file of that
 // folder into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/capture/motion_variants.py.
 
 #include <catch2/catch_test_macros.hpp>
