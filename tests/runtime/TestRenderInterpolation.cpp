@@ -193,6 +193,38 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     Engine.Shutdown();
 }
 
+TEST_CASE("Poses are made once per tick, however many frames show them", "[runtime][render_interpolation][anim]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-interpolation-poses");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    u64 TimesAnimated = 0;
+    const test::ScopedTestSystem CountHook(
+        Engine,
+        {
+            .Name = "test.count_animation",
+            .Stage = world::SystemStage::Animation,
+            .After = {"anim.finish"},
+            .InPause = world::WhilePaused::RunsInAnyPause,
+            .Run = [&](world::SystemContext&) {
+                ++TimesAnimated;
+            },
+        }
+    );
+    const auto CheckOncePerTick = [&] {
+        const u64 AnimatedBefore = TimesAnimated;
+        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        REQUIRE(Engine.StepFrames(48) == 48);
+        const u64 Ticks = Engine.GetStats().SimTicksExecuted - TicksBefore;
+        CHECK(Ticks < 24u);
+        CHECK(TimesAnimated - AnimatedBefore == Ticks);
+    };
+    CheckOncePerTick();
+    Engine.SetSimulationPaused(true);
+    CheckOncePerTick();
+    Engine.Shutdown();
+}
+
 TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpolation]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-render-interpolation-off")));

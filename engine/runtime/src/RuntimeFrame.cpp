@@ -376,6 +376,9 @@ core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         const core::Timer TickTimer;
         if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
+            if (core::Result<void> Animated = RerunAnimationStage(Clock.Deterministic); !Animated) {
+                return core::Fail(std::move(Animated).error());
+            }
             break;
         }
         if (CatchingUp && TicksRun > 0) {
@@ -397,11 +400,6 @@ core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TicksRun == 0) {
-        if (core::Result<void> Animated = RerunAnimationStage(Clock.Deterministic); !Animated) {
-            return core::Fail(std::move(Animated).error());
-        }
-    }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
         .GameDeltaSec = CatchingUp      ? LastTickSec
