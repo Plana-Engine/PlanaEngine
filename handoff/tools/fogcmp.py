@@ -1,6 +1,5 @@
-from PIL import Image; import numpy as np
-L=lambda t,k,s:np.mean([np.asarray(Image.open(f"scratch/rounds/fog_{t}_{k}_{s}_{i}.png")).astype(float) for i in range(4)],0)
-for k in(0,1):
-  r=L("new",k,256); r2=L("old",k,256)
-  for t,s in(("old",64),("new",48),("new",40),("new",32)):
-    d=L(t,k,s)-r; e=L(t,k,s)-r2; print("thick" if k else "scene",t,s,"mean %.3f | vs new256 rmse %.3f bias %.3f max %.1f | vs old256 rmse %.3f bias %.3f"%(L(t,k,s).mean(),(d**2).mean()**.5,d.mean(),abs(d).max(),(e**2).mean()**.5,e.mean()))
+# fogcmp.py <names>: glow under the lamp of the night walk: worst and mean flicker (second difference of 16-pixel blocks)
+import sys; from PIL import Image; import numpy as np
+for n in sys.argv[1:]:
+  F=[Image.open(f'scratch/rounds/th_night/{n}_{k:02d}.png').convert('RGB') for k in range(24)]; a=np.stack([np.asarray(f.convert('L').resize((120,68),Image.BOX)).astype(float) for f in F]); d=np.abs(a[2:]-2*a[1:-1]+a[:-2]).mean(0)
+  g=d[16:19,47:53]; far=d[14:27,46:60]; print(f'{n:10s} lamp worst {g.max():5.1f} mean {g.mean():5.2f}  glow {far.mean():.2f}  picture {d.mean():.3f}  brightness {np.mean([np.asarray(f).mean() for f in F[::6]]):.3f}')
