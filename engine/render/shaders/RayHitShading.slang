@@ -54,8 +54,9 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     return Sum;
 }
 
-// A hit is lit without highlights. Metal has no other light, so a mirror would show it black: it scatters this share of
-// its reflection colour instead, what a fully rough surface reflects (B. Karis, "Real Shading in Unreal Engine 4").
+// A hit is lit without highlights. In their place it scatters this share of its reflection colour, what a fully rough
+// surface reflects (B. Karis, "Real Shading in Unreal Engine 4"). Without it metal would look black in a mirror, and
+// everything else too dark and too colourful.
 static const float RoughSpecularShare = 0.45;
 
 // LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
@@ -112,7 +113,9 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     const float MetallicTexture =
         BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].SampleLevel(Uv, TextureLod).b;
     const float Metallic = saturate(MetallicTexture * Material.GetMetallicFactor());
-    const float3 Albedo = BaseColor * lerp(1.0, RoughSpecularShare, Metallic);
+    const float3 ReflectionColor = lerp(Material.DielectricSpecular.rgb, BaseColor, Metallic);
+    const float3 DiffuseColor = BaseColor * (1.0 - Metallic) * (1.0 - Material.DielectricSpecular.rgb);
+    const float3 Albedo = DiffuseColor + ReflectionColor * RoughSpecularShare;
 
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
