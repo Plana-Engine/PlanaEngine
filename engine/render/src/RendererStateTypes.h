@@ -522,6 +522,7 @@ struct FrameState {
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
     bool RunDepthPrepass{false};
+    bool RunSceneBehindCopy{false};
     bool RunHairDepth{false};
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};
