@@ -16,6 +16,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -152,7 +153,8 @@ void EditorSession::ImplState::MakePrefabVariant() {
 }
 
 void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
-    if (Editor.RuntimePtr->GetSceneEdits().IsEmpty() && Editor.RuntimePtr->ListUnsavedParticleEffects().empty() &&
+    if (Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
+        Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved().empty() &&
         (!LeavesEditor || Editor.DirtyTuningDomains.empty())) {
         Then();
         return;
@@ -254,7 +256,7 @@ void EditorSession::ImplState::ListUnsaved(EditorDialogResource& State) const {
     if (Edits.size() > ShownEntities) {
         Line(Editor.Translate("editor.dialog.unsaved_more", {{"count", Edits.size() - ShownEntities}}), "editor_muted");
     }
-    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         Line(Editor.Translate("editor.dialog.unsaved_effect", {{"path", Path}}));
     }
     if (!Editor.DirtyTuningDomains.empty()) {
@@ -279,8 +281,8 @@ void EditorSession::ImplState::SaveUnsavedAndGoOn() {
 }
 
 void EditorSession::ImplState::GoOnIfAllSaved() {
-    if (!Editor.RuntimePtr->GetSceneEdits().IsEmpty() || !Editor.RuntimePtr->ListUnsavedParticleEffects().empty() ||
-        !Editor.DirtyTuningDomains.empty()) {
+    if (!Editor.RuntimePtr->GetSceneEdits().IsEmpty() ||
+        !Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved().empty() || !Editor.DirtyTuningDomains.empty()) {
         Dialog.Error = Editor.StatusBanner;
         Dialog.Kind = EditorDialog::Unsaved;
         return;
@@ -591,7 +593,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         Dialog.ClickChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Unsaved) {
         Dialog.Kind = EditorDialog::None;
-        for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+        for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
             Editor.RunAsPerson("particle_reset", {{"path", Path}});
         }
         RunAfterUnsaved();

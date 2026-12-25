@@ -17,6 +17,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -298,7 +299,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
         return Editor.Translate("editor.status.no_scene_file");
     }
     if (Editor.RuntimePtr->GetVfs().Exists(Path) && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        !std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), Path)) {
         return Editor.Translate("editor.status.scene_unchanged", {{"path", Path}});
     }
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save");
@@ -320,7 +321,7 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
         return core::Fail(Saved.error());
     }
     // The new file has the changes now; the one left behind keeps what it had.
-    if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
+    if (std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), LeftPath)) {
         Editor.RunAsPerson("particle_reset", {{"path", LeftPath}});
     }
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
@@ -350,7 +351,7 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
 
 void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
-    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
             Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
             return;

@@ -23,6 +23,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -137,7 +138,7 @@ TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsav
     REQUIRE(Next.Kept.GetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
-    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.GetParticleEffectEdits().Read(FirePath));
     CHECK(Effect.Unsaved);
     CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
 }
