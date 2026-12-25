@@ -818,7 +818,7 @@ private:
     }
 
     [[nodiscard]] static bool PushOutOfCollider(
-        const SpringBoneModelCollider& Collider,
+        SpringBoneModelCollider Collider,
         f32 HitRadius,
         const SpringSubstep& Substep,
         f32 Length,
@@ -826,6 +826,12 @@ private:
     ) noexcept {
         const core::Vec3& Head = Substep.Head;
         const f32 Param = ClosestParamToSegment(Head, Next, Collider.PointA, Collider.PointB);
+        // No turn moves the head out of a collider. Trying to free the part beside the head would throw the bone up, so
+        // the collider shrinks there, the more the deeper the head is.
+        const f32 HeadGap = glm::length(Head - ClosestPointOnSegment(Head, Collider.PointA, Collider.PointB)) -
+            Collider.Radius - HitRadius;
+        constexpr f32 FadePerDepth = 2.0f;
+        Collider.Radius = std::max(0.0f, Collider.Radius + std::min(0.0f, HeadGap) * (1.0f - Param) * FadePerDepth);
         const f32 ProbeLength = Length * Param;
         core::Vec3 Probe = Head + (Next - Head) * Param;
         if (Param > MinContactParam && ProbeLength > MinBoneLength &&

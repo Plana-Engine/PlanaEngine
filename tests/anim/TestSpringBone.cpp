@@ -1127,6 +1127,34 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
     );
 }
 
+TEST_CASE("A leg that moves into the top of a strand does not throw the strand up", "[anim][springbone]") {
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(0.9f, 0.06f, 0.45f));
+    Description.Springs[0].ColliderGroupIndices = {0u};
+    Description.ColliderGroups.push_back(
+        asset::SpringBoneColliderGroupDescription{.Name = "Leg", .ColliderIndices = {0u}}
+    );
+    asset::SpringBoneColliderDescription Leg{};
+    Leg.JointName = "RibA";
+    Leg.Radius = 0.07f;
+    Description.Colliders.push_back(Leg);
+
+    SolverHarness Harness(Description);
+    Harness.LocalPoses[RibAJoint].Translation = core::Vec3{0.02f, 0.07f, -0.07f};
+    core::Vec3 LastM{0.0f};
+    for (i32 Tick = 0; Tick < 240; ++Tick) {
+        Harness.Tick();
+        const core::Vec3 HeadM = Harness.JointPosition(HairAJoint);
+        const core::Vec3 TailM = Harness.JointPosition(HairAJoint + 1u);
+        INFO("tick " << Tick << ", tail " << TailM.x << " " << TailM.y << " " << TailM.z);
+        CHECK(TailM.y < HeadM.y);
+        if (Tick > 120) {
+            CHECK(glm::length(TailM - LastM) < 1e-3f);
+        }
+        LastM = TailM;
+    }
+}
+
 TEST_CASE("A strand moves along with a body part that comes closer than in the bind pose", "[anim][springbone]") {
     constexpr f32 Radius = 0.1f;
     constexpr usize HairCJoint = HairAJoint + 2u;
