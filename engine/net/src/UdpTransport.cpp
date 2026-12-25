@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "plana/core/Assert.h"
+#include "plana/core/Log.h"
 
 #if defined(_WIN32)
 #include <WS2tcpip.h>
@@ -213,7 +214,7 @@ void UdpTransport::Send(const NetAddress& To, std::span<const u8> Bytes) {
     PLANA_ASSERT(Bytes.size() <= MaxPacketBytes);
     const sockaddr_in Target = ToSocketAddress(To);
     // A packet the system does not take is a lost packet, which the connection above handles anyway.
-    static_cast<void>(sendto(
+    const auto Sent = sendto(
         Handle->Native,
         reinterpret_cast<const char*>(Bytes.data()),
 #if defined(_WIN32)
@@ -224,7 +225,10 @@ void UdpTransport::Send(const NetAddress& To, std::span<const u8> Bytes) {
         0,
         reinterpret_cast<const sockaddr*>(&Target),
         sizeof(Target)
-    ));
+    );
+    if (Sent < 0) {
+        PLANA_LOG_DEBUG("A packet to {} was not taken by the system", DescribeAddress(To));
+    }
 }
 
 std::optional<NetPacket> UdpTransport::Receive() {

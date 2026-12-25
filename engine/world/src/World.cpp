@@ -78,6 +78,11 @@ World::World(u64 InDeterministicSeed)
 
 World::~World() noexcept = default;
 
+bool World::IsSteeredElsewhere(EntityId Entity) const noexcept {
+    const auto* const Shared = TryGet<ReplicatedComponent>(Entity);
+    return Shared != nullptr && Shared->OwnerPeer != LocalPeer;
+}
+
 void World::SetDeterministicSeed(u64 InSeed) noexcept {
     DeterministicSeed = InSeed;
 }

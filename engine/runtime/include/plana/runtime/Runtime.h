@@ -13,10 +13,12 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderExtract.h"
@@ -53,6 +55,12 @@ struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
 struct TuningSlot;
 }  // namespace plana::world
+
+namespace plana::net {
+class INetTransport;
+struct NetAddress;
+struct NetSessionConfig;
+}  // namespace plana::net
 
 namespace plana::physics {
 class PhysicsWorld;
@@ -138,6 +146,9 @@ struct RuntimeConfig {
     u32 MaxTicksPerFrame = 8;
     // nullopt: a new one at the start and at every Stop, so each play differs.
     std::optional<u64> RandomSeed = DefaultRandomSeed;
+    // Who plays on this machine. nullopt: in a window the person of save://player_profile.json, which the first start
+    // makes; without one DefaultPerson.
+    std::optional<core::PersonId> Person;
     u32 WorkerThreads = 0;
     u64 MaxFrames = 0;
     u64 TimingWarmupFrames = 0;
@@ -515,6 +526,19 @@ public:
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
+
+    // A game does this with HostGameRequest, JoinGameRequest and LeaveGameRequest. HostGame gives the port it opened
+    // and lets in as many as a HostGameRequest that names no number.
+    [[nodiscard]] core::Result<u16> HostGame(u16 Port, std::optional<u32> MaxPlayers = std::nullopt);
+    [[nodiscard]] core::Result<void> JoinGame(std::string_view Address);
+    // The same over another way to carry packets than UDP.
+    [[nodiscard]] core::Result<void> HostGameOver(std::unique_ptr<net::INetTransport> Transport, u32 MaxPlayers);
+    [[nodiscard]] core::Result<void> JoinGameOver(
+        std::unique_ptr<net::INetTransport> Transport,
+        const net::NetAddress& Host
+    );
+    void LeaveGame();
+    [[nodiscard]] bool IsInMultiplayerGame() const noexcept;
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] bool HasPlayStarted() const noexcept;
     // The game went on to another scene, whose edits Stop drops.
@@ -676,8 +700,23 @@ private:
     void RepeatSaveSlotAnswers();
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    [[nodiscard]] core::Result<void> CheckMultiplayerCanStart() const;
+    [[nodiscard]] net::NetSessionConfig MakeNetSessionConfig(u32 MaxPlayers) const;
+    [[nodiscard]] std::vector<core::PersonId> ListPeopleHere() const;
+    void EndMultiplayer();
+    void PublishMultiplayerState(core::StringId EndReason);
+    void ReceiveMultiplayer(f64 FrameDeltaSec);
+    void SendMultiplayer();
+    void BeginMultiplayerTick();
+    void EndMultiplayerTick();
+    void EnterMultiplayerScene(std::string_view LogicalPath);
+    void RefuseHostScene();
+    void TakeMultiplayerRequests();
+    void DropRequestsOnlyTheHostMayMake();
     void ApplyPendingGameQuit();
     void SetLocalPlayers(u32 Count);
+    void JoinLocalPlayer(u32 Slot);
+    [[nodiscard]] core::PersonId ReadOrMakePlayerProfile() const;
     [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);

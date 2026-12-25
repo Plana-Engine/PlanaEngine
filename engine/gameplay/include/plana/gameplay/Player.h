@@ -1,10 +1,11 @@
 #pragma once
 
-#include <algorithm>
 #include <array>
+#include <optional>
 #include <string_view>
 
 #include "plana/core/Assert.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
@@ -23,7 +24,11 @@ inline constexpr u32 MaxPlayerSlots = 4;
 struct GameplayWriteKey;
 
 struct PlayerComponent {
-    u32 Slot = 0;
+    // Who plays: the same person has the same id on every machine, in every save and after joining again.
+    core::PersonId Person{};
+    // Only for someone at this machine. Another machine's player steers with that machine's input.
+    std::optional<u32> Slot;
+    bool Connected = true;
     world::EntityRef Controlled{};
     core::StringId InputContext = platform::DefaultInputContext;
 
@@ -58,8 +63,10 @@ struct PlayerInputs {
     std::array<platform::ResolvedInputActions, MaxPlayerSlots> Slots{};
 
     [[nodiscard]] const platform::ResolvedInputActions& ForPlayer(const PlayerComponent& Player) const noexcept {
-        PLANA_VERIFY(Player.Slot < MaxPlayerSlots, "Player.Slot is below MaxPlayerSlots");
-        return Slots[std::min(Player.Slot, MaxPlayerSlots - 1)];
+        static const platform::ResolvedInputActions NoInput{};
+        const bool PlaysHere = Player.Slot.has_value();
+        PLANA_VERIFY(!PlaysHere || *Player.Slot < MaxPlayerSlots, "Player.Slot is below MaxPlayerSlots");
+        return PlaysHere && *Player.Slot < MaxPlayerSlots ? Slots[*Player.Slot] : NoInput;
     }
 };
 

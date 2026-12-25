@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -14,6 +15,7 @@
 #include "AssetRecooker.h"
 #include "AudioSystems.h"
 #include "PlayRecording.h"
+#include "PlayerJoin.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
@@ -31,6 +33,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/navigation/Navigation.h"
+#include "plana/net/NetSession.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -120,6 +123,9 @@ struct Runtime::Impl {
     asset::AssetManager Assets;
     world::World ActiveWorld;
     u32 LocalPlayers = 1;
+    // A replay plays as the persons who were recorded; the next scene file is played by this machine's again.
+    LocalPersonList OwnPersons{};
+    LocalPersonList LocalPersons{};
     std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
@@ -307,6 +313,20 @@ struct Runtime::Impl {
     };
     PlayStartState PlayStart;
 
+    struct MultiplayerGame {
+        std::unique_ptr<net::NetSession> Session;
+        f64 ClockSec = 0.0;
+        // The host's scene was asked for, and what loads next is that scene.
+        bool SceneOnTheWay = false;
+        // On the host.
+        std::set<core::Uuid> SteeredByPlayers;
+        std::set<core::Uuid> WarnedNotReplicated;
+        // Over a real network even a machine without a window plays no faster than the others.
+        bool RunsInRealTime = false;
+        std::chrono::steady_clock::time_point NextFrame;
+    };
+    MultiplayerGame Multiplayer;
+
     struct SequencePreviewState {
         core::Uuid Player;
         bool Playing = false;
@@ -330,6 +350,7 @@ struct Runtime::Impl {
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Json InspectHotReload() const;
     [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectMultiplayer() const;
     [[nodiscard]] core::Json InspectAudio() const;
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);

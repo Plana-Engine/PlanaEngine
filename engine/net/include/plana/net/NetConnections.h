@@ -21,6 +21,8 @@ enum class NetCloseReason : u8 {
     BrokenData,
     DifferentGame,
     DifferentVersion,
+    // Someone who joins already plays at the host, or came back from another machine.
+    SamePerson,
 };
 
 struct NetConnectionId {

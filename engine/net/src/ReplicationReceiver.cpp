@@ -5,6 +5,7 @@
 #include <limits>
 #include <utility>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/BinaryCodec.h"
 
 namespace plana::net {
@@ -26,6 +27,9 @@ constexpr u32 OldestPacketAge = 256;
         Reader.Fail();
     }
     Announcement.Prefab = Reader.ReadText(core::MaxBinaryTextLength);
+    if (!Announcement.Prefab.empty() && !core::CheckAssetPathForm(core::AssetPathKind::Prefab, Announcement.Prefab)) {
+        Reader.Fail();
+    }
     Announcement.Epoch = static_cast<u32>(Reader.ReadUnsigned(std::numeric_limits<u32>::max()));
     return Announcement;
 }

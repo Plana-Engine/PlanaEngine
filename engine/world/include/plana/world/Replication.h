@@ -17,11 +17,4 @@ struct ReplicatedComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Another machine moves it; here it only follows.
-template <typename SourceType>
-[[nodiscard]] bool IsSteeredElsewhere(const SourceType& Source, EntityId Entity) {
-    const auto* const Shared = Source.template TryGet<ReplicatedComponent>(Entity);
-    return Shared != nullptr && Shared->OwnerPeer != Source.GetLocalPeer();
-}
-
 }  // namespace plana::world

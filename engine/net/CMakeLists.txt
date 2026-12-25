@@ -3,6 +3,7 @@ add_library(plana_net STATIC
     src/LoopbackTransport.cpp
     src/NetConnection.cpp
     src/NetConnections.cpp
+    src/NetSession.cpp
     src/ReplicatedTypes.cpp
     src/ReplicationReceiver.cpp
     src/ReplicationSender.cpp

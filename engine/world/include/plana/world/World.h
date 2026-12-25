@@ -145,6 +145,8 @@ public:
     [[nodiscard]] bool IsHost() const noexcept {
         return LocalPeer == HostPeer;
     }
+    // Another machine moves it; here it only follows.
+    [[nodiscard]] bool IsSteeredElsewhere(EntityId Entity) const noexcept;
     [[nodiscard]] u64 GetUuidCounter() const noexcept {
         return NextUuidCounter;
     }
@@ -689,7 +691,7 @@ public:
     );
     // What another machine decided, taken over here: also into engine state that only its own module writes otherwise.
     // Adds the component when it is missing. Edit gets a copy and returns whether to keep it.
-    bool EditFromPeer(
+    [[nodiscard]] bool EditFromPeer(
         const net::NetWriteKey& Key,
         EntityId Entity,
         const IComponentPool& Pool,

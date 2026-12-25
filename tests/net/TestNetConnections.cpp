@@ -185,7 +185,7 @@ TEST_CASE("A connection says how it ended", "[net]") {
     }
     SECTION("nobody answers") {
         TwoMachines Two({}, 0);
-        static_cast<void>(Two.Client.Connect(Two.HostTransport->GetAddress()));
+        REQUIRE(Two.Client.Connect(Two.HostTransport->GetAddress()).Value > 0u);
         Two.Step(60 * 6);
         CHECK(CloseReasonOf(Two.Client) == net::NetCloseReason::NoAnswer);
     }
@@ -194,7 +194,7 @@ TEST_CASE("A connection says how it ended", "[net]") {
         Two.Open();
         const std::unique_ptr<net::LoopbackTransport> ThirdTransport = Two.Network.MakeTransport();
         net::NetConnections Third(*ThirdTransport, {});
-        static_cast<void>(Third.Connect(Two.HostTransport->GetAddress()));
+        REQUIRE(Third.Connect(Two.HostTransport->GetAddress()).Value > 0u);
         for (u32 Frame = 0; Frame < 30; ++Frame) {
             Third.Receive(Two.Network.GetNowSec());
             Third.Send(Two.Network.GetNowSec());
@@ -218,9 +218,9 @@ TEST_CASE("A program that starts again at the same address replaces its old conn
     TwoMachines Two;
     Two.Open();
     const net::NetConnectionId Old = Two.Host.List().front();
-    static_cast<void>(Two.Host.TakeEvents());
+    REQUIRE(Two.Host.TakeEvents().size() == 1u);
     net::NetConnections Restarted(*Two.ClientTransport, {});
-    static_cast<void>(Restarted.Connect(Two.HostTransport->GetAddress()));
+    REQUIRE(Restarted.Connect(Two.HostTransport->GetAddress()).Value > 0u);
     for (u32 Frame = 0; Frame < 30; ++Frame) {
         Two.Network.AdvanceTime(FrameSec);
         for (net::NetConnections* const Machine : {&Two.Host, &Restarted}) {

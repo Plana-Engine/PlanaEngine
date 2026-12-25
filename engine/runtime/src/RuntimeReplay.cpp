@@ -131,6 +131,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
         .Save = Self->LoadedSave,
         .WorldSeed = StartWorld.GetDeterministicSeed(),
         .LocalPlayers = Self->LocalPlayers,
+        .Person = Self->LocalPersons[0],
     };
     core::Result<core::Json> Scene = Self->SceneRootForEdits(Start.ScenePath, Self->LastLoadedSceneText);
     if (!Scene) {
@@ -230,6 +231,9 @@ void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDelta
     }
     if (PlayerInputSubmitted) {
         NoteUnrepeatedChange("player_input");
+    }
+    if (IsInMultiplayerGame()) {
+        NoteUnrepeatedChange("multiplayer");
     }
     if (Recorded.Ticks.Append(Inputs.Slots[0], SimDeltaSec)) {
         Recorded.OtherPlayerTicks.Append(Inputs, SimDeltaSec);
@@ -369,6 +373,7 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
 
     // The scene load joins this many players, in the order the recorded play had them.
     const u32 KeptLocalPlayers = std::exchange(Self->LocalPlayers, Start.LocalPlayers);
+    const LocalPersonList KeptPersons = std::exchange(Self->LocalPersons, ListLocalPersons(Start.Person));
     if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(
             Start.ScenePath,
             Start.Scene,
@@ -378,6 +383,7 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         );
         !Loaded) {
         Self->LocalPlayers = KeptLocalPlayers;
+        Self->LocalPersons = KeptPersons;
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
     SetLocalPlayers(Start.LocalPlayers);
@@ -569,6 +575,9 @@ void Runtime::FinishReplayIfDone() {
 core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; rewind after it ends or stops");
+    }
+    if (IsInMultiplayerGame()) {
+        return core::Fail(core::ErrorCode::Refused, "other machines play along; leave the multiplayer game to rewind");
     }
     if (!HasRewindTimeline()) {
         const f64 PlayedSec = Self->Recording.GetPlayedSec();

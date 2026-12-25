@@ -1,0 +1,305 @@
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "PlayerJoin.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "plana/core/PersonId.h"
+#include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Multiplayer.h"
+#include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/PlayerSpawn.h"
+#include "plana/net/LoopbackTransport.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/Replication.h"
+#include "plana/world/World.h"
+
+using plana::operator""_id;
+
+namespace {
+
+using namespace plana;
+
+const core::PersonId Ann{core::Uuid::FromName("plana://test/person/ann")};
+const core::PersonId Ben{core::Uuid::FromName("plana://test/person/ben")};
+
+constexpr std::string_view HeroPrefab = R"({
+  "schema_version": 5,
+  "entities": [
+    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Hero",
+     "components": {"Transform": {}, "CharacterController": {}, "CharacterMoveInput": {}, "Replicated": {}}}
+  ]
+})";
+
+// Two starts 6 m apart on a floor whose top is at height 0.
+constexpr std::string_view FieldScene = R"({
+  "schema_version": 5,
+  "scene_name": "field",
+  "entities": [
+    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Floor",
+     "components": {"Transform": {"position": [0.0, -0.5, 0.0]},
+                    "Collider": {"shape": "Box", "half_extents_m": [100.0, 0.5, 100.0]}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000b", "name": "StartA",
+     "components": {"Transform": {"position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000c", "name": "StartB",
+     "components": {"Transform": {"position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Crate",
+     "components": {"Transform": {"position": [0.0, 6.0, 20.0]}, "Collider": {"shape": "Box"},
+                    "RigidBody": {"motion_kind": "Dynamic"}, "Replicated": {}}}
+  ]
+})";
+
+using SpawnWorld = gameplay::GameWorld<
+    world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
+    world::Writes<gameplay::PlayerComponent>>;
+
+void SpawnHero(SpawnWorld& World, gameplay::PlayerComponent& Player) {
+    Player.Controlled = gameplay::SpawnAtPlayerStart(World, core::PrefabPath("game://prefabs/hero.prefab.json"));
+}
+
+class FieldGameModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "multiplayer_field";
+    }
+    void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        Systems.AddOnPlayerJoined({.Name = "field.spawn_hero"}, SpawnHero);
+        Systems.Add(
+            {.Name = "field.player_input", .Stage = world::SystemStage::Input},
+            gameplay::ApplyPlayerCharacterInput
+        );
+    }
+};
+
+struct GameFolder {
+    test::ScopedTemporaryDirectory Root{"plana_multiplayer"};
+
+    GameFolder() {
+        std::filesystem::create_directories(Root.Path / "scenes");
+        std::filesystem::create_directories(Root.Path / "prefabs");
+        std::ofstream(Root.Path / "prefabs" / "hero.prefab.json") << HeroPrefab;
+        std::ofstream(Root.Path / "scenes" / "field.scene.json") << FieldScene;
+        std::ofstream(Root.Path / "scenes" / "arena.scene.json") << FieldScene;
+    }
+};
+
+struct Machine {
+    FieldGameModule Module;
+    runtime::Runtime Engine;
+    core::PersonId Person;
+    core::Vec2 Stick{0.0f, 0.0f};
+
+    Machine(const GameFolder& Game, const char* Name, const core::PersonId& InPerson, std::string_view Scene)
+        : Person(InPerson) {
+        runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name, Scene);
+        Config.GameContentRootDirectory = Game.Root.Path.string();
+        Config.SaveDirectory = (Game.Root.Path / Name).string();
+        Config.Person = InPerson;
+        REQUIRE(Engine.Initialize(Config, &Module));
+    }
+
+    void StepFrame() {
+        platform::ResolvedInputActions Input;
+        Input.MoveVector = Stick;
+        REQUIRE(Engine.SubmitPlayerInput(0u, Input));
+        REQUIRE(Engine.StepFrame());
+    }
+
+    [[nodiscard]] const world::World& World() const {
+        return Engine.GetWorld();
+    }
+    [[nodiscard]] world::EntityId HeroOf(const core::PersonId& Wanted) const {
+        const auto* const Player = World().TryGet<gameplay::PlayerComponent>(runtime::FindPlayer(World(), Wanted));
+        return Player != nullptr ? World().Resolve(Player->Controlled) : world::EntityId{};
+    }
+    [[nodiscard]] core::WorldPosition64 PlaceOf(const core::PersonId& Wanted) const {
+        const world::EntityId Hero = HeroOf(Wanted);
+        REQUIRE(Hero.IsValid());
+        return World().Get<world::TransformComponent>(Hero).Position;
+    }
+    [[nodiscard]] gameplay::MultiplayerResource State() const {
+        return *World().TryGetResource<gameplay::MultiplayerResource>();
+    }
+};
+
+struct Table {
+    GameFolder Game;
+    net::LoopbackNetwork Network{{.LatencySec = 0.03, .JitterSec = 0.01, .LossRate = 0.03f}};
+    std::vector<Machine*> Running;
+    net::NetAddress HostAddress;
+
+    void Host(Machine& By) {
+        std::unique_ptr<net::LoopbackTransport> Transport = Network.MakeTransport();
+        HostAddress = Transport->GetAddress();
+        REQUIRE(By.Engine.HostGameOver(std::move(Transport), 4u));
+    }
+    void Join(Machine& By) {
+        REQUIRE(By.Engine.JoinGameOver(Network.MakeTransport(), HostAddress));
+    }
+    void Step() {
+        Network.AdvanceTime(1.0 / 60.0);
+        for (Machine* const Each : Running) {
+            Each->StepFrame();
+        }
+    }
+    [[nodiscard]] bool RunUntil(const std::function<bool()>& Reached, u32 MaxFrames = 600) {
+        for (u32 Frame = 0; Frame < MaxFrames; ++Frame) {
+            Step();
+            if (Reached()) {
+                return true;
+            }
+        }
+        return false;
+    }
+    void Run(u32 Frames) {
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            Step();
+        }
+    }
+};
+
+constexpr std::string_view Field = "game://scenes/field.scene.json";
+
+[[nodiscard]] bool HasBothHeroes(const Machine& Seen) {
+    return Seen.HeroOf(Ann).IsValid() && Seen.HeroOf(Ben).IsValid();
+}
+
+}  // namespace
+
+TEST_CASE("Two machines play one game, each steering its own character", "[runtime][multiplayer]") {
+    Table Net;
+    Machine Host(Net.Game, "plana-net-host", Ann, Field);
+    Machine Guest(Net.Game, "plana-net-guest", Ben, {});
+    Net.Running = {&Host, &Guest};
+    Net.Host(Host);
+    CHECK(Host.State().State == gameplay::MultiplayerState::Hosting);
+    Net.Join(Guest);
+    CHECK(Guest.State().State == gameplay::MultiplayerState::Connecting);
+    REQUIRE(Net.RunUntil([&] {
+        return HasBothHeroes(Host) && HasBothHeroes(Guest);
+    }));
+    CHECK(Guest.State().State == gameplay::MultiplayerState::Joined);
+    CHECK(Guest.World().GetSceneName() == "field");
+
+    const auto& GuestPlayer = Host.World().Get<gameplay::PlayerComponent>(runtime::FindPlayer(Host.World(), Ben));
+    CHECK_FALSE(GuestPlayer.Slot.has_value());
+    CHECK(Host.World().IsSteeredElsewhere(Host.HeroOf(Ben)));
+    CHECK_FALSE(Host.World().IsSteeredElsewhere(Host.HeroOf(Ann)));
+    Net.Run(20u);
+    CHECK_FALSE(Guest.World().IsSteeredElsewhere(Guest.HeroOf(Ben)));
+
+    Guest.Stick = {1.0f, 0.0f};
+    Net.Run(60u);
+    const auto& SeenWalk = Host.World().Get<physics::CharacterControllerRuntimeComponent>(Host.HeroOf(Ben));
+    CHECK(SeenWalk.HorizontalSpeedMps > 1.0f);
+    CHECK(SeenWalk.IsGrounded);
+    Guest.Stick = {0.0f, 0.0f};
+    Host.Stick = {0.0f, 1.0f};
+    Net.Run(60u);
+    Host.Stick = {0.0f, 0.0f};
+    Net.Run(60u);
+
+    CHECK(Guest.PlaceOf(Ben).X > 4.0);
+    CHECK(Host.PlaceOf(Ben).DistanceTo(Guest.PlaceOf(Ben)) < 0.02);
+    CHECK(Host.PlaceOf(Ann).Z < -0.8);
+    CHECK(Host.PlaceOf(Ann).DistanceTo(Guest.PlaceOf(Ann)) < 0.02);
+
+    const auto CrateIn = [](const Machine& Seen) {
+        return Seen.World().Get<world::TransformComponent>(Seen.World().FindEntityByName("Crate")).Position;
+    };
+    CHECK(CrateIn(Host).Y < 1.0);
+    CHECK(CrateIn(Host).DistanceTo(CrateIn(Guest)) < 0.02);
+
+    CHECK_FALSE(Host.Engine.RewindTo(0.1));
+}
+
+TEST_CASE("A guest who comes back steers the character they left", "[runtime][multiplayer]") {
+    Table Net;
+    Machine Host(Net.Game, "plana-net-host", Ann, Field);
+    auto Guest = std::make_unique<Machine>(Net.Game, "plana-net-guest", Ben, std::string_view{});
+    Net.Running = {&Host, Guest.get()};
+    Net.Host(Host);
+    Net.Join(*Guest);
+    REQUIRE(Net.RunUntil([&] {
+        return HasBothHeroes(*Guest);
+    }));
+    Net.Run(20u);
+    Guest->Stick = {1.0f, 0.0f};
+    Net.Run(60u);
+    const world::EntityId Hero = Host.HeroOf(Ben);
+
+    Net.Running = {&Host};
+    Guest->Engine.Shutdown();
+    Guest.reset();
+    const auto IsConnected = [&] {
+        return Host.World().Get<gameplay::PlayerComponent>(runtime::FindPlayer(Host.World(), Ben)).Connected;
+    };
+    REQUIRE(Net.RunUntil([&] {
+        return !IsConnected();
+    }));
+    Net.Run(60u);
+    const core::WorldPosition64 Left = Host.PlaceOf(Ben);
+    Net.Run(30u);
+    CHECK(Host.PlaceOf(Ben).DistanceTo(Left) < 0.01);
+    CHECK(Left.X > 4.0);
+    CHECK_FALSE(Host.World().IsSteeredElsewhere(Hero));
+
+    Machine Again(Net.Game, "plana-net-again", Ben, {});
+    Net.Running = {&Host, &Again};
+    Net.Join(Again);
+    REQUIRE(Net.RunUntil([&] {
+        return IsConnected() && HasBothHeroes(Again);
+    }));
+    Net.Run(20u);
+    CHECK(Host.HeroOf(Ben) == Hero);
+    CHECK(Again.PlaceOf(Ben).DistanceTo(Left) < 0.02);
+    Again.Stick = {-1.0f, 0.0f};
+    Net.Run(90u);
+    CHECK(Host.PlaceOf(Ben).X < Left.X - 1.0);
+}
+
+TEST_CASE("Everyone plays the scene the host chooses", "[runtime][multiplayer]") {
+    Table Net;
+    Machine Host(Net.Game, "plana-net-host", Ann, Field);
+    Machine Guest(Net.Game, "plana-net-guest", Ben, {});
+    Net.Running = {&Host, &Guest};
+    Net.Host(Host);
+    Net.Join(Guest);
+    REQUIRE(Net.RunUntil([&] {
+        return HasBothHeroes(Guest);
+    }));
+
+    const gameplay::SceneLoadRequest Arena{.Path = core::ScenePath("game://scenes/arena.scene.json")};
+    Guest.Engine.GetWorld().SendRequest(Arena);
+    Net.Run(30u);
+    CHECK(Guest.Engine.GetLoadedScenePath() == Field);
+    CHECK(Host.Engine.GetLoadedScenePath() == Field);
+
+    Host.Engine.GetWorld().SendRequest(Arena);
+    REQUIRE(Net.RunUntil([&] {
+        return Guest.Engine.GetLoadedScenePath() == Arena.Path.GetPath() && HasBothHeroes(Guest);
+    }));
+    CHECK(HasBothHeroes(Host));
+
+    Guest.Engine.GetWorld().SendRequest(gameplay::LeaveGameRequest{});
+    Net.Run(30u);
+    CHECK(Guest.State().State == gameplay::MultiplayerState::Offline);
+    CHECK(Guest.State().EndReason == "Left"_id);
+    CHECK(Guest.World().IsHost());
+    const f64 Before = Guest.PlaceOf(Ben).X;
+    Guest.Stick = {1.0f, 0.0f};
+    Net.Run(60u);
+    CHECK(Guest.PlaceOf(Ben).X > Before + 0.5);
+    CHECK(Host.State().State == gameplay::MultiplayerState::Hosting);
+}

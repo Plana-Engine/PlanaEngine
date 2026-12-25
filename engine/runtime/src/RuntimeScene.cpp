@@ -30,6 +30,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
@@ -273,7 +274,11 @@ void RestoreSavedEntity(
     LogFailure(TargetWorld.RestoreEngineStateJson(RuntimeWrite, Entity, Entry.EngineState));
 }
 
-void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents& Save) {
+void RestoreSaveGame(
+    world::World& TargetWorld,
+    const gameplay::SaveGameContents& Save,
+    const LocalPersonList& LocalPersons
+) {
     for (const world::GameResourceSetter& Set : Save.GameResources) {
         Set(TargetWorld);
     }
@@ -294,9 +299,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     if (!Save.Entities.empty()) {
         TargetWorld.SetUuidCounter(RuntimeWrite, Save.UuidCounter);
     }
-    for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
-        RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
-    }
+    RestorePlayers(TargetWorld, Save.Players, LocalPersons);
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
         State->Current = Save.GameState;
@@ -334,7 +337,9 @@ core::Result<std::string> Runtime::CookNavigation() {
 }
 
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
+    const LocalPersonList KeptPersons = std::exchange(Self->LocalPersons, Self->OwnPersons);
     if (core::Result<void> Loaded = ReplaceWorldFromSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
+        Self->LocalPersons = KeptPersons;
         return Loaded;
     }
     StopReplay();
@@ -392,7 +397,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
         }
     }
     if (Save != nullptr) {
-        RestoreSaveGame(Self->ActiveWorld, *Save);
+        RestoreSaveGame(Self->ActiveWorld, *Save, Self->LocalPersons);
     }
 
     Self->ResetAfterWorldReplacement();
@@ -421,8 +426,9 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
         }
     }
     for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
-        JoinPlayer(Self->ActiveWorld, Slot);
+        JoinLocalPlayer(Slot);
     }
+    EnterMultiplayerScene(LogicalPath);
     CheckSceneGameModuleRequirement();
     return {};
 }
@@ -545,6 +551,8 @@ std::vector<UnsavedScene> Runtime::ListUnsavedScenes() const {
 }
 
 void Runtime::TakeTickEndRequests() {
+    TakeMultiplayerRequests();
+    DropRequestsOnlyTheHostMayMake();
     world::World& Source = Self->ActiveWorld;
     for (const gameplay::DeleteSaveRequest& Delete : Source.TakeRequests<gameplay::DeleteSaveRequest>()) {
         Self->SaveGame.DeleteSlots.push_back(Delete.Slot);
@@ -679,7 +687,33 @@ namespace {
 
 constexpr std::string_view PlayerSettingsPath = "save://settings.json";
 
+constexpr std::string_view PlayerProfilePath = "save://player_profile.json";
+
 }  // namespace
+
+core::PersonId Runtime::ReadOrMakePlayerProfile() const {
+    if (Self->Vfs.Exists(PlayerProfilePath)) {
+        const core::Result<core::Json> Root = Self->Vfs.ReadJson(PlayerProfilePath);
+        std::string PersonText;
+        if (Root) {
+            core::JsonObjectReader Reader(*Root, std::string(PlayerProfilePath));
+            Reader.ReadRequired("person", PersonText);
+        }
+        if (const std::optional<core::PersonId> Person = core::PersonId::Parse(PersonText)) {
+            return *Person;
+        }
+        PLANA_LOG_WARN("'{}' names no person; this machine's player gets a new id", PlayerProfilePath);
+    }
+    const core::PersonId Person{core::Uuid::NewRandom()};
+    if (const core::Result<void> Written = Self->Vfs.WriteTextAtomic(
+            PlayerProfilePath,
+            core::ToCanonicalJsonText(core::Json{{"person", Person.ToString()}})
+        );
+        !Written) {
+        PLANA_LOG_ERROR("Writing '{}' failed: {}", PlayerProfilePath, Written.error().Message);
+    }
+    return Person;
+}
 
 void Runtime::LoadPlayerSettings() {
     if (!Self->Vfs.Exists(PlayerSettingsPath)) {
@@ -930,6 +964,9 @@ void Runtime::ApplyPendingSceneLoad() {
     }
     if (!Loaded) {
         PLANA_LOG_ERROR("SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
+        if (Self->Multiplayer.SceneOnTheWay) {
+            RefuseHostScene();
+        }
         return;
     }
     if (!Request->NextState.IsEmpty()) {
@@ -953,6 +990,13 @@ void Runtime::ApplyPendingGameQuit() {
     }
 }
 
+void Runtime::JoinLocalPlayer(u32 Slot) {
+    if (!Self->ActiveWorld.IsHost()) {
+        return;  // the host tells who plays
+    }
+    JoinPlayer(Self->ActiveWorld, JoiningPlayer{.Person = Self->LocalPersons[Slot], .Slot = Slot});
+}
+
 void Runtime::SetLocalPlayers(u32 Count) {
     static_assert(gameplay::MaxPlayerSlots == platform::MaxLocalPlayers);
     PLANA_VERIFY(
@@ -966,7 +1010,7 @@ void Runtime::SetLocalPlayers(u32 Count) {
     Self->PlatformLayer.SetLocalPlayers(Players);
     // Player 0 joined when the scene loaded.
     for (u32 Slot = 1; Slot < Players; ++Slot) {
-        JoinPlayer(Self->ActiveWorld, Slot);
+        JoinLocalPlayer(Slot);
     }
     for (u32 Slot = Players; Slot < Before; ++Slot) {
         RemovePlayer(Self->ActiveWorld, Slot);
@@ -1263,6 +1307,7 @@ core::Result<core::Json> Runtime::StopPlay() {
         return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
+    LeaveGame();
     const bool Started = Self->PlayStart.Started;
     const std::string ScenePath = Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
     const u64 StartTick = Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
@@ -1328,6 +1373,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->StopWatchingScene();
     Self->LastLoadedSceneText.clear();
     StopReplay();
+    LeaveGame();
     Self->ActiveWorld.Clear();
     Self->ResetAfterWorldReplacement();
     ResetRuntimeSession();

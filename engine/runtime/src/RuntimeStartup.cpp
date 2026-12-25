@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -246,6 +247,7 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
+    Active.SetResource(gameplay::MultiplayerResource{});
     if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->GameModule); !Registered) {
         return Registered;
     }
@@ -258,6 +260,11 @@ core::Result<void> Runtime::PrepareWorld() {
     }
     WatchTuningFiles();
     LoadPlayerSettings();
+    const bool HasProfile = Self->Config.Mode == RuntimeMode::Window;
+    Self->OwnPersons = ListLocalPersons(
+        Self->Config.Person ? *Self->Config.Person : (HasProfile ? ReadOrMakePlayerProfile() : DefaultPerson)
+    );
+    Self->LocalPersons = Self->OwnPersons;
     Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
@@ -442,6 +449,7 @@ core::Result<void> Runtime::LoadInitialContent() {
 }
 
 void Runtime::TearDown(const StartedServices& Started) {
+    Self->Multiplayer = {};
     if (Started.AssetsUp) {
         Self->Assets.Shutdown();
     }
