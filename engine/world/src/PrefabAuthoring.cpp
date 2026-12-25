@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "PrefabVariant.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -224,7 +225,7 @@ void IndexInstance(
         const core::Json* const Prefab = Components != nullptr ? Components->Find("Prefab") : nullptr;
         const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
         if (Prefab != nullptr && Id.has_value()) {
-            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(Prefab->StringOr("path")), Index);
+            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(core::PathText{Prefab->StringOr("path")}), Index);
         }
     }
     return Index;
@@ -443,7 +444,8 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
                 std::format("prefab instance edits cannot be saved: '{}' is not a JSON object", Path)
             );
         }
-        core::Result<core::Json> Whole = ReadWholePrefabJson(Source, Vfs, core::PrefabPath(Path), *ParsedFile);
+        core::Result<core::Json> Whole =
+            ReadWholePrefabJson(Source, Vfs, core::PrefabPath(core::PathText{Path}), *ParsedFile);
         if (!Whole) {
             return core::Fail(std::move(Whole).error().WithContext(Path));
         }
@@ -477,7 +479,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             }
             EraseEntities(*Whole, std::move(Deleted));
         }
-        const core::PrefabPath Prefab(Path);
+        const core::PrefabPath Prefab(core::PathText{Path});
         core::Result<core::Json> File = MakePrefabFileJson(Source, Vfs, Prefab, *std::move(Whole));
         if (!File) {
             return core::Fail(std::move(File).error().WithContext(Path));

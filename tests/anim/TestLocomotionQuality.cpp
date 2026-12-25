@@ -1336,7 +1336,7 @@ TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]"
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const char* SkeletonPath = "engine://test_short_teleport/skeleton";
+    constexpr std::string_view SkeletonPath = "engine://test_short_teleport/skeleton";
     asset::SkeletonAssetData Skeleton{};
     Skeleton.ContentHash = core::Uuid{8u, 8u};
     Skeleton.Joints.push_back(asset::SkeletonJointDescription{.Name = "Hips", .ParentIndex = -1});
@@ -1378,7 +1378,7 @@ TEST_CASE("Getting up from a ragdoll that lay still starts without a false veloc
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const char* SkeletonPath = "engine://test_ragdoll_get_up/skeleton";
+    constexpr std::string_view SkeletonPath = "engine://test_ragdoll_get_up/skeleton";
     asset::SkeletonAssetData Skeleton{};
     Skeleton.ContentHash = core::Uuid{7u, 7u};
     Skeleton.Joints.push_back(

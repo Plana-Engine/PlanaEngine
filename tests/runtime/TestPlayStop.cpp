@@ -8,6 +8,7 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
@@ -218,7 +219,7 @@ TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[run
     }
     SECTION("the game comes back from another scene") {
         LoadFromGame(OtherScene);
-        LoadFromGame(core::ScenePath(StartScene));
+        LoadFromGame(core::ScenePath(core::PathText{StartScene}));
         CHECK(CrateTint(Engine) == EditedTint);
         CHECK(Engine.GetSceneEdits().ToJson() == Edits);
     }

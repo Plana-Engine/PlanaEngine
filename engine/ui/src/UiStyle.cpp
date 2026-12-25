@@ -205,15 +205,7 @@ UiButtonStyle ReadButtonStyle(core::JsonObjectReader& Reader, const UiStyles& St
             };
         });
     }
-    std::string ClickSound;
-    Reader.Read("click_sound", ClickSound);
-    if (!ClickSound.empty()) {
-        if (const core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::SoundCue, ClickSound);
-            !Checked) {
-            Reader.Fail("click_sound", Checked.error().Message);
-        }
-        Style.ClickSound = core::SoundCuePath(ClickSound);
-    }
+    Reader.Read("click_sound", Style.ClickSound);
     return Style;
 }
 
