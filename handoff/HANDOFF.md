@@ -738,3 +738,8 @@ Old bugs found on the way: last pixel row in shadow with traced sun shadows (Rec
 `sky/sunfilm.py` films a moving sun (slow: largest step .28 of 255), `sky/cost.py` measures GPU ms.
 To do: goldens on Linux with the edge fix, full suite, GPU cost, page for the owner, 2D cloud layer.
 PR #1195 (dots + fog) opened 06:39 KST with auto-merge.
+08:14 KST: dusk purple fixed (air constants averaged over each channel's wavelengths). Air in front of far things, sky light refreshed over seven frames,
+flat cloud layer (`SkyClouds.slang`, CloudCoverage 0 by default, two-stream light so thick clouds stay white). Linux 1943/1944 on `5098386c8`: goldens fine, the one
+failure was a thrown-away answer in my own test (fixed). Cost 1080p: +0.08 ms still, about +0.07 ms while the sun moves, clouds nothing measurable (`sky/cost.py`, `sky/refresh.py`).
+origin/main with #1195 merged in (conflicts in Particles, PbrCommon, RendererGpuTypes: both sides kept). Next: full suites, captures again, page for the owner. No PR before the owner has seen it.
+Gap 2 (reflection noise) closed: no gain.
