@@ -11,7 +11,7 @@ import motion_clips
 import motion_trace
 import numpy as np
 
-CLIP_URL = "engine://models/mpfb2_human/anim_"
+CLIP_URL = "engine://models/mpfb2_human/mpfb2_human.glb/anim_"
 EVERY_CLIP = "with_every_clip"
 NO_CLIP = "without_new_clips"
 # A move of 2 seconds changes by this much when the search lands on a neighbouring frame.

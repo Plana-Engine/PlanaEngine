@@ -1643,7 +1643,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.Engine.ClearWorldScene("empty");
-    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Piece = World.Spawn("kit_piece");
     World.AddOrReplace<world::TransformComponent>(Piece);
@@ -1686,12 +1686,60 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
     CHECK(LiveRoughness(Cloth) == Edited);
 
     // The selected entity draws with another material now, so the same row edits that one.
-    constexpr std::string_view Skin = "engine://models/toon_test_kit/mat_2";
+    constexpr std::string_view Skin = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_2";
     World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(core::PathText{Skin});
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     Test.Click(OnSlider);
     CHECK(LiveRoughness(Skin).has_value());
     CHECK(LiveRoughness(Cloth) == Edited);
 }
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("plana::editor Details shows a character's humanoid bones and picks another joint", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_bones_game");
+    ShellTestEditor Test(GameRoot.Path.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    const std::filesystem::path Source = test::GetContentDirectory() / "models/ual_mannequin/ual_mannequin.glb";
+    const core::Json Import{{"source_path", Source.string()}, {"target", "game://models/dummy"}};
+    REQUIRE(Test.Commands.Invoke("asset_import", Import, agent::EditSource::Human()));
+    const core::Json Prefab{{"prefab", "game://prefabs/dummy.prefab.json"}};
+    REQUIRE(Test.Commands.Invoke("prefab_spawn", Prefab, agent::EditSource::Human()));
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    const world::World& World = Test.Engine.GetWorld();
+    world::EntityId Dummy{};
+    World.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent&) {
+        Dummy = Entity;
+    });
+    Test.Session.SelectEntity(Dummy);
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+
+    const auto SaveImage = [&](std::string_view Name) {
+        render::ImageRgba8 Capture{};
+        REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Capture, true));
+        test::SaveTestImage(Name, Capture);
+    };
+
+    // "left toes" leaves the Humanoid Bones header, its Body group and the bone.
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("left toes");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Node("inspector_rows");
+    SaveImage("editor_humanoid_bones");
+    Test.Click(Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.7f, (24.0f * 2.0f) + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    SaveImage("editor_humanoid_bone_pick");
+    CHECK(Test.Session.FindShellNode("dialog_choices").has_value());
+    Test.Engine.GetPlatform().InjectTextInput("ball_leaf_l");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    const core::Json File = test::ValueOf(Test.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json"));
+    CHECK(File["humanoid_bones"] == core::Json{{"leftToes", "ball_leaf_l"}});
+}
+#endif
 
 #endif

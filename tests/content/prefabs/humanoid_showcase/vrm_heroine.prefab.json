@@ -34,11 +34,11 @@
           "weight": 0.75
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/vroid_sample_a"
+          "mesh_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+          "avatar_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton"
         }
       }
     }

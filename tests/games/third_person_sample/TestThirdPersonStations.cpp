@@ -191,8 +191,8 @@ TEST_CASE(
     "Third Person Sample: movement station frames for review",
     "[third_person_sample][game_project][render][gpu]"
 ) {
-    if (!test::IsTestImageDirectorySet()) {
-        SKIP("Review frames are rendered only when PLANA_TEST_IMAGE_DIR collects them");
+    if (!test::IsReviewRequested()) {
+        SKIP("Review frames are rendered only when PLANA_REVIEW_FRAMES asks for them");
     }
     ThirdPersonSampleSession Session(true);
     if (!Session.Initialized) {

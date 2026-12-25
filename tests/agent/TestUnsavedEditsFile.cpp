@@ -296,7 +296,7 @@ TEST_CASE("Edits of the scene Play began in are kept while the game is in anothe
 
 TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edits][material]") {
     const CrashedYard Yard;
-    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    const std::string Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     const std::string Scene = "game://scenes/character_closeup.scene.json";
     std::filesystem::copy(test::GetTestGameContentDirectory(), Yard.GameRoot, std::filesystem::copy_options::recursive);
     {
@@ -310,4 +310,18 @@ TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edi
     CHECK(Restored["materials"] == 1);
     CHECK(Restored["problems"].IsEmpty());
     CHECK(runtime::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
+}
+
+TEST_CASE("The copy of the unsaved edits is written again after a write that failed", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    YardRun Run(Yard);
+    std::filesystem::create_directories(Yard.KeptFile / "in_the_way");
+    Run.MovePost(3.0);
+    Run.Keep();
+    REQUIRE(std::filesystem::is_directory(Yard.KeptFile));
+
+    std::filesystem::remove_all(Yard.KeptFile);
+    Run.Keep();
+    REQUIRE(std::filesystem::is_regular_file(Yard.KeptFile));
+    CHECK(Yard.ReadKept()["scene_path"] == YardPath);
 }

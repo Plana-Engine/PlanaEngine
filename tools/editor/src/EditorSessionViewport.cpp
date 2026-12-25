@@ -112,6 +112,45 @@ void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& I
     }
 }
 
+std::optional<core::WorldPosition64> EditorSession::ImplState::FindOrbitPivot() const {
+    if (const std::optional<runtime::EntityBounds> Selected = MeasureSelectedBounds()) {
+        return core::WorldPosition64(Selected->GetCenter());
+    }
+    return FindViewportPoint(*Editor.RuntimePtr, 0.0f, 0.0f);
+}
+
+// The mouse moves the viewer camera as in Unreal's viewport; the runtime flies it while the right button is held.
+void EditorSession::ImplState::UpdateViewportCamera(const platform::InputFrame& Input) {
+    using platform::KeyCode;
+    const bool CanMove = IsViewerCameraUsed();
+    if (!CanMove || !Input.IsKeyDown(KeyCode::MouseLeft)) {
+        OrbitPivot.reset();
+    }
+    PanningCamera = PanningCamera && CanMove && Input.IsKeyDown(KeyCode::MouseMiddle);
+    if (!CanMove) {
+        return;
+    }
+    const bool RightDown = Input.IsKeyDown(KeyCode::MouseRight);
+    if (RightDown && ViewportFocused) {
+        Editor.RuntimePtr->ScaleViewerCameraSpeed(Input.ScrollDelta);
+    }
+    if (IsPointerOnViewport()) {
+        const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
+        if (Alt && !RightDown && Input.WasKeyPressed(KeyCode::MouseLeft)) {
+            OrbitPivot = FindOrbitPivot();
+        }
+        PanningCamera = PanningCamera || Input.WasKeyPressed(KeyCode::MouseMiddle);
+        if (!RightDown) {
+            Editor.RuntimePtr->ZoomViewerCamera(Input.ScrollDelta);
+        }
+    }
+    if (OrbitPivot.has_value()) {
+        Editor.RuntimePtr->OrbitViewerCamera(*OrbitPivot, Input.LookDelta);
+    } else if (PanningCamera) {
+        Editor.RuntimePtr->PanViewerCamera(Input.LookDelta);
+    }
+}
+
 bool EditorSession::ImplState::IsTyping() const noexcept {
     return Editor.Shell.IsEditingText();
 }

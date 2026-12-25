@@ -205,10 +205,8 @@ struct LookAtAim {
     const f32 YawRad = core::YawOf(Direction);
     const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
     const f32 PitchRad = std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
-    const f32 MaxYawRad =
-        std::clamp(std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : LookAtIkTarget{}.MaxYawRad, 0.05f, 2.4f);
-    const f32 MaxPitchRad =
-        std::clamp(std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : LookAtIkTarget{}.MaxPitchRad, 0.05f, 1.45f);
+    const f32 MaxYawRad = std::clamp(Target.MaxYawRad, 0.05f, 2.4f);
+    const f32 MaxPitchRad = std::clamp(Target.MaxPitchRad, 0.05f, 1.45f);
     const f32 RearFade = std::clamp(1.0f - (std::abs(YawRad) - MaxYawRad) / 0.85f, 0.0f, 1.0f);
     LookAtAim Aim;
     Aim.YawRad = std::clamp(YawRad, -MaxYawRad, MaxYawRad);
@@ -279,9 +277,7 @@ void SolveTwoBoneIk(
     const TwoBoneIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
-    if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !core::IsFiniteVec3(Target.TargetModelPosition) || !core::IsFiniteVec3(Target.PoleVectorModelDirection) ||
-        JointCount == 0 || InOutLocalPoses.size() < JointCount) {
+    if (!Target.Enabled || Target.Weight <= 1e-4f || JointCount == 0 || InOutLocalPoses.size() < JointCount) {
         return;
     }
     if (!IsValidJointIndex(Target.RootJointIndex, JointCount) || !IsValidJointIndex(Target.MidJointIndex, JointCount) ||
@@ -344,8 +340,7 @@ void SolveLookAtIk(
     const LookAtIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
-    if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !core::IsFiniteVec3(Target.TargetModelPosition) || !IsValidJointIndex(Target.HeadJointIndex, JointCount) ||
+    if (!Target.Enabled || Target.Weight <= 1e-4f || !IsValidJointIndex(Target.HeadJointIndex, JointCount) ||
         InOutLocalPoses.size() < JointCount) {
         return;
     }
@@ -354,7 +349,7 @@ void SolveLookAtIk(
     const auto HeadIndex = static_cast<usize>(Target.HeadJointIndex);
     const core::Vec3 ToTarget = Target.TargetModelPosition - Pose.ModelPosition(HeadIndex);
     const f32 Distance = glm::length(ToTarget);
-    if (!std::isfinite(Distance) || Distance <= 0.05f) {
+    if (Distance <= 0.05f) {
         return;
     }
     const LookAtAim Aim = FindLookAtAim(Target, ToTarget / Distance);

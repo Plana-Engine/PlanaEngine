@@ -364,7 +364,7 @@ core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
     }
-    return core::SafeNormalizeQuat(Rotation);
+    return core::NormalizeOrIdentity(Rotation);
 }
 
 MotionRoot ComputeMotionRoot(const core::Mat4& HipsModelMatrix, const core::Quat& HipsBindModelRotation) noexcept {
@@ -438,8 +438,7 @@ MotionDatabase BuildMotionDatabase(
     Database.SampleRateHz = std::max(1.0f, SampleRateHz);
     const usize JointCount = Skeleton.Joints.size();
     const bool VariantsValid = std::ranges::all_of(Variants, [](const MotionPlaybackVariant& Variant) {
-        return std::isfinite(Variant.TimeScale) && std::isfinite(Variant.SpeedScale) && Variant.TimeScale > 0.0f &&
-            Variant.SpeedScale > 0.0f;
+        return Variant.TimeScale > 0.0f && Variant.SpeedScale > 0.0f;
     });
     if (!IsValidJointIndex(Joints.Hips, JointCount) || !IsValidJointIndex(Joints.LeftFoot, JointCount) ||
         !IsValidJointIndex(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() ||
@@ -987,7 +986,7 @@ void MoveHipsInModel(
     const core::Mat4 InverseParent = glm::inverse(ParentModel);
     JointLocalTransform& Local = InOutLocalPoses[static_cast<usize>(HipsJoint)];
     Local.Translation = core::Vec3{InverseParent * core::Vec4{NewPosition, 1.0f}};
-    Local.Rotation = core::SafeNormalizeQuat(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
+    Local.Rotation = core::NormalizeOrIdentity(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
 }
 
 }  // namespace

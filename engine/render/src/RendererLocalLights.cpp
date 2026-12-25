@@ -99,9 +99,8 @@ void Renderer::ImplState::AppendLocalLight(
     LightClusters.CpuLightSpheres.push_back(Sphere);
 }
 
-bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
+bool Renderer::ImplState::PlaceLocalLights(const CameraData& Camera) {
     LightClusters.LastToonKeyLightIndex = NoToonKeyLight;
-    VolumetricFog.CpuFogParams.BeamCount = 0;
     LightClusters.CpuLocalLights.clear();
     LightClusters.CpuLightSpheres.clear();
     const bool AnyRect =
@@ -113,7 +112,11 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     for (const RenderLocalLight& Light : ActiveScene.LocalLights) {
         AppendLocalLight(Light, Camera, View);
     }
+    return PrepareLocalShadows(Camera);
+}
 
+bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
+    VolumetricFog.CpuFogParams.BeamCount = 0;
     const LightClusterResult& Clusters = LightClusters.ClusterScratch;
     const LightClusterGrid& Grid = LightClusters.ClusterGrid;
     BuildLightClusters(Grid, ClusterViewOf(Camera), LightClusters.CpuLightSpheres, LightClusters.ClusterScratch);
@@ -123,10 +126,9 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     Globals.ClusterSlices = Grid.Slices;
     Globals.ClusterZParams = core::Vec4{Clusters.ZScale, Clusters.ZBias, 0.0f, 0.0f};
     if (LightClusters.CpuLocalLights.empty()) {
-        Shadows.LocalShadowViews.clear();
         return EnsureCasterMap(Shadows.LocalCasterMap, 0u);
     }
-    if (!PrepareLocalShadows(Camera) || !UploadLocalShadows(RingSlot, Globals)) {
+    if (!UploadLocalShadows(RingSlot, Globals)) {
         return false;
     }
     MarkBeamLights(Camera);

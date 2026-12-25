@@ -295,9 +295,7 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     const std::string FileName = PathToUtf8(InPath.filename());
     WaterFlowCookSummary Summary{
-        .LogicalKey = Options.LogicalKey.empty()
-            ? "engine://water/" + FileName.substr(0, FileName.size() - core::WaterFlowFileSuffix.size())
-            : Options.LogicalKey,
+        .LogicalKey = Options.LogicalKey.empty() ? "engine://water/" + FileName : Options.LogicalKey,
     };
     Summary.SurfaceMeshKey = Summary.LogicalKey + "/surface";
     if (!HasContentRoot(Summary.LogicalKey)) {

@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "screen": "editor_field_entity_row",
+  "screen": "editor_field_pick_row",
   "entities": [
     {
       "name": "row",
@@ -193,7 +193,7 @@
           "style": "editor_field"
         },
         "UiAction": {
-          "name": "editor.field_entity"
+          "name": "editor.field_pick"
         }
       }
     },
@@ -287,7 +287,15 @@
           "style": "editor_tool"
         },
         "UiAction": {
-          "name": "editor.field_entity_pick"
+          "name": "editor.field_pick_in_viewport"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.checked",
+              "to": "Node.display"
+            }
+          ]
         }
       }
     },

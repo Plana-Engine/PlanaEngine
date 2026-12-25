@@ -52,11 +52,11 @@
           "uphill_fraction": 0.35
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "StrideWarping": {
           "min_speed_mps": 0.3,

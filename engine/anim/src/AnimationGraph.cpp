@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -292,15 +291,10 @@ void EvaluateBlendSpace2DWeights(
         return;
     }
 
-    const core::Vec2 SafeQuery{
-        std::isfinite(QueryVelocityLocal.x) ? QueryVelocityLocal.x : 0.0f,
-        std::isfinite(QueryVelocityLocal.y) ? QueryVelocityLocal.y : 0.0f,
-    };
-
     f32 WeightSum = 0.0f;
     for (usize IndexI = 0; IndexI < Count; ++IndexI) {
         const core::Vec2 Pi = Samples[IndexI].VelocityLocal;
-        const core::Vec2 Qi = SafeQuery - Pi;
+        const core::Vec2 Qi = QueryVelocityLocal - Pi;
         f32 MinInfluence = 1.0f;
         for (usize IndexJ = 0; IndexJ < Count; ++IndexJ) {
             if (IndexI == IndexJ) {
@@ -331,7 +325,7 @@ void EvaluateBlendSpace2DWeights(
         usize BestIndex = 0;
         f32 BestDistanceSquared = 1e30f;
         for (usize Index = 0; Index < Count; ++Index) {
-            const core::Vec2 Diff = SafeQuery - Samples[Index].VelocityLocal;
+            const core::Vec2 Diff = QueryVelocityLocal - Samples[Index].VelocityLocal;
             const f32 DistanceSquared = glm::dot(Diff, Diff);
             if (DistanceSquared < BestDistanceSquared) {
                 BestDistanceSquared = DistanceSquared;

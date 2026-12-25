@@ -34,6 +34,8 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("Z", &EditorFieldItem::Z)
             .Field("W", &EditorFieldItem::W)
             .Field("Checked", &EditorFieldItem::Checked)
+            .Field("IsOptional", &EditorFieldItem::IsOptional)
+            .Field("IsSet", &EditorFieldItem::IsSet)
             .Field("Fraction", &EditorFieldItem::Fraction)
             .Field("Drawing", &EditorFieldItem::Drawing)
             .Field("Options", &EditorFieldItem::Options)
@@ -254,7 +256,8 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
             Item.Value = Current.IsString() ? *Current.AsString() : "";
             return Item;
         case core::FieldKind::EntityRef:
-            Item.Template = FieldRowFile("entity");
+            Item.Template = FieldRowFile("pick");
+            Item.Checked = true;
             return Item;
         case core::FieldKind::Array:
         case core::FieldKind::Object:
@@ -552,7 +555,12 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
     std::vector<std::string> Path = Section.Path;
     Path.push_back(Field.JsonKey);
-    AddValue(
+    core::Json Current = Field.ReadJson(Instance, core::FieldFilter::Saved);
+    const bool Unset = Field.ValueWhenSet.has_value() && Current.IsNull();
+    if (Unset) {
+        Current = *Field.ValueWhenSet;
+    }
+    EditorFieldItem& Item = AddValue(
         FieldRowSource{
             .Kind = FieldRowKind::Field,
             .OwnerKind = Section.OwnerKind,
@@ -560,9 +568,15 @@ void FieldRows::AddField(const FieldSection& Section, const core::FieldDescripto
             .Entity = Section.Entity,
             .Field = &Field,
             .Path = std::move(Path),
-            .Current = Field.ReadJson(Instance, core::FieldFilter::Saved),
+            .Current = std::move(Current),
+            .Unset = Unset,
         }
     );
+    Item.IsOptional = Field.ValueWhenSet.has_value();
+    Item.IsSet = !Unset;
+    if (Unset) {
+        Item.LabelStyle = "editor_muted";
+    }
 }
 
 EditorFieldItem& FieldRows::AddValue(FieldRowSource Source) {
@@ -669,6 +683,12 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         return std::nullopt;
     }
     const core::FieldDescriptor& Field = *Row.Field;
+    if (Action.Action == "editor.field_set"_id) {
+        return Action.Input != 0.0f ? Row.Current : core::Json();
+    }
+    if (Row.Unset) {
+        return std::nullopt;
+    }
     if (Action.Action == "editor.field_text"_id) {
         return Action.Input != ui::TextInputTyped ? ReadTextEdit(Field, Action.Text) : std::nullopt;
     }

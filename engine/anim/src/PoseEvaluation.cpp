@@ -1,5 +1,6 @@
 #include <array>
 #include <format>
+#include <iterator>
 
 #include "AnimationEvaluation.h"
 #include "plana/core/EnumNames.h"
@@ -37,12 +38,12 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
         if (Parent < 0) {
             continue;
         }
-        const core::Quat ParentRotation = core::SafeNormalizeQuat(
+        const core::Quat ParentRotation = core::NormalizeOrIdentity(
             glm::quat_cast(core::Mat3(Scratch.SourceModelMatrices[static_cast<usize>(Parent)]))
         );
         JointLocalTransform& Local = Poses[static_cast<usize>(Joint)];
         Local.Rotation =
-            core::SafeNormalizeQuat(glm::inverse(ParentRotation) * Twist * ParentRotation * Local.Rotation);
+            core::NormalizeOrIdentity(glm::inverse(ParentRotation) * Twist * ParentRotation * Local.Rotation);
     }
 }
 
@@ -219,17 +220,8 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
 
 namespace {
 
-void ResetIfNotFinite(f32& Value) noexcept {
-    if (!std::isfinite(Value)) {
-        Value = 0.0f;
-    }
-}
-
 f32 PlaybackDelta(const AnimatorComponent& Animation, f32 DeltaSec) noexcept {
-    if (!Animation.Playing || !std::isfinite(DeltaSec) || DeltaSec <= 0.0f) {
-        return 0.0f;
-    }
-    return std::isfinite(Animation.PlaybackSpeedScale) ? DeltaSec * Animation.PlaybackSpeedScale : DeltaSec;
+    return Animation.Playing && DeltaSec > 0.0f ? DeltaSec * Animation.PlaybackSpeedScale : 0.0f;
 }
 
 // A graph plays the clip of a standing character at the animator's own time; its other clips follow other clocks.
@@ -243,10 +235,6 @@ const asset::AnimationAssetData* FindLoopOfCurrentTime(const EvaluationWorkItem&
 
 void AdvanceClocks(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    ResetIfNotFinite(Run.CurrentTimeSec);
-    ResetIfNotFinite(Run.NormalizedPhase);
-    ResetIfNotFinite(Run.UpperBodyTimeSec);
-
     Item.PreviousGlobalTime = Run.CurrentTimeSec;
     Run.CurrentTimeSec += Item.PlaybackDeltaSec;
     if (const asset::AnimationAssetData* const Loop = FindLoopOfCurrentTime(Item)) {
@@ -364,9 +352,6 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
             ResetSpringBoneSimulation(Item.SpringRun->Simulation);
         } else {
             const SpringBoneComponent& Spring = *Item.SpringComponent;
-            const auto SafeScale = [](f32 Value) noexcept {
-                return std::isfinite(Value) ? Value : 1.0f;
-            };
             StepSpringBones(
                 Skeleton,
                 *Item.SpringTuning,
@@ -377,11 +362,11 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
                     .EntityWorldPosition = Item.EntityWorldPosition,
                     .EntityWorldRotation = Item.EntityWorldRotation,
                     .EntityUniformScale = Item.EntityWorldScale.y,
-                    .WindScale = SafeScale(Spring.WindScale),
-                    .StiffnessScale = std::max(0.0f, SafeScale(Spring.StiffnessScale)),
-                    .GravityScale = SafeScale(Spring.GravityScale),
-                    .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),
-                    .AnchorInertiaScale = std::max(0.0f, SafeScale(Spring.AnchorInertiaScale)),
+                    .WindScale = Spring.WindScale,
+                    .StiffnessScale = std::max(0.0f, Spring.StiffnessScale),
+                    .GravityScale = Spring.GravityScale,
+                    .DragScale = std::max(0.0f, Spring.DragScale),
+                    .AnchorInertiaScale = std::max(0.0f, Spring.AnchorInertiaScale),
                 },
                 Item.MeshRun->LocalPoses,
                 Item.MeshRun->ModelSpaceMatrices,
@@ -414,7 +399,7 @@ void AddExpressionPreset(
     std::string_view Name,
     f32 Wanted
 ) {
-    if (!std::isfinite(Wanted) || Wanted <= 1e-4f) {
+    if (Wanted <= 1e-4f) {
         return;
     }
     const f32 Weight = std::min(Wanted, 1.0f);
@@ -543,8 +528,41 @@ void RunSpringBoneStage(EvaluationWorkItem& Item) {
     StepItemSpringBones(Item, Item.HoldRagdollPose);
 }
 
+namespace {
+
+// The one place that catches a NaN or infinity of the animation. What the entity carries to the next tick may hold it
+// too, so its animation starts over.
+void ReplaceBrokenPose(EvaluationWorkItem& Item) {
+    SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
+    const auto Broken = std::ranges::find_if(Shown.ModelSpaceMatrices, [](const core::Mat4& Matrix) {
+        return !core::IsFiniteVec3(core::Vec3{Matrix[0]}) || !core::IsFiniteVec3(core::Vec3{Matrix[1]}) ||
+            !core::IsFiniteVec3(core::Vec3{Matrix[2]}) || !core::IsFiniteVec3(core::Vec3{Matrix[3]});
+    });
+    if (Broken == Shown.ModelSpaceMatrices.end()) {
+        return;
+    }
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    if (!std::exchange(Item.State->ReportedBrokenPose, true)) {
+        PLANA_LOG_ERROR(
+            "Entity {} shows the rest pose: joint '{}' of '{}' got a pose that is not finite",
+            Item.Entity.Index,
+            Skeleton.Joints[static_cast<usize>(std::distance(Shown.ModelSpaceMatrices.begin(), Broken))].Name,
+            Skeleton.LogicalPath
+        );
+    }
+    *Item.Carried = MakeAnimatorRuntime(Item.Animator);
+    if (Item.SpringRun != nullptr) {
+        ResetSpringBoneSimulation(Item.SpringRun->Simulation);
+    }
+    InitializeBindPose(Skeleton, Shown.LocalPoses);
+    ComputeModelAndSkinningMatrices(Skeleton, Shown.LocalPoses, Shown.ModelSpaceMatrices, Shown.SkinningMatrices);
+}
+
+}  // namespace
+
 void RunFinishStage(EvaluationWorkItem& Item) {
     MakeMatricesCurrent(Item);
+    ReplaceBrokenPose(Item);
     EvaluateMorphsAndExpressions(Item);
 }
 

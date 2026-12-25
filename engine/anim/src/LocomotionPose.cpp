@@ -836,8 +836,9 @@ void StepPoseBack(
     OutPrevious.assign(Shown.begin(), Shown.end());
     for (usize Joint = 0; Joint < std::min({OutPrevious.size(), Now.size(), Before.size()}); ++Joint) {
         JointLocalTransform& Previous = OutPrevious[Joint];
-        Previous.Rotation =
-            core::SafeNormalizeQuat(Before[Joint].Rotation * glm::inverse(Now[Joint].Rotation) * Shown[Joint].Rotation);
+        Previous.Rotation = core::NormalizeOrIdentity(
+            Before[Joint].Rotation * glm::inverse(Now[Joint].Rotation) * Shown[Joint].Rotation
+        );
         Previous.Translation += Before[Joint].Translation - Now[Joint].Translation;
     }
 }

@@ -3,7 +3,7 @@
 
 Output (deterministic, re-runnable):
   content/models/pbr_material_kit/pbr_material_kit.gltf + .bin
-  content/models/pbr_material_kit/pbr_material_kit.cook.json   (detail normal on the wet floor)
+  content/models/pbr_material_kit/pbr_material_kit.gltf.cook.json   (detail normal on the wet floor)
   content/models/pbr_material_kit/tile_detail_normal.png       (tiling 4 x 4 tile normal map)
 
 The props of the lookdev_materials scene, which checks the
@@ -141,7 +141,7 @@ def write_cook_sidecar():
             {"name": "Pbr_WetTile", "detail_normal": DETAIL_NORMAL_FILE, "detail_uv_scale": 1.0},
         ]
     }
-    write_canonical(os.path.join(MODEL_DIRECTORY, f"{MODEL_NAME}.cook.json"), sidecar)
+    write_canonical(os.path.join(MODEL_DIRECTORY, f"{MODEL_NAME}.gltf.cook.json"), sidecar)
 
 
 def main():

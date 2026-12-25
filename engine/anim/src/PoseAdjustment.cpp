@@ -230,7 +230,7 @@ LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) no
 
 LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept {
     const AnimatorComponent& Animation = *Item.Animator;
-    const bool Advancing = Animation.Playing && std::isfinite(Item.EffectiveDeltaSec) && Item.EffectiveDeltaSec > 0.0f;
+    const bool Advancing = Animation.Playing && Item.EffectiveDeltaSec > 0.0f;
     return LocomotionFrameInfo{
         .EntityWorldPosition = Item.PositionOnGround,
         .EntityWorldRotation = Item.EntityWorldRotation,
@@ -417,7 +417,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     const FootPlacementComponent* Foot = Item.FootComponent;
     const FootPlacementRuntimeComponent* FootRun = Item.FootRun;
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    if (Foot == nullptr || FootRun == nullptr || !std::isfinite(FootRun->PelvisHeightOffsetM)) {
+    if (Foot == nullptr || FootRun == nullptr) {
         Run.Locomotion.PelvisOffsetM = 0.0f;
         Run.Locomotion.PelvisOffsetVelocityMps = 0.0f;
         Run.Locomotion.PelvisReachM = 0.0f;

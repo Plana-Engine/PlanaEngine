@@ -109,7 +109,7 @@
           "parent": "poster_schedule"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/items/lantern"
+          "image": "game://ui/ui_showcase/items/lantern.png"
         },
         "Node": {
           "height": "330px",

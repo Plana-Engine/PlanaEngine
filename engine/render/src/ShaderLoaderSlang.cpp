@@ -1,8 +1,6 @@
 #include <array>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -114,7 +112,7 @@ namespace {
     if (EntryPoint == "FragmentMainTransparent") {
         Combined.append(
             "[shader(\"fragment\")]\n"
-            "float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {\n"
+            "PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
             "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
@@ -193,8 +191,7 @@ std::vector<u32> ShaderLoader::LoadCustomSurface(
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
-    std::ifstream File(Impl->ShaderDirectory / platform::Utf8ToPath(FileName), std::ios::binary);
-    return {std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+    return platform::ReadFileBytes(Impl->ShaderDirectory / platform::Utf8ToPath(FileName)).value_or(std::vector<u8>{});
 }
 
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {

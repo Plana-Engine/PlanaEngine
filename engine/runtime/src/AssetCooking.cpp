@@ -21,8 +21,8 @@ namespace {
 
 constexpr std::chrono::minutes CookTimeLimit{10};
 constexpr std::string_view MaterialSuffix = ".material.json";
-constexpr std::array<std::string_view, 8> ImageAndVideoExtensions =
-    {".png", ".jpg", ".jpeg", ".tga", ".mp4", ".mov", ".webm", ".mkv"};
+constexpr std::array<std::string_view, 9> ImageAndVideoExtensions =
+    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".mp4", ".mov", ".webm", ".mkv"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
 
 [[nodiscard]] std::string LowerExtension(std::string_view Path) {
@@ -53,42 +53,35 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 
 }  // namespace
 
-std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
+bool IsCookedGameFile(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
-        return std::nullopt;
+        return false;
     }
-    for (const std::string_view Suffix : {MaterialSuffix, core::WaterFlowFileSuffix}) {
-        if (ContentPath.ends_with(Suffix)) {
-            return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Suffix.size()));
-        }
+    if (ContentPath.ends_with(MaterialSuffix) || ContentPath.ends_with(core::WaterFlowFileSuffix)) {
+        return true;
     }
     const std::string Extension = LowerExtension(ContentPath);
-    if (std::ranges::contains(SoundExtensions, Extension)) {
-        return std::format("game://{}", ContentPath);
-    }
-    if (std::ranges::contains(ModelExtensions, Extension) ||
-        std::ranges::contains(ImageAndVideoExtensions, Extension)) {
-        return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Extension.size()));
-    }
-    return std::nullopt;
+    return std::ranges::contains(SoundExtensions, Extension) || std::ranges::contains(ModelExtensions, Extension) ||
+        std::ranges::contains(ImageAndVideoExtensions, Extension);
 }
 
-core::Result<EngineCookKeys> ReadEngineCookKeys() {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(FileBesideThisProgram("engine_cook_keys.json"));
+core::Result<EngineCookedFiles> ReadEngineCookedFiles() {
+    constexpr std::string_view ListFile = "engine_cooked_files.json";
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(FileBesideThisProgram(ListFile));
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
     const core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
     if (!Parsed) {
-        return core::Fail(Parsed.error().WithContext("engine_cook_keys.json"));
+        return core::Fail(Parsed.error().WithContext(ListFile));
     }
-    EngineCookKeys Keys;
-    for (const auto& [Source, Key] : Parsed->Members()) {
-        if (const std::string* const Text = Key.AsString()) {
-            Keys.emplace(Source, *Text);
+    EngineCookedFiles Files;
+    for (const core::Json& File : Parsed->Elements()) {
+        if (const std::string* const Text = File.AsString()) {
+            Files.insert(*Text);
         }
     }
-    return Keys;
+    return Files;
 }
 
 core::Result<std::vector<std::string>> ListGltfFiles(const std::filesystem::path& Gltf) {

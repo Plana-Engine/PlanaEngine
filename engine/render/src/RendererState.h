@@ -182,6 +182,7 @@ struct Renderer::ImplState {
 
     void AppendLocalLight(const RenderLocalLight& Light, const CameraData& Camera, const core::Mat4& View);
     [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PlaceLocalLights(const CameraData& Camera);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
@@ -259,18 +260,19 @@ struct Renderer::ImplState {
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
         RenderMeshKind Mesh,
         bool Checker,
-        const std::string& MaterialPath,
+        std::string_view MaterialPath,
         MeshWinding Winding,
         bool WaitForAssetLoad
     );
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object, MeshWinding Winding);
     void AppendDeformJob(
         FrameState& F,
-        const RenderObject& Object,
         const GpuSubmeshDrawSlice& Slice,
-        bool HasBones,
+        u32 Lod,
+        const std::optional<DrawnBonePalette>& Bones,
         const ActiveMorphRange& Morphs
     ) const;
+    [[nodiscard]] DrawnBonePalette UseBonePalette(FrameState& F, const RenderObject& Object) const;
+    [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
     void AddDeformPass(FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
@@ -295,11 +297,12 @@ struct Renderer::ImplState {
     void AddFramePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
+    [[nodiscard]] bool WantsScreenReflections() const;
     void ChooseDepthPasses(FrameState& F) const;
     [[nodiscard]] bool UploadDebugLines(FrameState& F);
     [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
     [[nodiscard]] bool UploadInstances(const FrameState& F);
-    [[nodiscard]] bool UploadBonePalettes(u32 RingSlot);
+    [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
@@ -338,6 +341,8 @@ struct Renderer::ImplState {
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     [[nodiscard]] bool WantsTracedShadows() const;
+    [[nodiscard]] bool WantsTracedPanelShadows() const;
+    [[nodiscard]] bool WantsRaysToHitCharacters() const;
     void AddSunVisibilityPasses(const FrameState& F);
     void AddPanelVisibilityPasses(const FrameState& F);
     void AddGiLookupPass(const FrameState& F);
@@ -406,6 +411,8 @@ struct Renderer::ImplState {
         rhi::ComputePipelineHandle UpdatePipeline
     ) const;
     void RecordParticleSort(rhi::CommandList& PassCommand, ParticleSimulatePushConstants Push) const;
+    void WriteReactive(FrameState& F, RenderGraph::PassBuilder& Builder);
+    void AddSceneBehindCopyPass(FrameState& F);
     void AddTransparentSurfacePass(FrameState& F, std::vector<ExplicitDraw> Draws);
     [[nodiscard]] bool PrepareWaterRipples(const FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool CreateWaterRippleTargets();
