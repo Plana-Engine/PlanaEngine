@@ -716,7 +716,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::PostPhysics) == Names{"stage_order_probe.post_physics"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::PostPhysics) ==
+        Names{"gameplay.follow_lag", "stage_order_probe.post_physics"}
+    );
     CHECK(
         Systems.GetStageOrder(SystemStage::Gameplay) ==
         Names{
@@ -838,7 +841,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.sequences",
         }
     );
-    CHECK(EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics).empty());
+    CHECK(EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) == Names{"gameplay.follow_lag"});
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Gameplay) ==
         Names{

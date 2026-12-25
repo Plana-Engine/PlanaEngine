@@ -424,6 +424,12 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    u64 FramesUntilSteady = 4;
+    SECTION("right behind the character") {}
+    SECTION("trailing behind it") {
+        World.AddOrReplace<world::FollowLagComponent>(Camera);
+        FramesUntilSteady = 480;
+    }
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     bool Moving = true;
     const test::ScopedTestSystem MoveHook(
@@ -445,7 +451,7 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
             },
         }
     );
-    REQUIRE(Engine.StepFrames(4) == 4);
+    REQUIRE(Engine.StepFrames(FramesUntilSteady) == FramesUntilSteady);
 
     std::vector<f64> CameraX;
     for (u64 Frame = 0; Frame < 30u; ++Frame) {
