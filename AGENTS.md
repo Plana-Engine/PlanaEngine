@@ -8,6 +8,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 - **No Path to a Mistake** (`no-path-to-mistake`): One way per job; remove a second way instead of documenting which to avoid.
   Fix causes in the structure, with no exception for one function, scene or test; if that seems impossible, explain why and get the user's OK first.
   The engine optimizes by itself: never an optimization that a person or agent picks or switches on, nor a second, faster way beside the normal one (graphics quality chosen by the player is fine).
+  It saves only on what is seen; it never changes a game result such as movement, collision or damage.
 - **Force the Correct Implementation** (`force-correct`): Structure where wrong code cannot be written > compile error > check or test > a line in the docs.
 - **Clear to a New Agent** (`clear-to-new-agent`): Follow the existing pattern over a new one; names say what a thing is.
 - **Guards Cost Too** (`guards-cost`): Guard only against mistakes that happened or are likely, and drop a guard once the structure prevents its mistake.
