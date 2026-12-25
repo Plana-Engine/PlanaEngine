@@ -76,10 +76,10 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
         Description.AlphaCutoff,
     };
     Gpu.DielectricSpecular = ComputeDielectricSpecular(Description);
-    Gpu.ClearcoatParams = core::Vec4{
+    Gpu.ClearcoatAndRelief = core::Vec4{
         std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
         std::clamp(Description.ClearcoatRoughnessFactor, MinRoughness, 1.0f),
-        0.0f,
+        Description.ReliefDepthM,
         0.0f,
     };
     Gpu.ShadingModel = static_cast<u32>(Description.ShadingModel);

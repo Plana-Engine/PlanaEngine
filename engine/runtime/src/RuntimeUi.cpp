@@ -73,44 +73,43 @@ platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core
     };
 }
 
-void Runtime::Impl::SetUiTextInput(const platform::TextInputRequest& Request) {
-    if (Request.On || UiTextEditing) {
-        PlatformLayer.SetTextInput(Request);
+void Runtime::SetUiTextInput(const platform::TextInputRequest& Request) {
+    if (Request.On || Self->UiTextEditing) {
+        Self->PlatformLayer.SetTextInput(Request);
     }
-    UiTextEditing = Request.On;
+    Self->UiTextEditing = Request.On;
 }
 
-void Runtime::Impl::SendUiAction(const gameplay::UiActionRequest& Request) {
+void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
     // A replay sends the recorded actions itself.
-    if (Replay.IsRunning()) {
+    if (Self->Replay.IsRunning()) {
         return;
     }
     const core::TypeDescriptor& Type = gameplay::UiActionRequest::DescribeType();
-    if (const core::Result<void> Sent =
-            Owner.SendRecordedRequest(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
+    if (const core::Result<void> Sent = SendRecordedRequest(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
         !Sent) {
         PLANA_LOG_ERROR("UI action '{}' was not sent: {}", Request.Action.GetText(), Sent.error().Message);
     }
 }
 
-void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
-    PointerOverUi = false;
-    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.Injected)) {
-        Ui->HandleInput(ui::UiInput{});
-        UiTakesAllInput = false;
+void Runtime::HandleUiInput(platform::InputFrame& Input) {
+    Self->PointerOverUi = false;
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
+        Self->Ui->HandleInput(ui::UiInput{});
+        Self->UiTakesAllInput = false;
         SetUiTextInput({});
         return;
     }
     using platform::KeyCode;
-    const auto& Bindings = ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
-    const std::optional<core::Vec2> PointerInView = FindPointerInGameView(Input);
+    const std::optional<core::Vec2> Pointer = FindPointerInGameView(Input);
     const platform::KeySet OfferedPresses = Input.KeysPressed;
     ui::UiInput UiFrameInput{
-        .PointerPresent = PointerInView.has_value(),
-        .PointerPixels = PointerInView.value_or(core::Vec2{0.0f, 0.0f}),
+        .PointerPresent = Pointer.has_value(),
+        .PointerPixels = Pointer.value_or(core::Vec2{0.0f, 0.0f}),
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
@@ -121,17 +120,17 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
         .RightPressed = Pressed(platform::UiRightAction),
         .ConfirmPressed = Pressed(platform::UiConfirmAction),
         .CancelPressed = Pressed(platform::UiCancelAction),
-        .GamepadInUse = LastInputDevice == platform::InputDeviceKind::Gamepad,
+        .GamepadInUse = Self->LastInputDevice == platform::InputDeviceKind::Gamepad,
     };
-    TakeUiTextInput(PlatformLayer, UiFrameInput);
-    AddUiTextInput(PlatformLayer, Input.Text, UiFrameInput);
-    const ui::UiInputUse Used = Ui->HandleInput(UiFrameInput);
+    TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
+    AddUiTextInput(Self->PlatformLayer, Input.Text, UiFrameInput);
+    const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
     SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
-        PlatformLayer.SetClipboardText(*Used.CopiedText);
+        Self->PlatformLayer.SetClipboardText(*Used.CopiedText);
     }
-    UiTakesAllInput = Used.AllInputUsed;
-    PointerOverUi = Used.PointerOverUi;
+    Self->UiTakesAllInput = Used.AllInputUsed;
+    Self->PointerOverUi = Used.PointerOverUi;
     if (Used.PointerUsed) {
         Input.ConsumeKeyPress(KeyCode::MouseLeft);
     }
@@ -148,7 +147,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
             platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
         }
     }
-    TakenKeys.AddAll(OfferedPresses.Without(Input.KeysPressed));
+    Self->TakenKeys.AddAll(OfferedPresses.Without(Input.KeysPressed));
     for (const ui::UiRequestedAction& Action : Used.Actions) {
         SendUiAction(
             gameplay::UiActionRequest{
@@ -161,17 +160,17 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
         );
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {
-        ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
+        Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
     }
     if (Used.AllInputUsed) {
         Input.ClearControls();
     }
 }
 
-void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
-    render::Renderer* const Target = RendererLayer.get();
-    if (ViewerCamera.Enabled) {
-        UiVideos->EndFrame();
+void Runtime::RunUiFrame(f64 DeltaSec) {
+    render::Renderer* const Target = Self->RendererLayer.get();
+    if (Self->ViewerCamera.Enabled) {
+        Self->UiVideos->EndFrame();
         if (Target != nullptr) {
             Target->SetUiDrawList(render::UiDrawLayer::Game, {});
         }
@@ -182,11 +181,11 @@ void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
         .DeltaSec = DeltaSec,
         .DisplayWidthPixels = static_cast<u32>(ViewSize.x),
         .DisplayHeightPixels = static_cast<u32>(ViewSize.y),
-        .ImageRevision = Assets.GetManifestRevision(),
+        .ImageRevision = Self->Assets.GetManifestRevision(),
     };
     if (Target != nullptr) {
         const platform::WindowSafeArea Safe =
-            Target->IsViewportCompositionMode() ? platform::WindowSafeArea{} : PlatformLayer.GetWindowSafeArea();
+            Target->IsViewportCompositionMode() ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
         Options.SafeArea = ui::UiSafeArea{
             .LeftPixels = static_cast<f32>(Safe.LeftPixels),
             .TopPixels = static_cast<f32>(Safe.TopPixels),
@@ -201,22 +200,23 @@ void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
             .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };
     }
-    if (!Ui->Update(Options)) {
+    if (!Self->Ui->Update(Options)) {
         return;
     }
-    for (const core::StringId Action : UiVideos->EndFrame()) {
+    for (const core::StringId Action : Self->UiVideos->EndFrame()) {
         SendUiAction(gameplay::UiActionRequest{.Action = Action});
     }
     if (Target == nullptr) {
         return;
     }
-    if (const ui::UiGlyphAtlasInfo Atlas = Ui->GetGlyphAtlas(); Atlas.Revision != UploadedGlyphAtlasRevision) {
-        if (!Target->UploadUiTexture(GlyphAtlasTexture, Atlas.Pixels)) {
+    if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
+        Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (!Target->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
             PLANA_LOG_WARN("UI glyph atlas upload failed: new glyphs draw blank this frame");
         }
-        UploadedGlyphAtlasRevision = Atlas.Revision;
+        Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     }
-    Target->SetUiDrawList(render::UiDrawLayer::Game, Ui->GetDrawList());
+    Target->SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
 }
 
 }  // namespace plana::runtime

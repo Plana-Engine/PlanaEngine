@@ -39,6 +39,8 @@ enum class FieldFlags : u32 {
     LinearColor = 1u << 3,
     // A person seldom changes it: the Editor lists it under a closed Advanced row.
     Advanced = 1u << 4,
+    // How the person looks at the world, not a part of it: changing it leaves nothing to save.
+    ViewOption = 1u << 5,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -476,6 +478,8 @@ struct FieldDescriptor {
     // The values people usually pick, which the Editor's slider spans; Minimum and Maximum still decide what is valid.
     std::optional<f64> SliderMinimum;
     std::optional<f64> SliderMaximum;
+    // Only an optional field has this: the value it starts from when a person sets it in the Editor.
+    std::optional<Json> ValueWhenSet;
     std::function<Json()> ValueSchema;
     std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
@@ -504,6 +508,8 @@ public:
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
     bool RootOnly = false;
+    // Says how the entity came to be, so no edit adds, changes or removes it.
+    bool SetWhenMade = false;
     std::vector<std::string> RequiredComponents;
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
@@ -531,6 +537,11 @@ template <typename MemberType>
     return {};
 }
 
+template <typename MemberType>
+inline constexpr bool IsOptionalField = false;
+template <typename ValueType>
+inline constexpr bool IsOptionalField<std::optional<ValueType>> = true;
+
 template <typename ClassType>
 class TypeBuilder {
 public:
@@ -555,6 +566,11 @@ public:
 
     TypeBuilder& MarkRuntimeOnly() {
         Descriptor.RuntimeOnly = true;
+        return *this;
+    }
+
+    TypeBuilder& MarkSetWhenMade() {
+        Descriptor.SetWhenMade = true;
         return *this;
     }
 
@@ -602,6 +618,12 @@ public:
     TypeBuilder& Transient() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient;
+        return *this;
+    }
+
+    TypeBuilder& ViewOption() {
+        FieldDescriptor& Last = LastField();
+        Last.Flags = Last.Flags | FieldFlags::ViewOption;
         return *this;
     }
 
@@ -778,6 +800,10 @@ private:
                     EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
                 );
             }
+        }
+        if constexpr (IsOptionalField<MemberType>) {
+            using ValueType = typename MemberType::value_type;
+            NewField.ValueWhenSet = FieldValueToJson(ValueType{}, FieldFilter::Saved);
         }
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;

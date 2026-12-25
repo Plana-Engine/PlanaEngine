@@ -15,7 +15,6 @@
 #include "TestValueOf.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/agent/MaterialOverrides.h"
 #include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -23,7 +22,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameState.h"
-#include "plana/runtime/ParticleEffectEdits.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -138,7 +137,7 @@ TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsav
     REQUIRE(Next.Kept.GetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
-    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.GetParticleEffectEdits().Read(FirePath));
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
     CHECK(Effect.Unsaved);
     CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
 }
@@ -310,5 +309,5 @@ TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edi
     const core::Json Restored = Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Restored["materials"] == 1);
     CHECK(Restored["problems"].IsEmpty());
-    CHECK(agent::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
 }

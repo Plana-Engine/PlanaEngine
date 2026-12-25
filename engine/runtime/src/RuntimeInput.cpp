@@ -41,16 +41,16 @@ void Runtime::SetGameViewArea(const std::optional<GameViewArea>& Area) noexcept 
     Self->ViewArea = Area;
 }
 
-core::Vec2 Runtime::Impl::GetGameViewSizePixels() const noexcept {
-    if (const render::Renderer* const Renderer = RendererLayer.get(); Renderer != nullptr) {
+core::Vec2 Runtime::GetGameViewSizePixels() const noexcept {
+    if (const render::Renderer* const Renderer = Self->RendererLayer.get(); Renderer != nullptr) {
         return core::Vec2{
             static_cast<f32>(Renderer->GetViewportWidth()),
             static_cast<f32>(Renderer->GetViewportHeight())
         };
     }
     return core::Vec2{
-        static_cast<f32>(PlatformLayer.GetWindowWidth()),
-        static_cast<f32>(PlatformLayer.GetWindowHeight())
+        static_cast<f32>(Self->PlatformLayer.GetWindowWidth()),
+        static_cast<f32>(Self->PlatformLayer.GetWindowHeight())
     };
 }
 
@@ -70,14 +70,14 @@ struct WindowRect {
 
 core::Vec2 Runtime::GameViewToWindow(core::Vec2 ViewPixels) const noexcept {
     const WindowRect Rect = PlaceInWindow(Self->ViewArea.value_or(GameViewArea{}), Self->PlatformLayer);
-    return Rect.Min + (ViewPixels * (Rect.Size / glm::max(Self->GetGameViewSizePixels(), core::Vec2{1.0f, 1.0f})));
+    return Rect.Min + (ViewPixels * (Rect.Size / glm::max(GetGameViewSizePixels(), core::Vec2{1.0f, 1.0f})));
 }
 
-std::optional<core::Vec2> Runtime::Impl::FindPointerInGameView(const platform::InputFrame& Input) const noexcept {
-    if (!Input.PointerPosition.has_value() || !ViewArea.has_value() || PlatformLayer.IsMouseLocked()) {
+std::optional<core::Vec2> Runtime::FindPointerInGameView(const platform::InputFrame& Input) const noexcept {
+    if (!Input.PointerPosition.has_value() || !Self->ViewArea.has_value() || Self->PlatformLayer.IsMouseLocked()) {
         return std::nullopt;
     }
-    const WindowRect Rect = PlaceInWindow(*ViewArea, PlatformLayer);
+    const WindowRect Rect = PlaceInWindow(*Self->ViewArea, Self->PlatformLayer);
     if (Rect.Size.x <= 0.0f || Rect.Size.y <= 0.0f) {
         return std::nullopt;
     }
@@ -85,17 +85,17 @@ std::optional<core::Vec2> Runtime::Impl::FindPointerInGameView(const platform::I
 }
 
 // The camera of the last drawn frame: the one the player aimed with. Needs no renderer.
-std::optional<render::CameraData> Runtime::Impl::FindDrawnCamera() const {
-    const auto* const Drawn = std::as_const(ActiveWorld).TryGetResource<world::DrawnCamera>();
-    if (Drawn == nullptr || !ActiveWorld.IsAlive(Drawn->Entity)) {
+std::optional<render::CameraData> Runtime::FindDrawnCamera() const {
+    const auto* const Drawn = std::as_const(Self->ActiveWorld).TryGetResource<world::DrawnCamera>();
+    if (Drawn == nullptr || !Self->ActiveWorld.IsAlive(Drawn->Entity)) {
         return std::nullopt;
     }
     const core::Vec2 ViewSize = GetGameViewSizePixels();
     return render_extract::MakeCameraData(*Drawn, ViewSize.x / ViewSize.y);
 }
 
-std::optional<platform::PointerState> Runtime::Impl::FindPointer(const platform::InputFrame& Input) const {
-    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.Injected)) {
+std::optional<platform::PointerState> Runtime::FindPointer(const platform::InputFrame& Input) const {
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         return std::nullopt;
     }
     const std::optional<core::Vec2> Pixels = FindPointerInGameView(Input);
@@ -114,7 +114,7 @@ std::optional<platform::PointerState> Runtime::Impl::FindPointer(const platform:
         .Pixels = *Pixels,
         .RayOrigin = Camera->WorldOrigin.Translated(core::DVec3{Ray.OriginOffset}),
         .RayDirection = Ray.Direction,
-        .OverUi = PointerOverUi,
+        .OverUi = Self->PointerOverUi,
     };
 }
 

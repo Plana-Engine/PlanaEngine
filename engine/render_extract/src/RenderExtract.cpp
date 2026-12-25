@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -142,7 +144,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     if (MeshLogicalPath.empty()) {
         return {};
     }
-    if (const asset::CookedModelEntry* DirectModel = Assets.FindCookedModel(MeshLogicalPath)) {
+    if (const asset::CookedModelEntry* DirectModel = Assets.FindModelPrefab(MeshLogicalPath)) {
         if (!DirectModel->SkeletonLogicalPath.empty()) {
             return DirectModel->SkeletonLogicalPath;
         }
@@ -150,7 +152,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     const usize Slash = MeshLogicalPath.rfind('/');
     if (Slash != std::string_view::npos && Slash > 0u) {
         const std::string_view Prefix = MeshLogicalPath.substr(0u, Slash);
-        if (const asset::CookedModelEntry* ParentModel = Assets.FindCookedModel(Prefix)) {
+        if (const asset::CookedModelEntry* ParentModel = Assets.FindModelPrefab(Prefix)) {
             for (const asset::CookedModelNodeDescription& Node : ParentModel->Nodes) {
                 if (Node.MeshLogicalPath == MeshLogicalPath && !Node.SkeletonLogicalPath.empty()) {
                     return Node.SkeletonLogicalPath;
@@ -738,14 +740,14 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
-            const asset::CookedModelEntry* CookedModel = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
-            if (CookedModel != nullptr && !CookedModel->SkeletonLogicalPath.empty()) {
+            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
+            if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
                 ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath.GetPath());
                 return;
             }
-            if (CookedModel != nullptr && !CookedModel->Nodes.empty()) {
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
                 u32 SubNodeIndex = 1u;
-                for (const asset::CookedModelNodeDescription& Node : CookedModel->Nodes) {
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
                     if (Node.MeshLogicalPath.empty()) {
                         ++SubNodeIndex;
                         continue;
@@ -1042,7 +1044,7 @@ void RecordMorphWeights(
 
 // Each mesh of the model once; the mesh itself when the path names one mesh.
 [[nodiscard]] std::vector<std::string_view> ListMeshPaths(const asset::AssetManager& Assets, std::string_view Path) {
-    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(Path);
+    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(Path);
     if (Model == nullptr || Model->Nodes.empty()) {
         return {Path};
     }
@@ -1174,7 +1176,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
     constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera/editor_camera.gltf";
     constexpr std::string_view EditorCameraFallbackMeshPath =
         "engine://editor/models/editor_camera/editor_camera.gltf/mesh_0";
-    const asset::CookedModelEntry* const CookedModel = Context.Assets.FindCookedModel(EditorCameraModelPath);
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
@@ -1196,8 +1198,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             BaseObject.WaitForAssetLoad = Context.WaitForAssets;
 
             std::vector<render::RenderObject> Parts;
-            if (CookedModel != nullptr && !CookedModel->Nodes.empty()) {
-                for (const asset::CookedModelNodeDescription& Node : CookedModel->Nodes) {
+            if (Prefab != nullptr && !Prefab->Nodes.empty()) {
+                for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
                     if (Node.MeshLogicalPath.empty()) {
                         continue;
                     }
@@ -1278,6 +1280,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1308,6 +1340,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
@@ -1459,10 +1492,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .LightSourceMeshes = Extractor.LightSourceMeshes,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     Scene.CameraExposure = Exposure;
@@ -1473,9 +1507,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Look.ApplyTo(Scene.PostProcess);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 

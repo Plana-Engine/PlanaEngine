@@ -34,6 +34,8 @@ struct EditorFieldItem {
     // Said in small letters at the right end of a header, such as the entity its values are saved on.
     std::string Note;
     std::string Value;
+    // The text style of an entity link's name.
+    std::string ValueStyle = "editor_body";
     // The number's unit ("m"), shown at the right end of its field.
     std::string Unit;
     std::string X;
@@ -41,6 +43,9 @@ struct EditorFieldItem {
     std::string Z;
     std::string W;
     bool Checked = false;
+    // An optional field's row has a tick that sets the field or leaves it unset.
+    bool IsOptional = false;
+    bool IsSet = false;
     f32 Fraction = 0.0f;
     // The name of the drawing that shows a color or keys; a click on it opens the value editor.
     std::string Drawing;
@@ -141,6 +146,8 @@ struct FieldRowSource {
     // The value's place in the owner's JSON, outermost key first; a list element is its index.
     std::vector<std::string> Path;
     core::Json Current;
+    // The field is optional and unset: Current is the value it starts from, and only the row's tick sets it.
+    bool Unset = false;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
@@ -158,6 +165,7 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_header"_id,
     "editor.field_text"_id,
     "editor.field_bool"_id,
+    "editor.field_set"_id,
     "editor.field_slider"_id,
     "editor.field_x"_id,
     "editor.field_y"_id,
@@ -168,6 +176,8 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_remove"_id,
     "editor.field_open"_id,
     "editor.field_key_add"_id,
+    "editor.field_entity"_id,
+    "editor.field_entity_pick"_id,
 };
 
 struct FieldRows {

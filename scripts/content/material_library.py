@@ -100,13 +100,16 @@ LIBRARY_BASES = (
         Variant("clean"), Variant("puddles", wet=0.95), Variant("dirty", dirt=0.45),
         Variant("worn", wear=0.5, dirt=0.2),
         Variant("painted_red", kind=PAINTED, wear=0.3, dirt=0.3, color=(0.22, 0.05, 0.035))), gain=(2.6, 2.6, 2.6)),
+    Base("concrete_paving", "granular_concrete", 2.4, MINERAL, (
+        Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5, dirt=0.2),
+        Variant("painted_red", kind=PAINTED, wear=0.3, dirt=0.2, color=(0.24, 0.055, 0.04))), gain=(1.95, 2.15, 2.6)),
     Base("plaster", "painted_plaster_wall", 2.0, MINERAL, (
         Variant("clean"), Variant("damp", wet=0.45, dirt=0.25), Variant("dirty", dirt=0.45),
         Variant("worn", wear=0.45, dirt=0.25),
         Variant("painted_mint", kind=PAINTED, wear=0.25, dirt=0.35, color=(0.27, 0.4, 0.34)))),
     Base("brick", "brick_wall_006", 3.0, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.75), Variant("sooty", dirt=0.65), Variant("worn", wear=0.5),
-        Variant("painted_white", kind=PAINTED, wear=0.3, dirt=0.35, color=(0.6, 0.58, 0.53)))),
+        Variant("painted_white", kind=PAINTED, wear=0.3, dirt=0.35, color=(0.6, 0.58, 0.53))), gain=(0.86, 1.06, 1.4)),
     Base("granite", "granite_tile_03", 1.8, MINERAL, (
         Variant("clean"), Variant("wet", wet=0.85), Variant("dirty", dirt=0.45), Variant("worn", wear=0.35))),
     Base("floor_tile", "interior_tiles", 1.9, MINERAL, (

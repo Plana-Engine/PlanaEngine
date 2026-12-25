@@ -1,5 +1,3 @@
-#include "plana/runtime/ParticleEffectEdits.h"
-
 #include <algorithm>
 #include <format>
 #include <optional>
@@ -14,10 +12,7 @@
 #include "plana/core/Json.h"
 #include "plana/particles/ParticleEffectPatch.h"
 #include "plana/particles/ParticleSimulation.h"
-#include "plana/platform/FileSystem.h"
-#include "plana/platform/FileWatcher.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/World.h"
 
 namespace plana::runtime {
 
@@ -37,8 +32,8 @@ namespace {
 
 }  // namespace
 
-core::Result<core::Json> ParticleEffectEdits::ReadFile(std::string_view Path, std::string& OutText) const {
-    core::Result<std::string> Text = Uses.Vfs.ReadText(Path);
+core::Result<core::Json> Runtime::Impl::ReadParticleFile(std::string_view Path, std::string& OutText) const {
+    core::Result<std::string> Text = Vfs.ReadText(Path);
     if (!Text) {
         return core::Fail(std::move(Text).error().WithContext("particle effect"));
     }
@@ -53,8 +48,8 @@ core::Result<core::Json> ParticleEffectEdits::ReadFile(std::string_view Path, st
     return *std::move(Root);
 }
 
-core::Result<ParticleEffectEdits::OpenEffect*> ParticleEffectEdits::Open(std::string_view Path) {
-    if (const auto Found = OpenEffects.find(Path); Found != OpenEffects.end()) {
+core::Result<Runtime::Impl::ParticleEdit*> Runtime::Impl::OpenParticleEdit(std::string_view Path) {
+    if (const auto Found = ParticleEdits.find(Path); Found != ParticleEdits.end()) {
         return &Found->second;
     }
     if (!Path.ends_with(core::ParticleEffectFileSuffix)) {
@@ -63,73 +58,78 @@ core::Result<ParticleEffectEdits::OpenEffect*> ParticleEffectEdits::Open(std::st
             std::format("'{}' is not a particle effect: they end in {}", Path, core::ParticleEffectFileSuffix)
         );
     }
-    OpenEffect Opened;
-    core::Result<core::Json> Root = ReadFile(Path, Opened.FileText);
+    ParticleEdit Opened;
+    core::Result<core::Json> Root = ReadParticleFile(Path, Opened.FileText);
     if (!Root) {
         return core::Fail(std::move(Root).error());
     }
     // The first read is what makes hot reload watch the file.
-    if (Uses.Particles.GetEffects().GetOrLoad(Path) == nullptr) {
+    if (Particles.GetEffects().GetOrLoad(Path) == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' cannot be played", Path));
     }
     Opened.FileRoot = *Root;
     Opened.Root = *std::move(Root);
-    return &OpenEffects.emplace(std::string(Path), std::move(Opened)).first->second;
+    return &ParticleEdits.emplace(std::string(Path), std::move(Opened)).first->second;
 }
 
-core::Result<void> ParticleEffectEdits::Show(std::string_view Path, const OpenEffect& Effect) {
-    auto* const Instances = Uses.ActiveWorld.TryGetResource<particles::ParticleInstances>();
+core::Result<void> Runtime::Impl::ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit) {
+    auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>();
     particles::ParticleInstances None;
-    return Uses.Particles.EditEffect(
+    return Particles.EditEffect(
         Instances != nullptr ? *Instances : None,
         Path,
-        Effect.HiddenEmitters.empty() ? Effect.Root : WithoutEmitters(Effect.Root, Effect.HiddenEmitters)
+        Edit.HiddenEmitters.empty() ? Edit.Root : WithoutEmitters(Edit.Root, Edit.HiddenEmitters)
     );
 }
 
-core::Result<void> ParticleEffectEdits::ReloadFile(std::string_view Path, const core::Json& Root) {
-    const auto Found = OpenEffects.find(Path);
-    if (Found != OpenEffects.end() && Found->second.IsUnsaved() && !(Root == Found->second.Root)) {
+core::Result<void> Runtime::Impl::ReloadParticleFile(std::string_view Path, const core::Json& Root) {
+    const auto Found = ParticleEdits.find(Path);
+    if (Found != ParticleEdits.end() && Found->second.IsUnsaved() && !(Root == Found->second.Root)) {
         return core::Fail(
             core::ErrorCode::Refused,
             "it has unsaved changes here; particle_reset drops them and takes the file"
         );
     }
-    if (core::Result<void> Reloaded = Uses.Particles.GetEffects().FromJson(Path, Root); !Reloaded) {
+    if (core::Result<void> Reloaded = Particles.GetEffects().FromJson(Path, Root); !Reloaded) {
         return Reloaded;
     }
-    if (Found != OpenEffects.end()) {
-        OpenEffects.erase(Found);
+    if (Found != ParticleEdits.end()) {
+        ParticleEdits.erase(Found);
     }
     return {};
 }
 
-core::Result<ParticleEffectState> ParticleEffectEdits::Read(std::string_view Path) const {
-    if (const auto Found = OpenEffects.find(Path); Found != OpenEffects.end()) {
-        const OpenEffect& Effect = Found->second;
+std::string Runtime::FindOpenParticleEffect() const {
+    const std::string& Open = Self->WatchedSceneLogicalPath;
+    return Open.ends_with(core::ParticleEffectFileSuffix) ? Open : std::string{};
+}
+
+core::Result<ParticleEffectState> Runtime::ReadParticleEffect(std::string_view Path) const {
+    if (const auto Found = Self->ParticleEdits.find(Path); Found != Self->ParticleEdits.end()) {
+        const Impl::ParticleEdit& Edit = Found->second;
         return ParticleEffectState{
-            .Root = Effect.Root,
-            .Unsaved = Effect.IsUnsaved(),
-            .HiddenEmitters = {Effect.HiddenEmitters.begin(), Effect.HiddenEmitters.end()},
+            .Root = Edit.Root,
+            .Unsaved = Edit.IsUnsaved(),
+            .HiddenEmitters = {Edit.HiddenEmitters.begin(), Edit.HiddenEmitters.end()},
         };
     }
     std::string Text;
-    core::Result<core::Json> Root = ReadFile(Path, Text);
+    core::Result<core::Json> Root = Self->ReadParticleFile(Path, Text);
     if (!Root) {
         return core::Fail(std::move(Root).error());
     }
     return ParticleEffectState{.Root = *std::move(Root)};
 }
 
-core::Result<void> ParticleEffectEdits::Edit(std::string_view Path, const core::Json& Root) {
+core::Result<void> Runtime::EditParticleEffect(std::string_view Path, const core::Json& Root) {
     if (const auto Parsed = particles::ParseParticleEffect(Root, Path); !Parsed) {
         return core::Fail(Parsed.error());
     }
-    core::Result<OpenEffect*> Effect = Open(Path);
-    if (!Effect) {
-        return core::Fail(std::move(Effect).error());
+    core::Result<Impl::ParticleEdit*> Edit = Self->OpenParticleEdit(Path);
+    if (!Edit) {
+        return core::Fail(std::move(Edit).error());
     }
-    OpenEffect& Target = **Effect;
+    Impl::ParticleEdit& Target = **Edit;
     Target.Root = Root;
     std::erase_if(Target.HiddenEmitters, [&Root](const std::string& Hidden) {
         return std::ranges::none_of(Root["emitters"].Elements(), [&Hidden](const core::Json& Emitter) {
@@ -139,39 +139,39 @@ core::Result<void> ParticleEffectEdits::Edit(std::string_view Path, const core::
     if (Target.HiddenEmitters.size() == Root["emitters"].Size()) {
         Target.HiddenEmitters.clear();
     }
-    return Show(Path, Target);
+    return Self->ShowParticleEdit(Path, Target);
 }
 
-core::Result<void> ParticleEffectEdits::Patch(std::string_view Path, const core::Json& Changes) {
-    const core::Result<ParticleEffectState> Current = Read(Path);
+core::Result<void> Runtime::PatchParticleEffect(std::string_view Path, const core::Json& Patch) {
+    const core::Result<ParticleEffectState> Current = ReadParticleEffect(Path);
     if (!Current) {
         return core::Fail(Current.error());
     }
-    const core::Result<core::Json> Patched = particles::PatchParticleEffect(Current->Root, Changes);
+    const core::Result<core::Json> Patched = particles::PatchParticleEffect(Current->Root, Patch);
     if (!Patched) {
         return core::Fail(Patched.error());
     }
-    return Edit(Path, *Patched);
+    return EditParticleEffect(Path, *Patched);
 }
 
-core::Result<void> ParticleEffectEdits::Revert(
+core::Result<void> Runtime::RevertParticleEffectEdit(
     std::string_view Path,
     const core::Json& Before,
     const core::Json& After
 ) {
-    const core::Result<ParticleEffectState> Current = Read(Path);
+    const core::Result<ParticleEffectState> Current = ReadParticleEffect(Path);
     if (!Current) {
         return core::Fail(Current.error());
     }
-    return Edit(Path, particles::RevertParticleEffectEdit(Before, After, Current->Root));
+    return EditParticleEffect(Path, particles::RevertParticleEffectEdit(Before, After, Current->Root));
 }
 
-core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_view TargetPath) {
-    core::Result<OpenEffect*> Opened = Open(Path);
+core::Result<void> Runtime::SaveParticleEffect(std::string_view Path, std::string_view TargetPath) {
+    core::Result<Impl::ParticleEdit*> Opened = Self->OpenParticleEdit(Path);
     if (!Opened) {
         return core::Fail(std::move(Opened).error());
     }
-    OpenEffect& Effect = **Opened;
+    Impl::ParticleEdit& Edit = **Opened;
     if (!TargetPath.ends_with(core::ParticleEffectFileSuffix)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -180,8 +180,8 @@ core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_
     }
     const bool OwnFile = TargetPath == Path;
     if (OwnFile) {
-        const core::Result<std::string> OnDisk = Uses.Vfs.ReadText(Path);
-        if (OnDisk && *OnDisk != Effect.FileText) {
+        const core::Result<std::string> OnDisk = Self->Vfs.ReadText(Path);
+        if (OnDisk && *OnDisk != Edit.FileText) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format(
@@ -192,78 +192,72 @@ core::Result<void> ParticleEffectEdits::Save(std::string_view Path, std::string_
             );
         }
     }
-    std::string Text = core::ToCanonicalJsonText(Effect.Root);
-    if (core::Result<void> Written = Uses.Vfs.WriteTextAtomic(TargetPath, Text); !Written) {
+    std::string Text = core::ToCanonicalJsonText(Edit.Root);
+    if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(TargetPath, Text); !Written) {
         return core::Fail(std::move(Written).error().WithContext("particle effect"));
     }
     if (!OwnFile) {
         return {};
     }
-    Effect.FileText = std::move(Text);
-    Effect.FileRoot = Effect.Root;
-    if (Uses.Config.EnableHotReload) {
-        WatchForHotReload(Uses.Watcher, Path, Uses.Vfs.LooseFilePath(Path));
+    Edit.FileText = std::move(Text);
+    Edit.FileRoot = Edit.Root;
+    if (Self->Config.EnableHotReload) {
+        WatchForHotReload(Self->Watcher, Path, Self->Vfs.LooseFilePath(Path));
     }
     return {};
 }
 
-core::Result<void> ParticleEffectEdits::Reset(std::string_view Path) {
-    const auto Found = OpenEffects.find(Path);
-    if (Found == OpenEffects.end()) {
+core::Result<void> Runtime::ResetParticleEffect(std::string_view Path) {
+    const auto Found = Self->ParticleEdits.find(Path);
+    if (Found == Self->ParticleEdits.end()) {
         return {};
     }
     std::string Text;
-    const core::Result<core::Json> Root = ReadFile(Path, Text);
+    const core::Result<core::Json> Root = Self->ReadParticleFile(Path, Text);
     if (!Root) {
         return core::Fail(Root.error());
     }
-    OpenEffects.erase(Found);
-    return Uses.Particles.GetEffects().FromJson(Path, *Root);
+    Self->ParticleEdits.erase(Found);
+    return Self->Particles.GetEffects().FromJson(Path, *Root);
 }
 
-void ParticleEffectEdits::Forget(std::string_view Path) {
-    if (const auto Found = OpenEffects.find(Path); Found != OpenEffects.end()) {
-        OpenEffects.erase(Found);
-    }
-}
-
-std::vector<std::string> ParticleEffectEdits::ListUnsaved() const {
+std::vector<std::string> Runtime::ListUnsavedParticleEffects() const {
     std::vector<std::string> Paths;
-    for (const auto& [Path, Effect] : OpenEffects) {
-        if (Effect.IsUnsaved()) {
+    for (const auto& [Path, Edit] : Self->ParticleEdits) {
+        if (Edit.IsUnsaved()) {
             Paths.push_back(Path);
         }
     }
     return Paths;
 }
 
-core::Json ParticleEffectEdits::DescribeUnsaved() const {
+core::Json Runtime::DescribeUnsavedParticleEffects() const {
     core::Json Effects = core::Json::MakeObject();
-    for (const auto& [Path, Effect] : OpenEffects) {
-        if (Effect.IsUnsaved()) {
-            Effects[Path] = Effect.Root;
+    for (const auto& [Path, Edit] : Self->ParticleEdits) {
+        if (Edit.IsUnsaved()) {
+            Effects[Path] = Edit.Root;
         }
     }
     return Effects;
 }
 
-std::vector<std::string> ParticleEffectEdits::RestoreUnsaved(const core::Json& Effects) {
+std::vector<std::string> Runtime::RestoreUnsavedParticleEffects(const core::Json& Effects) {
     std::vector<std::string> Problems;
     for (const auto& [Path, Effect] : Effects.Members()) {
-        if (const core::Result<void> Edited = Edit(Path, Effect); !Edited) {
+        if (const core::Result<void> Edited = EditParticleEffect(Path, Effect); !Edited) {
             Problems.push_back(std::format("unsaved changes to '{}': {}", Path, Edited.error().Message));
         }
     }
     return Problems;
 }
 
-core::Result<void> ParticleEffectEdits::HideEmitters(std::string_view Path, const std::vector<std::string>& Names) {
-    core::Result<OpenEffect*> Opened = Open(Path);
+core::Result<void> Runtime::HideParticleEmitters(std::string_view Path, const std::vector<std::string>& Names) {
+    core::Result<Impl::ParticleEdit*> Opened = Self->OpenParticleEdit(Path);
     if (!Opened) {
         return core::Fail(std::move(Opened).error());
     }
-    OpenEffect& Effect = **Opened;
-    const std::span<const core::Json> Emitters = std::as_const(Effect.Root)["emitters"].Elements();
+    Impl::ParticleEdit& Edit = **Opened;
+    const std::span<const core::Json> Emitters = std::as_const(Edit.Root)["emitters"].Elements();
     for (const std::string& Name : Names) {
         if (std::ranges::none_of(Emitters, [&Name](const core::Json& Emitter) {
                 return Emitter.StringOr("name") == Name;
@@ -275,21 +269,21 @@ core::Result<void> ParticleEffectEdits::HideEmitters(std::string_view Path, cons
     if (Hidden.size() == Emitters.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "at least one emitter has to stay shown");
     }
-    Effect.HiddenEmitters = std::move(Hidden);
-    return Show(Path, Effect);
+    Edit.HiddenEmitters = std::move(Hidden);
+    return Self->ShowParticleEdit(Path, Edit);
 }
 
-void ParticleEffectEdits::RestartAll() {
-    if (auto* const Instances = Uses.ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+void Runtime::RestartParticleEffects() {
+    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }
 }
 
-core::Json ParticleEffectEdits::DescribeValues() {
+core::Json Runtime::DescribeParticleEffectValues() {
     return particles::BuildParticleEffectSchema();
 }
 
-core::Json ParticleEffectEdits::KeyByName(const core::Json& Root) {
+core::Json Runtime::KeyParticleEffectByName(const core::Json& Root) {
     return particles::ToKeyedParticleEffect(Root);
 }
 

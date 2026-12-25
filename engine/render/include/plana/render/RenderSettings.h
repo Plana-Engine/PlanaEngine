@@ -117,7 +117,7 @@ struct RenderAmbientOcclusionSettings {
     f32 RadiusM = 0.75f;
     f32 FalloffRangeFraction = 0.6f;
     f32 PowerExponent = 1.6f;
-    u32 SliceCount = 2;
+    u32 SliceCount = 4;
     u32 StepsPerSlice = 4;
 };
 
@@ -148,7 +148,7 @@ struct RenderScreenEffectSettings {
 };
 
 struct RenderAdvancedSettings {
-    f32 SunShadowFilterScale = 1.25f;
+    f32 SunShadowFilterScale = 1.0f;
     f32 LocalShadowFilterScale = 1.0f;
 
     u32 ContactShadowSteps = 24;
@@ -158,6 +158,7 @@ struct RenderAdvancedSettings {
     f32 TaaCurrentWeight = 0.10f;
     f32 TaaMotionCurrentWeight = 0.25f;
     f32 TaaHistoryClampScale = 1.25f;
+    f32 TaaMotionSharpenStrength = 0.35f;
 
     u32 ScreenReflectionRefineSteps = 5;
     f32 ScreenReflectionEdgeFadeFraction = 0.08f;
@@ -260,6 +261,8 @@ struct ToonShadingParams {
     // How far ambient light on the face and hair is evened out: toward light from above, and toward the camera.
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;
+    // Share of the ramp's shadow color that the side away from the light may show at most.
+    f32 FarSideShadowRatio = 0.35f;
     f32 IndirectCameraPullBlend = 0.35f;
     f32 IndirectHeadSphericalBlend = 1.0f;
     f32 IndirectMaxSaturation = 0.45f;
@@ -339,7 +342,7 @@ struct RenderToonSettings {
 
 struct RenderLocalLightSettings {
     u32 MaxShadowedLights = 8;
-    u32 ShadowAtlasResolution = 2048;
+    u32 ShadowAtlasResolution = 4096;
 };
 
 struct RenderDecalSettings {
@@ -364,7 +367,7 @@ struct RenderVolumetricSettings {
     core::Vec3 AmbientRadianceNits{0.0f, 0.0f, 0.0f};
     f32 MaxDistanceM = 64.0f;
     u32 FroxelTileSizePixels = 8;
-    u32 FroxelSlices = 64;
+    u32 FroxelSlices = 48;
     f32 TemporalBlend = 0.85f;
     bool SpotBeamsEnabled = false;
     u32 BeamMaxLights = 8;

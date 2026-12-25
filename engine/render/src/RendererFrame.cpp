@@ -77,7 +77,6 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddProbeGiPasses(F);
     AddReflectionProbeCapturePasses(F);
     AddPrepassAndOcclusionPasses(F);
-    AddCustomNormalRoughnessPass(F);
     AddSunVisibilityPasses(F);
     AddPanelVisibilityPasses(F);
     AddGiLookupPass(F);

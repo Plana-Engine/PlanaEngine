@@ -39,6 +39,8 @@ struct EntityFields {
 struct PrefabInstanceInfo {
     EntityId Root{};
     core::PrefabPath Prefab;
+    // The uuid the entity has in the prefab file.
+    core::Uuid LocalUuid{};
     usize LiveInstanceCount = 0;
 };
 

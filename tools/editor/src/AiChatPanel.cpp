@@ -644,6 +644,14 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
 }
 
 void AiChatPanel::UpdateTurnRecording() {
+    for (const std::string& File : Commands.TakeFilesWrittenByPerson()) {
+        if (!OpenCodeCheckpoint.has_value()) {
+            continue;
+        }
+        if (const core::Result<void> Kept = agent::KeepPersonsFile(*OpenCodeCheckpoint, File); !Kept) {
+            PLANA_LOG_WARN("AI chat: {}", Kept.error().Message);
+        }
+    }
     const bool Busy = Chat.IsBusy();
     if (Busy && !TurnOpen) {
         BeginUndoTurn();
@@ -725,6 +733,22 @@ AiChatPanel::UndoTurn* AiChatPanel::TryGetTurnToUndo() {
         return HasWorldEdits(Turn) || Turn.Code.has_value();
     });
     return Found != UndoTurns.rend() ? &*Found : nullptr;
+}
+
+std::vector<std::string> AiChatPanel::ListFilesToUndo() {
+    const UndoTurn* const Turn = TryGetTurnToUndo();
+    std::vector<std::string> Files;
+    if (Turn == nullptr || !Turn->Code.has_value() || Turn->Code->HeadMoved || IsUnderNewerEdit(*Turn)) {
+        return Files;
+    }
+    for (const agent::AiChatChangedFile& File : Turn->Code->Changed) {
+        Files.push_back(
+            File.Origin == agent::AiChatFileOrigin::Missing
+                ? Shell.Translate("editor.dialog.undo_reply_deletes", {{"path", File.Path}})
+                : File.Path
+        );
+    }
+    return Files;
 }
 
 bool AiChatPanel::IsUnderNewerEdit(const UndoTurn& Turn) const {
@@ -937,9 +961,7 @@ void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
         std::exchange(Rebuilding, std::nullopt).value_or(agent::RebuildRestartOptions{});
     if (Build.ExitCode != 0) {
         EngineNotice = agent::BuildAiChatBuildFailedMessage(Build);
-    } else if (
-        Library != nullptr && !Build.EngineChanged && !Options.Fresh && !RuntimePtr->GetLoadedScenePath().empty()
-    ) {
+    } else if (Library != nullptr && !Build.EngineChanged && !Options.Fresh) {
         SwapBuild = std::move(Build);
     } else {
         RestartEngine(Options);
@@ -952,24 +974,23 @@ void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options) {
     }
 }
 
-bool AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
+bool AiChatPanel::SwapGameCode() {
     const agent::AiChatRebuildResult Build =
         std::exchange(SwapBuild, std::nullopt).value_or(agent::AiChatRebuildResult{});
     const auto Start = std::chrono::steady_clock::now();
-    const core::Result<std::vector<std::string>> Dropped = Library->Reload(*RuntimePtr);
-    if (!Dropped) {
-        EngineNotice = agent::BuildAiChatSwapFailedMessage(Dropped.error().Message);
+    const core::Result<std::vector<std::string>> Lost = Library->Reload(*RuntimePtr);
+    if (!Lost) {
+        EngineNotice = agent::BuildAiChatSwapFailedMessage(Lost.error().Message);
         return false;
     }
     const f64 SwapMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
-    Lost.insert(Lost.end(), Dropped->begin(), Dropped->end());
     PLANA_LOG_INFO(
         "Game code swapped in: build {:.1f} s, swap {:.0f} ms, {} dropped",
         Build.BuildSec,
         SwapMs,
-        Lost.size()
+        Lost->size()
     );
-    EngineNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
+    EngineNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, *Lost);
     return true;
 }
 
@@ -1060,6 +1081,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
     }
     PLANA_LOG_INFO("AI chat: quitting to restart '{}'", ExecutablePath);
     Chat.Stop();
+    Commands.KeepUnsavedEditsForNextRun();
     RuntimePtr->GetPlatform().RequestQuit();
     return true;
 }
@@ -1392,8 +1414,6 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         }
     } else if (Action.Action == "editor.chat_new"_id) {
         StartNewChat();
-    } else if (Action.Action == "editor.chat_undo"_id) {
-        UndoLastReply();
     } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);

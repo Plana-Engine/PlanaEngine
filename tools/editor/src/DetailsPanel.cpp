@@ -8,6 +8,7 @@
 
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EntityLinkPicker.h"
 #include "EntityRows.h"
 #include "ValueEditor.h"
 #include "plana/asset/AssetManager.h"
@@ -36,7 +37,7 @@ namespace {
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
@@ -61,7 +62,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
 // with entity_inspect.
 bool IsEditedByPeople(const world::IComponentPool& Pool) {
     const std::vector<core::FieldDescriptor>& Fields = Pool.GetTypeDescriptor().Fields;
-    return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
+    return Pool.IsEditable() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
 // The cooked materials the entity and the entities under it draw with, in the order found.
@@ -173,6 +174,7 @@ void DetailsPanel::Update() {
             Pool->GetRaw(SelectedEntity),
             Sections
         );
+        ShowEntityLinks(Editor, Shown, First);
         MarkUnsavedFields(Editor, Shown, First);
     }
     AddMaterialRows(Shown);

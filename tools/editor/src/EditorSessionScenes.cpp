@@ -17,7 +17,6 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -155,7 +154,7 @@ void EditorSession::ImplState::PickScene(const std::string& ScenePath) {
         AskToReopenInGame(ScenePath, std::move(Module));
         return;
     }
-    AskAboutUnsaved(false, [this, ScenePath] {
+    AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this, ScenePath] {
         ShowFailure(LoadSceneAndResetSelection(ScenePath));
     });
 }
@@ -231,17 +230,11 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     if (ChatPanel == nullptr || !ChatPanel->IsSwapReady()) {
         return;
     }
-    // The world is made again: entities keep their uuids, not their ids, and tuning comes from its files.
+    // The world is made again: entities keep their uuids, not their ids.
     const std::vector<core::Uuid> Selected = ListSelectedIds();
-    std::vector<std::string> Unsaved;
-    Unsaved.reserve(Editor.DirtyTuningDomains.size());
-    for (const std::string& Domain : Editor.DirtyTuningDomains) {
-        Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
-    }
-    if (!ChatPanel->SwapGameCode(std::move(Unsaved))) {
+    if (!ChatPanel->SwapGameCode()) {
         return;
     }
-    Editor.DirtyTuningDomains.clear();
     ShowDefaultEditorGuides(*Editor.RuntimePtr);
     SelectIds(Selected);
 }
@@ -299,7 +292,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
         return Editor.Translate("editor.status.no_scene_file");
     }
     if (Editor.RuntimePtr->GetVfs().Exists(Path) && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), Path)) {
+        !std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), Path)) {
         return Editor.Translate("editor.status.scene_unchanged", {{"path", Path}});
     }
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save");
@@ -308,6 +301,21 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
     }
     return Editor.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}}) +
         ListSavedPrefabs(Editor.Shell, *Saved);
+}
+
+std::string EditorSession::ImplState::MakeNewScenePath() const {
+    const std::string_view Mount = GetNewFileMount();
+    std::string Path = std::format("{}://scenes/untitled.scene.json", Mount);
+    for (u32 Number = 2; Editor.RuntimePtr->GetVfs().Exists(Path); ++Number) {
+        Path = std::format("{}://scenes/untitled_{}.scene.json", Mount, Number);
+    }
+    return Path;
+}
+
+void EditorSession::ImplState::SaveMaterials() {
+    for (const std::string& Path : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Materials) {
+        Editor.RunAsPerson("material_save", {{"path", Path}});
+    }
 }
 
 core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path) {
@@ -320,9 +328,10 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
     if (!Saved) {
         return core::Fail(Saved.error());
     }
-    // The new file has the changes now; the one left behind keeps what it had.
-    if (std::ranges::contains(Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved(), LeftPath)) {
-        Editor.RunAsPerson("particle_reset", {{"path", LeftPath}});
+    // The new file has the changes now; the one left behind keeps what it had. No undo step: undo would put the changes
+    // back into the file that is no longer open.
+    if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
+        ShowFailure(Editor.RuntimePtr->ResetParticleEffect(LeftPath));
     }
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
     const std::vector<core::Uuid> Selected = ListSelectedIds();
@@ -351,7 +360,7 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
 
 void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
-    for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
+    for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
             Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
             return;
@@ -361,13 +370,8 @@ void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) 
 
     std::string TuningWarning;
     u32 SavedTuningCount = 0;
-    for (const world::TuningSlot& Slot : Editor.RuntimePtr->GetWorld().GetTunings()) {
-        const std::string Name(Slot.Name);
-        if (!Editor.DirtyTuningDomains.contains(Name)) {
-            continue;
-        }
+    for (const std::string& Name : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Tunings) {
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Name}})) {
-            Editor.DirtyTuningDomains.erase(Name);
             ++SavedTuningCount;
         } else if (TuningWarning.empty()) {
             TuningWarning = std::format("{} ({})", Name, Saved.error().Message);

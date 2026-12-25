@@ -198,6 +198,24 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description).has_value()
     );
 
+    const plana::core::Result<MaterialBinaryDescription> Relief = plana::asset::ApplyMaterialRuleFields(
+        plana::core::Json{{"relief_depth_m", 0.012}},
+        MaterialBinaryDescription{}
+    );
+    REQUIRE(Relief.has_value());
+    CHECK(Relief->ReliefDepthM == 0.012f);
+    CHECK(plana::asset::DescribeMaterialRuleFields(*Relief).Contains("relief_depth_m"));
+    // The alpha of the albedo cannot be coverage and height at once, also when a later rule changes only the other
+    // field.
+    for (const plana::core::Json& Rule : {
+             plana::core::Json{{"alpha_mode", "Mask"}},
+             plana::core::Json{{"alpha_mode", "Blend"}},
+             plana::core::Json{{"shading_model", "Toon"}},
+             plana::core::Json{{"relief_depth_m", -0.01}},
+         }) {
+        CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(Rule, *Relief).has_value());
+    }
+
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"base_color", {1.0, 0.5}}}, Description).has_value()
     );
@@ -731,9 +749,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
-    const plana::asset::CookedModelEntry* CookedModel = Assets.FindCookedModel("engine://models/test_kit");
-    REQUIRE(CookedModel != nullptr);
-    REQUIRE(CookedModel->Nodes.size() == 2);
+    const plana::asset::CookedModelEntry* Prefab = Assets.FindModelPrefab("engine://models/test_kit");
+    REQUIRE(Prefab != nullptr);
+    REQUIRE(Prefab->Nodes.size() == 2);
 
     const std::string ResolvedMeshFile = Assets.ResolveCookedPath("engine://models/test_kit/mesh_1");
     REQUIRE(!ResolvedMeshFile.empty());
@@ -1257,7 +1275,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
     CHECK(Assets.ResolveCookedPath("engine://models/kit/avatar") == "cooked/kit.avatar.json");
-    const plana::asset::CookedModelEntry* Kit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* Kit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(Kit != nullptr);
     CHECK(Kit->AnimationLogicalPaths == std::vector<std::string>{"engine://models/kit/anim_Idle"});
     REQUIRE(Kit->Nodes.size() == 2u);
@@ -1303,7 +1321,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
     REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));
     REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
-    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindCookedModel("engine://models/kit");
+    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindModelPrefab("engine://models/kit");
     REQUIRE(RecookedKit != nullptr);
     CHECK(RecookedKit != Kit);
     CHECK(RecookedKit->SkeletonLogicalPath == "engine://models/kit/skeleton_v2");

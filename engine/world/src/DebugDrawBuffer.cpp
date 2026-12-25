@@ -15,26 +15,34 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
         core::TypeBuilder<Self>("Which debug lines the viewport draws")
             .Field("WorldOriginAxes", &Self::WorldOriginAxes)
             .Describe("RGB axes at the world origin (0,0,0)")
+            .ViewOption()
             .Field("PhysicsColliders", &Self::PhysicsColliders)
             .Describe("Jolt collider wireframes")
+            .ViewOption()
             .Field("PhysicsContacts", &Self::PhysicsContacts)
             .Describe("Jolt collision contact points and normals")
+            .ViewOption()
             .Field("PhysicsVelocities", &Self::PhysicsVelocities)
             .Describe("Linear velocity vectors of dynamic bodies and characters")
+            .ViewOption()
             .Field("HumanoidSkeleton", &Self::HumanoidSkeleton)
             .Describe("Humanoid skeleton joints, bone sockets and foot IK probes")
+            .ViewOption()
             .Field("Locomotion", &Self::Locomotion)
             .Describe(
                 "Each character's move input, predicted and playing motion matching paths, body offset from the "
                 "capsule, pinned feet and foot IK targets"
             )
+            .ViewOption()
             .Field("PlayerStarts", &Self::PlayerStarts)
             .Describe(
-                "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
+                "Each PlayerStart as the capsule of a character starting there (the default CharacterController size) "
                 "and an arrow toward its facing"
             )
+            .ViewOption()
             .Field("Cameras", &Self::Cameras)
             .Describe("Each scene camera as a preview camera mesh while editing")
+            .ViewOption()
             .Build();
     return Descriptor;
 }

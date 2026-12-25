@@ -48,14 +48,17 @@ void EditorSession::ImplState::PlaceViewport() {
 void EditorSession::ImplState::UpdateViewportHint() {
     EditorShellResource& State = Editor.Shell.GetResource();
     const EditorPlayState Play = CurrentPlayState();
-    if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
+    const bool PicksEntity = EntityLinks.IsWaitingForClick();
+    if (PicksEntity) {
+        State.ViewportHint = "editor.viewport.pick_entity";
+    } else if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
         State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
     } else if (IsSequenceCameraUsed()) {
         State.ViewportHint = "editor.viewport.sequence";
     } else {
         State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
     }
-    State.ViewportHintStyle = ViewportFocused ? "editor_body" : "editor_muted";
+    State.ViewportHintStyle = ViewportFocused || PicksEntity ? "editor_body" : "editor_muted";
     switch (Play) {
         case EditorPlayState::Playing:
             State.ViewportFrame = "editor_view_playing";
@@ -106,6 +109,45 @@ void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& I
     }
     if (!Editor.RuntimePtr->GetPlatform().HasWindowFocus() || IsTyping()) {
         ViewportFocused = false;
+    }
+}
+
+std::optional<core::WorldPosition64> EditorSession::ImplState::FindOrbitPivot() const {
+    if (const std::optional<runtime::EntityBounds> Selected = MeasureSelectedBounds()) {
+        return core::WorldPosition64(Selected->GetCenter());
+    }
+    return FindViewportPoint(*Editor.RuntimePtr, 0.0f, 0.0f);
+}
+
+// The mouse moves the viewer camera as in Unreal's viewport; the runtime flies it while the right button is held.
+void EditorSession::ImplState::UpdateViewportCamera(const platform::InputFrame& Input) {
+    using platform::KeyCode;
+    const bool CanMove = IsViewerCameraUsed();
+    if (!CanMove || !Input.IsKeyDown(KeyCode::MouseLeft)) {
+        OrbitPivot.reset();
+    }
+    PanningCamera = PanningCamera && CanMove && Input.IsKeyDown(KeyCode::MouseMiddle);
+    if (!CanMove) {
+        return;
+    }
+    const bool RightDown = Input.IsKeyDown(KeyCode::MouseRight);
+    if (RightDown && ViewportFocused) {
+        Editor.RuntimePtr->ScaleViewerCameraSpeed(Input.ScrollDelta);
+    }
+    if (IsPointerOnViewport()) {
+        const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
+        if (Alt && !RightDown && Input.WasKeyPressed(KeyCode::MouseLeft)) {
+            OrbitPivot = FindOrbitPivot();
+        }
+        PanningCamera = PanningCamera || Input.WasKeyPressed(KeyCode::MouseMiddle);
+        if (!RightDown) {
+            Editor.RuntimePtr->ZoomViewerCamera(Input.ScrollDelta);
+        }
+    }
+    if (OrbitPivot.has_value()) {
+        Editor.RuntimePtr->OrbitViewerCamera(*OrbitPivot, Input.LookDelta);
+    } else if (PanningCamera) {
+        Editor.RuntimePtr->PanViewerCamera(Input.LookDelta);
     }
 }
 

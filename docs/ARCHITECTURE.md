@@ -125,7 +125,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.1 `plana::core`
 - **잡 풀 둘**: 프레임 작업은 `Jobs`, 에셋 로드는 `BackgroundJobs`에서 돕니다.
   기다리는 스레드가 같은 풀의 일을 대신 하므로, 긴 디코드를 프레임 풀에 넣으면 그 프레임이 늦어집니다.
-- **리플렉션**: 직렬화, Inspector, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
+- **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
   색 필드는 `LinearColor()`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
 - **로그**: 엔진은 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 호출이 아니라 모듈의 `CMakeLists.txt`(`PLANA_LOG_CATEGORY`)가 정합니다.
 - **예외 없음** (AGENTS.md 규칙 `exception-boundary`): 예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없습니다.
@@ -147,9 +147,14 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   레이 트레이싱이 없으면 화면 안의 반사와 IBL만 남습니다.
   해 그림자는 같은 레이 장면으로 픽셀마다 광선 하나를 쏘아 구합니다.
   레이 트레이싱이나 TAA가 없는 화면, Toon과 반투명 표면, 안개와 파티클은 캐스케이드 그림자 맵을 읽습니다.
+  Toon 캐릭터는 자기 그림자를 그림자 맵에서 받지 않습니다.
+  얼룩이 지기 때문이고, 대신 빛을 등진 면을 램프의 그늘색보다 어둡게 칠합니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://tuning/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
+  한 구역의 룩은 `PostProcessVolume` 엔티티입니다.
+  카메라의 `PostProcess`가 바탕이고, 볼륨은 값을 적은 항목만 우선순위 순서로 덮으며, 결과는 컴포넌트에 쓰지 않고 렌더러에만 넘깁니다.
+  볼륨에 `Exposure`의 EV100이 없는 것은 의도한 것입니다: 조명에 곱해지는 값이라 구역 경계에서 바뀌면 TAA와 자동 노출이 쌓아 둔 값이 틀어지므로, 구역의 밝기는 노출 보정으로 바꿉니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
   Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `tuning/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
@@ -176,7 +181,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
-  되감기 키프레임만은 다시 만들 수 없는 SDK 상태(Jolt 바디·캐릭터, 내비 메시, 애니메이션 캐시)를 각 모듈의 `CaptureSnapshot`으로 함께 저장합니다.
+  틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::CaptureSnapshot`이 전부 자동으로 담습니다.
+  World에 둘 수 없는 SDK 상태(Jolt)는 서비스가 `CaptureSnapshot`/`RestoreSnapshot`을 제공하면 함께 담깁니다.
+  둘 다 아닌 서비스를 시스템의 `Writes<>`에 적으면 컴파일되지 않습니다.
+  파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 타입에 `OutsideSimulation`을 적어 예외가 됩니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
   `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
@@ -191,7 +199,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   게임은 엔티티를 프리팹으로만 만들고, 디스폰은 `ChildOf` 자손을 함께 지웁니다.
   엔진 상태 컴포넌트(`*RuntimeComponent`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없습니다: 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아채야 호출 순서가 숨지 않고 리플레이가 맞습니다.
-- **튜닝** (`world::TuningResource`): 기본값은 코드에만 있고, 설정 파일은 기본값과 다른 필드만 담으며 없어도 됩니다.
+- **튜닝** (`world::TuningResource`): 기본값은 코드에만 있고, 튜닝 파일은 기본값과 다른 필드만 담으며 없어도 됩니다.
   바꾸는 길은 `Runtime::PatchTuning`·`ReplaceTuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
@@ -235,6 +243,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`HumanoidBoneId`)입니다.
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
   쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `humanoid_bones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
+  리타깃은 관절 각도를 그대로 옮기므로, 옷이나 골반이 어깨보다 넓어 손이 몸을 뚫는 모델은 같은 파일의 `arm_spread_deg`로 팔을 벌립니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacleComponent`로 따로 둡니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
@@ -366,13 +375,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   리플레이는 씬 시작부터, 되감기는 플레이 중 게임 시간 몇 초마다 메모리에 남긴 키프레임 중 목표 직전 것부터 돌리고, 맞는 키프레임이 없거나 복원이 거절되면 씬 시작부터 돌립니다.
   씬 시작은 씬 파일에 저장 안 된 편집, 게임이나 Fast Restart가 불러온 세이브, 열려 있던 UI 화면, 첫 틱을 기다리던 요청을 더한 상태입니다.
   플레이어의 그래픽 품질은 되돌리지 않습니다: 그 플레이가 아니라 플레이어의 설정입니다.
-  키프레임은 씬 시작부터 다시 돌린 결과와 같아야 하므로, 다시 돌릴 수 없는 변경(플레이 중 편집, 핫 리로드) 뒤와 래그돌·시퀀스·내비 메시 재빌드가 도는 동안에는 남기지 않습니다.
+  키프레임은 씬 시작부터 다시 돌린 결과와 같아야 하므로, 다시 돌릴 수 없는 변경(플레이 중 편집, 핫 리로드) 뒤와 래그돌·시퀀스가 도는 동안에는 남기지 않습니다.
   개수가 상한을 넘으면 하나 걸러 버리고 간격을 두 배로 늘려, 긴 플레이도 메모리가 일정합니다.
-  키프레임은 `World::CaptureSnapshot`(엔티티 할당 상태·컴포넌트 풀·복사할 수 있는 리소스·요청 큐)과 물리·애니메이션·내비게이션 모듈의 스냅샷을 함께 담습니다.
+  키프레임은 `World::CaptureSnapshot`(엔티티 할당 상태·컴포넌트 풀·리소스·요청 큐·물리 상태) 하나로 담습니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
-- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키, 안 쓰는 에이전트 엔진을 끄는 시간)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
 - **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
   컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
@@ -384,6 +393,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   AI가 일하는 중에 생긴 경고·에러는 MCP 도구 응답에 함께 싣고, 쉬는 중에는 바뀐 파일(에셋, 셰이더, JSON)이 반영되지 못했을 때만 엔진이 먼저 말을 겁니다.
   채팅의 에이전트는 엔진의 에이전트 서버에 MCP over HTTP로 바로 붙고(요청마다 토큰, 웹 페이지의 요청은 거절), 저장소에서 연 에이전트 세션은 중계 `scripts/dev/plana_mcp.py`로 붙습니다.
   어느 쪽이든 세션 하나가 엔진 하나를 점유합니다.
+  중계가 창 없이 따로 띄운 엔진은 세션이 끝나거나 정한 시간(Editor Preferences) 동안 도구 호출이 없으면 중계가 끕니다: MCP에는 에이전트의 작업이 끝났다는 신호가 없습니다.
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
@@ -454,8 +464,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
-| 배포본 만들기·공개 | 사용자가 받는 파일이 main에서 바뀔 때마다 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
-| 잘못 나간 배포본 되돌리기 | main에서 되돌린 뒤 `Release`를 수동 실행 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
+| 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
+| 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
 | 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
@@ -465,7 +475,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
-PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images`와 `GOLDEN64` 로그 줄로 남깁니다.
+PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*`와 `GOLDEN64` 로그 줄로 남깁니다.
 
 ---
 

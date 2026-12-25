@@ -740,7 +740,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    Sim.TickDeltaSec = FixedDeltaSec;
+    Sim.Carried.TickDeltaSec = FixedDeltaSec;
     Sim.Synced.emplace(TargetWorld);
 
     ApplyStartedRagdolls(Sim, TargetWorld);
@@ -994,15 +994,15 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     Sim.JobAdapter.WaitForDispatchedJobs();
     WarnNearCapacity(Sim, Impl->Config, Error);
 
-    Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
-    for (CollisionMessage& Contact : Sim.LastContacts) {
+    Sim.Carried.LastContacts = Sim.ContactCollector.DrainSortedEvents();
+    for (CollisionMessage& Contact : Sim.Carried.LastContacts) {
         Contact.EntityA.Id = TargetWorld.GetUuid(Contact.EntityA.Entity);
         Contact.EntityB.Id = TargetWorld.GetUuid(Contact.EntityB.Entity);
         TargetWorld.WriteMessage(Contact);
     }
     UpdateSensors(*Impl, Sim, TargetWorld);
     Sim.LastStepDurationMs = StepTimer.ElapsedMs();
-    ++Sim.StepsExecuted;
+    ++Sim.Carried.StepsExecuted;
 }
 
 void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
@@ -1013,7 +1013,7 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
     JoltSimulationState& Sim = *Impl->Sim;
 
     SyncCharactersToWorld(Sim, TargetWorld);
-    SyncRagdollsToWorld(*this, Sim, TargetWorld, Sim.TickDeltaSec);
+    SyncRagdollsToWorld(*this, Sim, TargetWorld, Sim.Carried.TickDeltaSec);
 
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 

@@ -34,7 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
-    RegisterSoundSettingsTypes(TargetWorld);
+    RegisterSoundTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
@@ -53,7 +53,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
 }
 
 Runtime::Runtime()
-    : Self(std::make_unique<Impl>(*this, RuntimeConfig{}, nullptr)) {
+    : Self(std::make_unique<Impl>(RuntimeConfig{}, nullptr)) {
     RegisterEngineComponents(Self->ActiveWorld);
 }
 
@@ -68,7 +68,7 @@ bool Runtime::IsInitialized() const noexcept {
 void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
     Self->FreeCameraEnabled = Enabled;
     if (auto* const Drawn = Self->ActiveWorld.TryGetResource<gameplay::DrawnCameraInput>()) {
-        Drawn->FreeFlyMovesPerFrame = Self->FreeFlyMovesPerFrame();
+        Drawn->FreeFlyMovesPerFrame = FreeFlyMovesPerFrame();
     }
 }
 
@@ -86,27 +86,27 @@ ViewerCameraInfo Runtime::GetViewerCameraInfo() const noexcept {
     };
 }
 
-void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
-    platform::Platform& PlatformRef = PlatformLayer;
-    if (Config.Mode == RuntimeMode::Headless) {
+void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
+    platform::Platform& PlatformRef = Self->PlatformLayer;
+    if (Self->Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock = gameplay::WantsMouseLock(ActiveWorld) && !SimulationInputSuppressed &&
-        !ViewerCamera.Enabled && !Owner.IsGamePaused() && !UiTakesAllInput;
+    const bool RigWantsLock = gameplay::WantsMouseLock(Self->ActiveWorld) && !Self->SimulationInputSuppressed &&
+        !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             PlatformRef.UnlockMouse();
         }
         return;
     }
-    if (!RigWantsLock || !FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
     if (!PlatformRef.LockMouse()) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
-    TakenKeys.Add(platform::KeyCode::MouseLeft);
+    Self->TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
@@ -126,7 +126,7 @@ core::Result<void> Runtime::SendRecordedRequest(std::string_view TypeName, const
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    Self->RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -150,8 +150,8 @@ bool Runtime::IsGamePaused() const noexcept {
     return State != nullptr && State->IsPaused();
 }
 
-bool Runtime::Impl::IsTimeHeld() const noexcept {
-    return SimulationPaused || Owner.IsGamePaused();
+bool Runtime::IsTimeHeld() const noexcept {
+    return Self->SimulationPaused || IsGamePaused();
 }
 
 void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept {
@@ -160,6 +160,15 @@ void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrid
 
 std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides() const noexcept {
     return Self->MaterialOverrides;
+}
+
+void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
+    Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {
+    const auto Found = Self->SavedMaterialLooks.find(MaterialPath);
+    return Found != Self->SavedMaterialLooks.end() ? Found->second : core::Json{};
 }
 
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
@@ -224,14 +233,6 @@ asset::AssetManager& Runtime::GetAssetManager() noexcept {
 
 const asset::AssetManager& Runtime::GetAssetManager() const noexcept {
     return Self->Assets;
-}
-
-ParticleEffectEdits& Runtime::GetParticleEffectEdits() noexcept {
-    return Self->ParticleEdits;
-}
-
-const ParticleEffectEdits& Runtime::GetParticleEffectEdits() const noexcept {
-    return Self->ParticleEdits;
 }
 
 world::World& Runtime::GetWorld() noexcept {
@@ -363,7 +364,7 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
-    Self->UpdateActiveCamera();
+    UpdateActiveCamera();
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
     CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
@@ -373,7 +374,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
-    const core::Result<void> Extracted = Self->RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    const core::Result<void> Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
     if (!Extracted) {
         PLANA_LOG_ERROR("The world was not extracted for a capture: {}", Extracted.error().Message);
     }
@@ -382,22 +383,22 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
-core::Result<void> Runtime::Impl::PrepareCapture(bool WaitForAssets) {
-    if (!Owner.IsGraphicsActive()) {
+core::Result<void> Runtime::PrepareCapture(bool WaitForAssets) {
+    if (!IsGraphicsActive()) {
         return core::Fail(core::ErrorCode::Unsupported, "a capture needs a runtime that renders");
     }
     return RerunAnimationStage(WaitForAssets);
 }
 
-core::Result<void> Runtime::Impl::CaptureDrawnFrame(render::ImageRgba8& OutImage, render::CaptureSource Source) {
-    core::Result<render::FrameDraw> Frame = RendererLayer->RenderFrame(true, Source);
+core::Result<void> Runtime::CaptureDrawnFrame(render::ImageRgba8& OutImage, render::CaptureSource Source) {
+    core::Result<render::FrameDraw> Frame = Self->RendererLayer->RenderFrame(true, Source);
     if (!Frame) {
         return core::Fail(std::move(Frame).error());
     }
     if (*Frame == render::FrameDraw::Skipped) {
         return core::Fail(core::ErrorCode::Refused, "the window is minimized or changing size, so nothing was drawn");
     }
-    if (!RendererLayer->ReadLastFrameImage(OutImage)) {
+    if (!Self->RendererLayer->ReadLastFrameImage(OutImage)) {
         return core::Fail(core::ErrorCode::DeviceLost, "the drawn image was not read back from the GPU");
     }
     return {};
@@ -408,7 +409,7 @@ core::Result<void> Runtime::RenderAndCaptureOffscreen(
     bool WaitForAssets,
     render::CaptureSource Source
 ) {
-    if (core::Result<void> Ready = Self->PrepareCapture(WaitForAssets); !Ready) {
+    if (core::Result<void> Ready = PrepareCapture(WaitForAssets); !Ready) {
         return Ready;
     }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
@@ -416,19 +417,19 @@ core::Result<void> Runtime::RenderAndCaptureOffscreen(
         Scene.PostProcess.ForceInstantExposure = true;
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
-    Self->RunCaptureHooksAndUi();
-    return Self->CaptureDrawnFrame(OutImage, Source);
+    RunCaptureHooksAndUi();
+    return CaptureDrawnFrame(OutImage, Source);
 }
 
-void Runtime::Impl::RunCaptureHooksAndUi() {
-    if (InRenderSync) {
+void Runtime::RunCaptureHooksAndUi() {
+    if (Self->InRenderSync) {
         return;
     }
     const FrameContext CaptureContext{
-        .FrameIndex = Stats.FramesExecuted,
-        .SimTick = Stats.SimTicksExecuted,
-        .FixedDeltaSec = Config.GetFixedTimestepSec(),
-        .FrameDeltaSec = Config.GetFixedTimestepSec(),
+        .FrameIndex = Self->Stats.FramesExecuted,
+        .SimTick = Self->Stats.SimTicksExecuted,
+        .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
+        .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
     };
     RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
@@ -436,19 +437,19 @@ void Runtime::Impl::RunCaptureHooksAndUi() {
 }
 
 core::Result<void> Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
-    if (core::Result<void> Ready = Self->PrepareCapture(true); !Ready) {
+    if (core::Result<void> Ready = PrepareCapture(true); !Ready) {
         return Ready;
     }
     render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     render::RenderScene Shown = BuildWorldRenderScene({.WaitForAssets = true});
-    return Self->CaptureSettled(OutImage, std::move(Still), std::move(Shown), Impl::CaptureUi::Shown);
+    return CaptureSettled(OutImage, std::move(Still), std::move(Shown), CaptureUi::Shown);
 }
 
 core::Result<void> Runtime::RenderAndCaptureFromView(
     render::ImageRgba8& OutImage,
     const world::TransformComponent& View
 ) {
-    if (core::Result<void> Ready = Self->PrepareCapture(true); !Ready) {
+    if (core::Result<void> Ready = PrepareCapture(true); !Ready) {
         return Ready;
     }
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
@@ -459,20 +460,20 @@ core::Result<void> Runtime::RenderAndCaptureFromView(
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
     render::RenderScene Shown = Scene;
-    return Self->CaptureSettled(OutImage, std::move(Scene), std::move(Shown), Impl::CaptureUi::Hidden);
+    return CaptureSettled(OutImage, std::move(Scene), std::move(Shown), CaptureUi::Hidden);
 }
 
 // The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and it is taken once the
 // renderer has settled. The next live frame is a cut back.
-core::Result<void> Runtime::Impl::CaptureSettled(
+core::Result<void> Runtime::CaptureSettled(
     render::ImageRgba8& OutImage,
     render::RenderScene Still,
     render::RenderScene Shown,
-    CaptureUi UiInImage
+    CaptureUi Ui
 ) {
     constexpr u64 CaptureCutSalt = 0x9E3779B97F4A7C15ULL;
-    const u64 CutKey = ++CapturesTaken * CaptureCutSalt;
-    render::Renderer& Target = *RendererLayer;
+    const u64 CutKey = ++Self->CapturesTaken * CaptureCutSalt;
+    render::Renderer& Target = *Self->RendererLayer;
     for (render::RenderScene* const Scene : {&Still, &Shown}) {
         Scene->CameraCutKey = CutKey;
         Scene->PostProcess.ForceInstantExposure = true;
@@ -487,7 +488,7 @@ core::Result<void> Runtime::Impl::CaptureSettled(
     } while (FramesDrawn + 1u < Target.CountSettleFrames());
     Target.SetRenderScene(std::move(Shown));
     // Every frame uses up the UI it is given, so the UI is drawn for the captured frame, after the settling ones.
-    if (UiInImage == CaptureUi::Shown) {
+    if (Ui == CaptureUi::Shown) {
         RunCaptureHooksAndUi();
     } else {
         Target.SetUiDrawList(render::UiDrawLayer::Game, {});
@@ -556,18 +557,18 @@ core::Result<RuntimeStats> Runtime::Run() {
     return Self->Stats;
 }
 
-void Runtime::Impl::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
-    const bool WasInRenderSync = InRenderSync;
+void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
+    const bool WasInRenderSync = Self->InRenderSync;
     if (Point == FrameHookPoint::BeforeRender) {
-        InRenderSync = true;
+        Self->InRenderSync = true;
     }
-    const std::vector<FrameHookEntry> Copy = FrameHooks;
-    for (const FrameHookEntry& Entry : Copy) {
+    const std::vector<Impl::FrameHookEntry> Copy = Self->FrameHooks;
+    for (const Impl::FrameHookEntry& Entry : Copy) {
         if (Entry.Point == Point && Entry.Hook) {
             Entry.Hook(Context);
         }
     }
-    InRenderSync = WasInRenderSync;
+    Self->InRenderSync = WasInRenderSync;
 }
 
 }  // namespace plana::runtime

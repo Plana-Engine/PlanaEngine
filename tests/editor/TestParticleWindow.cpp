@@ -25,7 +25,6 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 
@@ -77,12 +76,12 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
 struct PanelRows {
     editor::EditorShell Shell;
     editor::ParticlePanel Panel{Shell};
-    core::Json Effect = runtime::ParticleEffectEdits::KeyByName(MakeFire());
+    core::Json Effect = runtime::Runtime::KeyParticleEffectByName(MakeFire());
     editor::FieldRows Rows;
 
     PanelRows() {
         Panel.Open(
-            runtime::ParticleEffectEdits::DescribeValues(),
+            runtime::Runtime::DescribeParticleEffectValues(),
             {"engine://particles/textures/leaf.png", "engine://particles/textures/soft_circle.png"}
         );
         Panel.AddRows(Effect, "flames", editor::FieldSections{.ShowAll = true}, Rows);
@@ -363,11 +362,11 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     std::ofstream(File) << core::ToCanonicalJsonText(MakeFire());
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK_FALSE(Test.Engine.GetPlatform().ShouldQuit());
-    CHECK(Test.Engine.GetParticleEffectEdits().ListUnsaved().size() == 1u);
+    CHECK(Test.Engine.ListUnsavedParticleEffects().size() == 1u);
     std::filesystem::copy_file(Saved, File, std::filesystem::copy_options::overwrite_existing);
 
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK(Test.Engine.GetPlatform().ShouldQuit());
-    CHECK(Test.Engine.GetParticleEffectEdits().ListUnsaved().empty());
+    CHECK(Test.Engine.ListUnsavedParticleEffects().empty());
 }
 #endif

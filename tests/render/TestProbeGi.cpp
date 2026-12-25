@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <format>
 #include <set>
 #include <string>
 #include <utility>
@@ -371,7 +372,7 @@ TEST_CASE("Probe GI lights toon surfaces with the light of their own room", "[re
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render][gi]") {
+TEST_CASE("Probe GI bounces light off metal and off the reflection of other surfaces", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;
     if (!Rooms.Initialize()) {
@@ -399,6 +400,17 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     RegisterMaterial("engine://test/plain", 0.0f, "");
     RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
     RegisterMaterial("engine://test/metal", 1.0f, "");
+    const auto RegisterBlack = [&](const char* Key, f32 SpecularFactor) {
+        asset::MaterialAssetData Black{};
+        Black.Description.MetallicFactor = 0.0f;
+        Black.Description.SpecularFactor = SpecularFactor;
+        for (u32 Channel = 0; Channel < 3u; ++Channel) {
+            Black.Description.BaseColorFactor[Channel] = 0.0f;
+        }
+        Rooms.RegisterMaterial(Key, std::move(Black));
+    };
+    RegisterBlack("engine://test/black", 1.0f);
+    RegisterBlack("engine://test/black_without_reflection", 0.0f);
 
     // The ceiling stays plain, so only the light the other surfaces bounce at it can differ.
     const auto CeilingLuma = [&](const char* MaterialPath) {
@@ -412,13 +424,20 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     const double PlainLuma = CeilingLuma("engine://test/plain");
     const double TexturedLuma = CeilingLuma("engine://test/textured");
     const double MetalLuma = CeilingLuma("engine://test/metal");
-    INFO("ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma);
+    const double BlackLuma = CeilingLuma("engine://test/black");
+    const double AbsorbingLuma = CeilingLuma("engine://test/black_without_reflection");
+    INFO(
+        "ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma
+                              << " black=" << BlackLuma << " black without reflection=" << AbsorbingLuma
+    );
     CHECK(PlainLuma > MetalLuma + 0.05);
+    CHECK(MetalLuma > BlackLuma + 0.05);
+    CHECK(BlackLuma > AbsorbingLuma + 0.01);
     CHECK(std::abs(TexturedLuma - PlainLuma) < 0.01);
     Rooms.ShutdownCleanly();
 }
 
-TEST_CASE("A rough surface in a dark closed room does not reflect the sky outside", "[render][gi]") {
+TEST_CASE("A rough or smooth surface in a dark closed room does not reflect the sky outside", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;
     if (!Rooms.Initialize()) {
@@ -429,23 +448,88 @@ TEST_CASE("A rough surface in a dark closed room does not reflect the sky outsid
         SKIP("The device has no ray queries, so probe GI is off");
     }
 
-    asset::MaterialAssetData RoughMetal{};
-    RoughMetal.Description.MetallicFactor = 1.0f;
-    RoughMetal.Description.RoughnessFactor = 0.6f;
-    Rooms.RegisterMaterial("engine://test/rough_metal", std::move(RoughMetal));
-    const auto DarkRoomLuma = [&](bool GiEnabled) {
-        render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
-        Scene.Environment.IblIntensity = 1.0f;
-        for (render::RenderObject& Object : Scene.Objects) {
-            Object.MaterialOverridePath = "engine://test/rough_metal";
+    for (const f32 Roughness : {0.6f, 0.1f}) {
+        const std::string MaterialPath = std::format("engine://test/metal_{}", Roughness);
+        asset::MaterialAssetData Metal{};
+        Metal.Description.MetallicFactor = 1.0f;
+        Metal.Description.RoughnessFactor = Roughness;
+        Rooms.RegisterMaterial(MaterialPath.c_str(), std::move(Metal));
+        const auto DarkRoomLuma = [&](bool GiEnabled) {
+            render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
+            Scene.Environment.IblIntensity = 1.0f;
+            for (render::RenderObject& Object : Scene.Objects) {
+                Object.MaterialOverridePath = MaterialPath;
+            }
+            return Rooms.CeilingLuma(std::move(Scene));
+        };
+        const double SkyLuma = DarkRoomLuma(false);
+        const double RoomLuma = DarkRoomLuma(true);
+        INFO("roughness " << Roughness << ": dark room luma GI off=" << SkyLuma << " on=" << RoomLuma);
+        CHECK(SkyLuma > 0.1);
+        CHECK(RoomLuma < 0.01);
+    }
+    Rooms.ShutdownCleanly();
+}
+
+TEST_CASE("A dark closed room under a bright sky is dark from the first frames", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    render::RenderScene Scene = MakeTwoRooms(6.2, true);
+    Scene.LocalLights.clear();
+    Scene.Environment.IblIntensity = 50.0f;
+    Rooms.TargetRenderer.SetRenderScene(Scene);
+    for (const u32 FrameCount : {1u, 9u}) {
+        for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+            REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
         }
-        return Rooms.CeilingLuma(std::move(Scene));
-    };
-    const double SkyLuma = DarkRoomLuma(false);
-    const double RoomLuma = DarkRoomLuma(true);
-    INFO("dark room luma GI off=" << SkyLuma << " on=" << RoomLuma);
-    CHECK(SkyLuma > 0.1);
-    CHECK(RoomLuma < 0.01);
+        render::ImageRgba8 Image{};
+        REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
+        const double Luma = plana::test::MeanLuma(Image, 0, 0, 320, 240);
+        INFO("luma after " << FrameCount << " more frames=" << Luma);
+        CHECK(Luma < 0.01);
+    }
+    Rooms.ShutdownCleanly();
+}
+
+TEST_CASE("The edges of a dark closed room do not reflect the sky outside", "[render][gi][reflections]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe reflection test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    render::RenderScene Scene = MakeTwoRooms(6.2, true);
+    Scene.LocalLights.clear();
+    Scene.Environment.IblIntensity = 50.0f;
+    // The boxes of the walls and the ceiling overlap, and a rare ray that starts right at an edge ends between them.
+    for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
+        Volume.HalfExtentsM += core::Vec3{0.1f};
+    }
+    Scene.Camera.Forward = glm::normalize(core::Vec3{1.0f, 0.6f, 0.3f});
+    Scene.Camera.Up = core::Axis::Up;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+    Scene.PostProcess.ScreenReflections.Quality = render::ScreenReflectionQuality::High;
+    Scene.PostProcess.ScreenReflections.MaxRoughness = 1.0f;
+    const render::ImageRgba8 Image = RenderSettled(Rooms.TargetRenderer, std::move(Scene));
+    test::SaveTestImage("probe_gi_dark_room_edges", Image);
+    CHECK(plana::test::GraphHasPass(Rooms.TargetRenderer, "GiTracePass"));
+    u8 Brightest = 0;
+    for (usize Index = 0; Index < Image.Pixels.size(); ++Index) {
+        Brightest = Index % 4u == 3u ? Brightest : std::max(Brightest, Image.Pixels[Index]);
+    }
+    CHECK(static_cast<u32>(Brightest) < 8u);
     Rooms.ShutdownCleanly();
 }
 

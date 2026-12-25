@@ -387,7 +387,7 @@ TEST_CASE("Sequence time, camera and sun follow the audio clock", "[runtime][seq
     CHECK(Sequence.TimeSec == 1.0f);
     const auto* Clock = S.Engine.GetWorld().TryGetResource<world::AudioClock>();
     REQUIRE(Clock != nullptr);
-    CHECK(Sequence.AnchorClockFrames + 48000u == Clock->Frames);
+    CHECK(Clock->Frames == 48000u + 800u);
 
     const core::Vec3 Expected = ExpectedOrbitPosition(0.25f);
     const core::Vec3 Actual = S.CameraPosition();
@@ -453,7 +453,37 @@ TEST_CASE("A sequence runs 4 minutes on the audio clock without drift", "[runtim
     CHECK(S.GetRun().SeekCount == 0u);
     const auto* Clock = S.Engine.GetWorld().TryGetResource<world::AudioClock>();
     REQUIRE(Clock != nullptr);
-    CHECK(S.GetRun().AnchorClockFrames + (240ULL * 48000ULL) == Clock->Frames);
+    CHECK(Clock->Frames == (240ULL * 48000ULL) + 800u);
+}
+
+TEST_CASE(
+    "A replay of a playing sequence matches, however long the audio clock has run",
+    "[runtime][sequence][replay][audio]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory GameRoot("plana_sequence_replay");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::create_directories(GameRoot.Path / "sequences");
+    std::ofstream(GameRoot.Path / "sequences/shot.sequence.json")
+        << R"({"schema_version": 1, "tracks": [{"name": "Shot", "type": "Camera", "keys": [)"
+           R"({"time_sec": 0, "position": [0, 0, 0]}, {"time_sec": 10, "position": [10, 0, 0]}]}]})";
+    std::ofstream(GameRoot.Path / "scenes/shot.scene.json")
+        << R"({"schema_version": 5, "scene_name": "shot", "entities": [{"name": "Cutscene", "components": {)"
+           R"("Transform": {}, "SequencePlayer": {"sequence": "game://sequences/shot.sequence.json",)"
+           R"( "play_on_start": true}}}]})";
+    runtime::RuntimeConfig Config = MakeRestartConfig(GameRoot.Path);
+    Config.InitialScenePath = "game://scenes/shot.scene.json";
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+
+    REQUIRE(Engine.StepFrames(91) == 91ULL);
+    CHECK(RunOf(Engine).TimeSec == 1.5f);
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StepFrames(91) == 91ULL);
+    CHECK(RunOf(Engine).TimeSec == 1.5f);
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
 }
 
 TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequence]") {

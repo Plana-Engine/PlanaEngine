@@ -46,6 +46,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_open"_id) {
+        if (Row->Unset) {
+            return;
+        }
         OpenValue.Toggle(*Row);
         RevealOpenValue = true;
         return;
@@ -54,14 +57,30 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ProjectSettings.WaitForKey(*Row);
         return;
     }
+    if (Action.Action == "editor.field_entity"_id || Action.Action == "editor.field_entity_pick"_id) {
+        PickEntityFor(*Row, Action.Action == "editor.field_entity_pick"_id);
+        return;
+    }
     std::optional<core::Json> Value = Particles.ReadEdit(*Row, Action);
-    if (!Value.has_value() || *Value == ParticlePanel::ReadShown(*Row)) {
+    const bool Sets = Action.Action == "editor.field_set"_id;
+    if (!Value.has_value() || (!Sets && *Value == ParticlePanel::ReadShown(*Row))) {
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
         BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
     }
     WriteFieldValue(*Row, *std::move(Value));
+}
+
+void EditorSession::ImplState::PickEntityFor(const FieldRowSource& Row, bool InViewport) {
+    EntityLinks.SetField(Row);
+    if (!InViewport) {
+        OpenDialog(EditorDialog::PickEntity);
+    } else if (CurrentPlayState() == EditorPlayState::Playing) {
+        Editor.StatusBanner = Editor.Translate("editor.status.pause_to_pick");
+    } else {
+        EntityLinks.WaitForClick();
+    }
 }
 
 void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::Json Shown) {

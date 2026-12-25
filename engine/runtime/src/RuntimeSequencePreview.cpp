@@ -183,15 +183,15 @@ std::optional<SequencePreview> Runtime::GetSequencePreview() const {
 }
 
 // A sequence that ends gives its camera back. A preview stops one step earlier, so the last picture stays.
-void Runtime::Impl::StopPreviewAtEnd(f64 StepSec) {
-    if (!Preview.has_value() || !Preview->Playing || Preview->SeekSec.has_value()) {
+void Runtime::StopPreviewAtEnd(f64 StepSec) {
+    if (!Self->Preview.has_value() || !Self->Preview->Playing || Self->Preview->SeekSec.has_value()) {
         return;
     }
-    world::World& World = ActiveWorld;
-    const world::EntityId Player = World.FindEntityByUuid(Preview->Player);
+    world::World& World = Self->ActiveWorld;
+    const world::EntityId Player = World.FindEntityByUuid(Self->Preview->Player);
     const auto* const Run = std::as_const(World).TryGet<world::SequencePlayerRuntimeComponent>(Player);
     if (Run == nullptr) {
-        Preview->Playing = false;
+        Self->Preview->Playing = false;
         return;
     }
     if (!Run->ClipsReady || static_cast<f64>(Run->TimeSec) + StepSec < static_cast<f64>(Run->DurationSec)) {
@@ -200,29 +200,29 @@ void Runtime::Impl::StopPreviewAtEnd(f64 StepSec) {
     World.SendRequest(
         world::SequencePlayRequest{.Target = World.MakeRef(Player), .TimeSec = Run->DurationSec, .Paused = true}
     );
-    Preview->Playing = false;
+    Self->Preview->Playing = false;
 }
 
-void Runtime::Impl::FinishPreviewSeek() {
-    if (Preview.has_value()) {
-        Preview->SeekSec.reset();
+void Runtime::FinishPreviewSeek() {
+    if (Self->Preview.has_value()) {
+        Self->Preview->SeekSec.reset();
     }
 }
 
-void Runtime::Impl::EndPreviewBeforePlay() {
-    if (!Preview.has_value() || (SimulationPaused && PendingSimulationSteps == 0)) {
+void Runtime::EndPreviewBeforePlay() {
+    if (!Self->Preview.has_value() || (Self->SimulationPaused && Self->PendingSimulationSteps == 0)) {
         return;
     }
-    const bool Paused = SimulationPaused;
-    const u32 Steps = PendingSimulationSteps;
-    if (const core::Result<core::Json> Stopped = Owner.StopPlay(); !Stopped) {
+    const bool Paused = Self->SimulationPaused;
+    const u32 Steps = Self->PendingSimulationSteps;
+    if (const core::Result<core::Json> Stopped = StopPlay(); !Stopped) {
         PLANA_LOG_ERROR("Play did not start after a sequence preview: {}", Stopped.error().Message);
-        SimulationPaused = true;
-        PendingSimulationSteps = 0;
+        Self->SimulationPaused = true;
+        Self->PendingSimulationSteps = 0;
         return;
     }
-    SimulationPaused = Paused;
-    PendingSimulationSteps = Steps;
+    Self->SimulationPaused = Paused;
+    Self->PendingSimulationSteps = Steps;
 }
 
 }  // namespace plana::runtime

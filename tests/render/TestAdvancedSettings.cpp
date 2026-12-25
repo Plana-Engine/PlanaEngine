@@ -85,7 +85,7 @@ TEST_CASE("Advanced render tuning changes the picture live and its defaults brin
         return Image;
     };
     const std::vector<LiveValue> LiveValues{
-        {.ToneMapper = "Neutral", .Key = "advanced_sun_shadow_filter_scale", .Changed = 3.0, .Default = 1.25},
+        {.ToneMapper = "Neutral", .Key = "advanced_sun_shadow_filter_scale", .Changed = 3.0, .Default = 1.0},
         {.ToneMapper = "Neutral", .Key = "advanced_local_shadow_filter_scale", .Changed = 2.0, .Default = 1.0},
         {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_thickness_m", .Changed = 0.5, .Default = 0.02},
         {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_steps", .Changed = 4, .Default = 24},

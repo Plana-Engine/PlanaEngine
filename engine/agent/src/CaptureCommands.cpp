@@ -34,7 +34,6 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/EntityBounds.h"
-#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -815,6 +814,9 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
                 Physical.error().Message + "; pass load_scene=false to restore onto the scene that is already loaded"
             );
         }
+        if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+            return core::Fail(std::move(Kept).error());
+        }
         if (core::Result<void> Loaded = TargetRuntime.LoadScene(ScenePath); !Loaded) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }
@@ -860,7 +862,7 @@ core::Result<void> EditorCommandRegistry::StartRecording(const std::string& Outp
     }
     core::Result<void> Started = Recorder->Start(Wanted);
     if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
-        TargetRuntime.GetParticleEffectEdits().RestartAll();
+        TargetRuntime.RestartParticleEffects();
     }
     return Started;
 }
