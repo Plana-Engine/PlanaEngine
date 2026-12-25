@@ -1,6 +1,7 @@
 #include "PreferencesPanel.h"
 
 #include <array>
+#include <cmath>
 #include <format>
 #include <utility>
 
@@ -38,6 +39,8 @@ const core::TypeDescriptor& EditorPreferencesResource::DescribeType() {
 namespace {
 
 constexpr std::string_view HeadingRow = "engine://editor/ui/key_rows/heading.ui.json";
+// A day; whoever wants longer types 0.
+constexpr u32 MaxIdleEngineExitMinutes = 1440u;
 
 [[nodiscard]] bool ContainsText(std::string_view Text, std::string_view Search) {
     return core::ToLowerAscii(Text).find(core::ToLowerAscii(Search)) != std::string::npos;
@@ -72,6 +75,14 @@ constexpr std::string_view HeadingRow = "engine://editor/ui/key_rows/heading.ui.
     }
     Row.Value = Row.Options[Row.Selected];
     return Row;
+}
+
+[[nodiscard]] EditorFieldItem MakeIdleEngineExitRow(const EditorContext& Editor) {
+    return {
+        .Label = Editor.Translate("editor.preferences.idle_engine_exit"),
+        .Tip = Editor.Translate("editor.preferences.idle_engine_exit_tip"),
+        .Value = std::format("{}", Editor.Preferences.IdleEngineExitMinutes.value_or(0u)),
+    };
 }
 
 }  // namespace
@@ -146,6 +157,24 @@ void PreferencesPanel::ChangeLanguage(usize Option) {
     Save();
 }
 
+void PreferencesPanel::ChangeIdleEngineExit(std::string_view Text) {
+    const std::optional<f64> Minutes = ParseNumber(Text);
+    if (!Minutes.has_value() || *Minutes < 0.0 || *Minutes > MaxIdleEngineExitMinutes ||
+        *Minutes != std::floor(*Minutes)) {
+        Note = Editor.Translate(
+            "editor.preferences.idle_engine_exit_refused",
+            {{"maximum", std::format("{}", MaxIdleEngineExitMinutes)}}
+        );
+        return;
+    }
+    const std::optional<u32> Asked = *Minutes == 0.0 ? std::nullopt : std::optional(static_cast<u32>(*Minutes));
+    Note.clear();
+    if (Editor.Preferences.IdleEngineExitMinutes != Asked) {
+        Editor.Preferences.IdleEngineExitMinutes = Asked;
+        Save();
+    }
+}
+
 void PreferencesPanel::Save() {
     if (File.empty()) {
         return;
@@ -212,6 +241,7 @@ void PreferencesPanel::Update() {
         return;
     }
     State.PreferenceRows.push_back(MakeLanguageRow(Editor));
+    State.PreferenceRows.push_back(MakeIdleEngineExitRow(Editor));
     for (const ShortcutGroup Group : core::EnumValues<ShortcutGroup>) {
         bool HeadingShown = false;
         for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
@@ -250,6 +280,12 @@ void PreferencesPanel::Update() {
 void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.field_enum"_id && Action.List == "preference_rows"_id) {
         ChangeLanguage(static_cast<usize>(Action.Input));
+        return;
+    }
+    if (Action.Action == "editor.field_text"_id && Action.List == "preference_rows"_id) {
+        if (Action.Input != ui::TextInputTyped) {
+            ChangeIdleEngineExit(Action.Text);
+        }
         return;
     }
     if (Action.Action == "editor.preferences_search"_id) {
