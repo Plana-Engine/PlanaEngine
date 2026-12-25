@@ -127,8 +127,8 @@ class StartedProcessTest(unittest.TestCase):
             # Start-Process -Wait fails when the process ends before PowerShell opens it; WaitForExit does not.
             printed = run_helper(
                 f"$Arguments = ConvertTo-QuotedArguments @('{program}', '--content-root', '{temporary}', '--editor')\n"
-                f"$Started = Start-Process -FilePath '{sys.executable}' -ArgumentList $Arguments -NoNewWindow -PassThru\n"
-                "$Started.WaitForExit()"
+                f"$Child = Start-Process -FilePath '{sys.executable}' -ArgumentList $Arguments -NoNewWindow -PassThru\n"
+                "$Child.WaitForExit()"
             )
             self.assertEqual(json.loads(printed), ["--content-root", temporary, "--editor"])
 
