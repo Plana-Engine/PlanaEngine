@@ -51,7 +51,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item) {
     }
     const core::GroundMoveLimits& Limits = Item.Input->LocalMoveLimits;
     if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
-        return PredictGroundTrajectory(Velocity, Intent, glm::length(Goal), Limits);
+        return PredictGroundTrajectory(Velocity, Intent, Item.Input->AskedSpeedMps, Limits);
     }
     MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
@@ -121,6 +121,17 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     };
 }
 
+struct ClipStep {
+    f32 FromSec = 0.0f;
+    f32 ToSec = 0.0f;
+};
+
+// The part of the clip that one tick plays. At the very start of a clip it is the tick after.
+[[nodiscard]] ClipStep ClipStepEndingAt(f32 ClipTimeSec, f32 StepSec) noexcept {
+    const f32 FromSec = std::max(0.0f, ClipTimeSec - StepSec);
+    return {.FromSec = FromSec, .ToSec = FromSec + StepSec};
+}
+
 [[nodiscard]] core::DVec2 GroundOf(const core::WorldPosition64& Position) noexcept {
     return core::DVec2{Position.X, Position.Z};
 }
@@ -143,9 +154,9 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         Motion.RootYawOffsetRad = 0.0f;
     } else if (PlaybackDeltaSec > 0.0f) {
         const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-        const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - PlaybackDeltaSec * Playing.Variant.TimeScale);
-        const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
-        const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
+        const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.TimeScale);
+        const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Played.FromSec);
+        const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Played.ToSec);
         const core::Vec2 Step = ClipTravelShown(
             From,
             To,
@@ -272,19 +283,79 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
     }
 }
 
-void ReportMotionTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
+[[nodiscard]] MotionGoal FindMotionGoal(const LocomotionInputRuntimeComponent& Input) {
+    if (glm::length(Input.LocalMoveInput) <= 0.1f) {
+        return {};
+    }
+    return {.TurnRad = core::YawOfXz(Input.LocalMoveInput), .SpeedMps = Input.AskedSpeedMps};
+}
+
+// The turn to add so that the clip faces the goal at the time it gets there.
+f32 SteerTowardGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal, f32 ClipYawRad, f32 PlaybackDeltaSec) {
+    const MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const MotionMatchingDescription& Settings = *Item.MotionSettings;
+    const f32 ArriveAtClipSec = Motion.Commitment.has_value() ? Motion.Commitment->ArriveAtClipSec : 0.0f;
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    const f32 AheadSec =
+        std::max(Settings.MinSteerSec, (ArriveAtClipSec - Motion.ClipTimeSec) / Playing.Variant.TimeScale);
+    const MotionRoot Later =
+        SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec * Playing.Variant.TimeScale);
+    const f32 LeftRad = core::WrapSignedRad(Goal.TurnRad - (Later.YawRad - ClipYawRad));
+    const f32 MaxRateRadPerSec = glm::radians(Settings.SteerDegPerSec);
+    return std::clamp(LeftRad / AheadSec, -MaxRateRadPerSec, MaxRateRadPerSec) * PlaybackDeltaSec;
+}
+
+void MoveCapsuleWithClip(
+    EvaluationWorkItem& Item,
+    const MotionRoot& From,
+    const MotionRoot& To,
+    f32 PlaybackDeltaSec,
+    bool Jumped
+) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionPlaybackVariant& Variant = Item.MotionDatabasePtr->Clips[static_cast<usize>(Motion.ClipIndex)].Variant;
+    const MotionGoal Goal = FindMotionGoal(*Item.Input);
+    core::Vec2 TravelM = ClipTravelShown(From, To, 0.0f, Variant.StrideScale());
+    f32 TurnRad = core::WrapSignedRad(To.YawRad - From.YawRad);
+    if (Goal.SpeedMps > 0.0f) {
+        TurnRad += SteerTowardGoal(Item, Goal, To.YawRad, PlaybackDeltaSec);
+        const f32 MaxChange = Item.MotionSettings->MaxSpeedChangeRatio;
+        const f32 SpeedRatio = glm::length(TravelM) / (Goal.SpeedMps * PlaybackDeltaSec);
+        if (SpeedRatio > 1.0f - 2.0f * MaxChange) {
+            TravelM *= std::clamp(1.0f / SpeedRatio, 1.0f - MaxChange, 1.0f + MaxChange);
+        }
+    }
+    // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.
+    const core::Vec2 ClipMps = TravelM / PlaybackDeltaSec;
+    if (Jumped) {
+        Motion.LeftoverMps = Motion.TravelMps - ClipMps;
+    }
+    Motion.LeftoverMps *= std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Item.Animator->TransitionHalfLifeSec));
+    Motion.TravelMps = ClipMps + Motion.LeftoverMps;
+    TravelM = Motion.TravelMps * PlaybackDeltaSec;
+    RootMotionDelta& Pending = Item.Carried->PendingRootMotion;
+    Pending.Active = true;
+    Pending.LocalTranslationDelta += core::Vec3{TravelM.x, 0.0f, TravelM.y};
+    Pending.YawDeltaRad += TurnRad;
+}
+
+void ReportMotionTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool Jumped) {
     const MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     if (PlaybackDeltaSec <= 0.0f || Motion.ClipIndex < 0) {
         return;
     }
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-    const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - PlaybackDeltaSec * Playing.Variant.TimeScale);
-    const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
-    const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
+    const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.TimeScale);
+    const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Played.FromSec);
+    const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Played.ToSec);
     RootMotionDelta& Pending = Item.Carried->PendingRootMotion;
     Pending.TurnActive = true;
     Pending.TurnYawDeltaRad += core::WrapSignedRad(To.YawRad - From.YawRad);
+    if (Item.MotionSettings->ClipMovesCapsule) {
+        MoveCapsuleWithClip(Item, From, To, PlaybackDeltaSec, Jumped);
+    }
 }
 
 }  // namespace
@@ -411,9 +482,15 @@ f32 SpeedAtTrajectoryEnd(const MotionTrajectoryQuery& Trajectory) {
 MotionGaitQuery DescribeWantedGait(
     const MotionMatchingDescription& Settings,
     const MotionTrajectoryQuery& Trajectory,
+    const MotionGoal& Goal,
     std::vector<u8>& ExcludedSources
 ) {
     MotionGaitQuery Gait{};
+    Gait.SourceCosts = Settings.ClipCosts;
+    if (Settings.Arrival.MissCost > 0.0f) {
+        Gait.Goal = Goal;
+        Gait.Arrival = Settings.Arrival;
+    }
     Gait.MinRemainingSec = Settings.MinRemainingSec;
     if (Settings.GaitMismatchCost > 0.0f) {
         Gait.Running = SpeedAtTrajectoryEnd(Trajectory) > Settings.RunSpeedMps;
@@ -436,6 +513,60 @@ MotionGaitQuery DescribeWantedGait(
         Gait.ExcludedSources = ExcludedSources;
     }
     return Gait;
+}
+
+[[nodiscard]] f32 GoalWorldYawRad(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
+    return core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) + Goal.TurnRad;
+}
+
+// The playing clip was chosen for the goal that the player still asks for.
+bool KeepsMotionGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
+    constexpr f32 SameTurnRad = 0.35f;
+    constexpr f32 SameSpeedMps = 0.2f;
+    const std::optional<MotionCommitment>& Chosen = Item.Carried->MotionMatching.Commitment;
+    if (!Chosen.has_value() || (Chosen->SpeedMps > 0.0f) != (Goal.SpeedMps > 0.0f)) {
+        return false;
+    }
+    return Goal.SpeedMps <= 0.0f ||
+        (std::abs(core::WrapSignedRad(Chosen->WorldYawRad - GoalWorldYawRad(Item, Goal))) < SameTurnRad &&
+         std::abs(Chosen->SpeedMps - Goal.SpeedMps) < SameSpeedMps);
+}
+
+void CommitToMotionGoal(EvaluationWorkItem& Item, const MotionGaitQuery& Gait) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    Motion.Commitment.reset();
+    if (Gait.Goal.has_value()) {
+        const MotionArrival Arrival = FindMotionArrival(
+                                          *Item.MotionDatabasePtr,
+                                          static_cast<u32>(Motion.ClipIndex),
+                                          Motion.ClipTimeSec,
+                                          *Gait.Goal,
+                                          Gait.Arrival
+        )
+                                          .value_or(MotionArrival{});
+        const f32 TimeScale = Item.MotionDatabasePtr->Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale;
+        Motion.Commitment = MotionCommitment{
+            .ArriveAtClipSec = Motion.ClipTimeSec + Arrival.AfterSec * TimeScale,
+            .WorldYawRad = GoalWorldYawRad(Item, *Gait.Goal),
+            .SpeedMps = Gait.Goal->SpeedMps,
+        };
+    }
+}
+
+// How much cheaper another clip must be to replace the playing one.
+f32 CostToLeavePlaying(const EvaluationWorkItem& Item, const MotionGaitQuery& Gait) {
+    const MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const bool StillArrives = Gait.Goal.has_value() && Gait.Goal->SpeedMps > 0.0f && Motion.ClipIndex >= 0 &&
+        KeepsMotionGoal(Item, *Gait.Goal) &&
+        FindMotionArrival(
+            *Item.MotionDatabasePtr,
+            static_cast<u32>(Motion.ClipIndex),
+            Motion.ClipTimeSec,
+            *Gait.Goal,
+            Gait.Arrival
+        )
+            .has_value();
+    return std::max(Item.MotionSettings->MinCostImprovement, StillArrives ? Gait.Arrival.LeaveCost : 0.0f);
 }
 
 void JumpToMotionFrame(MotionMatchingState& Motion, const MotionDatabaseFrame& Target, bool FromClip) {
@@ -469,8 +600,12 @@ i64 SearchBetterMotionFrame(
         Trajectory,
         Query
     );
-    const MotionGaitQuery Gait =
-        DescribeWantedGait(*Item.MotionSettings, Trajectory, WorkerScratch().ExcludedMotionSources);
+    const MotionGaitQuery Gait = DescribeWantedGait(
+        *Item.MotionSettings,
+        Trajectory,
+        FindMotionGoal(*Item.Input),
+        WorkerScratch().ExcludedMotionSources
+    );
     const f32 PlayingCost = Playing.CanGoOn()
         ? MotionFrameCost(Database, Query, static_cast<usize>(Playing.Frame), Gait)
         : std::numeric_limits<f32>::infinity();
@@ -490,8 +625,9 @@ i64 SearchBetterMotionFrame(
     Motion.LastCost = std::isfinite(PlayingCost) ? PlayingCost : Best.Cost;
     Motion.CurrentBreakdown = Breakdown(Playing.CanGoOn() ? static_cast<usize>(Playing.Frame) : NoFrame);
     Motion.BestBreakdown = Breakdown(Best.FrameIndex >= 0 ? static_cast<usize>(Best.FrameIndex) : NoFrame);
-    if (Best.FrameIndex >= 0 && Best.Cost < PlayingCost - Item.MotionSettings->MinCostImprovement) {
+    if (Best.FrameIndex >= 0 && Best.Cost < PlayingCost - CostToLeavePlaying(Item, Gait)) {
         JumpToMotionFrame(Motion, Database.Frames[static_cast<usize>(Best.FrameIndex)], Playing.HasClip);
+        CommitToMotionGoal(Item, Gait);
         Motion.LastCost = Best.Cost;
         return Best.FrameIndex;
     }
@@ -513,7 +649,13 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
         ReadMotionRootHistory(Motion.History, Trajectory);
     }
     const PlayingMotion Playing = AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
-    const bool SearchDue = !Playing.CanGoOn() || Motion.SinceSearchSec >= Settings.SearchIntervalSec;
+    const std::optional<MotionCommitment>& Chosen = Motion.Commitment;
+    const MotionGoal Goal = FindMotionGoal(*Item.Input);
+    const bool OnTheWay = Playing.HasClip && KeepsMotionGoal(Item, Goal) && Chosen.has_value() &&
+        Motion.ClipTimeSec < Chosen->ArriveAtClipSec;
+    const bool SetsOff = Chosen.has_value() && Chosen->SpeedMps <= 0.0f && Goal.SpeedMps > 0.0f;
+    const bool SearchDue =
+        !OnTheWay && (!Playing.CanGoOn() || SetsOff || Motion.SinceSearchSec >= Settings.SearchIntervalSec);
     Motion.CurrentFrame = SearchDue ? SearchBetterMotionFrame(Item, Trajectory, Playing) : Playing.Frame;
 }
 
@@ -524,38 +666,21 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
-    if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Item.MeshRun->LocalPoses.empty() &&
-        PlaybackDeltaSec > 0.0f) {
-        const f32 FromTimeScale = Database.Clips[static_cast<usize>(Motion.JumpFromClipIndex)].Variant.TimeScale;
-        const MotionDatabaseFrame Target{
-            .ClipIndex = static_cast<u32>(Motion.ClipIndex),
-            .TimeSec = Motion.ClipTimeSec,
-        };
-        SampleMotionMatchingClip(
-            Item,
-            static_cast<usize>(Motion.JumpFromClipIndex),
-            Motion.JumpFromTimeSec,
-            Scratch.PoseA,
-            Scratch
-        );
-        SampleMotionMatchingClip(
-            Item,
-            static_cast<usize>(Motion.JumpFromClipIndex),
-            std::max(0.0f, Motion.JumpFromTimeSec - PlaybackDeltaSec * FromTimeScale),
-            Scratch.PoseB,
-            Scratch
-        );
+    const bool Jumped = Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 &&
+        !Item.MeshRun->LocalPoses.empty() && PlaybackDeltaSec > 0.0f;
+    if (Jumped) {
+        const auto FromClip = static_cast<usize>(Motion.JumpFromClipIndex);
+        const auto TargetClip = static_cast<usize>(Motion.ClipIndex);
+        const ClipStep Left =
+            ClipStepEndingAt(Motion.JumpFromTimeSec, PlaybackDeltaSec * Database.Clips[FromClip].Variant.TimeScale);
+        const ClipStep Entered =
+            ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Database.Clips[TargetClip].Variant.TimeScale);
+        SampleMotionMatchingClip(Item, FromClip, Left.ToSec, Scratch.PoseA, Scratch);
+        SampleMotionMatchingClip(Item, FromClip, Left.FromSec, Scratch.PoseB, Scratch);
         Scratch.TransitionSource = TransitionSourcePose(Run, *Item.MeshRun);
         StepPoseBack(Scratch.PoseA, Scratch.PoseB, Scratch.TransitionSource, Scratch.TransitionSourcePrevious);
-        SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.TransitionClipNow, Scratch);
-        const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
-        SampleMotionMatchingClip(
-            Item,
-            Target.ClipIndex,
-            std::max(0.0f, Target.TimeSec - PlaybackDeltaSec * TargetTimeScale),
-            Scratch.TransitionClipPrevious,
-            Scratch
-        );
+        SampleMotionMatchingClip(Item, TargetClip, Entered.ToSec, Scratch.TransitionClipNow, Scratch);
+        SampleMotionMatchingClip(Item, TargetClip, Entered.FromSec, Scratch.TransitionClipPrevious, Scratch);
         Item.PendingClipTransition = true;
     }
     Motion.JumpPending = false;
@@ -571,7 +696,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         Item.MeshRun->LocalPoses,
         Scratch
     );
-    ReportMotionTurn(Item, PlaybackDeltaSec);
+    ReportMotionTurn(Item, PlaybackDeltaSec, Jumped);
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, PlaybackDeltaSec);
     UpdateMotionRootFollow(Item, PlaybackDeltaSec);
     RecordShownRoot(Item, PlaybackDeltaSec);
@@ -1047,7 +1172,6 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
         Run.PendingInertialization = true;
         Run.TurnAround.OwnsTransition = true;
-        Run.MotionMatching.OwnsTransition = false;
     }
 }
 

@@ -99,18 +99,20 @@ private:
     );
 }
 
+// A knee closer than this to the hip-ankle line points nowhere: the pole vector decides instead of the pose.
+constexpr f32 StraightKneeOffsetM = 0.03f;
+
 [[nodiscard]] core::Vec3 FindBendAxis(
     const core::Vec3& UpperBone,
     const core::Vec3& LowerBone,
     const core::Vec3& Pole,
     const core::Vec3& ToTarget
 ) {
-    for (const core::Vec3& Axis : {glm::cross(UpperBone, LowerBone), glm::cross(Pole, ToTarget)}) {
-        if (glm::dot(Axis, Axis) >= 1e-6f) {
-            return glm::normalize(Axis);
-        }
-    }
-    return -core::Axis::Right;
+    const core::Vec3 PoleAxis = core::SafeNormalize(glm::cross(Pole, ToTarget), -core::Axis::Right);
+    return core::SafeNormalize(
+        glm::cross(UpperBone, LowerBone) + (PoleAxis * StraightKneeOffsetM * glm::length(LowerBone)),
+        PoleAxis
+    );
 }
 
 // Turns the middle joint about the line to the target until it lies on the pole vector's side.
@@ -121,16 +123,37 @@ private:
 ) {
     const core::Vec3 Knee = UpperBone - UnitTarget * glm::dot(UpperBone, UnitTarget);
     const core::Vec3 PoleSide = Pole - UnitTarget * glm::dot(Pole, UnitTarget);
-    if (glm::dot(Knee, Knee) <= 1e-6f || glm::dot(PoleSide, PoleSide) <= 1e-6f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    const core::Vec3 UnitKnee = glm::normalize(Knee);
-    const core::Vec3 UnitPole = glm::normalize(PoleSide);
-    const f32 TwistRad = std::atan2(
-        glm::dot(UnitTarget, glm::cross(UnitKnee, UnitPole)),
-        std::clamp(glm::dot(UnitKnee, UnitPole), -1.0f, 1.0f)
-    );
-    return glm::angleAxis(TwistRad, UnitTarget);
+    const f32 TwistRad = std::atan2(glm::dot(UnitTarget, glm::cross(Knee, PoleSide)), glm::dot(Knee, PoleSide));
+    return glm::angleAxis(TwistRad * std::min(glm::length(Knee) / StraightKneeOffsetM, 1.0f), UnitTarget);
+}
+
+void TurnBoneToward(SkeletonPoseEdit& Pose, usize Joint, const core::Vec3& Bone, const core::Vec3& Goal, f32 Weight) {
+    const core::Quat Turned = SafeRotationBetweenVectors(Bone, Goal) * Pose.ModelRotation(Joint);
+    Pose.BlendLocalRotation(Joint, Pose.ToLocalRotation(Joint, Turned), Weight);
+}
+
+// Turns each bone the shortest way, so neither twists. The bend stays on its posed side.
+void ReachKeepingBend(SkeletonPoseEdit& Pose, const TwoBoneIkTarget& Target, f32 ReachedDistance) {
+    const auto RootIndex = static_cast<usize>(Target.RootJointIndex);
+    const auto MidIndex = static_cast<usize>(Target.MidJointIndex);
+    const auto EndIndex = static_cast<usize>(Target.EndJointIndex);
+    const core::Vec3 Root = Pose.ModelPosition(RootIndex);
+    const core::Vec3 Upper = Pose.ModelPosition(MidIndex) - Root;
+    const core::Vec3 Lower = Pose.ModelPosition(EndIndex) - Pose.ModelPosition(MidIndex);
+    const core::Vec3 Reach = glm::normalize(Target.TargetModelPosition - Root);
+    const core::Vec3 PosedReach = glm::normalize(Upper + Lower);
+    const core::Vec3 PosedSide = Upper - (PosedReach * glm::dot(Upper, PosedReach));
+    const core::Quat TurnFromBind =
+        Pose.ModelRotation(RootIndex) * glm::inverse(ComputeBindModelRotation(Pose.Skeleton, RootIndex));
+    const core::Vec3 Pole = TurnFromBind * Target.PoleVectorModelDirection;
+    const core::Vec3 Side = PosedSide + (Pole * StraightKneeOffsetM);
+    const core::Vec3 UnitSide = core::SafeNormalize(Side - (Reach * glm::dot(Side, Reach)), Pole);
+    const f32 LengthAb = glm::length(Upper);
+    const f32 RootRad = InteriorAngleRad(LengthAb, ReachedDistance, glm::length(Lower));
+    const core::Vec3 GoalUpper = ((Reach * std::cos(RootRad)) + (UnitSide * std::sin(RootRad))) * LengthAb;
+    TurnBoneToward(Pose, RootIndex, Upper, GoalUpper, Target.Weight);
+    const core::Vec3 Turned = Pose.ModelPosition(EndIndex) - Pose.ModelPosition(MidIndex);
+    TurnBoneToward(Pose, MidIndex, Turned, (Reach * ReachedDistance) - GoalUpper, Target.Weight);
 }
 
 [[nodiscard]] core::Quat TiltTowardNormal(const core::Vec3& Normal, f32 MaxTiltRad) {
@@ -288,6 +311,11 @@ void SolveTwoBoneIk(
     const f32 ReachedDistance = std::clamp(TargetDistance, MinReach, MaxReach);
     const f32 BendRad =
         InteriorAngleRad(LengthAb, LengthBc, LengthAc) - InteriorAngleRad(LengthAb, LengthBc, ReachedDistance);
+    if (Target.KeepsPosedBend) {
+        ReachKeepingBend(Pose, Target, ReachedDistance);
+        RotateEndJoint(Pose, Target, EndIndex, AnimatedEndRotation);
+        return;
+    }
     const core::Vec3 BendAxis = FindBendAxis(Mid - Root, End - Mid, Target.PoleVectorModelDirection, ToTarget);
     const core::Vec3 LocalBendAxis = glm::inverse(Pose.ModelRotation(MidIndex)) * BendAxis;
     Pose.BlendLocalRotation(

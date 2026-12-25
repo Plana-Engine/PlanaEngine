@@ -186,6 +186,38 @@ void BuildMotionQuery(
     std::array<f32, MotionFeatureCount>& OutQuery
 );
 
+// Where the player asks to go, seen from the character. No speed asks to stand.
+struct MotionGoal {
+    f32 TurnRad = 0.0f;
+    f32 SpeedMps = 0.0f;
+};
+
+struct MotionArrivalRules {
+    // Cost of a frame whose clip never gets to the goal; 0 turns arrival off.
+    f32 MissCost = 0.0f;
+    // Cost of each degree that the capsule must turn by itself because the clip turns too little or too much.
+    f32 SteerCostPerDeg = 0.0f;
+    // How much better another clip must be to replace one that still gets to the goal.
+    f32 LeaveCost = 50.0f;
+    f32 MaxTurnErrorDeg = 40.0f;
+    f32 MinSpeedRatio = 0.55f;
+    f32 MaxSpeedRatio = 1.25f;
+};
+
+struct MotionArrival {
+    f32 AfterSec = 0.0f;
+    f32 TurnLeftRad = 0.0f;
+};
+
+// When the clip moves as the goal asks; nothing when it never does.
+[[nodiscard]] std::optional<MotionArrival> FindMotionArrival(
+    const MotionDatabase& Database,
+    u32 ClipIndex,
+    f32 TimeSec,
+    const MotionGoal& Goal,
+    const MotionArrivalRules& Rules
+) noexcept;
+
 struct MotionGaitQuery {
     std::optional<bool> Running;
     f32 MismatchCost = 0.0f;
@@ -195,6 +227,10 @@ struct MotionGaitQuery {
     std::optional<MotionPhase> Phase;
     f32 PhaseMismatchCost = 0.0f;
     std::span<const u8> ExcludedSources;
+    std::optional<MotionGoal> Goal;
+    MotionArrivalRules Arrival{};
+    // One cost for each source clip, or empty.
+    std::span<const f32> SourceCosts;
 };
 
 [[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(
@@ -228,10 +264,11 @@ struct MotionCostBreakdown {
     f32 PastTrajectoryPosition = 0.0f;
     f32 PastTrajectoryDirection = 0.0f;
     f32 GaitMismatch = 0.0f;
+    f32 ClipChoice = 0.0f;
 
     [[nodiscard]] f32 Total() const noexcept {
         return FootPosition + FootVelocity + HipsVelocity + TrajectoryPosition + TrajectoryDirection +
-            PastTrajectoryPosition + PastTrajectoryDirection + GaitMismatch;
+            PastTrajectoryPosition + PastTrajectoryDirection + GaitMismatch + ClipChoice;
     }
 };
 
@@ -271,6 +308,13 @@ struct LocomotionTrajectoryState {
     f32 YawRateRadPerSec = 0.0f;
 };
 
+// The goal that the playing clip was chosen for.
+struct MotionCommitment {
+    f32 ArriveAtClipSec = 0.0f;
+    f32 WorldYawRad = 0.0f;
+    f32 SpeedMps = 0.0f;
+};
+
 struct MotionMatchingState {
     bool Active = false;
     i32 ClipIndex = -1;
@@ -282,8 +326,11 @@ struct MotionMatchingState {
     i32 JumpFromClipIndex = -1;
     f32 JumpFromTimeSec = 0.0f;
     MotionTrajectoryQuery LastQuery{};
+    std::optional<MotionCommitment> Commitment;
     i32 LowerFoot = -1;
     bool HasRootFollow = false;
+    core::Vec2 TravelMps{0.0f, 0.0f};
+    core::Vec2 LeftoverMps{0.0f, 0.0f};
     core::Vec2 RootOffsetM{0.0f, 0.0f};
     f32 RootYawOffsetRad = 0.0f;
     core::DVec2 PreviousEntityPositionM{0.0, 0.0};
@@ -293,7 +340,6 @@ struct MotionMatchingState {
     MotionRootHistory History;
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;
-    bool OwnsTransition = false;
     bool SteadyGaitBlend = false;
     f32 SteadyGaitSec = 0.0f;
     u32 SourceSwitchCount = 0;

@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -280,6 +281,68 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
 
     const anim::MotionDatabase Again = BuildWalkerDatabase(Skeleton, Clips);
     CHECK(Again.Features == Database.Features);
+}
+
+TEST_CASE("Motion search prefers a clip that gets to the asked heading and speed", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const WalkerClip Straight{.SpeedMps = 1.0f};
+    const WalkerClip Turning{.SpeedMps = 1.0f, .TurnRateRadPerSec = 0.75f};
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {Straight, Turning});
+    const anim::MotionArrivalRules Rules{.MissCost = 1000.0f};
+    const anim::MotionGoal TurnLeft{.TurnRad = std::numbers::pi_v<f32> * 0.5f, .SpeedMps = 1.0f};
+
+    CHECK_FALSE(anim::FindMotionArrival(Database, 0, 0.0f, TurnLeft, Rules).has_value());
+    const f32 ArriveSec = test::ValueOf(anim::FindMotionArrival(Database, 1, 0.0f, TurnLeft, Rules)).AfterSec;
+    CHECK(ArriveSec == Approx(1.2f).margin(0.15f));
+    CHECK(
+        test::ValueOf(anim::FindMotionArrival(Database, 0, 0.0f, {.SpeedMps = 1.0f}, Rules)).AfterSec == Approx(0.5f)
+    );
+    CHECK_FALSE(anim::FindMotionArrival(Database, 0, 0.0f, {.SpeedMps = 3.0f}, Rules).has_value());
+    CHECK_FALSE(anim::FindMotionArrival(Database, 0, 0.0f, {}, Rules).has_value());
+
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    const anim::MotionTrajectoryQuery Ahead =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.0f}, core::Vec2{0.0f, -1.0f}, 0.25f, 0.0f, 0.3f);
+    anim::BuildMotionQuery(Database, 0, nullptr, Ahead, Query);
+    const auto BestClip = [&](const anim::MotionGaitQuery& Gait) {
+        const anim::MotionSearchResult Best = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Gait);
+        const auto Frame = static_cast<usize>(Best.FrameIndex);
+        CHECK(anim::MotionFrameCost(Database, Query, Frame, Gait) == Approx(Best.Cost));
+        CHECK(anim::MotionFrameCostBreakdown(Database, Query, Frame, Gait).Total() == Approx(Best.Cost));
+        return Database.Frames[Frame].ClipIndex;
+    };
+    CHECK(BestClip({}) == 0u);
+    CHECK(BestClip({.Goal = TurnLeft, .Arrival = Rules}) == 1u);
+    const std::array<f32, 2> StraightCostsMore{1000.0f, 0.0f};
+    CHECK(BestClip({.SourceCosts = StraightCostsMore}) == 1u);
+}
+
+TEST_CASE("A clip that turns too little costs what the capsule must steer", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.0f}});
+    const anim::MotionGoal SlightlyLeft{.TurnRad = glm::radians(20.0f), .SpeedMps = 1.0f};
+    const anim::MotionArrivalRules Free{.MissCost = 1000.0f};
+    const anim::MotionArrivalRules Costly{.MissCost = 1000.0f, .SteerCostPerDeg = 2.0f};
+
+    const anim::MotionArrival Arrival = test::ValueOf(anim::FindMotionArrival(Database, 0, 0.0f, SlightlyLeft, Costly));
+    CHECK(Arrival.TurnLeftRad == Approx(SlightlyLeft.TurnRad).margin(0.01f));
+    const std::array<f32, anim::MotionFeatureCount> Query{};
+    const f32 FreeCost = anim::MotionFrameCost(Database, Query, 0, {.Goal = SlightlyLeft, .Arrival = Free});
+    const f32 SteeredCost = anim::MotionFrameCost(Database, Query, 0, {.Goal = SlightlyLeft, .Arrival = Costly});
+    CHECK(SteeredCost - FreeCost == Approx(40.0f).margin(1.0f));
+}
+
+TEST_CASE("A clip cut out of a walk keeps its speed at both ends", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.5f}});
+    constexpr f32 StepSec = 0.05f;
+    const auto SpeedFrom = [&](f32 TimeSec) {
+        const core::Vec3 From = anim::SampleMotionRoot(Database, 0, TimeSec).PositionM;
+        const core::Vec3 To = anim::SampleMotionRoot(Database, 0, TimeSec + StepSec).PositionM;
+        return glm::distance(From, To) / StepSec;
+    };
+    CHECK(SpeedFrom(0.0f) == Approx(1.5f).margin(0.02f));
+    CHECK(SpeedFrom(4.0f - 2.0f * StepSec) == Approx(1.5f).margin(0.02f));
 }
 
 TEST_CASE("Motion matching past trajectory reads where the character came from", "[anim][motionmatching]") {
@@ -675,6 +738,16 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK_FALSE(Empty->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Patched(R"({"search_interval_sec": -1})"));
+    CHECK(Empty->MotionMatching.ClipCosts.empty());
+    const core::Result<anim::AnimationGraph> Arriving = Patched(
+        R"({"clip_costs": {"a/anim_Y": 12}, "clip_moves_capsule": true, "miss_goal_cost": 60, "steer_deg_per_sec": 45})"
+    );
+    REQUIRE(Arriving);
+    CHECK(Arriving->MotionMatching.ClipCosts == std::vector<f32>{0.0f, 12.0f});
+    CHECK(Arriving->MotionMatching.ClipMovesCapsule);
+    CHECK(Arriving->MotionMatching.Arrival.MissCost == Approx(60.0f));
+    CHECK(Arriving->MotionMatching.SteerDegPerSec == Approx(45.0f));
+    CHECK_FALSE(Patched(R"({"clip_costs": {"a/anim_Z": 1}})"));
     const core::Result<anim::AnimationGraph> Costly = Patched(R"({"min_cost_improvement": 0.5})");
     REQUIRE(Costly);
     CHECK(Costly->MotionMatching.MinCostImprovement == Approx(0.5f));
@@ -850,6 +923,9 @@ struct MatchedWalk {
     u32 LeftFootsteps = 0;
     u32 RightFootsteps = 0;
     f32 MaxTorsoTwistRad = 0.0f;
+    f32 MaxClipSpeedChangeMps = 0.0f;
+    f32 MinWalkingClipMps = 1e6f;
+    std::optional<f32> SetOffAfterSec;
     i32 StartBlendTicks = 0;
     i32 StraightBlendTicks = 0;
     i32 StopBlendTicks = 0;
@@ -857,7 +933,11 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Graph = test::BasicMotionMatchingGraph) {
+MatchedWalk RunMatchedWalk(
+    const char* GraphPatch = nullptr,
+    std::string_view Graph = test::BasicMotionMatchingGraph,
+    f32 StandFirstSec = 0.0f
+) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -885,22 +965,25 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         core::AnimationGraphPath(core::PathText{Graph});
 
     const f32 DeltaSec = 1.0f / 60.0f;
-    const i32 Ticks = 480;
+    const i32 Ticks = 480 + static_cast<i32>(std::lround(StandFirstSec / DeltaSec));
     const f32 WalkMps = 1.0f;
     core::Vec3 Position{0.0f, 0.0f, 0.0f};
     f32 YawRad = 0.0f;
     MatchedWalk Result;
     f32 SkateSum = 0.0f;
     i32 SkateSamples = 0;
+    core::Vec3 PreviousClipMps{0.0f};
     core::Vec3 PreviousLeft{0.0f};
     core::Vec3 PreviousRight{0.0f};
     bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
+    u32 JumpsWhileStanding = 0;
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-        const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
+        const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec - StandFirstSec;
+        const bool AsksToWalk = TimeSec >= 0.0f && TimeSec < 6.5f;
         f32 Speed = WalkMps;
         if (TimeSec < 1.0f) {
-            Speed = WalkMps * TimeSec;
+            Speed = WalkMps * std::max(0.0f, TimeSec);
         } else if (TimeSec > 6.5f) {
             Speed = std::max(0.0f, WalkMps * (7.3f - TimeSec) / 0.8f);
         }
@@ -915,7 +998,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
-        Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
+        Motion.LocalMoveInput = core::Vec2{0.0f, AsksToWalk ? -1.0f : 0.0f};
+        Motion.AskedSpeedMps = AsksToWalk ? WalkMps : 0.0f;
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
@@ -928,6 +1012,23 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
             Result.StraightBlendTicks += (TimeSec > 2.0f && TimeSec < 3.0f) ? 1 : 0;
             Result.StopBlendTicks += (TimeSec > 6.6f && TimeSec < 7.3f) ? 1 : 0;
         }
+
+        const u32 Jumps = World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching.JumpCount;
+        if (TimeSec < 0.0f) {
+            JumpsWhileStanding = Jumps;
+        } else if (Jumps > JumpsWhileStanding && !Result.SetOffAfterSec.has_value()) {
+            Result.SetOffAfterSec = TimeSec;
+        }
+        const core::Vec3 ClipMps =
+            World.Get<anim::AnimatorRuntimeComponent>(Entity).PendingRootMotion.LocalTranslationDelta / DeltaSec;
+        if (TimeSec > 0.1f) {
+            Result.MaxClipSpeedChangeMps =
+                std::max(Result.MaxClipSpeedChangeMps, glm::distance(ClipMps, PreviousClipMps));
+        }
+        if (TimeSec > 1.8f && TimeSec < 6.4f) {
+            Result.MinWalkingClipMps = std::min(Result.MinWalkingClipMps, glm::length(ClipMps));
+        }
+        PreviousClipMps = ClipMps;
 
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
@@ -1018,6 +1119,32 @@ TEST_CASE(
     for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
         CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
     }
+}
+
+TEST_CASE(
+    "Standard animation skeleton: a capsule moved by its clip keeps its speed when the clip changes",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const MatchedWalk Walk = RunMatchedWalk(R"({"motion_matching": {"clip_moves_capsule": true}})");
+    INFO(
+        "jumps " << Walk.JumpCount << ", largest speed change in a tick " << Walk.MaxClipSpeedChangeMps
+                 << " m/s, slowest while walking " << Walk.MinWalkingClipMps << " m/s"
+    );
+    CHECK(Walk.JumpCount >= 2u);
+    CHECK(Walk.MaxClipSpeedChangeMps < 0.2f);
+    CHECK(Walk.MinWalkingClipMps > 0.4f);
+}
+
+TEST_CASE(
+    "Standard animation skeleton: a standing character sets off without waiting for the next search",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr const char* RarelySearches =
+        R"({"motion_matching": {"clip_moves_capsule": true, "miss_goal_cost": 100, "search_interval_sec": 1.0}})";
+    const MatchedWalk Walk = RunMatchedWalk(RarelySearches, test::BasicMotionMatchingGraph, 1.5f);
+    CHECK(test::ValueOf(Walk.SetOffAfterSec) < 0.1f);
 }
 
 TEST_CASE(
@@ -1159,6 +1286,7 @@ TEST_CASE(
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
         Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
+        Motion.AskedSpeedMps = Speed;
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;
         Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;

@@ -162,6 +162,24 @@ class RetargetTest(unittest.TestCase):
                 self.assertAlmostEqual(back, 15.0, delta=5.0)
             self.assertAlmostEqual(backs[0], backs[1], delta=2.0)
 
+    def test_soles_stand_level_on_the_ground(self) -> None:
+        motion = retarget.HumanoidMotion()
+        motion.fps = 30.0
+        toes_up = retarget.q_axis_angle([1.0, 0.0, 0.0], -0.2)
+        for frame in range(60):
+            pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
+            for bone in ("leftFoot", "leftToes", "rightFoot", "rightToes"):
+                pose[bone] = list(toes_up)
+            if frame >= 30:
+                pose["leftUpperLeg"] = retarget.q_axis_angle([1.0, 0.0, 0.0], -0.05 * min(frame - 30, 10))
+            motion.deltas.append(pose)
+            motion.hips.append([0.0, self.mannequin.pelvis_height_m + 0.08, 0.0])
+        retarget.stand_on_ground(motion, self.mannequin)
+        for hips, deltas in zip(motion.hips, motion.deltas, strict=True):
+            ankle, foot = retarget.posed_foot(hips, deltas, self.mannequin, "right")
+            self.assertAlmostEqual(ankle[1], self.mannequin.ankle_height_m, delta=0.005)
+            self.assertAlmostEqual(ankle[1] + foot[1], self.mannequin.ball_height_m["right"], delta=0.005)
+
     def test_mirror(self) -> None:
         take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
         motion = retarget.retarget(take, self.mannequin)

@@ -114,7 +114,7 @@ void SolveLegTo(
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetModel,
-            .PoleVectorModelDirection = core::Axis::Forward,
+            .KeepsPosedBend = true,
             .Weight = 1.0f,
             .OverrideEndModelRotation = true,
             .TargetEndModelRotation = FootModelRotation,
@@ -171,6 +171,7 @@ struct AnimatedFoot {
     bool BodyStanding = false;
     bool OtherFootPlanted = false;
     bool HasBall = false;
+    f32 LegReachM = 0.0f;
     core::Vec3 AnkleModel{0.0f};
     core::Vec3 SupportModel{0.0f};
     core::WorldPosition64 World;
@@ -384,16 +385,41 @@ void AdvanceFootLock(
     RememberShownFoot(Settings, Frame, Animated, Foot);
 }
 
-[[nodiscard]] f32 FindHipsDrop(
+[[nodiscard]] f32 FindPinnedReach(
     const FootLockComponent& Settings,
     const LegJoints& Leg,
-    const core::Vec3& AnkleModel,
-    const core::Vec3& AnkleTarget,
+    const AnimatedFoot& Animated,
     const std::vector<core::Mat4>& ModelMatrices
 ) {
     const core::Vec3 Thigh = JointModelPosition(ModelMatrices, Leg.Thigh);
     const core::Vec3 Calf = JointModelPosition(ModelMatrices, Leg.Calf);
-    const f32 ReachM = (glm::distance(Thigh, Calf) + glm::distance(Calf, AnkleModel)) * Settings.PinnedReachRatio;
+    const f32 LegLengthM = glm::distance(Thigh, Calf) + glm::distance(Calf, Animated.AnkleModel);
+    return std::max(LegLengthM * Settings.PinnedReachRatio, Animated.LegReachM);
+}
+
+// Turn about the ball of a planted foot that lifts the heel until the leg reaches the ankle.
+[[nodiscard]] core::Quat RaiseHeel(const core::Vec3& BallToAnkle, const core::Vec3& BallToThigh, f32 ReachM) {
+    const f32 FootM = glm::length(BallToAnkle);
+    const f32 ThighM = glm::length(BallToThigh);
+    const core::Vec3 Axis = glm::cross(BallToAnkle, BallToThigh);
+    if (glm::distance(BallToAnkle, BallToThigh) <= ReachM || glm::length(Axis) < 1e-5f) {
+        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const f32 ReachedCos = ((FootM * FootM) + (ThighM * ThighM) - (ReachM * ReachM)) / (2.0f * FootM * ThighM);
+    const f32 PosedCos = glm::dot(BallToAnkle, BallToThigh) / (FootM * ThighM);
+    const f32 TurnRad = std::acos(std::clamp(PosedCos, -1.0f, 1.0f)) - std::acos(std::clamp(ReachedCos, -1.0f, 1.0f));
+    return glm::angleAxis(TurnRad, glm::normalize(Axis));
+}
+
+[[nodiscard]] f32 FindHipsDrop(
+    const FootLockComponent& Settings,
+    const LegJoints& Leg,
+    const AnimatedFoot& Animated,
+    const core::Vec3& AnkleTarget,
+    const std::vector<core::Mat4>& ModelMatrices
+) {
+    const core::Vec3 Thigh = JointModelPosition(ModelMatrices, Leg.Thigh);
+    const f32 ReachM = FindPinnedReach(Settings, Leg, Animated, ModelMatrices);
     const f32 PlanarM = std::hypot(AnkleTarget.x - Thigh.x, AnkleTarget.z - Thigh.z);
     return (Thigh.y - AnkleTarget.y) - std::sqrt(std::max(0.0f, (ReachM * ReachM) - (PlanarM * PlanarM)));
 }
@@ -439,7 +465,20 @@ void UpdateFootLock(
         FootRotation = Flat * FootRotation;
     }
     if (Foot.Locked && Animated.BodyStanding) {
-        OutHipsDropM = FindHipsDrop(Settings, Leg, Animated.AnkleModel, AnkleTarget, ModelMatrices);
+        OutHipsDropM = FindHipsDrop(Settings, Leg, Animated, AnkleTarget, ModelMatrices);
+    } else if (Animated.HasBall) {
+        const core::Vec3 BallToAnkle = FootRotation *
+            glm::inverse(core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)])) *
+            (Animated.AnkleModel - Animated.SupportModel);
+        const core::Vec3 Ball = AnkleTarget - BallToAnkle;
+        const core::Quat HeelRise = RaiseHeel(
+            BallToAnkle,
+            JointModelPosition(ModelMatrices, Leg.Thigh) - Ball,
+            FindPinnedReach(Settings, Leg, Animated, ModelMatrices)
+        );
+        AnkleTarget = Ball + (HeelRise * BallToAnkle);
+        FootRotation = HeelRise * FootRotation;
+        RotateJointInModelSpace(Skeleton, Leg.Toes, glm::inverse(HeelRise), Pose);
     }
     SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices);
 }
@@ -669,10 +708,8 @@ void ApplyLandingAbsorption(
 ) {
     if (Frame.DeltaSec > 0.0f) {
         if (!Frame.Grounded) {
-            State.Airborne = true;
             State.FallSpeedMps = std::max(0.0f, -VelocityMps.y);
-        } else if (State.Airborne) {
-            State.Airborne = false;
+        } else if (State.FallSpeedMps > 0.0f) {
             const f32 HalfLifeSec = Settings.RecoverHalfLifeSec;
             const f32 DampingPerSec = 2.0f * std::numbers::ln2_v<f32> / HalfLifeSec;
             const f32 MaxKickMps = Settings.MaxDropM * std::numbers::e_v<f32> * DampingPerSec;
@@ -838,6 +875,10 @@ void ApplyFootLock(
         }
         AnimatedFoot Animated = MeasureAnimatedFoot(Leg, Frame, Side, Foot, InOutModelMatrices);
         Animated.BodyStanding = BodyStanding;
+        Animated.LegReachM = glm::distance(
+            JointModelPosition(InOutModelMatrices, Leg.Thigh) + core::Axis::Up * State.PinnedHipsDropM,
+            Animated.AnkleModel
+        );
         Animated.OtherFootPlanted = OtherFootPlanted;
         UpdateFootLock(
             Skeleton,
@@ -930,7 +971,9 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
             .Describe("Half-life a foot pinned while the body stands turns flat with")
             .AtLeast(0.001)
             .Field("PinnedReachRatio", &FootLockComponent::PinnedReachRatio)
-            .Describe("The hips sink so a leg reaching such a foot keeps this share of its length")
+            .Describe(
+                "The hips sink so a leg reaching such a foot keeps this share of its length, or more if the clip does"
+            )
             .Range(0.5, 1.0)
             .Field("PinnedHipsHalfLifeSec", &FootLockComponent::PinnedHipsHalfLifeSec)
             .Describe("Half-life of that sinking")

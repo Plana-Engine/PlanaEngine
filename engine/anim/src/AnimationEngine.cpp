@@ -1344,6 +1344,7 @@ core::Json MotionCostBreakdownToJson(const MotionCostBreakdown& Breakdown) {
         {"past_trajectory_position", Breakdown.PastTrajectoryPosition},
         {"past_trajectory_direction", Breakdown.PastTrajectoryDirection},
         {"gait_mismatch", Breakdown.GaitMismatch},
+        {"clip_choice", Breakdown.ClipChoice},
     };
 }
 

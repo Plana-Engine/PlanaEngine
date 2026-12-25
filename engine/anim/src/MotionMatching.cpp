@@ -57,8 +57,18 @@ std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 Sa
     };
     const std::vector<f32> PositionKernel = Kernel(PositionSigmaSec);
     const std::vector<f32> YawKernel = Kernel(YawSigmaSec);
-    auto At = [&](i64 Index) {
-        return static_cast<usize>(std::clamp<i64>(Index, 0, static_cast<i64>(Count) - 1));
+    // Past an end the movement goes on as it was, so that a cut clip keeps its speed there.
+    const i64 Last = static_cast<i64>(Count) - 1;
+    auto At = [&](i64 Index, const auto& ValueAt) {
+        const i64 Inside = std::clamp<i64>(Index, 0, Last);
+        const i64 Mirrored = std::clamp<i64>(2 * Inside - Index, 0, Last);
+        return ValueAt(Inside) * 2.0f - ValueAt(Mirrored);
+    };
+    const auto PositionAt = [&](i64 Index) {
+        return Roots[static_cast<usize>(Index)].PositionM;
+    };
+    const auto YawAt = [&](i64 Index) {
+        return Yaws[static_cast<usize>(Index)];
     };
     std::vector<MotionRoot> Smoothed(Count);
     for (usize Sample = 0; Sample < Count; ++Sample) {
@@ -66,13 +76,12 @@ std::vector<MotionRoot> SmoothRoots(const std::vector<MotionRoot>& Roots, f32 Sa
         const i64 PositionRadius = static_cast<i64>(PositionKernel.size() / 2);
         core::Vec3 Position{0.0f, 0.0f, 0.0f};
         for (i64 Offset = -PositionRadius; Offset <= PositionRadius; ++Offset) {
-            Position +=
-                Roots[At(Center + Offset)].PositionM * PositionKernel[static_cast<usize>(Offset + PositionRadius)];
+            Position += At(Center + Offset, PositionAt) * PositionKernel[static_cast<usize>(Offset + PositionRadius)];
         }
         const i64 YawRadius = static_cast<i64>(YawKernel.size() / 2);
         f32 Yaw = 0.0f;
         for (i64 Offset = -YawRadius; Offset <= YawRadius; ++Offset) {
-            Yaw += Yaws[At(Center + Offset)] * YawKernel[static_cast<usize>(Offset + YawRadius)];
+            Yaw += At(Center + Offset, YawAt) * YawKernel[static_cast<usize>(Offset + YawRadius)];
         }
         Smoothed[Sample] = MotionRoot{.PositionM = core::Vec3{Position.x, 0.0f, Position.z}, .YawRad = Yaw};
     }
@@ -723,7 +732,63 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
     }
 }
 
+std::optional<MotionArrival> FindMotionArrival(
+    const MotionDatabase& Database,
+    u32 ClipIndex,
+    f32 TimeSec,
+    const MotionGoal& Goal,
+    const MotionArrivalRules& Rules
+) noexcept {
+    constexpr f32 FirstSec = 0.5f;
+    constexpr f32 StepSec = 0.1f;
+    constexpr i32 Steps = 20;
+    constexpr f32 MeasuredSec = 0.3f;
+    constexpr f32 StandingMps = 0.15f;
+    constexpr f32 SteadyTurnRad = 0.25f;
+    const MotionDatabaseClip& Clip = Database.Clips[ClipIndex];
+    const f32 EndSec = static_cast<f32>(Database.SourceRoots[Clip.SourceIndex].size() - 1) / Database.SampleRateHz;
+    const f32 StartYawRad = SampleMotionRoot(Database, Clip.SourceIndex, TimeSec).YawRad;
+    const f32 MaxTurnErrorRad = glm::radians(Rules.MaxTurnErrorDeg);
+    const bool Stands = Goal.SpeedMps <= 0.0f;
+    for (i32 Step = 0; Step < Steps; ++Step) {
+        const f32 AfterSec = FirstSec + static_cast<f32>(Step) * StepSec;
+        const f32 FromSec = TimeSec + AfterSec * Clip.Variant.TimeScale;
+        const f32 ToSec = FromSec + MeasuredSec * Clip.Variant.TimeScale;
+        if (ToSec > EndSec) {
+            return std::nullopt;
+        }
+        const MotionRoot From = SampleMotionRoot(Database, Clip.SourceIndex, FromSec);
+        const MotionRoot To = SampleMotionRoot(Database, Clip.SourceIndex, ToSec);
+        const core::Vec3 TravelM = To.PositionM - From.PositionM;
+        const f32 SpeedMps = std::hypot(TravelM.x, TravelM.z) * Clip.Variant.StrideScale() / MeasuredSec;
+        const bool Faces = std::abs(core::WrapSignedRad(Goal.TurnRad - (From.YawRad - StartYawRad))) < MaxTurnErrorRad;
+        const f32 TurnLeftRad = core::WrapSignedRad(Goal.TurnRad - (To.YawRad - StartYawRad));
+        const bool Moves = SpeedMps > Rules.MinSpeedRatio * Goal.SpeedMps &&
+            SpeedMps < Rules.MaxSpeedRatio * Goal.SpeedMps &&
+            std::abs(core::WrapSignedRad(To.YawRad - From.YawRad)) < SteadyTurnRad;
+        if (Faces && (Stands ? SpeedMps < StandingMps : Moves)) {
+            return MotionArrival{.AfterSec = AfterSec, .TurnLeftRad = Stands ? 0.0f : TurnLeftRad};
+        }
+    }
+    return std::nullopt;
+}
+
 namespace {
+
+f32 ClipChoiceCost(
+    const MotionDatabase& Database,
+    const MotionDatabaseFrame& Frame,
+    const MotionGaitQuery& Gait
+) noexcept {
+    f32 Cost = Gait.SourceCosts.empty() ? 0.0f : Gait.SourceCosts[Database.Clips[Frame.ClipIndex].SourceIndex];
+    if (Gait.Goal.has_value()) {
+        const std::optional<MotionArrival> Arrival =
+            FindMotionArrival(Database, Frame.ClipIndex, Frame.TimeSec, *Gait.Goal, Gait.Arrival);
+        Cost += Arrival.has_value() ? Gait.Arrival.SteerCostPerDeg * glm::degrees(std::abs(Arrival->TurnLeftRad))
+                                    : Gait.Arrival.MissCost;
+    }
+    return Cost;
+}
 
 f32 GaitCost(const MotionDatabaseFrame& Frame, const MotionGaitQuery& Gait) noexcept {
     f32 Cost = 0.0f;
@@ -758,7 +823,7 @@ f32 MotionFrameCost(
         const f32 Delta = Query[Column] - Row[Column];
         Cost += Delta * Delta;
     }
-    return Cost;
+    return Cost + ClipChoiceCost(Database, Database.Frames[FrameIndex], Gait);
 }
 
 MotionCostBreakdown MotionFrameCostBreakdown(
@@ -778,6 +843,7 @@ MotionCostBreakdown MotionFrameCostBreakdown(
             .PastTrajectoryPosition = Infinite,
             .PastTrajectoryDirection = Infinite,
             .GaitMismatch = Infinite,
+            .ClipChoice = Infinite,
         };
     }
     const f32* Row = Database.Features.data() + FrameIndex * MotionFeatureCount;
@@ -798,6 +864,7 @@ MotionCostBreakdown MotionFrameCostBreakdown(
         .PastTrajectoryPosition = GroupCost(MotionFeaturePastPositionOffset, MotionFeaturePastDirectionOffset),
         .PastTrajectoryDirection = GroupCost(MotionFeaturePastDirectionOffset, MotionFeatureCount),
         .GaitMismatch = GaitCost(Database.Frames[FrameIndex], Gait),
+        .ClipChoice = ClipChoiceCost(Database, Database.Frames[FrameIndex], Gait),
     };
 }
 
@@ -834,6 +901,7 @@ MotionSearchResult SearchMotionDatabase(
             const f32 Delta = Query[Column] - Row[Column];
             Cost += Delta * Delta;
         }
+        Cost += Cost < WinsBelow ? ClipChoiceCost(Database, Candidate, Gait) : 0.0f;
         if (Cost < WinsBelow) {
             Best = MotionSearchResult{.FrameIndex = static_cast<i64>(Frame), .Cost = Cost};
         }
