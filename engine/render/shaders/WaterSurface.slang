@@ -77,7 +77,8 @@ public struct WaterSurface {
         Out.DepthM = max(Surface.y - Bottom.y, 0.0);
         const float Eta = 1.0 / 1.33;
         // Only what the waves change: the steady part of the bend would push the lower rows out of the picture.
-        const float3 Bent = refract(-Input.ViewDirection, normalize(float3(Normal.x * 0.4, Normal.y, Normal.z * 0.4)), Eta);
+        const float3 Flatter = normalize(float3(Normal.x * 0.4, Normal.y, Normal.z * 0.4));
+        const float3 Bent = refract(-Input.ViewDirection, Flatter, Eta);
         const float3 Calm = refract(-Input.ViewDirection, float3(0.0, 1.0, 0.0), Eta);
         const float ReachM = min(Out.DepthM / max(-Calm.y, 0.2), 1.2);
         float2 Uv = Input.FragmentUv + Input.Behind.ScreenUv(Surface + Bent * ReachM) -
@@ -135,7 +136,8 @@ public struct WaterSurface {
                                      lerp(0.55, 1.35, Wide.b));
         // Fresh foam is dense; as it thins, holes open until only a web is left.
         const float Bubbles = Near.r * 0.5 + Wide.r * 0.3 + Wide.b * 0.2;
-        const float Web = smoothstep(0.98 - Churn * 0.75, 1.25 - Churn * 0.55, Bubbles + 0.12) * smoothstep(0.0, 0.5, Churn);
+        const float Web =
+            smoothstep(0.98 - Churn * 0.75, 1.25 - Churn * 0.55, Bubbles + 0.12) * smoothstep(0.0, 0.5, Churn);
         const float Dense = smoothstep(0.75, 1.3, Churn + (Bubbles - 0.45) * 0.8);
         const float FoamCover = saturate(max(Web, Dense * 0.94)) * smoothstep(0.0, 0.05, Churn);
 

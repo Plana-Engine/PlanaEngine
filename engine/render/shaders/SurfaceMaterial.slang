@@ -86,7 +86,8 @@ public struct SeaWaves {
                 ShoreSurfaceHeightM(Shore.At(RestM + float2(0.0, StepM), 0.0), 0.0)
             );
             Slope += clamp((Around - Here) / StepM, -1.4, 1.4);
-            const float Broken = (max(Out.Foam, Beach.Foam) + 0.5 * Beach.Roller) * smoothstep(-0.02, 0.06, Beach.DepthM);
+            const float Broken =
+                (max(Out.Foam, Beach.Foam) + 0.5 * Beach.Roller) * smoothstep(-0.02, 0.06, Beach.DepthM);
             Out.Foam = max(Broken, Beach.SheetFoam * (1.0 - smoothstep(0.05, 0.35, Beach.DepthM)));
             Out.FlowMps = Beach.SheetVelocityMps * (1.0 - smoothstep(0.02, 0.3, Beach.DepthM));
             Out.IsWater = Beach.DepthM > 0.0 || Beach.BehindEdgeM > 0.0;

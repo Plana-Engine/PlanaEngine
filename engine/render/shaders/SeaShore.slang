@@ -2,8 +2,8 @@ module SeaShore;
 
 import PbrCommon;
 
-// The waves that run up a beach. water::ShoreWaves (engine/water/src/ShoreWaves.cpp) works out the same heights for what
-// floats; TestSea compares the two.
+// The waves that run up a beach. water::FindShoreWater (engine/water/src/ShoreWaves.cpp) works out the same heights for
+// what floats; TestSea compares the two.
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 

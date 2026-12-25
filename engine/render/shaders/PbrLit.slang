@@ -718,7 +718,8 @@ float SinceWetBySeaSec(GpuSceneGlobals Globals, float3 CameraRelativePosition) {
         return 1000.0;
     }
     const float2 From = CameraRelativePosition.xz - Globals.SeaOrigin;
-    const float2 OnSea = float2(dot(From, Globals.SeaAxisX), dot(From, float2(-Globals.SeaAxisX.y, Globals.SeaAxisX.x)));
+    const float2 SeaAxisZ = float2(-Globals.SeaAxisX.y, Globals.SeaAxisX.x);
+    const float2 OnSea = float2(dot(From, Globals.SeaAxisX), dot(From, SeaAxisZ));
     const ShoreWater Water = Beach.At(OnSea, 0.0);
     // What stands on the beach is wet as high as the water that runs around it is deep.
     const float SheetTopM = 0.15 - min(Water.DepthM, 0.0);
