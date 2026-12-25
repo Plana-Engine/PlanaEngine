@@ -76,6 +76,8 @@ StateTransition gameplay.apply_state_exit
     <- gameplay.despawn_on_exit (Before in gameplay.despawn_on_exit)
 StateTransition gameplay.despawn_on_exit
     <- gameplay.state_transition (reads GameState)
+StateTransition gameplay.state_screens
+    <- gameplay.state_transition (reads GameState)
 StateTransition gameplay.state_transition
 StateTransition render_extract.graphics_settings
 FrameUpdate render_extract.camera_focus
