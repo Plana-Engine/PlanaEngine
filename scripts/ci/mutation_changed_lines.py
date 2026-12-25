@@ -38,7 +38,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # wsl_checks.sh imports this script: it must leave no __pycache__
 
 MIN_SCORE_PERCENT = 60
-# Counted from the start of `run`, build included; the CI job itself is cancelled, without a report, at 90 minutes.
+# Counted from the start of `run`, build included (CI builds the vcpkg ports before it).
 TIME_BUDGET_MIN = 80
 # A mutant can make a test wait forever.
 MIN_CASE_TIMEOUT_SEC = 30.0
@@ -158,7 +158,7 @@ class TestProgram:
         )
         return [line for line in listing.stdout.splitlines() if line.strip()]
 
-    def run_case(self, name: str, extra_environment: dict[str, str], timeout_sec: float) -> CaseRun:
+    def run_case(self, name: str, extra_environment: dict[str, str], timeout_sec: float | None) -> CaseRun:
         exact_name = re.sub(r'([\\"\[\],~*!])', r"\\\1", name)
         started = time.monotonic()
         # Not a pipe: a process the test left behind would hold it open after the timeout killed the test.
@@ -300,7 +300,7 @@ def run(build_directory: Path, base: str) -> int:
 
         def run_for_coverage(case: tuple[str, str]) -> CaseRun:
             profile = work_directory / case[0] / "%p.profraw"
-            return tests.run_case(case[1], {"LLVM_PROFILE_FILE": str(profile)}, deadline - time.monotonic())
+            return tests.run_case(case[1], {"LLVM_PROFILE_FILE": str(profile)}, None)
 
         coverage_runs = dict(zip(names, workers.map(run_for_coverage, names), strict=True))
         case_sec = {name: case_run.duration_sec for (_, name), case_run in coverage_runs.items()}
