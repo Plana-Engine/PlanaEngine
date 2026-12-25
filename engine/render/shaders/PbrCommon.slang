@@ -456,3 +456,10 @@ public float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
     }
     return normalize(float3(-U, -V, -1.0));
 }
+
+// Two unit directions across a unit axis, for particles laid out around their effect's forward.
+public void AcrossAxis(float3 Axis, out float3 Tangent, out float3 Bitangent) {
+    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(-1.0, 0.0, 0.0);
+    Tangent = normalize(cross(Helper, Axis));
+    Bitangent = cross(Axis, Tangent);
+}

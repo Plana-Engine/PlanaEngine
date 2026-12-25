@@ -138,16 +138,14 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Direction / std::sqrt(LengthSquared);
 }
 
-[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
-    if (!std::isfinite(Rotation.w) || !std::isfinite(Rotation.x) || !std::isfinite(Rotation.y) ||
-        !std::isfinite(Rotation.z)) {
-        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
+// Identity for a zero rotation; a NaN stays a NaN.
+[[nodiscard]] inline Quat NormalizeOrIdentity(const Quat& Rotation) noexcept {
     const f32 LengthSquared = glm::dot(Rotation, Rotation);
-    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-8f) {
-        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    return Rotation / std::sqrt(LengthSquared);
+    return LengthSquared <= 1e-8f ? Quat{1.0f, 0.0f, 0.0f, 0.0f} : Rotation / std::sqrt(LengthSquared);
+}
+
+[[nodiscard]] inline Quat SafeNormalizeQuat(const Quat& Rotation) noexcept {
+    return std::isfinite(glm::dot(Rotation, Rotation)) ? NormalizeOrIdentity(Rotation) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
 [[nodiscard]] inline Quat ShortestArcRotation(const Vec3& FromUnit, const Vec3& ToUnit) noexcept {
@@ -201,6 +199,16 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     const Vec3 Right = glm::normalize(glm::cross(UpHint, Back));
     const Vec3 Up = glm::cross(Back, Right);
     return glm::normalize(glm::quat_cast(Mat3{Right, Up, Back}));
+}
+
+// The matrix that scales, then rotates, then moves. Equal to translate * rotate * scale without the two products.
+[[nodiscard]] inline Mat4 ComposeTransform(const Vec3& Translation, const Quat& Rotation, const Vec3& Scale) noexcept {
+    Mat4 Matrix = glm::mat4_cast(Rotation);
+    Matrix[0] *= Scale.x;
+    Matrix[1] *= Scale.y;
+    Matrix[2] *= Scale.z;
+    Matrix[3] = Vec4{Translation, 1.0f};
+    return Matrix;
 }
 
 [[nodiscard]] inline Quat ExtractRotation(const Mat4& Matrix) noexcept {

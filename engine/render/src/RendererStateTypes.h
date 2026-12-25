@@ -172,6 +172,7 @@ struct ParticleGpuState {
     }};
     std::vector<ArenaRange> PendingClears;
     GraphBuffer DrawBuffer;
+    GraphBuffer PuffBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;
     FrameRingBuffer Emitters{"ParticleEmitters"};
@@ -190,6 +191,7 @@ struct ParticleGpuState {
     bool FrameHasRibbons = false;
     bool FrameHasMeshes = false;
     bool FrameHasRefraction = false;
+    bool FrameHasSixWayLight = false;
     std::vector<ParticleMeshInstanceRange> MeshInstances;
     core::Vec3 FrameCameraMove{0.0f, 0.0f, 0.0f};
     std::vector<u32> EmitterRuns;
@@ -552,6 +554,7 @@ struct FrameState {
     std::unordered_map<u64, u32> ShadowCharacterIds;
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
+    bool RunSceneBehindCopy{false};
     bool RunHairDepth{false};
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};

@@ -203,8 +203,8 @@ std::filesystem::path SaveTestImage(std::string_view FileStem, const render::Ima
     return render::SavePng(FilePath, Image) ? FilePath : std::filesystem::path{};
 }
 
-bool IsTestImageDirectorySet() {
-    return !platform::ReadEnvironmentVariable("PLANA_TEST_IMAGE_DIR").empty();
+bool IsReviewRequested() {
+    return !platform::ReadEnvironmentVariable("PLANA_REVIEW_MOVIE_DIR").empty();
 }
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {

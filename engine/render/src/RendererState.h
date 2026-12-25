@@ -418,6 +418,8 @@ struct Renderer::ImplState {
         rhi::ComputePipelineHandle UpdatePipeline
     ) const;
     void RecordParticleSort(rhi::CommandList& PassCommand, ParticleSimulatePushConstants Push) const;
+    void WriteReactive(FrameState& F, RenderGraph::PassBuilder& Builder);
+    void AddSceneBehindCopyPass(FrameState& F);
     void AddTransparentSurfacePass(FrameState& F, std::vector<ExplicitDraw> Draws);
     [[nodiscard]] bool PrepareWaterRipples(const FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool CreateWaterRippleTargets();
