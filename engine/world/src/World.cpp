@@ -784,7 +784,7 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
     };
 }
 
-void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
     std::string Message;
     if (!Entity.IsValid()) {
         Message =
@@ -804,6 +804,11 @@ void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::so
         PLANA_DEBUG_BREAK();
         std::abort();
     }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {

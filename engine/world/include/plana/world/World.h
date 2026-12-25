@@ -800,11 +800,17 @@ private:
         auto* Pool = FindStoragePool<ComponentType>();
         PLANA_VERIFY(Pool != nullptr, "component is not registered");
         if (!Pool->Set(Entity, Value)) [[unlikely]] {
-            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+            ReportMissing(Entity, ComponentType::DescribeType().Name, Where);
         }
     }
 
-    void FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept;
+    void ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept;
+    // For a caller that has nothing to go on with.
+    [[noreturn]] void FailMissing(
+        EntityId Entity,
+        std::string_view ComponentName,
+        std::source_location Where
+    ) const noexcept;
 
     friend class Commands;
     template <typename, typename, typename, typename>
