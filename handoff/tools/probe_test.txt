@@ -1,0 +1,28 @@
+
+TEST_CASE("A reflection probe captures the light of a panel that the main view does not see", "[render][shadow][probes]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe capture under a panel test");
+    }
+    // A plate keeps the panel's light off everything the camera sees, so all light there comes from the probe, which sees
+    // the lit wall beside it.
+    const auto DrawShade = [&](u64 ProbeEntityId, bool RayTraced) {
+        render::RenderScene Scene = MakePanelScene();
+        Scene.PostProcess.RayTracedShadows = RayTraced;
+        Scene.Objects.push_back(MakePlate({0.0f, 1.0f, 0.0f}, {2.4f, 0.02f, 2.4f}, PlainMaterial));
+        Scene.Objects.push_back(MakePlate({3.0f, 3.0f, 0.0f}, {0.1f, 6.0f, 6.0f}, PlainMaterial));
+        render::RenderReflectionProbe Probe{};
+        Probe.EntityId = ProbeEntityId;
+        Probe.WorldPosition = core::WorldPosition64{1.8, 1.2, 0.0};
+        Probe.HalfExtentsM = core::Vec3{4.0f, 4.0f, 4.0f};
+        Scene.ReflectionProbes.push_back(Probe);
+        return MeanOf(Stage.DrawColumns(Scene), 0u, ViewWidth);
+    };
+    const double WithRays = DrawShade(1u, true);
+    const double WithShadowMaps = DrawShade(2u, false);
+    INFO("light in the shade with rays " << WithRays << ", with shadow maps " << WithShadowMaps);
+    CHECK(WithShadowMaps > 0.001);
+    CHECK(WithRays == Catch::Approx(WithShadowMaps).epsilon(0.1));
+    Stage.ShutdownCleanly();
+}

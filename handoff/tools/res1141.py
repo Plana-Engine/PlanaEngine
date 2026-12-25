@@ -22,10 +22,21 @@ line='[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[
 for f in('SunVisibility','PanelVisibility'):
     s=rd(S+f+'.slang'); k='[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];\n'; assert s.count(k)==1
     wr(S+f+'.slang',s if line in s else s.replace(k,k+line))
-blocks('engine/render/src/RendererScene.cpp',both)
-# Captures now come after the main view's GI lookup is bound: a face must not read that screen texture.
-p='engine/render/src/RendererReflectionProbes.cpp'; q=rd(p); k='        FaceGlobals.SunVisibilityBindless = rhi::Device::InvalidBindlessIndex;\n'; assert q.count(k)==1
-if 'FaceGlobals.GiLookupBindless' not in q: wr(p,q.replace(k,k+k.replace('SunVisibility','GiLookup')))
+# A probe capture sees the globals made so far: all lighting comes before it, every screen texture after it, so nothing has to be undone.
+p='engine/render/src/RendererScene.cpp'
+blocks(p,lambda o,t:'    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;\n    // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main\n    // view after them.\n    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);\n    FillScreenTextureGlobals(F, Globals);\n')
+q=rd(p)
+def once(a,b):
+    global q; assert q.count(a)==1,(a,q.count(a)); q=q.replace(a,b)
+once('    if (!UploadInstances(F)) {\n        return false;\n    }\n    FillScreenTextureGlobals(F, Globals);\n','    if (!UploadInstances(F)) {\n        return false;\n    }\n')
+E='    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();\n'; once(E,'')
+i=q.index('void Renderer::ImplState::FillCameraGlobals('); j=q.index('\n}\n',i)+1; q=q[:j]+E+q[j:]
+once('    if (F.RunPanelVisibility) {\n        Globals.PanelDiffuse','    if (F.RunGiLookup) {\n        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();\n    }\n    if (F.RunPanelVisibility) {\n        Globals.PanelDiffuse')
+wr(p,q)
+p='engine/render/src/RendererReflectionProbes.cpp'; q=rd(p); n=0
+for k in 'PrepassDepthBindless ToonHairDepthBindless ToonFaceDepthBindless ScreenOcclusionBindless SunVisibilityBindless ScreenReflectionBindless ReflectionProbeBufferBindless FogParamsBindless FogIntegratedBindless'.split():
+    q=q.replace(f'        FaceGlobals.{k} = rhi::Device::InvalidBindlessIndex;\n','')
+wr(p,q.replace('        FaceGlobals.ReflectionProbeCount = 0;\n',''))
 blocks('engine/render/src/ShaderLoader.h',both)
 blocks('engine/render/src/ShaderLoaderSlang.cpp',lambda o,t:t)
 p='engine/render/src/ShaderLoaderSlang.cpp'; s=rd(p); k='{"FragmentMain", "FragmentMainTransparent"}'; assert s.count(k)==1; wr(p,s.replace(k,'CustomSurfaceEntryPoints'))
