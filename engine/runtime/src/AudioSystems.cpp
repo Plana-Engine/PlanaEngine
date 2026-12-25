@@ -35,6 +35,22 @@ using AudioUpdateWorld = world::SystemWorld<
     world::Reads<world::FixedTime, world::SoundSettingsResource>,
     world::Writes<world::AudioClock, audio::AudioEngine>>;
 
+[[nodiscard]] u32 NextDraw(SoundRandomState& Random) noexcept {
+    u32 Value = ++Random.DrawCount;
+    Value ^= Value >> 16u;
+    Value *= 0x7FEB352Du;
+    Value ^= Value >> 15u;
+    Value *= 0x846CA68Bu;
+    Value ^= Value >> 16u;
+    return Value;
+}
+
+[[nodiscard]] f32 DrawAmbientWaitSec(SoundRandomState& Random, const world::AmbientSoundComponent& Ambient) {
+    const f32 Fraction = static_cast<f32>(NextDraw(Random)) / static_cast<f32>(std::numeric_limits<u32>::max());
+    const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
+    return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
+}
+
 // A slider's position to a gain: loudness is heard closer to the square, so half way sounds about half as loud.
 [[nodiscard]] f32 VolumeToGain(f32 Volume) {
     return Volume * Volume;
@@ -325,7 +341,8 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const world::SoundPlayRequest& Request = Start.Request;
     const audio::SoundCueDescription& Cue = *Start.Cue;
-    const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(Cue, NextDraw());
+    const audio::SoundCueChoice Choice =
+        audio::ChooseSoundCuePlay(Cue, NextDraw(World.GetResource<SoundRandomState>()));
     const core::SoundPath& Sound = Cue.Sounds[Choice.SoundIndex];
     const std::vector<u8>& Bytes = GetOrLoadFile(World.GetResource<asset::AssetManager>(), Sound);
     if (Bytes.empty()) {
@@ -362,12 +379,6 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
     );
 }
 
-f32 SoundPlayer::DrawAmbientWait(const world::AmbientSoundComponent& Ambient) {
-    const f32 Fraction = static_cast<f32>(NextDraw()) / static_cast<f32>(std::numeric_limits<u32>::max());
-    const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
-    return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
-}
-
 void SoundPlayer::StopUnheardLoops(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     std::erase_if(Voices, [&](const SoundVoice& Voice) {
@@ -392,35 +403,39 @@ void SoundPlayer::UpdateAmbientSounds(
     f32 DeltaSec,
     std::vector<SoundStart>& Starts
 ) {
-    std::erase_if(AmbientWaitsSec, [&](const auto& Entry) {
-        const auto* Ambient = World.TryGet<world::AmbientSoundComponent>(Entry.first);
-        return Ambient == nullptr || Ambient->Looping;
-    });
-    World.Each<world::AmbientSoundComponent>([&](world::EntityId Entity, const world::AmbientSoundComponent& Ambient) {
-        if (!Ambient.Cue.IsSet()) {
-            return;
-        }
-        const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
-        if (Ambient.Looping) {
-            const bool Playing = std::ranges::any_of(Voices, [&](const SoundVoice& Voice) {
-                return Voice.Looping && Voice.Emitter.Id == Request.Emitter.Id;
-            });
-            if (!Playing) {
-                AddStart(World, Request, true, Listener, Starts);
+    auto& Random = World.GetResource<SoundRandomState>();
+    World.Each<world::AmbientSoundComponent, world::AmbientSoundRuntimeComponent>(
+        [&](world::EntityId Entity,
+            const world::AmbientSoundComponent& Ambient,
+            world::AmbientSoundRuntimeComponent& Run) {
+            if (Ambient.Looping) {
+                Run.WaitSec.reset();
             }
-            return;
+            if (!Ambient.Cue.IsSet()) {
+                return;
+            }
+            const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
+            if (Ambient.Looping) {
+                const bool Playing = std::ranges::any_of(Voices, [&](const SoundVoice& Voice) {
+                    return Voice.Looping && Voice.Emitter.Id == Request.Emitter.Id;
+                });
+                if (!Playing) {
+                    AddStart(World, Request, true, Listener, Starts);
+                }
+                return;
+            }
+            f32 WaitSec = Run.WaitSec.value_or(0.0f);
+            if (!Run.WaitSec.has_value()) {
+                WaitSec = DrawAmbientWaitSec(Random, Ambient);
+            }
+            WaitSec -= DeltaSec;
+            if (WaitSec <= 0.0f) {
+                AddStart(World, Request, false, Listener, Starts);
+                WaitSec += DrawAmbientWaitSec(Random, Ambient);
+            }
+            Run.WaitSec = WaitSec;
         }
-        const auto [Found, Added] = AmbientWaitsSec.try_emplace(Entity);
-        f32& WaitSec = Found->second;
-        if (Added) {
-            WaitSec = DrawAmbientWait(Ambient);
-        }
-        WaitSec -= DeltaSec;
-        if (WaitSec <= 0.0f) {
-            AddStart(World, Request, false, Listener, Starts);
-            WaitSec += DrawAmbientWait(Ambient);
-        }
-    });
+    );
 }
 
 void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
@@ -464,16 +479,6 @@ core::Json SoundPlayer::Inspect() const {
     };
 }
 
-u32 SoundPlayer::NextDraw() noexcept {
-    u32 Value = ++DrawCount;
-    Value ^= Value >> 16u;
-    Value *= 0x7FEB352Du;
-    Value ^= Value >> 15u;
-    Value *= 0x846CA68Bu;
-    Value ^= Value >> 16u;
-    return Value;
-}
-
 void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec) {
     f32 TargetWetGain = 0.0f;
     if (Zone != nullptr) {
@@ -500,13 +505,13 @@ void SoundPlayer::ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D) {
         Audio.CloseStream(Voice.Stream);
         return true;
     });
-    AmbientWaitsSec.clear();
     ReverbDecaySec = DryReverbDecaySec;
     ReverbWetGain = 0.0f;
     Files.clear();
 }
 
-void RegisterSoundSettingsTypes(world::World& TargetWorld) {
+void RegisterSoundTypes(world::World& TargetWorld) {
+    TargetWorld.SetResource(SoundRandomState{});
     TargetWorld.SetResource(world::SoundSettingsResource{});
     TargetWorld.RegisterRequest<world::SoundSettingsRequest>();
 }
@@ -536,7 +541,8 @@ core::Result<void> AddAudioSystems(
             {.Name = "audio.play_sounds",
              .Stage = world::SystemStage::Animation,
              .InPause = world::WhilePaused::RunsInAnyPause},
-            &PlaySounds
+            &PlaySounds,
+            RuntimeWrite
         ),
     });
 }

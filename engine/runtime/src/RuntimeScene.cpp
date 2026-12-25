@@ -325,7 +325,7 @@ core::Result<std::string> Runtime::CookNavigation() {
         !(Scene.starts_with("engine://") || Scene.starts_with("game://"))) {
         return core::Fail(core::ErrorCode::Refused, "navigation_bake needs a non-local engine or game scene");
     }
-    const auto* Mesh = Self->Navigation.TryGetMesh();
+    const auto* Mesh = std::as_const(Self->ActiveWorld).TryGetResource<navigation::NavigationState>()->TryGetMesh();
     if (Mesh == nullptr) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -414,7 +414,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
     const auto Cooked = NavigationPath(LogicalPath, TryGetGameModule());
     if (Self->Vfs.Exists(Cooked)) {
         if (auto Bytes = Self->Vfs.ReadBytes(Cooked)) {
-            Self->Navigation.SetCookedTiles(std::move(*Bytes));
+            Self->ActiveWorld.TryGetResource<navigation::NavigationState>()->SetCookedTiles(std::move(*Bytes));
         }
     }
     if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
@@ -1275,11 +1275,17 @@ void Runtime::ResetRuntimeSession() {
     }
 }
 
+void Runtime::Impl::ResetCarriedState() {
+    ActiveWorld.SetResource(anim::AnimationWorldState{});
+    ActiveWorld.TryGetResource<navigation::NavigationState>()->Reset();
+    ActiveWorld.SetResource(SoundRandomState{});
+}
+
 void Runtime::Impl::ResetAfterWorldReplacement() {
     ++SceneGeneration;
     Physics.ResetSimulationState();
-    Animation.ResetState();
-    Navigation.Reset();
+    Animation.DropSharedCaches();
+    ResetCarriedState();
     if (auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }

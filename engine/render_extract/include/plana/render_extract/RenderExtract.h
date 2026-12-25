@@ -53,6 +53,7 @@ struct RenderExtractConfig {
 class RenderExtractor {
 public:
     static constexpr std::string_view ServiceName = "RenderExtractor";
+    static constexpr bool OutsideSimulation = true;
 
     struct Sources {
         const RenderExtractConfig& Config;

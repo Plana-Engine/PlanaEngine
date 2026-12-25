@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/LocomotionAdjustment.h"
@@ -30,110 +31,6 @@ struct ResolvedClipRef {
     asset::AnimationAssetPtr Clip;
     asset::SkeletonAssetPtr SourceSkeleton;
     RetargetRigPairPtr RigPair;
-};
-
-struct RetargetPairKey {
-    core::Uuid SourceSkeletonHash{};
-    core::Uuid TargetSkeletonHash{};
-    asset::HumanoidAvatarPtr SourceAvatar;
-    asset::HumanoidAvatarPtr TargetAvatar;
-
-    bool operator==(const RetargetPairKey&) const noexcept = default;
-};
-
-struct RetargetPairKeyHasher {
-    [[nodiscard]] usize operator()(const RetargetPairKey& Key) const noexcept {
-        const core::UuidHasher Hasher{};
-        const std::hash<const asset::HumanoidAvatarData*> AvatarHasher{};
-        usize Hash = Hasher(Key.SourceSkeletonHash);
-        for (const usize Part :
-             {Hasher(Key.TargetSkeletonHash),
-              AvatarHasher(Key.SourceAvatar.get()),
-              AvatarHasher(Key.TargetAvatar.get())}) {
-            Hash ^= Part + 0x9E3779B97F4A7C15ULL + (Hash << 6u) + (Hash >> 2u);
-        }
-        return Hash;
-    }
-};
-
-struct ClipLeaseSlot {
-    std::string Path;
-    asset::AnimationLease Lease;
-    std::string SourceAvatarPath;
-    asset::HumanoidAvatarPtr SourceAvatar;
-    std::string SourceSkeletonPath;
-    asset::SkeletonLease SourceSkeletonLease;
-    RetargetPairKey RigPairKey;
-    RetargetRigPairPtr RigPair;
-};
-
-struct CachedHumanoidJoints {
-    bool Resolved = false;
-    bool HasHipsTPose = false;
-    bool HasHeadTPose = false;
-    core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    i32 Hips = -1;
-    i32 Spine = -1;
-    i32 Chest = -1;
-    i32 UpperChest = -1;
-    i32 Neck = -1;
-    i32 Head = -1;
-    i32 LeftEye = -1;
-    i32 RightEye = -1;
-    i32 LeftThigh = -1;
-    i32 LeftCalf = -1;
-    i32 LeftFoot = -1;
-    i32 LeftToes = -1;
-    i32 RightThigh = -1;
-    i32 RightCalf = -1;
-    i32 RightFoot = -1;
-    i32 RightToes = -1;
-    i32 LeftUpperArm = -1;
-    i32 LeftLowerArm = -1;
-    i32 LeftHand = -1;
-    i32 RightUpperArm = -1;
-    i32 RightLowerArm = -1;
-    i32 RightHand = -1;
-};
-
-struct EntityAnimationCache {
-    AnimatorComponent DrivenAnimator;
-    AnimationClipPlayerComponent DrivenClipPlayer;
-
-    std::string LastActiveClipPath;
-    std::string LastLandingClipPath;
-
-    std::weak_ptr<const asset::AnimationAssetData> RootYawBaseClip;
-    std::weak_ptr<const RetargetRigPair> RootYawBaseRigPair;
-    bool RootYawBaseValid = false;
-    f32 RootYawBaseRad = 0.0f;
-
-    CachedHumanoidJoints Joints{};
-    std::string SkeletonPath;
-    std::string CachedAvatarPath;
-    asset::SkeletonLease SkeletonLease;
-    asset::SkeletonAssetPtr Skeleton;
-    asset::HumanoidAvatarPtr Avatar;
-
-    world::EntityId LeaderEntity{};
-    ClipLeaseSlot PlayerClipLease{};
-    ClipLeaseSlot OverrideClipLease{};
-    std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
-
-    std::vector<f32> LastBlendWeights2D;
-    std::vector<std::string> LastBlendClips2D;
-    u32 MotionDatabaseFrames = 0;
-
-    std::vector<ActiveMorphWeightEntry> ClipMorphs;
-    std::vector<AnimationNotifyMessage> LocalNotifies;
-
-    SpringBoneRig SpringRig;
-    asset::HumanoidAvatarPtr SpringRigAvatar;
-    asset::SkeletonAssetPtr SpringRigSkeleton;
-    u32 SpringRigMaxJoints = 0;
-
-    MmdSolveStats MmdStats{};
 };
 
 struct EvaluateSampleInput {
@@ -182,7 +79,7 @@ struct EvaluationWorkItem {
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     u32 EntityTeleportSerial = 0;
 
-    EntityAnimationCache* State = nullptr;
+    AnimationCacheRuntimeComponent* State = nullptr;
     AnimatorRuntimeComponent* Carried = nullptr;
     SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;

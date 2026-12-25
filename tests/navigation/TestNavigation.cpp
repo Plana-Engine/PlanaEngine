@@ -49,12 +49,11 @@ const navigation::NavigationAgentRuntimeComponent& AgentState(const world::World
 TEST_CASE("Navigation registers its systems and data without AI", "[navigation][navmesh]") {
     world::World World;
     world::SystemScheduler Systems;
-    navigation::NavigationService Service;
     navigation::RegisterNavigationTypes(World);
-    REQUIRE(navigation::AddNavigationSystems(Systems, World, Service).has_value());
+    REQUIRE(navigation::AddNavigationSystems(Systems).has_value());
     CHECK(Systems.HasSystem("navigation.build_navmesh"));
     CHECK(Systems.HasSystem("navigation.follow_paths"));
-    CHECK(World.TryGetResource<navigation::NavigationService>() == &Service);
+    CHECK(World.HasResource<navigation::NavigationState>());
     REQUIRE(World.SendRequestJson("NavigationRebuildRequest", core::Json::MakeObject()).has_value());
     CHECK(World.TakeRequests<navigation::NavigationRebuildRequest>().size() == 1u);
     const world::EntityId Walker = World.Spawn("Walker");
@@ -72,7 +71,7 @@ TEST_CASE(
     world::World& World = Engine.GetWorld();
     SpawnLevel(World, 3.0);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    const auto* Service = World.TryGetResource<navigation::NavigationService>();
+    const auto* Service = World.TryGetResource<navigation::NavigationState>();
     REQUIRE(Service != nullptr);
     REQUIRE(Service->TryGetMesh() != nullptr);
     const u64 Version = Service->GetMeshVersion();
@@ -201,7 +200,7 @@ TEST_CASE("A navigation agent sent off before the first build waits for the mesh
 
 TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "[navigation][navmesh]") {
     const test::ScopedConsoleSilence Quiet;
-    navigation::NavigationService Navigation;
+    navigation::NavigationState Navigation;
     CHECK_FALSE(Navigation.IsBuilt());
     CHECK(Navigation.TryGetMesh() == nullptr);
     CHECK(Navigation.GetMeshVersion() == 0u);
@@ -235,9 +234,9 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
     world::World& World = Engine.GetWorld();
-    const auto* Service = World.TryGetResource<navigation::NavigationService>();
+    const auto* Service = World.TryGetResource<navigation::NavigationState>();
     REQUIRE(Service != nullptr);
-    const navigation::NavigationService& Navigation = *Service;
+    const navigation::NavigationState& Navigation = *Service;
     SpawnLevel(World, 3.0);
     const world::EntityId Door = World.Spawn("Door");
     World.AddOrReplace<world::TransformComponent>(Door, world::TransformComponent{.Position = {3.0, 0.0, 0.0}});
@@ -279,7 +278,7 @@ TEST_CASE("Moving a navigation obstacle changes routes only on affected ticks", 
     World.AddOrReplace<world::TransformComponent>(Box, world::TransformComponent{.Position = {0.0, 1.0, 4.5}});
     World.AddOrReplace<navigation::NavigationObstacleComponent>(Box).HalfExtentsM = {0.25f, 1.0f, 1.6f};
     REQUIRE(Engine.StepFrames(1) == 1u);
-    const auto* Service = World.TryGetResource<navigation::NavigationService>();
+    const auto* Service = World.TryGetResource<navigation::NavigationState>();
     REQUIRE(Service);
     REQUIRE(Service->TryGetMesh());
     const core::Vec3 From{-3.0f, 0.0f, -3.0f};

@@ -24,6 +24,7 @@ using namespace plana;
 
 struct CounterService {
     static constexpr std::string_view ServiceName = "CounterService";
+    static constexpr bool OutsideSimulation = true;
     u32 Calls = 0;
 };
 

@@ -324,7 +324,7 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     while (!Sim.CharactersByEntity.empty()) {
         DestroyTrackedCharacter(Sim, Sim.CharactersByEntity.begin()->first);
     }
-    Sim.NextCharacterId = 1u;
+    Sim.Carried.NextCharacterId = 1u;
 }
 
 namespace {
@@ -385,7 +385,7 @@ void SetTuning(
     const CharacterControllerComponent& Character = Record.ActiveTuning;
     const JPH::RefConst<JPH::Shape> Shape = Record.AppliedCrouchShape ? Record.CrouchingShape : Record.StandingShape;
     JPH::CharacterVirtualSettings Settings;
-    Settings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+    Settings.mID = JPH::CharacterID(Sim.Carried.NextCharacterId++);
     Settings.mShape = Shape;
     Settings.mInnerBodyShape = Collides ? Shape : Sim.EmptyCharacterShape;
     Settings.mInnerBodyLayer = EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);

@@ -90,13 +90,13 @@ const core::TypeDescriptor& NavigationRebuildRequest::DescribeType() {
     return Descriptor;
 }
 
-struct NavigationService::PendingBuild {
+struct NavigationState::PendingBuild {
     core::WorldPosition64 Origin{};
     core::JobHandle Work;
     std::optional<core::Result<NavigationMesh>> Result;
 };
 
-void NavigationService::UpdateObstacles(std::vector<NavigationObstacle> Boxes) {
+void NavigationState::UpdateObstacles(std::vector<NavigationObstacle> Boxes) {
     if (!Mesh || Mesh->HasObstacles(Boxes)) {
         return;
     }
@@ -111,11 +111,11 @@ void NavigationService::UpdateObstacles(std::vector<NavigationObstacle> Boxes) {
     Mesh = std::make_shared<NavigationMesh>(std::move(*Changed));
 }
 
-void NavigationService::SetCookedTiles(std::vector<u8> Bytes) {
+void NavigationState::SetCookedTiles(std::vector<u8> Bytes) {
     CookedTiles = std::move(Bytes);
 }
 
-void NavigationService::Build(
+void NavigationState::Build(
     const core::WorldPosition64& InOrigin,
     std::span<const core::Vec3> Triangles,
     core::JobSystem* Jobs
@@ -136,7 +136,7 @@ void NavigationService::Build(
     Mesh = std::make_shared<NavigationMesh>(std::move(*BuildResult));
 }
 
-void NavigationService::BeginRebuild(
+void NavigationState::BeginRebuild(
     const core::WorldPosition64& InOrigin,
     std::vector<core::Vec3> Triangles,
     core::JobSystem& Jobs
@@ -150,7 +150,7 @@ void NavigationService::BeginRebuild(
         });
 }
 
-void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
+void NavigationState::FinishRebuild(core::JobSystem& Jobs) {
     if (!Pending) {
         return;
     }
@@ -159,7 +159,7 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
     if (!FinishedBuild->Result) {
         return;
     }
-    auto& BuildResult = *FinishedBuild->Result;
+    const auto& BuildResult = *FinishedBuild->Result;
     if (!BuildResult) {
         const bool NothingWalkableLeft = BuildResult.error().Code == core::ErrorCode::InvalidData;
         PLANA_LOG_WARN(
@@ -175,41 +175,19 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
         if (Mesh && FinishedBuild->Origin == Origin && BuildResult->ReusesStaticTilesOf(*Mesh)) {
             return;
         }
-        Mesh = std::make_shared<NavigationMesh>(std::move(*BuildResult));
+        Mesh = std::shared_ptr<const NavigationMesh>(FinishedBuild, &*BuildResult);
         Origin = FinishedBuild->Origin;
     }
     ++MeshVersion;
 }
 
-void NavigationService::Reset() noexcept {
+void NavigationState::Reset() noexcept {
     ++MeshVersion;
     CookedTiles.clear();
     Pending.reset();
     Mesh.reset();
     Origin = {};
     Built = false;
-}
-
-core::Result<NavigationSnapshot> NavigationService::CaptureSnapshot() const {
-    if (Pending) {
-        return core::Fail(core::ErrorCode::Refused, "a navigation rebuild is running");
-    }
-    return NavigationSnapshot{
-        .CookedTiles = CookedTiles,
-        .Mesh = Mesh,
-        .Origin = Origin,
-        .MeshVersion = MeshVersion,
-        .Built = Built,
-    };
-}
-
-void NavigationService::RestoreSnapshot(const NavigationSnapshot& Snapshot) {
-    Pending.reset();
-    CookedTiles = Snapshot.CookedTiles;
-    Mesh = Snapshot.Mesh;
-    Origin = Snapshot.Origin;
-    MeshVersion = Snapshot.MeshVersion;
-    Built = Snapshot.Built;
 }
 
 void RegisterNavigationTypes(world::World& TargetWorld) {
@@ -220,11 +198,12 @@ void RegisterNavigationTypes(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<NavigationRebuildRequest>();
     TargetWorld.RegisterRequest<NavigationMoveRequest>();
     TargetWorld.RegisterRequest<NavigationStopRequest>();
+    TargetWorld.SetResource(NavigationState{});
 }
 
 namespace {
 
-[[nodiscard]] core::Vec3 ToMeshSpace(const NavigationService& Navigation, const core::WorldPosition64& Position) {
+[[nodiscard]] core::Vec3 ToMeshSpace(const NavigationState& Navigation, const core::WorldPosition64& Position) {
     return core::Vec3{Position.OffsetFrom(Navigation.GetOrigin())};
 }
 
@@ -234,19 +213,19 @@ using BuildNavigationMeshWorld = world::SystemWorld<
         NavigationSurfaceComponent,
         NavigationObstacleComponent,
         world::GlobalTransformComponent>,
-    world::Writes<NavigationService, core::JobSystem>,
+    world::Writes<NavigationState, core::JobSystem>,
     world::Sends<>,
     world::Takes<NavigationRebuildRequest>>;
 
 using FollowPathsWorld = world::SystemWorld<
     world::
-        Reads<NavigationSurfaceComponent, NavigationAgentComponent, world::GlobalTransformComponent, NavigationService>,
+        Reads<NavigationSurfaceComponent, NavigationAgentComponent, world::GlobalTransformComponent, NavigationState>,
     world::Writes<NavigationAgentRuntimeComponent, physics::CharacterMoveInputComponent>,
     world::Sends<>,
     world::Takes<NavigationMoveRequest, NavigationStopRequest>>;
 
 void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
-    NavigationService& Navigation = World.GetResource<NavigationService>();
+    NavigationState& Navigation = World.GetResource<NavigationState>();
     const bool Rebuild = !World.TakeRequests<NavigationRebuildRequest>().empty();
     if (!World.Find<NavigationSurfaceComponent>().IsValid()) {
         if (Navigation.IsBuilt()) {
@@ -299,7 +278,7 @@ void Halt(physics::CharacterMoveInputComponent* MoveInput) {
 void Steer(
     NavigationAgentRuntimeComponent& Agent,
     const NavigationAgentComponent& Settings,
-    const NavigationService& Navigation,
+    const NavigationState& Navigation,
     const NavigationMesh& Mesh,
     const core::WorldPosition64& Position,
     physics::CharacterMoveInputComponent* MoveInput
@@ -349,7 +328,7 @@ void FollowPaths(FollowPathsWorld& World) {
             Stops.push_back(Agent);
         }
     }
-    const NavigationService& Navigation = World.GetResource<NavigationService>();
+    const NavigationState& Navigation = World.GetResource<NavigationState>();
     const bool WaitsForFirstBuild = World.Find<NavigationSurfaceComponent>().IsValid() && !Navigation.IsBuilt();
     World.Each<NavigationAgentComponent, NavigationAgentRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
@@ -390,19 +369,15 @@ void FollowPaths(FollowPathsWorld& World) {
 
 }  // namespace
 
-core::Result<void> AddNavigationSystems(
-    world::SystemScheduler& Systems,
-    world::World& TargetWorld,
-    NavigationService& Navigation
-) {
-    TargetWorld.SetService(Navigation);
+core::Result<void> AddNavigationSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystems({
         world::MakeSystem(
             {.Name = "navigation.build_navmesh",
              .Stage = world::SystemStage::Physics,
              .Before = {"physics.step", "world.sync_transforms"},
              .InPause = world::WhilePaused::RunsInAnyPause},
-            &BuildNavigationMesh
+            &BuildNavigationMesh,
+            NavigationWrite
         ),
         world::MakeSystem(
             {.Name = "navigation.follow_paths",

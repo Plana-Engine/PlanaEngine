@@ -224,7 +224,7 @@ void PhysicsWorld::EmitDebugDraw(
         }
     }
     if (Settings.DrawContacts) {
-        for (const CollisionMessage& Contact : Sim.LastContacts) {
+        for (const CollisionMessage& Contact : Sim.Carried.LastContacts) {
             if (IsNear(Contact.ContactPoint)) {
                 DrawContact(OutDebugDraw, Contact);
             }

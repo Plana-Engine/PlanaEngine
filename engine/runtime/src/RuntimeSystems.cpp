@@ -84,7 +84,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     AddModule(gameplay::AddUiActionSystems(Systems));
     AddModule(gameplay::AddSaveGameSystems(Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Systems));
-    AddModule(navigation::AddNavigationSystems(Systems, TargetWorld, Self->Navigation));
+    AddModule(navigation::AddNavigationSystems(Systems));
     AddModule(water::AddWaterSystems(Systems, TargetWorld, Self->Water));
     AddModule(ai::AddPerceptionSystems(Systems));
     AddModule(ai::AddBehaviorSystems(Systems, TargetWorld, Self->Behaviors));

@@ -37,6 +37,7 @@ struct AudioStreamHandle {
 class AudioEngine final {
 public:
     static constexpr std::string_view ServiceName = "AudioEngine";
+    static constexpr bool OutsideSimulation = true;
 
     AudioEngine();
     ~AudioEngine();

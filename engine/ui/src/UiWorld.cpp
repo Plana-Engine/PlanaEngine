@@ -120,6 +120,7 @@ struct UiWorld::Impl {
     UiLayoutService Layout;
     UiTextService Text;
     UiImageService Images;
+    UiBindingFrame BindingFrame;
     UiVideoService Videos;
     core::UiDrawList NoDrawList;
     std::set<std::string, std::less<>> ScreenComponents;
@@ -227,11 +228,9 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
         Scale->Factor = std::min(FitWidth, FitHeight) * Scale->UserScale;
     }
 
-    if (auto* Frame = Entities.TryGetResource<UiBindingFrame>(); Frame != nullptr) {
-        Frame->Begin(Self->Game, Self->PreviewItem);
-        if (Self->Game != nullptr) {
-            SyncListItems(Entities, Self->Templates, *Frame);
-        }
+    Self->BindingFrame.Begin(Self->Game, Self->PreviewItem);
+    if (Self->Game != nullptr) {
+        SyncListItems(Entities, Self->Templates, Self->BindingFrame);
     }
     Entities.ApplyCommands();
     for (const UiStage Stage : world::StagesOf<UiStage>) {
@@ -744,7 +743,6 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiInputUse{});
     Entities.SetResource(UiStringTable{});
     Entities.SetResource(UiStyles{});
-    Entities.SetResource(UiBindingFrame{});
     Entities.SetResource(UiFileOrder{});
     Entities.SetResource(UiTextures{});
     Entities.SetResource(UiDrawings{});
@@ -758,6 +756,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Layout);
     Entities.SetService(Ui.Self->Text);
     Entities.SetService(Ui.Self->Images);
+    Entities.SetService(Ui.Self->BindingFrame);
     Entities.SetService(Ui.Self->Videos);
 
     UiScheduler& Systems = Ui.GetSystems();

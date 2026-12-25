@@ -215,7 +215,6 @@ struct Runtime::Impl {
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
-    navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
@@ -237,12 +236,7 @@ struct Runtime::Impl {
         u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
-        physics::PhysicsSnapshot Physics;
-        anim::AnimationSnapshot Animation;
-        navigation::NavigationSnapshot Navigation;
-        u32 SoundDraws = 0;
         std::vector<std::string> UiScreens;
-        PendingUiScreens UiScreenChanges;
         // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
         f64 ParticlesGoneAtSec = 0.0;
     };
@@ -301,6 +295,8 @@ struct Runtime::Impl {
     PlayStartState PlayStart;
     bool Initialized = false;
 
+    // What a play carries from tick to tick outside its entities.
+    void ResetCarriedState();
     void ResetAfterWorldReplacement();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.

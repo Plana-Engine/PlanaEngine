@@ -70,6 +70,7 @@ using SequenceWorld = world::SystemWorld<
 class SequenceService {
 public:
     static constexpr std::string_view ServiceName = "SequenceService";
+    static constexpr bool OutsideSimulation = true;
 
     SequenceService(const platform::VirtualFileSystem& InVfs, const RuntimeConfig& InConfig) noexcept
         : Vfs(InVfs)

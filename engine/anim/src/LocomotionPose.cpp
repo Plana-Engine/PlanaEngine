@@ -1194,7 +1194,7 @@ void BlendSamplePoses(EvaluationWorkItem& Item, std::span<const f32> Weights) {
 }
 
 void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     std::vector<f32>& Weights = WorkerScratch().BlendWeights;
     if (Run.MotionMatching.SteadyGaitBlend) {

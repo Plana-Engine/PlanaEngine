@@ -258,7 +258,8 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
-    Self->Animation.ResetState();
+    Self->Animation.DropSharedCaches();
+    Self->ResetCarriedState();
     if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
         !Registered) {
         return Registered;
@@ -474,7 +475,7 @@ void Runtime::TearDown(const StartedServices& Started) {
     Self->ActiveWorld.RemoveResource<world::FrameTime>();
     Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
-    Self->Animation.ResetState();
+    Self->Animation.DropSharedCaches();
     Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Sequences.Release(Self->Audio);

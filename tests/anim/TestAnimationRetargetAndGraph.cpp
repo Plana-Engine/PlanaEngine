@@ -1069,7 +1069,10 @@ TEST_CASE(
         RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::Saved)["components"].Contains("AnimatorRuntime")
     );
 
-    Rebuilt.GetAnimationEngine().ResetCaches();
+    Rebuilt.GetAnimationEngine().DropSharedCaches();
+    plana::anim::AnimationEngine::ForgetEntityCaches(
+        plana::anim::AnimationCacheWorld(RebuiltWorld, plana::anim::AnimationWrite)
+    );
 
     REQUIRE(Reference.StepFrames(20) == 20ULL);
     REQUIRE(Rebuilt.StepFrames(20) == 20ULL);
