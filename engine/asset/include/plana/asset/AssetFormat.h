@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 1u;
+inline constexpr u32 AssetSchemaVersion = 3u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -41,6 +41,7 @@ inline constexpr u32 ChunkMorphTargetTable = MakeFourCC('M', 'R', 'H', 'D');
 inline constexpr u32 ChunkMorphTargetNames = MakeFourCC('M', 'R', 'N', 'M');
 inline constexpr u32 ChunkVertexMorph = MakeFourCC('M', 'R', 'P', '0');
 inline constexpr u32 ChunkIndexU32 = MakeFourCC('I', 'D', 'X', '0');
+inline constexpr u32 ChunkMeshEmission = MakeFourCC('E', 'M', 'I', 'T');
 
 inline constexpr u32 ChunkTextureHeader = MakeFourCC('T', 'X', 'H', 'D');
 inline constexpr u32 ChunkTextureMip = MakeFourCC('M', 'I', 'P', 'S');
@@ -59,8 +60,6 @@ inline constexpr u32 ChunkAnimationValues = MakeFourCC('A', 'N', 'V', 'L');
 inline constexpr u32 ChunkAnimationJointNames = MakeFourCC('A', 'N', 'J', 'N');
 inline constexpr u32 ChunkAnimationCuts = MakeFourCC('A', 'N', 'C', 'T');
 inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
-inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
-inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
 inline constexpr u32 ChunkAudioPackets = MakeFourCC('A', 'P', 'K', 'T');
 inline constexpr u32 ChunkVideoHeader = MakeFourCC('V', 'D', 'H', 'D');
 inline constexpr u32 ChunkVideoFrames = MakeFourCC('V', 'F', 'R', 'M');
@@ -141,8 +140,7 @@ struct AssetContainerHeader {
     u32 Magic = AssetContainerMagic;
     u32 SchemaVersion = AssetSchemaVersion;
     AssetKind Kind = AssetKind::Unknown;
-    u8 HeaderFlags = 0;
-    u16 Reserved0 = 0;
+    std::array<u8, 3> Reserved0{0, 0, 0};
     u32 ChunkCount = 0;
     u64 ContentHashHigh = 0;
     u64 ContentHashLow = 0;
@@ -188,9 +186,8 @@ struct MorphTargetBinaryDescription {
     u32 NameOffset = 0;
     u32 NameLength = 0;
     f32 DefaultWeight = 0.0f;
-    u32 Flags = 0;
 };
-static_assert(sizeof(MorphTargetBinaryDescription) == 16, "MorphTargetBinaryDescription must be 16 bytes");
+static_assert(sizeof(MorphTargetBinaryDescription) == 12, "MorphTargetBinaryDescription must be 12 bytes");
 
 struct MorphDeltaVertexBinary {
     std::array<f32, 3> DeltaPosition{0.0f, 0.0f, 0.0f};
@@ -222,14 +219,22 @@ struct SubmeshBinaryDescription {
 };
 static_assert(sizeof(SubmeshBinaryDescription) == 128, "SubmeshBinaryDescription must be 128 bytes");
 
+// What a mesh gives off, from its materials and their emission textures.
+struct MeshEmissionBinary {
+    // The nits of the whole surface added up over its area in square meters.
+    std::array<f32, 3> NitsM2{0.0f, 0.0f, 0.0f};
+    // The area that would give the same light at one even brightness.
+    f32 AreaM2 = 0.0f;
+};
+static_assert(sizeof(MeshEmissionBinary) == 16, "MeshEmissionBinary must be 16 bytes");
+
 struct MeshHeaderBinaryDescription {
     u32 TotalVertexCount = 0;
     u32 TotalIndexCount = 0;
     u32 SubmeshCount = 0;
-    u32 MaterialSlotCount = 0;
     u32 VertexFlags = MeshVertexFlags::None;
     u32 MorphTargetCount = 0;
-    std::array<u32, 2> Reserved{0, 0};
+    std::array<u32, 3> Reserved{0, 0, 0};
     std::array<f32, 3> BoundsMin{0.0f, 0.0f, 0.0f};
     f32 Padding0 = 0.0f;
     std::array<f32, 3> BoundsMax{0.0f, 0.0f, 0.0f};
@@ -253,7 +258,7 @@ static_assert(sizeof(TextureHeaderBinaryDescription) == 32, "TextureHeaderBinary
 
 struct MaterialBinaryDescription {
     std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
-    std::array<f32, 3> EmissiveFactor{0.0f, 0.0f, 0.0f};
+    std::array<f32, 3> EmissiveNits{0.0f, 0.0f, 0.0f};
     f32 NormalScale = 1.0f;
     f32 MetallicFactor = 0.0f;
     f32 RoughnessFactor = 1.0f;
@@ -281,7 +286,7 @@ struct MaterialBinaryDescription {
     std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
-    f32 Reserved0 = 0.0f;
+    f32 ReliefDepthM = 0.0f;
     std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
@@ -387,31 +392,19 @@ struct AudioHeaderBinaryDescription {
     u32 SampleRateHz = core::AudioSampleRateHz;
     u16 ChannelCount = 1;
     u8 EncodingKind = 0;
-    u8 IsStreaming = 0;
+    u8 Reserved = 0;
     u64 TotalFrames = 0;
     u32 PreSkipSamples = 0;
     u32 PreRollMs = 0;
-    u32 SeekTableEntryCount = 0;
-    u32 PreloadHeadBytes = 0;
 };
-static_assert(sizeof(AudioHeaderBinaryDescription) == 32, "AudioHeaderBinaryDescription must be 32 bytes");
+static_assert(sizeof(AudioHeaderBinaryDescription) == 24, "AudioHeaderBinaryDescription must be 24 bytes");
 
 enum class AudioEncodingKind : u8 {
-    Pcm16 = 0,
-    Adpcm = 1,
-    RawOpus = 2,
+    RawOpus = 1,
 };
 
 inline constexpr u32 PaudioOpusFramesPerPacket = 960u;
-inline constexpr u32 PaudioSeekIntervalPackets = 50u;
 inline constexpr u32 PaudioPreRollMs = 80u;
-
-struct AudioSeekEntryBinaryDescription {
-    u64 EncodedFrame = 0;
-    u32 PacketIndex = 0;
-    u32 ByteOffset = 0;
-};
-static_assert(sizeof(AudioSeekEntryBinaryDescription) == 16, "AudioSeekEntryBinaryDescription must be 16 bytes");
 
 struct VideoHeaderBinaryDescription {
     u32 Width = 0;
@@ -464,10 +457,6 @@ struct AssetContainerDirectory {
 
 [[nodiscard]] core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<const u8> PrefixBytes);
 
-[[nodiscard]] const AssetChunkEntry* FindChunkEntry(
-    std::span<const AssetChunkEntry> Chunks,
-    u32 ChunkId,
-    u32 OptionalParam0 = 0xFFFFFFFFu
-) noexcept;
+[[nodiscard]] const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u32 ChunkId) noexcept;
 
 }  // namespace plana::asset

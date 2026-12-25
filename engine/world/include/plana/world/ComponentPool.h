@@ -16,7 +16,6 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
-#include "plana/core/StringId.h"
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -50,15 +49,19 @@ concept WritableWithKey = !OwnedComponent<ComponentType> || std::same_as<typenam
 
 template <typename RequestType>
 concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<RequestType> &&
-    !std::is_volatile_v<RequestType> && std::default_initializable<RequestType> && std::movable<RequestType> &&
+    !std::is_volatile_v<RequestType> && std::default_initializable<RequestType> && std::copyable<RequestType> &&
     !requires { typename RequestType::IsMessage; } && requires {
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// The same small number for a name in every World of the process, so that a World finds a pool without hashing.
+// It is made from the name because a C++ type of a game library is gone when the library is unloaded.
+[[nodiscard]] usize FindOrAssignNameNumber(core::StringId ComponentName);
+
 template <ReflectableComponent ComponentType>
-[[nodiscard]] core::StringId ComponentNameId() noexcept {
-    static const core::StringId Id = core::StringId::FromText(ComponentType::DescribeType().Name);
-    return Id;
+[[nodiscard]] usize NameNumberOf() {
+    static const usize Number = FindOrAssignNameNumber(core::StringId::FromText(ComponentType::DescribeType().Name));
+    return Number;
 }
 
 class IComponentPool {
@@ -72,6 +75,10 @@ public:
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
+    // Whether a person or an agent may add, change and remove it on an entity.
+    [[nodiscard]] bool IsEditable() const noexcept {
+        return !HasWriteOwner() && !GetTypeDescriptor().SetWhenMade;
+    }
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 
@@ -225,12 +232,15 @@ public:
         return Entities.GetRevision() + ValueRevision;
     }
 
-    void Set(EntityId Entity, const ComponentType& Value)
+    [[nodiscard]] bool Set(EntityId Entity, const ComponentType& Value)
         requires ValueComponent<ComponentType>
     {
         auto* Stored = TryGetStorage(Entity);
-        PLANA_VERIFY(Stored != nullptr, "entity has no {}", Descriptor.Name);
+        if (Stored == nullptr) {
+            return false;
+        }
         Assign(*Stored, Value);
+        return true;
     }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {

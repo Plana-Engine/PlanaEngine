@@ -44,7 +44,7 @@ constexpr const char* Menu = R"({
       "UiAction": {"name": "menu.resume"}}},
     {"name": "resume_label", "components": {
       "Node": {},
-      "Text": {"key": "menu.resume", "style": "button"},
+      "Text": {"key": "menu.resume"},
       "ChildOf": {"parent": "resume"}}},
     {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
@@ -63,6 +63,14 @@ core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return std::move(Parsed).value_or(core::Json());
+}
+
+// The same buttons over a running game, where input beside them stays the game's.
+core::Json ButtonsOverGame() {
+    core::Json Screen = Parse(Menu);
+    Screen.Erase("input_mode");
+    Screen.Erase("cancel_action");
+    return Screen;
 }
 
 struct MenuWorld {
@@ -243,6 +251,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     const ui::UiInputUse Hover = Test.Pointer(OnResume, false, false, false);
     CHECK_FALSE(Hover.PointerUsed);
+    CHECK(Hover.PointerOverUi);
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
@@ -287,6 +296,16 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Test.Pointer(OnLocked, false, false, true).Actions.empty());
     Test.Update();
     CHECK(Test.PanelStyleOf("locked") == "button_disabled"_id);
+}
+
+TEST_CASE("The pointer is over the UI on a button and anywhere under a menu", "[ui][button]") {
+    MenuWorld Test;
+    CHECK(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
+    Test.Ui.ClearScreens();
+    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ButtonsOverGame()));
+    Test.Update();
+    CHECK(Test.Pointer(OnResume, false, false, false).PointerOverUi);
+    CHECK_FALSE(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
 }
 
 TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
@@ -361,10 +380,21 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
 
     Test.Update();
     const world::EntityId Label = Test.Find("resume_label");
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "button"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "button"_id);
     Test.Pointer(OnResume, false, false, false);
     Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "title"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+}
+
+TEST_CASE("A button's text that names a style of its own keeps it", "[ui][button]") {
+    MenuWorld Test;
+    const world::EntityId Label = Test.Find("resume_label");
+    Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style = "title"_id;
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+    Test.Pointer(OnResume, false, false, false);
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
 }
 
 TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {
@@ -384,9 +414,8 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     // 1920 x 1080 shows the menu at its reference size, so its pixels are the file's.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
@@ -430,6 +459,31 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Log().Resumed == 2u);
     CHECK(Log().Quit == 1u);
+
+    // A press the UI used is not the game's while held or let go either; one beside the UI is.
+    Engine.TryGetUi()->ClearScreens();
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/hud.ui.json", core::ToCanonicalJsonText(ButtonsOverGame())));
+    REQUIRE(Engine.LoadUiScreen("engine://ui/hud.ui.json"));
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.PatchTuning(
+        "input_bindings",
+        core::Json{{"contexts", {{"Default", {{"actions", {{"fire", {"MouseLeft"}}}}}}}}}
+    ));
+    const auto Fire = [&Engine](core::Vec2 At, bool Down) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+        Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Engine.StepFrame());
+        const platform::ResolvedInputActions& Seen =
+            std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>()->Slots[0];
+        return std::pair{Seen.IsActionDown("fire"_id), Seen.WasActionReleased("fire"_id)};
+    };
+    CHECK(Fire(OnQuit, true) == std::pair{false, false});
+    CHECK(Fire(OnNothing, true) == std::pair{false, false});
+    CHECK(Fire(OnNothing, false) == std::pair{false, false});
+    CHECK(Fire(OnNothing, true) == std::pair{true, false});
+    CHECK(Fire(OnNothing, false) == std::pair{false, true});
     Engine.Shutdown();
 }
 
@@ -449,9 +503,8 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     ScreenGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen-flow", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen request runtime test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
@@ -481,9 +534,8 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     MenuGameModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button-replay", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button replay test");
     }
     const std::string ScenePath = "engine://scenes/empty.scene.json";
@@ -514,4 +566,22 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     CHECK(Log().Resumed == 1u);
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
+}
+
+TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
+    MenuWorld Test;
+    core::Json Overlapping = Parse(Menu);
+    core::Json& Entities = Overlapping["entities"];
+    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    const auto Click = [&Test] {
+        return Test.Pointer(core::Vec2{200.0f, 150.0f}, true, false, true).Actions;
+    };
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+
+    std::swap(Entities[0], Entities[2]);
+    REQUIRE(Test.Ui.ReloadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
 }

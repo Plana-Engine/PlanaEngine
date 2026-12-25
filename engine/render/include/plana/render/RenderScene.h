@@ -57,6 +57,10 @@ struct RenderObject {
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 ShaderParams{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
+    // What the materials' nits are multiplied by.
+    core::Vec3 EmissionScale{1.0f, 1.0f, 1.0f};
+    // Index in RenderScene::LocalLights of the light that shines from this mesh.
+    std::optional<u32> SourceOfLight;
     bool UseBindlessChecker = true;
     bool CastShadows = true;
     bool WaitForAssetLoad = false;
@@ -117,6 +121,7 @@ struct DebugLineSegment {
 enum class RenderLocalLightType : u8 {
     Point = 0,
     Spot = 1,
+    Rect = 2,
 };
 
 struct RenderLocalLight {
@@ -125,7 +130,10 @@ struct RenderLocalLight {
     core::Vec3 Direction = core::Axis::Forward;
     core::Vec3 Right = core::Axis::Right;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    // Candelas, or nits for a rectangle, times the camera exposure.
     f32 Intensity = 1.0f;
+    core::Vec2 RectHalfSizeM{0.0f, 0.0f};
+    bool RectTwoSided = false;
     f32 RangeM = 8.0f;
     f32 InnerConeRadians = 0.0f;
     f32 OuterConeRadians = 0.0f;
@@ -134,6 +142,8 @@ struct RenderLocalLight {
     bool ToonKeyLight = false;
     std::string CookieTexturePath;
     std::string IesProfilePath;
+    // Glowing area of the mesh the light shines from; 0 without such a mesh.
+    f32 SourceAreaM2 = 0.0f;
     u64 EntityId = 0;
 };
 
@@ -152,7 +162,6 @@ struct RenderDecal {
     f32 CosFadeStart = 0.5f;
     f32 CosFadeEnd = 0.17f;
     i32 SortOrder = 0;
-    u64 EntityId = 0;
 };
 
 inline constexpr usize RenderParticleCurveMaxKeys = 8;
@@ -224,6 +233,22 @@ struct RenderParticleStep {
     std::vector<RenderParticleSpawn> Spawns;
 };
 
+// A body in the surface of water, taken as an ellipsoid.
+struct RenderWaterContact {
+    core::WorldPosition64 Center{0.0, 0.0, 0.0};
+    core::Vec3 MovedM{0.0f, 0.0f, 0.0f};  // through the water, since the step before
+    core::Vec3 WaterVelocityMps{0.0f, 0.0f, 0.0f};
+    f64 SurfaceY = 0.0;
+    f32 HalfWidthM = 0.0f;
+    f32 HalfHeightM = 0.0f;
+};
+
+struct RenderWaterStep {
+    u64 Tick = 0;
+    f32 DeltaSec = 0.0f;
+    std::vector<RenderWaterContact> Contacts;
+};
+
 struct RenderReflectionProbe {
     u64 EntityId = 0;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
@@ -242,7 +267,6 @@ struct RenderGiVolume {
 using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
 struct RenderScene {
-    u64 FrameIndex = 0;
     u64 SimTick = 0;
     f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f32 ElapsedSec = 0.0f;
@@ -250,6 +274,8 @@ struct RenderScene {
     u64 CameraCutKey = 0;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
+    // Lights, sky and particles arrive multiplied by this already; materials keep their nits.
+    f32 CameraExposure = 1.0f;
     RenderPostProcessSettings PostProcess{};
     RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;
@@ -267,6 +293,7 @@ struct RenderScene {
     std::vector<RenderParticleEmitter> ParticleEmitters;
     std::vector<RenderParticleStep> ParticleSteps;
     u64 ParticleFrame = 0;
+    std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 

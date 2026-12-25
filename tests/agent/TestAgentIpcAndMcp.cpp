@@ -591,8 +591,8 @@ void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp
           std::string("capture/../../escape.png"),
           std::string("game://scenes/overwritten.png"),
           std::string("capture/not_an_image.scene.json")}) {
-        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
-        INFO("output_path " << BadPath);
+        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"path", BadPath}});
+        INFO("path " << BadPath);
         REQUIRE(Rejected["isError"] == true);
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
@@ -646,7 +646,7 @@ TEST_CASE(
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "capture/before_cam_move.png"}});
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
     REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
@@ -681,12 +681,8 @@ TEST_CASE(
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
 
-    const auto CapAfterFirst = CallMcpTool(
-        Mcp,
-        11,
-        "render_capture",
-        {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
-    );
+    const auto CapAfterFirst =
+        CallMcpTool(Mcp, 11, "render_capture", {{"path", "capture/after_cam_move.png"}, {"include_base64", true}});
     REQUIRE(CapAfterFirst["isError"] == false);
     // The picture is sent once, as the image block; the text beside it does not repeat it.
     REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("png_base64"));
@@ -707,7 +703,7 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"output_path", "capture/repeated.png"}});
+    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"path", "capture/repeated.png"}});
     REQUIRE(CapRepeated["isError"] == false);
     const plana::core::Result<plana::render::ImageRgba8> LoadedRepeated =
         plana::render::LoadPng(CaptureDirectory / "repeated.png");
@@ -1046,6 +1042,76 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
+}
+
+TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[agent][ipc][security]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize({
+        .InstanceName = "ipc-http",
+        .Mode = plana::runtime::RuntimeMode::Headless,
+        .Graphics = plana::runtime::GraphicsMode::Disabled,
+    }));
+    const plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_http");
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentIpcServer Server(Commands, "test");
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = Tokens.Path.string()}));
+    std::thread OwnerPump([&] {
+        Server.ServeUntilShutdown();
+    });
+
+    // The first line of the answer; empty when the server hangs up instead.
+    const auto Request = [&](std::string_view FirstLine, std::string_view Token, std::string Body) {
+        Body += '\n';  // SendRawRequest ends with one
+        plana::agent::AgentIpcClient Client;
+        REQUIRE(Client.ConnectUnauthenticated(Server.GetBoundPort()));
+        std::string Line = Client
+                               .SendRawRequest(
+                                   std::format(
+                                       "{} HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: Bearer {}\r\nContent-Length: "
+                                       "{}\r\n\r\n{}",
+                                       FirstLine,
+                                       Token,
+                                       Body.size(),
+                                       Body
+                                   )
+                               )
+                               .value_or("");
+        while (Line.ends_with('\r') || Line.ends_with('\n')) {
+            Line.pop_back();
+        }
+        return Line;
+    };
+    const auto SpawnCall = [](std::string_view Name) {
+        return std::format(
+            R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"entity_spawn","arguments":{{"name":"{}"}}}}}})",
+            Name
+        );
+    };
+    const std::string& Token = Server.GetAuthToken();
+    CHECK(Request("POST /mcp", Token, SpawnCall("Box")) == "HTTP/1.1 200 OK");
+    CHECK(Request("POST /mcp", Token, SpawnCall(std::string(100'000, 'n'))) == "HTTP/1.1 200 OK");
+    CHECK(
+        Request("POST /mcp", Token, R"({"jsonrpc":"2.0","method":"notifications/initialized"})") ==
+        "HTTP/1.1 202 Accepted"
+    );
+    CHECK(Request("GET /mcp", Token, "{}") == "HTTP/1.1 405 Method Not Allowed");
+    CHECK(Request("POST /other", Token, SpawnCall("Elsewhere")) == "HTTP/1.1 404 Not Found");
+    CHECK(Request("POST /mcp", std::string(64, 'f'), SpawnCall("WrongToken")).empty());
+    CHECK(Request("POST /mcp", Token + "\r\nOrigin: https://example.invalid", SpawnCall("WebPage")).empty());
+
+    plana::agent::AgentIpcClient Client;
+    Client.SetTokenDirectory(Tokens.Path.string());
+    REQUIRE(Client.Connect(Server.GetBoundPort()));
+    const plana::core::Json World = RequireCall(Client, "world_query", {{"include_components", false}});
+    CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
+    CHECK(Server.Inspect()["rejected_connections"] == 2);
+
+    RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
+    OwnerPump.join();
+    Client.Disconnect();
+    Server.Stop();
+    Engine.Shutdown();
 }
 
 TEST_CASE("Agent IPC stops while another client stays connected and idle", "[agent][ipc]") {
@@ -1656,6 +1722,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 "entity_spawn",
                 "prefab_spawn",
                 "prefab_create",
+                "prefab_create_variant",
                 "entity_patch",
                 "entity_duplicate",
                 "entity_despawn",
@@ -1721,7 +1788,7 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
     REQUIRE(Bake());
     REQUIRE(Result.Contains("path"));
-    const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationService>();
+    const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationState>();
     REQUIRE(Service);
     REQUIRE(Service->TryGetMesh());
     CHECK(Service->TryGetMesh()->GetRebuiltTileCount() > 0u);
@@ -2301,7 +2368,8 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         );
         bool ReadBack = false;
         for (const plana::core::Json& Message : Result["messages"].Elements()) {
-            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
+            ReadBack =
+                ReadBack || (Message["entity_a"]["uuid"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
         }
         CHECK(ReadBack);
 

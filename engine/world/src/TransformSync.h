@@ -30,6 +30,7 @@ class TransformSyncCache {
 
 public:
     static constexpr std::string_view ServiceName = "TransformSyncCache";
+    static constexpr bool OutsideSimulation = true;
     using ReadAccess = Inputs::ReadAccess;
 
     explicit TransformSyncCache(World& Owner)

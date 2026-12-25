@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <format>
 #include <map>
 #include <memory>
@@ -13,9 +14,11 @@
 #include <string_view>
 #include <utility>
 
+#include "HeadphoneFilters.h"
 #include "OutputRing.h"
 #include "PaudioSource.h"
 #include "Reverb.h"
+#include "SpatialPanner.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
@@ -46,10 +49,65 @@ enum class StreamSource : u8 {
     Paudio,
 };
 
+struct PannerNode {
+    ma_node_base Base{};
+    SpatialPanner Panner;
+};
+
+void ProcessPanner(ma_node* Node, const float** FramesIn, ma_uint32*, float** FramesOut, ma_uint32* FrameCountOut) {
+    static_cast<PannerNode*>(Node)->Panner.Process(FramesIn[0], FramesOut[0], *FrameCountOut);
+}
+
+ma_node_vtable PannerVtable{
+    .onProcess = ProcessPanner,
+    .onGetRequiredInputFrameCount = nullptr,
+    .inputBusCount = 1,
+    .outputBusCount = 1,
+    .flags = 0,
+};
+
+// Turns the whole mix down while many sounds together are louder than a speaker can play, instead of cutting the tops
+// off the wave. A mix that fits passes unchanged.
+class MixLimiter {
+public:
+    void Apply(std::span<f32> Samples, u32 Channels) {
+        const auto TooLoud = [](f32 Sample) {
+            return std::abs(Sample) > 1.0f;
+        };
+        if (Gain == 1.0f && std::ranges::none_of(Samples, TooLoud)) {
+            return;
+        }
+        for (usize Start = 0; Start + Channels <= Samples.size(); Start += Channels) {
+            const std::span<f32> Frame = Samples.subspan(Start, Channels);
+            f32 FramePeak = 0.0f;
+            for (const f32 Sample : Frame) {
+                FramePeak = std::max(FramePeak, std::abs(Sample));
+            }
+            Gain += (1.0f - Gain) * RecoveryPerFrame;
+            if (Gain > 1.0f - InaudibleStep) {
+                Gain = 1.0f;
+            }
+            if (FramePeak * Gain > 1.0f) {
+                Gain = 1.0f / FramePeak;
+            }
+            for (f32& Sample : Frame) {
+                Sample *= Gain;
+            }
+        }
+    }
+
+private:
+    static constexpr f32 RecoverySec = 0.1f;
+    static constexpr f32 RecoveryPerFrame = 1.0f / (RecoverySec * static_cast<f32>(core::AudioSampleRateHz));
+    static constexpr f32 InaudibleStep = 1.0e-3f;
+
+    f32 Gain = 1.0f;
+};
+
 struct StreamState {
     std::string Name;
     SoundCategory Category = SoundCategory::Effects;
-    f32 MixGain = 1.0f;
+    SpatialMix Mix{};
     StreamSource Source = StreamSource::Pcm;
     std::vector<u8> EncodedBytes;
     std::vector<f32> PcmSamples;
@@ -58,6 +116,8 @@ struct StreamState {
     std::unique_ptr<PaudioSource> Paudio;
     ma_sound Sound{};
     ma_lpf_node LowPass{};
+    // Made for the first direction: only two-channel engines place streams.
+    std::unique_ptr<PannerNode> Panner;
     f32 LowPassCutoffHz = 0.0f;
     bool SourceReady = false;
     bool SoundReady = false;
@@ -77,6 +137,9 @@ struct StreamState {
         }
         if (LowPassReady) {
             ma_lpf_node_uninit(&LowPass, nullptr);
+        }
+        if (Panner != nullptr) {
+            ma_node_uninit(Panner.get(), nullptr);
         }
         if (SourceReady) {
             if (Source == StreamSource::Decoder) {
@@ -131,19 +194,26 @@ ma_node_vtable EffectsVtable{
 }  // namespace
 
 struct AudioEngine::Impl {
-    AudioEngineConfig Config{};
+    explicit Impl(AudioEngineConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const AudioEngineConfig Config;
     ma_engine Engine{};
     bool Initialized = false;
     u32 NextStreamId = 1;
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::array<f32, core::EnumValues<SoundCategory>.size()> CategoryGains = OpenCategoryGains;
     std::vector<f32> DiscardBuffer;
+    MixLimiter Limiter;
     std::unique_ptr<Reverb> Room;
     EffectsNode Effects{};
     bool EffectsReady = false;
+    std::optional<HeadphoneFilters> Filters;
+    bool Headphones = false;
 
     OutputRing Ring;
     bool RingEnabled = false;
+    std::optional<std::vector<f32>> RecordedSamples;
     std::atomic<u64> PlayedFrames{0};
     std::atomic<u64> UnderrunFrames{0};
     u64 OverflowFrames = 0;
@@ -154,12 +224,46 @@ struct AudioEngine::Impl {
 #endif
     bool DeviceRunning = false;
 
-    [[nodiscard]] ma_node* OutputOf(const StreamState& Stream) {
-        return Stream.ToEffects ? static_cast<ma_node*>(&Effects) : ma_engine_get_endpoint(&Engine);
+    // The sound goes through the nodes the stream has: low-pass, panner, effects.
+    void ConnectNodes(StreamState& Stream) {
+        ma_node* Next = Stream.ToEffects ? static_cast<ma_node*>(&Effects) : ma_engine_get_endpoint(&Engine);
+        const auto PutBefore = [&Next](ma_node* Node) {
+            LogIfFailed(ma_node_attach_output_bus(Node, 0, Next, 0), "connect");
+            Next = Node;
+        };
+        if (Stream.Panner != nullptr) {
+            PutBefore(Stream.Panner.get());
+        }
+        if (Stream.LowPassReady) {
+            PutBefore(&Stream.LowPass);
+        }
+        PutBefore(&Stream.Sound);
     }
 
     void ApplyGain(StreamState& Stream) const {
-        ma_sound_set_volume(&Stream.Sound, Stream.MixGain * CategoryGains[static_cast<usize>(Stream.Category)]);
+        ma_sound_set_volume(&Stream.Sound, Stream.Mix.Gain * CategoryGains[static_cast<usize>(Stream.Category)]);
+    }
+
+    [[nodiscard]] const HeadphoneFilters* FiltersInUse() const {
+        return Headphones && Filters.has_value() ? &*Filters : nullptr;
+    }
+
+    void AddPanner(StreamState& Stream) {
+        const std::array<ma_uint32, 1> BusChannels = {Config.Channels};
+        ma_node_config NodeConfig = ma_node_config_init();
+        NodeConfig.vtable = &PannerVtable;
+        NodeConfig.pInputChannels = BusChannels.data();
+        NodeConfig.pOutputChannels = BusChannels.data();
+        auto NewPanner = std::make_unique<PannerNode>();
+        if (LogIfFailed(
+                ma_node_init(ma_engine_get_node_graph(&Engine), &NodeConfig, nullptr, NewPanner.get()),
+                "place"
+            )) {
+            return;
+        }
+        NewPanner->Panner.SetHeadphones(FiltersInUse());
+        Stream.Panner = std::move(NewPanner);
+        ConnectNodes(Stream);
     }
 
     [[nodiscard]] StreamState* Find(AudioStreamHandle Handle) const {
@@ -202,7 +306,7 @@ struct AudioEngine::Impl {
 };
 
 AudioEngine::AudioEngine()
-    : Self(std::make_unique<Impl>()) {}
+    : Self(std::make_unique<Impl>(AudioEngineConfig{})) {}
 
 AudioEngine::~AudioEngine() {
     Shutdown();
@@ -218,17 +322,24 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
             std::format("invalid audio config: {} Hz, {} channels", Config.SampleRate, Config.Channels)
         );
     }
+    Self = std::make_unique<Impl>(AudioEngineConfig{.SampleRate = Config.SampleRate, .Channels = Config.Channels});
     ma_engine_config EngineConfig = ma_engine_config_init();
     EngineConfig.noDevice = MA_TRUE;
     EngineConfig.noAutoStart = MA_TRUE;
     EngineConfig.channels = Config.Channels;
     EngineConfig.sampleRate = Config.SampleRate;
+    EngineConfig.defaultVolumeSmoothTimeInPCMFrames = MixSmoothingFrames;
+    if (!Config.HeadphoneFilters.empty()) {
+        core::Result<HeadphoneFilters> Parsed = HeadphoneFilters::Parse(Config.HeadphoneFilters, Config.SampleRate);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error());
+        }
+        Self->Filters = *std::move(Parsed);
+    }
     const ma_result Result = ma_engine_init(&EngineConfig, &Self->Engine);
     if (Result != MA_SUCCESS) {
         return core::Fail(core::ErrorCode::Internal, std::format("ma_engine_init failed: {}", ResultText(Result)));
     }
-    Self->Config = Config;
-    Self->NextStreamId = 1;
     Self->Room = std::make_unique<Reverb>(Config.SampleRate, Config.Channels);
     const std::array<ma_uint32, 1> BusChannels = {Config.Channels};
     ma_node_config NodeConfig = ma_node_config_init();
@@ -411,11 +522,18 @@ bool AudioEngine::IsAtEnd(AudioStreamHandle Stream) const {
     return Found != nullptr && ma_sound_at_end(&Found->Sound) == MA_TRUE;
 }
 
-void AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
-    if (StreamState* const Found = Self->FindForCommand(Stream, "set the mix of")) {
-        Found->MixGain = Gain;
-        Self->ApplyGain(*Found);
-        ma_sound_set_pan(&Found->Sound, Pan);
+void AudioEngine::SetStreamMix(AudioStreamHandle Stream, const SpatialMix& Mix) {
+    StreamState* const Found = Self->FindForCommand(Stream, "set the mix of");
+    if (Found == nullptr) {
+        return;
+    }
+    Found->Mix = Mix;
+    Self->ApplyGain(*Found);
+    if (Found->Panner == nullptr && Mix.Direction != core::Vec3{0.0f} && Self->Config.Channels == 2u) {
+        Self->AddPanner(*Found);
+    }
+    if (Found->Panner != nullptr) {
+        Found->Panner->Panner.SetDirection(Mix.Direction);
     }
 }
 
@@ -436,6 +554,18 @@ void AudioEngine::SetMasterGain(f32 Gain) {
     }
 }
 
+void AudioEngine::SetHeadphones(bool Headphones) {
+    if (Headphones == Self->Headphones) {
+        return;
+    }
+    Self->Headphones = Headphones;
+    for (const auto& [Id, Stream] : Self->Streams) {
+        if (Stream->Panner != nullptr) {
+            Stream->Panner->Panner.SetHeadphones(Self->FiltersInUse());
+        }
+    }
+}
+
 void AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
     StreamState* const Found = Self->FindForCommand(Stream, "filter");
     if (Found == nullptr || !(CutoffHz > 0.0f)) {
@@ -453,8 +583,7 @@ void AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
             return;
         }
         Found->LowPassReady = true;
-        ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
-        ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
+        Self->ConnectNodes(*Found);
     }
     Found->LowPassCutoffHz = static_cast<f32>(Cutoff);
 }
@@ -462,8 +591,7 @@ void AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
 void AudioEngine::SetStreamThroughEffects(AudioStreamHandle Stream) {
     if (StreamState* const Found = Self->FindForCommand(Stream, "add effects to")) {
         Found->ToEffects = true;
-        ma_node* const Last = Found->LowPassReady ? static_cast<ma_node*>(&Found->LowPass) : &Found->Sound;
-        LogIfFailed(ma_node_attach_output_bus(Last, 0, Self->OutputOf(*Found), 0), "add effects to");
+        Self->ConnectNodes(*Found);
     }
 }
 
@@ -525,16 +653,28 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
     }
+    Self->Limiter.Apply(std::span<f32>(Target, Samples), Self->Config.Channels);
     for (auto& [Id, Entry] : Self->Streams) {
         if (Entry->Sound.seekTarget == ~ma_uint64{0}) {
             Entry->PendingSeek.reset();
         }
+    }
+    if (Self->RecordedSamples.has_value()) {
+        Self->RecordedSamples->insert(Self->RecordedSamples->end(), Target, Target + Samples);
     }
     if (Self->RingEnabled && !Self->OutputSuspended) {
         const u64 Queued = Self->Ring.Write(std::span<const f32>(Target, Samples), FrameCount);
         Self->OverflowFrames += FrameCount - Queued;
     }
     return FrameCount;
+}
+
+void AudioEngine::StartSampleRecording() {
+    Self->RecordedSamples.emplace();
+}
+
+std::vector<f32> AudioEngine::TakeRecordedSamples() {
+    return std::exchange(Self->RecordedSamples, std::nullopt).value_or(std::vector<f32>{});
 }
 
 void AudioEngine::EnableOutputRing(u32 CapacityFrames) {
@@ -699,7 +839,7 @@ core::Json AudioEngine::Inspect() const {
             {"cursor_frames", GetStreamCursorFrames(Handle)},
             {"length_frames", GetStreamLengthFrames(Handle)},
             {"gain", ma_sound_get_volume(&Entry->Sound)},
-            {"pan", ma_sound_get_pan(&Entry->Sound)},
+            {"pan", Entry->Mix.Direction.x},
             {"low_pass_hz", Entry->LowPassCutoffHz},
             {"through_effects", Entry->ToEffects},
             {"looping", ma_sound_is_looping(&Entry->Sound) == MA_TRUE},
@@ -708,6 +848,7 @@ core::Json AudioEngine::Inspect() const {
     return core::Json{
         {"subsystem", "plana::audio::AudioEngine"},
         {"initialized", Self->Initialized},
+        {"headphones", Self->FiltersInUse() != nullptr},
         {"backend", std::format("miniaudio {}", MA_VERSION_STRING)},
         {"codec", opus_get_version_string()},
         {"output", Self->DeviceRunning ? "device" : (Self->RingEnabled ? "ring" : "offline")},

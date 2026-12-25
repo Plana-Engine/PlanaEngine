@@ -75,6 +75,27 @@ void SampleMorphWeightChannels(
     return core::Vec3{BindMatrices[static_cast<usize>(Hips)][3]};
 }
 
+[[nodiscard]] core::Quat ComputeArmSpread(asset::HumanoidBoneId Bone, f32 SpreadDeg) {
+    using enum asset::HumanoidBoneId;
+    const auto IsInArm = [Bone](
+                             asset::HumanoidBoneId UpperArm,
+                             asset::HumanoidBoneId LowerArm,
+                             asset::HumanoidBoneId Hand,
+                             asset::HumanoidBoneId FirstFingerBone,
+                             asset::HumanoidBoneId LastFingerBone
+                         ) {
+        return Bone == UpperArm || Bone == LowerArm || Bone == Hand ||
+            (Bone >= FirstFingerBone && Bone <= LastFingerBone);
+    };
+    if (IsInArm(LeftUpperArm, LeftLowerArm, LeftHand, LeftThumbMetacarpal, LeftLittleDistal)) {
+        return glm::angleAxis(glm::radians(SpreadDeg), core::Axis::Forward);
+    }
+    if (IsInArm(RightUpperArm, RightLowerArm, RightHand, RightThumbMetacarpal, RightLittleDistal)) {
+        return glm::angleAxis(glm::radians(-SpreadDeg), core::Axis::Forward);
+    }
+    return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+}
+
 }  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
@@ -105,12 +126,11 @@ RetargetRigPair BuildRetargetRigPair(
     for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
         const asset::HumanoidBoneMapping& SourceMap = SourceAvatar.Bones[BoneIndex];
         const asset::HumanoidBoneMapping& TargetMap = TargetAvatar.Bones[BoneIndex];
-        if (!SourceMap.IsMapped() || !TargetMap.IsMapped() ||
-            std::cmp_greater_equal(TargetMap.JointIndex, TargetJointCount)) {
+        if (!SourceMap.IsMapped() || !IsValidJointIndex(TargetMap.JointIndex, TargetJointCount)) {
             continue;
         }
         if (OptionalSourceSkeleton != nullptr &&
-            std::cmp_greater_equal(SourceMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
+            !IsValidJointIndex(SourceMap.JointIndex, OptionalSourceSkeleton->Joints.size())) {
             continue;
         }
 
@@ -119,7 +139,10 @@ RetargetRigPair BuildRetargetRigPair(
         Destination.IsHips = (static_cast<asset::HumanoidBoneId>(BoneIndex) == asset::HumanoidBoneId::Hips);
         Destination.SourceJointIndex = SourceMap.JointIndex;
         Destination.SourceInverseTPoseModelRotation = glm::normalize(glm::inverse(SourceMap.TPoseModelRotation));
-        Destination.TargetTPoseModelRotation = glm::normalize(TargetMap.TPoseModelRotation);
+        Destination.TargetTPoseModelRotation = glm::normalize(
+            ComputeArmSpread(static_cast<asset::HumanoidBoneId>(BoneIndex), TargetAvatar.ArmSpreadDeg) *
+            TargetMap.TPoseModelRotation
+        );
     }
 
     return Pair;
@@ -167,8 +190,7 @@ void SampleClipRetargeted(
         Scratch.TargetModelScales[JIndex] = ParentModelScale * OutLocalPoses[JIndex].Scale;
 
         const RetargetJointMap& Map = OptionalRigPair->TargetJoints[JIndex];
-        if (Map.IsMapped && Map.SourceJointIndex >= 0 &&
-            std::cmp_less(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
+        if (Map.IsMapped && IsValidJointIndex(Map.SourceJointIndex, Scratch.SourceModelMatrices.size())) {
             const auto SourceU = static_cast<usize>(Map.SourceJointIndex);
             const core::Quat SourceAnimationModelRotation = core::ExtractRotation(Scratch.SourceModelMatrices[SourceU]);
             const core::Quat DeltaFromTPose =

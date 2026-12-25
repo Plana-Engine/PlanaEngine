@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <bitset>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -147,47 +150,33 @@ enum class KeyCode : u8 {
 class KeySet {
 public:
     [[nodiscard]] constexpr bool Contains(KeyCode Key) const noexcept {
-        return Key < KeyCode::Count && (Words[WordIndex(Key)] & Bit(Key)) != 0;
+        return Key < KeyCode::Count && Keys[static_cast<usize>(Key)];
     }
 
     constexpr void Add(KeyCode Key) noexcept {
         if (Key < KeyCode::Count) {
-            Words[WordIndex(Key)] |= Bit(Key);
+            Keys[static_cast<usize>(Key)] = true;
         }
     }
 
     constexpr void Remove(KeyCode Key) noexcept {
         if (Key < KeyCode::Count) {
-            Words[WordIndex(Key)] &= ~Bit(Key);
+            Keys[static_cast<usize>(Key)] = false;
         }
     }
 
     constexpr void AddAll(const KeySet& Other) noexcept {
-        for (usize Word = 0; Word < Words.size(); ++Word) {
-            Words[Word] |= Other.Words[Word];
-        }
+        Keys |= Other.Keys;
     }
 
     [[nodiscard]] constexpr KeySet Without(const KeySet& Other) const noexcept {
         KeySet Rest = *this;
-        for (usize Word = 0; Word < Words.size(); ++Word) {
-            Rest.Words[Word] &= ~Other.Words[Word];
-        }
+        Rest.Keys &= ~Other.Keys;
         return Rest;
     }
 
 private:
-    static constexpr usize BitsPerWord = 64;
-
-    [[nodiscard]] static constexpr usize WordIndex(KeyCode Key) noexcept {
-        return static_cast<usize>(Key) / BitsPerWord;
-    }
-
-    [[nodiscard]] static constexpr u64 Bit(KeyCode Key) noexcept {
-        return 1ULL << (static_cast<usize>(Key) % BitsPerWord);
-    }
-
-    std::array<u64, (static_cast<usize>(KeyCode::Count) + BitsPerWord - 1) / BitsPerWord> Words{};
+    std::bitset<static_cast<usize>(KeyCode::Count)> Keys;
 };
 
 // People who can play on one machine, each with their own gamepad.
@@ -219,13 +208,26 @@ struct GamepadFrame {
     }
 };
 
+struct TextEditKeyPress {
+    KeyCode Key = KeyCode::Count;
+    bool Shift = false;
+    bool Control = false;
+};
+
+struct TextInputFrame {
+    std::string Typed;
+    std::string Composition;
+    std::vector<TextEditKeyPress> Presses;
+};
+
 struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
 
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
-    core::Vec2 PointerPosition{0.0f, 0.0f};
+    // In window points; empty while the pointer is outside the window.
+    std::optional<core::Vec2> PointerPosition;
     f32 ScrollDelta = 0.0f;
 
     f32 LeftTrigger = 0.0f;
@@ -237,6 +239,7 @@ struct InputFrame {
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
     bool LastGamepadUnplugged = false;
+    bool WindowFocused = true;
 
     KeySet KeysDown;
     KeySet KeysPressed;
@@ -248,6 +251,9 @@ struct InputFrame {
 
     bool QuitRequested = false;
     bool Injected = false;
+    // Typing an injected frame brings for the game's own UI. A person's typing comes from Platform::TakeTextInput,
+    // which the Editor reads first, so text sent to the game never lands in an Editor field.
+    TextInputFrame Text;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         return KeysDown.Contains(Key);
@@ -282,6 +288,15 @@ struct InputFrame {
         KeysPressed.Remove(Key);
         for (GamepadFrame& Gamepad : PlayerGamepads) {
             Gamepad.KeysPressed.Remove(Key);
+        }
+    }
+
+    constexpr void HideHeldKeys(const KeySet& Keys) noexcept {
+        KeysDown = KeysDown.Without(Keys);
+        KeysReleased = KeysReleased.Without(Keys);
+        for (GamepadFrame& Gamepad : PlayerGamepads) {
+            Gamepad.KeysDown = Gamepad.KeysDown.Without(Keys);
+            Gamepad.KeysReleased = Gamepad.KeysReleased.Without(Keys);
         }
     }
 

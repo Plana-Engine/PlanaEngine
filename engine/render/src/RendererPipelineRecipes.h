@@ -59,8 +59,10 @@ using rhi::ShaderStage;
 [[nodiscard]] std::vector<PipelineRecipe> SurfacesPipelineRecipes();
 
 [[nodiscard]] std::vector<ShaderRecipe> PostProcessShaderRecipes();
+[[nodiscard]] std::vector<ShaderRecipe> DisplayShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> PostProcessPipelineRecipes();
 
+[[nodiscard]] std::vector<ShaderRecipe> ParticleShaderRecipes();
 [[nodiscard]] std::vector<ShaderRecipe> EffectsShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> EffectsPipelineRecipes();
 

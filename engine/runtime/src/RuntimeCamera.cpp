@@ -14,6 +14,12 @@ namespace {
 
 constexpr f32 MinFocusRadiusM = 0.1f;
 
+// Unreal's viewport: a wheel step moves a fixed distance, and the fly speed also sets how far a pan goes.
+constexpr f32 ZoomStepM = 1.0f;
+constexpr f32 SpeedPerWheelStep = 1.2f;
+constexpr f32 SpeedRange = 10.0f;
+constexpr f32 PanSecPerPixel = 0.00125f;
+
 struct FreeCameraInput {
     core::Vec2 Move{0.0f, 0.0f};
     f32 Climb = 0.0f;
@@ -83,6 +89,12 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
+core::Degrees Runtime::Impl::GameCameraFovY() const {
+    const world::World& World = ActiveWorld;
+    const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
+    return Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+}
+
 void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept {
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     Viewer.Pose.Position = Position;
@@ -92,15 +104,42 @@ void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const cor
 }
 
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
-    const world::World& World = Self->ActiveWorld;
-    const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));
-    const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    const core::Degrees FovY = Self->ViewerCamera.FovY.value_or(Self->GameCameraFovY());
     const f32 HalfFovY = 0.5f * core::ToRadians(FovY).Value;
     const f32 DistanceM = std::max(RadiusM, MinFocusRadiusM) / std::sin(HalfFovY);
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
     Viewer.Placed = true;
     ++Viewer.CutSerial;
+}
+
+void Runtime::ZoomViewerCamera(f32 WheelSteps) noexcept {
+    world::TransformComponent& Pose = Self->ViewerCamera.Pose;
+    Pose.Position = Pose.Position.Translated(Pose.GetForward() * (WheelSteps * ZoomStepM));
+}
+
+void Runtime::ScaleViewerCameraSpeed(f32 WheelSteps) noexcept {
+    constexpr f32 DefaultSpeedMps = world::FreeFlyCameraComponent{}.MoveSpeedMps;
+    f32& SpeedMps = Self->ViewerCamera.Controls.MoveSpeedMps;
+    SpeedMps = std::clamp(
+        SpeedMps * std::pow(SpeedPerWheelStep, WheelSteps),
+        DefaultSpeedMps / SpeedRange,
+        DefaultSpeedMps * SpeedRange
+    );
+}
+
+void Runtime::PanViewerCamera(core::Vec2 MousePixels) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const core::Vec3 Direction = Viewer.Pose.GetRight() * MousePixels.x - core::Axis::Up * MousePixels.y;
+    Viewer.Pose.Position = Viewer.Pose.Position.Translated(Direction * (Viewer.Controls.MoveSpeedMps * PanSecPerPixel));
+}
+
+void Runtime::OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const core::Quat Turned = TurnFreeCamera(Viewer.Pose, MousePixels * Viewer.Controls.LookTurnPerPixelRad);
+    const glm::dquat Turn{Turned * glm::inverse(Viewer.Pose.Rotation)};
+    Viewer.Pose.Position = Pivot.Translated(Turn * Viewer.Pose.Position.OffsetFrom(Pivot));
+    Viewer.Pose.Rotation = Turned;
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {

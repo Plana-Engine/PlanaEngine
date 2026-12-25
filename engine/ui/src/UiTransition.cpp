@@ -31,7 +31,7 @@ using TransitionWorld = world::SystemWorld<
         UiTransformComponent,
         UiOpacityComponent,
         PanelComponent,
-        TextComponent,
+        TextRuntimeComponent,
         UiStyles,
         UiTime>,
     world::Writes<UiTransitionRuntimeComponent>>;
@@ -49,6 +49,7 @@ UiTransitionValues Blend(const UiTransitionValues& From, const UiTransitionValue
         .Rotation = core::Lerp(From.Rotation, To.Rotation, T),
         .Opacity = glm::mix(From.Opacity, To.Opacity, T),
         .FillColor = glm::mix(From.FillColor, To.FillColor, T),
+        .FillEndColor = glm::mix(From.FillEndColor, To.FillEndColor, T),
         .BorderColor = glm::mix(From.BorderColor, To.BorderColor, T),
         .TextColor = glm::mix(From.TextColor, To.TextColor, T),
     };
@@ -77,10 +78,11 @@ TargetValues ReadTarget(TransitionWorld& World, world::EntityId Entity) {
             Target.HasFill = Style->BackgroundColor.has_value();
             Target.HasBorder = Style->BorderColor.has_value();
             Target.Values.FillColor = Style->BackgroundColor.value_or(core::Vec4{0.0f});
+            Target.Values.FillEndColor = Style->BackgroundEndColor.value_or(Target.Values.FillColor);
             Target.Values.BorderColor = Style->BorderColor.value_or(core::Vec4{0.0f});
         }
     }
-    if (const auto* Text = World.TryGet<TextComponent>(Entity); Text != nullptr) {
+    if (const auto* Text = World.TryGet<TextRuntimeComponent>(Entity); Text != nullptr) {
         if (const UiTextStyle* Style = Styles.FindText(Text->Style); Style != nullptr) {
             Target.HasText = true;
             Target.Values.TextColor = Style->Color;
@@ -99,6 +101,7 @@ void TransitionSystem(TransitionWorld& World) {
         }
         TargetValues Target = ReadTarget(World, Entity);
         MatchMissingColor(Target.Values.FillColor, State->Shown.FillColor, Target.HasFill);
+        MatchMissingColor(Target.Values.FillEndColor, State->Shown.FillEndColor, Target.HasFill);
         MatchMissingColor(Target.Values.BorderColor, State->Shown.BorderColor, Target.HasBorder);
         MatchMissingColor(Target.Values.TextColor, State->Shown.TextColor, Target.HasText);
         if (!State->Started) {

@@ -11,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
@@ -178,10 +179,9 @@ TEST_CASE(
     ControlledOnJoin.clear();
     JoinCountingModule Module;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-player-join", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
-    Config.GameModule = &Module;
+        test::InTestGame(test::MakeHeadlessConfig("plana-player-join", "game://scenes/humanoid_showcase.scene.json"));
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& World = Engine.GetWorld();
 
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
@@ -191,7 +191,7 @@ TEST_CASE(
 
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(3) == 3u);
-    REQUIRE(Engine.LoadScene(PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"));
+    REQUIRE(Engine.LoadScene("game://scenes/humanoid_showcase.scene.json"));
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.empty());
     Engine.SetSimulationPaused(false);
@@ -207,6 +207,66 @@ TEST_CASE(
     CHECK(World.FindEntityByName("PlayerSlot0").IsValid());
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.size() == 2u);
+}
+
+TEST_CASE("A new scene joins this machine's player at its first Play", "[gameplay][player][runtime]") {
+    const test::ScopedConsoleSilence Silence;
+    ControlledOnJoin.clear();
+    JoinCountingModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-player-join-new-scene");
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, &Module));
+    Engine.ClearWorldScene("blank");
+    CHECK(Engine.GetWorld().GetAliveEntityCount() == 0u);
+
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK(Engine.GetWorld().FindEntityByName("PlayerSlot0").IsValid());
+    CHECK(ControlledOnJoin.size() == 1u);
+}
+
+TEST_CASE(
+    "A scene the game loads is drawn only after its first tick spawned the player",
+    "[gameplay][player][runtime]"
+) {
+    const test::ScopedConsoleSilence Silence;
+    runtime::Runtime Engine;
+    REQUIRE(
+        Engine.Initialize(test::MakeHeadlessConfig("plana-load-draw", "engine://scenes/default_sandbox.scene.json"))
+    );
+    world::World& World = Engine.GetWorld();
+    const test::ScopedTestSystem SpawnHero(
+        Engine,
+        {
+            .Name = "test.spawn_hero",
+            .Stage = world::SystemStage::Input,
+            .Run = [&World](world::SystemContext&) {
+                if (!World.FindEntityByName("Hero").IsValid()) {
+                    World.AddOrReplace<world::TransformComponent>(World.Spawn("Hero"));
+                }
+            },
+        }
+    );
+    u32 FramesDrawn = 0;
+    u32 FramesWithoutHero = 0;
+    const test::ScopedTestSystem Draw(
+        Engine,
+        {
+            .Name = "test.draw",
+            .Stage = world::SystemStage::Extract,
+            .Run = [&](world::SystemContext&) {
+                ++FramesDrawn;
+                FramesWithoutHero += World.FindEntityByName("Hero").IsValid() ? 0u : 1u;
+            },
+        }
+    );
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    World.SendRequest(gameplay::SceneLoadRequest{});
+    REQUIRE(Engine.StepFrame());
+    CHECK_FALSE(World.FindEntityByName("Hero").IsValid());
+    CHECK(FramesDrawn == 2u);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(FramesDrawn == 4u);
+    CHECK(FramesWithoutHero == 0u);
 }
 
 TEST_CASE(

@@ -14,13 +14,20 @@ enum class IblBakeMode : u32 {
 
 SkyCubeSizes GradientSkyCubes(u32 Resolution) {
     const u32 SkyDimension = std::clamp(Resolution, 64u, 1024u);
-    return {.SkyDimension = SkyDimension, .SkyMips = 4, .PrefilterDimension = SkyDimension / 2u};
+    return {
+        .SkyDimension = SkyDimension,
+        .SkyMips = LightSourceCubeMips(SkyDimension),
+        .PrefilterDimension = SkyDimension / 2u
+    };
 }
 
 SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
     const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
-    const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
-    return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
+    return {
+        .SkyDimension = SkyDimension,
+        .SkyMips = LightSourceCubeMips(SkyDimension),
+        .PrefilterDimension = SkyDimension / 4u
+    };
 }
 
 bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
@@ -155,7 +162,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDi
         }
         Ibl.CubeSizes = Sizes;
     }
-    const bool Baked = RhiDevice.ImmediateSubmit([&](rhi::CommandList& Command) {
+    const bool Baked = RhiDevice.RecordBeforeFrame([&](rhi::CommandList& Command) {
         BakeSkyCube(Command, Inputs);
         BakeSkyLighting(Command, Inputs);
         if (!Ibl.BrdfLutBaked) {

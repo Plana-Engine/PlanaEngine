@@ -7,6 +7,7 @@ Standard library only."""
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SCRIPT = os.path.join(ROOT, "scripts", "dev", "plana_mcp.py")
@@ -139,6 +141,23 @@ class PlanaMcpTest(unittest.TestCase):
             self.assertEqual(plana_mcp.agent_token_directory({"HOME": "home"}), expected)
         self.assertEqual(plana_mcp.agent_token_directory({}), os.path.join(tempfile.gettempdir(), "plana_agent"))
 
+    def test_the_idle_time_is_read_as_the_editor_writes_it(self):
+        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.h"), encoding="utf-8") as handle:
+            default = re.search(r"IdleEngineExitMinutes = (\d+);", handle.read())
+        self.assertEqual(int(default.group(1)), plana_mcp.DEFAULT_IDLE_EXIT_MINUTES)
+        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.cpp"), encoding="utf-8") as handle:
+            self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', handle.read())
+        file = os.path.join("plana", "editor_preferences.json")
+        if os.name == "nt":
+            expected = os.path.join("local", file)
+            self.assertEqual(plana_mcp.editor_preferences_file({"LOCALAPPDATA": "local"}), expected)
+        else:
+            expected = os.path.join("data", file)
+            self.assertEqual(plana_mcp.editor_preferences_file({"XDG_DATA_HOME": "data", "HOME": "home"}), expected)
+            expected = os.path.join("home", ".local", "share", file)
+            self.assertEqual(plana_mcp.editor_preferences_file({"HOME": "home"}), expected)
+        self.assertEqual(plana_mcp.editor_preferences_file({}), "")
+
     def test_announced_ports_newest_first(self):
         for name, modified_sec in (("5001.token", 1000), ("5002.token", 3000), ("5003.token", 2000)):
             path = os.path.join(self.directory, name)
@@ -186,16 +205,6 @@ class PlanaMcpTest(unittest.TestCase):
         os.remove(newer.token_path)
         self.assertEqual(json.loads(relay.handle(tool_call(3)))["result"], {"engine": "older"})
         self.assertEqual(older.received[-1]["id"], 3)
-
-    def test_a_relay_given_a_port_talks_only_to_that_engine(self):
-        chosen = self.start_engine("chosen", 1000)
-        self.start_engine("newest", 2000)
-        relay = plana_mcp.Relay(self.directory, chosen.port)
-        self.assertEqual(json.loads(relay.handle(tool_call(1)))["result"], {"engine": "chosen"})
-        chosen.close()
-        called = json.loads(relay.handle(tool_call(2)))["result"]
-        self.assertEqual(called["structuredContent"]["error"], f"no PlanaEngine answers on port {chosen.port}")
-        self.assertTrue(os.path.exists(chosen.token_path))
 
     def test_a_wrong_token_is_not_an_engine(self):
         engine = self.start_engine("guarded", 1000)
@@ -255,6 +264,8 @@ class SessionEngineTest(unittest.TestCase):
         os.makedirs(os.path.join(self.checkout, "engine"))
         self.write_source(1000)
         open(self.executable, "w", encoding="utf-8").close()
+        self.write_build_start(2000)
+        self.preferences_file = os.path.join(self.temporary.name, "editor_preferences.json")
         self.engines = []
         self.relays = []
 
@@ -264,6 +275,10 @@ class SessionEngineTest(unittest.TestCase):
         for engine in self.engines:
             engine.close()
         self.temporary.cleanup()
+
+    def write_build_start(self, start_sec):
+        with open(self.executable + ".built", "w", encoding="utf-8") as handle:
+            handle.write(f"{start_sec}.25\n")
 
     def write_source(self, modified_sec):
         path = os.path.join(self.checkout, "engine", "Runtime.cpp")
@@ -277,8 +292,8 @@ class SessionEngineTest(unittest.TestCase):
         self.engines.append(engine)
         return engine
 
-    def relay(self, port=None, max_own_engines=plana_mcp.DEFAULT_MAX_OWN_ENGINES):
-        relay = FakeOwnEngineRelay(self.directory, port, self.checkout, max_own_engines)
+    def relay(self, max_own_engines=plana_mcp.DEFAULT_MAX_OWN_ENGINES):
+        relay = FakeOwnEngineRelay(self.directory, self.checkout, max_own_engines, self.preferences_file)
         self.relays.append(relay)
         return relay
 
@@ -335,7 +350,7 @@ class SessionEngineTest(unittest.TestCase):
     def test_an_out_of_date_build_is_not_started(self):
         self.start_engine("window", 1000)
         self.relay().handle(tool_call(1))
-        os.utime(self.executable, (500, 500))
+        self.write_build_start(500)
         called = json.loads(self.relay().handle(tool_call(2)))["result"]
         self.assertTrue(called["isError"])
         self.assertIn("is older than", called["structuredContent"]["error"])
@@ -386,10 +401,125 @@ class SessionEngineTest(unittest.TestCase):
         self.assertEqual(json.loads(held.handle(tool_call(6)))["result"], {"engine": "restarted"})
         self.assertIsNotNone(restarted.holder)
 
-    def test_a_relay_given_a_port_uses_that_engine_even_while_another_session_holds_it(self):
-        chat = self.start_engine("editor", 1000)
-        self.assertEqual(json.loads(self.relay().handle(tool_call(1)))["result"], {"engine": "editor"})
-        self.assertEqual(json.loads(self.relay(chat.port).handle(tool_call(2)))["result"], {"engine": "editor"})
+    def relay_with_own_engine(self):
+        """A session with an engine of its own that has answered one call, and the window engine another one holds."""
+        window = self.start_engine("window", 1000)
+        self.relay().handle(tool_call(1))
+        session = self.relay()
+        session.handle(tool_call(2))
+        return session, window
+
+    def set_idle_exit_minutes(self, minutes):
+        with open(self.preferences_file, "w", encoding="utf-8") as handle:
+            json.dump({"idle_engine_exit_minutes": minutes}, handle)
+
+    def test_an_unused_own_engine_ends_and_the_next_call_says_what_is_gone(self):
+        session, _ = self.relay_with_own_engine()
+        engine = session.own_engine
+        engine.last_use_sec -= 14 * 60
+        session.end_idle_engine()
+        self.assertIs(session.own_engine, engine)
+        engine.last_use_sec -= 60
+        session.end_idle_engine()
+        self.assertIsNone(session.own_engine)
+        self.assertIsNotNone(engine.process.poll())
+        # It no longer counts against the engines all sessions may start.
+        plana_mcp.FileLock.try_acquire(os.path.join(self.directory, "own_engine_1.lock")).release()
+
+        content = json.loads(session.handle(tool_call(3)))["result"]["content"]
+        self.assertEqual(content[0]["text"], "own")
+        self.assertIn("unused for 15 min", content[1]["text"])
+        self.assertIn("open the scene again", content[1]["text"])
+        self.assertIn("another agent session holds the running engine", content[1]["text"])
+        self.assertEqual(len(json.loads(session.handle(tool_call(4)))["result"]["content"]), 1)
+
+    def test_only_tool_calls_count_as_use(self):
+        session, _ = self.relay_with_own_engine()
+        session.own_engine.last_use_sec -= 15 * 60
+        session.handle(json.dumps({"jsonrpc": "2.0", "id": 3, "method": "ping"}))
+        session.end_idle_engine()
+        self.assertIsNone(session.own_engine)
+        session.handle(tool_call(4))
+        session.own_engine.last_use_sec -= 15 * 60
+        session.handle(tool_call(5))
+        session.end_idle_engine()
+        self.assertIsNotNone(session.own_engine)
+
+    def test_an_own_engine_starts_again_after_the_window_closed(self):
+        session, window = self.relay_with_own_engine()
+        session.own_engine.last_use_sec -= 15 * 60
+        session.end_idle_engine()
+        window.close()
+        os.remove(window.token_path)
+        self.write_build_start(500)
+        called = json.loads(session.handle(tool_call(3)))["result"]
+        self.assertIn("build it first", called["structuredContent"]["error"])
+        self.write_build_start(2000)
+        content = json.loads(session.handle(tool_call(4)))["result"]["content"]
+        self.assertIn("unused for 15 min", content[1]["text"])
+        self.assertIn("no engine runs in a window", content[1]["text"])
+
+    def test_an_own_engine_that_crashed_is_reported_the_same_way(self):
+        session, _ = self.relay_with_own_engine()
+        session.own_engine.process.kill()
+        session.own_engine.process.wait()
+        content = json.loads(session.handle(tool_call(3)))["result"]["content"]
+        self.assertIn("it closed or crashed", content[1]["text"])
+
+    def test_an_engine_in_a_window_never_ends_idle(self):
+        window = self.start_engine("window", 1000)
+        session = self.relay()
+        session.handle(tool_call(1))
+        session.end_idle_engine()
+        self.assertEqual(json.loads(session.handle(tool_call(2)))["result"], {"engine": "window"})
+        self.assertIsNotNone(window.holder)
+
+    def test_editor_preferences_set_the_idle_time(self):
+        session, _ = self.relay_with_own_engine()
+        session.own_engine.last_use_sec -= 24 * 60 * 60
+        self.set_idle_exit_minutes(None)
+        session.end_idle_engine()
+        self.assertIsNotNone(session.own_engine)
+        self.set_idle_exit_minutes(5)
+        session.end_idle_engine()
+        self.assertIsNone(session.own_engine)
+
+    def test_a_missing_or_broken_preference_is_the_default(self):
+        default = plana_mcp.DEFAULT_IDLE_EXIT_MINUTES
+        self.assertEqual(plana_mcp.read_idle_exit_minutes(self.preferences_file), default)
+        self.assertEqual(plana_mcp.read_idle_exit_minutes(""), default)
+        for text in ("not json", "[]", "{}") + tuple(
+            json.dumps({"idle_engine_exit_minutes": value}) for value in (0, -1, 1.5, True, "15")
+        ):
+            with open(self.preferences_file, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            self.assertEqual(plana_mcp.read_idle_exit_minutes(self.preferences_file), default, text)
+
+    def test_an_idle_engine_ends_while_the_client_stays_connected(self):
+        session, _ = self.relay_with_own_engine()
+        client_end, relay_end = socket.socketpair()
+        with (
+            unittest.mock.patch.object(plana_mcp, "IDLE_CHECK_SEC", 0.02),
+            client_end,
+            relay_end,
+            client_end.makefile("rwb") as client,
+            relay_end.makefile("rb") as relay_input,
+            relay_end.makefile("wb") as relay_output,
+        ):
+            serving = threading.Thread(target=plana_mcp.serve, args=(session, relay_input, relay_output))
+            serving.start()
+            session.own_engine.last_use_sec -= 15 * 60
+            for _ in range(500):
+                if session.own_engine is None:
+                    break
+                time.sleep(0.02)
+            self.assertIsNone(session.own_engine)
+            client.write(tool_call(3).encode("utf-8") + b"\n")
+            client.flush()
+            self.assertIn("unused for 15 min", client.readline().decode("utf-8"))
+            client_end.shutdown(socket.SHUT_WR)
+            serving.join(timeout=10)
+            self.assertFalse(serving.is_alive())
 
 
 if __name__ == "__main__":

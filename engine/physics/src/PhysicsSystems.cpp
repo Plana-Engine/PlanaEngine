@@ -57,8 +57,8 @@ using StepSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<
         BodyImpulseRequest,
+        BodyBuoyancyRequest,
         CharacterJumpRequest,
-        CharacterLaunchRequest,
         CharacterRootMotionRequest,
         CharacterAnimationTurnRequest>>;
 

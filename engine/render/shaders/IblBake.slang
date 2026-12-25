@@ -81,16 +81,31 @@ float3 ImportanceSampleGgx(float2 Xi, float3 N, float Roughness) {
     return normalize(Tangent * HLocal.x + Bitangent * HLocal.y + N * HLocal.z);
 }
 
-float3 ImportanceSampleCosineHemisphere(float2 Xi, float3 N) {
-    float Phi = 2.0 * Pi * Xi.x;
-    float CosTheta = sqrt(max(1.0 - Xi.y, 0.0));
-    float SinTheta = sqrt(Xi.y);
-
-    float3 LocalDirection = float3(cos(Phi) * SinTheta, sin(Phi) * SinTheta, CosTheta);
-    float3 Up = (abs(N.z) < 0.999) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
-    float3 Tangent = normalize(cross(Up, N));
-    float3 Bitangent = cross(N, Tangent);
-    return normalize(Tangent * LocalDirection.x + Bitangent * LocalDirection.y + N * LocalDirection.z);
+// Sums the light over every texel of a coarse mip. A few random directions would catch the sun for one texel and miss
+// it for the next, which shows as blotches on smooth matte surfaces.
+float3 IntegrateIrradiance(float3 N) {
+    const uint Dimension = 8u;
+    uint Width;
+    uint Height;
+    BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].GetDimensions(Width, Height);
+    float Lod = log2(float(Width) / float(Dimension));
+    float3 Accumulated = float3(0.0, 0.0, 0.0);
+    float TotalWeight = 0.0;
+    for (uint Texel = 0u; Texel < 6u * Dimension * Dimension; ++Texel) {
+        uint2 Position = uint2(Texel % Dimension, (Texel / Dimension) % Dimension);
+        float2 Uv = (float2(Position) + 0.5) / float(Dimension);
+        float3 L = CubeFaceUvToDirection(Texel / (Dimension * Dimension), Uv);
+        float2 OnFace = Uv * 2.0 - 1.0;
+        float SolidAngle = pow(1.0 + dot(OnFace, OnFace), -1.5);
+        float Weight = SolidAngle * max(dot(N, L), 0.0);
+        if (Weight > 0.0) {
+            float3 Radiance =
+                BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].SampleLevel(L, Lod).rgb;
+            Accumulated += min(Radiance, float3(16.0, 16.0, 16.0)) * Weight;
+            TotalWeight += Weight;
+        }
+    }
+    return Accumulated / TotalWeight;
 }
 
 float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
@@ -137,26 +152,21 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         if (Push.SkyTextureBindless != 0xFFFFFFFFu) {
             return float4(SamplePanorama(Direction), 1.0);
         }
-        float3 Sky = EvaluateAnalyticalSky(Direction, Push.SunDirectionAndRoughness.xyz, Push.SunLit != 0u,
-                                           Push.ZenithColor.rgb, Push.HorizonColor.rgb, Push.GroundColor.rgb);
-        return float4(Sky, 1.0);
+        // The texels of the coarse mips are wider than the glow around the sun.
+        const uint TapsPerAxis = 4u;
+        float3 Sky = float3(0.0, 0.0, 0.0);
+        for (uint Tap = 0u; Tap < TapsPerAxis * TapsPerAxis; ++Tap) {
+            float2 Offset = (float2(Tap % TapsPerAxis, Tap / TapsPerAxis) + 0.5) / float(TapsPerAxis) - 0.5;
+            float2 TapUv = Input.Uv + Offset / float(Push.PanoramaCubeDimension);
+            Sky += EvaluateAnalyticalSky(CubeFaceUvToDirection(Push.FaceIndex, TapUv),
+                                         Push.SunDirectionAndRoughness.xyz, Push.SunLit != 0u, Push.ZenithColor.rgb,
+                                         Push.HorizonColor.rgb, Push.GroundColor.rgb);
+        }
+        return float4(Sky / float(TapsPerAxis * TapsPerAxis), 1.0);
     }
 
     if (Push.Mode == 1u) {
-        float3 Accumulated = float3(0.0, 0.0, 0.0);
-        for (uint Index = 0u; Index < Samples; ++Index) {
-            float2 Xi = Hammersley(Index, Samples);
-            float3 L = ImportanceSampleCosineHemisphere(Xi, Direction);
-            float Lod = 1.0;
-            if (Push.PanoramaCubeDimension > 0u) {
-                Lod = FilteredSampleLod(max(dot(Direction, L), 0.0) / Pi, Samples);
-            }
-            float3 Radiance = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
-                                  .SampleLevel(L, Lod)
-                                  .rgb;
-            Accumulated += min(Radiance, float3(16.0, 16.0, 16.0));
-        }
-        return float4(Accumulated / float(Samples), 1.0);
+        return float4(IntegrateIrradiance(Direction), 1.0);
     }
 
     float Roughness = clamp(Push.SunDirectionAndRoughness.w, 0.0, 1.0);

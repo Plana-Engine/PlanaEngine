@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -51,6 +52,7 @@ public:
     [[nodiscard]] core::Result<world::EntityId> Spawn(
         const core::Uuid& Id,
         const std::string& Name,
+        std::string_view PrimitiveMeshPath,
         const core::Json& Components,
         const std::optional<core::WorldPosition64>& LookAt
     );
@@ -65,6 +67,7 @@ public:
     // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Discard(std::span<const core::Uuid> Picked);
     [[nodiscard]] core::Result<world::EntityId> SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path);
+    [[nodiscard]] core::Result<void> CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path);
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<core::Json> PatchMaterial(std::string_view Path, const core::Json& Fields);
@@ -80,6 +83,15 @@ private:
     );
     [[nodiscard]] world::World& MutableWorld() const noexcept;
     [[nodiscard]] UndoStep& RecordStep();
+    // The physical path for a prefab file that does not exist yet.
+    [[nodiscard]] core::Result<std::string> FindNewPrefabFile(const core::PrefabPath& Path) const;
+    // The prefab as it reads back from the new file.
+    [[nodiscard]] core::Result<std::shared_ptr<const world::PrefabTemplate>> WriteNewPrefabFile(
+        UndoStep& Step,
+        const core::PrefabPath& Path,
+        const std::string& Physical,
+        const core::Json& File
+    );
     [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;

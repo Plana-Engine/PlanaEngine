@@ -1,0 +1,204 @@
+{
+  "schema_version": 5,
+  "screen": "editor_field_header_row",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Button": {
+          "style": "editor_header"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "24px",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        },
+        "Panel": {
+          "style": "editor_header"
+        },
+        "UiAction": {
+          "name": "editor.field_header"
+        }
+      }
+    },
+    {
+      "name": "line",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "bottom": "0px",
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "right": "0px"
+        },
+        "Panel": {
+          "style": "editor_line"
+        }
+      }
+    },
+    {
+      "name": "arrow",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "width": "18px"
+        }
+      }
+    },
+    {
+      "name": "arrow_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "arrow"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.closed",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.value",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gap",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_grow_factor": 1
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "note_text",
+      "components": {
+        "ChildOf": {
+          "parent": "note"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.note",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "remove",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "width": "22px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.field_remove"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.checked",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "remove_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "remove"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.close",
+          "style": "editor_muted"
+        }
+      }
+    }
+  ]
+}

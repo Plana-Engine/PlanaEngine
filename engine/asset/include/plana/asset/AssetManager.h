@@ -78,6 +78,7 @@ using AnimationLease = AssetLease<AnimationAssetHandle>;
 class AssetManager {
 public:
     static constexpr std::string_view ServiceName = "AssetManager";
+    static constexpr bool OutsideSimulation = true;
 
     AssetManager();
     ~AssetManager();
@@ -165,6 +166,7 @@ private:
     [[nodiscard]] AssetLease<HandleType> Adopt(HandleType Handle) const noexcept;
 
     struct MovedKeysInUse;
+    struct ManifestKeys;
     void LoadMoved(const MovedKeysInUse& InUse);
 
     struct ImplState;

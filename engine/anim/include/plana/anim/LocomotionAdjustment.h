@@ -21,7 +21,6 @@ struct FootLockComponent {
     f32 ReleaseHalfLifeSec = 0.06f;
     f32 SwingClearanceM = 0.06f;
     f32 SettleStepDistanceM = 0.05f;
-    f32 TurnedSettleStepDistanceM = 0.2f;
 
     f32 LockedSpeedRatio = 1.5f;
     f32 ClipContactReachRatio = 2.5f;
@@ -69,7 +68,6 @@ struct StrideWarpingComponent {
     bool Enabled = true;
     f32 MinStrideRatio = 0.7f;
     f32 MaxStrideRatio = 1.5f;
-    f32 MaxCadenceRatio = 2.0f;
     f32 MinSpeedMps = 0.3f;
     f32 HalfLifeSec = 0.06f;
 
@@ -183,13 +181,14 @@ struct LocomotionJointIndices {
 };
 
 struct LocomotionFrameInfo {
+    // Less the way the ground carried the entity (EvaluationWorkItem::PositionOnGround), as is every world position
+    // kept in LocomotionAdjustmentState: a foot pinned to a lift rides it, and standing on it is no motion.
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
     f32 DeltaSec = 0.0f;
     bool Grounded = true;
     bool Crouching = false;
-    bool SteppedToFacing = false;
     bool UsesClipContacts = false;
     std::array<bool, 2> ClipContacts{false, false};
     std::array<f32, 2> FootFloorM{0.0f, 0.0f};

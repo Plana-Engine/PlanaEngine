@@ -3,6 +3,7 @@ add_library(plana_render_extract STATIC
     src/CameraLensSystems.cpp
     src/GraphicsSettings.cpp
     src/ParticleSystems.cpp
+    src/PostProcessVolume.cpp
     src/RenderExtract.cpp
     src/RenderLookTuning.cpp
 )
@@ -25,4 +26,5 @@ target_link_libraries(plana_render_extract
         plana::particles
         plana::physics
         plana::anim
+        plana::water
 )

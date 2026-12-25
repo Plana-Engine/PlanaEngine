@@ -3,6 +3,7 @@
 #include <array>
 #include <span>
 
+#include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
@@ -193,8 +194,6 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Local ground velocity: x right, y = local z (forward is -y)")
             .Field("LocalMoveInput", &LocomotionInputRuntimeComponent::LocalMoveInput)
             .Describe("Local move input")
-            .Field("LocalFacingYawRad", &LocomotionInputRuntimeComponent::LocalFacingYawRad)
-            .Describe("Turn left to the facing the character was asked for; empty: it turns toward its move")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
             .Build();
@@ -324,6 +323,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("StateMovingClip", &AnimatorRuntimeComponent::StateMovingClip)
             .Field("ActiveUpperBodyAction", &AnimatorRuntimeComponent::ActiveUpperBodyAction)
             .Field("RagdollDriven", &AnimatorRuntimeComponent::RagdollDriven)
+            .Field("TeleportSerial", &AnimatorRuntimeComponent::TeleportSerial)
             .Field("PendingInertialization", &AnimatorRuntimeComponent::PendingInertialization)
             .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec)
             .Build();
@@ -357,13 +357,26 @@ const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& AnimationCacheRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationCacheRuntimeComponent>(
+            "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"
+        )
+            .Build();
+    return Description;
+}
+
 void ResolveTargetState(
     const AnimatorComponent& Animator,
     const AnimationGraphPlayerComponent* GraphPlayer,
     LocomotionAnimationState Posture,
     AnimatorRuntimeComponent& Run
 ) {
-    if (Posture != LocomotionAnimationState::Grounded && Posture != LocomotionAnimationState::CustomState) {
+    const bool OnGround =
+        Posture == LocomotionAnimationState::Grounded || Posture == LocomotionAnimationState::CustomState;
+    Run.ActionInAir = Run.ActionInAir && Posture == LocomotionAnimationState::Jumping;
+    const bool PlaysAirAction = Run.ActionInAir && !Run.ActionStateName.IsEmpty();
+    if (!OnGround && !PlaysAirAction) {
         Run.ActionStateName = {};
         Run.ActionRestart = false;
         Run.TargetState = Posture;

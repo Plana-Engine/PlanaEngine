@@ -110,7 +110,7 @@ struct BodyPosture {
         CharacterIn(physics::CharacterMovementState::ExternalControl)) {
         return BodyPosture{.Posture = anim::LocomotionAnimationState::Grounded, .OnGround = false};
     }
-    const bool OnGround = CharacterRun->IsGrounded || CharacterRun->SteppingDown;
+    const bool OnGround = CharacterRun->IsGrounded;
     const bool Airborne = CharacterRun->JumpTakeoffTimerSec > 0.0f || !OnGround;
     return BodyPosture{
         .Posture = Airborne ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded,
@@ -131,21 +131,16 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         if (!Character.Enabled) {
             return;
         }
-        const core::Vec3 LocalVelocity =
-            glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
+        const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * CharacterRun.MoveVelocityMps();
         Input.LocalMoveVelocityXzMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-        Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityXzMps));
-        const auto* AskedMoveInput = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity);
-        const physics::CharacterMoveInputComponent MoveIntent =
-            AskedMoveInput != nullptr ? *AskedMoveInput : physics::CharacterMoveInputComponent{};
-        const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent.WorldMoveInput();
-        Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
-        Input.LocalFacingYawRad.reset();
-        if (MoveIntent.FacingYawRad.has_value()) {
-            const core::Vec3 WantedFacing = core::YawForward(MoveIntent.FacingYawRad->Value);
-            Input.LocalFacingYawRad = core::Radians{core::YawOf(glm::inverse(Transform.Rotation) * WantedFacing)};
+        Input.LocomotionSpeedMps = CharacterRun.HorizontalSpeedMps;
+        Input.GroundTravelM = CharacterRun.GroundTravelM;
+        Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
+        if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
+            const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent->WorldMoveInput();
+            Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
         }
-        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character, MoveIntent);
+        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
         const BodyPosture Body = DecideBodyPosture(ActiveWorld, Entity, &CharacterRun);
         Input.Posture = Body.Posture;
@@ -339,7 +334,9 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystems({
         world::MakeSystem(
-            {.Name = "gameplay.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+            {.Name = "gameplay.root_motion_handoff",
+             .Stage = world::SystemStage::PrePhysics,
+             .WritesOnly = {.OnlyWith = world::Access<anim::AnimatorComponent>()}},
             &HandOffRootMotionToPhysics
         ),
         world::MakeSystem(

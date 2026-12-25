@@ -23,6 +23,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/water/Water.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -33,7 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
-    RegisterSoundSettingsTypes(TargetWorld);
+    RegisterSoundTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
@@ -48,10 +49,11 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     navigation::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
     ai::RegisterBehaviorTypes(TargetWorld);
+    water::RegisterWaterTypes(TargetWorld);
 }
 
 Runtime::Runtime()
-    : Self(std::make_unique<Impl>()) {
+    : Self(std::make_unique<Impl>(RuntimeConfig{}, nullptr)) {
     RegisterEngineComponents(Self->ActiveWorld);
 }
 
@@ -104,6 +106,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+    Self->TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
@@ -157,6 +160,15 @@ void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrid
 
 std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides() const noexcept {
     return Self->MaterialOverrides;
+}
+
+void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
+    Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {
+    const auto Found = Self->SavedMaterialLooks.find(MaterialPath);
+    return Found != Self->SavedMaterialLooks.end() ? Found->second : core::Json{};
 }
 
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
@@ -232,7 +244,7 @@ const world::World& Runtime::GetWorld() const noexcept {
 }
 
 gameplay::IGameModule* Runtime::TryGetGameModule() const noexcept {
-    return Self->Config.GameModule;
+    return Self->GameModule;
 }
 
 bool Runtime::IsSceneGameModuleMismatched() const noexcept {
@@ -362,19 +374,43 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
-    const bool Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    const core::Result<void> Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    if (!Extracted) {
+        PLANA_LOG_ERROR("The world was not extracted for a capture: {}", Extracted.error().Message);
+    }
     Self->ActiveWorld.SetResource(FrameShown);
     std::optional<render::RenderScene> Captured = Self->Extractor.EndCapture();
     return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
-bool Runtime::RenderAndCaptureOffscreen(
+core::Result<void> Runtime::PrepareCapture(bool WaitForAssets) {
+    if (!IsGraphicsActive()) {
+        return core::Fail(core::ErrorCode::Unsupported, "a capture needs a runtime that renders");
+    }
+    return RerunAnimationStage(WaitForAssets);
+}
+
+core::Result<void> Runtime::CaptureDrawnFrame(render::ImageRgba8& OutImage, render::CaptureSource Source) {
+    core::Result<render::FrameDraw> Frame = Self->RendererLayer->RenderFrame(true, Source);
+    if (!Frame) {
+        return core::Fail(std::move(Frame).error());
+    }
+    if (*Frame == render::FrameDraw::Skipped) {
+        return core::Fail(core::ErrorCode::Refused, "the window is minimized or changing size, so nothing was drawn");
+    }
+    if (!Self->RendererLayer->ReadLastFrameImage(OutImage)) {
+        return core::Fail(core::ErrorCode::DeviceLost, "the drawn image was not read back from the GPU");
+    }
+    return {};
+}
+
+core::Result<void> Runtime::RenderAndCaptureOffscreen(
     render::ImageRgba8& OutImage,
     bool WaitForAssets,
     render::CaptureSource Source
 ) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(WaitForAssets)) {
-        return false;
+    if (core::Result<void> Ready = PrepareCapture(WaitForAssets); !Ready) {
+        return Ready;
     }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
     if (WaitForAssets) {
@@ -382,7 +418,7 @@ bool Runtime::RenderAndCaptureOffscreen(
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
     RunCaptureHooksAndUi();
-    return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->ReadLastFrameImage(OutImage);
+    return CaptureDrawnFrame(OutImage, Source);
 }
 
 void Runtime::RunCaptureHooksAndUi() {
@@ -395,24 +431,26 @@ void Runtime::RunCaptureHooksAndUi() {
         .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
-        .RandomSeed = Self->Config.RandomSeed,
     };
     RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
     RunUiFrame(0.0);
 }
 
-bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
-        return false;
+core::Result<void> Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
+    if (core::Result<void> Ready = PrepareCapture(true); !Ready) {
+        return Ready;
     }
     render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     render::RenderScene Shown = BuildWorldRenderScene({.WaitForAssets = true});
     return CaptureSettled(OutImage, std::move(Still), std::move(Shown), CaptureUi::Shown);
 }
 
-bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
-        return false;
+core::Result<void> Runtime::RenderAndCaptureFromView(
+    render::ImageRgba8& OutImage,
+    const world::TransformComponent& View
+) {
+    if (core::Result<void> Ready = PrepareCapture(true); !Ready) {
+        return Ready;
     }
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     const render_extract::ViewerCameraState Saved = Viewer;
@@ -425,15 +463,14 @@ bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world
     return CaptureSettled(OutImage, std::move(Scene), std::move(Shown), CaptureUi::Hidden);
 }
 
-// The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and one full cycle of
-// the anti-aliasing jitter gives it the image a settled frame has. The next live frame is a cut back.
-bool Runtime::CaptureSettled(
+// The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and it is taken once the
+// renderer has settled. The next live frame is a cut back.
+core::Result<void> Runtime::CaptureSettled(
     render::ImageRgba8& OutImage,
     render::RenderScene Still,
     render::RenderScene Shown,
     CaptureUi Ui
 ) {
-    constexpr u32 SettleFrames = 7;
     constexpr u64 CaptureCutSalt = 0x9E3779B97F4A7C15ULL;
     const u64 CutKey = ++Self->CapturesTaken * CaptureCutSalt;
     render::Renderer& Target = *Self->RendererLayer;
@@ -442,11 +479,13 @@ bool Runtime::CaptureSettled(
         Scene->PostProcess.ForceInstantExposure = true;
     }
     Target.SetRenderScene(std::move(Still));
-    for (u32 Frame = 0; Frame < SettleFrames; ++Frame) {
-        if (!Target.RenderFrame(false)) {
-            return false;
+    u32 FramesDrawn = 0;
+    do {
+        if (core::Result<render::FrameDraw> Settled = Target.RenderFrame(false); !Settled) {
+            return core::Fail(std::move(Settled).error());
         }
-    }
+        ++FramesDrawn;
+    } while (FramesDrawn + 1u < Target.CountSettleFrames());
     Target.SetRenderScene(std::move(Shown));
     // Every frame uses up the UI it is given, so the UI is drawn for the captured frame, after the settling ones.
     if (Ui == CaptureUi::Shown) {
@@ -454,7 +493,7 @@ bool Runtime::CaptureSettled(
     } else {
         Target.SetUiDrawList(render::UiDrawLayer::Game, {});
     }
-    return Target.RenderFrame(true) && Target.ReadLastFrameImage(OutImage);
+    return CaptureDrawnFrame(OutImage, render::CaptureSource::Window);
 }
 
 void Runtime::StartFrameRecording(
@@ -492,7 +531,8 @@ void Runtime::StopFrameRecording() {
 u64 Runtime::StepFrames(u64 FrameCount) {
     u64 Executed = 0;
     for (u64 Index = 0; Index < FrameCount; ++Index) {
-        if (!StepFrame()) {
+        const core::Result<FrameEnd> Ended = StepFrame();
+        if (!Ended || *Ended == FrameEnd::Quit) {
             break;
         }
         ++Executed;
@@ -500,16 +540,16 @@ u64 Runtime::StepFrames(u64 FrameCount) {
     return Executed;
 }
 
-RuntimeStats Runtime::Run() {
-    if (!Self->Initialized) {
-        return Self->Stats;
-    }
-
+core::Result<RuntimeStats> Runtime::Run() {
     while (!Self->PlatformLayer.ShouldQuit()) {
         if (Self->Config.MaxFrames > 0 && Self->Stats.FramesExecuted >= Self->Config.MaxFrames) {
             break;
         }
-        if (!StepFrame()) {
+        core::Result<FrameEnd> Ended = StepFrame();
+        if (!Ended) {
+            return core::Fail(std::move(Ended).error());
+        }
+        if (*Ended == FrameEnd::Quit) {
             break;
         }
     }

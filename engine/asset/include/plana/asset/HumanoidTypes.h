@@ -202,6 +202,8 @@ struct HumanoidAvatarData {
     f32 ReferenceHipsHeightM = 0.94f;
     f32 TotalHeightM = 1.72f;
     bool TurnedToEngineForward = false;
+    // How far retargeted motion holds the arms away from the body, for hips or clothes wider than the clip's body.
+    f32 ArmSpreadDeg = 0.0f;
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
     std::vector<BoneSocketDescription> Sockets;
     std::vector<ExpressionBindingDescription> Expressions;
@@ -210,6 +212,8 @@ struct HumanoidAvatarData {
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;
     [[nodiscard]] std::vector<std::string> ListMissingRequiredBones() const;
+    // Whether a bone names a joint that no skeleton has given an index yet.
+    [[nodiscard]] bool HasUnresolvedJoint() const noexcept;
     [[nodiscard]] i32 FindJointIndex(HumanoidBoneId Bone) const noexcept;
     [[nodiscard]] HumanoidBoneId FindBoneByJointIndex(u32 JointIndex) const noexcept;
     [[nodiscard]] const BoneSocketDescription* FindSocket(std::string_view SocketName) const noexcept;
@@ -231,6 +235,9 @@ using HumanoidAvatarPtr = std::shared_ptr<const HumanoidAvatarData>;
 void ComputeSkeletonBindModelMatrices(const SkeletonAssetData& Skeleton, std::vector<core::Mat4>& OutBindModelMatrices);
 
 void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar);
+
+// The hips and total heights, from the lowest foot joint up. A missing bone leaves its height as it was.
+void MeasureHumanoidHeights(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar);
 
 void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 

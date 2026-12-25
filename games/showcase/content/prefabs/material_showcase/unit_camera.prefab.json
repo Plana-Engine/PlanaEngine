@@ -1,0 +1,76 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "unit_camera",
+  "entities": [
+    {
+      "name": "UnitCamera",
+      "components": {
+        "Camera": {},
+        "Transform": {},
+        "DepthOfField": {
+          "aperture_f_stop": 16.0,
+          "focus_distance_m": 19.0
+        },
+        "Exposure": {
+          "ev100": 8.4
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.05,
+          "color_grading_enabled": true,
+          "color_grading_highlight_tint": [1.04, 1.0, 0.95],
+          "color_grading_shadow_tint": [0.96, 0.98, 1.04],
+          "screen_effects_vignette_strength": 0.25
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 37.0,
+          "near_plane_m": 0.05
+        },
+        "UnitCamera": {
+          "screen": "game://ui/material_showcase/material_showcase.ui.json",
+          "views": [
+            {
+              "name": "row",
+              "eye": [0.25, 2.0, 19.8],
+              "fov_y": 37,
+              "look_at": [0.25, 3.25, 0]
+            },
+            {
+              "name": "unit",
+              "eye": [0.1, 1.75, 8.6],
+              "fov_y": 40,
+              "look_at": [0.1, 1.38, 0]
+            },
+            {
+              "name": "brick",
+              "eye": [-0.75, 2.95, 1.75],
+              "fov_y": 42,
+              "look_at": [-1.0, 2.6, 0]
+            },
+            {
+              "name": "door",
+              "eye": [0.25, 1.5, 1.9],
+              "fov_y": 44,
+              "look_at": [0.72, 1.38, -0.1]
+            },
+            {
+              "name": "wood",
+              "eye": [-0.05, 1.25, 2.15],
+              "fov_y": 42,
+              "look_at": [-0.92, 0.58, 0.35]
+            },
+            {
+              "name": "floor",
+              "eye": [0.5, 0.95, 5.4],
+              "fov_y": 42,
+              "look_at": [0.35, 0.05, 1.7]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

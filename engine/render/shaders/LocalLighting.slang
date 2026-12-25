@@ -1,4 +1,5 @@
 #include "ShadowTap.slang"
+#include "AreaLights.slang"
 
 uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
     float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
@@ -42,35 +43,79 @@ float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     float3 Direction = normalize(P - Light.PositionAndRange.xyz);
     float Vertical = acos(clamp(dot(Direction, Forward), -1.0, 1.0)) * (1.0 / Pi);
     float Horizontal = atan2(dot(Direction, Up), dot(Direction, Right)) * (0.5 / Pi);
-    float2 Uv = float2(Vertical, Horizontal < 0.0 ? Horizontal + 1.0 : Horizontal);
     uint Texture = uint(Slot) - 1u;
+    uint Width;
+    uint Height;
+    BindlessTextures[NonUniformResourceIndex(Texture)].GetDimensions(Width, Height);
+    // The sampler repeats: right around the light, but the axis must not blend with the angle behind the light.
+    float HalfTexel = 0.5 / float(Width);
+    float2 Uv = float2(clamp(Vertical, HalfTexel, 1.0 - HalfTexel), Horizontal);
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
 }
 
-bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
+// How much of the highlight of a light's source mesh is left to reflection rays; the light adds the rest. A ray finds a
+// large source on a smooth surface and misses a small one on a rough surface, so the two are weighed against each other
+// (balance heuristic, Veach 1997): the density of the reflection rays toward the part of the source nearest the mirror
+// direction, times the solid angle of the source, whose visible area is a quarter of its surface on average.
+float TracedHighlightShare(GpuLocalLight Light, float3 P, float3 N, float3 Mirror, float Roughness) {
+    float Area = Light.RectSizeAndSource.w;
+    float3 ToLight = Light.PositionAndRange.xyz - P;
+    float Radius = IsRectLocalLight(Light) ? length(Light.RectSizeAndSource.xy) : sqrt(Area / (4.0 * Pi));
+    float3 CenterToRay = max(dot(ToLight, Mirror), 0.0) * Mirror - ToLight;
+    float3 Nearest = ToLight + CenterToRay * saturate(Radius / max(length(CenterToRay), 1e-4));
+    float NdotV = max(dot(N, Mirror), 1e-2);
+    float3 V = 2.0 * dot(N, Mirror) * N - Mirror;
+    float3 H = normalize(normalize(Nearest) + V);
+    float Alpha = max(Roughness * Roughness, 1e-3);
+    float AlphaSquared = Alpha * Alpha;
+    float Masking = 2.0 * NdotV / (NdotV + sqrt(AlphaSquared + (1.0 - AlphaSquared) * NdotV * NdotV));
+    float RayDensity = Masking * DistributionGgx(saturate(dot(N, H)), Roughness) / (4.0 * NdotV);
+    float Expected = RayDensity * Area * 0.25 / max(dot(ToLight, ToLight), 1e-4);
+    return Expected / (1.0 + Expected);
+}
+
+// Fades a light to nothing at its range.
+float EvaluateRangeWindow(GpuLocalLight Light, float3 P) {
+    float3 ToLight = Light.PositionAndRange.xyz - P;
+    float Ratio = dot(ToLight, ToLight) / (Light.PositionAndRange.w * Light.PositionAndRange.w);
+    float Window = saturate(1.0 - Ratio * Ratio);
+    return Window * Window;
+}
+
+// The light a point or a spot sends to a point in the air.
+bool EvaluatePointOrSpotLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
     OutL = float3(0.0, 1.0, 0.0);
     OutRadiance = float3(0.0, 0.0, 0.0);
-    float3 ToLight = Light.PositionAndRange.xyz - P;
-    float DistanceSquared = dot(ToLight, ToLight);
-    float Range = Light.PositionAndRange.w;
-    float RangeSquared = Range * Range;
-    if (DistanceSquared >= RangeSquared) {
+    float Attenuation = EvaluateRangeWindow(Light, P);
+    if (Attenuation <= 0.0) {
         return false;
     }
+    float3 ToLight = Light.PositionAndRange.xyz - P;
+    float DistanceSquared = dot(ToLight, ToLight);
     OutL = ToLight * rsqrt(max(DistanceSquared, 1e-8));
-    float Ratio = DistanceSquared / RangeSquared;
-    float Window = saturate(1.0 - Ratio * Ratio);
-    float Attenuation = (Window * Window) / max(DistanceSquared, 0.01);
-    if (Light.RadianceAndType.w > 0.5) {
+    Attenuation /= max(DistanceSquared, 0.01);
+    if (IsSpotLocalLight(Light)) {
         float CosAngle = dot(-OutL, Light.DirectionAndCosOuter.xyz);
         float Cone = saturate((CosAngle - Light.DirectionAndCosOuter.w) * Light.SpotParams.y);
         Attenuation *= Cone * Cone;
     }
     OutRadiance = Light.RadianceAndType.rgb * Attenuation;
-    if (Light.RadianceAndType.w > 0.5 && Attenuation > 0.0) {
+    if (IsSpotLocalLight(Light) && Attenuation > 0.0) {
         OutRadiance *= EvaluateSpotCookie(Light, P) * EvaluateSpotIesProfile(Light, P);
     }
     return Attenuation > 0.0;
+}
+
+// The light any light sends to a point in the air, with a rectangle taken as one direction.
+bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
+    if (!IsRectLocalLight(Light)) {
+        return EvaluatePointOrSpotLight(Light, P, OutL, OutRadiance);
+    }
+    float3 Irradiance = RectVectorIrradiance(Light, P);
+    float Size = length(Irradiance);
+    OutL = Irradiance / max(Size, 1e-8);
+    OutRadiance = Light.RadianceAndType.rgb * (Size * EvaluateRangeWindow(Light, P));
+    return Size > 0.0;
 }
 
 float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN,
@@ -81,12 +126,13 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
-    float FilterRadius = Globals.LocalShadowFilterScale;
+    const float FilterScale = Globals.LocalShadowFilterScale;
+    const float FilterReach = 2.0 * FilterScale + 0.5;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
     float TangentHalfFov = LocalShadowTangentHalfFov(Light, TileTexels);
     float Distance = length(Light.PositionAndRange.xyz - P);
     float TexelWorld = Distance * (2.0 * TangentHalfFov) / TileTexels;
-    float3 Biased = P + GeomN * (TexelWorld * (FilterRadius + 0.5));
+    float3 Biased = P + GeomN * (TexelWorld * FilterReach);
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
     if (Clip.w <= 1e-5) {
@@ -98,21 +144,12 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         return 1.0;
     }
     float2 AtlasUv = Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw;
-    float2 TileMin = Shadow.AtlasRect.xy + Texel * (FilterRadius + 0.5);
-    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * (FilterRadius + 0.5);
+    const float2 TileMin = Shadow.AtlasRect.xy + Texel * 0.5;
+    const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
-    float Sum = 0.0;
-    [unroll]
-    for (int Dy = -1; Dy <= 1; ++Dy) {
-        [unroll]
-        for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
-            Sum += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
-                                   RefDepth, ReceiverCharacter);
-        }
-    }
-    return Sum / 9.0;
+    return SampleShadowSmooth(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, AtlasUv, Texel,
+                              FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
 }
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
@@ -133,24 +170,95 @@ uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
     return ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterLightIndexBindless)][Slot];
 }
 
-float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
-                              PbrSurface Surface) {
+// Leaves out of the highlight what reflections already show of the light's source mesh.
+void LeaveOutTracedHighlight(GpuLocalLight Light, float3 P, float ReflectedShare, inout PbrSurface Surface) {
+    Surface.HighlightShare = 1.0;
+    Surface.ClearcoatHighlightShare = 1.0;
+    if (ReflectedShare <= 0.0 || !HasSourceMesh(Light)) {
+        return;
+    }
+    const bool CoatReflects = Surface.ClearcoatFactor > 0.0;
+    const float3 N = CoatReflects ? Surface.GeomN : Surface.N;
+    const float Roughness = CoatReflects ? Surface.ClearcoatRoughness : Surface.Roughness;
+    const float Share = 1.0 - ReflectedShare * TracedHighlightShare(Light, P, N, reflect(-Surface.V, N), Roughness);
+    if (CoatReflects) {
+        Surface.ClearcoatHighlightShare = Share;
+    } else {
+        Surface.HighlightShare = Share;
+    }
+}
+
+// Adds the lights of a cluster from slot Item up to the light EndLight, and leaves Item at the first one after them.
+float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globals, float3 P, float3 GeomN,
+                                                           PbrSurface ReceivingSurface, float ReflectedShare,
+                                                           uint EndLight, uint EndItem, inout uint Item) {
+    PbrSurface Surface = ReceivingSurface;
     float3 Sum = float3(0.0, 0.0, 0.0);
-    uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
-    for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
-        GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
+    for (; Item < EndItem; ++Item) {
+        const uint LightIndex = LoadClusterLightIndex(Globals, Item);
+        if (LightIndex >= EndLight) {
+            break;
+        }
+        GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float3 L;
         float3 Radiance;
-        if (!EvaluateLocalLight(Light, P, L, Radiance)) {
-            continue;
-        }
-        if (dot(Surface.N, L) <= 0.0) {
+        if (!EvaluatePointOrSpotLight(Light, P, L, Radiance) || dot(Surface.N, L) <= 0.0 || dot(GeomN, L) <= 0.0) {
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
+        if (HasSource) {
+            LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
+        }
         Sum += EvaluatePbrDirectLight(Surface, L, Radiance);
     }
     return Sum;
+}
+
+// How much of the light of all panels arrives, by colour channel.
+struct TracedPanelShadow {
+    float3 Diffuse;
+    float3 Specular;
+};
+
+float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, PbrSurface ReceivingSurface,
+                             float ReflectedShare, uint EndItem, uint Item, Optional<TracedPanelShadow> TracedShadow) {
+    PbrSurface Surface = ReceivingSurface;
+    RectReflection Sum;
+    Sum.Diffuse = 0.0;
+    Sum.Specular = 0.0;
+    for (; Item < EndItem; ++Item) {
+        GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, Item));
+        float Reach = EvaluateRangeWindow(Light, P);
+        if (Reach <= 0.0 || !IsRectLit(Light, P) || !IsRectAboveHorizon(Light, P, Surface.N)) {
+            continue;
+        }
+        Reach *= TracedShadow.hasValue ? 1.0 : EvaluateLocalShadow(Globals, Light, P, GeomN);
+        if (Reach <= 0.0) {
+            continue;
+        }
+        LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
+        const RectReflection One = EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface);
+        Sum.Diffuse += One.Diffuse * (Light.RadianceAndType.rgb * Reach);
+        Sum.Specular += One.Specular * (Light.RadianceAndType.rgb * Reach);
+    }
+    if (TracedShadow.hasValue) {
+        return Sum.Diffuse * TracedShadow.value.Diffuse + Sum.Specular * TracedShadow.value.Specular;
+    }
+    return Sum.Diffuse + Sum.Specular;
+}
+
+// The renderer sorts the lights by kind and a cluster keeps that order, so that each kind has a loop without the code
+// the others need: plain points and spots, points and spots with a source mesh, rectangles.
+float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
+                              PbrSurface Surface, float ReflectedShare, Optional<TracedPanelShadow> TracedRectShadow) {
+    const uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
+    const uint EndItem = OffsetCount.x + OffsetCount.y;
+    uint Item = OffsetCount.x;
+    float3 Sum = EvaluatePointAndSpotLightsPbr<false>(Globals, P, GeomN, Surface, ReflectedShare,
+                                                      Globals.FirstLightWithSource, EndItem, Item);
+    Sum += EvaluatePointAndSpotLightsPbr<true>(Globals, P, GeomN, Surface, ReflectedShare, Globals.FirstRectLight,
+                                               EndItem, Item);
+    return Sum + EvaluateRectLightsPbr(Globals, P, GeomN, Surface, ReflectedShare, EndItem, Item, TracedRectShadow);
 }
 
 float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float ValuePreserve) {
@@ -196,7 +304,7 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         float BackLight = saturate(dot(L, -V) * 0.5 + 0.5);
         float Rim = RimShape * BackLight;
         float3 Contribution = Radiance * (BaseColor * (Wrap * DiffuseScale) +
-                                          lerp(BaseColor, float3(1.0, 1.0, 1.0), 0.5) * (Rim * 0.35));
+                                          lerp(BaseColor, ToonHighlightTint(BaseColor), 0.5) * (Rim * 0.35));
         Accumulated = CombineToonLocalLight(Accumulated, Contribution, ValuePreserve);
     }
     return Accumulated;

@@ -181,6 +181,7 @@ struct PreviousGlobalTransformRuntimeComponent {
     u32 TeleportSerial = 0;
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
+    bool Shown = true;
     std::vector<core::Mat4> SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -266,6 +267,16 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CameraRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = CameraComponent;
+
+    bool TakenBySequence = false;
+    bool WasActiveBeforeSequence = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 enum class ProjectionKind : u8 {
     Perspective = 0,
     Orthographic = 1,
@@ -344,6 +355,20 @@ struct PointLightComponent {
     f32 RangeM = 8.0f;
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
+    EntityRef SourceMesh{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct RectLightComponent {
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 IntensityLm = 1000.0f;
+    core::Vec2 SizeM{1.0f, 1.0f};
+    bool TwoSided = false;
+    f32 RangeM = 8.0f;
+    bool CastShadows = false;
+    f32 VolumetricScale = 1.0f;
+    EntityRef SourceMesh{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -359,6 +384,7 @@ struct SpotLightComponent {
     bool ToonKeyLight = false;
     core::TexturePath CookieTexturePath;
     core::LightProfilePath IesProfilePath;
+    EntityRef SourceMesh{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -390,10 +416,6 @@ struct ReflectionProbeComponent {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
-
-    void MarkRecapture() noexcept {
-        ++RecaptureSerial;
-    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

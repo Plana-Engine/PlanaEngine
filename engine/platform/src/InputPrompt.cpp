@@ -1,19 +1,21 @@
 #include "plana/platform/InputPrompt.h"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 
 namespace plana::platform {
 
 namespace {
 
-constexpr std::string_view EngineImageFolder = "engine://ui/input_prompts/";
 constexpr f32 AnalogUsedThreshold = 0.5f;
 
 [[nodiscard]] std::string WithoutPrefix(const std::string& Text, std::string_view Prefix) {
@@ -39,9 +41,10 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
 [[nodiscard]] InputPromptImage EngineImage(KeyCode Key, std::string_view Folder, std::string_view Prefix) {
     // The file stems that scripts/content/generate_input_prompt_icons.py writes.
     const std::string Stem = WithoutPrefix(core::JsonKeyFromCppName(core::EnumName(Key)), Prefix);
+    const std::string Path = std::string(core::InputPromptImageFolder) + std::string(Folder) + "/" + Stem;
     return InputPromptImage{
         .Key = Key,
-        .Image = core::TexturePath(std::string(EngineImageFolder) + std::string(Folder) + "/" + Stem),
+        .Image = core::TexturePath(core::PathText{Path}),
     };
 }
 
@@ -140,18 +143,19 @@ const core::TexturePath* InputPromptParams::FindImage(InputDeviceKind Device, Ga
 
 InputNameMap<std::string> ResolveActionImages(
     const InputBindingsParams& Bindings,
+    core::StringId ContextName,
     const InputPromptParams& Images,
     InputDeviceKind Device,
     GamepadFamily Family
 ) {
     InputNameMap<std::string> ActionImages;
     const bool WantGamepad = Device == InputDeviceKind::Gamepad;
-    for (const auto& [ContextName, Context] : Bindings.Contexts) {
-        for (const auto& [Action, Keys] : Context.Actions) {
+    for (const InputContextBindings& Context : Bindings.Contexts | std::views::values) {
+        for (const core::StringId Action : Context.Actions | std::views::keys) {
             if (ActionImages.contains(Action)) {
                 continue;
             }
-            for (const KeyCode Key : Bindings.ListActionKeys(Action)) {
+            for (const KeyCode Key : Bindings.ListActionKeys(ContextName, Action)) {
                 if (IsGamepadKey(Key) != WantGamepad) {
                     continue;
                 }

@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <format>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -138,6 +140,7 @@ core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unorder
         AnimationData.SourceHipsHeightM = CookedAvatar.ReferenceHipsHeightM;
     }
 
+    WarnAboutUnplayedNodes(SourceAnimation, AnimationData.LogicalPath);
     for (const fastgltf::AnimationChannel& SourceChannel : SourceAnimation.channels) {
         AppendAnimationChannel(SourceAnimation, SourceChannel, AnimationData);
     }
@@ -283,6 +286,32 @@ void AppendVectorKeys(
 
 }  // namespace
 
+// A cooked clip moves skeleton joints and morphs only.
+void GltfCookJob::WarnAboutUnplayedNodes(
+    const fastgltf::Animation& SourceAnimation,
+    const std::string& ClipPath
+) const {
+    std::set<std::string_view> Unplayed;
+    for (const fastgltf::AnimationChannel& Channel : SourceAnimation.channels) {
+        if (Channel.path != fastgltf::AnimationPath::Weights && Channel.nodeIndex.has_value() &&
+            *Channel.nodeIndex < NodeNames.size() && !UnifiedNodeToJointIndex.contains(*Channel.nodeIndex)) {
+            Unplayed.insert(NodeNames[*Channel.nodeIndex]);
+        }
+    }
+    if (Unplayed.empty()) {
+        return;
+    }
+    std::string Names;
+    for (const std::string_view Name : Unplayed) {
+        Names += std::format("{}'{}'", Names.empty() ? "" : ", ", Name);
+    }
+    PLANA_LOG_WARN(
+        "Clip '{}' does not move {}: only joints of a skin can be animated, so skin the mesh to them",
+        ClipPath,
+        Names
+    );
+}
+
 void GltfCookJob::AppendAnimationChannel(
     const fastgltf::Animation& SourceAnimation,
     const fastgltf::AnimationChannel& SourceChannel,
@@ -371,18 +400,18 @@ void GltfCookJob::AppendMorphWeightChannel(
     asset::AnimationAssetData& AnimationData
 ) {
     const i32 NodeMesh = NodeToMeshIndex[Source.TargetNode];
-    if (NodeMesh < 0 || std::cmp_greater_equal(NodeMesh, CookedMeshMorphNames.size())) {
+    if (NodeMesh < 0 || std::cmp_greater_equal(NodeMesh, CookedMeshes.size())) {
         return;
     }
-    const auto MeshIndex = static_cast<usize>(NodeMesh);
-    const usize MorphCount = CookedMeshMorphNames[MeshIndex].size();
+    const CookedGltfMesh& Mesh = CookedMeshes[static_cast<usize>(NodeMesh)];
+    const usize MorphCount = Mesh.MorphNames.size();
     const usize KeyCount = Source.Times.count;
     if (MorphCount == 0u || MorphCount > 512u || Source.Values.type != fastgltf::AccessorType::Scalar ||
         Source.Values.count != KeyCount * MorphCount * Source.ValuesPerKey()) {
         PLANA_LOG_WARN(
             "A morph channel of '{}' for '{}' is left out: its values do not fit {} morphs (1 to 512)",
             AnimationData.LogicalPath,
-            CookedMeshPaths[MeshIndex],
+            Mesh.LogicalPath,
             MorphCount
         );
         return;
@@ -403,14 +432,14 @@ void GltfCookJob::AppendMorphWeightChannel(
             .insert(AnimationData.KeyframeValues.end(), First, First + static_cast<std::ptrdiff_t>(MorphCount));
     }
 
-    const u16 NameIndex = RegisterTargetName(AnimationData, CookedMeshPaths[MeshIndex]);
+    const u16 NameIndex = RegisterTargetName(AnimationData, Mesh.LogicalPath);
     u8 ChannelFlags = asset::AnimationChannelFlags::None;
     if (NameIndex != 0xFFFFu) {
         ChannelFlags |= asset::AnimationChannelFlags::HasTargetName;
     }
     AnimationData.Channels.push_back(
         asset::AnimationChannelBinaryDescription{
-            .TargetJointIndex = static_cast<u32>(MeshIndex),
+            .TargetJointIndex = static_cast<u32>(NodeMesh),
             .TargetProperty = asset::AnimationTargetProperty::MorphWeights,
             .Interpolation = ToCookedInterpolation(Source.Interpolation),
             .ChannelFlags = ChannelFlags,

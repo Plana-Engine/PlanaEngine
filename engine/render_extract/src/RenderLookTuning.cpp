@@ -215,8 +215,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
     Builder
         .Field("Advanced.SunShadowFilterScale", &Self::Advanced, &render::RenderAdvancedSettings::SunShadowFilterScale)
         .Describe(
-            "Softness of sun shadow edges: spacing of the 3x3 shadow map taps in texels (higher = softer, and the "
-            "shadow starts a little further from its caster)"
+            "Softness of sun shadow edges where they come from the shadow map (1 = smooth over 5x5 texels, higher = "
+            "softer with visible texel steps, and the shadow starts a little further from its caster)"
         )
         .Range(1.0, 3.0)
         .Field(
@@ -259,6 +259,15 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
             "ghosting, more flicker)"
         )
         .Range(0.25, 4.0)
+        .Field(
+            "Advanced.TaaMotionSharpenStrength",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::TaaMotionSharpenStrength
+        )
+        .Describe(
+            "Sharpening that gives back the detail Taa loses where the image moves (0 = off, a still is not touched)"
+        )
+        .Range(0.0, 1.0)
         .Field(
             "Advanced.ScreenReflectionRefineSteps",
             &Self::Advanced,
@@ -340,8 +349,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
         .Range(256.0, 2048.0)
         .Field("Advanced.SkyLightSampleCount", &Self::Advanced, &render::RenderAdvancedSettings::SkyLightSampleCount)
         .Describe(
-            "Samples per texel when the sky and the reflection probes are blurred into ambient light and rough "
-            "reflections; a change bakes them again"
+            "Samples per texel when the sky and the reflection probes are blurred into rough reflections; a change "
+            "bakes them again"
         )
         .Range(16.0, 256.0);
 }
@@ -452,6 +461,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "more flicker)"
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("AutoExposureEnabled", &Self::AutoExposureEnabled)
             .Describe("Enable GPU luminance histogram auto-exposure")
             .Field("ExposureAdaptationPerSec", &Self::ExposureAdaptationPerSec)
@@ -459,10 +469,17 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .AtLeast(0.1)
             .Field("GpuCullingEnabled", &Self::GpuCullingEnabled)
             .Describe("Enable GPU compute frustum culling before indirect draw")
+            .Advanced()
             .Field("OcclusionCullingEnabled", &Self::OcclusionCullingEnabled)
             .Describe(
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
+            )
+            .Advanced()
+            .Field("RayTracedShadows", &Self::RayTracedShadows)
+            .Describe(
+                "Trace the sun's shadows so that their edges widen with the distance to what casts them (needs Taa and "
+                "a GPU with ray tracing; otherwise, and on Toon surfaces, the cascaded shadow map is used)"
             )
             .Field("SunShadowMapResolution", &Self::SunShadowMapResolution)
             .Describe("Sun cascaded shadow map size in texels per cascade (512..8192)")
@@ -473,12 +490,14 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "the camera, coarser far away)"
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("LocalShadowMaxLights", &Self::LocalShadowMaxLights)
             .Describe("Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)")
             .Range(0.0, 8.0)
             .Field("LocalShadowAtlasResolution", &Self::LocalShadowAtlasResolution)
             .Describe("Square local light shadow atlas size in texels (512..8192)")
             .Range(512.0, 8192.0)
+            .Advanced()
             .Field(
                 "ScreenReflection.Quality",
                 &Self::ScreenReflection,
@@ -492,11 +511,16 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("MaxDecals", &Self::MaxDecals)
             .Describe("Decals drawn per frame, the nearest to the camera first (0..4096)")
             .Range(0.0, 4096.0)
+            .Advanced()
             .Field("MeshLodDistanceScale", &Self::MeshLodDistanceScale)
-            .Describe("Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)")
+            .Describe(
+                "A mesh is simplified while it strays less than a pixel divided by this (> 1 keeps finer LODs further "
+                "out)"
+            )
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")
+            .Advanced()
             .Field("TextureMaxAnisotropy", &Self::TextureMaxAnisotropy)
             .Describe("Most samples along a material texture seen at a grazing angle (1 = trilinear only)")
             .Range(1.0, 16.0)
@@ -511,7 +535,10 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 &Self::ScreenReflection,
                 &render::RenderScreenReflectionSettings::MaxRoughness
             )
-            .Describe("Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out)")
+            .Describe(
+                "Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out). High "
+                "quality on a GPU that traces rays has no limit: rough surfaces trace at one pixel in four"
+            )
             .Range(0.0, 1.0)
             .Field(
                 "ScreenReflection.MaxDistanceM",
@@ -539,6 +566,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Describe("Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)")
             .Range(0.0, 0.99)
             .Field("VisualizationMode", &Self::VisualizationMode)
+            .ViewOption()
             .Describe(
                 "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
                 "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal "
@@ -568,6 +596,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationPerSec;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
+    Settings.RayTracedShadows = RayTracedShadows;
     Settings.TextureMaxAnisotropy = static_cast<u32>(std::clamp(TextureMaxAnisotropy, 1, 16));
     Settings.ReflectionProbeResolution = static_cast<u32>(std::clamp(ReflectionProbeResolution, 32, 1024));
     Settings.ScreenReflections = ScreenReflection;
@@ -684,28 +713,40 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.IblFlattenBlend", &Self::Shading, &render::ToonShadingParams::IblFlattenBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.MinShadowLightRatio", &Self::Shading, &render::ToonShadingParams::MinShadowLightRatio)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.LightMaxRatio", &Self::Shading, &render::ToonShadingParams::LightMaxRatio)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.RimLightFacingBlend", &Self::Shading, &render::ToonShadingParams::RimLightFacingBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectCameraPullBlend", &Self::Shading, &render::ToonShadingParams::IndirectCameraPullBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field(
             "Shading.IndirectHeadSphericalBlend",
             &Self::Shading,
             &render::ToonShadingParams::IndirectHeadSphericalBlend
         )
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMaxSaturation", &Self::Shading, &render::ToonShadingParams::IndirectMaxSaturation)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectSkinSaturation", &Self::Shading, &render::ToonShadingParams::IndirectSkinSaturation)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMinValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMinValueRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
         .AtLeast(1.0)
+        .Advanced()
+        .Field("Shading.FarSideShadowRatio", &Self::Shading, &render::ToonShadingParams::FarSideShadowRatio)
+        .Range(0.0, 1.0)
         .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
         .LinearColor()
         .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
@@ -723,83 +764,112 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 64.0)
         .Field("Shading.RimDepthThresholdM", &Self::Shading, &render::ToonShadingParams::RimDepthThresholdM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.RimShadowSideScale", &Self::Shading, &render::ToonShadingParams::RimShadowSideScale)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.RimFresnelExponent", &Self::Shading, &render::ToonShadingParams::RimFresnelExponent)
         .Range(0.25, 16.0)
+        .Advanced()
         .Field("Shading.RimDarkStrength", &Self::Shading, &render::ToonShadingParams::RimDarkStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field(
             "Shading.LocalLightValuePreserveBlend",
             &Self::Shading,
             &render::ToonShadingParams::LocalLightValuePreserveBlend
         )
-        .Range(0.0, 1.0);
+        .Range(0.0, 1.0)
+        .Advanced();
 }
 
 void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     using Self = ToonComponent;
     Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FaceCenterHeightM", &Self::Shading, &render::ToonShadingParams::FaceCenterHeightM)
+        .Advanced()
         .Field("Shading.FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.FaceNoseLineStrength", &Self::Shading, &render::ToonShadingParams::FaceNoseLineStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.HairShadowEnabled", &Self::Shading, &render::ToonShadingParams::HairShadowEnabled)
         .Field("Shading.HairShadowOffsetPixels", &Self::Shading, &render::ToonShadingParams::HairShadowOffsetPixels)
         .Range(0.0, 64.0)
+        .Advanced()
         .Field("Shading.HairShadowStrength", &Self::Shading, &render::ToonShadingParams::HairShadowStrength)
         .Range(0.0, 1.0)
         .Field("Shading.HairShadowMaxDepthM", &Self::Shading, &render::ToonShadingParams::HairShadowMaxDepthM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.HairSpecularStrength", &Self::Shading, &render::ToonShadingParams::HairSpecularStrength)
         .AtLeast(0.0)
         .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.HairSpecularShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSpecularShiftRatio)
+        .Advanced()
         .Field("Shading.HairSphericalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.HairSecondaryStrength", &Self::Shading, &render::ToonShadingParams::HairSecondaryStrength)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.HairSecondaryExponent", &Self::Shading, &render::ToonShadingParams::HairSecondaryExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.HairSecondaryShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSecondaryShiftRatio)
+        .Advanced()
         .Field("Shading.HairViewLockBlend", &Self::Shading, &render::ToonShadingParams::HairViewLockBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.EyeParallaxDepthUv", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepthUv)
         .Range(-0.25, 0.25)
+        .Advanced()
         .Field("Shading.EyeHighlightStrength", &Self::Shading, &render::ToonShadingParams::EyeHighlightStrength)
         .AtLeast(0.0)
         .Field("Shading.EyeHighlightExponent", &Self::Shading, &render::ToonShadingParams::EyeHighlightExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.EyeAlwaysLitRatio", &Self::Shading, &render::ToonShadingParams::EyeAlwaysLitRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.SeeThroughEnabled", &Self::Shading, &render::ToonShadingParams::SeeThroughEnabled)
-        .Field("Shading.SeeThroughOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughOpacity)
+        .Field("Shading.SeeThroughBrowOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughBrowOpacity)
         .Range(0.0, 1.0)
+        .Field("Shading.SeeThroughEyeOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughEyeOpacity)
+        .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.SeeThroughMaxDepthM", &Self::Shading, &render::ToonShadingParams::SeeThroughMaxDepthM)
         .Range(0.01, 2.0)
+        .Advanced()
         .Field(
             "Shading.SeeThroughHorizontalAngleDeg",
             &Self::Shading,
             &render::ToonShadingParams::SeeThroughHorizontalAngleDeg
         )
         .Range(5.0, 90.0)
+        .Advanced()
         .Field(
             "Shading.SeeThroughVerticalAngleDeg",
             &Self::Shading,
             &render::ToonShadingParams::SeeThroughVerticalAngleDeg
         )
         .Range(5.0, 90.0)
+        .Advanced()
         .Field("Shading.SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
         .AtLeast(0.0)
         .Field("Shading.MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
         .Range(0.0, 1.0)
         .Field("Shading.MatCapShadowScale", &Self::Shading, &render::ToonShadingParams::MatCapShadowScale)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FabricSheenStrength", &Self::Shading, &render::ToonShadingParams::FabricSheenStrength)
         .Range(0.0, 2.0)
         .Field(
@@ -808,21 +878,28 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
             &render::ToonShadingParams::FabricRimDarkeningStrength
         )
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
         .Field("Shading.OutlineWidthPixels", &Self::Shading, &render::ToonShadingParams::OutlineWidthPixels)
         .Range(0.0, 32.0)
         .Field("Shading.OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.OutlineFadeStartM", &Self::Shading, &render::ToonShadingParams::OutlineFadeStartM)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.OutlineFadeLengthM", &Self::Shading, &render::ToonShadingParams::OutlineFadeLengthM)
         .AtLeast(0.01)
+        .Advanced()
         .Field("Shading.OutlineDepthBiasNdc", &Self::Shading, &render::ToonShadingParams::OutlineDepthBiasNdc)
         .Range(0.0, 0.05)
+        .Advanced()
         .Field("Shading.OutlineFlattenViewZBlend", &Self::Shading, &render::ToonShadingParams::OutlineFlattenViewZBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
         .LinearColor();
 }
@@ -866,40 +943,50 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("AutoExposureMinCompensationEv", &Self::AutoExposureMinCompensationEv)
             .Describe("Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)")
             .Range(-16.0, 0.0)
+            .Advanced()
             .Field("AutoExposureMaxCompensationEv", &Self::AutoExposureMaxCompensationEv)
             .Describe(
                 "Highest auto-exposure adjustment in stops relative to the camera's EV100, local exposure of dark "
                 "areas included (brightest; near 0 keeps dark rooms dark)"
             )
             .Range(0.0, 16.0)
+            .Advanced()
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Range(1.0, 32.0)
+            .Advanced()
             .Field("MotionBlur.Enabled", &Self::MotionBlur, &render::RenderMotionBlurSettings::Enabled)
             .Field("MotionBlur.ShutterFraction", &Self::MotionBlur, &render::RenderMotionBlurSettings::ShutterFraction)
             .Range(0.0, 1.0)
             .Field("MotionBlur.MaxRadiusPixels", &Self::MotionBlur, &render::RenderMotionBlurSettings::MaxRadiusPixels)
             .Range(1.0, 64.0)
+            .Advanced()
             .Field("MotionBlur.SampleCount", &Self::MotionBlur, &render::RenderMotionBlurSettings::SampleCount)
             .Range(2.0, 32.0)
+            .Advanced()
             .Field("Bloom.Enabled", &Self::Bloom, &render::RenderBloomSettings::Enabled)
             .Field("Bloom.ThresholdRatio", &Self::Bloom, &render::RenderBloomSettings::ThresholdRatio)
             .AtLeast(0.0)
+            .SliderRange(0.0, 4.0)
             .Field("Bloom.SoftKneeRatio", &Self::Bloom, &render::RenderBloomSettings::SoftKneeRatio)
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("Bloom.IntensityScale", &Self::Bloom, &render::RenderBloomSettings::IntensityScale)
             .Range(0.0, 4.0)
             .Field("Bloom.ScatterFraction", &Self::Bloom, &render::RenderBloomSettings::ScatterFraction)
             .Range(0.0, 1.0)
             .Field("Bloom.MipCount", &Self::Bloom, &render::RenderBloomSettings::MipCount)
             .Range(1.0, 6.0)
+            .Advanced()
             .Field("Bloom.DiffusionStrength", &Self::Bloom, &render::RenderBloomSettings::DiffusionStrength)
             .Range(0.0, 1.0)
+            .Advanced()
             .Field(
                 "Bloom.DiffusionScatterFraction",
                 &Self::Bloom,
                 &render::RenderBloomSettings::DiffusionScatterFraction
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("ColorGrading.Enabled", &Self::ColorGrading, &render::RenderColorGradingSettings::Enabled)
             .Field("ColorGrading.ShadowTint", &Self::ColorGrading, &render::RenderColorGradingSettings::ShadowTint)
             .LinearColor()
@@ -917,12 +1004,14 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
                 &render::RenderColorGradingSettings::ShadowMidPivot
             )
             .Range(0.001, 0.499)
+            .Advanced()
             .Field(
                 "ColorGrading.MidHighlightPivot",
                 &Self::ColorGrading,
                 &render::RenderColorGradingSettings::MidHighlightPivot
             )
             .Range(0.5, 0.999)
+            .Advanced()
             .Field("ColorGrading.Saturation", &Self::ColorGrading, &render::RenderColorGradingSettings::Saturation)
             .Range(0.0, 4.0)
             .Field("ColorGrading.Contrast", &Self::ColorGrading, &render::RenderColorGradingSettings::Contrast)
@@ -933,14 +1022,18 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("Ao.Enabled", &Self::Ao, &render::RenderAmbientOcclusionSettings::Enabled)
             .Field("Ao.RadiusM", &Self::Ao, &render::RenderAmbientOcclusionSettings::RadiusM)
             .Range(0.001, 8.0)
+            .SliderRange(0.001, 3.0)
             .Field("Ao.FalloffRangeFraction", &Self::Ao, &render::RenderAmbientOcclusionSettings::FalloffRangeFraction)
             .Range(0.001, 1.0)
+            .Advanced()
             .Field("Ao.PowerExponent", &Self::Ao, &render::RenderAmbientOcclusionSettings::PowerExponent)
             .Range(0.5, 8.0)
             .Field("Ao.SliceCount", &Self::Ao, &render::RenderAmbientOcclusionSettings::SliceCount)
             .Range(1.0, 4.0)
+            .Advanced()
             .Field("Ao.StepsPerSlice", &Self::Ao, &render::RenderAmbientOcclusionSettings::StepsPerSlice)
             .Range(1.0, 8.0)
+            .Advanced()
             .Field(
                 "ScreenEffects.VignetteStrength",
                 &Self::ScreenEffects,
@@ -986,35 +1079,50 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Field("Fog.Enabled", &Self::Fog, &render::RenderVolumetricSettings::Enabled)
             .Field("Fog.DensityPerM", &Self::Fog, &render::RenderVolumetricSettings::DensityPerM)
             .Range(0.0, 10.0)
+            .SliderRange(0.0, 0.2)
             .Field("Fog.HeightDensityPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightDensityPerM)
             .Range(0.0, 10.0)
+            .SliderRange(0.0, 0.2)
             .Field("Fog.BaseHeightM", &Self::Fog, &render::RenderVolumetricSettings::BaseHeightM)
+            .SliderRange(-50.0, 50.0)
             .Field("Fog.HeightFalloffPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloffPerM)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 2.0)
             .Field("Fog.Albedo", &Self::Fog, &render::RenderVolumetricSettings::Albedo)
             .LinearColor()
             .Field("Fog.Anisotropy", &Self::Fog, &render::RenderVolumetricSettings::Anisotropy)
             .Range(-0.95, 0.95)
+            .Advanced()
             .Field("Fog.SunScatterScale", &Self::Fog, &render::RenderVolumetricSettings::SunScatterScale)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 10.0)
             .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
+            .Advanced()
             .Field("Fog.AmbientRadianceNits", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadianceNits)
+            .Advanced()
             .Field("Fog.MaxDistanceM", &Self::Fog, &render::RenderVolumetricSettings::MaxDistanceM)
             .Range(1.0, 2000.0)
+            .SliderRange(1.0, 500.0)
             .Field("Fog.FroxelTileSizePixels", &Self::Fog, &render::RenderVolumetricSettings::FroxelTileSizePixels)
             .Range(4.0, 32.0)
+            .Advanced()
             .Field("Fog.FroxelSlices", &Self::Fog, &render::RenderVolumetricSettings::FroxelSlices)
             .Range(8.0, 256.0)
+            .Advanced()
             .Field("Fog.TemporalBlend", &Self::Fog, &render::RenderVolumetricSettings::TemporalBlend)
             .Range(0.0, 0.98)
+            .Advanced()
             .Field("Fog.SpotBeamsEnabled", &Self::Fog, &render::RenderVolumetricSettings::SpotBeamsEnabled)
             .Field("Fog.BeamMaxLights", &Self::Fog, &render::RenderVolumetricSettings::BeamMaxLights)
             .Range(0.0, 64.0)
+            .Advanced()
             .Field("Fog.BeamSteps", &Self::Fog, &render::RenderVolumetricSettings::BeamSteps)
             .Range(4.0, 128.0)
+            .Advanced()
             .Field("Fog.BeamMethod", &Self::Fog, &render::RenderVolumetricSettings::BeamMethod)
             .Describe("How beams are drawn: Analytic (default) or Raymarch (quality reference)")
+            .Advanced()
             .Build();
     return Descriptor;
 }

@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -38,6 +39,8 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // The prefabs a variant is made from, the nearest first; empty for a prefab of its own.
+    std::vector<core::PrefabPath> Bases;
     // Levels of descendants below the root.
     u32 Height = 0;
     u64 ContentHash = 0;
@@ -45,6 +48,7 @@ struct PrefabTemplate {
 
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
     const core::PrefabPath& Path,
     const core::Json& FileJson
 );
@@ -86,8 +90,9 @@ struct PrefabComponent {
 
 struct PrefabSpawnOptions {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // Empty keeps the prefab root's own.
+    std::optional<core::Quat> Rotation;
+    std::optional<core::Vec3> Scale;
     std::string Name;
     EntityRef Parent{};
 
@@ -138,10 +143,15 @@ public:
         NewlyReadPaths.clear();
     }
 
-    [[nodiscard]] core::Result<void> Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson);
-    [[nodiscard]] bool Contains(std::string_view Path) const {
-        return Templates.contains(Path);
-    }
+    // OutLifted: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    [[nodiscard]] core::Result<void> Reload(
+        World& Target,
+        const core::PrefabPath& Path,
+        const core::Json& RootJson,
+        std::vector<EntityId>* OutLifted = nullptr
+    );
+    // Also true for the base of a variant read before.
+    [[nodiscard]] bool Contains(std::string_view Path) const;
     [[nodiscard]] std::vector<std::pair<std::string, u64>> ListContentHashes() const {
         std::vector<std::pair<std::string, u64>> Out;
         Out.reserve(Templates.size());
@@ -159,6 +169,13 @@ private:
     std::vector<std::string> NewlyReadPaths;
     const platform::VirtualFileSystem* Files = nullptr;
 };
+
+// Refuses root components that a live instance of the prefab cannot take because it has a parent.
+[[nodiscard]] core::Result<void> CheckInstancesCanHold(
+    const World& Source,
+    const core::PrefabPath& Prefab,
+    const core::Json& RootComponents
+);
 
 [[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 

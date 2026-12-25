@@ -53,14 +53,17 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
 
     float TexelUv = 1.0 / float(max(Push.TargetDimension, 1u));
     float3 Sum = float3(0.0, 0.0, 0.0);
-    [unroll]
-    for (int Y = 0; Y < 4; ++Y) {
-        [unroll]
-        for (int X = 0; X < 4; ++X) {
-            float2 Offset = (float2(float(X), float(Y)) - 1.5) * 0.25 * TexelUv;
+    uint Width;
+    uint Height;
+    BindlessCubemaps[NonUniformResourceIndex(Push.SourceBindless)].GetDimensions(Width, Height);
+    // One tap covers two by two texels of the source.
+    uint TapsPerAxis = max(Width / (2u * max(Push.TargetDimension, 1u)), 4u);
+    for (uint Y = 0u; Y < TapsPerAxis; ++Y) {
+        for (uint X = 0u; X < TapsPerAxis; ++X) {
+            float2 Offset = ((float2(float(X), float(Y)) + 0.5) / float(TapsPerAxis) - 0.5) * TexelUv;
             float3 Direction = normalize(CubeFaceUvToDirectionUnnormalized(Push.FaceIndex, Input.Uv + Offset));
             Sum += BindlessCubemaps[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(Direction, 0.0).rgb;
         }
     }
-    return float4(Sum / 16.0, 1.0);
+    return float4(Sum / float(TapsPerAxis * TapsPerAxis), 1.0);
 }

@@ -40,6 +40,7 @@ target_link_libraries(plana_gameplay
         plana::anim
         plana::navigation
         plana::ai
+        plana::water
     PRIVATE
         plana::compiler_options
 )

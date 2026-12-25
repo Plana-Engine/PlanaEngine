@@ -716,9 +716,15 @@ void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {
     }
     DeviceImplState& State = *OwnerDevice->Impl;
     FrameSyncSlot& Frame = State.CurrentFrame();
+    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries || Frame.OpenTimestampScope.has_value()) {
+        return;
+    }
     // A scope takes two queries.
-    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries || Frame.OpenTimestampScope.has_value() ||
-        Frame.NextTimestampQuery + 2 > FrameSyncSlot::MaxTimestampQueries) {
+    if (Frame.NextTimestampQuery + 2 > FrameSyncSlot::MaxTimestampQueries) {
+        if (!State.ReportedMissingTimestamps) {
+            PLANA_LOG_ERROR("GPU pass times are incomplete: '{}' and later passes have no queries left", ScopeName);
+            State.ReportedMissingTimestamps = true;
+        }
         return;
     }
     const TimestampScopeRecord& Scope = Frame.OpenTimestampScope.emplace(
@@ -729,6 +735,13 @@ void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {
         }
     );
     Frame.NextTimestampQuery += 2u;
+    if (vkCmdBeginDebugUtilsLabelEXT != nullptr) {
+        const VkDebugUtilsLabelEXT LabelInfo{
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT,
+            .pLabelName = Scope.Name.c_str(),
+        };
+        vkCmdBeginDebugUtilsLabelEXT(static_cast<VkCommandBuffer>(NativeCommand), &LabelInfo);
+    }
     vkCmdWriteTimestamp2(
         static_cast<VkCommandBuffer>(NativeCommand),
         VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
@@ -751,6 +764,9 @@ void CommandList::EndGpuTimestampScope() {
         Frame.TimestampPool,
         Frame.OpenTimestampScope->EndQuery
     );
+    if (vkCmdEndDebugUtilsLabelEXT != nullptr) {
+        vkCmdEndDebugUtilsLabelEXT(static_cast<VkCommandBuffer>(NativeCommand));
+    }
     Frame.TimestampScopes.push_back(std::move(*Frame.OpenTimestampScope));
     Frame.OpenTimestampScope.reset();
 }

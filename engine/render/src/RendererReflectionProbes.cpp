@@ -48,7 +48,14 @@ bool Renderer::ImplState::EnsureReflectionProbeTargets(u32 Resolution) {
         !Create(Probes.FaceVelocity, rhi::Format::RG16Float, Color, false, 1u, "ReflectionProbeFaceVelocity") ||
         !Create(Probes.FaceDepth, rhi::Format::D32Float, Depth, false, 1u, "ReflectionProbeFaceDepth") ||
         !Create(Probes.CaptureCube, Hdr, ColorSampled, true, 1u, "ReflectionProbeCaptureCube") ||
-        !Create(Probes.SourceCube, Hdr, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube")) {
+        !Create(
+            Probes.SourceCube,
+            Hdr,
+            ColorSampled,
+            true,
+            LightSourceCubeMips(Probes.Resolution),
+            "ReflectionProbeSourceCube"
+        )) {
         PLANA_LOG_ERROR("Failed to create the reflection probe capture targets");
         DestroyReflectionProbeTextures();
         return false;
@@ -86,7 +93,7 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
 
 void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3& SafeSun) {
     const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
-    const std::array<f32, 21> Values{
+    const std::array<f32, 22> Values{
         SafeSun.x,
         SafeSun.y,
         SafeSun.z,
@@ -108,18 +115,37 @@ void Renderer::ImplState::UpdateReflectionProbeContentRevision(const core::Vec3&
         static_cast<f32>(ActiveScene.PostProcess.Advanced.SkyLightSampleCount),
         static_cast<f32>(ActiveScene.Objects.size()),
         static_cast<f32>(ActiveScene.LocalLights.size()),
+        ProbeGi.Active ? 1.0f : 0.0f,
     };
     u64 Signature = 0xCBF29CE484222325ULL;
     for (const f32 Value : Values) {
         Signature = (Signature ^ std::bit_cast<u32>(Value)) * 0x100000001B3ULL;
     }
-    if (AssetCache.GetLastFrameUploadedBytes() > 0u || Signature != Probes.ContentSignature) {
+    const bool GiStartsOver = ProbeGi.Active && ProbeGi.ResetProbes;
+    if (AssetCache.GetLastFrameUploadedBytes() > 0u || Signature != Probes.ContentSignature || GiStartsOver) {
         ++Probes.ContentRevision;
         Probes.ContentSignature = Signature;
         Probes.QuietFrames = 0;
-    } else if (Probes.QuietFrames < ProbeQuietFramesBeforeCapture) {
-        ++Probes.QuietFrames;
+        Probes.GiSettleStep = 0;
+        return;
     }
+    ++Probes.QuietFrames;
+    // Captures show the light of the GI, which gathers over many frames, so they follow it until it has settled.
+    if (const u32 Step = ComputeGiSettleStep(Probes.QuietFrames); Step != Probes.GiSettleStep) {
+        ++Probes.ContentRevision;
+        Probes.GiSettleStep = Step;
+    }
+}
+
+// Counts up while the light of the GI settles: after 8 updates of each GI probe, then after 16, 32, 64 and 128.
+u32 Renderer::ImplState::ComputeGiSettleStep(u32 QuietFrames) const {
+    constexpr u32 FirstStepUpdates = 8;
+    constexpr u32 LastStep = 5;
+    if (!ProbeGi.Active || ProbeGi.Update.ProbeCount == 0u) {
+        return 0;
+    }
+    const u32 FramesPerUpdate = (ProbeGi.TotalProbes + ProbeGi.Update.ProbeCount - 1u) / ProbeGi.Update.ProbeCount;
+    return std::min(static_cast<u32>(std::bit_width(QuietFrames / (FirstStepUpdates * FramesPerUpdate))), LastStep);
 }
 
 void Renderer::ImplState::PrepareReflectionProbes(
@@ -137,40 +163,23 @@ void Renderer::ImplState::PrepareReflectionProbes(
     UpdateReflectionProbeContentRevision(SafeSun);
     const std::vector<u32> Order = OrderReflectionProbes(SceneProbes);
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
-    const bool CaptureAllowed = Probes.QuietFrames >= ProbeQuietFramesBeforeCapture ||
-        Probes.FramesSinceCapture >= ProbeMaxFramesBetweenCaptures;
+    CaptureMostOutdatedProbe(Camera, RingSlot, Order, SlotOfOrder, Globals);
+    const f32 Ev100 = ActiveScene.PostProcess.CameraExposureEv100;
     for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
         const RenderReflectionProbe& Probe = SceneProbes[Order[OrderIndex]];
-        const u32 SlotIndex = SlotOfOrder[OrderIndex];
-        ReflectionProbeSlot& Slot = Probes.Slots[SlotIndex];
-        if (!EnsureReflectionProbeSlotTextures(Slot)) {
-            continue;
-        }
-        const core::Vec3 Center = Probe.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
-        const u64 Key = ComputeReflectionProbeCaptureKey(Probe, Probes.ContentRevision);
-        if (Slot.CapturedKey != Key && CaptureAllowed && !Probes.Capture.Active) {
-            PlanReflectionProbeCapture(Camera, SlotIndex, Center);
-            Slot.CapturedKey = Key;
-            Slot.CapturedEntityId = Probe.EntityId;
-        }
+        const ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
         if (Slot.CapturedKey == 0 || Slot.CapturedEntityId != Probe.EntityId) {
             continue;
         }
+        const core::Vec3 Center = Probe.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
         Probes.CpuProbes.push_back(
             GpuReflectionProbe{
                 .CenterAndBlendDistance = core::Vec4{Center, std::max(Probe.BlendDistanceM, 0.01f)},
-                .HalfExtents = core::Vec4{Probe.HalfExtentsM, 0.0f},
+                .HalfExtents = core::Vec4{Probe.HalfExtentsM, std::exp2(Slot.CapturedEv100 - Ev100)},
                 .PrefilteredCubeBindless = Slot.Prefiltered.GetIndexForGpuTable(),
                 .IrradianceCubeBindless = Slot.Irradiance.GetIndexForGpuTable(),
             }
         );
-    }
-    Probes.Capture.Active = Probes.Capture.Active && UploadReflectionProbeFaceGlobals(RingSlot, Globals);
-    if (Probes.Capture.Active) {
-        Probes.FramesSinceCapture = 0;
-        ++Probes.CapturesDone;
-    } else if (Probes.FramesSinceCapture < ProbeMaxFramesBetweenCaptures) {
-        ++Probes.FramesSinceCapture;
     }
     if (Probes.CpuProbes.empty()) {
         return;
@@ -180,6 +189,53 @@ void Renderer::ImplState::PrepareReflectionProbes(
     }
     Globals.ReflectionProbeBufferBindless = Probes.ProbeRing.GetBindlessIndex(RingSlot);
     Globals.ReflectionProbeCount = static_cast<u32>(Probes.CpuProbes.size());
+}
+
+// At most one probe is captured in a frame: of those whose light is out of date, the one that has waited longest.
+void Renderer::ImplState::CaptureMostOutdatedProbe(
+    const CameraData& Camera,
+    u32 RingSlot,
+    std::span<const u32> Order,
+    std::span<const u32> SlotOfOrder,
+    const GpuSceneGlobals& Globals
+) {
+    if (Probes.QuietFrames < ProbeQuietFramesBeforeCapture &&
+        Probes.FramesSinceCapture < ProbeMaxFramesBetweenCaptures) {
+        ++Probes.FramesSinceCapture;
+        return;
+    }
+    const RenderReflectionProbe* Chosen = nullptr;
+    u32 ChosenSlot = 0;
+    u32 OldestCapture = std::numeric_limits<u32>::max();
+    for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
+        const RenderReflectionProbe& Probe = ActiveScene.ReflectionProbes[Order[OrderIndex]];
+        ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
+        const bool Captured = Slot.CapturedEntityId == Probe.EntityId;
+        const u32 CapturedAt = Captured ? Slot.CapturedAt : 0u;
+        const bool OutOfDate =
+            !Captured || Slot.CapturedKey != ComputeReflectionProbeCaptureKey(Probe, Probes.ContentRevision);
+        if (OutOfDate && CapturedAt < OldestCapture && EnsureReflectionProbeSlotTextures(Slot)) {
+            Chosen = &Probe;
+            ChosenSlot = SlotOfOrder[OrderIndex];
+            OldestCapture = CapturedAt;
+        }
+    }
+    if (Chosen == nullptr) {
+        Probes.FramesSinceCapture = std::min(Probes.FramesSinceCapture + 1u, ProbeMaxFramesBetweenCaptures);
+        return;
+    }
+    PlanReflectionProbeCapture(Camera, ChosenSlot, Chosen->WorldPosition.ToCameraRelative(Camera.WorldOrigin));
+    Probes.Capture.Active = UploadReflectionProbeFaceGlobals(RingSlot, Globals);
+    if (!Probes.Capture.Active) {
+        return;
+    }
+    Probes.FramesSinceCapture = 0;
+    ++Probes.CapturesDone;
+    ReflectionProbeSlot& Slot = Probes.Slots[ChosenSlot];
+    Slot.CapturedKey = ComputeReflectionProbeCaptureKey(*Chosen, Probes.ContentRevision);
+    Slot.CapturedEntityId = Chosen->EntityId;
+    Slot.CapturedAt = Probes.CapturesDone;
+    Slot.CapturedEv100 = ActiveScene.PostProcess.CameraExposureEv100;
 }
 
 void Renderer::ImplState::PlanReflectionProbeCapture(
@@ -214,16 +270,11 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
-        FaceGlobals.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
+        FaceGlobals.CameraOrthographic = 0;
         FaceGlobals.VisualizationMode = 0;
+        FaceGlobals.MaterialMipBias = 0.0f;
+        FaceGlobals.LightSourceShare = 0.0f;
         FaceGlobals.ClusterTilesX = 0;
-        FaceGlobals.ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ReflectionProbeCount = 0;
-        FaceGlobals.FogParamsBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ShadingEyePosition = core::Vec4{Capture.Center, 0.0f};
         if (!Probes.FaceGlobals[Face].Upload(RhiDevice, RingSlot, std::as_bytes(std::span(&FaceGlobals, 1u)))) {
             return false;
@@ -257,7 +308,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             [this, &F, Face](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
                 const u32 ViewSlot = interop::IndirectViewProbeFace0 + Face;
-                DrawIndirectView(PassCommand, F, Pipelines.PbrDoubleSidedPipeline, Push, ViewSlot);
+                DrawIndirectView(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, ViewSlot);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
                 DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, Probes.Resolution, Probes.Resolution, SkyPush);
@@ -288,7 +339,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
 void Renderer::ImplState::AddReflectionProbeFilterPasses() {
     ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
 
-    for (u32 Mip = 0; Mip < ProbeSourceMips; ++Mip) {
+    for (u32 Mip = 0; Mip < LightSourceCubeMips(Probes.Resolution); ++Mip) {
         const u32 MipDimension = std::max(1u, Probes.Resolution >> Mip);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddFullscreenPass(
@@ -325,11 +376,9 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses() {
                 IblBakePushConstants Push = Bake;
                 Push.FaceIndex = Face;
                 Push.SourceCubeBindless = Builder.ReadTexture(Probes.SourceCube);
-                Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
-                if (Ibl.HasSkyTexture()) {
-                    Push.SampleCount *= 4u;
-                    Push.PanoramaCubeDimension = Probes.Resolution;
-                }
+                Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount * 4u;
+                // The room around a probe holds lamps and their highlights, as a sky photo holds the sun.
+                Push.PanoramaCubeDimension = Probes.Resolution;
                 return Push;
             }
         );

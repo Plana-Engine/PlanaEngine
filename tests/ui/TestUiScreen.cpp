@@ -273,14 +273,14 @@ TEST_CASE("Runtime and Editor UiWorlds share the same screen loader and refuse e
     CHECK(RuntimeUi.Ui.Inspect()["purpose"] == "runtime");
     RuntimeUi.Ui.ClearScreens();
     CHECK(RuntimeUi.Ui.GetOpenScreens().empty());
-    CHECK_FALSE(RuntimeUi.Ui.OpenScreen("engine://ui/editor/shell.ui.json", ParseScreen(PauseMenu)));
+    CHECK_FALSE(RuntimeUi.Ui.OpenScreen("engine://editor/ui/shell.ui.json", ParseScreen(PauseMenu)));
     constexpr const char* EditorRowList = R"({
       "schema_version": 5,
       "screen": "bad_list",
       "entities": [
         {"uuid": "6f6b0c64-0000-4000-8000-000000000010", "name": "rows", "components": {
           "Node": {"width": "100%", "height": "100%"},
-          "UiList": {"from": "PurposeList.items", "template": "engine://ui/editor/entity_row.ui.json"}}}
+          "UiList": {"from": "PurposeList.items", "template": "engine://editor/ui/entity_row.ui.json"}}}
       ]
     })";
     CHECK_FALSE(RuntimeUi.Ui.OpenScreen("game://ui/bad_list.ui.json", ParseScreen(EditorRowList)));
@@ -315,7 +315,7 @@ TEST_CASE("Runtime and Editor UiWorlds share the same screen loader and refuse e
           "UiList": {"from": "PurposeList.items", "template": "game://ui/row.ui.json"}}}
       ]
     })";
-    CHECK_FALSE(EditorUi.OpenScreen("engine://ui/editor/list.ui.json", ParseScreen(RuntimeRowList)));
-    REQUIRE(EditorUi.OpenScreen("engine://ui/editor/panel.ui.json", ParseScreen(PauseMenu)));
-    CHECK(EditorUi.GetOpenScreens() == std::vector<std::string>{"engine://ui/editor/panel.ui.json"});
+    CHECK_FALSE(EditorUi.OpenScreen("engine://editor/ui/list.ui.json", ParseScreen(RuntimeRowList)));
+    REQUIRE(EditorUi.OpenScreen("engine://editor/ui/panel.ui.json", ParseScreen(PauseMenu)));
+    CHECK(EditorUi.GetOpenScreens() == std::vector<std::string>{"engine://editor/ui/panel.ui.json"});
 }

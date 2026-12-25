@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -880,7 +881,8 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(Graph);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(core::PathText{Graph});
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const i32 Ticks = 480;
@@ -1213,33 +1215,15 @@ TEST_CASE("Ground path prediction follows the mover's own rules", "[anim][motion
         .FaceBeforeAccelerating = true,
     };
     const anim::MotionTrajectoryQuery Turn =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.25f}, core::Vec2{-1.0f, 0.0f}, std::nullopt, 1.25f, Limits);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.25f}, core::Vec2{-1.0f, 0.0f}, 1.25f, Limits);
     CHECK(Turn.PositionsM[0].y < -0.25f);
     CHECK(Turn.PositionsM[2].x < -0.6f);
     CHECK(Turn.Directions[2].x < -0.95f);
     const anim::MotionTrajectoryQuery Pivot =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.0f}, std::nullopt, 1.25f, Limits);
+        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 1.0f}, 1.25f, Limits);
     CHECK(glm::length(Pivot.PositionsM[0]) < 0.05f);
     CHECK(Pivot.Directions[0].y > -0.6f);
     CHECK(Pivot.PositionsM[2].y > 0.05f);
-}
-
-TEST_CASE("Path prediction turns to the asked facing, not to the move", "[anim][motionmatching]") {
-    const core::GroundMoveLimits Limits{
-        .AccelerationMps2 = 10.0f,
-        .DecelerationMps2 = 10.0f,
-        .TurnRateRadPerSec = std::numbers::pi_v<f32> * 2.0f,
-    };
-    const core::Radians Left{std::numbers::pi_v<f32> * 0.5f};
-    const anim::MotionTrajectoryQuery Strafe =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, -1.5f}, core::Vec2{0.0f, -1.0f}, Left, 1.5f, Limits);
-    CHECK(Strafe.PositionsM[2].y < -0.5f);
-    CHECK(std::abs(Strafe.PositionsM[2].x) < 0.01f);
-    CHECK(Strafe.Directions[2].x < -0.95f);
-    const anim::MotionTrajectoryQuery Standing =
-        anim::PredictGroundTrajectory(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}, Left, 0.0f, Limits);
-    CHECK(glm::length(Standing.PositionsM[2]) < 0.01f);
-    CHECK(Standing.Directions[2].x < -0.95f);
 }
 
 TEST_CASE("Motion database labels standing, setting off and stopping from the root path", "[anim][motionmatching]") {

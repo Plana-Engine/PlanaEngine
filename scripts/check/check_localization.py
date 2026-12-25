@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Checks the UI string tables of the engine content (content/localization/engine_<language>.json) and of every game
-(localization/<language>.json). Run by CTest `plana_localization_check`; standard library only.
+"""Checks the UI string tables of the engine content (content/localization/engine_<language>.json), of the Editor
+(content/editor/localization/<language>.json) and of every game (localization/<language>.json).
+Run by CTest `plana_localization_check`; standard library only.
 
     python3 -B scripts/check/check_localization.py            # the engine content and every games/<name>/
     python3 -B scripts/check/check_localization.py --quiet    # errors only
@@ -8,10 +9,12 @@
 A game's strings are the engine's tables with the game's over them, as the UI loads them (ui::UiWorld::SetLanguage).
 Errors (exit 1):
 - a key a screen file (*.ui.json) names in a Text has no string in the default language;
-- a key another language has that the default language lacks (a typo, or a string the default language lost).
+- a key another language has that the default language lacks (a typo, or a string the default language lost);
+- in the Editor, also a key a language has not translated and an "editor.<group>.<name>" in its C++ without a string.
 Reported, not errors: keys another language has not translated yet (they fall back to the default language), and keys
 nothing in the project's content or code names (unused).
-The engine's default language is ui::EngineContentLanguage (engine/ui/include/plana/ui/UiWorld.h); a game's is the
+The default language of the engine and the Editor is ui::EngineContentLanguage
+(engine/ui/include/plana/ui/UiWorld.h); a game's is the
 "default_language" of its plana_project.json, the engine's when it has none.
 """
 
@@ -68,10 +71,14 @@ def merge_tables(engine_tables, game_tables):
     return merged
 
 
-def walk_files(directories):
+def walk_files(directories, skipped=""):
     for directory in directories:
         for folder, folder_names, file_names in os.walk(directory):
-            folder_names[:] = [name for name in folder_names if name not in ("localization", "local", "cooked")]
+            folder_names[:] = [
+                name
+                for name in folder_names
+                if name not in ("localization", "local", "cooked") and os.path.join(folder, name) != skipped
+            ]
             for file_name in file_names:
                 if file_name.endswith(SOURCE_EXTENSIONS):
                     yield os.path.join(folder, file_name)
@@ -92,8 +99,8 @@ def screen_text_keys(path):
     return found
 
 
-def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix=""):
-    """(errors, notes) of one project: the engine or a game, paths named relative to root, its tables named
+def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix="", skipped=""):
+    """(errors, notes) of one project: the engine, the Editor or a game, paths named relative to root, its tables named
     localization/<prefix><language>.json. Only own_keys (default: every key) can be unused: a game does not report the
     engine's keys."""
     errors = []
@@ -116,7 +123,7 @@ def check_project(name, tables, default_language, searched_directories, root, ow
             notes.append(f"{name}: {len(missing)} key(s) not translated to '{language}' yet: {', '.join(missing)}")
 
     named = set()
-    for path in walk_files(searched_directories):
+    for path in walk_files(searched_directories, skipped):
         if path.endswith(".ui.json"):
             for key, entity in screen_text_keys(path):
                 named.add(key)
@@ -137,6 +144,23 @@ def check_project(name, tables, default_language, searched_directories, root, ow
     return errors, notes
 
 
+def check_editor_strings(tables, source_directory, root):
+    """Errors for the strings a person would see in another language or as a bare key. Names with one dot
+    (editor.save) are UiAction names."""
+    keys = set().union(*tables.values()) if tables else set()
+    errors = [
+        f"editor: '{key}' has no string in localization/{language}.json"
+        for language, table in sorted(tables.items())
+        for key in sorted(keys - set(table))
+    ]
+    for path in walk_files([source_directory]):
+        if path.endswith((".cpp", ".h")):
+            with open(path, encoding="utf-8") as source:
+                named = set(re.findall(r'"(editor\.\w+\.\w+)"', source.read()))
+            errors += [f"{os.path.relpath(path, root)}: '{key}' has no string" for key in sorted(named - keys)]
+    return errors
+
+
 def read_game_language(project_directory, engine_language):
     with open(os.path.join(project_directory, "plana_project.json"), encoding="utf-8") as descriptor:
         return json.load(descriptor).get("default_language", engine_language)
@@ -147,10 +171,24 @@ def check_repository(root=ROOT):
     engine_language = read_engine_language(os.path.join(root, os.path.relpath(UI_WORLD_HEADER, ROOT)))
     engine_content = os.path.join(root, "content")
     engine_tables, errors = load_tables(engine_content, "engine_")
+    editor_content = os.path.join(engine_content, "editor")
     engine_errors, notes = check_project(
-        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")], root, prefix="engine_"
+        "engine",
+        engine_tables,
+        engine_language,
+        [engine_content, os.path.join(root, "engine")],
+        root,
+        prefix="engine_",
+        skipped=editor_content,
     )
     errors += engine_errors
+    editor_tables, table_errors = load_tables(editor_content)
+    editor_errors, editor_notes = check_project(
+        "editor", editor_tables, engine_language, [editor_content, os.path.join(root, "tools", "editor")], root
+    )
+    errors += table_errors + editor_errors
+    errors += check_editor_strings(editor_tables, os.path.join(root, "tools", "editor"), root)
+    notes += editor_notes
     games_directory = os.path.join(root, "games")
     for game in sorted(os.listdir(games_directory)) if os.path.isdir(games_directory) else []:
         project_directory = os.path.join(games_directory, game)

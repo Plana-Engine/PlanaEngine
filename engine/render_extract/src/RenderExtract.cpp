@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -15,10 +16,12 @@
 #include "CameraLensSystems.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -68,6 +71,9 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
     Scene.Camera.Orthographic = false;
+    if (Viewer.FovY.has_value()) {
+        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
+    }
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
@@ -85,6 +91,16 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
     return render::RenderShadingModelOverride::FromMaterial;
 }
 
+// A mesh that a light shines from this frame.
+struct LightSourceMesh {
+    core::Vec3 EmissionScale{1.0f, 1.0f, 1.0f};
+    f32 AreaM2 = 0.0f;
+    // Index of the light in RenderScene::LocalLights.
+    u32 LightIndex = 0;
+    // The color of the mesh's emission at luminance 1.
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+};
+
 struct RenderExtractContext {
     RenderExtractWorld ActiveWorld;
     asset::AssetManager& Assets;
@@ -94,6 +110,9 @@ struct RenderExtractContext {
     const world::FrameTime& Time;
     const world::DrawnCamera& Camera;
     std::unordered_set<std::string>& ReportedUnskinnedModels;
+    std::unordered_set<u64>& ReportedLightSources;
+    std::unordered_map<std::string, asset::MeshLease>& LightSourceMeshes;
+    std::unordered_map<u64, LightSourceMesh> LightSources;
 };
 
 const world::MaterialOverrideComponent& FindMaterialOverride(
@@ -234,10 +253,89 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     };
 }
 
-void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
-    render::RenderScene& Scene = Context.Scene;
-    const RenderTuningParams& RenderParams = Context.RenderParams;
+[[nodiscard]] core::Result<std::optional<asset::MeshEmissionBinary>> ReadSourceMeshEmission(
+    RenderExtractContext& Context,
+    world::EntityId Source,
+    f32& OutScale
+) {
+    const auto Refuse = [](const char* Reason) {
+        return core::Fail(core::ErrorCode::InvalidData, Reason);
+    };
+    const auto* Mesh = Context.ActiveWorld.TryGet<world::MeshComponent>(Source);
+    const auto* Transform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Source);
+    if (Mesh == nullptr || Transform == nullptr) {
+        return Refuse("the source has no Mesh");
+    }
+    if (FindMaterialOverride(Context.ActiveWorld, Source).MaterialAssetPath.IsSet()) {
+        return Refuse("the source replaces its material, so its cooked emission is not what it shows");
+    }
+    const core::Vec3 Scale = glm::abs(Transform->Scale);
+    OutScale = Scale.x;
+    if (std::max({Scale.x, Scale.y, Scale.z}) > std::min({Scale.x, Scale.y, Scale.z}) * 1.001f) {
+        return Refuse("the source is scaled differently along its axes");
+    }
+    const std::string& Path = Mesh->MeshAssetPath.GetPath();
+    asset::MeshLease& Lease = Context.LightSourceMeshes[Path];
+    if (!Lease.HoldsSlot()) {
+        Lease = Context.WaitForAssets ? Context.Assets.LoadMeshSync(Path) : Context.Assets.LoadMeshAsync(Path);
+    }
+    if (Context.Assets.GetState(Lease.Get()) == asset::AssetLoadState::Loading) {
+        return std::nullopt;
+    }
+    const asset::MeshAssetPtr Loaded = Context.Assets.GetMesh(Lease.Get());
+    if (Loaded == nullptr || !Loaded->Emission) {
+        return Refuse("the source mesh does not glow, or was cooked before meshes stored their emission");
+    }
+    return Loaded->Emission;
+}
 
+// Ties a light to the mesh it shines from, whose emission is scaled to the light's lumens. Without a source, while the
+// mesh is loading and after an error in the scene it returns a mesh of no area.
+[[nodiscard]] LightSourceMesh LinkSourceMesh(
+    RenderExtractContext& Context,
+    world::EntityId Light,
+    const world::EntityRef& SourceMesh,
+    const core::Vec3& Color,
+    f32 IntensityLm
+) {
+    if (!SourceMesh.IsSet()) {
+        return {};
+    }
+    const world::EntityId Source = Context.ActiveWorld.Resolve(SourceMesh);
+    f32 Scale = 1.0f;
+    core::Result<std::optional<asset::MeshEmissionBinary>> Emission = ReadSourceMeshEmission(Context, Source, Scale);
+    if (Emission && Context.LightSources.contains(Source.Pack64())) {
+        Emission = core::Fail(core::ErrorCode::InvalidData, "another light already has this source");
+    }
+    if (!Emission) {
+        if (Context.ReportedLightSources.insert(Light.Pack64()).second) {
+            const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Light);
+            PLANA_LOG_ERROR(
+                "Light '{}' ignores its source_mesh: {}",
+                (Name != nullptr) ? Name->Name : std::string{},
+                Emission.error().Message
+            );
+        }
+        return {};
+    }
+    if (!Emission->has_value()) {
+        return {};
+    }
+    const asset::MeshEmissionBinary& Glow = **Emission;
+    const core::Vec3 NitsM2 = glm::make_vec3(Glow.NitsM2.data());
+    const f32 LuminanceM2 = glm::dot(NitsM2, core::Vec3{0.2126f, 0.7152f, 0.0722f});
+    const LightSourceMesh Linked{
+        .EmissionScale = Color * world::light_units::NitsFromLumens(IntensityLm, LuminanceM2 * Scale * Scale),
+        .AreaM2 = Glow.AreaM2 * Scale * Scale,
+        .LightIndex = static_cast<u32>(Context.Scene.LocalLights.size()),
+        .Color = NitsM2 / LuminanceM2,
+    };
+    Context.LightSources.emplace(Source.Pack64(), Linked);
+    return Linked;
+}
+
+void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderScene& Scene = Context.Scene;
     bool FoundSun = false;
     EachVisible<world::DirectionalLightComponent>(
         Context,
@@ -261,7 +359,50 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             FoundSun = true;
         }
     );
+}
 
+void ExtractRectLights(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderScene& Scene = Context.Scene;
+    EachVisible<world::RectLightComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const world::RectLightComponent& Light) {
+            const core::Vec2 HalfSizeM = Light.SizeM * glm::abs(core::Vec2(TickTransform.Scale)) * 0.5f;
+            const f32 LitAreaM2 = 4.0f * HalfSizeM.x * HalfSizeM.y * (Light.TwoSided ? 2.0f : 1.0f);
+            if (!(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f) || !(LitAreaM2 > 0.0f)) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
+            const f32 IntensityLm = Light.IntensityLm * Flicker.Scale;
+            const LightSourceMesh Source = LinkSourceMesh(Context, Entity, Light.SourceMesh, Light.Color, IntensityLm);
+            Scene.LocalLights.push_back(
+                render::RenderLocalLight{
+                    .Type = render::RenderLocalLightType::Rect,
+                    .WorldPosition = Transform.Position.Translated(Flicker.Offset),
+                    .Direction = Transform.GetForward(),
+                    .Right = Transform.GetRight(),
+                    .Color = Light.Color * Source.Color,
+                    .Intensity = world::light_units::NitsFromLumens(IntensityLm, LitAreaM2) * Exposure,
+                    .RectHalfSizeM = HalfSizeM,
+                    .RectTwoSided = Light.TwoSided,
+                    .RangeM = Light.RangeM,
+                    .CastShadows = Light.CastShadows,
+                    .VolumetricScale = Light.VolumetricScale,
+                    .SourceAreaM2 = Source.AreaM2,
+                    .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+}
+
+void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderScene& Scene = Context.Scene;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
+
+    ExtractSun(Context, Exposure);
     Scene.Environment.ShadowMapResolution =
         static_cast<u32>(std::clamp(RenderParams.SunShadowMapResolution, 512, 8192));
     Scene.Environment.ShadowCascadeSplitBlend = RenderParams.SunShadowCascadeSplitBlend;
@@ -278,19 +419,22 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
+            const f32 IntensityLm = Light.IntensityLm * Flicker.Scale;
+            const LightSourceMesh Source = LinkSourceMesh(Context, Entity, Light.SourceMesh, Light.Color, IntensityLm);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Point,
                     .WorldPosition = Transform.Position.Translated(Flicker.Offset),
                     .Direction = Transform.GetForward(),
-                    .Color = Light.Color,
-                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure * Flicker.Scale,
+                    .Color = Light.Color * Source.Color,
+                    .Intensity = world::light_units::CandelaFromLumens(IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = 0.0f,
                     .OuterConeRadians = 0.0f,
                     .CastShadows = Light.CastShadows,
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = false,
+                    .SourceAreaM2 = Source.AreaM2,
                     .EntityId = Entity.Pack64(),
                 }
             );
@@ -306,17 +450,19 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
+            const f32 IntensityLm = Light.IntensityLm * Flicker.Scale;
             const f32 Outer =
                 core::ToRadians(std::clamp(Light.OuterConeDeg, core::Degrees{0.5f}, core::Degrees{89.0f})).Value;
             const f32 Inner = std::min(core::ToRadians(std::max(Light.InnerConeDeg, core::Degrees{0.0f})).Value, Outer);
+            const LightSourceMesh Source = LinkSourceMesh(Context, Entity, Light.SourceMesh, Light.Color, IntensityLm);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Spot,
                     .WorldPosition = Transform.Position.Translated(Flicker.Offset),
                     .Direction = Transform.GetForward(),
                     .Right = Transform.GetRight(),
-                    .Color = Light.Color,
-                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure * Flicker.Scale,
+                    .Color = Light.Color * Source.Color,
+                    .Intensity = world::light_units::CandelaFromLumens(IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = Inner,
                     .OuterConeRadians = Outer,
@@ -325,11 +471,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .ToonKeyLight = Light.ToonKeyLight,
                     .CookieTexturePath = Light.CookieTexturePath.GetPath(),
                     .IesProfilePath = Light.IesProfilePath.GetPath(),
+                    .SourceAreaM2 = Source.AreaM2,
                     .EntityId = Entity.Pack64(),
                 }
             );
         }
     );
+    ExtractRectLights(Context, Exposure);
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
     EachVisible<world::DecalComponent>(
         Context,
@@ -359,7 +507,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
                     .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
                     .SortOrder = Decal.SortOrder,
-                    .EntityId = Entity.Pack64(),
                 }
             );
         }
@@ -517,6 +664,27 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     }
 }
 
+void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts& Contacts) {
+    Scene.WaterSteps.reserve(Contacts.RecentSteps.size());
+    for (const water::WaterStep& Step : Contacts.RecentSteps) {
+        render::RenderWaterStep& Out =
+            Scene.WaterSteps.emplace_back(render::RenderWaterStep{.Tick = Step.Tick, .DeltaSec = Step.DeltaSec});
+        Out.Contacts.reserve(Step.Contacts.size());
+        for (const water::WaterContact& Contact : Step.Contacts) {
+            Out.Contacts.push_back(
+                render::RenderWaterContact{
+                    .Center = Contact.Center,
+                    .MovedM = Contact.MovedM,
+                    .WaterVelocityMps = Contact.WaterVelocityMps,
+                    .SurfaceY = Contact.SurfaceY,
+                    .HalfWidthM = Contact.HalfWidthM,
+                    .HalfHeightM = Contact.HalfHeightM,
+                }
+            );
+        }
+    }
+}
+
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -547,12 +715,16 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.ShaderParams = Material.ShaderParams;
             Object.UvScale = Material.UvScale;
             Object.CastShadows = Mesh.CastShadows;
+            if (const auto Found = Context.LightSources.find(Object.EntityId); Found != Context.LightSources.end()) {
+                Object.EmissionScale = Found->second.EmissionScale;
+                Object.SourceOfLight = Found->second.LightIndex;
+            }
             Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
 
             if (const std::optional<render::RenderMeshKind> Primitive =
                     render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
@@ -646,12 +818,9 @@ std::span<const core::Mat4> ResolveDrawPalette(
     std::span<const core::Mat4> Current,
     std::vector<core::Mat4>& Scratch
 ) {
-    if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::PreviousGlobalTransformRuntimeComponent>(PoseOwner);
-    if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
-        Previous->SkinningMatrices.size() != Current.size()) {
+    const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
+    if (Previous == nullptr || Previous->SkinningMatrices.size() != Current.size() ||
+        world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
         return Current;
     }
     const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
@@ -1004,8 +1173,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
-    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
+    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera";
+    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://editor/models/editor_camera/mesh_0";
     const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
@@ -1110,6 +1279,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1140,6 +1339,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
@@ -1197,6 +1397,25 @@ namespace {
         .value_or(Lens.FocusDistanceM);
 }
 
+}  // namespace
+
+render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRatio) {
+    const world::ProjectionComponent& Projection = Drawn.Projection;
+    return render::CameraData{
+        .WorldOrigin = Drawn.Pose.Position,
+        .Forward = Drawn.Pose.GetForward(),
+        .Up = Drawn.Pose.GetUp(),
+        .Orthographic = Projection.Kind == world::ProjectionKind::Orthographic,
+        .FovYRadians = core::ToRadians(Projection.FovYDeg).Value,
+        .OrthographicHeight = Projection.OrthographicHeightM,
+        .AspectRatio = AspectRatio,
+        .NearPlane = Projection.NearPlaneM,
+        .FarPlane = std::max(Projection.NearPlaneM + 1.0f, Projection.FarPlaneM),
+    };
+}
+
+namespace {
+
 // Returns the camera's own post-process settings; defaults when there is no camera or it has none.
 [[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
     render::RenderScene& Scene = Context.Scene;
@@ -1205,17 +1424,8 @@ namespace {
     if (Context.ActiveWorld.TryGet<world::CameraComponent>(Entity) == nullptr) {
         return {};
     }
-    const world::GlobalTransformComponent& Pose = Context.Camera.Pose;
-    const world::ProjectionComponent& Projection = Context.Camera.Projection;
     Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
-    Scene.Camera.WorldOrigin = Pose.Position;
-    Scene.Camera.Forward = Pose.GetForward();
-    Scene.Camera.Up = Pose.GetUp();
-    Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
-    Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
-    Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
-    Scene.Camera.NearPlane = Projection.NearPlaneM;
-    Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
+    Scene.Camera = MakeCameraData(Context.Camera, Scene.Camera.AspectRatio);
     if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
         Scene.PostProcess.DepthOfField.Enabled = true;
         Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));
@@ -1259,7 +1469,6 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = From.FramesExecuted;
     Scene.SimTick = From.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
@@ -1278,24 +1487,29 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .Time = World.GetResource<world::FrameTime>(),
         .Camera = World.GetResource<world::DrawnCamera>(),
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
+        .ReportedLightSources = Extractor.ReportedLightSources,
+        .LightSourceMeshes = Extractor.LightSourceMeshes,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
+    Scene.CameraExposure = Exposure;
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
+    ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Look.ApplyTo(Scene.PostProcess);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
+    Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
     render::MotionHistoryCache NoHistory;
     render::MotionHistoryCache& Motion = Options.HoldStill ? NoHistory : Extractor.MotionHistory;

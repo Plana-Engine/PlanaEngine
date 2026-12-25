@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,6 +33,8 @@ struct AiChatCodeCheckpoint {
         std::string Hash;
     };
     std::vector<DirtyFile> DirtyBefore;
+    // A folder ends in '/' and stands for all it holds.
+    std::set<std::string> IgnoredBefore;
     std::vector<AiChatChangedFile> Changed;
 };
 
@@ -48,6 +51,9 @@ struct AiChatCodeUndoResult {
     std::string_view RepositoryRoot,
     std::string_view StorageDirectory
 );
+
+// The person wrote this file while the AI replied: what it holds now is theirs, so an undo goes back to that.
+[[nodiscard]] core::Result<void> KeepPersonsFile(AiChatCodeCheckpoint& Checkpoint, std::string_view PhysicalPath);
 
 [[nodiscard]] core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint);
 

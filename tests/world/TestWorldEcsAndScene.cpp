@@ -16,6 +16,7 @@
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestPaths.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -264,7 +265,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
-    std::filesystem::create_directories(TemporaryContent / "config", Ec);
+    std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
 
     plana::world::World SourceWorld(0xBEEFULL);
     SourceWorld.SetSceneName("lwc_hierarchy_test");
@@ -300,7 +301,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -341,7 +342,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs()
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
-        "engine://config/animation.json",
+        "engine://tuning/animation.json",
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
     ));
 
@@ -1110,8 +1111,8 @@ TEST_CASE(
             });
         }
     }
-    const std::filesystem::path TestsRoot = std::filesystem::path(PLANA_TEST_SCENE_DIR).parent_path();
-    Roots.push_back({.Root = TestsRoot, .Prefix = TestsRoot.generic_string() + "/"});
+    const std::filesystem::path TestGameRoot = plana::test::GetTestGameContentDirectory();
+    Roots.push_back({.Root = TestGameRoot, .Prefix = TestGameRoot.generic_string() + "/"});
 
     plana::u32 CheckedScenes = 0;
     for (const auto& [Root, Prefix, Module] : Roots) {
@@ -1132,13 +1133,14 @@ TEST_CASE(
             INFO("Validating scene file: " << LogicalPath);
 
             plana::platform::VirtualFileSystem GameVfs;
-            if (Module != nullptr) {
+            const bool IsGameRoot = Root != ContentRoot;
+            if (IsGameRoot) {
                 GameVfs.Initialize({
                     .CustomContentRoot = ContentRoot.generic_string(),
                     .GameContentRoot = Root.generic_string(),
                 });
             }
-            const plana::platform::VirtualFileSystem& SceneVfs = Module != nullptr ? GameVfs : Vfs;
+            const plana::platform::VirtualFileSystem& SceneVfs = IsGameRoot ? GameVfs : Vfs;
             plana::world::World Staging(0x5CE4EULL);
             Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
@@ -1158,18 +1160,18 @@ TEST_CASE(
     CHECK(CheckedScenes >= 4u);
 
     for ([[maybe_unused]] const auto& [Root, Prefix, Module] : Roots) {
-        if (!std::filesystem::is_directory(Root / "config")) {
+        if (!std::filesystem::is_directory(Root / "tuning")) {
             continue;
         }
-        for (const auto& Entry : std::filesystem::directory_iterator(Root / "config")) {
+        for (const auto& Entry : std::filesystem::directory_iterator(Root / "tuning")) {
             if (!Entry.is_regular_file() || Entry.path().extension() != ".json") {
                 continue;
             }
             const std::string FileName = Entry.path().filename().generic_string();
             std::string LogicalPath = Prefix;
-            LogicalPath += "config/";
+            LogicalPath += "tuning/";
             LogicalPath += FileName;
-            INFO("Validating config file: " << LogicalPath);
+            INFO("Validating tuning file: " << LogicalPath);
 
             const plana::core::Result<std::string> RawTextRead = Vfs.ReadText(LogicalPath);
             REQUIRE(RawTextRead);

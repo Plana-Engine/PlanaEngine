@@ -5,12 +5,13 @@
 #include <utility>
 
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 3;
+constexpr u64 ReplaySchemaVersion = 4;
 
 void ReadRequiredJsonObject(core::JsonObjectReader& Reader, std::string_view Key, core::Json& OutValue) {
     Reader.ReadRequired(Key, OutValue);
@@ -68,12 +69,16 @@ core::Json PlayRecording::ToJson() const {
         {"schema_version", ReplaySchemaVersion},
         {"scene_path", Start.ScenePath},
         {"start_scene", Start.Scene},
-        {"start_instance_edits", Start.InstanceEdits},
+        {"start_instance_edits", Start.InstanceEdits.ToJson()},
         {"start_save", Start.Save},
         {"start_ui_screens", std::move(UiScreens)},
         {"tuning", Start.Tuning},
         {"world_seed", Start.WorldSeed},
         {"start_game_state", Start.GameState.GetText()},
+        {"start_game_pause", Start.GamePause.GetText()},
+        {"start_save_slots",
+         core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::ToJson(Start.SaveSlots, core::FieldFilter::All)},
+        {"start_kept_resources", Start.KeptResources},
         {"fixed_timestep_sec", FixedTimestepSec},
         {"start_tick", Start.SimTick},
         {"start_local_players", Start.LocalPlayers},
@@ -113,12 +118,17 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     RecordedStart& Start = Recording.Start;
     Reader.ReadRequired("scene_path", Start.ScenePath);
     ReadRequiredJsonObject(Reader, "start_scene", Start.Scene);
-    ReadRequiredJsonObject(Reader, "start_instance_edits", Start.InstanceEdits);
+    core::Json InstanceEdits;
+    ReadRequiredJsonObject(Reader, "start_instance_edits", InstanceEdits);
     Reader.Read("start_save", Start.Save);
     Reader.Read("start_ui_screens", Start.UiScreens);
     ReadRequiredJsonObject(Reader, "tuning", Start.Tuning);
     Reader.ReadRequired("world_seed", Start.WorldSeed);
     Reader.Read("start_game_state", Start.GameState);
+    Reader.Read("start_game_pause", Start.GamePause);
+    core::Json SaveSlots = core::Json::MakeArray();
+    Reader.Read("start_save_slots", SaveSlots);
+    Reader.Read("start_kept_resources", Start.KeptResources);
     Reader.ReadRequired("start_tick", Start.SimTick);
     Reader.Read("start_local_players", Start.LocalPlayers);
     if (!Reader.HasError() && (Start.LocalPlayers < 1u || Start.LocalPlayers > gameplay::MaxPlayerSlots)) {
@@ -144,9 +154,20 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    core::Result<world::SceneEditSet> ReadEdits = world::SceneEditSet::FromJson(InstanceEdits);
+    if (!ReadEdits) {
+        return core::Fail(std::move(ReadEdits).error().WithContext("replay file: start_instance_edits"));
+    }
+    Start.InstanceEdits = *std::move(ReadEdits);
     if (core::Result<void> Read = Recording.Ticks.FromJson(Ticks, Recording.FixedTimestepSec); !Read) {
         return core::Fail(std::move(Read).error().WithContext("replay file"));
     }
+    core::Result<std::vector<gameplay::SaveSlotItem>> Slots =
+        core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::FromJson(SaveSlots);
+    if (!Slots) {
+        return core::Fail(std::move(Slots).error().WithContext("replay file: start_save_slots"));
+    }
+    Start.SaveSlots = *std::move(Slots);
     if (!OtherPlayerTicks.IsNull()) {
         if (core::Result<void> Read = Recording.OtherPlayerTicks.FromJson(OtherPlayerTicks, Recording.FixedTimestepSec);
             !Read) {

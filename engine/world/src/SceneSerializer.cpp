@@ -12,13 +12,14 @@
 #include <vector>
 
 #include "ChangedFields.h"
-#include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -227,26 +228,43 @@ struct PlacedPrefab {
     return ApplySavedComponents(Target, Created, Components);
 }
 
-[[nodiscard]] core::Result<void> ExpandPlacedPrefabs(World& Target, const std::vector<PlacedPrefab>& PlacedPrefabs) {
+// Returns what is missing. An instance whose prefab cannot be placed stays as its bare root: the scene file keeps its
+// entry, so it is whole again once the prefab is, and the rest of the scene opens.
+std::vector<std::string> ExpandPlacedPrefabs(World& Target, const std::vector<PlacedPrefab>& PlacedPrefabs) {
+    std::vector<std::string> Missing;
     for (const PlacedPrefab& Placed : PlacedPrefabs) {
         if (const core::Result<void> Expanded = ExpandPrefabInstance(Target, Placed.Root, Placed.SceneReferences);
             !Expanded) {
-            return core::Fail(
-                Expanded.error().WithContext(std::format("entity {}", Target.GetUuid(Placed.Root).ToString()))
+            const auto* const Name = std::as_const(Target).TryGet<NameComponent>(Placed.Root);
+            Missing.push_back(
+                std::format(
+                    "entity '{}' ({}) is in the scene without what its prefab holds: {}",
+                    Name != nullptr ? Name->Name : std::string{},
+                    Target.GetUuid(Placed.Root).ToString(),
+                    Expanded.error().Message
+                )
             );
         }
     }
-    return {};
+    return Missing;
 }
 
-[[nodiscard]] core::Result<void> SpawnEntries(World& Target, const std::vector<SceneEntry>& Entries) {
+[[nodiscard]] core::Result<std::vector<std::string>> SpawnEntries(
+    World& Target,
+    const std::vector<SceneEntry>& Entries,
+    const SceneEditSet& InstanceEdits
+) {
     std::vector<PlacedPrefab> PlacedPrefabs;
     for (const SceneEntry& Entry : Entries) {
         if (core::Result<void> Spawned = SpawnEntry(Target, Entry, PlacedPrefabs); !Spawned) {
-            return Spawned;
+            return core::Fail(std::move(Spawned).error());
         }
     }
-    return ExpandPlacedPrefabs(Target, PlacedPrefabs);
+    std::vector<std::string> Missing = ExpandPlacedPrefabs(Target, PlacedPrefabs);
+    if (core::Result<void> Edited = ApplyInstanceEdits(Target, InstanceEdits); !Edited) {
+        return core::Fail(std::move(Edited).error());
+    }
+    return Missing;
 }
 
 [[nodiscard]] core::Result<void> CheckHierarchy(const World& Loaded) {
@@ -361,7 +379,7 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
 
 namespace {
 
-void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
+void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
     for (core::Json& Entry : Entities.Elements()) {
         core::Json* const Components = Entry.Find("components");
         if (Components == nullptr || !Components->IsObject()) {
@@ -420,12 +438,18 @@ core::Json SceneSerializer::MakeSceneEntry(const World& SourceWorld, EntityId En
     return Full;
 }
 
+void SceneSerializer::DropDefaultFields(const World& ComponentSource, core::Json& Document) {
+    if (core::Json* const Entities = Document.Find("entities")) {
+        DropDefaultFieldsOf(ComponentSource, *Entities);
+    }
+}
+
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
     }
-    DropDefaultFields(ComponentSource, *Entities);
+    DropDefaultFieldsOf(ComponentSource, *Entities);
 
     const std::unordered_map<std::string, usize> NameCounts = CountNames(*Entities);
     std::unordered_map<std::string, std::string> NameOfUuid;
@@ -553,8 +577,9 @@ core::Json SceneSerializer::SceneComponentsOf(
         const core::Json* const PrefabValue = FromPrefab.Find(ComponentName);
         for (const auto& [FieldKey, FieldValue] : Value.Members()) {
             const core::Json* const PrefabField = PrefabValue != nullptr ? PrefabValue->Find(FieldKey) : nullptr;
-            const bool SameAsPrefab =
-                PrefabField != nullptr ? *PrefabField == FieldValue : FieldValue == core::Uuid{}.ToString();
+            const bool Unset = FieldValue == core::Uuid{}.ToString() ||
+                ((FieldValue.IsArray() || FieldValue.IsObject()) && FieldValue.IsEmpty());
+            const bool SameAsPrefab = PrefabField != nullptr ? *PrefabField == FieldValue : Unset;
             if (IsReferenceField(SourceWorld, ComponentName, FieldKey) && !SameAsPrefab) {
                 Kept[ComponentName][FieldKey] = FieldValue;
             }
@@ -563,7 +588,11 @@ core::Json SceneSerializer::SceneComponentsOf(
     return Kept;
 }
 
-core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Json& FileJson) {
+core::Result<void> SceneSerializer::FromJson(
+    World& TargetWorld,
+    const core::Json& FileJson,
+    const SceneEditSet& InstanceEdits
+) {
     core::Json RootJson = FileJson;
     if (core::Result<void> Resolved = ResolveFileNames(TargetWorld, RootJson); !Resolved) {
         return Resolved;
@@ -579,8 +608,8 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     if (core::Result<void> Checked = CheckEntries(Staging, File->Entities); !Checked) {
         return Checked;
     }
-    if (core::Result<void> Spawned = SpawnEntries(Staging, File->Entities); !Spawned) {
-        return Spawned;
+    if (const auto Spawned = SpawnEntries(Staging, File->Entities, InstanceEdits); !Spawned) {
+        return core::Fail(Spawned.error());
     }
     if (core::Result<void> Checked = CheckHierarchy(Staging); !Checked) {
         return Checked;
@@ -596,8 +625,12 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     TargetWorld.SetSceneName(File->SceneName);
     TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
     TargetWorld.SetPrefabs(std::move(Staging.GetPrefabs()));
-    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, File->Entities); !Spawned) {
-        return Spawned;
+    const core::Result<std::vector<std::string>> Missing = SpawnEntries(TargetWorld, File->Entities, InstanceEdits);
+    if (!Missing) {
+        return core::Fail(Missing.error());
+    }
+    for (const std::string& Problem : *Missing) {
+        PLANA_LOG_ERROR("Scene '{}': {}", File->SceneName, Problem);
     }
     WarnAboutMissingParents(TargetWorld);
     TargetWorld.SyncTransforms();
@@ -606,6 +639,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
 
 namespace {
 
+using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::UuidHasher>;
 
 [[nodiscard]] EntriesByUuid IndexEntriesByUuid(const core::Json& SceneJson) {
@@ -630,11 +664,12 @@ using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::Uu
 
 // A patch of its components would leave the old prefab's parts behind and bring in none of the new one's, so an entity
 // whose file entry changed to another prefab (or to or from none) is made again as a whole.
-void DespawnEntitiesOfChangedPrefabs(
+[[nodiscard]] UuidSet DespawnEntitiesOfChangedPrefabs(
     World& Target,
     const std::vector<SceneEntry>& Entries,
     const EntriesByUuid& PreviousEntries
 ) {
+    UuidSet Despawned;
     for (const SceneEntry& Entry : Entries) {
         const EntityId Entity = Target.FindEntityByUuid(Entry.Id);
         if (!Entity.IsValid()) {
@@ -646,9 +681,13 @@ void DespawnEntitiesOfChangedPrefabs(
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
         const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["components"]) != NewPath;
         if (ChangedInFile && LivePath != NewPath) {
+            for (const EntityId Member : Target.CollectWithDescendants(Entity)) {
+                Despawned.insert(Target.GetUuid(Member));
+            }
             Target.Despawn(Entity);
         }
     }
+    return Despawned;
 }
 
 [[nodiscard]] core::Json FindChangedComponents(
@@ -783,23 +822,28 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
     TargetWorld.SetSceneName(File->SceneName);
     TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
-    DespawnEntitiesOfChangedPrefabs(TargetWorld, File->Entities, PreviousEntries);
+    const UuidSet MadeAgain = DespawnEntitiesOfChangedPrefabs(TargetWorld, File->Entities, PreviousEntries);
 
     std::vector<PlacedPrefab> PlacedPrefabs;
     for (const SceneEntry& Entry : File->Entities) {
         const EntityId Existing = TargetWorld.FindEntityByUuid(Entry.Id);
+        const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
+        const bool RemovedInPlayOrEdit =
+            !Existing.IsValid() && PreviousEntry != nullptr && !MadeAgain.contains(Entry.Id);
+        if (RemovedInPlayOrEdit) {
+            continue;
+        }
         core::Result<void> Reloaded = Existing.IsValid()
-            ? PatchEntityFromEntry(TargetWorld, Existing, Entry, FindEntry(PreviousEntries, Entry.Id))
+            ? PatchEntityFromEntry(TargetWorld, Existing, Entry, PreviousEntry)
             : SpawnEntry(TargetWorld, Entry, PlacedPrefabs);
         if (!Reloaded) {
             return Reloaded;
         }
     }
-    if (core::Result<void> Expanded = ExpandPlacedPrefabs(TargetWorld, PlacedPrefabs); !Expanded) {
-        return Expanded;
-    }
+    // Loading the validation world above told what is missing.
+    ExpandPlacedPrefabs(TargetWorld, PlacedPrefabs);
 
-    std::unordered_set<core::Uuid, core::UuidHasher> KeptUuids = CollectInstanceMembers(TargetWorld);
+    UuidSet KeptUuids = CollectInstanceMembers(TargetWorld);
     for (const SceneEntry& Entry : File->Entities) {
         KeptUuids.insert(Entry.Id);
     }

@@ -299,7 +299,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         }
     );
 
-    const auto Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     REQUIRE(Stats.FramesExecuted == 10);
     REQUIRE(Stats.SimTicksExecuted == 10);
     REQUIRE(ParallelPhysicsWork.load() == 640);
@@ -342,6 +342,30 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(plana::test::ValueOf(StageMs["Physics"]["max_ms"].AsF64()) > 0.0);
 
     EngineRuntime.Shutdown();
+}
+
+TEST_CASE("Runtime::Run gives back why a frame failed", "[runtime]") {
+    const plana::test::ScopedConsoleSilence Quiet;
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-failed-frame");
+    Config.MaxFrames = 10;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    {
+        const plana::test::ScopedTestSystem NeverRuns(
+            Engine,
+            plana::world::SystemDescription{
+                .Name = "test.after_itself",
+                .Stage = plana::world::SystemStage::Physics,
+                .After = {"test.after_itself"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        const plana::core::Result<plana::runtime::RuntimeStats> Stats = Engine.Run();
+        REQUIRE_FALSE(Stats);
+        INFO(Stats.error().Message);
+        CHECK(Stats.error().Message.contains("test.after_itself"));
+    }
+    Engine.Shutdown();
 }
 
 namespace {
@@ -387,15 +411,13 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
 
     SECTION("a game module whose systems fail to register leaves no engine subsystem running") {
         LifecycleProbeModule Rejecting(false);
-        Config.GameModule = &Rejecting;
-        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config, &Rejecting));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Rejecting.RegisterCalls == 1);
 
         LifecycleProbeModule Accepting(true);
-        Config.GameModule = &Accepting;
-        REQUIRE(EngineRuntime.Initialize(Config));
+        REQUIRE(EngineRuntime.Initialize(Config, &Accepting));
         CHECK(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(EngineRuntime.StepFrame());
         EngineRuntime.Shutdown();
@@ -406,8 +428,7 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
     SECTION("a failure after the game's systems registered shuts physics down") {
         LifecycleProbeModule Accepting(true);
         Config.Mode = plana::runtime::RuntimeMode::Window;
-        Config.GameModule = &Accepting;
-        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config, &Accepting));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Accepting.RegisterCalls == 1);
@@ -431,9 +452,8 @@ TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
     }
     SECTION("a game module that refuses its systems") {
         LifecycleProbeModule Rejecting(false);
-        Config.GameModule = &Rejecting;
         CHECK(
-            plana::test::FailureMessage(EngineRuntime.Initialize(Config)) ==
+            plana::test::FailureMessage(EngineRuntime.Initialize(Config, &Rejecting)) ==
             "game module 'lifecycle_probe' did not register its systems: game system 'physics.extra' must be "
             "named 'lifecycle_probe.<system>'"
         );
@@ -655,8 +675,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     Config.DeterministicClock = true;
 
     StageOrderProbeModule Probe;
-    Config.GameModule = &Probe;
-    REQUIRE(EngineRuntime.Initialize(Config));
+    REQUIRE(EngineRuntime.Initialize(Config, &Probe));
 
     const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystemScheduler();
     CHECK(Systems.IsBuilt());
@@ -667,6 +686,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "gameplay.update_save_slots",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
             "stage_order_probe.input",
@@ -676,6 +697,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
             "navigation.follow_paths",
+            "water.float_bodies",
             "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "gameplay.ragdoll_activation",
@@ -721,6 +743,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "audio.footsteps",
             "audio.play_sounds",
+            "water.find_contacts",
             "render_extract.particles_step"
         }
     );
@@ -730,7 +753,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.sound_settings",
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
+            "gameplay.apply_pause_exit",
             "gameplay.apply_state_exit",
+            "gameplay.apply_state_enter",
             "render_extract.graphics_settings"
         }
     );
@@ -799,7 +824,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
 
-    Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
@@ -808,6 +832,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "gameplay.update_save_slots",
+            "water.load_flows",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
         }
@@ -942,7 +968,7 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
 
     REQUIRE(WindowedRuntime.Initialize(WinConfig));
     REQUIRE(WindowedRuntime.GetPlatform().GetNativeWindowHandle() != nullptr);
-    const auto WinStats = WindowedRuntime.Run();
+    const plana::runtime::RuntimeStats WinStats = plana::test::ValueOf(WindowedRuntime.Run());
     REQUIRE(WinStats.FramesExecuted == 3);
     const auto Snapshot = WindowedRuntime.Inspect();
     REQUIRE(Snapshot["mode"] == "Window");
@@ -978,7 +1004,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
         }
     );
 
-    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     OutSnapshot = EngineRuntime.CapturePerformanceSnapshot();
     EngineRuntime.Shutdown();
     return Stats;
@@ -1117,7 +1143,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
             }
         }
     );
-    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     REQUIRE(Stats.LongFrames >= 2);
     REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
 
@@ -1140,6 +1166,8 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(plana::test::ValueOf(Result["frame_wall_time_ms"]["recent_p99_ms"].AsF64()) >= 40.0);
     REQUIRE(plana::test::ValueOf(Result["slowest_recent_frame"]["wall_ms"].AsF64()) >= 40.0);
     REQUIRE(Result["audio_output"].Contains("underrun_frames"));
+    REQUIRE(plana::test::ValueOf(Result["memory"]["process_mb"].AsF64()) > 1.0);
+    REQUIRE_FALSE(Result["memory"].Contains("gpu_used_mb"));
 
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
 
@@ -1184,8 +1212,8 @@ namespace {
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath(Stem);
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
-    std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
+    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1197,7 +1225,7 @@ namespace {
     REQUIRE(Engine.Initialize(Config));
 
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://config/animation.json",
+        "engine://tuning/animation.json",
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     if (FullReload) {
@@ -1230,8 +1258,8 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
 TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[runtime][hotreload]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Content("plana_corrected_config");
-    std::filesystem::create_directories(Content.Path / "config");
-    std::ofstream(Content.Path / "config" / "animation.json") << "{ not json";
+    std::filesystem::create_directories(Content.Path / "tuning");
+    std::ofstream(Content.Path / "tuning" / "animation.json") << "{ not json";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-corrected-config");
@@ -1239,7 +1267,7 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://config/animation.json",
+        "engine://tuning/animation.json",
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     REQUIRE(Engine.StepFrame());

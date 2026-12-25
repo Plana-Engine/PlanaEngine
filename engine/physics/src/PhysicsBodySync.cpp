@@ -6,6 +6,7 @@
 #include <format>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -50,6 +51,13 @@ namespace {
     AllowUnless(Locked.LockRotationY, JPH::EAllowedDOFs::RotationY);
     AllowUnless(Locked.LockRotationZ, JPH::EAllowedDOFs::RotationZ);
     return Dofs;
+}
+
+// Half the size of the largest collider: Jolt's inertia of a shape about ten times larger overflows f32.
+constexpr f32 MaxHalfSizeM = 1.0e6f;
+
+[[nodiscard]] core::Vec3 LimitToMaxSize(const core::Vec3& Point) noexcept {
+    return glm::clamp(Point, core::Vec3{-MaxHalfSizeM}, core::Vec3{MaxHalfSizeM});
 }
 
 struct ColliderMeshGeometry {
@@ -138,7 +146,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     JPH::Array<JPH::Vec3> HullPoints;
     HullPoints.reserve(Geometry.Positions.size());
     for (const core::Vec3& Position : Geometry.Positions) {
-        HullPoints.push_back(ToJoltVec3(Position * AbsoluteScale));
+        HullPoints.push_back(ToJoltVec3(LimitToMaxSize(Position * AbsoluteScale)));
     }
     return JPH::ConvexHullShapeSettings(HullPoints, ConvexRadiusM, MaterialPtr).Create();
 }
@@ -220,19 +228,19 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxScale);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxScale, 0.01f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::SphereShapeSettings(Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Capsule: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
-            const f32 HalfHeight = std::max(0.005f, Collider.HalfHeightM * AbsoluteScale.y);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::CapsuleShapeSettings(HalfHeight, Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Cylinder: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
-            const f32 HalfHeight = std::max(0.01f, Collider.HalfHeightM * AbsoluteScale.y);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
             Built.Shape = CreateShape(JPH::CylinderShapeSettings(HalfHeight, Radius, ConvexRadius, MaterialPtr));
             break;
@@ -247,7 +255,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
 
     if (Built.Shape == nullptr) {
-        const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f});
+        const core::Vec3 ScaledHalf =
+            glm::clamp(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f}, core::Vec3{MaxHalfSizeM});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
         Built.Shape = CreateShape(JPH::BoxShapeSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr));
@@ -256,7 +265,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     if (Collider.LocalOffsetM != core::Vec3{0.0f} || Collider.LocalRotation != core::Quat{1.0f, 0.0f, 0.0f, 0.0f}) {
         Built.Shape = CreateShape(
             JPH::RotatedTranslatedShapeSettings(
-                ToJoltVec3(Collider.LocalOffsetM * AbsoluteScale),
+                ToJoltVec3(LimitToMaxSize(Collider.LocalOffsetM * AbsoluteScale)),
                 ToJoltQuat(Collider.LocalRotation),
                 Built.Shape
             )
@@ -297,7 +306,7 @@ JPH::BodyCreationSettings MakeStandaloneBodySettings(
     Settings.mMotionQuality =
         RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
     Settings.mAllowedDOFs = BuildAllowedDofs(Applied.Locked);
-    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
+    if (RigidBody.MotionKind != BodyMotionKind::Static) {
         Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         Settings.mMassPropertiesOverride.mMass = RigidBody.MassKg;
     }
@@ -336,6 +345,32 @@ template <typename RequestType>
     return Requests;
 }
 
+void WakeBodiesTouching(JoltSimulationState& Sim, JPH::BodyID BodyId) {
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    JPH::AABox Bounds = BodyInterface.GetTransformedShape(BodyId).GetWorldSpaceBounds();
+    Bounds.ExpandBy(JPH::Vec3::sReplicate(Sim.JoltSystem.GetPhysicsSettings().mSpeculativeContactDistance));
+    BodyInterface.ActivateBodiesInAABox(Bounds, JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{});
+}
+
+// Puts a body somewhere else at once. The bodies that rested on it, and those it now touches, wake with it.
+void PlaceBody(
+    JoltSimulationState& Sim,
+    TrackedBodyRecord& Record,
+    const core::WorldPosition64& Position,
+    const core::Quat& Rotation
+) {
+    WakeBodiesTouching(Sim, Record.BodyId);
+    Sim.JoltSystem.GetBodyInterface().SetPositionAndRotation(
+        Record.BodyId,
+        ToJoltRVec3(Position),
+        ToJoltQuat(Rotation),
+        JPH::EActivation::DontActivate
+    );
+    WakeBodiesTouching(Sim, Record.BodyId);
+    Record.LastPosition = Position;
+    Record.LastRotation = Rotation;
+}
+
 void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     for (const auto& [Entity, Request] : TakeLastRequestPerEntity<TeleportRequest>(TargetWorld)) {
@@ -352,15 +387,8 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
         if (Sim.CharactersByEntity.contains(Entity)) {
             TeleportTrackedCharacter(Sim, Entity, Request.Position, Rotation);
         } else if (const auto Body = Sim.BodiesByEntity.find(Entity); Body != Sim.BodiesByEntity.end()) {
-            BodyInterface.SetPositionAndRotation(
-                Body->second.BodyId,
-                ToJoltRVec3(Request.Position),
-                ToJoltQuat(Rotation),
-                JPH::EActivation::Activate
-            );
+            PlaceBody(Sim, Body->second, Request.Position, Rotation);
             BodyInterface.SetLinearAndAngularVelocity(Body->second.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
-            Body->second.LastPosition = Request.Position;
-            Body->second.LastRotation = Rotation;
             if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
                 *BodyRun = RigidBodyRuntimeComponent{.HadBody = true};
             }
@@ -400,13 +428,6 @@ void ApplyVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
             BodyRun->AngularVelocityRadPerSec = Request.AngularVelocityRadPerSec;
         }
     }
-}
-
-void WakeBodiesTouching(JoltSimulationState& Sim, JPH::BodyID BodyId) {
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    JPH::AABox Bounds = BodyInterface.GetTransformedShape(BodyId).GetWorldSpaceBounds();
-    Bounds.ExpandBy(JPH::Vec3::sReplicate(Sim.JoltSystem.GetPhysicsSettings().mSpeculativeContactDistance));
-    BodyInterface.ActivateBodiesInAABox(Bounds, JPH::BroadPhaseLayerFilter{}, JPH::ObjectLayerFilter{});
 }
 
 void DestroyStandaloneBody(JoltSimulationState& Sim, world::EntityId Entity) {
@@ -460,7 +481,7 @@ struct WantedBody {
 ) {
     const RigidBodyComponent& RigidBody = Wanted.Settings.Body;
     ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind);
-    JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
+    const JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
         Built.Shape,
         Entity,
         Transform.Position,
@@ -469,17 +490,10 @@ struct WantedBody {
         Wanted.LayerIndex,
         Wanted.IsSensor
     );
-    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
-        const bool Resumes = BodyRun != nullptr && BodyRun->HadBody;
-        Settings.mLinearVelocity =
-            ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps);
-        Settings.mAngularVelocity =
-            ToJoltVec3(Resumes ? BodyRun->AngularVelocityRadPerSec : RigidBody.InitialAngularVelocityRadPerSec);
-    }
-
     const JPH::EActivation Activation =
         (RigidBody.MotionKind == BodyMotionKind::Static) ? JPH::EActivation::DontActivate : JPH::EActivation::Activate;
-    const JPH::BodyID CreatedId = Sim.JoltSystem.GetBodyInterface().CreateAndAddBody(Settings, Activation);
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const JPH::BodyID CreatedId = BodyInterface.CreateAndAddBody(Settings, Activation);
     if (CreatedId.IsInvalid()) {
         if (!Sim.WarnedOutOfBodies) {
             Sim.WarnedOutOfBodies = true;
@@ -490,6 +504,15 @@ struct WantedBody {
             );
         }
         return false;
+    }
+    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
+        const bool Resumes = BodyRun != nullptr && BodyRun->HadBody;
+        // Limits the speeds to what Jolt accepts, which velocities in the creation settings must already meet.
+        BodyInterface.SetLinearAndAngularVelocity(
+            CreatedId,
+            ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps),
+            ToJoltVec3(Resumes ? BodyRun->AngularVelocityRadPerSec : RigidBody.InitialAngularVelocityRadPerSec)
+        );
     }
     if (BodyRun != nullptr) {
         BodyRun->HadBody = true;
@@ -522,6 +545,11 @@ bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId En
 
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
     if (!TransformMovedByPhysics(TargetWorld, Entity)) {
+        if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+            auto Edited = *Transform;
+            Edited.MarkTeleported();
+            TargetWorld.Set(Entity, Edited);
+        }
         return;
     }
     if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
@@ -591,10 +619,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
     BodyInterface.SetRestitution(Record.BodyId, Applied.Restitution);
-    if (Record.LastSettings.Body.GravityFactor != Applied.Body.GravityFactor) {
-        BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
-        BodyInterface.ActivateBody(Record.BodyId);
-    }
+    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
     BodyInterface.SetMotionQuality(
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete
@@ -610,6 +635,10 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
             JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDampingPerSec);
             JoltBody.SetAllowSleeping(Applied.Body.AllowSleeping);
         }
+    }
+    // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
+    if (Record.LastSettings.Body != Applied.Body || Record.LastSettings.Locked != Applied.Locked) {
+        BodyInterface.ActivateBody(Record.BodyId);
     }
     Record.LastSettings = Applied;
 }
@@ -629,18 +658,11 @@ void FollowTransform(
             BodyInterface
                 .MoveKinematic(Record.BodyId, ToJoltRVec3(Transform.Position), ToJoltQuat(Rotation), FixedDeltaSec);
             Record.KinematicMoving = true;
+            Record.LastPosition = Transform.Position;
+            Record.LastRotation = Rotation;
         } else {
-            WakeBodiesTouching(Sim, Record.BodyId);
-            BodyInterface.SetPositionAndRotation(
-                Record.BodyId,
-                ToJoltRVec3(Transform.Position),
-                ToJoltQuat(Rotation),
-                JPH::EActivation::DontActivate
-            );
-            WakeBodiesTouching(Sim, Record.BodyId);
+            PlaceBody(Sim, Record, Transform.Position, Rotation);
         }
-        Record.LastPosition = Transform.Position;
-        Record.LastRotation = Rotation;
     } else if (Record.KinematicMoving) {
         if (MotionKind == BodyMotionKind::Kinematic) {
             BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
@@ -718,7 +740,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    Sim.TickDeltaSec = FixedDeltaSec;
+    Sim.Carried.TickDeltaSec = FixedDeltaSec;
     Sim.Synced.emplace(TargetWorld);
 
     ApplyStartedRagdolls(Sim, TargetWorld);
@@ -869,6 +891,83 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
     );
 }
 
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    JPH::BodyID BodyId,
+    std::optional<f32> FixedDensityKgPerCubicM,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    constexpr f32 WaterDensityKgPerCubicM = 1000.0f;
+    constexpr f32 LinearDrag = 0.5f;
+    constexpr f32 AngularDrag = 0.5f;
+    constexpr f32 WaveDampingPerSec = 1.0f;
+    JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+    // A body at rest stays asleep, or everything that floats would be simulated for ever.
+    if (!Lock.Succeeded() || !Lock.GetBody().IsDynamic() || !Lock.GetBody().IsActive()) {
+        return;
+    }
+    JPH::Body& Body = Lock.GetBody();
+    f32 VolumeCubicM = 0.0f;
+    f32 SubmergedCubicM = 0.0f;
+    JPH::Vec3 CenterOfBuoyancy = JPH::Vec3::sZero();
+    Body.GetSubmergedVolume(
+        ToJoltRVec3(Water.WaterSurface),
+        JPH::Vec3::sAxisY(),
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy
+    );
+    if (SubmergedCubicM <= 0.0f) {
+        return;
+    }
+    const f32 InverseMass = Body.GetMotionProperties()->GetInverseMass();
+    const f32 DensityKgPerCubicM = FixedDensityKgPerCubicM.value_or(1.0f / (InverseMass * VolumeCubicM));
+    const f32 WaterToBodyDensity = WaterDensityKgPerCubicM / DensityKgPerCubicM;
+    const f32 SubmergedFraction = SubmergedCubicM / VolumeCubicM;
+    const JPH::Vec3 WaterVelocity = ToJoltVec3(Water.WaterVelocityMps);
+    // On its way up a body can hang almost still for a moment, which Jolt takes for rest.
+    if (WaterToBodyDensity > 1.0f && SubmergedFraction > 0.99f) {
+        Body.ResetSleepTimer();
+    }
+    // Jolt drags the whole body however little of it is in the water, so the drag is scaled to the part that is.
+    Body.ApplyBuoyancyImpulse(
+        VolumeCubicM,
+        SubmergedCubicM,
+        CenterOfBuoyancy,
+        WaterToBodyDensity,
+        LinearDrag * SubmergedFraction,
+        AngularDrag,
+        WaterVelocity,
+        ToJoltVec3(GravityMps2),
+        DeltaSec
+    );
+    // That drag fades with the square of the speed. The waves a body makes also stop its slow bobbing.
+    const f32 Damping = std::min(WaveDampingPerSec * DeltaSec * WaterToBodyDensity * SubmergedFraction, 1.0f);
+    Body.AddImpulse((WaterVelocity - Body.GetLinearVelocity()) * (Damping / InverseMass));
+}
+
+void ApplyBuoyancy(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const BodyBuoyancyRequest& Water,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    const auto Ragdoll = Sim.RagdollsByEntity.find(Entity);
+    if (Ragdoll == Sim.RagdollsByEntity.end()) {
+        ApplyBuoyancy(Sim, Sim.FindBodyId(Entity), std::nullopt, Water, GravityMps2, DeltaSec);
+        return;
+    }
+    // The capsules of a ragdoll are thinner than the person, so their volume does not say how it floats. Lighter
+    // than a person is, for the air in lungs and clothes.
+    constexpr f32 PersonDensityKgPerCubicM = 850.0f;
+    for (const JPH::BodyID Limb : Ragdoll->second->RagdollInstance->GetBodyIDs()) {
+        ApplyBuoyancy(Sim, Limb, PersonDensityKgPerCubicM, Water, GravityMps2, DeltaSec);
+    }
+}
+
 }  // namespace
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
@@ -884,6 +983,9 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
     }
+    for (const BodyBuoyancyRequest& Water : TargetWorld.TakeRequests<BodyBuoyancyRequest>()) {
+        ApplyBuoyancy(Sim, TargetWorld.Resolve(Water.Target), Water, Impl->Config.Gravity, FixedDeltaSec);
+    }
     StepCharacters(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
     const JPH::EPhysicsUpdateError Error =
@@ -892,15 +994,15 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     Sim.JobAdapter.WaitForDispatchedJobs();
     WarnNearCapacity(Sim, Impl->Config, Error);
 
-    Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
-    for (CollisionMessage& Contact : Sim.LastContacts) {
+    Sim.Carried.LastContacts = Sim.ContactCollector.DrainSortedEvents();
+    for (CollisionMessage& Contact : Sim.Carried.LastContacts) {
         Contact.EntityA.Id = TargetWorld.GetUuid(Contact.EntityA.Entity);
         Contact.EntityB.Id = TargetWorld.GetUuid(Contact.EntityB.Entity);
         TargetWorld.WriteMessage(Contact);
     }
     UpdateSensors(*Impl, Sim, TargetWorld);
     Sim.LastStepDurationMs = StepTimer.ElapsedMs();
-    ++Sim.StepsExecuted;
+    ++Sim.Carried.StepsExecuted;
 }
 
 void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
@@ -911,7 +1013,7 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
     JoltSimulationState& Sim = *Impl->Sim;
 
     SyncCharactersToWorld(Sim, TargetWorld);
-    SyncRagdollsToWorld(*this, Sim, TargetWorld, Sim.TickDeltaSec);
+    SyncRagdollsToWorld(*this, Sim, TargetWorld, Sim.Carried.TickDeltaSec);
 
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 

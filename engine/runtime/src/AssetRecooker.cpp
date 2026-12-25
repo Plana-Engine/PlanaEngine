@@ -1,12 +1,14 @@
 #include "AssetRecooker.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/FileUtility.h"
@@ -20,14 +22,7 @@ constexpr std::string_view MaterialSuffix = ".material.json";
 // A file beside a model or an image, named like it, that its cook reads.
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
-struct FileStamp {
-    std::filesystem::file_time_type WriteTime{};
-    u64 SizeBytes = 0;
-
-    bool operator==(const FileStamp&) const = default;
-};
-
-using FileStamps = std::map<std::string, FileStamp, std::less<>>;
+using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 
 [[nodiscard]] FileStamps ReadFileStamps(const std::filesystem::path& Root) {
     FileStamps Stamps;
@@ -40,14 +35,8 @@ using FileStamps = std::map<std::string, FileStamp, std::less<>>;
             if (Path == "cooked" || Path == "local") {
                 Entry.disable_recursion_pending();
             }
-        } else if (Entry->is_regular_file(EntryError)) {
-            const FileStamp Stamp{
-                .WriteTime = Entry->last_write_time(EntryError),
-                .SizeBytes = Entry->file_size(EntryError),
-            };
-            if (!EntryError) {
-                Stamps.emplace(Path, Stamp);
-            }
+        } else if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(*Entry)) {
+            Stamps.emplace(Path, *Stamp);
         }
         Entry.increment(Error);
     }
@@ -70,22 +59,33 @@ using FileStamps = std::map<std::string, FileStamp, std::less<>>;
     });
 }
 
+// An .fbx finds its images by name in its folder and below, so any image there may be one of them.
+[[nodiscard]] bool FbxMayRead(std::string_view Fbx, std::string_view File) {
+    constexpr std::array<std::string_view, 4> ImageExtensions = {".png", ".jpg", ".jpeg", ".tga"};
+    const std::string Extension = core::ToLowerAscii(platform::PathToUtf8(platform::Utf8ToPath(File).extension()));
+    return std::ranges::contains(ImageExtensions, Extension) && File.starts_with(Fbx.substr(0, Fbx.rfind('/') + 1u));
+}
+
 // Every source whose cook reads Changed, itself included.
 void AddSourcesReading(
+    const AssetRecooker::FindCookKeyFunction& FindCookKey,
     const std::filesystem::path& Root,
     const FileStamps& Files,
     const std::string& Changed,
     std::set<std::string>& OutSources
 ) {
-    if (FindGameCookKey(Changed).has_value()) {
+    if (FindCookKey(Changed).has_value()) {
         OutSources.insert(Changed);
     }
     for (const auto& [File, Stamp] : Files) {
-        if (!File.ends_with(MaterialSuffix) && FindGameCookKey(File).has_value()) {
+        if (!File.ends_with(MaterialSuffix) && FindCookKey(File).has_value()) {
             const std::string Stem = File.substr(0, File.rfind('.'));
             const bool Sidecar = Changed.size() == Stem.size() + SidecarSuffix.size() && Changed.starts_with(Stem) &&
                 Changed.ends_with(SidecarSuffix);
-            if (Sidecar || (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed))) {
+            const bool Companion =
+                (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed)) ||
+                (core::ToLowerAscii(File).ends_with(".fbx") && FbxMayRead(File, Changed));
+            if (Sidecar || Companion) {
                 OutSources.insert(File);
             }
         } else if (
@@ -101,6 +101,7 @@ void AddSourcesReading(
 
 struct AssetRecooker::SourceScan {
     std::filesystem::path Root;
+    FindCookKeyFunction FindCookKey;
     FileStamps Cooked;
     FileStamps LastSeen;
     std::set<std::string> ChangedSources;
@@ -119,17 +120,23 @@ struct AssetRecooker::SourceScan {
                 continue;
             }
             Cooked[File] = Stamp;
-            AddSourcesReading(Root, Now, File, ChangedSources);
+            AddSourcesReading(FindCookKey, Root, Now, File, ChangedSources);
         }
         LastSeen = std::move(Now);
     }
 };
 
-AssetRecooker::AssetRecooker(std::filesystem::path InContentDirectory, core::JobSystem& InJobs)
+AssetRecooker::AssetRecooker(
+    std::filesystem::path InContentDirectory,
+    FindCookKeyFunction InFindCookKey,
+    core::JobSystem& InJobs
+)
     : ContentDirectory(std::move(InContentDirectory))
+    , FindCookKey(std::move(InFindCookKey))
     , Jobs(InJobs)
     , Scan(std::make_shared<SourceScan>()) {
     Scan->Root = ContentDirectory;
+    Scan->FindCookKey = FindCookKey;
     Scan->Cooked = ReadFileStamps(ContentDirectory);
 }
 
@@ -168,7 +175,7 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
     }
     CookingSource = std::move(Waiting.extract(Waiting.begin()).value());
     const std::filesystem::path Source = ContentDirectory / platform::Utf8ToPath(CookingSource);
-    const std::optional<std::string> Key = FindGameCookKey(CookingSource);
+    const std::optional<std::string> Key = FindCookKey(CookingSource);
     std::error_code Error;
     if (!Key.has_value() || !std::filesystem::is_regular_file(Source, Error)) {
         return std::nullopt;

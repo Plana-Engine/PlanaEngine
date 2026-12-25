@@ -24,6 +24,8 @@ inline constexpr u32 InstanceLodLevelShift = 15u;
 inline constexpr u32 InstanceLodLevelMask = 3u;
 inline constexpr u32 InstanceFlagCustomShader = 131072u;
 inline constexpr u32 InstanceFlagToon = 262144u;
+inline constexpr u32 InstanceFlagLightSource = 524288u;
+inline constexpr u32 InstanceFlagShadedCaster = 1048576u;
 
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
 inline constexpr u32 MaterialFlagDoubleSided = 2u;
@@ -72,6 +74,9 @@ inline constexpr u32 CullFilterHairStencil = 16u;
 inline constexpr u32 CullFilterStaticOnly = 32u;
 inline constexpr u32 CullFilterToon = 64u;
 inline constexpr u32 CullFilterWithoutToon = 128u;
+inline constexpr u32 CullFilterWithoutLightSources = 256u;
+inline constexpr u32 CullFilterDepthOnlyCasters = 512u;
+inline constexpr u32 CullFilterShadedCasters = 1024u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
 inline constexpr u32 IndirectViewMain0 = 4u;
@@ -85,7 +90,9 @@ inline constexpr u32 LocalShadowViewCount = 32u;
 inline constexpr u32 IndirectViewProbeFace0 = IndirectViewLocalShadow0 + LocalShadowViewCount;
 inline constexpr u32 ProbeFaceViewCount = 6u;
 inline constexpr u32 IndirectViewMainLate0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
-inline constexpr u32 IndirectViewCount = IndirectViewMainLate0 + MainViewCount;
+inline constexpr u32 IndirectViewShadedCascade0 = IndirectViewMainLate0 + MainViewCount;
+inline constexpr u32 IndirectViewShadedLocalShadow0 = IndirectViewShadedCascade0 + IndirectViewMain0;
+inline constexpr u32 IndirectViewCount = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
 
 inline constexpr u32 GiRayGroupSize = 32u;
 inline constexpr u32 GiMaxRaysPerProbe = 256u;

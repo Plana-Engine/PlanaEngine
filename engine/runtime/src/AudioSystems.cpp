@@ -35,6 +35,22 @@ using AudioUpdateWorld = world::SystemWorld<
     world::Reads<world::FixedTime, world::SoundSettingsResource>,
     world::Writes<world::AudioClock, audio::AudioEngine>>;
 
+[[nodiscard]] u32 NextDraw(SoundRandomState& Random) noexcept {
+    u32 Value = ++Random.DrawCount;
+    Value ^= Value >> 16u;
+    Value *= 0x7FEB352Du;
+    Value ^= Value >> 15u;
+    Value *= 0x846CA68Bu;
+    Value ^= Value >> 16u;
+    return Value;
+}
+
+[[nodiscard]] f32 DrawAmbientWaitSec(SoundRandomState& Random, const world::AmbientSoundComponent& Ambient) {
+    const f32 Fraction = static_cast<f32>(NextDraw(Random)) / static_cast<f32>(std::numeric_limits<u32>::max());
+    const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
+    return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
+}
+
 // A slider's position to a gain: loudness is heard closer to the square, so half way sounds about half as loud.
 [[nodiscard]] f32 VolumeToGain(f32 Volume) {
     return Volume * Volume;
@@ -46,6 +62,7 @@ void ApplySoundSettings(const world::SoundSettingsResource& Settings, audio::Aud
     Audio.SetCategoryGain(audio::SoundCategory::Music, VolumeToGain(Settings.MusicVolume));
     Audio.SetCategoryGain(audio::SoundCategory::Ambience, VolumeToGain(Settings.AmbienceVolume));
     Audio.SetCategoryGain(audio::SoundCategory::Ui, VolumeToGain(Settings.UiVolume));
+    Audio.SetHeadphones(Settings.Headphones);
 }
 
 void UpdateAudio(AudioUpdateWorld& World) {
@@ -63,7 +80,7 @@ void UpdateAudio(AudioUpdateWorld& World) {
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
         Audio.ReadFrames(Chunk, {});
-        Clock.Frames += Chunk;
+        Clock.Frames += Time.PausedByGame ? 0u : Chunk;
         Frames -= Chunk;
     }
 }
@@ -82,6 +99,7 @@ void TakeSoundSettings(SoundSettingsWorld& World) {
         Settings.EffectsVolume = Request.EffectsVolume.value_or(Settings.EffectsVolume);
         Settings.AmbienceVolume = Request.AmbienceVolume.value_or(Settings.AmbienceVolume);
         Settings.UiVolume = Request.UiVolume.value_or(Settings.UiVolume);
+        Settings.Headphones = Request.Headphones.value_or(Settings.Headphones);
     }
 }
 
@@ -114,21 +132,16 @@ bool IsBehindWall(
     const core::WorldPosition64& Emitter,
     world::EntityId EmitterEntity
 ) {
-    const core::Vec3 Offset{Emitter.OffsetFrom(Listener)};
-    const f64 Distance = glm::length(Offset);
-    if (Distance <= OcclusionEmitterClearanceM) {
-        return false;
-    }
     const physics::RaycastHit Hit = Physics.RaycastClosest(
-        physics::RaycastQuery{
-            .Origin = Listener,
-            .Direction = Offset / static_cast<f32>(Distance),
-            .MaxDistance = Distance - OcclusionEmitterClearanceM,
-            .Filter = {
+        physics::RaycastQuery::Between(
+            Listener,
+            Emitter,
+            OcclusionEmitterClearanceM,
+            {
                 .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
                 .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
-            },
-        }
+            }
+        )
     );
     return Hit.Hit;
 }
@@ -193,6 +206,7 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     if (!Audio.IsInitialized()) {
         return;
     }
+    HoldWorldSounds(Audio, World.GetResource<world::FixedTime>().PausedByGame);
     CloseEndedVoices(Audio);
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
@@ -208,6 +222,22 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
     UpdateReverb(Audio, Zone, DeltaSec);
     UpdateVoices(World, Listener, DeltaSec);
+}
+
+void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
+    if (std::exchange(WorldSoundsHeld, Held) == Held) {
+        return;
+    }
+    for (const SoundVoice& Voice : Voices) {
+        if (!Voice.Spatial) {
+            continue;
+        }
+        if (Held) {
+            Audio.Pause(Voice.Stream);
+        } else {
+            Audio.Play(Voice.Stream);
+        }
+    }
 }
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
@@ -311,7 +341,8 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const world::SoundPlayRequest& Request = Start.Request;
     const audio::SoundCueDescription& Cue = *Start.Cue;
-    const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(Cue, NextDraw());
+    const audio::SoundCueChoice Choice =
+        audio::ChooseSoundCuePlay(Cue, NextDraw(World.GetResource<SoundRandomState>()));
     const core::SoundPath& Sound = Cue.Sounds[Choice.SoundIndex];
     const std::vector<u8>& Bytes = GetOrLoadFile(World.GetResource<asset::AssetManager>(), Sound);
     if (Bytes.empty()) {
@@ -327,7 +358,9 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
         Audio.SetStreamThroughEffects(*Opened);
     }
     Audio.SetStreamLooping(*Opened, Start.Looping);
-    Audio.Play(*Opened);
+    if (!WorldSoundsHeld || !Request.Spatial) {
+        Audio.Play(*Opened);
+    }
     Voices.push_back(
         SoundVoice{
             .Stream = *Opened,
@@ -344,12 +377,6 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
             .OccludedLowPassHz = Cue.OccludedLowPassHz,
         }
     );
-}
-
-f32 SoundPlayer::DrawAmbientWait(const world::AmbientSoundComponent& Ambient) {
-    const f32 Fraction = static_cast<f32>(NextDraw()) / static_cast<f32>(std::numeric_limits<u32>::max());
-    const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
-    return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
 }
 
 void SoundPlayer::StopUnheardLoops(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener) {
@@ -376,35 +403,39 @@ void SoundPlayer::UpdateAmbientSounds(
     f32 DeltaSec,
     std::vector<SoundStart>& Starts
 ) {
-    std::erase_if(AmbientWaitsSec, [&](const auto& Entry) {
-        const auto* Ambient = World.TryGet<world::AmbientSoundComponent>(Entry.first);
-        return Ambient == nullptr || Ambient->Looping;
-    });
-    World.Each<world::AmbientSoundComponent>([&](world::EntityId Entity, const world::AmbientSoundComponent& Ambient) {
-        if (!Ambient.Cue.IsSet()) {
-            return;
-        }
-        const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
-        if (Ambient.Looping) {
-            const bool Playing = std::ranges::any_of(Voices, [&](const SoundVoice& Voice) {
-                return Voice.Looping && Voice.Emitter.Id == Request.Emitter.Id;
-            });
-            if (!Playing) {
-                AddStart(World, Request, true, Listener, Starts);
+    auto& Random = World.GetResource<SoundRandomState>();
+    World.Each<world::AmbientSoundComponent, world::AmbientSoundRuntimeComponent>(
+        [&](world::EntityId Entity,
+            const world::AmbientSoundComponent& Ambient,
+            world::AmbientSoundRuntimeComponent& Run) {
+            if (Ambient.Looping) {
+                Run.WaitSec.reset();
             }
-            return;
+            if (!Ambient.Cue.IsSet()) {
+                return;
+            }
+            const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
+            if (Ambient.Looping) {
+                const bool Playing = std::ranges::any_of(Voices, [&](const SoundVoice& Voice) {
+                    return Voice.Looping && Voice.Emitter.Id == Request.Emitter.Id;
+                });
+                if (!Playing) {
+                    AddStart(World, Request, true, Listener, Starts);
+                }
+                return;
+            }
+            f32 WaitSec = Run.WaitSec.value_or(0.0f);
+            if (!Run.WaitSec.has_value()) {
+                WaitSec = DrawAmbientWaitSec(Random, Ambient);
+            }
+            WaitSec -= DeltaSec;
+            if (WaitSec <= 0.0f) {
+                AddStart(World, Request, false, Listener, Starts);
+                WaitSec += DrawAmbientWaitSec(Random, Ambient);
+            }
+            Run.WaitSec = WaitSec;
         }
-        const auto [Found, Added] = AmbientWaitsSec.try_emplace(Entity);
-        f32& WaitSec = Found->second;
-        if (Added) {
-            WaitSec = DrawAmbientWait(Ambient);
-        }
-        WaitSec -= DeltaSec;
-        if (WaitSec <= 0.0f) {
-            AddStart(World, Request, false, Listener, Starts);
-            WaitSec += DrawAmbientWait(Ambient);
-        }
-    });
+    );
 }
 
 void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
@@ -413,7 +444,7 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
     for (SoundVoice& Voice : Voices) {
         if (!Voice.Spatial) {
-            Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
+            Audio.SetStreamMix(Voice.Stream, {.Gain = Voice.VolumeGain});
             continue;
         }
         const world::EntityId EmitterEntity = World.Resolve(Voice.Emitter);
@@ -425,15 +456,20 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
         if (Listener != nullptr && Mix.Gain > 0.0f) {
             const bool Behind =
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
-            const f32 Before = Voice.Occlusion;
-            Voice.Occlusion = StepToward(Before, Behind ? 1.0f : 0.0f, OcclusionStep);
-            if (Voice.Occlusion > 0.0f || Before > 0.0f) {
-                const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
+            const f32 Target = Behind ? 1.0f : 0.0f;
+            const f32 Before = Voice.Occlusion.value_or(Target);
+            const f32 Now = StepToward(Before, Target, OcclusionStep);
+            Voice.Occlusion = Now;
+            if (Now > 0.0f || Before > 0.0f) {
+                const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Now);
                 Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
             }
         }
-        const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
-        Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
+        const f32 OcclusionGain = 1.0f + (Voice.Occlusion.value_or(0.0f) * (Voice.OccludedGain - 1.0f));
+        Audio.SetStreamMix(
+            Voice.Stream,
+            {.Gain = Mix.Gain * Voice.VolumeGain * OcclusionGain, .Direction = Mix.Direction}
+        );
     }
 }
 
@@ -443,16 +479,6 @@ core::Json SoundPlayer::Inspect() const {
         {"max", MaxVoices},
         {"requests_over_limit", LimitedCount},
     };
-}
-
-u32 SoundPlayer::NextDraw() noexcept {
-    u32 Value = ++DrawCount;
-    Value ^= Value >> 16u;
-    Value *= 0x7FEB352Du;
-    Value ^= Value >> 15u;
-    Value *= 0x846CA68Bu;
-    Value ^= Value >> 16u;
-    return Value;
 }
 
 void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec) {
@@ -481,13 +507,13 @@ void SoundPlayer::ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D) {
         Audio.CloseStream(Voice.Stream);
         return true;
     });
-    AmbientWaitsSec.clear();
     ReverbDecaySec = DryReverbDecaySec;
     ReverbWetGain = 0.0f;
     Files.clear();
 }
 
-void RegisterSoundSettingsTypes(world::World& TargetWorld) {
+void RegisterSoundTypes(world::World& TargetWorld) {
+    TargetWorld.SetResource(SoundRandomState{});
     TargetWorld.SetResource(world::SoundSettingsResource{});
     TargetWorld.RegisterRequest<world::SoundSettingsRequest>();
 }
@@ -517,7 +543,8 @@ core::Result<void> AddAudioSystems(
             {.Name = "audio.play_sounds",
              .Stage = world::SystemStage::Animation,
              .InPause = world::WhilePaused::RunsInAnyPause},
-            &PlaySounds
+            &PlaySounds,
+            RuntimeWrite
         ),
     });
 }

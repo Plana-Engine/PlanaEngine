@@ -1,8 +1,9 @@
 ﻿param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
     # DoF), Horror (Stage 3 Horror Sample full escape playtest + indoor flashlight GI, chaser AI, 3D audio and HUD),
-    # Ui (the "[ui][perf]" tests' CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Horror", "Ui", "World")]
+    # Ui (the "[ui][perf]" tests' CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities),
+    # Upload (frame times while new models and textures load during play), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Horror", "Ui", "World", "Upload")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
     # Measured frames per scene; 0 uses the benchmark's own count.
@@ -110,9 +111,9 @@ $Benchmarks = @(
         Name = "Toon"
         Title = "Toon + post-process"
         Frames = 180
-        # The close-up is a test-only scene (tests/scenes/), loaded by its physical path.
+        # The close-up is a scene of the tests' own game content (tests/content/).
         Scenes = { @("engine://scenes/lookdev_day.scene.json", "engine://scenes/lookdev_night.scene.json",
-                (Join-Path $RepoRoot "tests/scenes/character_closeup.scene.json")) }
+                "game://scenes/character_closeup.scene.json") }
         Stats = @("toon_instances", "outline_instances", "see_through_draws", "bloom_mips_rendered", "depth_of_field_rendered")
         Check = {
             param($Stats, $ScenePath)
@@ -155,6 +156,19 @@ function Invoke-UiBenchmark {
         }
     }
     Write-Host "[benchmark] Ui PASS" -ForegroundColor Green
+}
+
+# Upload report: the frame times of tests/render/TestGpuUploadPerf.cpp. It has no budget: compare two builds.
+function Invoke-UploadBenchmark {
+    $TestsExe = "build/$Preset/bin/plana_tests.exe"
+    Write-Host "[benchmark] Upload: frame times while models and textures load during play..." -ForegroundColor Cyan
+    $Output = (& $TestsExe "Frame times while new models and textures load during play") -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_tests.exe GPU upload timing exited with code $LASTEXITCODE"
+    }
+    foreach ($Line in [regex]::Matches($Output, 'GPU upload perf: [^\r\n]*')) {
+        Write-Host "  $($Line.Value)" -ForegroundColor Green
+    }
 }
 
 # World report: plana_tests.exe "[world][perf]" logs the best CPU times of spawning, going over, ticking and despawning
@@ -264,6 +278,10 @@ try {
         Invoke-WorldBenchmark
     }
 
+    if ($Benchmark -eq "All" -or $Benchmark -eq "Upload") {
+        Invoke-UploadBenchmark
+    }
+
     if ($Benchmark -eq "All" -or $Benchmark -eq "Horror") {
         Invoke-HorrorBenchmark
     }
@@ -275,7 +293,7 @@ try {
         $MeasuredFrames = if ($Frames -gt 0) { $Frames } else { $Entry.Frames }
         foreach ($ScenePath in (& $Entry.Scenes)) {
             Write-Host "[benchmark] $($Entry.Name): ${Width}x${Height} $($Entry.Title) ($MeasuredFrames measured + $WarmupFrames warm-up frames) on '$ScenePath'..." -ForegroundColor Cyan
-            $RawJson = & $PlanaExe --render --no-validation --no-hot-reload --content-root content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
+            $RawJson = & $PlanaExe --render --no-validation --no-hot-reload --content-root content --game-content-root tests/content --scene $ScenePath --width $Width --height $Height --frames $MeasuredFrames --warmup-frames $WarmupFrames --inspect
             if ($LASTEXITCODE -ne 0) {
                 throw "plana.exe exited with code $LASTEXITCODE on '$ScenePath'"
             }

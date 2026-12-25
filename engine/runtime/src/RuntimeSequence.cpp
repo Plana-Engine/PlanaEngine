@@ -19,11 +19,11 @@
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -48,15 +48,12 @@ struct PlayerTick {
     const SequenceTick& Tick;
 };
 
-[[nodiscard]] asset::AnimationAssetPtr LoadTrackClip(
+[[nodiscard]] asset::AssetLoadState LoadTrackClip(
     asset::AssetManager& Assets,
     bool SyncAssets,
     const core::AnimationClipPath& Path,
     asset::AnimationLease& Lease
 ) {
-    if (!Path.IsSet()) {
-        return nullptr;
-    }
     const asset::AssetLoadState State =
         Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
@@ -64,10 +61,7 @@ struct PlayerTick {
     } else if (SyncAssets && State == asset::AssetLoadState::Loading) {
         Assets.Wait(Lease.Get());
     }
-    if (Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
-        return nullptr;
-    }
-    return Assets.GetAnimation(Lease.Get());
+    return Assets.GetState(Lease.Get());
 }
 
 void CloseStreams(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
@@ -79,15 +73,25 @@ void CloseStreams(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
     Cache.Tracks.clear();
 }
 
-template <typename WorldType>
-void GiveBackViewCamera(WorldType& World, SequencePlayerCache& Cache) {
-    if (!Cache.ViewCamera.IsValid()) {
-        return;
+// Every step gives the cameras back first and takes the ones it shows again, so no way a sequence can end keeps one.
+void GiveBackCameras(SequenceWorld& World) {
+    World.Each<world::CameraComponent, world::CameraRuntimeComponent>(
+        [](world::EntityId, world::CameraComponent& Camera, world::CameraRuntimeComponent& Run) {
+            if (Run.TakenBySequence) {
+                Camera.IsActive = Run.WasActiveBeforeSequence;
+                Run = {};
+            }
+        }
+    );
+}
+
+void TakeCamera(SequenceWorld& World, world::EntityId Entity) {
+    auto& Camera = World.Get<world::CameraComponent>(Entity);
+    auto& Run = World.Get<world::CameraRuntimeComponent>(Entity);
+    if (!Run.TakenBySequence) {
+        Run = {.TakenBySequence = true, .WasActiveBeforeSequence = Camera.IsActive};
+        Camera.IsActive = true;
     }
-    if (auto* Camera = World.template TryGet<world::CameraComponent>(Cache.ViewCamera)) {
-        Camera->IsActive = Cache.ViewCameraWasActive;
-    }
-    Cache.ViewCamera = {};
 }
 
 void SyncLoadedSequence(
@@ -110,7 +114,6 @@ void SyncLoadedSequence(
 void OpenTrackMusic(
     const SequenceTrack& Track,
     SequenceTrackCache& TrackCache,
-    world::SequencePlayerRuntimeComponent& Run,
     audio::AudioEngine& Audio,
     asset::AssetManager& Assets,
     const platform::VirtualFileSystem& Vfs
@@ -132,13 +135,13 @@ void OpenTrackMusic(
         TrackCache.AudioFailed = true;
         PLANA_LOG_WARN("Sequence audio '{}' failed to open: {}", Track.Sound.GetPath(), Opened.error().Message);
     }
-    Run.Anchored = false;
 }
 
 struct SequenceLength {
     f32 DurationSec = 0.0f;
     bool Known = true;
     bool ClipsReady = true;
+    bool ClipsLoading = false;
     bool AudioReady = true;
 };
 
@@ -146,7 +149,6 @@ struct SequenceLength {
     SequenceWorld& World,
     const SequenceDescription& Sequence,
     SequencePlayerCache& Cache,
-    world::SequencePlayerRuntimeComponent& Run,
     std::vector<asset::AnimationAssetPtr>& OutClips
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
@@ -158,15 +160,30 @@ struct SequenceLength {
         const SequenceTrack& Track = Sequence.Tracks[Index];
         SequenceTrackCache& TrackCache = Cache.Tracks[Index];
         if (Track.Clip.IsSet()) {
-            OutClips[Index] = LoadTrackClip(Assets, Sequences.LoadsAssetsSync(), Track.Clip, TrackCache.Clip);
-            Length.ClipsReady = Length.ClipsReady && OutClips[Index] != nullptr;
-            Length.DurationSec = std::max(Length.DurationSec, OutClips[Index] ? OutClips[Index]->DurationSec : 0.0f);
+            const asset::AssetLoadState State =
+                LoadTrackClip(Assets, Sequences.LoadsAssetsSync(), Track.Clip, TrackCache.Clip);
+            if (State == asset::AssetLoadState::Ready) {
+                OutClips[Index] = Assets.GetAnimation(TrackCache.Clip.Get());
+                Length.DurationSec = std::max(Length.DurationSec, OutClips[Index]->DurationSec);
+            }
+            const bool Failed = State == asset::AssetLoadState::Failed;
+            if (Failed && !TrackCache.ClipFailed) {
+                PLANA_LOG_ERROR(
+                    "Sequence '{}' plays without its track '{}': the clip '{}' did not load",
+                    Cache.Path.GetPath(),
+                    Track.Name.GetText(),
+                    Track.Clip.GetPath()
+                );
+            }
+            TrackCache.ClipFailed = Failed;
+            Length.ClipsReady = Length.ClipsReady && State == asset::AssetLoadState::Ready;
+            Length.ClipsLoading = Length.ClipsLoading || State == asset::AssetLoadState::Loading;
         }
         if (!Track.Keys.empty()) {
             Length.DurationSec = std::max(Length.DurationSec, Track.Keys.back().TimeSec);
         }
         if (Track.Type == SequenceTrackType::Audio) {
-            OpenTrackMusic(Track, TrackCache, Run, Audio, Assets, Sequences.GetVfs());
+            OpenTrackMusic(Track, TrackCache, Audio, Assets, Sequences.GetVfs());
             Length.AudioReady = Length.AudioReady && TrackCache.Stream.IsValid();
             Length.Known =
                 Length.Known && (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized());
@@ -178,7 +195,7 @@ struct SequenceLength {
             }
         }
     }
-    Length.Known = Length.Known && Length.ClipsReady;
+    Length.Known = Length.Known && !Length.ClipsLoading;
     return Length;
 }
 
@@ -191,20 +208,17 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
     }
 }
 
-// The time of a playing sequence is the anchor's time plus what the audio clock moved since the anchor was set.
+// The audio clock and the music move by the same time each tick, so they stay together. The clock's own value is no
+// part of a sequence's state: it counts from the start of the process.
 [[nodiscard]] SequenceTick AdvanceSequenceClock(
     world::SequencePlayerRuntimeComponent& Run,
     SequencePlayerCache& Cache,
     audio::AudioEngine& Audio,
-    const world::AudioClock& Clock,
+    const world::FixedTime& Time,
     const SequenceLength& Length,
-    const std::optional<world::SequencePlayRequest>& Play
+    const std::optional<world::SequencePlayRequest>& Play,
+    bool StartsThisTick
 ) {
-    const auto AnchorAt = [&](f32 TimeSec) {
-        Run.AnchorTimeSec = static_cast<f64>(TimeSec);
-        Run.AnchorClockFrames = Clock.Frames;
-        Run.Anchored = true;
-    };
     const bool Seeks = Play.has_value() && Play->TimeSec.has_value();
     SequenceTick Tick{.PreviousTimeSec = Run.TimeSec, .Discontinuity = Seeks};
     if (Play.has_value()) {
@@ -213,23 +227,19 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
         Run.Playing = !Play->Paused && !Run.AtEnd;
     }
     if (Seeks) {
-        AnchorAt(*Play->TimeSec);
+        Run.ExactTimeSec = static_cast<f64>(*Play->TimeSec);
         ++Run.SeekCount;
         PauseTracks(Cache, Audio);
-    } else if (!Run.Anchored || !Run.Playing) {
-        AnchorAt(Run.TimeSec);
+    } else if (Run.Playing && !StartsThisTick && !Time.PausedByGame) {
+        Run.ExactTimeSec += Time.StepSec * Time.Speed;
     }
-    f64 SinceAnchorSec = 0.0;
-    if (Run.Playing && Clock.Frames >= Run.AnchorClockFrames) {
-        SinceAnchorSec = static_cast<f64>(Clock.Frames - Run.AnchorClockFrames) / Clock.SampleRate;
-    }
-    Run.TimeSec = static_cast<f32>(Run.AnchorTimeSec + SinceAnchorSec);
+    Run.TimeSec = static_cast<f32>(Run.ExactTimeSec);
     Run.DurationSec = Length.DurationSec;
     if (Run.Playing && Length.Known && Run.TimeSec > Run.DurationSec) {
         Run.Playing = false;
         Run.AtEnd = true;
         Run.TimeSec = Run.DurationSec;
-        AnchorAt(Run.DurationSec);
+        Run.ExactTimeSec = static_cast<f64>(Run.DurationSec);
     }
     Tick.Playing = Run.Playing;
     Tick.TimeSec = Run.TimeSec;
@@ -239,21 +249,22 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
 void SyncTrackMusic(
     const SequenceTrack& Track,
     const SequenceTick& Tick,
+    bool TimeRuns,
     SequenceTrackCache& Cache,
-    audio::AudioEngine& Audio,
-    u32 SampleRate
+    audio::AudioEngine& Audio
 ) {
     if (!Cache.Stream.IsValid()) {
         return;
     }
-    if (Tick.Playing && !Cache.StreamPlaying) {
+    const bool Playing = Tick.Playing && TimeRuns;
+    if (Playing && !Cache.StreamPlaying) {
         const f64 AudioTime = static_cast<f64>(Tick.TimeSec) + static_cast<f64>(Track.OffsetSec);
-        const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
-        const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
+        const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * Audio.GetSampleRate())) : 0u;
+        const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * Audio.GetSampleRate())) : 0u;
         Audio.SeekToFrame(Cache.Stream, Frame);
         Audio.Play(Cache.Stream, Delay);
         Cache.StreamPlaying = true;
-    } else if (!Tick.Playing && Cache.StreamPlaying) {
+    } else if (!Playing && Cache.StreamPlaying) {
         Audio.Pause(Cache.Stream);
         Cache.StreamPlaying = false;
     }
@@ -302,13 +313,7 @@ void DriveCameraTrack(
     if (At.World.TryGet<world::CameraComponent>(CameraEntity) == nullptr) {
         return;
     }
-    if (At.Cache.ViewCamera != CameraEntity) {
-        GiveBackViewCamera(At.World, At.Cache);
-        auto& Camera = At.World.Get<world::CameraComponent>(CameraEntity);
-        At.Cache.ViewCamera = CameraEntity;
-        At.Cache.ViewCameraWasActive = Camera.IsActive;
-        Camera.IsActive = true;
-    }
+    TakeCamera(At.World, CameraEntity);
     if (!Track.Keys.empty()) {
         const SampledKey Pose = SampleSequenceKeys(Track.Keys, At.Tick.TimeSec);
         const u32 Cuts = CutsSinceLastTick(At, [&Track](f32 From, f32 To) {
@@ -366,13 +371,13 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
     }
 }
 
-void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips, u32 SampleRate) {
+void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips) {
     audio::AudioEngine& Audio = At.World.GetResource<audio::AudioEngine>();
-    bool CameraBound = false;
+    const bool TimeRuns = !At.World.GetResource<world::FixedTime>().PausedByGame;
     for (usize Index = 0; Index < At.Sequence.Tracks.size(); ++Index) {
         const SequenceTrack& Track = At.Sequence.Tracks[Index];
         if (Track.Type == SequenceTrackType::Audio) {
-            SyncTrackMusic(Track, At.Tick, At.Cache.Tracks[Index], Audio, SampleRate);
+            SyncTrackMusic(Track, At.Tick, TimeRuns, At.Cache.Tracks[Index], Audio);
             continue;
         }
         if (!At.Tick.Applied) {
@@ -387,7 +392,6 @@ void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPt
         switch (Track.Type) {
             case SequenceTrackType::Camera:
                 DriveCameraTrack(At, Track, Clips[Index], Entity);
-                CameraBound = true;
                 break;
             case SequenceTrackType::Animation:
                 At.World.SendRequest(
@@ -407,9 +411,6 @@ void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPt
             case SequenceTrackType::Audio:
                 break;
         }
-    }
-    if (!CameraBound) {
-        GiveBackViewCamera(At.World, At.Cache);
     }
 }
 
@@ -449,17 +450,18 @@ void StepPlayer(
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const world::AudioClock& Clock = World.GetResource<world::AudioClock>();
+    const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const auto& Player = World.Get<world::SequencePlayerComponent>(Entity);
     auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
     const std::shared_ptr<const SequenceDescription> Loaded =
         Player.Sequence.IsSet() ? Sequences.GetSequences().GetOrLoad(Player.Sequence.GetPath()) : nullptr;
     SyncLoadedSequence(Player, Cache, Loaded, Audio);
     if (Loaded == nullptr) {
-        GiveBackViewCamera(World, Cache);
         Run.ClipsReady = false;
+        Run.ClipsLoading = false;
         return;
     }
+    const bool WasStarted = Run.Started;
     const bool StartsByItself = !Play.has_value() && Player.PlayOnStart && !Run.Started;
     if (StartsByItself) {
         Run.Started = true;
@@ -469,10 +471,11 @@ void StepPlayer(
         WarnUnboundTracks(World, Player, *Loaded);
     }
     std::vector<asset::AnimationAssetPtr> Clips;
-    const SequenceLength Length = LoadTracks(World, *Loaded, Cache, Run, Clips);
+    const SequenceLength Length = LoadTracks(World, *Loaded, Cache, Clips);
     Run.ClipsReady = Length.ClipsReady;
+    Run.ClipsLoading = Length.ClipsLoading;
     Run.AudioReady = Length.AudioReady;
-    SequenceTick Tick = AdvanceSequenceClock(Run, Cache, Audio, Clock, Length, Play);
+    SequenceTick Tick = AdvanceSequenceClock(Run, Cache, Audio, Time, Length, Play, !WasStarted);
     Tick.Applied = Run.Started && (!Run.AtEnd || Loaded->HoldAtEnd);
     const PlayerTick At{
         .World = World,
@@ -483,7 +486,7 @@ void StepPlayer(
         .Sequence = *Loaded,
         .Tick = Tick,
     };
-    DriveTracks(At, Clips, Clock.SampleRate);
+    DriveTracks(At, Clips);
 }
 
 void StepSequences(SequenceWorld& World) {
@@ -510,6 +513,7 @@ void SequenceService::Step(SequenceWorld& World) {
     }
 
     ClearSequenceLightKeys(World);
+    GiveBackCameras(World);
     std::vector<world::EntityId> PlayerEntities;
     World.Each<world::SequencePlayerComponent, world::SequencePlayerRuntimeComponent>(
         [&](world::EntityId Entity, const world::SequencePlayerComponent&, world::SequencePlayerRuntimeComponent&) {
@@ -538,7 +542,6 @@ void SequenceService::Step(SequenceWorld& World) {
             ++It;
             continue;
         }
-        GiveBackViewCamera(World, It->second);
         CloseStreams(It->second, Audio);
         It = Players.erase(It);
     }
@@ -553,12 +556,6 @@ void SequenceService::Release(audio::AudioEngine& Audio) {
 
 bool SequenceService::LoadsAssetsSync() const noexcept {
     return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
-}
-
-bool SequenceService::HoldsViewCamera() const noexcept {
-    return std::ranges::any_of(Players, [](const auto& Entry) {
-        return Entry.second.ViewCamera.IsValid();
-    });
 }
 
 bool SequenceService::LocksPlayerInput(const world::World& SourceWorld) const {

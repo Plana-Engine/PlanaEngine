@@ -111,18 +111,6 @@ void ReadTurnAround(core::JsonObjectReader& Reader, TurnAroundDescription& Out) 
     ReadPositive(Reader, "contact_speed_mps", Out.ContactSpeedMps);
     ReadPositive(Reader, "contact_height_m", Out.ContactHeightM);
     ReadPositive(Reader, "stride_return_sec", Out.StrideReturnSec);
-    Reader.Read("standing_clips", Out.StandingClips);
-    ReadPositive(Reader, "standing_min_angle_deg", Out.StandingMinAngleDeg.Value);
-    ReadPositive(Reader, "standing_playback_scale", Out.StandingPlaybackScale);
-    ReadNonNegative(Reader, "standing_follow_deg_per_sec", Out.StandingFollowDegPerSec);
-    ReadNonNegative(Reader, "standing_max_twist_deg", Out.StandingMaxTwistDeg.Value);
-    ReadPositive(Reader, "standing_return_half_life_sec", Out.StandingReturnHalfLifeSec);
-    ReadNonNegative(Reader, "running_hips_max_turn_deg", Out.RunningHipsMaxTurnDeg.Value);
-    ReadNonNegative(Reader, "running_hips_start_speed_mps", Out.RunningHipsStartSpeedMps);
-    ReadNonNegative(Reader, "running_hips_full_speed_mps", Out.RunningHipsFullSpeedMps);
-    if (Out.RunningHipsFullSpeedMps <= Out.RunningHipsStartSpeedMps) {
-        Reader.Fail("running_hips_full_speed_mps", "must be above running_hips_start_speed_mps");
-    }
 }
 
 void ReadBlendSample(core::JsonObjectReader& Reader, BlendSpaceSample2D& Out) {

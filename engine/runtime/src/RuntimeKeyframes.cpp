@@ -33,21 +33,13 @@ void Runtime::CaptureKeyframeIfDue() {
     if (Recording.SimTimeSec < LastSec + Recording.KeyframeEverySec) {
         return;
     }
-    bool SequenceRunning = Self->Sequences.HoldsViewCamera();
+    bool SequenceRunning = false;
     std::as_const(Self->ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {
             SequenceRunning = SequenceRunning || Run.IsRunning();
         });
     if (SequenceRunning) {
-        return;
-    }
-    core::Result<navigation::NavigationSnapshot> Navigation = Self->Navigation.CaptureSnapshot();
-    if (!Navigation) {
-        return;
-    }
-    core::Result<physics::PhysicsSnapshot> Physics = Self->Physics.CaptureSnapshot();
-    if (!Physics) {
         return;
     }
     core::Result<world::World::Snapshot> World = Self->ActiveWorld.CaptureSnapshot();
@@ -64,12 +56,7 @@ void Runtime::CaptureKeyframeIfDue() {
             .LocalPlayers = Self->LocalPlayers,
             .RepeatedChanges = Recording.Recorded.RepeatedChanges.size(),
             .World = *std::move(World),
-            .Physics = *std::move(Physics),
-            .Animation = Self->Animation.CaptureSnapshot(),
-            .Navigation = *std::move(Navigation),
-            .SoundDraws = Self->Sounds.GetDrawCount(),
-            .UiScreens = Self->Ui != nullptr ? Self->Ui->GetOpenScreens() : std::vector<std::string>{},
-            .UiScreenChanges = Self->UiScreenChanges,
+            .UiScreens = Self->Ui->GetOpenScreens(),
             .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
         })
     );
@@ -88,18 +75,12 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     if (core::Result<void> Restored = Self->ActiveWorld.RestoreSnapshot(Saved.World); !Restored) {
         return Restored;
     }
-    if (core::Result<void> Restored = Self->Physics.RestoreSnapshot(Saved.Physics); !Restored) {
-        return Restored;
-    }
-    Self->Animation.RestoreSnapshot(Saved.Animation);
-    Self->Navigation.RestoreSnapshot(Saved.Navigation);
     Self->Sounds.ReleaseScene(Self->Audio);
-    Self->Sounds.SetDrawCount(Saved.SoundDraws);
     Self->Sequences.Release(Self->Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
         return Restored;
     }
-    Self->UiScreenChanges = Saved.UiScreenChanges;
+    Self->UiScreenChanges = {};
     Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();

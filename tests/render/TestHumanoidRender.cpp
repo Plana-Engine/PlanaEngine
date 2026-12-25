@@ -15,6 +15,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -34,7 +35,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
@@ -89,7 +91,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.Spawn("ModularTestPart");
         WorldRef.AddOrReplace<world::TransformComponent>(PartEntity);
-        WorldRef.AddOrReplace<world::MeshComponent>(PartEntity).MeshAssetPath = core::MeshPath(PartMesh);
+        WorldRef.AddOrReplace<world::MeshComponent>(PartEntity).MeshAssetPath =
+            core::MeshPath(core::PathText{PartMesh});
         auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(PartEntity);
         PartSkeleton.SkeletonAssetPath = {};
         PartSkeleton.AvatarAssetPath = {};

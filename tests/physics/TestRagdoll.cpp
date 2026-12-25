@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -101,13 +103,12 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    plana::test::UsePlayerInputGame(Config);
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
     world::World& W = Engine.GetWorld();
@@ -250,6 +251,59 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
+TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling ragdoll", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The largest turn of a knee or an elbow while the body falls down from standing.
+    const auto MeasureLargestBendDeg = [](bool StiffenWhileFalling) {
+        runtime::RuntimeConfig Config{};
+        Config.InstanceName = "plana-ragdoll-looseness";
+        Config.Mode = runtime::RuntimeMode::Headless;
+        Config.Graphics = runtime::GraphicsMode::Disabled;
+        Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.DeterministicClock = true;
+        Config.WorkerThreads = 2;
+
+        runtime::Runtime Engine;
+        REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
+        REQUIRE(Engine.StepFrames(8) == 8ULL);
+        world::World& W = Engine.GetWorld();
+        const world::EntityId Mannequin = W.FindEntityByName("Mannequin");
+        REQUIRE(Mannequin.IsValid());
+        W.SendRequest(physics::RagdollActivateRequest{.Target = W.MakeRef(Mannequin)});
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        if (StiffenWhileFalling) {
+            W.Get<physics::RagdollComponent>(Mannequin).JointMaxFrictionTorqueNm = 10000.0f;
+        }
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+        const auto RotationInParent = [&](usize Limb) {
+            const auto Poses = Engine.GetPhysicsWorld().FindRagdollLimbPoses(Mannequin);
+            REQUIRE(Poses.size() == physics::RagdollLimbCount);
+            return glm::inverse(Poses[Limb - 1u].WorldRotation) * Poses[Limb].WorldRotation;
+        };
+        constexpr std::array<usize, 4> LowerLimbs{4u, 6u, 8u, 10u};
+        std::array<core::Quat, 4> Start{};
+        std::ranges::transform(LowerLimbs, Start.begin(), RotationInParent);
+        f32 LargestRad = 0.0f;
+        for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
+            REQUIRE(Engine.StepFrame());
+            for (usize Index = 0; Index < LowerLimbs.size(); ++Index) {
+                const core::Quat Turned = glm::inverse(Start[Index]) * RotationInParent(LowerLimbs[Index]);
+                LargestRad = std::max(LargestRad, 2.0f * std::acos(std::min(1.0f, std::abs(Turned.w))));
+            }
+        }
+        Engine.Shutdown();
+        return glm::degrees(LargestRad);
+    };
+
+    CHECK(MeasureLargestBendDeg(false) > 60.0f);
+    CHECK(MeasureLargestBendDeg(true) < 25.0f);
+}
+
 TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up recovery", "[physics][ragdoll]") {
     using namespace plana;
 
@@ -260,13 +314,12 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    plana::test::UsePlayerInputGame(Config);
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
 
     world::World& WorldRef = Engine.GetWorld();
@@ -455,13 +508,12 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-        plana::test::UsePlayerInputGame(Config);
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;
         Config.WorkerThreads = WorkerThreads;
 
-        REQUIRE(OutEngine.Initialize(Config));
+        REQUIRE(plana::test::StartPlayerInputGame(OutEngine, Config));
 
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
@@ -585,4 +637,64 @@ TEST_CASE(
 
     EngineA.Shutdown();
     EngineB.Shutdown();
+}
+
+TEST_CASE("One limb that tips over late does not keep a lying ragdoll from settling", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-ragdoll-settling";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+
+    runtime::Runtime Engine;
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    world::World& W = Engine.GetWorld();
+    const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    auto& Ragdoll = W.Get<physics::RagdollComponent>(Hero);
+    Ragdoll.AutoRecoverWhenSettled = false;
+    const core::Quat Rotation = W.Get<world::TransformComponent>(Hero).Rotation;
+
+    for (i32 Shove = 0; Shove < 12; ++Shove) {
+        CAPTURE(Shove);
+        const core::Vec3 Direction = core::YawForward(static_cast<f32>(Shove) * std::numbers::pi_v<f32> / 6.0f);
+        W.SendRequest(
+            physics::TeleportRequest{
+                .Target = W.MakeRef(Hero),
+                .Position = core::WorldPosition64{0.0, 0.02, -12.0},
+                .Rotation = Rotation,
+            }
+        );
+        REQUIRE(Engine.StepFrame());
+        W.SendRequest(
+            physics::RagdollActivateRequest{
+                .Target = W.MakeRef(Hero),
+                .ImpulseNs = Direction * 600.0f + core::Axis::Up * 200.0f,
+            }
+        );
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        i32 SlowTicks = 0;
+        for (i32 Tick = 0; Tick < 180; ++Tick) {
+            REQUIRE(Engine.StepFrame());
+            // At this speed every limb moves less than 2 mm in a tick, however fast a forearm turns.
+            if (RagdollRunOf(W, Hero).MaxLimbLinearSpeedMps < 0.1f) {
+                ++SlowTicks;
+                CHECK(RagdollRunOf(W, Hero).SettledTimerSec > 0.0f);
+            }
+        }
+        CHECK(SlowTicks > 30);
+
+        Ragdoll.Enabled = false;
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        Ragdoll.Enabled = true;
+    }
+    Engine.Shutdown();
 }

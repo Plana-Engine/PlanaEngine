@@ -128,14 +128,14 @@ def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdro
                 {
                     "name": "PreviewCamera",
                     "components": {
-                        "Prefab": {"path": f"engine://prefabs/particle_preview/{stage}_camera.prefab.json"},
+                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_camera.prefab.json"},
                         "Transform": camera,
                     },
                 },
                 {
                     "name": "Stage",
                     "components": {
-                        "Prefab": {"path": f"engine://prefabs/particle_preview/{stage}_stage.prefab.json"},
+                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_stage.prefab.json"},
                         "Transform": {},
                     },
                 },

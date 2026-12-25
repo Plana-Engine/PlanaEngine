@@ -23,6 +23,8 @@
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
+#include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
@@ -69,11 +71,14 @@ using namespace plana;
 void CheckSameTick(const platform::ResolvedInputActions& Expected, const platform::ResolvedInputActions& Actual) {
     CHECK(Actual.ActiveContext == Expected.ActiveContext);
     CHECK(Actual.UiOverlayActive == Expected.UiOverlayActive);
+    CHECK(Actual.WindowFocused == Expected.WindowFocused);
     CHECK(SameBits(Actual.MoveVector, Expected.MoveVector));
     CHECK(SameBits(Actual.LookDelta, Expected.LookDelta));
     CHECK(TrueNames(Actual.ActionDown) == TrueNames(Expected.ActionDown));
     CHECK(TrueNames(Actual.ActionPressed) == TrueNames(Expected.ActionPressed));
+    CHECK(TrueNames(Actual.ActionReleased) == TrueNames(Expected.ActionReleased));
     CHECK(Actual.Axes == Expected.Axes);
+    CHECK(Actual.Pointer == Expected.Pointer);
 }
 
 core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
@@ -135,6 +140,14 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"_id] = true;
     Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
+    Jump.WindowFocused = false;
+    Jump.ActionReleased["sprint"_id] = true;
+    Jump.Pointer = platform::PointerState{
+        .Pixels = core::Vec2{12.5f, 0.1f},
+        .RayOrigin = core::WorldPosition64{1.0e6 + 0.1, -2.5, 1.0 / 3.0},
+        .RayDirection = glm::normalize(core::Vec3{0.3f, -0.7f, -0.2f}),
+        .OverUi = true,
+    };
     platform::ResolvedInputActions NegativeZero{};
     NegativeZero.MoveVector = core::Vec2{-0.0f, 0.0f};
     const platform::ResolvedInputActions Idle{};
@@ -166,7 +179,11 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK_FALSE(Json[0].Contains("context"));
     CHECK(Json[1]["context"] == "Vehicle");
     CHECK(Json[1]["ui_overlay"] == true);
+    CHECK_FALSE(Json[0].Contains("window_focused"));
+    CHECK(Json[1]["window_focused"] == false);
     CHECK(Json[1]["pressed"] == core::Json{"jump"});
+    CHECK(Json[1]["released"] == core::Json{"sprint"});
+    CHECK_FALSE(Json[0].Contains("pointer"));
     CHECK(Json[1]["sim_delta_sec"] == 0.0);
     CHECK(Json[2] == core::Json{{"count", 2}});
     CHECK(Json[3]["move"].IsArray());
@@ -199,6 +216,18 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(Log.GetTickCount() == 2u);
     }
 
+    SECTION("ticks of a pause do not fill the log") {
+        Log.Reset(2);
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK_FALSE(Log.IsFull());
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.IsFull());
+        Log.KeepFirst(2);
+        CHECK_FALSE(Log.IsFull());
+    }
+
     SECTION("hand-written ticks are checked") {
         const auto ErrorFor = [&](const core::Json& TicksJson) {
             runtime::InputTickLog Rejected;
@@ -217,6 +246,9 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(ErrorForText(R"([{"count": 1, "look": "left"}])").find("look") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "down": [1]}])").find("down") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "pressed": "jump"}])").find("pressed") != std::string::npos);
+        CHECK(
+            ErrorForText(R"([{"count": 1, "pointer": {"pixels": [1.0, 2.0]}}])").find("ray_origin") != std::string::npos
+        );
         CHECK(ErrorForText(R"([{"count": 1, "axes": [1.0]}])").find("axes") != std::string::npos);
         CHECK(ErrorForText(R"([{"count": 1, "axes": {"throttle": "full"}}])").find("throttle") != std::string::npos);
 
@@ -326,12 +358,17 @@ TEST_CASE(
         RecordingText = *RecordingRead;
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
-        CHECK(Recording["schema_version"] == 3);
+        CHECK(Recording["schema_version"] == 4);
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
         const std::string CrateUuid = test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1");
-        CHECK(Recording["start_instance_edits"][CrateUuid]["components"].Contains("MaterialOverride"));
+        const core::Result<world::SceneEditSet> InstanceEdits =
+            world::SceneEditSet::FromJson(Recording["start_instance_edits"]);
+        REQUIRE(InstanceEdits);
+        const auto* const CrateEdits = InstanceEdits->FindEntityEdits(test::ValueOf(core::Uuid::Parse(CrateUuid)));
+        REQUIRE(CrateEdits != nullptr);
+        CHECK(CrateEdits->ChangedFields.contains("MaterialOverride"));
 
         PlayScript(Session.Engine, 30);
         CHECK(Session.Engine.ComputeSimulationStateHash() != RecordedHash);
@@ -443,6 +480,39 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     REQUIRE(Engine.StepFrames(Frames) == Frames);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+}
+
+TEST_CASE(
+    "Animated characters replay the same after a play drawn faster than it ticks or started paused",
+    "[runtime][replay][anim]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    struct Start {
+        std::string_view Name;
+        u32 FrameHz = 60;
+        u64 PausedFrames = 0;
+    };
+    constexpr u64 Ticks = 90;
+    for (const Start& Case : {Start{.Name = "240 Hz", .FrameHz = 240}, Start{.Name = "paused", .PausedFrames = 5}}) {
+        INFO(Case.Name);
+        runtime::RuntimeConfig Config = test::InTestGame(
+            test::MakeHeadlessConfig("plana-replay-animated", "game://scenes/humanoid_showcase.scene.json")
+        );
+        Config.DeterministicFrameDeltaSec = 1.0 / static_cast<f64>(Case.FrameHz);
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        Engine.SetSimulationPaused(Case.PausedFrames > 0u);
+        REQUIRE(Engine.StepFrames(Case.PausedFrames) == Case.PausedFrames);
+        Engine.SetSimulationPaused(false);
+        while (Engine.GetStats().SimTicksExecuted < Case.PausedFrames + Ticks) {
+            REQUIRE(Engine.StepFrame());
+        }
+        const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+        REQUIRE(Recording);
+        REQUIRE(Engine.StartReplay(*Recording, 0.0));
+        REQUIRE(Engine.StepFrames(Ticks * 4u) == Ticks * 4u);
+        CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    }
 }
 
 TEST_CASE(
@@ -633,7 +703,9 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken.Erase("start_instance_edits");
     CHECK(RefusalFor(Broken).find("start_instance_edits") != std::string::npos);
     Broken = Recording;
-    Broken["start_instance_edits"] = core::Json{{"00000000-0000-4000-8000-0000000000ff", core::Json::MakeObject()}};
+    Broken["start_instance_edits"] = plana::test::ParseJsonText(
+        R"({"entities": [{"uuid": "00000000-0000-4000-8000-0000000000ff", "removed_components": ["Mesh"]}]})"
+    );
     CHECK(RefusalFor(Broken).find("is not in the scene") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};

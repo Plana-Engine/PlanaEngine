@@ -1,12 +1,9 @@
 #include <algorithm>
-#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -14,7 +11,6 @@
 #include "TestPlayerJoin.h"
 #include "TestValueOf.h"
 #include "ThirdPersonCourseState.h"
-#include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -50,7 +46,7 @@ namespace {
     return Inputs;
 }
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig() {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -59,17 +55,7 @@ namespace {
     Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     return Config;
-}
-
-[[nodiscard]] plana::core::WorldPosition64 BonePosition(
-    const plana::test::ThirdPersonSampleSession& Session,
-    plana::asset::HumanoidBoneId Bone
-) {
-    const std::optional<plana::core::WorldPosition64> Position = Session.BoneWorldPosition(Bone);
-    REQUIRE(Position.has_value());
-    return Position.value_or(plana::core::WorldPosition64{});
 }
 
 }  // namespace
@@ -85,7 +71,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -153,7 +139,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
 
@@ -204,7 +190,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -333,63 +319,6 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: a character asked to face sideways walks on with its strafing clip",
-    "[third_person_sample][game_project][anim]"
-) {
-    using namespace plana;
-    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
-    plana::core::Logger::SetConsoleEnabled(false);
-
-    games::third_person_sample::ThirdPersonSampleModule Module;
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
-    test::StepJoinTick(Engine);
-    world::World& World = Engine.GetWorld();
-    const world::EntityId Character = World.FindEntityByName("PlayerMannequin");
-    REQUIRE(Character.IsValid());
-    // The rig's player input would write MoveInput again every tick.
-    World.Get<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0")).Controlled = {};
-    const std::shared_ptr<const anim::AnimationGraph> Graph =
-        Engine.GetAnimationEngine().GetAnimationGraphs().GetOrLoad(
-            World.Get<anim::AnimationGraphPlayerComponent>(Character).Graph.GetPath()
-        );
-    REQUIRE(Graph != nullptr);
-
-    auto& MoveInput = World.Get<physics::CharacterMoveInputComponent>(Character);
-    MoveInput.ReferenceYawRad = core::Radians{0.0f};
-    MoveInput.MoveInput = core::Vec2{0.0f, 1.0f};
-    MoveInput.MoveSpeedMps = 0.8f;
-    const auto HeaviestClipVelocity = [&] {
-        const std::vector<f32>& Weights = World.Get<anim::AnimatorRuntimeComponent>(Character).BlendWeights;
-        REQUIRE(Weights.size() == Graph->LocomotionSamples2D.size());
-        const auto Heaviest = std::ranges::max_element(Weights) - Weights.begin();
-        return Graph->LocomotionSamples2D[static_cast<usize>(Heaviest)].VelocityLocal;
-    };
-    for (const f32 FacingDeg : {-90.0f, 90.0f}) {
-        CAPTURE(FacingDeg);
-        World.Get<physics::CharacterMoveInputComponent>(Character).FacingYawRad =
-            core::Radians{glm::radians(FacingDeg)};
-        REQUIRE(Engine.StepFrames(60) == 60u);
-        CHECK(World.Get<physics::CharacterControllerRuntimeComponent>(Character).VelocityMps.z < -0.7f);
-        CHECK(HeaviestClipVelocity().x * FacingDeg > 0.0f);  // Facing right (-yaw), the character walks to its left.
-        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Character).TurnAround.Active);
-    }
-    // Reversing the walk while facing elsewhere walks backward instead of turning around.
-    World.Get<physics::CharacterMoveInputComponent>(Character).FacingYawRad = core::Radians{0.0f};
-    World.Get<physics::CharacterMoveInputComponent>(Character).MoveSpeedMps = 1.6f;
-    REQUIRE(Engine.StepFrames(60) == 60u);
-    World.Get<physics::CharacterMoveInputComponent>(Character).MoveInput = core::Vec2{0.0f, -1.0f};
-    for (plana::i32 Tick = 0; Tick < 40; ++Tick) {
-        REQUIRE(Engine.StepFrames(1) == 1u);
-        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Character).TurnAround.Active);
-    }
-    CHECK(HeaviestClipVelocity().y > 0.0f);
-
-    Engine.Shutdown();
-    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
-}
-
-TEST_CASE(
     "Third Person Sample: a fallen player gets a new character at the start, and its camera follows the new one",
     "[third_person_sample][game_project][player]"
 ) {
@@ -399,7 +328,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -444,7 +373,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -481,10 +410,11 @@ TEST_CASE(
 
     {
         games::third_person_sample::ThirdPersonSampleModule Module;
-        runtime::RuntimeConfig Config = MakeSampleConfig(Module);
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        runtime::RuntimeConfig Config = MakeSampleConfig();
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         test::StepJoinTick(Engine);
         world::World& World = Engine.GetWorld();
         const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -496,7 +426,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -526,183 +456,4 @@ TEST_CASE(
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
-}
-
-TEST_CASE(
-    "Third Person Sample: planted feet hold while the character walks sideways or backward at walking speed",
-    "[third_person_sample][game_project][anim]"
-) {
-    using namespace plana;
-    test::ThirdPersonSampleSession Session(false);
-    REQUIRE(Session.Player.IsValid());
-    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
-    Session.SetCamera(0.0f, 15.0f);
-    Session.Step(60);
-    Session.Engine.GetWorld().Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad =
-        core::Radians{0.0f};
-    constexpr f64 PlantedBallM = 0.045;
-    for (const core::Vec2 Stick : {core::Vec2{1.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, core::Vec2{-1.0f, 0.0f}}) {
-        CAPTURE(Stick.x, Stick.y);
-        Session.StepWithStick(30, Stick, false);
-        std::array<std::optional<core::WorldPosition64>, 2> Previous;
-        f64 SlideM = 0.0;
-        plana::i32 PlantedTicks = 0;
-        for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
-            Session.StepWithStick(1, Stick, false);
-            for (const usize Side : {usize{0}, usize{1}}) {
-                const core::WorldPosition64 Ball = BonePosition(
-                    Session,
-                    Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
-                );
-                const bool Planted = Ball.Y < PlantedBallM;
-                if (const auto& Last = Previous[Side]; Planted && Last.has_value()) {
-                    SlideM += std::hypot(Ball.X - Last->X, Ball.Z - Last->Z);
-                    ++PlantedTicks;
-                }
-                Previous[Side] = Planted ? std::optional{Ball} : std::nullopt;
-            }
-        }
-        REQUIRE(PlantedTicks > 30);
-        CHECK(SlideM * 60.0 / PlantedTicks < 0.1);  // m/s
-    }
-}
-
-TEST_CASE(
-    "Third Person Sample: a standing character steps around to its facing, and only twists for a small look",
-    "[third_person_sample][game_project][anim]"
-) {
-    using namespace plana;
-    test::ThirdPersonSampleSession Session(false);
-    REQUIRE(Session.Player.IsValid());
-    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
-    Session.Step(90);
-    world::World& World = Session.Engine.GetWorld();
-    const auto Face = [&](f32 YawDeg) {
-        World.Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad =
-            core::Radians{glm::radians(YawDeg)};
-    };
-    const auto SideYawDeg = [&](asset::HumanoidBoneId Left, asset::HumanoidBoneId Right) {
-        const core::WorldPosition64 L = BonePosition(Session, Left);
-        const core::WorldPosition64 R = BonePosition(Session, Right);
-        return static_cast<f32>(glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X)));
-    };
-    const auto HipsYawDeg = [&] {
-        return SideYawDeg(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg);
-    };
-    const auto ShouldersYawDeg = [&] {
-        return SideYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm);
-    };
-    Face(0.0f);
-    Session.Step(30);
-    const f32 HipsBeforeDeg = HipsYawDeg();
-    const f32 ShouldersBeforeDeg = ShouldersYawDeg();
-    const core::WorldPosition64 ToesBefore = BonePosition(Session, asset::HumanoidBoneId::LeftToes);
-
-    Face(30.0f);
-    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
-        Session.Step(1);
-        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
-    }
-    const core::WorldPosition64 ToesAfter = BonePosition(Session, asset::HumanoidBoneId::LeftToes);
-    CHECK(std::hypot(ToesAfter.X - ToesBefore.X, ToesAfter.Z - ToesBefore.Z) < 0.02);
-    CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg) < 5.0f);
-    CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - 30.0f) < 8.0f);
-
-    struct AskedTurn {
-        f32 YawDeg;
-        plana::i32 MostSteps;
-    };
-    for (const auto& [YawDeg, MostSteps] :
-         {AskedTurn{.YawDeg = 90.0f, .MostSteps = 2},
-          AskedTurn{.YawDeg = -90.0f, .MostSteps = 3},
-          AskedTurn{.YawDeg = 0.0f, .MostSteps = 2}}) {
-        CAPTURE(YawDeg);
-        Face(YawDeg);
-        std::array<f64, 2> HighestM{};
-        std::array<plana::i32, 2> Steps{};
-        std::array<bool, 2> Raised{};
-        bool Turned = false;
-        for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
-            Session.Step(1);
-            Turned = Turned || World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active;
-            HighestM[0] = std::max(HighestM[0], BonePosition(Session, asset::HumanoidBoneId::LeftFoot).Y);
-            HighestM[1] = std::max(HighestM[1], BonePosition(Session, asset::HumanoidBoneId::RightFoot).Y);
-            for (const usize Side : {usize{0}, usize{1}}) {
-                const f64 ToesM = BonePosition(
-                                      Session,
-                                      Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
-                )
-                                      .Y;
-                const bool Up = ToesM > (Raised[Side] ? 0.035 : 0.045);
-                Steps[Side] += Up && !Raised[Side] ? 1 : 0;
-                Raised[Side] = Up;
-            }
-        }
-        CHECK(Turned);
-        CHECK(std::min(HighestM[0], HighestM[1]) > 0.1);
-        CHECK(Steps[0] + Steps[1] <= MostSteps);  // No shuffling after the turn.
-        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
-        CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg - YawDeg) < 8.0f);
-        CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - YawDeg) < 8.0f);
-    }
-}
-
-TEST_CASE(
-    "Third Person Sample: running sideways, the hips turn with the run, the shoulders stay near the aim, the legs stay "
-    "human",
-    "[third_person_sample][game_project][anim]"
-) {
-    using namespace plana;
-    test::ThirdPersonSampleSession Session(false);
-    REQUIRE(Session.Player.IsValid());
-    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
-    Session.SetCamera(0.0f, 15.0f);
-    Session.Step(60);
-    world::World& World = Session.Engine.GetWorld();
-    World.Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad = core::Radians{0.0f};
-    const auto MeanYawDeg = [&](asset::HumanoidBoneId Left, asset::HumanoidBoneId Right, core::Vec2 Stick) {
-        constexpr plana::i32 Ticks = 84;
-        f64 SumDeg = 0.0;
-        for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Session.StepWithStick(1, Stick, true);
-            const core::WorldPosition64 L = BonePosition(Session, Left);
-            const core::WorldPosition64 R = BonePosition(Session, Right);
-            SumDeg += glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X));
-        }
-        return SumDeg / Ticks;
-    };
-    for (const f32 Side : {1.0f, -1.0f}) {
-        CAPTURE(Side);
-        const core::Vec2 Stick{Side, 0.0f};
-        Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
-        Session.StepWithStick(60, Stick, true);
-        const f64 HipsDeg =
-            MeanYawDeg(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg, Stick);
-        const f64 ShouldersDeg =
-            MeanYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm, Stick);
-        CHECK(HipsDeg * -Side > 45.0);  // Right is a negative yaw.
-        CHECK(std::abs(ShouldersDeg) < 30.0);
-        for (plana::i32 Tick = 0; Tick < 84; ++Tick) {
-            Session.StepWithStick(1, Stick, true);
-            const core::WorldPosition64 LeftHip = BonePosition(Session, asset::HumanoidBoneId::LeftUpperLeg);
-            const core::WorldPosition64 RightHip = BonePosition(Session, asset::HumanoidBoneId::RightUpperLeg);
-            const core::WorldPosition64 LeftAnkle = BonePosition(Session, asset::HumanoidBoneId::LeftFoot);
-            const core::WorldPosition64 RightAnkle = BonePosition(Session, asset::HumanoidBoneId::RightFoot);
-            const core::DVec2 HipsRight = glm::normalize(core::DVec2{RightHip.X - LeftHip.X, RightHip.Z - LeftHip.Z});
-            const f64 ApartM = glm::dot(core::DVec2{RightAnkle.X - LeftAnkle.X, RightAnkle.Z - LeftAnkle.Z}, HipsRight);
-            CHECK(ApartM > -0.1);
-            const core::DVec3 HipsForward{HipsRight.y, 0.0, -HipsRight.x};
-            for (const auto& [Hip, Knee, Ankle] :
-                 {std::tuple{LeftHip, asset::HumanoidBoneId::LeftLowerLeg, LeftAnkle},
-                  std::tuple{RightHip, asset::HumanoidBoneId::RightLowerLeg, RightAnkle}}) {
-                const core::DVec3 Leg = glm::normalize(Ankle.OffsetFrom(Hip));
-                const core::DVec3 ToKnee = BonePosition(Session, Knee).OffsetFrom(Hip);
-                const core::DVec3 Bend = ToKnee - Leg * glm::dot(ToKnee, Leg);
-                const core::DVec3 Expected = HipsForward - Leg * glm::dot(HipsForward, Leg);
-                if (glm::length(Bend) > 0.03) {
-                    CHECK(glm::dot(glm::normalize(Bend), glm::normalize(Expected)) > 0.8);
-                }
-            }
-        }
-    }
 }

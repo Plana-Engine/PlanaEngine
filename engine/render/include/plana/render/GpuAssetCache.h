@@ -22,10 +22,18 @@ struct GpuMaterialData;
 
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
 
+// Which way round the triangles of a mesh are drawn. A transform that mirrors turns them over, so it needs Reversed to
+// show the outside.
+enum class MeshWinding : u8 {
+    AsCooked,
+    Reversed,
+};
+
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 SimplifyErrorRelative = 0.0f;
+    // How far the level strays from the full mesh before the object is scaled.
+    f32 SimplifyErrorM = 0.0f;
 };
 
 struct GpuSubmeshDrawSlice {
@@ -69,7 +77,11 @@ public:
 
     void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
 
-    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
+    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(
+        RenderMeshKind Kind,
+        bool UseCheckerboard,
+        MeshWinding Winding
+    ) const noexcept;
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
@@ -86,6 +98,7 @@ public:
         asset::AssetManager& Assets,
         std::string_view MeshLogicalPath,
         std::string_view MaterialOverridePath,
+        MeshWinding Winding,
         bool WaitIfLoading,
         std::vector<GpuSubmeshDrawSlice>& OutSlices
     );
@@ -106,6 +119,7 @@ public:
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
 
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
+    // Changes when an address inside the vertex or the index buffer may no longer hold what it held.
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;

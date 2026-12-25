@@ -12,6 +12,7 @@
 
 #include "EditorKeymap.h"
 #include "EditorPreferences.h"
+#include "EditorShell.h"
 #include "HelpTopics.h"
 #include "Shortcuts.h"
 #include "TestGpu.h"
@@ -71,12 +72,14 @@ struct PreferencesTestEditor {
         REQUIRE(Engine.StepFrames(3) == 3);
     }
 
-    void Click(std::string_view Node) {
+    // Row: which one of equal rows, counted down from the first.
+    void Click(std::string_view Node, u32 Row = 0u) {
         INFO(Node);
         const ui::UiNodeRect Rect = test::ValueOf(Session.FindShellNode(Node));
+        const core::Vec2 Point = Rect.MinPixels + (Rect.SizePixels * core::Vec2(0.5f, 0.5f + static_cast<f32>(Row)));
         for (const bool Down : {true, false}) {
             platform::InputFrame Frame{};
-            Frame.PointerPosition = Rect.MinPixels + (Rect.SizePixels * 0.5f);
+            Frame.PointerPosition = Point;
             Frame.SetKeyDown(KeyCode::MouseLeft, Down);
             Frame.RecordKeyEvent(KeyCode::MouseLeft, Down);
             Engine.GetPlatform().InjectInput(Frame);
@@ -92,11 +95,24 @@ struct PreferencesTestEditor {
         REQUIRE(Engine.StepFrames(3) == 3);
     }
 
-    [[nodiscard]] std::string KeysOf(std::string_view Name) const {
+    void PickLanguage(u32 Option) {
+        Click("value");
+        Click("option", Option);
+    }
+
+    [[nodiscard]] editor::ShortcutInfo Shortcut(std::string_view Name) const {
         const std::vector<editor::ShortcutInfo> Rows = Session.ListShortcuts();
         const auto Found = std::ranges::find(Rows, Name, &editor::ShortcutInfo::Name);
         REQUIRE(Found != Rows.end());
-        return Found->Keys;
+        return *Found;
+    }
+
+    [[nodiscard]] std::string KeysOf(std::string_view Name) const {
+        return Shortcut(Name).Keys;
+    }
+
+    [[nodiscard]] std::string ActionOf(std::string_view Name) const {
+        return Shortcut(Name).Action;
     }
 };
 
@@ -131,7 +147,7 @@ TEST_CASE("A key belongs to one Editor shortcut at most", "[editor][preferences]
     CHECK(Keys.GetChord(Save) == UndoKey);
     CHECK_FALSE(Keys.GetChord(Undo).IsBound());
     CHECK(Keys.LabelFor(editor::ShortcutCommand::Undo).empty());
-    CHECK(Keys.DescribeFor(editor::ShortcutCommand::Undo) == "no key");
+    CHECK(Keys.DescribeFor(editor::ShortcutCommand::Undo, "no key") == "no key");
 
     // Another key of the same command stands in where one is named.
     CHECK(Keys.SetChord(RowOf("reload_all"), editor::KeyChord{}).Refused.empty());
@@ -187,6 +203,19 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
     CHECK(editor::KeyChordLabel(Partial.Keys.GetChord(RowOf("play_faster"))) == "Ctrl+Z");
     CHECK_FALSE(Partial.Keys.GetChord(RowOf("undo")).IsBound());
 
+    // Never is null, the starting time is left out, and a value that is no time counts as the starting one.
+    CHECK(Partial.IdleEngineExitMinutes == 15u);
+    editor::EditorPreferences Idle;
+    for (const std::optional<u32> Minutes : {std::optional<u32>(5u), std::optional<u32>(15u), std::optional<u32>()}) {
+        Idle.IdleEngineExitMinutes = Minutes;
+        REQUIRE(editor::WriteEditorPreferences(File, Idle).has_value());
+        CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == Minutes);
+    }
+    for (const std::string_view Text : {"0", "-1", "\"15\"", "1.5"}) {
+        std::ofstream(File) << R"({"idle_engine_exit_minutes": )" << Text << "}";
+        CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == 15u);
+    }
+
     std::ofstream(File) << "not json";
     CHECK_FALSE(editor::ReadEditorPreferences(File).has_value());
 }
@@ -202,27 +231,33 @@ TEST_CASE("Help text splits into topics and names the keys a person uses", "[edi
     CHECK(Parsed[1].Title == "Two");
 
     editor::EditorKeymap Keys;
-    CHECK(editor::FillHelpKeys("Press {keys:save_scene}.", Keys) == "Press Ctrl+S.");
+    CHECK(editor::FillHelpKeys("Press {keys:save_scene}.", Keys, "no key") == "Press Ctrl+S.");
     REQUIRE(Keys.SetChord(RowOf("save_scene"), editor::KeyChord{.Key = KeyCode::F4}).Refused.empty());
-    CHECK(editor::FillHelpKeys("Press {keys:save_scene}.", Keys) == "Press F4.");
+    CHECK(editor::FillHelpKeys("Press {keys:save_scene}.", Keys, "no key") == "Press F4.");
 }
 
-TEST_CASE("The engine help names only keys the Editor has", "[editor][preferences]") {
-    const std::vector<u8> Bytes =
-        test::ValueOf(platform::ReadFileBytes(test::GetContentDirectory() / "ui" / "editor" / "help.md"));
-    const std::string Text(Bytes.begin(), Bytes.end());
-    const std::vector<editor::HelpTopic> Topics = editor::ParseHelpTopics(Text);
-    CHECK(Topics.size() >= 5u);
-    for (const editor::HelpTopic& Topic : Topics) {
-        INFO(Topic.Title);
-        CHECK_FALSE(Topic.Lines.empty());
-    }
-    constexpr std::string_view Opening = "{keys:";
-    for (usize At = Text.find(Opening); At != std::string::npos; At = Text.find(Opening, At + 1u)) {
-        const usize Start = At + Opening.size();
-        const std::string Name = Text.substr(Start, Text.find('}', Start) - Start);
-        INFO(Name);
-        CHECK(editor::FindShortcutRow(Name).has_value());
+TEST_CASE("The engine help of every Editor language names only keys the Editor has", "[editor][preferences]") {
+    usize TopicCount = 0u;
+    for (const auto& [Language, Name] : editor::EditorShell::Languages) {
+        INFO(Language);
+        const std::string File = editor::GetHelpFile(Language).substr(std::string_view("engine://").size());
+        const std::vector<u8> Bytes = test::ValueOf(platform::ReadFileBytes(test::GetContentDirectory() / File));
+        const std::string Text(Bytes.begin(), Bytes.end());
+        const std::vector<editor::HelpTopic> Topics = editor::ParseHelpTopics(Text);
+        CHECK(Topics.size() >= 5u);
+        CHECK((TopicCount == 0u || Topics.size() == TopicCount));
+        TopicCount = Topics.size();
+        for (const editor::HelpTopic& Topic : Topics) {
+            INFO(Topic.Title);
+            CHECK_FALSE(Topic.Lines.empty());
+        }
+        constexpr std::string_view Opening = "{keys:";
+        for (usize At = Text.find(Opening); At != std::string::npos; At = Text.find(Opening, At + 1u)) {
+            const usize Start = At + Opening.size();
+            const std::string Shortcut = Text.substr(Start, Text.find('}', Start) - Start);
+            INFO(Shortcut);
+            CHECK(editor::FindShortcutRow(Shortcut).has_value());
+        }
     }
 }
 
@@ -273,6 +308,87 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
     Test.Click("preferences_reset_all");
     CHECK(Test.KeysOf("next_visualization") == "F3");
     CHECK(Test.KeysOf("show_help") == "F1");
+}
+
+TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed minutes", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Folder("editor_idle_engine");
+    const std::filesystem::path File = Folder.Path / "editor_preferences.json";
+    PreferencesTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor idle time test");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{
+            .StartPaused = true,
+            .PreferencesFile = platform::PathToUtf8(File),
+            .OsLanguages = {"ko-KR"},
+        }
+    ));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
+    // The field of the second row, under the language.
+    const auto TypeMinutes = [&](std::string_view Shown, std::string_view Text) {
+        Test.Click("value", 1u);
+        test::EraseText(Test.Engine.GetPlatform(), Shown);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput(Text);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextEditKey(KeyCode::Enter);
+        REQUIRE(Test.Engine.StepFrames(3) == 3);
+    };
+    const auto SavedMinutes = [&File] {
+        return test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes;
+    };
+    TypeMinutes("15", "45");
+    CHECK(SavedMinutes() == 45u);
+    for (const std::string_view Refused : {"soon", "-5", "1.5", "100000"}) {
+        TypeMinutes("45", Refused);
+        CHECK(SavedMinutes() == 45u);
+    }
+    render::ImageRgba8 Shot{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
+    test::SaveTestImage("editor_preferences_idle_time", Shot);
+    TypeMinutes("45", "0");
+    CHECK_FALSE(SavedMinutes().has_value());
+}
+
+TEST_CASE("The Editor follows the system language until a person picks one", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Folder("editor_language");
+    const std::filesystem::path File = Folder.Path / "editor_preferences.json";
+    const editor::EditorConfig Config{
+        .StartPaused = true,
+        .PreferencesFile = platform::PathToUtf8(File),
+        .OsLanguages = {"ko-KR", "en-US"},
+    };
+    constexpr std::string_view KoreanUndo = "가장 최근 편집 되돌리기 (내 편집과 AI의 편집 모두)";
+    constexpr std::string_view EnglishUndo = "Undo the newest edit, yours or an AI's";
+    PreferencesTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor language test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.ActionOf("undo") == KoreanUndo);
+
+    Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
+    render::ImageRgba8 Shot{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
+    test::SaveTestImage("editor_preferences_korean", Shot);
+
+    Test.PickLanguage(0u);
+    CHECK(Test.ActionOf("undo") == EnglishUndo);
+    CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).Language == "en");
+
+    Test.Session.Shutdown();
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.ActionOf("undo") == EnglishUndo);
+
+    Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
+    Test.PickLanguage(1u);
+    CHECK(Test.ActionOf("undo") == KoreanUndo);
+    CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).Language == "ko");
 }
 
 TEST_CASE("F1 shows and hides the engine help", "[editor][shell]") {

@@ -26,6 +26,13 @@ option(PLANA_GAME_MODULE_DLL "Build each game module as a DLL its executable loa
 if(PLANA_SHIPPING AND PLANA_GAME_MODULE_DLL)
     message(FATAL_ERROR "PLANA_SHIPPING links the game into one executable; set PLANA_GAME_MODULE_DLL=OFF")
 endif()
+# The installer and launcher people get with a release (tools/launcher). Its window needs Windows; the rest of it is a
+# library every build tests. The windows-launcher preset builds the one file that is handed out.
+set(_plana_build_launcher_default OFF)
+if(CMAKE_HOST_WIN32 AND NOT PLANA_HEADLESS_ONLY AND NOT PLANA_SHIPPING)
+    set(_plana_build_launcher_default ON)
+endif()
+option(PLANA_BUILD_LAUNCHER "Build the installer and launcher program" ${_plana_build_launcher_default})
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py); elsewhere
@@ -35,6 +42,7 @@ option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compil
 # after a game .cpp edit. CI builds without it, so a missing #include still fails there; a compiler cache (sccache)
 # cannot cache precompiled-header compiles.
 option(PLANA_PRECOMPILED_HEADERS "Precompile World.h in gameplay and game libraries" OFF)
+option(PLANA_COMPILER_CACHE "Share compiled objects between the worktrees of this PC (cmake/CompilerCache.cmake)" OFF)
 # Sanitizer build (GCC/Clang only): empty = none, address = AddressSanitizer + UndefinedBehaviorSanitizer,
 # thread = ThreadSanitizer. The two cannot share one build, so each has its own headless-sanitize-* preset.
 set(PLANA_SANITIZER "" CACHE STRING "Sanitizer build: empty (none), address or thread")
@@ -63,11 +71,25 @@ endif()
 if(PLANA_BUILD_COOKER)
     list(APPEND VCPKG_MANIFEST_FEATURES "cooker")
 endif()
+if(PLANA_BUILD_LAUNCHER)
+    list(APPEND VCPKG_MANIFEST_FEATURES "launcher")
+endif()
 if(PLANA_ENABLE_TRACY)
     list(APPEND VCPKG_MANIFEST_FEATURES "tracy")
 endif()
 if(VCPKG_MANIFEST_FEATURES)
     list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
+endif()
+
+# vcpkg reads the compiler of the ports from CC and CXX. Clang and GCC pass Jolt's DVec3 differently, so engine code
+# that calls a Jolt built by the other one crashes.
+if(NOT CMAKE_HOST_WIN32)
+    if(CMAKE_C_COMPILER)
+        set(ENV{CC} "${CMAKE_C_COMPILER}")
+    endif()
+    if(CMAKE_CXX_COMPILER)
+        set(ENV{CXX} "${CMAKE_CXX_COMPILER}")
+    endif()
 endif()
 
 set(VCPKG_OVERLAY_PORTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/vcpkg-overlays/ports"
@@ -103,7 +125,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # CMAKE_CXX_COMPILER_LAUNCHER=sccache) cannot cache objects whose debug info goes to a shared PDB (/Zi), so it embeds
 # the debug info in each object (/Z7) instead; the linker still writes the PDB.
 if(MSVC)
-    if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
+    if(PLANA_COMPILER_CACHE OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
     else()
         set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "ProgramDatabase")
@@ -117,7 +139,9 @@ endif()
 
 # Localized MSVC (e.g. Korean VS): keep Ninja header deps independent of the console code page.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ShowIncludesLauncher.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerCache.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VisualStudioSolution.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildRecord.cmake")
 
 # ------------------------------------------------------------------------------
 # Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)
@@ -276,12 +300,15 @@ function(plana_optimize_in_debug Target)
     set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
 endfunction()
 
-if(PLANA_PRECOMPILED_HEADERS AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
+if(PLANA_PRECOMPILED_HEADERS AND NOT PLANA_COMPILER_CACHE AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "sccache|ccache")
     message(FATAL_ERROR "PLANA_PRECOMPILED_HEADERS and a compiler cache launcher do not work together; turn one off.")
 endif()
 function(plana_precompile_world_header Target)
     if(PLANA_PRECOMPILED_HEADERS)
         target_precompile_headers(${Target} PRIVATE <plana/world/World.h>)
+        if(PLANA_COMPILER_CACHE)
+            set_target_properties(${Target} PROPERTIES CXX_COMPILER_LAUNCHER "${PLANA_SHOWINCLUDES_LAUNCHER}")
+        endif()
     endif()
 endfunction()
 
@@ -418,6 +445,7 @@ if(PLANA_BUILD_COOKER)
     find_package(directxtex CONFIG REQUIRED)
     find_package(fastgltf CONFIG REQUIRED)
     find_package(meshoptimizer CONFIG REQUIRED)
+    find_package(ufbx CONFIG REQUIRED)
     find_package(Stb REQUIRED)
 endif()
 
@@ -461,7 +489,7 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
     # vcpkg-* build helpers and the libraries only plana_cooker links (the "cooker" feature of vcpkg.json and what
     # those need).
     if(PLANA_SHIPPING)
-        set(_plana_cooker_ports directx-headers directxmath directxtex fastgltf meshoptimizer simdjson simdutf stb)
+        set(_plana_cooker_ports directx-headers directxmath directxtex fastgltf meshoptimizer simdjson simdutf stb ufbx)
         set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses")
         file(REMOVE_RECURSE "${_plana_notice_dir}")
         file(GLOB _plana_notices "${_plana_vcpkg_prefix}/share/*/copyright")
@@ -512,7 +540,7 @@ if(PLANA_SHIPPING)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,json.gz,png,hdr,ies"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,hdr,ies"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the engine content"
         VERBATIM
@@ -533,10 +561,12 @@ add_subdirectory(engine/video)
 add_subdirectory(engine/ui)
 add_subdirectory(engine/navigation)
 add_subdirectory(engine/ai)
+add_subdirectory(engine/water)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/render_extract)
 add_subdirectory(engine/runtime)
 add_subdirectory(engine/launch)
+add_subdirectory(tools/launcher)
 if(NOT PLANA_SHIPPING)
     add_subdirectory(engine/agent)
 endif()
@@ -547,6 +577,7 @@ if(NOT PLANA_SHIPPING)
     endif()
     add_subdirectory(tools/cli)
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaCook.cmake")
 if(PLANA_BUILD_COOKER)
     add_subdirectory(tools/cooker)
 endif()

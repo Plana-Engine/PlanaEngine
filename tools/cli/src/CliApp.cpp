@@ -24,6 +24,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ShaderCooking.h"
@@ -187,7 +188,10 @@ enum class ExitCode : i32 {
     }
     const bool WindowStaysOpen = Options.Mode == runtime::RuntimeMode::Window && RpcCommands.empty();
     if (Options.GetFrames() > 0 || WindowStaysOpen) {
-        Commands.GetRuntime().Run();
+        if (!Commands.GetRuntime().Run()) {
+            Commands.KeepUnsavedEditsForNextRun();
+            return ExitCode::RuntimeFailed;
+        }
     }
     return ExitCode::Ok;
 }
@@ -226,8 +230,8 @@ enum class ExitCode : i32 {
         return ExitCode::Ok;
     }
     render::ImageRgba8 Captured{};
-    if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
-        PLANA_LOG_ERROR("Failed to capture offscreen frame");
+    if (const core::Result<void> Rendered = EngineRuntime.RenderAndCaptureOffscreen(Captured); !Rendered) {
+        PLANA_LOG_ERROR("The last frame was not captured: {}", Rendered.error().Message);
         return ExitCode::RuntimeFailed;
     }
 
@@ -304,6 +308,7 @@ enum class ExitCode : i32 {
 
 #if defined(PLANA_BUILD_EDITOR)
 [[nodiscard]] editor::EditorConfig MakeEditorConfig(
+    const runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     bool HasRpcCommands,
     runtime::GameLibrary* Library,
@@ -319,6 +324,7 @@ enum class ExitCode : i32 {
     Config.GameLibrary = Library;
     Config.AiChatStateDirectory = Options.AiChatDirectory;
     Config.PreferencesFile = editor::GetDefaultPreferencesFile();
+    Config.OsLanguages = EngineRuntime.GetPlatform().GetPreferredLanguages();
     Config.AgentPort = AgentPort;
     return Config;
 }
@@ -333,6 +339,9 @@ enum class ExitCode : i32 {
     [[maybe_unused]] std::optional<platform::ProcessLaunchRequest>& OutHandoff
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
+    if (Options.CheckContent) {
+        return static_cast<ExitCode>(launch::ReportContentCheck(Commands.CheckContent()));
+    }
     // Before the Editor, whose rebuild-and-restart keeps this port so a relay holding it finds the engine again.
     std::unique_ptr<agent::AgentIpcServer> AgentServer;
     if (Options.AgentPort.has_value()) {
@@ -348,7 +357,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(Commands, MakeEditorConfig(Options, !RpcCommands.empty(), Library, AgentPort))) {
+        if (!Editor->Initialize(
+                Commands,
+                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
+            )) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -411,8 +423,15 @@ enum class ExitCode : i32 {
     return Exit;
 }
 
-[[nodiscard]] ExitCode CookShaders(const std::string& Directory) {
-    const core::Result<u32> Cooked = render::CookShaders(Directory);
+[[nodiscard]] ExitCode CookShaders(const launch::LaunchOptions& Options) {
+    platform::VirtualFileSystem Files;
+    Files.Initialize(
+        platform::VfsConfig{
+            .CustomContentRoot = Options.ContentRootDirectory,
+            .GameContentRoot = Options.GameContentRootDirectory,
+        }
+    );
+    const core::Result<u32> Cooked = render::CookShaders(Options.ShaderCookDirectory, Files);
     if (!Cooked) {
         PLANA_LOG_ERROR("--cook-shaders: {}", Cooked.error().Message);
         return ExitCode::RuntimeFailed;
@@ -440,7 +459,7 @@ i32 RunCli(
     }
     launch::ApplyLogLevels(*Options);
     const ExitCode Exit = Options->ShaderCookDirectory.empty() ? RunEngine(*Options, GameModule, Project, Library)
-                                                               : CookShaders(Options->ShaderCookDirectory);
+                                                               : CookShaders(*Options);
     return static_cast<i32>(Exit);
 }
 

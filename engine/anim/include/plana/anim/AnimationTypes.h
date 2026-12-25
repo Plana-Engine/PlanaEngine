@@ -72,12 +72,6 @@ struct LookAtIkTarget {
     core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-struct EvaluatedSkeletonPose {
-    std::vector<JointLocalTransform> LocalPoses;
-    std::vector<core::Mat4> ModelSpaceMatrices;
-    std::vector<core::Mat4> SkinningMatrices;
-};
-
 struct ActiveMorphWeightEntry {
     std::string MeshLogicalPath;
     std::string MorphTargetName;

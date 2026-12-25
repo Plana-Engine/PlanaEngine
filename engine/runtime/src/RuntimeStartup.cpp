@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/JobPools.h"
@@ -26,15 +27,15 @@
 
 namespace plana::runtime {
 
-core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
+core::Result<void> Runtime::Initialize(const RuntimeConfig& Config, gameplay::IGameModule* GameModule) {
     if (Self->Initialized) {
         return {};
     }
 
-    if (InConfig.Project.FixedTickHz < MinFixedTickHz || InConfig.Project.FixedTickHz > MaxFixedTickHz) {
+    if (Config.Project.FixedTickHz < MinFixedTickHz || Config.Project.FixedTickHz > MaxFixedTickHz) {
         const std::string Reason = std::format(
             "fixed tick rate {} Hz is outside {}..{} Hz",
-            InConfig.Project.FixedTickHz,
+            Config.Project.FixedTickHz,
             MinFixedTickHz,
             MaxFixedTickHz
         );
@@ -42,21 +43,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         return core::Fail(core::ErrorCode::InvalidData, Reason);
     }
 
-    Self->Config = InConfig;
-    Self->ExtractConfig = render_extract::RenderExtractConfig{
-        .DeterministicClock = InConfig.DeterministicClock && InConfig.Mode == RuntimeMode::Headless,
-        .FixedTimestepSec = InConfig.GetFixedTimestepSec(),
-    };
-    Self->Stats = RuntimeStats{};
-    Self->FrameHooks.clear();
-    Self->BoundaryHooks.clear();
-    Self->InBoundaryHook = false;
-    Self->FreeCameraEnabled = true;
-    Self->SimulationInputSuppressed = false;
-    Self->SceneGameModuleMismatch = false;
-    Self->WatchedSceneLogicalPath.clear();
-    Self->WatchedManifestLogicalPaths.clear();
-    Self->LastLoadedSceneText.clear();
+    Self = std::make_unique<Impl>(Config, GameModule);
+    RegisterEngineComponents(Self->ActiveWorld);
 
     StartedServices Started{};
     const auto AbortInitialize = [this, &Started](core::Error Failure) -> core::Result<void> {
@@ -71,6 +59,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (core::Result<void> SimulationUp = StartSimulationServices(Started); !SimulationUp) {
         return AbortInitialize(std::move(SimulationUp).error());
     }
+    Self->ChooseRandomSeed();
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return AbortInitialize(std::move(Prepared).error());
     }
@@ -97,6 +86,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             return AbortInitialize(std::move(GraphicsUp).error());
         }
     }
+    if (core::Result<void> UiUp = StartUi(); !UiUp) {
+        return AbortInitialize(std::move(UiUp).error());
+    }
 
     Self->Stepper = core::FixedTimestepStepper(Self->Config.GetFixedTimestepSec(), Self->Config.MaxTicksPerFrame);
     Self->Stepper.Reset();
@@ -120,14 +112,13 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->FrameTimer.Reset();
 
     PLANA_LOG_INFO(
-        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s, seed=0x{:X})",
+        "Initialized Runtime '{}' (mode={}, graphics={}, workers={}+{} background, dt={:.4f}s)",
         Self->Config.InstanceName,
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
         Self->BackgroundJobs.GetWorkerCount(),
-        Self->Config.GetFixedTimestepSec(),
-        Self->Config.RandomSeed
+        Self->Config.GetFixedTimestepSec()
     );
     return {};
 }
@@ -138,7 +129,7 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
     VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
     VfsConfig.SaveDirectory = Self->Config.SaveDirectory;
     VfsConfig.GameProjectName =
-        (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
+        (Self->GameModule != nullptr) ? std::string(Self->GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
     Self->Vfs.Initialize(VfsConfig);
@@ -185,7 +176,13 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig);
     Started.PhysicsUp = true;
 
-    if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
+    audio::AudioEngineConfig AudioConfig{};
+    if (core::Result<std::vector<u8>> Filters = Self->Vfs.ReadBytes(audio::DefaultHeadphoneFilters)) {
+        AudioConfig.HeadphoneFilters = *std::move(Filters);
+    } else {
+        PLANA_LOG_WARN("Headphone sound is not available: {}", Filters.error().Message);
+    }
+    if (core::Result<void> AudioUp = Self->Audio.Initialize(AudioConfig); !AudioUp) {
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
     Started.AudioUp = true;
@@ -199,27 +196,34 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     return {};
 }
 
-void Runtime::LoadTuningConfigs() {
-    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        if (core::Result<void> Reset = Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
-            PLANA_LOG_ERROR("Tuning '{}' kept its values: {}", Slot.Name, Reset.error().Message);
+core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs) {
+    std::string Problems;
+    for (const world::TuningSlot& Slot : Target.GetTunings()) {
+        if (core::Result<void> Reset = Target.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
+            return Reset;
         }
-    }
-    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        const std::string ConfigPath = world::TuningConfigPath(Slot);
-        if (!Self->Vfs.Exists(ConfigPath)) {
+        const std::string Path = world::TuningFilePath(Slot);
+        if (const std::string OldPath = world::OldTuningFilePath(Slot); Vfs.Exists(OldPath)) {
+            Problems += std::format("{}{}: move this file to {}", Problems.empty() ? "" : "\n", OldPath, Path);
+        }
+        if (!Vfs.Exists(Path)) {
             continue;
         }
-        if (Self->Config.EnableHotReload) {
-            const std::string ConfigFilePath = Self->Vfs.LooseFilePath(ConfigPath);
-            if (!ConfigFilePath.empty()) {
-                WatchForHotReload(Self->Watcher, ConfigPath, ConfigFilePath);
-            }
+        if (core::Result<void> Loaded = world::LoadTuningFile(Target, Slot.Name, Vfs, Path); !Loaded) {
+            Problems += std::format("{}{}: {}", Problems.empty() ? "" : "\n", Path, Loaded.error().Message);
         }
-        if (const core::Result<void> Loaded =
-                world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
-            !Loaded) {
-            PLANA_LOG_WARN("Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
+    }
+    return Problems.empty() ? core::Result<void>{} : core::Fail(core::ErrorCode::InvalidData, std::move(Problems));
+}
+
+void Runtime::WatchTuningFiles() {
+    if (!Self->Config.EnableHotReload) {
+        return;
+    }
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        const std::string Path = world::TuningFilePath(Slot);
+        if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty() && Self->Vfs.Exists(Path)) {
+            WatchForHotReload(Self->Watcher, Path, Physical);
         }
     }
 }
@@ -227,7 +231,6 @@ void Runtime::LoadTuningConfigs() {
 core::Result<void> Runtime::PrepareWorld() {
     world::World& Active = Self->ActiveWorld;
     Active.Clear();
-    Active.SetDeterministicSeed(Self->Config.RandomSeed);
     Active.GetPrefabs().Clear();
     Active.GetPrefabs().SetFileSystem(&Self->Vfs);
     Active.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
@@ -243,13 +246,19 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
-    Self->Animation.ResetState();
-    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
-        !Registered) {
+    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->GameModule); !Registered) {
         return Registered;
     }
-    LoadTuningConfigs();
+    if (core::Result<void> Tunings = LoadTuningFiles(Active, Self->Vfs); !Tunings) {
+        // With hot reload on, the file can be corrected while this runs, and is then loaded.
+        if (!Self->Config.EnableHotReload) {
+            return Tunings;
+        }
+        PLANA_LOG_ERROR("Tuning keeps its defaults until corrected: {}", Tunings.error().Message);
+    }
+    WatchTuningFiles();
     LoadPlayerSettings();
+    Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
 
@@ -280,23 +289,63 @@ core::Result<void> Runtime::StartGraphics() {
     }
     Self->RendererLayer = std::move(CandidateRenderer);
     WatchShaderSources();
-    render::Renderer& Target = *Self->RendererLayer;
+    return {};
+}
+
+namespace {
+
+constexpr u32 TextureWithoutGpu = 0;
+
+[[nodiscard]] std::optional<ui::UiImageInfo> ReadUiImageSize(asset::AssetManager& Assets, std::string_view Path) {
+    const asset::TextureLease Lease = Assets.LoadTextureSync(Path);
+    const asset::TextureAssetPtr Texture = Assets.GetTexture(Lease.Get());
+    if (!Texture) {
+        return std::nullopt;
+    }
+    return ui::UiImageInfo{
+        .BindlessTextureIndex = TextureWithoutGpu,
+        .SizePixels = core::Vec2{static_cast<f32>(Texture->Header.Width), static_cast<f32>(Texture->Header.Height)},
+    };
+}
+
+[[nodiscard]] UiVideoTextures VideoTexturesOf(render::Renderer& Target) {
+    return UiVideoTextures{
+        .Create =
+            [&Target](u32 Width, u32 Height) {
+                return Target.CreateUiTexture(Width, Height);
+            },
+        .Upload =
+            [&Target](u32 Texture, std::span<const u8> Pixels) {
+                return Target.UploadUiTexture(Texture, Pixels);
+            },
+        .Destroy =
+            [&Target](u32 Texture) {
+                Target.DestroyUiTexture(Texture);
+            },
+    };
+}
+
+[[nodiscard]] UiVideoTextures VideoTexturesWithoutGpu() {
+    return UiVideoTextures{
+        .Create =
+            [](u32, u32) {
+                return TextureWithoutGpu;
+            },
+        .Upload =
+            [](u32, std::span<const u8>) {
+                return true;
+            },
+        .Destroy = [](u32) {},
+    };
+}
+
+}  // namespace
+
+core::Result<void> Runtime::StartUi() {
+    render::Renderer* const Target = Self->RendererLayer.get();
     Self->UiVideos = std::make_unique<UiVideoPlayers>(
         Self->Audio,
-        UiVideoTextures{
-            .Create =
-                [&Target](u32 Width, u32 Height) {
-                    return Target.CreateUiTexture(Width, Height);
-                },
-            .Upload =
-                [&Target](u32 Texture, std::span<const u8> Pixels) {
-                    return Target.UploadUiTexture(Texture, Pixels);
-                },
-            .Destroy =
-                [&Target](u32 Texture) {
-                    Target.DestroyUiTexture(Texture);
-                },
-        },
+        Target != nullptr ? VideoTexturesOf(*Target) : VideoTexturesWithoutGpu(),
         [this](std::string_view VideoKey) -> core::Result<std::vector<u8>> {
             const std::string Cooked = Self->Assets.ResolveCookedPath(VideoKey);
             if (Cooked.empty()) {
@@ -305,16 +354,15 @@ core::Result<void> Runtime::StartGraphics() {
             return Self->Vfs.ReadBytes(Cooked);
         }
     );
-    return StartUi();
-}
-
-core::Result<void> Runtime::StartUi() {
     auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Self->Vfs.ReadBytes(Path);
         },
-        .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);
+        .ResolveImage = [this, Target](std::string_view Path) -> std::optional<ui::UiImageInfo> {
+            if (Target == nullptr) {
+                return ReadUiImageSize(Self->Assets, Path);
+            }
+            const std::optional<render::UiImageTextureInfo> Image = Target->ResolveUiImage(Path);
             if (!Image) {
                 return std::nullopt;
             }
@@ -343,7 +391,7 @@ core::Result<void> Runtime::StartUi() {
         CandidateUi->SetActionNames(Actions->Names);
     }
     if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
-        PLANA_LOG_ERROR("UI styles: {}; styled nodes do not draw", Styles.error().Message);
+        PLANA_LOG_ERROR("UI styles: {}; a screen that uses a wrong style does not open", Styles.error().Message);
     }
     const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
     const ui::UiStartLanguage Start = ui::PickStartLanguage(
@@ -367,7 +415,8 @@ core::Result<void> Runtime::StartUi() {
         }
     }
     const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
-    Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+    Self->GlyphAtlasTexture =
+        Target != nullptr ? Target->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels) : TextureWithoutGpu;
     CandidateUi->SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
     Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     Self->Ui = std::move(CandidateUi);
@@ -411,7 +460,7 @@ void Runtime::TearDown(const StartedServices& Started) {
     Self->ActiveWorld.RemoveResource<world::FrameTime>();
     Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
-    Self->Animation.ResetState();
+    Self->Animation.DropSharedCaches();
     Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Sequences.Release(Self->Audio);
@@ -422,7 +471,8 @@ void Runtime::TearDown(const StartedServices& Started) {
     if (Started.PhysicsUp) {
         Self->Physics.Shutdown();
     }
-    Self->Recooker.reset();
+    Self->GameRecooker.reset();
+    Self->EngineRecooker.reset();
     if (Started.JobsUp) {
         Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();

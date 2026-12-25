@@ -10,6 +10,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/Player.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -22,7 +23,7 @@ namespace {
 
 using namespace plana;
 
-[[nodiscard]] runtime::RuntimeConfig MakeSampleConfig(gameplay::IGameModule& Module) {
+[[nodiscard]] runtime::RuntimeConfig MakeSampleConfig() {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-fast-restart";
     Config.Mode = runtime::RuntimeMode::Headless;
@@ -32,7 +33,6 @@ using namespace plana;
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     Config.EnableHotReload = false;
-    Config.GameModule = &Module;
     return Config;
 }
 
@@ -86,7 +86,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Original;
-    REQUIRE(Original.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Original.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Original);
     WalkForward(Original, 30);
     WalkForward(Original, 60, core::Vec2{4.0f, 0.0f});
@@ -94,7 +94,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule RestartedModule;
     runtime::Runtime Restarted;
-    REQUIRE(Restarted.Initialize(MakeSampleConfig(RestartedModule)));
+    REQUIRE(Restarted.Initialize(MakeSampleConfig(), &RestartedModule));
     const core::Result<std::vector<std::string>> Dropped = Restarted.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
@@ -130,7 +130,7 @@ TEST_CASE(
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     WalkForward(Engine, 60);
     const core::Json Written = ReadSnapshot(Engine, (Folder.Path / "before.json").string());
@@ -159,7 +159,7 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     const auto FindPlayer = [&World] {
@@ -179,4 +179,34 @@ TEST_CASE(
         World.Get<physics::CharacterControllerRuntimeComponent>(FindPlayer()).State !=
         physics::CharacterMovementState::Ragdoll
     );
+}
+
+TEST_CASE(
+    "Third Person Sample: a world rebuilt before its first tick still gives the player a character",
+    "[third_person_sample][player][game_project]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Folder("plana_third_person_rebuild_before_play");
+    const std::string Snapshot = (Folder.Path / "fast_restart.json").string();
+    const auto HasCharacter = [](const runtime::Runtime& Engine) {
+        const world::World& Source = Engine.GetWorld();
+        const world::EntityId Player = Source.Find<gameplay::PlayerComponent>();
+        return Player.IsValid() && Source.Resolve(Source.Get<gameplay::PlayerComponent>(Player).Controlled).IsValid();
+    };
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Rebuilt;
+    REQUIRE(Rebuilt.Initialize(MakeSampleConfig(), &Module));
+    REQUIRE(Rebuilt.WriteFastRestart(Snapshot));
+    REQUIRE(Rebuilt.RebuildWorld());
+    REQUIRE_FALSE(HasCharacter(Rebuilt));
+    REQUIRE(Rebuilt.StepFrames(5) == 5ULL);
+    CHECK(HasCharacter(Rebuilt));
+
+    games::third_person_sample::ThirdPersonSampleModule RestartedModule;
+    runtime::Runtime Restarted;
+    REQUIRE(Restarted.Initialize(MakeSampleConfig(), &RestartedModule));
+    REQUIRE(Restarted.LoadFastRestart(Snapshot));
+    REQUIRE(Restarted.StepFrames(5) == 5ULL);
+    CHECK(HasCharacter(Restarted));
 }

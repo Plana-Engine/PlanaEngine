@@ -227,6 +227,22 @@ TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks 
     CHECK(Test.Laid(Lines).LineCount == 3u);
 }
 
+TEST_CASE("Hangul words stay whole on one line, and a word wider than the line is cut", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"one": "공격력", "two": "공격력 증가", "long": "공격력증가속도"})");
+    const world::EntityId One = Test.SpawnText("one");
+    Test.Update();
+    const f32 WordWidth = Test.Laid(One).SizePixels.x;
+    const world::EntityId Two = Test.SpawnText("two", WordWidth * 1.5f);
+    const world::EntityId Long = Test.SpawnText("long", WordWidth * 1.5f);
+    Test.Update();
+
+    CHECK(Test.Laid(Two).LineCount == 2u);
+    CHECK(Test.Laid(Two).SizePixels.x == Approx(WordWidth));
+    CHECK(Test.Laid(Long).LineCount == 2u);
+    CHECK(Test.Laid(Long).SizePixels.x > WordWidth);
+}
+
 TEST_CASE("TextLayout aligns lines left, center and right", "[ui][text]") {
     TextTestWorld Test;
     Test.SetStrings(R"({"score": "점수 1,234"})");
@@ -327,6 +343,49 @@ TEST_CASE(
     CHECK(std::ranges::distance(Row.begin(), Inside) <= 9);
     CHECK(std::ranges::is_sorted(Row.begin(), Inside));
     CHECK(Row.front() < 32u);
+}
+
+TEST_CASE("A text shown in part keeps the place of its letters", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"line": "가나다라"})");
+    const world::EntityId Label = Test.SpawnText("line");
+    const auto DrawAt = [&](f32 VisibleRatio) {
+        Test.Entities().Get<ui::TextLayoutComponent>(Label).VisibleRatio = VisibleRatio;
+        Test.Update();
+        return Test.Ui.GetDrawList().Vertices;
+    };
+    const std::vector<core::UiVertex> Whole = DrawAt(1.0f);
+    const std::vector<core::UiVertex> Half = DrawAt(0.5f);
+    REQUIRE(Whole.size() == 16u);
+    REQUIRE(Half.size() == 8u);
+    CHECK(Half.front().Position == Whole.front().Position);
+    CHECK(Half.back().Position == Whole[7].Position);
+    CHECK(DrawAt(0.0f).empty());
+}
+
+TEST_CASE("Large text takes a finer glyph than small text and is as wide for its size", "[ui][text]") {
+    TextTestWorld Test;
+    const std::vector<core::Json> Files{ParseJson(
+        R"({"palette": {"ink": [1, 1, 1, 1]}, "text_styles": {"body": {"size_pixels": 32, "color": "ink"},
+            "poster": {"size_pixels": 320, "color": "ink"}}})"
+    )};
+    core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
+    REQUIRE(Styles);
+    Test.Entities().SetResource(std::move(*Styles));
+    Test.SetStrings(R"({"label": "가"})");
+    const auto GlyphOf = [&Test](core::StringId Style) {
+        const world::EntityId Label = Test.SpawnText("label");
+        Test.Entities().Get<ui::TextComponent>(Label).Style = Style;
+        Test.Update();
+        REQUIRE(Test.Laid(Label).Glyphs.size() == 1u);
+        return Test.Laid(Label).Glyphs.front();
+    };
+    const core::UiQuad Small = GlyphOf("body"_id);
+    const core::UiQuad Large = GlyphOf("poster"_id);
+    CHECK((Large.UvMax.x - Large.UvMin.x) > (Small.UvMax.x - Small.UvMin.x) * 2.0f);
+    const f32 SmallInk = Small.Size.x - (2.0f * 8.0f * 32.0f / 48.0f);
+    const f32 LargeInk = Large.Size.x - (2.0f * 8.0f * 320.0f / 192.0f);
+    CHECK(std::abs(LargeInk - (SmallInk * 10.0f)) < 20.0f);
 }
 
 TEST_CASE("A Text node lays out no children and its text draws over its background", "[ui][text]") {

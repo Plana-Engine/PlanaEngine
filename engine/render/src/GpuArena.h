@@ -56,8 +56,8 @@ struct ArenaDescription {
     const char* DebugName = "";
 };
 
-// A GPU buffer that many meshes share. It moves to a larger buffer when it is full, so read its handle and
-// index again in every frame.
+// A GPU buffer that many meshes or particle emitters share. It moves to a larger buffer when it is full, so read its
+// handle and index again in every frame.
 class GpuArena {
 public:
     explicit GpuArena(const ArenaDescription& InDescription)
@@ -73,6 +73,7 @@ public:
     // The caller waits until the GPU no longer reads the range.
     void Free(ArenaRange Range) {
         Ranges.Free(Range);
+        ++Revision;
     }
     // Allocates a range for the elements in Bytes and fills it. Leaves OutRange empty when it fails.
     [[nodiscard]] bool Upload(rhi::Device& Device, std::span<const std::byte> Bytes, ArenaRange& OutRange);
@@ -80,8 +81,15 @@ public:
     [[nodiscard]] GraphBuffer& GetBuffer() noexcept {
         return Buffer;
     }
+    [[nodiscard]] const GraphBuffer& GetBuffer() const noexcept {
+        return Buffer;
+    }
     [[nodiscard]] const RangeAllocator& GetRanges() const noexcept {
         return Ranges;
+    }
+    // Changes when an address inside the buffer may no longer hold what it held: the buffer moved or a range was freed.
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
     }
 
 private:
@@ -91,6 +99,7 @@ private:
     ArenaDescription Description;
     RangeAllocator Ranges;
     GraphBuffer Buffer;
+    u64 Revision = 0;
 };
 
 }  // namespace plana::render

@@ -9,6 +9,7 @@ struct ObjectFrame {
     core::Mat4 PreviousCameraRelativeModel{1.0f};
     core::Vec3 RootCameraRelative{0.0f};
     f32 MaxScale = 0.0f;
+    MeshWinding Winding = MeshWinding::AsCooked;
 };
 
 ObjectFrame MakeObjectFrame(
@@ -24,6 +25,8 @@ ObjectFrame MakeObjectFrame(
     const f32 ScaleY = glm::length(core::Vec3{Frame.CameraRelativeModel[1]});
     const f32 ScaleZ = glm::length(core::Vec3{Frame.CameraRelativeModel[2]});
     Frame.MaxScale = std::max({ScaleX, ScaleY, ScaleZ, 0.001f});
+    const bool Mirrored = glm::determinant(core::Mat3{Frame.CameraRelativeModel}) < 0.0f;
+    Frame.Winding = Mirrored ? MeshWinding::Reversed : MeshWinding::AsCooked;
     return Frame;
 }
 
@@ -57,17 +60,19 @@ u32 ChooseSliceLod(
     const RenderObject& Object,
     const GpuSubmeshDrawSlice& Slice,
     const ObjectFrame& Frame,
-    const SliceBounds& Bounds
+    const SliceBounds& Bounds,
+    const CameraData& Camera,
+    f32 ViewHeightPixels
 ) {
     if (Object.ForcedLodLevel >= 0) {
         return std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
     }
-    if (Slice.LodCount > 1u) {
-        const f32 LodDistance =
-            Object.HasSkinning ? glm::length(Frame.RootCameraRelative) : MeshLodDistance(Bounds.Center, Bounds.Radius);
-        return SelectMeshLod(LodDistance, Object.LodBias, Slice.LodCount);
-    }
-    return 0u;
+    const f32 PixelM =
+        PixelSizeM(Camera.ComputeViewShape(), ViewHeightPixels, MeshLodDistance(Bounds.Center, Bounds.Radius));
+    return SelectMeshLod(
+        std::span(Slice.Lods).first(Slice.LodCount),
+        PixelM / (std::max(0.1f, Object.LodBias) * Frame.MaxScale)
+    );
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
@@ -79,6 +84,7 @@ u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Sl
         InstanceFlags |= interop::InstanceFlagOverrideShading |
             ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
     }
+    InstanceFlags |= Object.SourceOfLight ? interop::InstanceFlagLightSource : 0u;
     InstanceFlags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
     InstanceFlags |= Slice.AlphaBlend ? interop::InstanceFlagAlphaBlend : 0u;
     if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
@@ -127,9 +133,15 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
     return Flags;
 }
 
-bool ShowsThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
-    return Shading.IsToon && Shading.IsEyeOrBrow() && Settings.SeeThroughEnabled &&
-        (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u;
+f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
+    if (!Shading.IsToon || !Settings.SeeThroughEnabled ||
+        (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) != 0u) {
+        return 0.0f;
+    }
+    if (Shading.PartRole == asset::MaterialPartRole::Eye) {
+        return Settings.SeeThroughEyeOpacity;
+    }
+    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.SeeThroughBrowOpacity : 0.0f;
 }
 
 // Every part of one character gets the same id, so a toon receiver can tell its own casters from the rest.
@@ -190,6 +202,8 @@ GpuInstanceData MakeSliceInstance(
     Instance.TintColor = Object.TintColor;
     Instance.ShaderParams = Object.ShaderParams;
     Instance.UvScale = Object.UvScale;
+    Instance.EmissionScale = Object.EmissionScale;
+    Instance.SourceOfLight = Object.SourceOfLight.value_or(Instance.SourceOfLight);
     Instance.FirstIndex = Slice.Lods[Lod].FirstIndex;
     Instance.IndexCount = Slice.Lods[Lod].IndexCount;
     Instance.BaseVertex = Slice.BaseVertex;
@@ -277,9 +291,10 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     RenderMeshKind Mesh,
     bool Checker,
     const std::string& MaterialPath,
+    MeshWinding Winding,
     bool WaitForAssetLoad
 ) {
-    GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker);
+    GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker, Winding);
     if (!MaterialPath.empty() && Assets != nullptr) {
         Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, MaterialPath, WaitForAssetLoad);
         Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
@@ -288,19 +303,24 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     return Slice;
 }
 
-std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(const RenderObject& Object) {
+std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(
+    const RenderObject& Object,
+    MeshWinding Winding
+) {
     std::vector<GpuSubmeshDrawSlice> Slices;
     if (Object.CookedMeshPath.empty() || Assets == nullptr) {
         Slices.push_back(ResolveProceduralSlice(
             Object.MeshKind,
             Object.UseBindlessChecker,
             Object.MaterialOverridePath,
+            Winding,
             Object.WaitForAssetLoad
         ));
     } else if (!AssetCache.ResolveCookedMesh(
                    *Assets,
                    Object.CookedMeshPath,
                    Object.MaterialOverridePath,
+                   Winding,
                    Object.WaitForAssetLoad,
                    Slices
                )) {
@@ -391,7 +411,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .Morphs = std::nullopt,
         .ShadowCharacterId = std::nullopt,
     };
-    const std::vector<GpuSubmeshDrawSlice> Slices = ResolveObjectSlices(Object);
+    const std::vector<GpuSubmeshDrawSlice> Slices = ResolveObjectSlices(Object, Prepared.Frame.Winding);
     for (usize SliceIndex = 0; SliceIndex < Slices.size(); ++SliceIndex) {
         AppendSliceInstance(F, Prepared, Slices[SliceIndex], SliceIndex);
     }
@@ -407,7 +427,7 @@ void Renderer::ImplState::AppendSliceInstance(
     const ObjectFrame& Frame = Prepared.Frame;
     const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
     const SliceBounds Bounds = ComputeSliceBounds(Object, Slice, Frame);
-    const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds);
+    const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds, F.Camera, F.ViewSize.y);
     const u32 IndexCount = Slice.Lods[Lod].IndexCount;
     if (IndexCount == 0u) {
         return;
@@ -422,12 +442,15 @@ void Renderer::ImplState::AppendSliceInstance(
     if (!Prepared.ShadowCharacterId && (Shading.IsToon || Object.CharacterEntityId.has_value())) {
         Prepared.ShadowCharacterId = AssignShadowCharacterId(F, Object);
     }
+    if (Prepared.ShadowCharacterId || AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex)) {
+        Flags |= interop::InstanceFlagShadedCaster;
+    }
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
         static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.BoneMatrices.size();
     const bool UseSkinning = HasPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
     ActiveMorphRange Morphs{};
-    if (Slice.MorphTargetCount > 0u && Lod < 2u) {
+    if (Slice.MorphTargetCount > 0u) {
         if (!Prepared.Morphs) {
             Prepared.Morphs = AppendObjectMorphChannels(F, Object, Slice.MorphTargetCount);
         }
@@ -462,11 +485,14 @@ void Renderer::ImplState::AppendSliceInstance(
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
             .DoubleSided = Slice.DoubleSided,
+            .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
+                (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
+            .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
+            .Toon = Shading.IsToon,
             .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
-        },
-        ShowsThroughHair(Shading, ToonShading)
+        }
     );
     if (std::ranges::binary_search(SelectedEntityIds, Object.EntityId)) {
         F.SelectedDraws.push_back(
@@ -482,7 +508,7 @@ void Renderer::ImplState::AppendSliceInstance(
 }
 
 // The GPU culls and draws ordinary opaque instances. The rest is culled here and drawn one by one.
-void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw, bool ShowThroughHair) const {
+void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const {
     const GpuInstanceData& Instance = F.CpuInstances[Draw.InstanceIndex];
     if (ActiveScene.PostProcess.GpuCullingEnabled && !IsSphereInCpuFrustum(F.CameraPlanes, Instance.BoundingSphere)) {
         return;
@@ -492,7 +518,10 @@ void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw
     } else if (!Draw.CustomShaderPath.empty()) {
         F.CustomOpaqueDraws.push_back(Draw);
     }
-    if (ShowThroughHair) {
+    if (Draw.OpaqueFacePart) {
+        F.FaceDepthDraws.push_back(Draw);
+    }
+    if (Draw.SeeThroughOpacity > 0.0f) {
         F.SeeThroughDraws.push_back(Draw);
     }
 }

@@ -24,19 +24,8 @@ struct TurnAroundDescription {
     f32 ContactHeightM = 0.07f;
     f32 StrideReturnSec = 0.25f;
 
-    std::vector<std::string> StandingClips;
-    core::Degrees StandingMinAngleDeg{60.0f};
-    f32 StandingPlaybackScale = 1.2f;
-    f32 StandingFollowDegPerSec = 360.0f;
-    core::Degrees StandingMaxTwistDeg{60.0f};
-    f32 StandingReturnHalfLifeSec = 0.08f;
-
-    core::Degrees RunningHipsMaxTurnDeg{0.0f};
-    f32 RunningHipsStartSpeedMps = 1.8f;
-    f32 RunningHipsFullSpeedMps = 3.0f;
-
     [[nodiscard]] bool IsEnabled() const noexcept {
-        return !Clips.empty() || !StandingClips.empty();
+        return !Clips.empty();
     }
 };
 
@@ -45,18 +34,9 @@ struct TurnAroundState {
     i32 ClipIndex = -1;
     f32 StartTimeSec = 0.0f;
     f32 ElapsedSec = 0.0f;
-    f32 DurationSec = 0.0f;
-    bool Standing = false;
     f32 StartYawRad = 0.0f;
     f32 TurnYawRad = 0.0f;
     bool OwnsTransition = false;
-};
-
-// Where the hips point while they do not follow the facing: standing until a step, running toward the move.
-struct StanceState {
-    bool Held = false;
-    bool Stepped = false;
-    f32 YawRad = 0.0f;
 };
 
 struct FootPoseFeature {

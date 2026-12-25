@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -153,9 +152,9 @@ struct LocomotionInputRuntimeComponent {
     f32 LocomotionSpeedMps = 0.0f;
     core::Vec2 LocalMoveVelocityXzMps{0.0f, 0.0f};
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
-    // Turn left (+) to the facing the character was asked for. Empty: it turns toward its move.
-    std::optional<core::Radians> LocalFacingYawRad;
     core::GroundMoveLimits LocalMoveLimits{};
+    // How far moving ground, a lift or a platform, has carried the entity so far.
+    core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
     bool Crouching = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

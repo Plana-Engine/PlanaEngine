@@ -28,8 +28,10 @@
 #include "plana/core/Assert.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
@@ -41,14 +43,17 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/AssetCooking.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -91,27 +96,53 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
 
 [[nodiscard]] core::Result<void> CheckPrefabFile(
     const world::World& Source,
+    const platform::VirtualFileSystem& Files,
     std::string_view Path,
     const core::Json& Root
 ) {
     if (!IsPrefabFile(Path)) {
         return {};
     }
-    if (const auto Read = world::ReadPrefabJson(Source, core::PrefabPath(Path), Root); !Read) {
+    if (const auto Read = world::ReadPrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), Root); !Read) {
         return core::Fail(Read.error().WithContext(std::format("prefab '{}'", Path)));
     }
     return {};
 }
 
-[[nodiscard]] core::Result<void> RefreshCachedPrefab(
-    world::World& Target,
+// The text of a scene file. An open variant is edited as a whole, with the parts of its base prefab in the text.
+[[nodiscard]] core::Result<std::string> FillInSceneText(
+    const world::World& Source,
+    const platform::VirtualFileSystem& Files,
     std::string_view Path,
-    const core::Json& Root
+    std::string Text
 ) {
-    if (!IsPrefabFile(Path) || !Target.GetPrefabs().Contains(Path)) {
-        return {};
+    const core::Result<core::Json> Root =
+        IsPrefabFile(Path) ? core::Json::Parse(Text) : core::Result<core::Json>(core::Json{});
+    if (!Root || !world::IsPrefabVariantFile(*Root)) {
+        return Text;
     }
-    return Target.GetPrefabs().Reload(Target, core::PrefabPath(Path), Root);
+    core::Result<core::Json> Whole =
+        world::ReadWholePrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), *Root);
+    if (!Whole) {
+        return core::Fail(std::move(Whole).error().WithContext(std::format("prefab '{}'", Path)));
+    }
+    return core::ToCanonicalJsonText(*Whole);
+}
+
+[[nodiscard]] core::Result<std::string> ReadSceneText(
+    const world::World& Source,
+    const platform::VirtualFileSystem& Files,
+    std::string_view Path
+) {
+    core::Result<std::string> Text = Files.ReadText(Path);
+    return Text ? FillInSceneText(Source, Files, Path, *std::move(Text)) : std::move(Text);
+}
+
+void RecordPlaceInScene(const world::World& Source, world::EntityId Entity, world::SceneEditSet& OutEdits) {
+    static const std::vector<std::string> Parent{"parent"};
+    static const std::vector<std::string> Placement{"position", "rotation", "scale"};
+    OutEdits.RecordFields(Source, Entity, "ChildOf", Parent);
+    OutEdits.RecordFields(Source, Entity, "Transform", Placement);
 }
 
 [[nodiscard]] world::EntityId FindAuthoredRoot(const world::World& Source) {
@@ -139,6 +170,7 @@ template <typename FormatTraits>
         .Kind = FormatTraits::Name,
         .TakeNewlyReadPaths =
             [&Library] {
+                Library.ReadAppearedFiles();
                 return Library.TakeNewlyReadPaths();
             },
         .Contains =
@@ -152,24 +184,6 @@ template <typename FormatTraits>
     };
 }
 
-[[nodiscard]] HotReloadLibrary MakeHotReloadLibrary(world::World& TargetWorld) {
-    return {
-        .Kind = "Prefab",
-        .TakeNewlyReadPaths =
-            [&TargetWorld] {
-                return TargetWorld.GetPrefabs().TakeNewlyReadPaths();
-            },
-        .Contains =
-            [&TargetWorld](std::string_view Path) {
-                return TargetWorld.GetPrefabs().Contains(Path);
-            },
-        .Reload =
-            [&TargetWorld](std::string_view Path, const core::Json& Root) {
-                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(Path), Root);
-            },
-    };
-}
-
 struct SceneFile {
     core::Json Root;
     std::string Text;
@@ -177,10 +191,11 @@ struct SceneFile {
 };
 
 [[nodiscard]] core::Result<SceneFile> ReadSceneFile(
+    const world::World& Source,
     const platform::VirtualFileSystem& Files,
     std::string_view LogicalOrPhysicalPath
 ) {
-    core::Result<std::string> Text = Files.ReadText(LogicalOrPhysicalPath);
+    core::Result<std::string> Text = ReadSceneText(Source, Files, LogicalOrPhysicalPath);
     if (!Text) {
         return core::Fail(std::move(Text).error().WithContext("scene"));
     }
@@ -198,23 +213,6 @@ struct SceneFile {
         };
     }
     return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
-}
-
-template <typename RequestType, typename DescribeFunction>
-[[nodiscard]] std::optional<RequestType> TakeLastRequest(world::World& Source, DescribeFunction&& Describe) {
-    std::vector<RequestType> Requests = Source.TakeRequests<RequestType>();
-    if (Requests.empty()) {
-        return std::nullopt;
-    }
-    if (Requests.size() > 1) {
-        PLANA_LOG_WARN(
-            "{} {}s in one tick; the last one ({}) wins",
-            Requests.size(),
-            RequestType::DescribeType().Name,
-            Describe(Requests.back())
-        );
-    }
-    return std::move(Requests.back());
 }
 
 [[nodiscard]] std::vector<world::EntityId> CollectCoveredEntities(
@@ -302,6 +300,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
         State->Current = Save.GameState;
+        State->Pause = Save.GamePause;
     }
     TargetWorld.SyncTransforms();
 }
@@ -320,7 +319,7 @@ core::Result<std::string> Runtime::CookNavigation() {
         !(Scene.starts_with("engine://") || Scene.starts_with("game://"))) {
         return core::Fail(core::ErrorCode::Refused, "navigation_bake needs a non-local engine or game scene");
     }
-    const auto* Mesh = Self->Navigation.TryGetMesh();
+    const auto* Mesh = std::as_const(Self->ActiveWorld).TryGetResource<navigation::NavigationState>()->TryGetMesh();
     if (Mesh == nullptr) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -348,7 +347,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneFile(
     std::string_view LogicalOrPhysicalPath,
     const gameplay::SaveGameContents* Save
 ) {
-    core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, LogicalOrPhysicalPath);
+    core::Result<SceneFile> File = ReadSceneFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath);
     if (!File) {
         return core::Fail(std::move(File).error());
     }
@@ -363,7 +362,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneFile(
             Self->ParticleEdits.erase(Edit);
         }
     }
-    return ReplaceWorldFromSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
+    return ReplaceWorldFromSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save, {});
 }
 
 core::Result<void> Runtime::ReplaceWorldFromSceneJson(
@@ -371,15 +370,14 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
     const core::Json& Root,
     std::string Text,
     const gameplay::SaveGameContents* Save,
-    const core::Json& InstanceEdits
+    const world::SceneEditSet& InstanceEdits
 ) {
-    if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, LogicalPath, Root); !Valid) {
+    if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, Self->Vfs, LogicalPath, Root); !Valid) {
         return Valid;
     }
-    if (core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root); !Loaded) {
+    if (core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root, InstanceEdits); !Loaded) {
         return Loaded;
     }
-    core::Result<void> Edited = world::ApplyInstanceEdits(Self->ActiveWorld, InstanceEdits);
     if (IsPrefabFile(LogicalPath)) {
         const std::vector<world::EntityId> Parts =
             Self->ActiveWorld.CollectWithDescendants(FindAuthoredRoot(Self->ActiveWorld));
@@ -410,7 +408,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
     const auto Cooked = NavigationPath(LogicalPath, TryGetGameModule());
     if (Self->Vfs.Exists(Cooked)) {
         if (auto Bytes = Self->Vfs.ReadBytes(Cooked)) {
-            Self->Navigation.SetCookedTiles(std::move(*Bytes));
+            Self->ActiveWorld.TryGetResource<navigation::NavigationState>()->SetCookedTiles(std::move(*Bytes));
         }
     }
     if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
@@ -418,12 +416,15 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
         if (!Physical.empty()) {
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
+        for (const core::PrefabPath& Base : Self->ListBasesOfOpenPrefab()) {
+            WatchForHotReload(Self->Watcher, Base.GetPath(), Self->Vfs.LooseFilePath(Base.GetPath()));
+        }
     }
     for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
         JoinPlayer(Self->ActiveWorld, Slot);
     }
     CheckSceneGameModuleRequirement();
-    return Edited;
+    return {};
 }
 
 core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
@@ -441,14 +442,18 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     }
 
     core::Result<SceneFileForEdits> File = Self->ReadSceneFileForEdits(LogicalPath);
+    if (!File && LogicalPath == LeftScene) {
+        PLANA_LOG_WARN("The scene goes on as its file was last read: {}", File.error().Message);
+        File = Self->ReadSceneAsLastRead();
+    }
     if (!File) {
         return core::Fail(std::move(File).error());
     }
     world::SceneEditSet LeftEdits = Self->SceneEdits;
-    if (core::Result<void> Loaded =
-            ReplaceWorldFromSceneJson(LogicalPath, File->Root, File->Text, Edits.IsEmpty() ? Save : nullptr);
-        !Loaded) {
-        return core::Fail(std::move(Loaded).error());
+    core::Result<std::vector<core::Uuid>> Skipped =
+        ReplaceWorldFromEditedScene(LogicalPath, *std::move(File), std::move(Edits), Save);
+    if (!Skipped) {
+        return Skipped;
     }
     if (LogicalPath != LeftScene) {
         if (Self->PlayStart.Started && LeftScene == Self->PlayStart.ScenePath) {
@@ -460,13 +465,13 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     if (EntersPlayStartScene) {
         Self->PlayStart.SceneEdits.Clear();
     }
-    return PutEditsOnLoadedScene(LogicalPath, *std::move(File), std::move(Edits), Save);
+    return Skipped;
 }
 
 core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneFileForEdits(std::string_view LogicalPath) const {
     std::string Text;
     if (!LogicalPath.empty()) {
-        core::Result<std::string> Read = Vfs.ReadText(LogicalPath);
+        core::Result<std::string> Read = ReadSceneText(ActiveWorld, Vfs, LogicalPath);
         if (!Read) {
             return core::Fail(std::move(Read).error().WithContext("scene"));
         }
@@ -479,72 +484,78 @@ core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneFileForEdits(st
     return SceneFileForEdits{.Root = *std::move(Root), .Text = std::move(Text)};
 }
 
-core::Result<std::vector<core::Uuid>> Runtime::PutEditsOnLoadedScene(
+core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneAsLastRead() const {
+    core::Result<core::Json> Root = SceneRootForEdits(WatchedSceneLogicalPath, LastLoadedSceneText);
+    if (!Root) {
+        return core::Fail(std::move(Root).error());
+    }
+    return SceneFileForEdits{.Root = *std::move(Root), .Text = LastLoadedSceneText};
+}
+
+core::Result<std::vector<core::Uuid>> Runtime::ReplaceWorldFromEditedScene(
     std::string_view LogicalPath,
     SceneFileForEdits File,
     world::SceneEditSet Edits,
     const gameplay::SaveGameContents* Save
 ) {
-    if (Edits.IsEmpty()) {
-        return std::vector<core::Uuid>{};
+    world::EditedScene Edited = world::PutEditsIntoScene(Self->ActiveWorld, Self->Vfs, std::move(File.Root), Edits);
+    if (core::Result<void> Loaded =
+            ReplaceWorldFromSceneJson(LogicalPath, Edited.Scene, std::move(File.Text), Save, Edited.InstanceEdits);
+        !Loaded) {
+        return core::Fail(
+            Edits.IsEmpty() ? std::move(Loaded).error()
+                            : std::move(Loaded).error().WithContext("scene with its unsaved edits")
+        );
     }
-    // Which edits belong to a prefab instance is known only once the scene is in the world.
-    world::SceneEditSet SceneFileEdits = Edits;
-    const core::Json InstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, SceneFileEdits);
-    std::vector<core::Uuid> Skipped = SceneFileEdits.ApplyTo(File.Root);
-    core::Result<void> Loaded =
-        ReplaceWorldFromSceneJson(LogicalPath, File.Root, std::move(File.Text), Save, InstanceEdits);
     Self->SceneEdits = std::move(Edits);
-    if (!Loaded) {
-        return core::Fail(std::move(Loaded).error().WithContext("scene with its unsaved edits"));
-    }
-    return Skipped;
+    return std::move(Edited.Skipped);
 }
 
 core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithEdits(
     std::string_view LogicalPath,
     world::SceneEditSet Edits
 ) {
-    if (LogicalPath.empty()) {
-        ClearWorldScene();
+    core::Result<SceneFileForEdits> File = SceneFileForEdits{.Root = MakeEmptyScene({}, {}), .Text = {}};
+    if (!LogicalPath.empty()) {
+        File = Self->ReadSceneFileForEdits(LogicalPath);
     }
-    core::Result<SceneFileForEdits> File = Self->ReadSceneFileForEdits(LogicalPath);
     if (!File) {
         return core::Fail(std::move(File).error());
     }
-    if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(LogicalPath, File->Root, File->Text); !Loaded) {
-        return core::Fail(std::move(Loaded).error());
-    }
     core::Result<std::vector<core::Uuid>> Skipped =
-        PutEditsOnLoadedScene(LogicalPath, *std::move(File), std::move(Edits), nullptr);
+        ReplaceWorldFromEditedScene(LogicalPath, *std::move(File), std::move(Edits), nullptr);
+    if (!Skipped) {
+        return Skipped;
+    }
+    StopReplay();
     ResetRuntimeSession();
     Self->PlayStart = {};
     return Skipped;
 }
 
-UnsavedScene Runtime::GetUnsavedScene() const {
-    const Impl::PlayStartState& Start = Self->PlayStart;
-    if (Start.Started && Start.ScenePath != Self->WatchedSceneLogicalPath && !Start.SceneEdits.IsEmpty()) {
-        return {.Path = Start.ScenePath, .Edits = Start.SceneEdits};
+std::vector<UnsavedScene> Runtime::ListUnsavedScenes() const {
+    std::vector<UnsavedScene> Scenes;
+    if (HasPlayLeftItsScene() && !Self->PlayStart.SceneEdits.IsEmpty()) {
+        Scenes.push_back({.Path = Self->PlayStart.ScenePath, .Edits = Self->PlayStart.SceneEdits});
     }
-    return {.Path = Self->WatchedSceneLogicalPath, .Edits = Self->SceneEdits};
+    if (!Self->SceneEdits.IsEmpty()) {
+        Scenes.push_back({.Path = Self->WatchedSceneLogicalPath, .Edits = Self->SceneEdits});
+    }
+    return Scenes;
 }
 
 void Runtime::TakeTickEndRequests() {
     world::World& Source = Self->ActiveWorld;
-    const auto SlotText = [](const auto& Request) {
-        return std::format("slot '{}'", Request.Slot.GetText());
-    };
-    if (std::optional<gameplay::SaveGameRequest> Save = TakeLastRequest<gameplay::SaveGameRequest>(Source, SlotText)) {
+    for (const gameplay::DeleteSaveRequest& Delete : Source.TakeRequests<gameplay::DeleteSaveRequest>()) {
+        Self->SaveGame.DeleteSlots.push_back(Delete.Slot);
+    }
+    if (const auto Save = Source.TakeLastRequest<gameplay::SaveGameRequest>()) {
         Self->SaveGame.SaveSlot = Save->Slot;
     }
-    if (std::optional<gameplay::LoadGameRequest> Load = TakeLastRequest<gameplay::LoadGameRequest>(Source, SlotText)) {
+    if (const auto Load = Source.TakeLastRequest<gameplay::LoadGameRequest>()) {
         Self->SaveGame.LoadSlot = Load->Slot;
     }
-    if (std::optional<gameplay::SceneLoadRequest> Load =
-            TakeLastRequest<gameplay::SceneLoadRequest>(Source, [](const gameplay::SceneLoadRequest& Request) {
-                return std::format("'{}'", Request.Path.IsSet() ? Request.Path.GetPath() : "current scene");
-            })) {
+    if (auto Load = Source.TakeLastRequest<gameplay::SceneLoadRequest>()) {
         Self->SceneLoad.Request = std::move(Load);
     }
     if (!Source.TakeRequests<gameplay::GameQuitRequest>().empty()) {
@@ -554,10 +565,7 @@ void Runtime::TakeTickEndRequests() {
             Self->GameQuitPending = true;
         }
     }
-    if (const std::optional<gameplay::LocalPlayersRequest> Players =
-            TakeLastRequest<gameplay::LocalPlayersRequest>(Source, [](const gameplay::LocalPlayersRequest& Request) {
-                return std::format("{} players", Request.Count);
-            })) {
+    if (const auto Players = Source.TakeLastRequest<gameplay::LocalPlayersRequest>()) {
         SetLocalPlayers(Players->Count);
     }
     for (gameplay::CloseScreenRequest& Request : Source.TakeRequests<gameplay::CloseScreenRequest>()) {
@@ -569,20 +577,102 @@ void Runtime::TakeTickEndRequests() {
 }
 
 void Runtime::ApplyPendingSaveGame() {
-    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.SaveSlot, std::nullopt)) {
-        if (const core::Result<void> Saved = WriteSaveSlot(*Slot); !Saved) {
-            PLANA_LOG_ERROR("SaveGameRequest for slot '{}' failed: {}", Slot->GetText(), Saved.error().Message);
+    using enum gameplay::SaveSlotOperation;
+    const PendingSaveGame Pending = std::exchange(Self->SaveGame, PendingSaveGame{});
+    // The player's files are not part of the play: a replay gets the recorded answers (RepeatSaveSlotAnswers).
+    const bool Replaying = Self->Replay.IsRunning();
+    if (!Replaying) {
+        for (const core::StringId Slot : Pending.DeleteSlots) {
+            NoteSaveSlotResult(Slot, Delete, DeleteSaveSlot(Slot));
+        }
+        if (Pending.SaveSlot.has_value()) {
+            // Saving would replace the very file the game asked to continue from.
+            const bool AlsoLoads = Pending.SaveSlot == Pending.LoadSlot;
+            NoteSaveSlotResult(
+                *Pending.SaveSlot,
+                Save,
+                AlsoLoads ? core::Fail(core::ErrorCode::Refused, "this tick also loads the slot")
+                          : WriteSaveSlot(*Pending.SaveSlot)
+            );
         }
     }
-    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.LoadSlot, std::nullopt)) {
+    if (const std::optional<core::StringId>& Slot = Pending.LoadSlot) {
         if (Self->SceneLoad.Request.has_value()) {
             PLANA_LOG_WARN("LoadGameRequest for slot '{}' drops this tick's SceneLoadRequest", Slot->GetText());
             Self->SceneLoad.Request.reset();
         }
-        if (const core::Result<void> Loaded = LoadSaveSlot(*Slot); !Loaded) {
-            PLANA_LOG_ERROR("LoadGameRequest for slot '{}' failed: {}", Slot->GetText(), Loaded.error().Message);
+        if (!Replaying) {
+            NoteSaveSlotResult(*Slot, Load, LoadSaveSlot(*Slot));
         }
     }
+}
+
+void Runtime::NoteSaveSlotResult(
+    core::StringId Slot,
+    gameplay::SaveSlotOperation Operation,
+    const core::Result<void>& Outcome
+) {
+    gameplay::SaveSlotResultMessage Result{.Slot = Slot, .Operation = Operation};
+    if (!Outcome) {
+        const core::Error& Error = Outcome.error();
+        Result.Error = Error.Message;
+        if (Error.Code == core::ErrorCode::NotFound) {
+            PLANA_LOG_INFO("{} of save slot '{}': {}", core::EnumName(Operation), Slot.GetText(), Error.Message);
+        } else {
+            PLANA_LOG_ERROR(
+                "{} of save slot '{}' failed: {}",
+                core::EnumName(Operation),
+                Slot.GetText(),
+                Error.Message
+            );
+        }
+    }
+    Self->SaveGame.Results.push_back(std::move(Result));
+}
+
+// After the tick's scene load: loading a scene empties the World's requests.
+void Runtime::AnswerSaveSlotRequests() {
+    if (Self->Replay.IsRunning()) {
+        RepeatSaveSlotAnswers();
+        return;
+    }
+    for (const gameplay::SaveSlotResultMessage& Result : std::exchange(Self->SaveGame.Results, {})) {
+        SendSaveSlotsUpdate(Result);
+    }
+}
+
+void Runtime::SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result) {
+    const gameplay::SaveSlotsUpdateRequest Update{
+        .Slots = ListSaveSlots(),
+        .AnsweredSlot = Result.Slot,
+        .Operation = Result.Operation,
+        .Error = Result.Error,
+    };
+    const core::TypeDescriptor& Type = gameplay::SaveSlotsUpdateRequest::DescribeType();
+    if (const core::Result<void> Sent = SendRecordedRequest(Type.Name, Type.ToJson(&Update, core::FieldFilter::Saved));
+        !Sent) {
+        PLANA_LOG_ERROR("The save slots were not updated: {}", Sent.error().Message);
+    }
+}
+
+std::vector<gameplay::SaveSlotItem> Runtime::ListSaveSlots() const {
+    std::vector<gameplay::SaveSlotItem> Slots;
+    for (const std::string& Path : Self->Vfs.ListFiles("save://", gameplay::SaveSlotFileSuffix)) {
+        const core::StringId Slot = gameplay::FindSlotOfSaveFile(Path);
+        const std::optional<i64> WrittenUnixSec = Self->Vfs.FindWriteTimeUnixSec(Path);
+        if (!Slot.IsEmpty() && WrittenUnixSec.has_value()) {
+            Slots.push_back({.Slot = Slot, .WrittenUnixSec = *WrittenUnixSec});
+        }
+    }
+    return Slots;
+}
+
+core::Result<void> Runtime::DeleteSaveSlot(core::StringId Slot) {
+    const core::Result<std::string> Path = gameplay::GetSaveSlotPath(Slot);
+    if (!Path) {
+        return core::Fail(Path.error());
+    }
+    return Self->Vfs.RemoveFile(*Path);
 }
 
 namespace {
@@ -667,7 +757,8 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (const core::Result<std::vector<core::Uuid>> Loaded =
             LoadSceneWithUnsavedEdits(Contents->Scene.GetPath(), &*Contents);
         !Loaded) {
-        return core::Fail(Loaded.error().WithContext(*Path));
+        // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
+        return core::Fail(core::ErrorCode::InvalidData, Loaded.error().WithContext(*Path).Message);
     }
     Self->LoadedSave = *std::move(Root);
     if (!Contents->GameState.IsEmpty()) {
@@ -677,26 +768,26 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
 }
 
 core::Result<core::Json> Runtime::SaveFastRestart() const {
-    if (GetLoadedScenePath().empty()) {
-        return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
-    }
     core::Json UnsavedTuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot, Self->Vfs);
+        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot);
         if (!Fields.IsEmpty()) {
             UnsavedTuning[Slot.Name] = std::move(Fields);
         }
     }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
+        .RandomSeed = Self->ActiveWorld.GetDeterministicSeed(),
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
+        .NewSceneName = GetLoadedScenePath().empty() ? Self->ActiveWorld.GetSceneName() : std::string{},
         .SceneEdits = Self->SceneEdits.ToJson(),
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
         .UnsavedTuning = std::move(UnsavedTuning),
         .UnsavedParticleEffects = DescribeUnsavedParticleEffects(),
+        .UnsavedMaterials = CaptureMaterialOverrides(*this),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
 }
@@ -733,7 +824,10 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     };
     world::SceneEditSet Edits = ReadEdits(Contents->Run.SceneEdits);
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
-    if (core::Result<void> Loaded = ReplaceWorldFromSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
+    if (core::Result<void> Loaded = Contents->Scene.IsSet()
+            ? ReplaceWorldFromSceneFile(Contents->Scene.GetPath(), &*Contents)
+            : ReplaceWorldFromSceneJson({}, MakeEmptyScene(Contents->Run.NewSceneName, {}), {}, &*Contents, {});
+        !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
     for (const auto& [Domain, Fields] : Contents->Run.UnsavedTuning.Members()) {
@@ -748,7 +842,11 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     for (std::string& Problem : RestoreUnsavedParticleEffects(Contents->Run.UnsavedParticleEffects)) {
         Dropped.push_back(std::move(Problem));
     }
+    for (std::string& Problem : RestoreMaterialOverrides(*this, Contents->Run.UnsavedMaterials)) {
+        Dropped.push_back(std::move(Problem));
+    }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    Self->SetRandomSeed(Contents->Run.RandomSeed);
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
         .Started = Contents->Run.Played,
@@ -760,23 +858,29 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
 }
 
 core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
-    return SwapGameModule(Self->Config.GameModule);
+    return SwapGameModule(Self->GameModule);
 }
 
 core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved) {
-    world::World Trial(Self->Config.RandomSeed);
+    world::World Trial(Self->ActiveWorld.GetDeterministicSeed());
     world::SystemScheduler TrialSystems;
     RegisterEngineComponents(Trial);
     Trial.GetPrefabs().SetFileSystem(&Self->Vfs);
     if (core::Result<void> Registered = RegisterGameAndSystems(Trial, TrialSystems, Module); !Registered) {
         return Registered;
     }
+    if (core::Result<void> Tunings = LoadTuningFiles(Trial, Self->Vfs); !Tunings) {
+        return Tunings;
+    }
     core::Result<gameplay::SaveGameContents> Contents =
         gameplay::SaveGameFromJson(std::move(Saved), Trial, gameplay::SaveScope::FastRestart);
     if (!Contents) {
         return core::Fail(std::move(Contents).error());
     }
-    const core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, Contents->Scene.GetPath());
+    if (!Contents->Scene.IsSet()) {
+        return {};
+    }
+    const core::Result<SceneFile> File = ReadSceneFile(Trial, Self->Vfs, Contents->Scene.GetPath());
     if (!File) {
         return core::Fail(File.error());
     }
@@ -797,16 +901,14 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     Self->Rewind.Keyframes.clear();
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
-    Self->Config.GameModule = Module;
+    Self->GameModule = Module;
     RegisterEngineComponents(Self->ActiveWorld);
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
     }
-    if (Self->Ui != nullptr) {
-        if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
-            Actions != nullptr) {
-            Self->Ui->SetActionNames(Actions->Names);
-        }
+    if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+        Actions != nullptr) {
+        Self->Ui->SetActionNames(Actions->Names);
     }
     return RestoreFastRestart(*std::move(Saved), "rebuilt world");
 }
@@ -821,7 +923,12 @@ void Runtime::ApplyPendingSceneLoad() {
         PLANA_LOG_ERROR("SceneLoadRequest refused: it names no scene and none is loaded");
         return;
     }
-    if (const core::Result<std::vector<core::Uuid>> Loaded = LoadSceneWithUnsavedEdits(Path, nullptr); !Loaded) {
+    const std::vector<world::GameResourceSetter> KeptResources = Self->ActiveWorld.CopyResourcesKeptAcrossScenes();
+    const core::Result<std::vector<core::Uuid>> Loaded = LoadSceneWithUnsavedEdits(Path, nullptr);
+    for (const world::GameResourceSetter& Set : KeptResources) {
+        Set(Self->ActiveWorld);
+    }
+    if (!Loaded) {
         PLANA_LOG_ERROR("SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
         return;
     }
@@ -868,8 +975,7 @@ void Runtime::SetLocalPlayers(u32 Count) {
 
 void Runtime::CheckSceneGameModuleRequirement() {
     const std::string& Required = Self->ActiveWorld.GetRequiredGameModule();
-    const std::string_view Active =
-        (Self->Config.GameModule != nullptr) ? Self->Config.GameModule->GetName() : std::string_view{};
+    const std::string_view Active = (Self->GameModule != nullptr) ? Self->GameModule->GetName() : std::string_view{};
     const bool Mismatch = !Required.empty() && Required != Active;
     if (Mismatch && !Self->SceneGameModuleMismatch) {
         PLANA_LOG_WARN(
@@ -892,14 +998,20 @@ core::Result<core::Json> Runtime::Impl::SceneRootForEdits(std::string_view Scene
     if (!Root) {
         return core::Fail(
             std::move(Root).error().WithContext(
-                std::format("scene file '{}' is no longer valid JSON; fix or reload it first", ScenePath)
+                std::format(
+                    "scene file '{}' is no longer valid JSON; fix it, or save the scene under another name",
+                    ScenePath
+                )
             )
         );
     }
     if (!Root->IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("scene file '{}' is no longer a JSON object; fix or reload it first", ScenePath)
+            std::format(
+                "scene file '{}' is no longer a JSON object; fix it, or save the scene under another name",
+                ScenePath
+            )
         );
     }
     if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(ActiveWorld, *Root); !Resolved) {
@@ -912,12 +1024,12 @@ core::Result<core::Json> Runtime::ReadLoadedSceneFile() const {
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     std::string LoadedText;
     if (!LoadedPath.empty()) {
-        core::Result<std::string> BaseText = Self->Vfs.ReadText(LoadedPath);
+        core::Result<std::string> BaseText = ReadSceneText(Self->ActiveWorld, Self->Vfs, LoadedPath);
         if (!BaseText) {
             return core::Fail(
                 BaseText.error().Code,
                 std::format(
-                    "loaded scene file can no longer be read ({}); restore or reload it first",
+                    "loaded scene file can no longer be read ({}); restore it, or save the scene under another name",
                     BaseText.error().Message
                 )
             );
@@ -946,19 +1058,18 @@ core::Result<std::vector<core::Uuid>> Runtime::ListSavedWith(std::span<const cor
 }
 
 // A prefab file just saved reloaded its instances over the edits of them that are still unsaved.
-core::Result<void> Runtime::ReapplyInstanceEdits(const core::Json& InstanceEdits) {
-    core::Json Kept = core::Json::MakeObject();
-    for (const auto& [UuidText, Edits] : InstanceEdits.Members()) {
-        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
-            Id.has_value() && !Self->ActiveWorld.FindEntityByUuid(*Id).IsValid()) {
+core::Result<void> Runtime::ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits) {
+    world::SceneEditSet Kept;
+    for (const auto& [Id, Edits] : InstanceEdits.GetEntityEdits()) {
+        if (!Self->ActiveWorld.FindEntityByUuid(Id).IsValid()) {
             PLANA_LOG_WARN(
                 "The unsaved changes of entity {} are gone: the prefab saved now has no such entity",
-                UuidText
+                Id.ToString()
             );
-            Self->SceneEdits.RecordDiscarded(*Id);
+            Self->SceneEdits.RecordDiscarded(Id);
             continue;
         }
-        Kept[UuidText] = Edits;
+        Kept.SetEntityEdits(Id, Edits);
     }
     if (core::Result<void> Applied = world::ApplyInstanceEdits(Self->ActiveWorld, Kept); !Applied) {
         return Applied;
@@ -967,21 +1078,55 @@ core::Result<void> Runtime::ReapplyInstanceEdits(const core::Json& InstanceEdits
     return {};
 }
 
-core::Result<void> Runtime::WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs) {
+core::Result<std::vector<core::Uuid>> Runtime::Impl::ReloadPrefab(
+    const core::PrefabPath& Path,
+    const core::Json& Root
+) {
+    std::vector<world::EntityId> Lifted;
+    if (core::Result<void> Reloaded = ActiveWorld.GetPrefabs().Reload(ActiveWorld, Path, Root, &Lifted); !Reloaded) {
+        return core::Fail(std::move(Reloaded).error());
+    }
+    std::vector<core::Uuid> Moved;
+    for (const world::EntityId Entity : Lifted) {
+        RecordPlaceInScene(ActiveWorld, Entity, SceneEdits);
+        Moved.push_back(ActiveWorld.GetUuid(Entity));
+        PLANA_LOG_WARN(
+            "Entity {} hung under a part that prefab '{}' no longer has, so it is under the part above now",
+            Moved.back().ToString(),
+            Path.GetPath()
+        );
+    }
+    return Moved;
+}
+
+core::Result<void> Runtime::Impl::RefreshCachedPrefab(std::string_view Path, const core::Json& Root) {
+    if (!ActiveWorld.GetPrefabs().Contains(Path)) {
+        return {};
+    }
+    const core::Result<std::vector<core::Uuid>> Reloaded = ReloadPrefab(core::PrefabPath(core::PathText{Path}), Root);
+    return Reloaded ? core::Result<void>{} : core::Fail(Reloaded.error());
+}
+
+core::Result<void> Runtime::ReloadPrefab(const core::PrefabPath& Path, const core::Json& Root) {
+    const core::Result<std::vector<core::Uuid>> Reloaded = Self->ReloadPrefab(Path, Root);
+    return Reloaded ? core::Result<void>{} : core::Fail(Reloaded.error());
+}
+
+core::Result<std::vector<core::Uuid>> Runtime::WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs) {
+    std::vector<core::Uuid> Moved;
     for (world::PrefabPatchBack& Patch : Prefabs) {
-        world::SceneSerializer::ToFileForm(Self->ActiveWorld, Patch.NewFile);
         if (core::Result<void> Written =
                 Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
             !Written) {
             return core::Fail(std::move(Written).error().WithContext("prefab"));
         }
-        if (core::Result<void> Reloaded =
-                Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
-            !Reloaded) {
-            return Reloaded;
+        core::Result<std::vector<core::Uuid>> Reloaded = Self->ReloadPrefab(Patch.Prefab, Patch.NewFile);
+        if (!Reloaded) {
+            return core::Fail(std::move(Reloaded).error());
         }
+        Moved.insert(Moved.end(), Reloaded->begin(), Reloaded->end());
     }
-    return {};
+    return Moved;
 }
 
 bool Runtime::IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const {
@@ -1001,6 +1146,9 @@ core::Result<void> Runtime::SaveScene(
         return SaveParticleEffect(Self->WatchedSceneLogicalPath, LogicalOrPhysicalPath);
     }
     core::Result<core::Json> Read = ReadLoadedSceneFile();
+    if (!Read && !IsLoadedSceneFile(LogicalOrPhysicalPath)) {
+        Read = Self->SceneRootForEdits(Self->WatchedSceneLogicalPath, Self->LastLoadedSceneText);
+    }
     if (!Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -1027,9 +1175,16 @@ core::Result<void> Runtime::SaveScene(
     for (const core::Uuid& Id : SavedIds) {
         Unsaved.SetEntityEdits(Id, {});
     }
-    const core::Json UnsavedInInstances = world::TakeInstanceEdits(Self->ActiveWorld, Unsaved);
-    if (core::Result<void> Written = WritePrefabFiles(Prefabs); !Written) {
-        return Written;
+    const world::SceneEditSet UnsavedInInstances = world::TakeInstanceEdits(Self->ActiveWorld, Self->Vfs, Unsaved);
+    const core::Result<std::vector<core::Uuid>> Moved = WritePrefabFiles(Prefabs);
+    if (!Moved) {
+        return core::Fail(Moved.error());
+    }
+    for (const core::Uuid& Id : *Moved) {
+        if (OnlyEntities.empty() || std::ranges::contains(SavedIds, Id)) {
+            RecordPlaceInScene(Self->ActiveWorld, Self->ActiveWorld.FindEntityByUuid(Id), SceneOnlyEdits);
+            SavedIds.push_back(Id);
+        }
     }
     for (const core::Uuid& Id : SavedIds) {
         const world::SceneEditSet::EntityEdits* const Left = SceneOnlyEdits.FindEntityEdits(Id);
@@ -1043,15 +1198,36 @@ core::Result<void> Runtime::SaveScene(
     }
 
     std::vector<core::Uuid> Skipped = SceneOnlyEdits.ApplyTo(Root);
-    world::SceneSerializer::ToFileForm(Self->ActiveWorld, Root);
-    if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, LogicalOrPhysicalPath, Root); !Valid) {
+    const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
+    const bool SavedToLoadedFile = IsLoadedSceneFile(LogicalOrPhysicalPath);
+    if (IsPrefabFile(LogicalOrPhysicalPath) && IsPrefabFile(LoadedPath)) {
+        const core::PrefabPath Prefab(
+            core::PathText{SavedToLoadedFile ? std::string_view(LoadedPath) : LogicalOrPhysicalPath}
+        );
+        core::Result<core::Json> File = world::MakePrefabFileJson(
+            Self->ActiveWorld,
+            Self->Vfs,
+            core::PrefabPath(core::PathText{LoadedPath}),
+            std::move(Root)
+        );
+        if (!File) {
+            return core::Fail(std::move(File).error().WithContext(std::format("prefab '{}'", LoadedPath)));
+        }
+        Root = *std::move(File);
+        if (core::Result<void> Kept = world::CheckPrefabVariants(Self->ActiveWorld, Self->Vfs, Prefab, Root); !Kept) {
+            return Kept;
+        }
+    } else {
+        world::SceneSerializer::ToFileForm(Self->ActiveWorld, Root);
+    }
+    if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, Self->Vfs, LogicalOrPhysicalPath, Root); !Valid) {
         return Valid;
     }
     if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("scene"));
     }
-    if (IsLoadedSceneFile(LogicalOrPhysicalPath)) {
+    if (SavedToLoadedFile) {
         for (const core::Uuid& Id : SavedIds) {
             Self->SceneEdits.SetEntityEdits(Id, {});
         }
@@ -1064,7 +1240,7 @@ core::Result<void> Runtime::SaveScene(
         *OutPrefabs = std::move(Prefabs);
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
-    return RefreshCachedPrefab(Self->ActiveWorld, LogicalOrPhysicalPath, Root);
+    return Self->RefreshCachedPrefab(LogicalOrPhysicalPath, Root);
 }
 
 world::EntityId Runtime::FindOpenPrefabRoot() const {
@@ -1075,23 +1251,29 @@ bool Runtime::HasPlayStarted() const noexcept {
     return Self->PlayStart.Started;
 }
 
+bool Runtime::HasPlayLeftItsScene() const noexcept {
+    return Self->PlayStart.Started && Self->PlayStart.ScenePath != Self->WatchedSceneLogicalPath;
+}
+
 core::Result<core::Json> Runtime::StopPlay() {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
-    if (!Self->PlayStart.Started) {
+    if (!Self->PlayStart.Started && !Self->Preview.has_value()) {
         return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
-    const std::string ScenePath = Self->PlayStart.ScenePath;
-    const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
-    const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
+    const bool Started = Self->PlayStart.Started;
+    const std::string ScenePath = Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
+    const u64 StartTick = Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
+    const usize DiscardedEditedEntities = HasPlayLeftItsScene() ? Self->SceneEdits.GetEntityCount() : 0u;
     const core::Result<std::vector<core::Uuid>> Skipped = LoadSceneWithUnsavedEdits(ScenePath, nullptr);
     if (!Skipped) {
         return core::Fail(Skipped.error().WithContext("stop"));
     }
     ResetRuntimeSession();
-    Self->Stats.SimTicksExecuted = Self->PlayStart.Tick;
+    Self->Stats.SimTicksExecuted = StartTick;
+    Self->ChooseRandomSeed();
     Self->Rewind = {};
     Self->PlayStart = {};
     Self->SimulationPaused = true;
@@ -1111,10 +1293,6 @@ core::Result<core::Json> Runtime::StopPlay() {
 
 world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
     return Self->SceneEdits;
-}
-
-void Runtime::SetSceneEdits(world::SceneEditSet Edits) {
-    Self->SceneEdits = std::move(Edits);
 }
 
 const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
@@ -1138,7 +1316,8 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
     if (!IsLoadedSceneFile(LogicalOrPhysicalPath)) {
         return;
     }
-    Self->LastLoadedSceneText = Self->Vfs.ReadText(LogicalOrPhysicalPath).value_or(std::string{});
+    Self->LastLoadedSceneText =
+        ReadSceneText(Self->ActiveWorld, Self->Vfs, Self->WatchedSceneLogicalPath).value_or(std::string{});
     const std::string Physical = Self->Vfs.LooseFilePath(LogicalOrPhysicalPath);
     if (Self->Config.EnableHotReload && !Physical.empty()) {
         WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
@@ -1163,11 +1342,9 @@ void Runtime::ResetRuntimeSession() {
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
     SetUiTextInput({});
-    if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
+    if (Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
-        if (Self->UiVideos != nullptr) {
-            Self->UiVideos->EndFrame();
-        }
+        Self->UiVideos->EndFrame();
         if (Self->RendererLayer != nullptr) {
             Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});
         }
@@ -1176,28 +1353,53 @@ void Runtime::ResetRuntimeSession() {
         State->Current = {};
         State->Exited = {};
         State->Entered = {};
+        State->Pause = {};
+        State->PauseExited = {};
+        State->PauseEntered = {};
     }
+}
+
+void Runtime::Impl::SetRandomSeed(u64 Seed) {
+    ActiveWorld.SetDeterministicSeed(Seed);
+    platform::SetCrashReportNote(std::format("random seed: {}", Seed));
+    PLANA_LOG_INFO("Random seed {} (--seed {} starts with it again)", Seed, Seed);
+}
+
+void Runtime::Impl::ChooseRandomSeed() {
+    // 32 bits stay exact in every JSON reader and are short to type.
+    SetRandomSeed(Config.RandomSeed.value_or(static_cast<u32>(core::Uuid::NewRandom().Low)));
 }
 
 void Runtime::Impl::ResetAfterWorldReplacement() {
     ++SceneGeneration;
     Physics.ResetSimulationState();
-    Animation.ResetState();
-    Navigation.Reset();
+    Animation.DropSharedCaches();
+    ActiveWorld.SetResource(anim::AnimationWorldState{});
+    ActiveWorld.TryGetResource<navigation::NavigationState>()->Reset();
+    ActiveWorld.SetResource(SoundRandomState{});
     if (auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }
-    ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
+    Preview.reset();
+    ViewerCamera.FovY.reset();
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    Sequences.Release(Audio);
+    // What was drawn before is no pose to blend from; the count of view cuts goes on.
+    ActiveWorld.SetResource(
+        world::DrawnCamera{
+            .ViewCutSerial = std::as_const(ActiveWorld).TryGetResource<world::DrawnCamera>()->ViewCutSerial,
+        }
+    );
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();
     Recording.StartPending = true;
     SceneStarted = false;
     ReleaseAssetsAfterNextFrame = true;
+    SceneAwaitsTick = true;
 }
 
 void Runtime::WatchShaderSources() {
@@ -1267,24 +1469,50 @@ core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
 }
 
 void Runtime::WatchAssetSources() {
-    Self->Recooker.reset();
-    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    Self->GameRecooker.reset();
+    Self->EngineRecooker.reset();
     std::error_code Error;
     if (!Self->Config.EnableHotReload ||
-        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) ||
         !std::filesystem::is_regular_file(FindCooker(), Error)) {
         return;
     }
-    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
-    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
-    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+    const auto Watch = [this](const std::string& Manifest, AssetRecooker::FindCookKeyFunction FindCookKey) {
+        const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+        PLANA_LOG_INFO(
+            "Changed models, textures and sounds in '{}' are cooked and swapped",
+            platform::PathToUtf8(Content)
+        );
+        return std::make_unique<AssetRecooker>(Content, std::move(FindCookKey), Self->BackgroundJobs);
+    };
+    if (const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath); !Manifest.empty()) {
+        Self->GameRecooker = Watch(Manifest, FindGameCookKey);
+    }
+    const std::string EngineManifest = Self->Vfs.LooseFilePath(EngineAssetManifestPath);
+    if (EngineManifest.empty()) {
+        return;
+    }
+    core::Result<EngineCookKeys> Keys = ReadEngineCookKeys();
+    if (!Keys) {
+        PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Keys.error().Message);
+        return;
+    }
+    Self->EngineRecooker = Watch(EngineManifest, [Keys = std::move(*Keys)](std::string_view ContentPath) {
+        const auto Found = Keys.find(ContentPath);
+        return Found != Keys.end() ? std::optional(Found->second) : std::nullopt;
+    });
 }
 
 void Runtime::UpdateAssetRecook() {
-    if (Self->Recooker == nullptr) {
+    if (Self->EngineRecooker != nullptr) {
+        if (const std::optional<AssetRecooker::Outcome> Done = Self->EngineRecooker->Update()) {
+            ReportReload("asset", "engine://" + Done->Source, Done->Cooked);
+        }
+    }
+    if (Self->GameRecooker == nullptr) {
         return;
     }
-    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    const std::optional<AssetRecooker::Outcome> Done = Self->GameRecooker->Update();
     if (!Done.has_value()) {
         return;
     }
@@ -1307,9 +1535,6 @@ void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const
 }
 
 core::Result<core::Json> Runtime::ReadAndWatchUiScreenFile(std::string_view Path) {
-    if (Self->Ui == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
-    }
     core::Result<core::Json> Parsed = Self->Vfs.ReadJson(Path);
     if (!Parsed) {
         return core::Fail(std::move(Parsed).error().WithContext("UI screen"));
@@ -1334,9 +1559,6 @@ core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
 
 void Runtime::ApplyPendingUiScreens() {
     PendingUiScreens Changes = std::exchange(Self->UiScreenChanges, PendingUiScreens{});
-    if (Self->Ui == nullptr) {
-        return;
-    }
     for (const gameplay::CloseScreenRequest& Close : Changes.Closes) {
         if (const core::Result<void> Closed = Self->Ui->CloseScreen(Close.Path.GetPath()); !Closed) {
             PLANA_LOG_ERROR("CloseScreenRequest failed: {}", Closed.error().Message);
@@ -1353,7 +1575,7 @@ void Runtime::ApplyPendingUiScreens() {
 }
 
 core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Paths) {
-    if (Self->Ui == nullptr || Self->Ui->GetOpenScreens() == Paths) {
+    if (Self->Ui->GetOpenScreens() == Paths) {
         return {};
     }
     Self->Ui->ClearScreens();
@@ -1368,6 +1590,12 @@ core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Pat
     return {};
 }
 
+std::vector<core::PrefabPath> Runtime::Impl::ListBasesOfOpenPrefab() const {
+    return IsPrefabFile(WatchedSceneLogicalPath)
+        ? world::ListBasePrefabs(Vfs, core::PrefabPath(core::PathText{WatchedSceneLogicalPath}))
+        : std::vector<core::PrefabPath>{};
+}
+
 std::vector<HotReloadLibrary> Runtime::Impl::ListHotReloadLibraries() {
     HotReloadLibrary Effects = MakeHotReloadLibrary(Particles.GetEffects());
     Effects.Reload = [this](std::string_view Path, const core::Json& Root) {
@@ -1379,26 +1607,44 @@ std::vector<HotReloadLibrary> Runtime::Impl::ListHotReloadLibraries() {
         MakeHotReloadLibrary(Behaviors.GetBehaviors()),
         MakeHotReloadLibrary(Sequences.GetSequences()),
         MakeHotReloadLibrary(Animation.GetAnimationGraphs()),
-        MakeHotReloadLibrary(ActiveWorld),
+        {
+            .Kind = "Prefab",
+            .TakeNewlyReadPaths =
+                [this] {
+                    return ActiveWorld.GetPrefabs().TakeNewlyReadPaths();
+                },
+            .Contains =
+                [this](std::string_view Path) {
+                    return ActiveWorld.GetPrefabs().Contains(Path);
+                },
+            .Reload =
+                [this](std::string_view Path, const core::Json& Root) {
+                    return RefreshCachedPrefab(Path, Root);
+                },
+        },
     };
 }
 
-core::Result<void> Runtime::ReloadLoadedScene(const std::string& Text, const core::Json& Root) {
-    world::World& TargetWorld = Self->ActiveWorld;
+core::Result<void> Runtime::ReloadLoadedScene(std::string FileText) {
     const std::string& Path = Self->WatchedSceneLogicalPath;
-    if (core::Result<void> Valid = CheckPrefabFile(TargetWorld, Path, Root); !Valid) {
+    core::Result<std::string> Text = FillInSceneText(Self->ActiveWorld, Self->Vfs, Path, std::move(FileText));
+    if (!Text) {
+        return core::Fail(std::move(Text).error());
+    }
+    const core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
+        return core::Fail(Root.error());
+    }
+    if (core::Result<void> Valid = CheckPrefabFile(Self->ActiveWorld, Self->Vfs, Path, *Root); !Valid) {
         return Valid;
     }
     const core::Result<core::Json> Previous = core::Json::Parse(Self->LastLoadedSceneText);
-    if (core::Result<void> Applied =
-            world::SceneSerializer::HotReloadFromJson(TargetWorld, Root, Previous ? &*Previous : nullptr);
-        !Applied) {
-        return Applied;
+    if (core::Result<void> Reloaded =
+            world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, *Root, Previous ? &*Previous : nullptr);
+        !Reloaded) {
+        return Reloaded;
     }
-    if (core::Result<void> Refreshed = RefreshCachedPrefab(TargetWorld, Path, Root); !Refreshed) {
-        return Refreshed;
-    }
-    Self->LastLoadedSceneText = Text;
+    Self->LastLoadedSceneText = *std::move(Text);
     CheckSceneGameModuleRequirement();
     return {};
 }
@@ -1413,12 +1659,24 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
         return Report("JSON", core::Fail(Root.error()));
     }
     if (Path == Self->WatchedSceneLogicalPath && !IsParticleEffectFile(Path)) {
-        return Report("scene", ReloadLoadedScene(Text, *Root));
+        core::Result<void> Loaded = ReloadLoadedScene(Text);
+        if (Loaded) {
+            Loaded = Self->RefreshCachedPrefab(Path, *Root);
+        }
+        return Report("scene", Loaded);
     }
-    if (Self->Ui != nullptr && std::ranges::contains(ui::UiStyleFiles, Path)) {
+    if (std::ranges::contains(Self->ListBasesOfOpenPrefab(), Path, &core::PrefabPath::GetPath)) {
+        core::Result<void> Loaded =
+            ReloadLoadedScene(Self->Vfs.ReadText(Self->WatchedSceneLogicalPath).value_or(std::string{}));
+        if (Loaded) {
+            Loaded = Self->RefreshCachedPrefab(Path, *Root);
+        }
+        return Report("base prefab", Loaded);
+    }
+    if (std::ranges::contains(ui::UiStyleFiles, Path)) {
         return Report("UI styles", Self->Ui->LoadStyles());
     }
-    if (Self->Ui != nullptr && Self->Ui->IsScreenOpen(Path)) {
+    if (Self->Ui->IsScreenOpen(Path)) {
         return Report("UI screen", Self->Ui->ReloadScreen(Path, *Root));
     }
     if (std::ranges::contains(Self->WatchedManifestLogicalPaths, Path)) {
@@ -1429,8 +1687,8 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
             return Report(Library.Kind, Library.Reload(Path, *Root));
         }
     }
-    if (const world::TuningSlot* const Tuning = world::FindTuningByConfigPath(Self->ActiveWorld, Path)) {
-        const bool Reloaded = Report("tuning", ReplaceTuning(Tuning->Name, *Root));
+    if (const world::TuningSlot* const Tuning = world::FindTuningByFilePath(Self->ActiveWorld, Path)) {
+        const bool Reloaded = Report("tuning", ReloadTuningFile(*Tuning, *Root));
         Self->Recording.HotReloadEvents += Reloaded ? 1u : 0u;
         return Reloaded;
     }
@@ -1443,6 +1701,10 @@ u32 Runtime::PollHotReload() {
     }
     for (const HotReloadLibrary& Library : Self->ListHotReloadLibraries()) {
         for (const std::string& Path : Library.TakeNewlyReadPaths()) {
+            // Watching again would miss a change since the last poll, such as of a base that many variants read.
+            if (Self->Watcher.IsWatching(Path)) {
+                continue;
+            }
             if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty()) {
                 WatchForHotReload(Self->Watcher, Path, Physical);
             }

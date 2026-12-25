@@ -31,6 +31,7 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/render_extract/PostProcessVolume.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -294,6 +295,44 @@ TEST_CASE(
     CHECK(World.TryGet<world::PointLightComponent>(Probe) == nullptr);
 }
 
+TEST_CASE("plana::editor an optional field is edited only while its tick is on", "[editor][shell][undo]") {
+    CommandTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    World.AddOrReplace<render_extract::PostProcessVolumeComponent>(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Search = Test.Node("details_search");
+    Test.Click(Search.MinPixels + (Search.SizePixels * 0.5f));
+    Test.Engine.GetPlatform().InjectTextInput("saturation");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Saturation = [&] {
+        return World.Get<render_extract::PostProcessVolumeComponent>(Probe).ColorGrading.Saturation;
+    };
+
+    // The component header, the ColorGrading group, then the field: its tick starts the label.
+    const ui::UiNodeRect Rows = Test.Node("inspector_rows");
+    const f32 RowY = (24.0f * 2.0f) + 12.0f;
+    const core::Vec2 Tick = Rows.MinPixels + core::Vec2{33.0f, RowY};
+    const core::Vec2 Slider = Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.5f, RowY};
+    Test.Click(Slider);
+    CHECK_FALSE(Saturation().has_value());
+    Test.Click(Tick);
+    CHECK(Saturation() == 1.0f);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Slider);
+    CHECK(Saturation().has_value());
+    CHECK(Saturation() != 1.0f);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Tick);
+    CHECK_FALSE(Saturation().has_value());
+}
+
 TEST_CASE("plana::editor the command search finds a menu row by name and runs it", "[editor][shell]") {
     CommandTestEditor Test;
     if (!Test.Started) {
@@ -372,6 +411,50 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK_FALSE(std::filesystem::exists(File));
+}
+
+TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected instance's prefab", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_variant");
+    CommandTestEditor Test(GameRoot.Path);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    // The new variant would open in a window of its own; without an Editor to start, only that fails.
+    const editor::EditorConfig Config{.StartPaused = true, .EditorExecutablePath = "no_such_editor"};
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
+    const world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = Test.SpawnCamera("My Probe");
+    const core::Uuid ProbeId = World.GetUuid(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const auto RunMakeVariant = [&Test] {
+        Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput("make prefab variant");
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        const ui::UiNodeRect Run = Test.Node("dialog_confirm");
+        Test.Click(Run.MinPixels + (Run.SizePixels * 0.5f));
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+    };
+    // The camera is no prefab instance yet, so there is nothing to make a variant of.
+    RunMakeVariant();
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};
+    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Human()).has_value());
+    Test.Session.SelectEntity(World.FindEntityByUuid(ProbeId));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    RunMakeVariant();
+    const ui::UiNodeRect Make = Test.Node("dialog_confirm");
+    Test.Click(Make.MinPixels + (Make.SizePixels * 0.5f));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    const core::Json Variant =
+        test::ValueOf(Test.Engine.GetVfs().ReadJson("game://prefabs/my_probe_variant.prefab.json"));
+    CHECK(Variant.StringOr("base_prefab") == "game://prefabs/my_probe.prefab.json");
+    CHECK(Variant["entities"].Size() == 0u);
 }
 
 namespace {

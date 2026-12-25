@@ -8,7 +8,9 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -16,6 +18,7 @@
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/rhi/GraphicsSupport.h"
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
 
@@ -141,6 +144,15 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     Compiler.Shutdown();
 }
 
+TEST_CASE("CanRunEngine says yes only where a Device starts", "[rhi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    if (!plana::rhi::CanRunEngine()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 driver on this machine");
+    }
+    plana::rhi::Device Started;
+    CHECK(Started.Initialize(plana::rhi::DeviceConfig{.EnableValidation = false}).has_value());
+}
+
 TEST_CASE(
     "Vulkan 1.3 Headless Renderer, Validation Layers=0, Camera-Relative LWC, and Golden Diff",
     "[rhi][render][golden]"
@@ -231,11 +243,14 @@ TEST_CASE(
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
+    const std::string GameContentArg = plana::test::GetTestGameContentDirectory().string();
     const std::string_view AntiAliasingOff =
         R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}})";
-    const std::array<std::string_view, 14> CliArgs = {
+    const std::array<std::string_view, 16> CliArgs = {
+        "--game-content-root",
+        GameContentArg,
         "--scene",
-        PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
+        "game://scenes/point_shadow.scene.json",
         "--frames",
         "10",
         "--width",
@@ -279,7 +294,7 @@ TEST_CASE(
         REQUIRE(WindowRuntime.IsGraphicsActive());
         REQUIRE(WindowRuntime.TryGetRenderer()->GetDevice().HasSwapchain());
 
-        const auto WinStats = WindowRuntime.Run();
+        const plana::runtime::RuntimeStats WinStats = plana::test::ValueOf(WindowRuntime.Run());
         REQUIRE(WinStats.FramesExecuted == 5);
 
         const auto WindowValidationStats = WindowRuntime.TryGetRenderer()->GetDevice().GetValidationStats();
@@ -316,8 +331,9 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     const auto RecordNothing = [](plana::rhi::CommandList&) {};
 
     const plana::u64 Start = Device.GetSafeRetireTimelineValue();
-    REQUIRE(Device.ImmediateSubmit(RecordNothing));
+    REQUIRE(Device.RecordBeforeFrame(RecordNothing));
     REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 1u);
+    REQUIRE(Device.GetCompletedTimelineValue() == Start);
     Device.WaitIdle();
     REQUIRE(Device.GetCompletedTimelineValue() == Start + 1u);
 
@@ -326,28 +342,136 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     const plana::rhi::BufferHandle FrameBuffer = MakeBuffer();
     REQUIRE(FrameBuffer.IsValid());
     Device.DestroyBuffer(FrameBuffer);
-    REQUIRE(Device.ImmediateSubmit(RecordNothing));
+    // Work recorded inside a frame goes out with it, also past a wait.
+    REQUIRE(Device.RecordBeforeFrame(RecordNothing));
     Device.WaitIdle();
-    REQUIRE(Device.GetCompletedTimelineValue() == Start + 2u);
+    REQUIRE(Device.GetCompletedTimelineValue() == Start + 1u);
     REQUIRE(Device.GetPendingDeletionCount() == 1u);
     REQUIRE(Device.EndFrame(FrameCommand));
     Device.WaitIdle();
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
-    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 2u);
 
     REQUIRE(Device.BeginFrame(FrameCommand));
     const plana::rhi::BufferHandle CancelledBuffer = MakeBuffer();
     REQUIRE(CancelledBuffer.IsValid());
     Device.DestroyBuffer(CancelledBuffer);
     Device.CancelFrame();
-    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 2u);
     REQUIRE(Device.CollectGarbage() == 1u);
     REQUIRE(Device.GetPendingDeletionCount() == 0u);
 
     REQUIRE(Device.BeginFrame(FrameCommand));
     REQUIRE(Device.EndFrame(FrameCommand));
     Device.WaitIdle();
-    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 4u);
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 3u);
+}
+
+TEST_CASE("RHI uploads go out with the next frame without a wait, in the order they were made", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiUploadTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    constexpr plana::usize WordCount = 1024;
+    constexpr plana::usize SizeBytes = WordCount * sizeof(plana::u32);
+    const plana::rhi::BufferHandle Destination = Device.CreateBuffer(
+        plana::rhi::BufferDescription{
+            .SizeBytes = SizeBytes,
+            .Usage = plana::rhi::BufferUsage::Storage | plana::rhi::BufferUsage::StagingSource,
+            .Memory = plana::rhi::MemoryUsage::GpuOnly,
+            .DebugName = "UploadDestination",
+        }
+    );
+    const plana::rhi::BufferHandle Readback = Device.CreateBuffer(
+        plana::rhi::BufferDescription{
+            .SizeBytes = SizeBytes,
+            .Usage = plana::rhi::BufferUsage::StagingDestination,
+            .Memory = plana::rhi::MemoryUsage::GpuToCpu,
+            .DebugName = "UploadReadback",
+        }
+    );
+    const plana::u64 WaitsBefore = Device.GetWaitIdleCount();
+    const plana::u64 Start = Device.GetSafeRetireTimelineValue();
+
+    for (plana::u32 Frame = 0; Frame < 8u; ++Frame) {
+        // The second upload covers half of the first.
+        const std::vector<plana::u32> Whole(WordCount, Frame);
+        const std::vector<plana::u32> Half(WordCount / 2u, Frame + 100u);
+        REQUIRE(Device.UploadBufferData(Destination, Whole.data(), SizeBytes));
+        REQUIRE(Device.UploadBufferData(Destination, Half.data(), SizeBytes / 2u));
+        plana::rhi::CommandList Command;
+        REQUIRE(Device.BeginFrame(Command));
+        Command.BufferTransition(
+            Destination,
+            plana::rhi::ResourceState::StorageReadWrite,
+            plana::rhi::ResourceState::TransferSource
+        );
+        Command.CopyBuffer(Destination, Readback, SizeBytes);
+        REQUIRE(Device.EndFrame(Command));
+    }
+    REQUIRE(Device.GetWaitIdleCount() == WaitsBefore);
+    REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 8u);
+
+    Device.WaitIdle();
+    REQUIRE(Device.GetPendingDeletionCount() == 0u);
+    std::vector<plana::u32> Output(WordCount, 0u);
+    REQUIRE(Device.ReadbackBufferData(Readback, Output.data(), SizeBytes));
+    REQUIRE(Output.front() == 107u);
+    REQUIRE(Output[WordCount / 2u - 1u] == 107u);
+    REQUIRE(Output[WordCount / 2u] == 7u);
+    REQUIRE(Output.back() == 7u);
+
+    // Loading far more than a frame's worth hands the copies to the GPU before staging memory piles up.
+    const std::vector<plana::u8> Large(48ULL * 1024ULL * 1024ULL, 0u);
+    const plana::rhi::BufferHandle LargeDestination = Device.CreateBuffer(
+        plana::rhi::BufferDescription{
+            .SizeBytes = Large.size(),
+            .Usage = plana::rhi::BufferUsage::Storage,
+            .Memory = plana::rhi::MemoryUsage::GpuOnly,
+            .DebugName = "LargeUploadDestination",
+        }
+    );
+    REQUIRE(Device.UploadBufferData(LargeDestination, Large.data(), Large.size()));
+    REQUIRE(Device.GetPendingDeletionCount() == 1u);
+    REQUIRE(Device.UploadBufferData(LargeDestination, Large.data(), Large.size()));
+    REQUIRE(Device.GetPendingDeletionCount() == 0u);
+
+    Device.DestroyBuffer(LargeDestination);
+    Device.DestroyBuffer(Readback);
+    Device.DestroyBuffer(Destination);
+    REQUIRE(Device.GetValidationStats().ErrorCount == 0u);
+    Device.Shutdown();
+}
+
+TEST_CASE("Every pass of a frame with a hundred passes gets its GPU time", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiTimestampTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    if (!Device.GetProperties().SupportsTimestampQueries) {
+        SKIP("The GPU has no timestamps");
+    }
+    constexpr plana::usize PassCount = 100;
+    // The times of a frame are read when its slot is used again.
+    for (plana::u32 Frame = 0; Frame < 4; ++Frame) {
+        plana::rhi::CommandList Command;
+        REQUIRE(Device.BeginFrame(Command));
+        for (plana::usize Pass = 0; Pass < PassCount; ++Pass) {
+            Command.BeginGpuTimestampScope("Pass");
+            Command.EndGpuTimestampScope();
+        }
+        REQUIRE(Device.EndFrame(Command));
+    }
+    CHECK(Device.GetLastGpuPassTimings().size() == PassCount);
+    CHECK(Device.GetValidationStats().ErrorCount == 0u);
 }
 
 TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and IndirectCount", "[rhi]") {
@@ -493,7 +617,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         plana::u32 Count = 0;
     } Payload{.OutBindless = StorageBindless, .Count = ElementCount};
 
-    REQUIRE(Device.ImmediateSubmit([&](plana::rhi::CommandList& Command) {
+    REQUIRE(Device.RecordBeforeFrame([&](plana::rhi::CommandList& Command) {
         Command.BufferTransition(
             GpuStorage,
             plana::rhi::ResourceState::Undefined,
@@ -509,6 +633,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         );
         Command.CopyBuffer(GpuStorage, Readback, ElementCount * sizeof(plana::u32));
     }));
+    Device.WaitIdle();
 
     std::vector<plana::u32> Output(ElementCount, 0u);
     REQUIRE(Device.ReadbackBufferData(Readback, Output.data(), Output.size() * sizeof(plana::u32)));

@@ -5,14 +5,14 @@
 #include <system_error>
 #include <utility>
 
-#include "plana/agent/MaterialOverrides.h"
-#include "plana/agent/UndoStack.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
@@ -50,36 +50,19 @@ namespace {
     return Read;
 }
 
-[[nodiscard]] bool IsSavedTuning(
-    const runtime::Runtime& SourceRuntime,
-    const world::TuningSlot& Slot,
-    const core::Json& FileJson
-) {
-    const std::string Path = world::TuningConfigPath(Slot);
-    if (!SourceRuntime.GetVfs().Exists(Path)) {
-        return FileJson["values"].IsEmpty();
-    }
-    const core::Result<core::Json> InFile = SourceRuntime.GetVfs().ReadJson(Path);
-    return InFile && *InFile == FileJson;
-}
-
-[[nodiscard]] core::Json DescribeTunings(
-    const runtime::Runtime& SourceRuntime,
-    const std::set<std::string, std::less<>>& Names
-) {
-    const world::World& World = SourceRuntime.GetWorld();
+[[nodiscard]] core::Json Describe(const runtime::Runtime& SourceRuntime, const UnsavedWork& Work) {
     core::Json Tunings = core::Json::MakeObject();
-    for (const std::string& Name : Names) {
-        const world::TuningSlot* const Slot = World.FindTuning(Name);
-        if (Slot == nullptr) {
-            continue;
-        }
-        core::Json FileJson = world::TuningFileJson(World, Name);
-        if (!IsSavedTuning(SourceRuntime, *Slot, FileJson)) {
-            Tunings[Name] = std::move(FileJson);
-        }
+    for (const std::string& Name : Work.Tunings) {
+        Tunings[Name] = world::TuningFileJson(SourceRuntime.GetWorld(), Name);
     }
-    return Tunings;
+    const bool SceneChanged = !Work.Scenes.empty();
+    return core::Json{
+        {"scene_path", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
+        {"scene_edits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
+        {"tunings", std::move(Tunings)},
+        {"materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
+        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
+    };
 }
 
 }  // namespace
@@ -118,12 +101,7 @@ void UnsavedEditsFile::Close() {
     *this = {};
 }
 
-void UnsavedEditsFile::Update(
-    const runtime::Runtime& SourceRuntime,
-    const UndoStack& Undo,
-    u64 CommandsRun,
-    TimePoint Now
-) {
+void UnsavedEditsFile::Update(const runtime::Runtime& SourceRuntime, u64 CommandsRun, TimePoint Now) {
     if (File.empty() || Found.has_value()) {
         return;
     }
@@ -139,29 +117,22 @@ void UnsavedEditsFile::Update(
     }
     Changed = false;
     NextWrite = Now + WriteInterval;
-    for (const UndoStep& Step : Undo.GetSteps()) {
-        for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
-            ChangedTunings.insert(Name);
-        }
+    WriteUnsaved(SourceRuntime);
+}
+
+void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime) {
+    if (!File.empty() && !Found.has_value()) {
+        WriteUnsaved(SourceRuntime);
     }
-    const core::Json Edits = Describe(SourceRuntime);
-    const bool NothingUnsaved = SourceRuntime.GetUnsavedScene().Edits.IsEmpty() && Edits["tunings"].IsEmpty() &&
-        Edits["materials"].IsEmpty() && Edits["particle_effects"].IsEmpty();
-    const std::string Text = NothingUnsaved ? std::string() : core::ToCanonicalJsonText(Edits);
+    *this = {};
+}
+
+void UnsavedEditsFile::WriteUnsaved(const runtime::Runtime& SourceRuntime) {
+    const UnsavedWork Work = FindUnsavedWork(SourceRuntime, WorkLostBy::Quitting);
+    const std::string Text = Work.IsEmpty() ? std::string() : core::ToCanonicalJsonText(Describe(SourceRuntime, Work));
     if (Text != Written) {
         Write(Text);
     }
-}
-
-core::Json UnsavedEditsFile::Describe(const runtime::Runtime& SourceRuntime) const {
-    const runtime::UnsavedScene Scene = SourceRuntime.GetUnsavedScene();
-    return core::Json{
-        {"scene_path", Scene.Path},
-        {"scene_edits", Scene.Edits.ToJson()},
-        {"tunings", DescribeTunings(SourceRuntime, ChangedTunings)},
-        {"materials", CaptureMaterialOverrides(SourceRuntime)},
-        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
-    };
 }
 
 void UnsavedEditsFile::Write(const std::string& Text) {
@@ -200,17 +171,13 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
     core::Json Problems = core::Json::MakeArray();
     for (const auto& [Name, FileJson] : std::as_const(Found->Tunings).Members()) {
         if (const core::Result<void> Replaced = TargetRuntime.ReplaceTuning(Name, FileJson); Replaced) {
-            ChangedTunings.insert(Name);
             TuningNames.PushBack(Name);
         } else {
             Problems.PushBack(Replaced.error().Message);
         }
     }
-    ResetMaterialOverrides(TargetRuntime, {});
-    for (const auto& [Path, Look] : std::as_const(Found->Materials).Members()) {
-        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Look); !Restored) {
-            Problems.PushBack(Restored.error().Message);
-        }
+    for (std::string& Problem : runtime::RestoreMaterialOverrides(TargetRuntime, Found->Materials)) {
+        Problems.PushBack(std::move(Problem));
     }
     for (std::string& Problem : TargetRuntime.RestoreUnsavedParticleEffects(Found->ParticleEffects)) {
         Problems.PushBack(std::move(Problem));
@@ -220,7 +187,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         {"edited_entities", TargetRuntime.GetSceneEdits().GetEntityCount()},
         {"skipped_edit_entities", std::move(SkippedJson)},
         {"tunings", std::move(TuningNames)},
-        {"materials", CaptureMaterialOverrides(TargetRuntime).Size()},
+        {"materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
         {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
         {"problems", std::move(Problems)},
     };

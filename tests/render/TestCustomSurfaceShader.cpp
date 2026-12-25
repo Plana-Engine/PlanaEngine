@@ -1,8 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -10,16 +12,20 @@
 #include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/water/Water.h"
 #include "plana/world/Components.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/TextureCooker.h"
 #endif
 
 namespace {
@@ -76,7 +82,7 @@ public struct CustomSurface : ISurfaceMaterial {
 
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
-        Out.Emissive += float3(Input.ShaderParams.x, Input.ShaderParams.y, Input.ShaderParams.z);
+        Out.EmissiveNits += float3(Input.ShaderParams.x, Input.ShaderParams.y, Input.ShaderParams.z);
         return Out;
     }
 };
@@ -137,7 +143,10 @@ public struct CustomSurface : ISurfaceMaterial {
     };
 
     const render::ImageRgba8 DarkImage = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-    const render::ImageRgba8 BrightImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const f32 DisplayWhiteNits =
+        1.0f / world::light_units::ExposureFromEv100(World.Get<world::ExposureComponent>(Camera).Ev100);
+    const core::Vec4 GlowNits{core::Vec3{6.0f * DisplayWhiteNits}, 0.0f};
+    const render::ImageRgba8 BrightImage = CaptureWithParams(GlowNits);
 
     const f64 DarkBrightness = CenterRegionBrightness(DarkImage);
     const f64 BrightBrightness = CenterRegionBrightness(BrightImage);
@@ -150,14 +159,19 @@ public struct CustomSurface : ISurfaceMaterial {
 
     // The debug views draw it with pipelines of their own, which a shader reload has to make again.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
-    const render::ImageRgba8 BaseColorImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 BaseColorImage = CaptureWithParams(GlowNits);
     CHECK(CenterRegionBrightness(BaseColorImage) < BrightBrightness - 0.25);
     REQUIRE(Engine.TryGetRenderer()->ReloadShaders().Success);
-    const render::ImageRgba8 ReloadedImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 ReloadedImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BaseColorImage, ReloadedImage) < 1.0 / 255.0);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
-    const render::ImageRgba8 LitAgainImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 LitAgainImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BrightImage, LitAgainImage) < 1.0 / 255.0);
+
+    World.Get<world::ExposureComponent>(Camera).Ev100 += 12.0f;
+    const render::ImageRgba8 GlowAtHighEv = CaptureWithParams(GlowNits);
+    const render::ImageRgba8 DarkAtHighEv = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(CenterRegionBrightness(GlowAtHighEv) < CenterRegionBrightness(DarkAtHighEv) + 0.05);
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
@@ -224,6 +238,493 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     CHECK(WetDifference > 0.0002);
     CHECK(DirtDifference > 0.0002);
     CHECK(WearDifference > 0.0002);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Occlusion culling keeps what shows through a custom shader's holes", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_mask_shader");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "hole.material.json";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "HoleSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor.a = 0.0;
+        return Out;
+    }
+};
+)"
+    );
+    WriteTextFile(
+        MaterialFile,
+        R"({
+            "schema_version": 1,
+            "base_color": [0.9, 0.05, 0.05, 1.0],
+            "alpha_mode": "Mask",
+            "custom_shader": "game://shaders/HoleSurface.slang"
+        })"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/hole"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-mask", "engine://scenes/default_sandbox.scene.json", 160, 120);
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom mask shader test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/hole");
+
+    const auto CaptureWithCulling = [&](bool OcclusionCulling) {
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"occlusion_culling_enabled", OcclusionCulling}}));
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 WithoutCulling = CaptureWithCulling(false);
+    const render::ImageRgba8 WithCulling = CaptureWithCulling(true);
+    plana::test::SaveTestImage("custom_mask_occlusion", WithCulling);
+    CHECK(plana::test::MeanAbsoluteDifference(WithoutCulling, WithCulling) < 0.004);
+
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Reflections see the roughness and F0 a custom surface shader sets",
+    "[render][shader][cooker][reflections]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_reflections");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "WetSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.Roughness = 0.1;
+        Out.DielectricF0 = float3(1.0 / 9.0);
+        return Out;
+    }
+};
+)"
+    );
+    const std::string AlphaMode = GENERATE("Opaque", "Blend");
+    CAPTURE(AlphaMode);
+    const auto CookMaterial = [&](const std::string& Name, f64 Roughness, f64 Ior, bool UsesCustomShader) {
+        const std::filesystem::path File = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(
+            File,
+            std::format(
+                R"({{"schema_version": 1, "base_color": [0.05, 0.05, 0.05, 0.6], "roughness": {}, "ior": {}, "alpha_mode": "{}"{}}})",
+                Roughness,
+                Ior,
+                AlphaMode,
+                UsesCustomShader ? R"(, "custom_shader": "game://shaders/WetSurface.slang")" : ""
+            )
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(File),
+                platform::PathToUtf8(GameContentRoot / "cooked"),
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookMaterial("dry", 0.9, 1.5, false);
+    CookMaterial("smooth", 0.1, 2.0, false);
+    CookMaterial("wet", 0.9, 1.5, true);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-wet", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface reflection test");
+    }
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", "High"}}
+    ));
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 0.1, 1.5};
+    BoxTransform.Scale = core::Vec3{6.0f, 0.1f, 4.0f};
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.2, 5.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-12.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+
+    const auto CaptureWithMaterial = [&](const char* Name) {
+        World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+            core::MaterialPath::InGame(std::string("materials/") + Name);
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 Dry = CaptureWithMaterial("dry");
+    const render::ImageRgba8 Smooth = CaptureWithMaterial("smooth");
+    const render::ImageRgba8 Wet = CaptureWithMaterial("wet");
+
+    const f64 SmoothToDry = plana::test::MeanAbsoluteDifference(Smooth, Dry);
+    const f64 SmoothToWet = plana::test::MeanAbsoluteDifference(Smooth, Wet);
+    INFO("smooth to dry " << SmoothToDry << ", smooth to wet " << SmoothToWet);
+    CHECK(SmoothToDry > 0.01);
+    CHECK(SmoothToWet < 0.001);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A sunken relief looks like the same surface that much lower", "[render][shader][cooker][relief]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr f32 DepthM = 0.1f;
+
+    plana::test::ScopedTemporaryDirectory Temporary("relief_surface");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+    const auto CookSurface = [&](const std::string& Name, u8 Height, f32 ReliefDepthM) {
+        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(usize{256} * 256u * 4u)};
+        for (u32 Texel = 0; Texel < 256u * 256u; ++Texel) {
+            const bool IsWhite = ((Texel % 256u) / 16u + (Texel / 256u) / 16u) % 2u == 0u;
+            for (u32 Channel = 0; Channel < 3u; ++Channel) {
+                Stripes.Pixels[Texel * 4u + Channel] = IsWhite ? 230u : 25u;
+            }
+            Stripes.Pixels[Texel * 4u + 3u] = Height;
+        }
+        const std::filesystem::path TextureFile = GameContentRoot / "textures" / (Name + ".png");
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(
+            MaterialFile,
+            std::format(
+                R"({{"schema_version": 1, "albedo_texture": "game://textures/{}", "relief_depth_m": {}}})",
+                Name,
+                ReliefDepthM
+            )
+        );
+        std::filesystem::create_directories(TextureFile.parent_path());
+        REQUIRE(render::SavePng(TextureFile, Stripes));
+        REQUIRE(
+            cooker::CookImageFile(
+                platform::PathToUtf8(TextureFile),
+                CookedDirectory,
+                "game://textures/" + Name,
+                true,
+                true
+            )
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                CookedDirectory,
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookSurface("flat", 0u, 0.0f);
+    CookSurface("low", 0u, DepthM);
+    CookSurface("high", 255u, DepthM);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-relief-surface", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping relief surface test");
+    }
+    REQUIRE(
+        Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"visualization_mode", "BaseColor"}})
+    );
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    // The camera looks down at 45 degrees and sees nothing but the top of the box.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 3.0, 2.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-45.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    World.Get<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{20.0f};
+
+    const auto Capture = [&](const std::string& Name, f32 TopM) {
+        auto BoxTransform = World.Get<world::TransformComponent>(Box);
+        BoxTransform.Position = core::WorldPosition64{0.0, static_cast<f64>(TopM) - 1.0, 0.0};
+        BoxTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{});
+        BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+        World.Set(Box, BoxTransform);
+        World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+            core::MaterialPath::InGame("materials/" + Name);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        plana::test::SaveTestImage("relief_" + Name + (TopM < 1.0f ? "_lower" : ""), Image);
+        return Image;
+    };
+    const render::ImageRgba8 Flat = Capture("flat", 1.0f);
+    const render::ImageRgba8 FlatLower = Capture("flat", 1.0f - DepthM);
+    const render::ImageRgba8 Low = Capture("low", 1.0f);
+    const render::ImageRgba8 High = Capture("high", 1.0f);
+
+    const f64 FlatToFlatLower = plana::test::MeanAbsoluteDifference(Flat, FlatLower);
+    const f64 LowToFlatLower = plana::test::MeanAbsoluteDifference(Low, FlatLower);
+    const f64 HighToFlat = plana::test::MeanAbsoluteDifference(High, Flat);
+    CAPTURE(FlatToFlatLower, LowToFlatLower, HighToFlat);
+    CHECK(FlatToFlatLower > 0.1);
+    CHECK(LowToFlatLower < 0.01);
+    CHECK(HighToFlat < 0.0001);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A hole a custom surface shader cuts shows what is behind it", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_hole");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "HoleSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor.a = Input.ShaderParams.x;
+        return Out;
+    }
+};
+)"
+    );
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "hole.material.json";
+    WriteTextFile(
+        MaterialFile,
+        R"({"schema_version": 1, "alpha_mode": "Mask", "custom_shader": "game://shaders/HoleSurface.slang"})"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/hole"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-hole", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface hole test");
+    }
+    const bool OcclusionCulling = GENERATE(true, false);
+    CAPTURE(OcclusionCulling);
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"auto_exposure_enabled", false}, {"occlusion_culling_enabled", OcclusionCulling}}
+    ));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    World.Get<world::MeshComponent>(Box).CastShadows = false;
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/hole");
+    const auto CaptureBox = [&](f32 Alpha, f64 HeightM) {
+        World.Get<world::MaterialOverrideComponent>(Box).ShaderParams = core::Vec4{Alpha, 0.0f, 0.0f, 0.0f};
+        auto Transform = World.Get<world::TransformComponent>(Box);
+        Transform.Position = core::WorldPosition64{0.0, HeightM, 0.0};
+        World.Set(Box, Transform);
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 Solid = CaptureBox(1.0f, 1.0);
+    const render::ImageRgba8 Hole = CaptureBox(0.0f, 1.0);
+    const render::ImageRgba8 WithoutBox = CaptureBox(1.0f, -1000.0);
+    CHECK(plana::test::MeanAbsoluteDifference(Solid, WithoutBox) > 0.005);
+    CHECK(plana::test::MeanAbsoluteDifference(Hole, WithoutBox) < 0.0005);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Waves of a body that drops into water run to a water surface nearby and die out",
+    "[render][shader][water]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("water_ripples_shader");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "water.material.json";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "Water.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        const float2 Slope = Input.Ripples.Slope(Input.CameraRelativePosition.xz);
+        Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
+        Out.Roughness = 1.0;
+        Out.Ao = 0.0;
+        Out.EmissiveNits = length(Slope) > 0.004 ? 550000.0 : 0.0;
+        return Out;
+    }
+};
+)"
+    );
+    WriteTextFile(
+        MaterialFile,
+        R"({"schema_version": 1, "alpha_mode": "Opaque", "custom_shader": "game://shaders/Water.slang"})"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/water"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-water-ripples", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping water ripples test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    // The box shows the waves at its place; the ball drops into the water beside it, outside the picture's center.
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 20.0, 0.0};
+    BoxTransform.Scale = core::Vec3{2.0f, 1.0f, 2.0f};
+    World.Set(Box, BoxTransform);
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/water");
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 23.0, 3.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-45.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+
+    const world::EntityId Pool = World.Spawn("Pool");
+    World.AddOrReplace<world::TransformComponent>(
+        Pool,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 20.0, 0.0}}
+    );
+    World.AddOrReplace<water::StillWaterComponent>(Pool, water::StillWaterComponent{.DepthM = 10.0f});
+
+    const auto CaptureBrightness = [&](u64 Frames) {
+        REQUIRE(Engine.StepFrames(Frames) == Frames);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return CenterRegionBrightness(Image);
+    };
+    const f64 Still = CaptureBrightness(8);
+
+    const world::EntityId Ball = World.Spawn("Ball");
+    World.AddOrReplace<world::TransformComponent>(
+        Ball,
+        world::TransformComponent{.Position = core::WorldPosition64{2.0, 21.0, 0.0}}
+    );
+    auto& Collider = World.AddOrReplace<physics::ColliderComponent>(Ball);
+    Collider.Shape = physics::ColliderShapeKind::Sphere;
+    Collider.RadiusM = 0.4f;
+    World.AddOrReplace<physics::RigidBodyComponent>(Ball).MassKg = 1000.0f;
+
+    const f64 BeforeWavesArrive = CaptureBrightness(30);
+    f64 Brightest = 0.0;
+    for (u32 Look = 0; Look < 6; ++Look) {
+        Brightest = std::max(Brightest, CaptureBrightness(20));
+    }
+    const f64 DiedOut = CaptureBrightness(840);
+    CAPTURE(Still, BeforeWavesArrive, Brightest, DiedOut);
+    CHECK(BeforeWavesArrive < Still + 0.01);
+    CHECK(Brightest > Still + 0.2);
+    CHECK(DiedOut < Still + 0.01);
+
+    // Now something stands in a river beside the box. The water runs faster than waves do.
+    render::Renderer& Renderer = *Engine.TryGetRenderer();
+    const auto BrightnessInRiver = [&](f32 FlowTowardBoxMps) {
+        constexpr f32 DeltaSec = 1.0f / 60.0f;
+        render::RenderScene Scene = Engine.BuildWorldRenderScene();
+        const u64 LastTick = Scene.WaterSteps.back().Tick;
+        for (u64 Step = 1; Step <= 150; ++Step) {
+            Scene.WaterSteps = {render::RenderWaterStep{
+                .Tick = LastTick + Step,
+                .DeltaSec = DeltaSec,
+                .Contacts = {render::RenderWaterContact{
+                    .Center = {2.0, 20.2, 0.0},
+                    .MovedM = {FlowTowardBoxMps * DeltaSec, 0.0f, 0.0f},
+                    .WaterVelocityMps = {-FlowTowardBoxMps, 0.0f, 0.0f},
+                    .SurfaceY = 20.0,
+                    .HalfWidthM = 0.4f,
+                    .HalfHeightM = 1.0f,
+                }},
+            }};
+            Renderer.SetRenderScene(Scene);
+            REQUIRE(Renderer.RenderFrame(Step == 150));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(Renderer.ReadLastFrameImage(Image));
+        return CenterRegionBrightness(Image);
+    };
+    CHECK(BrightnessInRiver(1.5f) > Still + 0.1);
+    REQUIRE(Engine.StepFrames(840) == 840);
+    CHECK(BrightnessInRiver(-1.5f) < Still + 0.01);
+
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }

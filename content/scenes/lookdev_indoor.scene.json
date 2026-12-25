@@ -85,7 +85,7 @@
       "components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/character.prefab.json"
+          "path": "engine://prefabs/lookdev_day/character.prefab.json"
         }
       }
     }

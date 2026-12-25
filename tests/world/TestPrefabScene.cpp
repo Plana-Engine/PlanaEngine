@@ -3,16 +3,20 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -128,6 +132,16 @@ struct TurretContent {
     }
 };
 
+struct GuardListComponent {
+    std::vector<plana::world::EntityRef> Guards;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<GuardListComponent>().Field("Guards", &GuardListComponent::Guards).Build();
+        return Descriptor;
+    }
+};
+
 }  // namespace
 
 TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only its root", "[world][prefab]") {
@@ -172,16 +186,47 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
         CHECK_THAT(Loaded.error().Message, ContainsSubstring("holds only reference fields"));
         CHECK_THAT(Loaded.error().Message, ContainsSubstring("Mesh.cast_shadows"));
     }
-    SECTION("a missing prefab") {
-        plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
-        Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
-        const plana::core::Result<void> Loaded = plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}));
-        REQUIRE_FALSE(Loaded);
-        CHECK(Loaded.error().Code == plana::core::ErrorCode::NotFound);
-        CHECK_THAT(Loaded.error().Message, ContainsSubstring("missing.prefab.json"));
-    }
     CHECK(World.GetAliveEntityCount() == 1u);
     CHECK(World.FindEntityByName("Keeper").IsValid());
+}
+
+TEST_CASE("Prefab scenes: a scene keeps the link list of an instance root, and only a filled one", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    World.RegisterComponent<GuardListComponent>();
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene({MakeTargetEntry(), MakeSpotterEntry(nullptr)})));
+    const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    const auto SavedSpotter = [&World] {
+        const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
+        const bool TargetFirst = Saved["entities"][0]["name"] == "Target";
+        return plana::core::Json(Saved["entities"][TargetFirst ? 1u : 0u]["components"]);
+    };
+
+    World.AddOrReplace<GuardListComponent>(Spotter);
+    CHECK_FALSE(SavedSpotter().Contains("GuardList"));
+
+    World.AddOrReplace<GuardListComponent>(
+        Spotter,
+        GuardListComponent{.Guards = {plana::world::EntityRef{.Id = ParseUuid(TargetUuid)}}}
+    );
+    CHECK(SavedSpotter()["GuardList"] == plana::core::Json{{"guards", {"Target"}}});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, plana::world::SceneSerializer::ToJson(World)));
+    const auto* const Loaded = World.TryGet<GuardListComponent>(World.FindEntityByUuid(ParseUuid(FirstRootUuid)));
+    REQUIRE(Loaded != nullptr);
+    REQUIRE(Loaded->Guards.size() == 1u);
+    CHECK(Loaded->Guards.front().Id == ParseUuid(TargetUuid));
+}
+
+TEST_CASE("Prefab scenes: a scene with a missing prefab loads and keeps the instance's place", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 6.0);
+    Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene({Entry})));
+    CHECK(World.GetAliveEntityCount() == 1u);
+    const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
+    CHECK(Saved["entities"][0]["components"]["Prefab"] == Entry["components"]["Prefab"]);
+    CHECK(World.Get<plana::world::TransformComponent>(World.FindEntityByName("TurretA")).Position.X == 6.0);
 }
 
 TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[world][prefab]") {
@@ -283,12 +328,15 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     Edits.RecordFields(World, Barrel, "Transform", PositionField);
     Edits.RecordComponentRemoved(World, Barrel, "ChildOf");
 
-    const plana::core::Json Taken = plana::world::TakeInstanceEdits(World, Edits);
-    const plana::core::Json& SpotterEdits = Taken[FirstRootUuid];
-    CHECK(SpotterEdits["components"] == plana::core::Json{{"DepthOfField", {{"aperture_f_stop", 8.0}}}});
-    const plana::core::Json& BarrelEdits = Taken[World.GetUuid(Barrel).ToString()];
-    CHECK(BarrelEdits["components"]["Transform"].Contains("position"));
-    CHECK(BarrelEdits["removed_components"] == plana::core::Json::MakeArray({"ChildOf"}));
+    const plana::world::SceneEditSet Taken = plana::world::TakeInstanceEdits(World, Content.Vfs, Edits);
+    const auto* const SpotterEdits = Taken.FindEntityEdits(ParseUuid(FirstRootUuid));
+    REQUIRE(SpotterEdits != nullptr);
+    REQUIRE(SpotterEdits->ChangedFields.size() == 1u);
+    CHECK(SpotterEdits->ChangedFields.at("DepthOfField") == plana::core::Json{{"aperture_f_stop", 8.0}});
+    const auto* const BarrelEdits = Taken.FindEntityEdits(World.GetUuid(Barrel));
+    REQUIRE(BarrelEdits != nullptr);
+    CHECK(BarrelEdits->ChangedFields.at("Transform").Contains("position"));
+    CHECK(BarrelEdits->RemovedComponents == std::set<std::string>{"ChildOf"});
     REQUIRE(Edits.GetEntityEdits().size() == 1u);
     CHECK(Edits.GetEntityEdits().begin()->second.ChangedFields.at("DepthOfField").Contains("focus_target"));
 
@@ -364,4 +412,23 @@ TEST_CASE("Hot reload puts back the prefab's own link when the scene file drops 
     const auto& Lens = World.Get<plana::world::DepthOfFieldComponent>(Spotter);
     CHECK_FALSE(Lens.FocusTarget.IsSet());
     CHECK(Lens.ApertureFStop == 9.0f);
+}
+
+TEST_CASE("Scene hot reload does not bring back what is gone from the running scene", "[world][scene][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    const plana::core::Json Second = MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0);
+    const plana::core::Json First =
+        MakeScene({MakeTargetEntry(), MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0), Second});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, First));
+    World.Despawn(World.FindEntityByUuid(ParseUuid(TargetUuid)));
+    World.Despawn(World.FindEntityByUuid(ParseUuid(FirstRootUuid)));
+
+    const plana::core::Json Edited =
+        MakeScene({MakeTargetEntry(), MakeInstanceEntry(FirstRootUuid, "TurretA", 3.0), Second});
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Edited, &First));
+    CHECK_FALSE(World.FindEntityByUuid(ParseUuid(TargetUuid)).IsValid());
+    CHECK_FALSE(World.FindEntityByUuid(ParseUuid(FirstRootUuid)).IsValid());
+    CHECK(Content.Barrel(SecondRootUuid).IsValid());
+    CHECK(World.GetAliveEntityCount() == 2u);
 }

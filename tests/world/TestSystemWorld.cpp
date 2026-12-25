@@ -24,6 +24,7 @@ using namespace plana;
 
 struct CounterService {
     static constexpr std::string_view ServiceName = "CounterService";
+    static constexpr bool OutsideSimulation = true;
     u32 Calls = 0;
 };
 
@@ -302,6 +303,33 @@ TEST_CASE("Queued edits distinguish a reused slot from its former occupant", "[w
     CHECK(Target.Get<world::TransformComponent>(Live).Position.X == 3.0);
 }
 
+TEST_CASE("A component that is not there is reported with its entity and the caller's line", "[world][ecs]") {
+    std::vector<std::string> Messages;
+    std::vector<std::string> Files;
+    core::SetAssertionHandler([&](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        Files.emplace_back(Info.Location.file_name());
+        return core::AssertionAction::Ignore;
+    });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
+    world::World Target;
+    const world::EntityId Hero = Target.Spawn("Hero");
+    const world::EntityId Gone = Target.Spawn("Gone");
+    Target.Despawn(Gone);
+    Target.Set(Hero, world::TransformComponent{});
+    Target.Set(Gone, world::TransformComponent{});
+    Target.Set(world::EntityId{}, world::TransformComponent{});
+    REQUIRE(Messages.size() == 3u);
+    CHECK(Messages[0] == "entity 'Hero' (" + Target.GetUuid(Hero).ToString() + ") has no Transform");
+    CHECK(Messages[1].find("Transform was asked of an entity that is gone") == 0u);
+    CHECK(Messages[2].find("Transform was asked of no entity") == 0u);
+    for (const std::string& File : Files) {
+        CHECK(File.find("TestSystemWorld.cpp") != std::string::npos);
+    }
+}
+
 TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     std::vector<std::string> Messages;
@@ -328,4 +356,107 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     REQUIRE(Messages.size() == 1);
     CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
 #endif
+}
+
+namespace {
+
+template <typename SelfType>
+[[nodiscard]] const core::TypeDescriptor& DescribeEmptyType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SelfType>("Test type").Build();
+    return Descriptor;
+}
+
+namespace engine_side {
+
+struct NameClashComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashComponent>();
+    }
+};
+struct NameClashResource {
+    static constexpr std::string_view ResourceName = "NameClash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashResource>();
+    }
+};
+struct NameClashParams {
+    static constexpr std::string_view TuningName = "name_clash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashParams>();
+    }
+};
+struct NameClashRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashRequest>();
+    }
+};
+
+}  // namespace engine_side
+
+namespace game_side {
+
+struct NameClashComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashComponent>();
+    }
+};
+struct NameClashResource {
+    static constexpr std::string_view ResourceName = "NameClash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashResource>();
+    }
+};
+struct NameClashParams {
+    static constexpr std::string_view TuningName = "name_clash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashParams>();
+    }
+};
+struct NameClashRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashRequest>();
+    }
+};
+
+}  // namespace game_side
+
+}  // namespace
+
+TEST_CASE("A game type with the name of an engine type is refused in every build", "[world][ecs][guardrails]") {
+    std::vector<std::string> Messages;
+    core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        return core::AssertionAction::Ignore;
+    });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
+    const test::ScopedConsoleSilence Silence;
+
+    world::World Target;
+    Target.RegisterComponent<engine_side::NameClashComponent>();
+    Target.RegisterGameResource<engine_side::NameClashResource>();
+    Target.RegisterTuning<engine_side::NameClashParams>();
+    Target.RegisterRequest<engine_side::NameClashRequest>();
+    REQUIRE(Messages.empty());
+
+    Target.RegisterComponent<game_side::NameClashComponent>();
+    Target.RegisterGameResource<game_side::NameClashResource>();
+    Target.RegisterTuning<game_side::NameClashParams>();
+    Target.RegisterRequest<game_side::NameClashRequest>();
+    REQUIRE(Messages.size() == 4u);
+    CHECK(Messages[0].starts_with("component name 'NameClash' "));
+    CHECK(Messages[1].starts_with("game resource name 'NameClash' "));
+    CHECK(Messages[2].starts_with("tuning name 'name_clash' "));
+    CHECK(Messages[3].starts_with("request or message name 'NameClashRequest' "));
+}
+
+TEST_CASE("An unregistered game component is not found, even when an engine component has its name", "[world][ecs]") {
+    world::World Target;
+    Target.RegisterComponent<engine_side::NameClashComponent>();
+    const world::EntityId Entity = Target.Spawn("holder");
+    Target.AddOrReplace<engine_side::NameClashComponent>(Entity);
+
+    CHECK(Target.TryGet<engine_side::NameClashComponent>(Entity) != nullptr);
+    CHECK(Target.TryGet<game_side::NameClashComponent>(Entity) == nullptr);
 }

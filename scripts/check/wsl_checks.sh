@@ -3,8 +3,8 @@
 # linux, coverage and mutation steps of scripts/check/pre_pr_check.ps1 call it. Each step runs the CI job's own script and
 # preset on the CI job's Ubuntu release, so the thresholds, the lines counted and the Lavapipe golden images are CI's:
 #   tidy      distro plana-linux: Linux headless-debug clang-tidy jobs, on the changed files only
-#   coverage  distro plana-linux (Ubuntu 26.04, GCC 15, Mesa 26 like ubuntu-latest): Linux headless-debug build job,
-#             scripts/ci/coverage.sh
+#   coverage  distro plana-linux (Ubuntu 26.04, GCC 15, Mesa 26 like ubuntu-latest): Linux headless-debug tests and
+#             coverage job, scripts/ci/coverage.sh
 #   mutation  distro plana-mutation (Ubuntu 24.04, Clang 19, Mull 0.39 like the Mutation job):
 #             scripts/ci/mutation_changed_lines.py
 #
@@ -39,7 +39,8 @@ setup() {
     apt-get update
     # The CI job's packages, then what the runners already have (compilers, git, Python venv; ccache in place of the
     # build job's sccache).
-    apt-get install -y --no-install-recommends build-essential git ca-certificates python3-venv ninja-build pkg-config         curl zip unzip tar nasm ffmpeg libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
+    apt-get install -y --no-install-recommends build-essential git ca-certificates python3-venv ninja-build pkg-config \
+        curl zip unzip tar nasm ffmpeg libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
     case "${step}" in
         coverage)
             apt-get install -y --no-install-recommends mesa-vulkan-drivers ccache
@@ -120,7 +121,8 @@ coverage() {
         echo "wsl_checks: the Linux headless-debug build or its tests failed; changed-line coverage is not measured." >&2
         return 3
     fi
-    bash scripts/ci/coverage.sh build/headless-debug "${base}"
+    bash scripts/ci/coverage.sh counts build/headless-debug build/headless-debug/coverage/counts.json
+    bash scripts/ci/coverage.sh report build/headless-debug/coverage "${base}" build/headless-debug/coverage/counts.json
 }
 
 mutation() {

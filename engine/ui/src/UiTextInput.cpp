@@ -166,8 +166,7 @@ world::EntityId FindValueText(WorldType& World, world::EntityId Field) {
 }
 
 core::Vec2 TextOrigin(const NodeRuntimeComponent& Placed) {
-    return Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
+    return Placed.InsidePadding().MinPixels;
 }
 
 u32 CaretByteAt(TextInputWorld& World, world::EntityId Field, const TextInputComponent& Input, f32 PointerX) {
@@ -457,8 +456,7 @@ void TextInputViewSystem(TextInputViewWorld& World) {
             const UiTextInputStyle* Style = World.GetResource<UiStyles>().FindTextInput(Field.Style);
             const f32 CaretWidth = (Style != nullptr ? Style->CaretWidthPixels : 0.0f) * Factor;
             const f32 BoxMin = TextOrigin(*Box).x;
-            const f32 BoxWidth = Box->SizePixels.x - Box->BorderPixels.x - Box->BorderPixels.z - Box->PaddingPixels.x -
-                Box->PaddingPixels.z;
+            const f32 BoxWidth = Box->InsidePadding().SizePixels.x;
             const f32 Applied = Box->ScrollOffsetPixels.x;
             const f32 Caret = TextOrigin(*Placed).x + Applied - BoxMin +
                 CaretX(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size()));

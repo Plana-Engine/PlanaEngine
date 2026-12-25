@@ -4,7 +4,6 @@
 
 #include "UiSystems.h"
 #include FT_FREETYPE_H
-#include FT_MODULE_H
 #include <hb.h>
 
 #include <algorithm>
@@ -17,6 +16,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "GlyphDistanceField.h"
 #include "UiWriteKey.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -27,9 +27,19 @@ namespace plana::ui {
 
 namespace {
 
-constexpr u32 BakeEmPixels = 48;
-constexpr i32 SdfSpreadPixels = 8;
+constexpr u32 SmallBakeEmPixels = 48;
+// Large letters show the corners a small distance field rounds off.
+constexpr u32 LargeBakeEmPixels = 192;
+constexpr f32 LargestSmallBakeEmPixels = 128.0f;
+constexpr u32 SdfSpreadPixels = 8;
 constexpr u32 AtlasPaddingPixels = 1;
+
+// Both bakes reach SdfSpreadPixels past a letter, so a wide outline fits only around the small one.
+u32 BakeEmPixelsFor(f32 EmPixels, f32 OutlinePixels) {
+    const f32 LargeReachPixels = static_cast<f32>(SdfSpreadPixels - 1) * EmPixels / static_cast<f32>(LargeBakeEmPixels);
+    return EmPixels > LargestSmallBakeEmPixels && OutlinePixels <= LargeReachPixels ? LargeBakeEmPixels
+                                                                                    : SmallBakeEmPixels;
+}
 
 std::pair<u32, u32> DecodeUtf8(std::string_view Text, usize Offset) {
     const auto Lead = static_cast<u8>(Text[Offset]);
@@ -67,11 +77,10 @@ bool IsSpace(u32 CodePoint) {
     return CodePoint == 0x20u || CodePoint == 0x09u || CodePoint == 0x3000u;
 }
 
+// Japanese and Chinese write no spaces; Korean does, so its lines break there.
 bool BreaksBetweenCharacters(u32 CodePoint) {
-    return (CodePoint >= 0x1100u && CodePoint <= 0x11FFu) || (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) ||
-        (CodePoint >= 0x3130u && CodePoint <= 0x318Fu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
-        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xAC00u && CodePoint <= 0xD7A3u) ||
-        (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
+    return (CodePoint >= 0x3040u && CodePoint <= 0x30FFu) || (CodePoint >= 0x3400u && CodePoint <= 0x4DBFu) ||
+        (CodePoint >= 0x4E00u && CodePoint <= 0x9FFFu) || (CodePoint >= 0xF900u && CodePoint <= 0xFAFFu);
 }
 
 bool ClosesLine(u32 CodePoint) {
@@ -161,7 +170,6 @@ struct UiTextService::Impl {
             Font.Face = nullptr;
             return false;
         }
-        FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels);
         Font.Blob = hb_blob_create(
             reinterpret_cast<const char*>(Font.Bytes.data()),
             static_cast<u32>(Font.Bytes.size()),
@@ -349,38 +357,53 @@ struct UiTextService::Impl {
     }
 
     // Empty when the atlas has no room left.
-    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex) {
+    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels) {
         const LoadedFont& Font = Fonts[FontIndex];
-        if (Font.Failed || FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
+        if (Font.Failed || FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels) != 0 ||
+            FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
             return UiAtlasGlyph{};
         }
         FT_GlyphSlot Slot = Font.Face->glyph;
         if (Slot->format != FT_GLYPH_FORMAT_OUTLINE || Slot->outline.n_points == 0 ||
-            FT_Render_Glyph(Slot, FT_RENDER_MODE_NORMAL) != 0 || FT_Render_Glyph(Slot, FT_RENDER_MODE_SDF) != 0) {
+            FT_Render_Glyph(Slot, FT_RENDER_MODE_NORMAL) != 0) {
             return UiAtlasGlyph{};
         }
         const FT_Bitmap& Bitmap = Slot->bitmap;
         if (Bitmap.width == 0 || Bitmap.rows == 0) {
             return UiAtlasGlyph{};
         }
+        const GlyphDistanceField Field = MakeGlyphDistanceField(
+            GlyphCoverage{
+                .Pixels = Bitmap.buffer,
+                .RowStride = Bitmap.pitch,
+                .Width = Bitmap.width,
+                .Height = Bitmap.rows,
+            },
+            SdfSpreadPixels
+        );
         u32 X = 0;
         u32 Y = 0;
-        if (!Allocate(Bitmap.width, Bitmap.rows, X, Y)) {
+        if (!Allocate(Field.Width, Field.Height, X, Y)) {
             return std::nullopt;
         }
-        for (u32 Row = 0; Row < Bitmap.rows; ++Row) {
-            const u8* Source = Bitmap.buffer + static_cast<std::ptrdiff_t>(Row) * Bitmap.pitch;
+        for (u32 Row = 0; Row < Field.Height; ++Row) {
+            const usize Source = static_cast<usize>(Row) * Field.Width;
             const usize Target = static_cast<usize>(Y + Row) * AtlasSize + X;
-            std::copy_n(Source, Bitmap.width, AtlasPixels.begin() + static_cast<std::ptrdiff_t>(Target));
+            std::copy_n(Field.Pixels.data() + Source, Field.Width, AtlasPixels.data() + Target);
         }
         const f32 InverseSize = 1.0f / static_cast<f32>(AtlasSize);
         const f32 PerPixel = 1.0f / static_cast<f32>(BakeEmPixels);
+        const auto SpreadPixels = static_cast<f32>(SdfSpreadPixels);
+        const core::Vec2 TopLeftPixels{
+            static_cast<f32>(Slot->bitmap_left) - SpreadPixels,
+            static_cast<f32>(-Slot->bitmap_top) - SpreadPixels,
+        };
         ++AtlasRevision;
         return UiAtlasGlyph{
             .UvMin = core::Vec2{static_cast<f32>(X), static_cast<f32>(Y)} * InverseSize,
-            .UvMax = core::Vec2{static_cast<f32>(X + Bitmap.width), static_cast<f32>(Y + Bitmap.rows)} * InverseSize,
-            .OffsetEm = core::Vec2{static_cast<f32>(Slot->bitmap_left), static_cast<f32>(-Slot->bitmap_top)} * PerPixel,
-            .SizeEm = core::Vec2{static_cast<f32>(Bitmap.width), static_cast<f32>(Bitmap.rows)} * PerPixel,
+            .UvMax = core::Vec2{static_cast<f32>(X + Field.Width), static_cast<f32>(Y + Field.Height)} * InverseSize,
+            .OffsetEm = TopLeftPixels * PerPixel,
+            .SizeEm = core::Vec2{static_cast<f32>(Field.Width), static_cast<f32>(Field.Height)} * PerPixel,
             .Empty = false,
         };
     }
@@ -392,9 +415,6 @@ UiTextService::UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels)
     if (FT_Init_FreeType(&Self->Library) != 0) {
         PLANA_LOG_ERROR("FreeType did not start: UI text draws nothing");
         Self->Library = nullptr;
-    } else {
-        FT_Int Spread = SdfSpreadPixels;
-        FT_Property_Set(Self->Library, "bsdf", "spread", &Spread);
     }
     Self->Buffer = hb_buffer_create();
     Self->AtlasSize = std::max(AtlasSizePixels, 64u);
@@ -438,12 +458,12 @@ void UiTextService::Prune(u64 Frame) {
     });
 }
 
-const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex) {
-    const u64 Key = (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
+const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels) {
+    const u64 Key = (static_cast<u64>(BakeEmPixels) << 48u) | (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
     if (const auto Found = Self->AtlasGlyphs.find(Key); Found != Self->AtlasGlyphs.end()) {
         return &Found->second;
     }
-    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex);
+    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex, BakeEmPixels);
     return Glyph.has_value() ? &Self->AtlasGlyphs.emplace(Key, *Glyph).first->second : nullptr;
 }
 
@@ -646,23 +666,28 @@ std::string TypedText(TextResolveWorld& World, world::EntityId Entity) {
     return Typed;
 }
 
+}  // namespace
+
 std::string LocalizedText(
-    const TextComponent& Text,
+    core::StringId Key,
+    const UiTextArgs& Args,
     const UiStringTable& Table,
     const UiLocale& Locale,
     UiTextService& Service
 ) {
     std::string Resolved;
-    if (const std::string* Pattern = FindKeyString(Text.Key, Table, Locale, Service); Pattern != nullptr) {
-        SubstituteArgs(*Pattern, Text.Args, Resolved);
+    if (const std::string* Pattern = FindKeyString(Key, Table, Locale, Service); Pattern != nullptr) {
+        SubstituteArgs(*Pattern, Args, Resolved);
     } else {
-        Resolved = Text.Key.GetText();
+        Resolved = Key.GetText();
     }
     if (Locale.PseudoLocalized) {
         PseudoLocalize(Resolved);
     }
     return Resolved;
 }
+
+namespace {
 
 void TextResolveSystem(TextResolveWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_resolve");
@@ -673,7 +698,7 @@ void TextResolveSystem(TextResolveWorld& World) {
         [&](world::EntityId Entity, const TextComponent& Text, TextRuntimeComponent& Runtime) {
             Runtime.String = TypedText(World, Entity);
             if (Runtime.String.empty()) {
-                Runtime.String = LocalizedText(Text, Table, Locale, Service);
+                Runtime.String = LocalizedText(Text.Key, Text.Args, Table, Locale, Service);
             }
         }
     );
@@ -709,6 +734,7 @@ bool PlaceGlyphs(
     TextRuntimeComponent& Out
 ) {
     const f32 Em = Placed.Measured.EmPixels;
+    const u32 BakeEmPixels = BakeEmPixelsFor(Em, Placed.Measured.OutlinePixels);
     const f32 LineHeight = Placed.Measured.LineHeightPixels;
     const f32 MaxWidthEm = Em > 0.0f ? (Placed.WidthPixels + 1.0f) / Em : 0.0f;
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measured.LineBreak);
@@ -731,7 +757,7 @@ bool PlaceGlyphs(
                 Out.CaretStops.push_back(UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = LineIndex});
             }
             const UiAtlasGlyph* Atlas =
-                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex);
+                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, BakeEmPixels);
             if (!Glyph.Space && Atlas == nullptr) {
                 AllFit = false;
                 if (Full == WhenAtlasFull::Stop) {
@@ -770,29 +796,28 @@ bool PlaceGlyphs(
 // Places every text that changed since it was last placed. Returns whether all glyphs had room in the atlas.
 bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Full) {
     bool AllFit = true;
-    World.Each<TextRuntimeComponent, NodeRuntimeComponent>([&](world::EntityId Entity,
-                                                               TextRuntimeComponent& Runtime,
-                                                               const NodeRuntimeComponent& Node) {
-        UiTextService::Entry* Item = Service.Find(Entity);
-        if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
-            return;
+    World.Each<TextRuntimeComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, TextRuntimeComponent& Runtime, const NodeRuntimeComponent& Node) {
+            UiTextService::Entry* Item = Service.Find(Entity);
+            if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
+                return;
+            }
+            const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
+            const UiTextService::Placement Wanted{
+                .Measured = Item->Measured,
+                .AtlasGeneration = Service.GetAtlasGeneration(),
+                .WidthPixels = Node.InsidePadding().SizePixels.x,
+                .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
+            };
+            if (Item->Placed == Wanted) {
+                return;
+            }
+            if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
+                AllFit = false;
+            }
+            Item->Placed = Wanted;
         }
-        const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
-        const f32 InsetPixels = Node.BorderPixels.x + Node.BorderPixels.z + Node.PaddingPixels.x + Node.PaddingPixels.z;
-        const UiTextService::Placement Wanted{
-            .Measured = Item->Measured,
-            .AtlasGeneration = Service.GetAtlasGeneration(),
-            .WidthPixels = std::max(0.0f, Node.SizePixels.x - InsetPixels),
-            .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
-        };
-        if (Item->Placed == Wanted) {
-            return;
-        }
-        if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
-            AllFit = false;
-        }
-        Item->Placed = Wanted;
-    });
+    );
     return AllFit;
 }
 

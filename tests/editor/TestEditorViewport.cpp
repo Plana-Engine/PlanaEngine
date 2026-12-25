@@ -3,9 +3,13 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 
+#include "EditorContext.h"
+#include "EntityLinkPicker.h"
+#include "FieldRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -18,6 +22,7 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -147,6 +152,95 @@ TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there",
     const core::Vec2 Corner = Image.value_or(ui::UiNodeRect{}).MinPixels + core::Vec2{3.0f, 3.0f};
     Test.Click(Corner);
     CHECK(Test.Session.GetSelectedEntity() != Right);
+}
+
+TEST_CASE("plana::editor a link field picks its entity from a list or with a click", "[editor][viewport][links]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left_box", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right_box", 0.4);
+    const world::EntityId Camera = world::SelectActiveCamera(World).Entity;
+    World.AddOrReplace<world::DepthOfFieldComponent>(Camera, world::DepthOfFieldComponent{});
+    Test.Session.SelectEntity(Camera);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Target = [&] {
+        return World.Resolve(World.Get<world::DepthOfFieldComponent>(Camera).FocusTarget);
+    };
+    const core::WorldPosition64 LeftAt = World.Get<world::GlobalTransformComponent>(Left).Position;
+
+    // The search leaves the section's header and the link's row, 24 px each: its value, then the pick button.
+    Test.Click(Test.Middle("details_search"));
+    Test.Engine.GetPlatform().InjectTextInput("focus target");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rows = Test.Session.FindShellNode("inspector_rows").value_or(ui::UiNodeRect{});
+    const core::Vec2 Pick = Rows.MinPixels + core::Vec2{Rows.SizePixels.x - 20.0f, 24.0f + 12.0f};
+    const core::Vec2 Value = Pick - core::Vec2{60.0f, 0.0f};
+
+    Test.Click(Value);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Engine.GetPlatform().InjectTextInput("right_b");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.Middle("dialog_confirm"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Target() == Right);
+
+    // Escape and a click beside the 3D view give the pick up, so the next click there selects as always.
+    Test.Click(Pick);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.PixelsOf(LeftAt));
+    CHECK(Test.Session.GetSelectedEntity() == Left);
+    CHECK(Target() == Right);
+
+    Test.Session.SelectEntity(Camera);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Pick);
+    Test.Click(Test.PixelsOf(LeftAt));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Target() == Left);
+    CHECK(Test.Session.GetSelectedEntity() == Camera);
+
+    Test.Click(Value);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Test.Middle("dialog_discard"));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(World.Get<world::DepthOfFieldComponent>(Camera).FocusTarget.IsSet());
+    // Each pick is one edit, undone like any other.
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Target() == Left);
+}
+
+TEST_CASE("plana::editor a link's row shows the entity's name, and marks one that is gone", "[editor][links]") {
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
+    REQUIRE(Engine.Initialize(Config).has_value());
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.Spawn("Hero");
+    editor::EditorContext Editor;
+    Editor.RuntimePtr = &Engine;
+
+    const auto ShowRow = [&](const world::EntityRef& Target) {
+        const world::DepthOfFieldComponent Lens{.FocusTarget = Target};
+        editor::FieldRows Rows;
+        Rows.AddFields(editor::FieldSection{}, world::DepthOfFieldComponent::DescribeType(), &Lens);
+        editor::ShowEntityLinks(Editor, Rows, 0);
+        Rows.KeepMatching("FocusTarget");
+        REQUIRE(Rows.Items.size() == 1u);
+        return Rows.Items.front();
+    };
+    const world::EntityRef Link = World.MakeRef(Hero);
+    CHECK(ShowRow(Link).Value == "Hero");
+    CHECK(ShowRow({}).ValueStyle == "editor_muted");
+    World.Despawn(Hero);
+    CHECK(ShowRow(Link).ValueStyle == "editor_error");
+    Engine.Shutdown();
 }
 
 TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into", "[editor][viewport][undo]") {
@@ -339,4 +433,104 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
     const core::DVec3 Expected = Turned * LeftStart.Position.OffsetFrom(RightStart.Position);
     CHECK(glm::length(LeftNow.Position.OffsetFrom(RightNow.Position) - Expected) < 2e-3);
 }
+
+TEST_CASE("plana::editor the mouse moves the viewer camera over the 3D view only", "[editor][viewport][camera]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    using platform::KeyCode;
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.4);
+    Test.Session.SelectEntity(Left);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Seen = [&Test] {
+        return Test.Engine.GetViewerCameraInfo();
+    };
+    const auto Mouse = [&Test](core::Vec2 At, std::initializer_list<KeyCode> Held, core::Vec2 Moved, f32 Wheel) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.LookDelta = Moved;
+        Frame.ScrollDelta = Wheel;
+        for (const KeyCode Key : Held) {
+            Frame.SetKeyDown(Key, true);
+        }
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    const auto Press = [&Test](core::Vec2 At, KeyCode Button, bool Alt) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.SetKeyDown(KeyCode::LeftAlt, Alt);
+        Frame.SetKeyDown(Button, true);
+        Frame.RecordKeyEvent(Button, true);
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    const core::Vec2 None{0.0f, 0.0f};
+    const core::Vec2 View = Test.Middle("viewport_image");
+    const core::Vec2 Outliner = Test.Middle("outliner_rows");
+
+    const runtime::ViewerCameraInfo Start = Seen();
+    Mouse(Outliner, {}, None, 1.0f);
+    Mouse(View, {KeyCode::MouseRight}, None, 1.0f);
+    CHECK(Seen().Position == Start.Position);
+    Mouse(View, {}, None, -1.0f);
+    const core::DVec3 Back = Seen().Position.OffsetFrom(Start.Position);
+    CHECK(glm::dot(Back, core::DVec3{Start.Rotation * core::Axis::Forward}) < -0.5);
+
+    // A pan that began on the view goes on outside it, one that began outside does nothing.
+    const runtime::ViewerCameraInfo Zoomed = Seen();
+    Press(Outliner, KeyCode::MouseMiddle, false);
+    Mouse(View, {KeyCode::MouseMiddle}, core::Vec2{50.0f, 0.0f}, 0.0f);
+    CHECK(Seen().Position == Zoomed.Position);
+    Mouse(View, {}, None, 0.0f);
+    Press(View, KeyCode::MouseMiddle, false);
+    Mouse(Outliner, {KeyCode::MouseMiddle}, core::Vec2{50.0f, 0.0f}, 0.0f);
+    const core::DVec3 Panned = Seen().Position.OffsetFrom(Zoomed.Position);
+    CHECK(glm::dot(Panned, core::DVec3{Start.Rotation * core::Axis::Right}) > 0.1);
+    Mouse(View, {}, None, 0.0f);
+
+    // Alt + left drag on another entity, then on the selected one's gizmo: it only orbits.
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const core::WorldPosition64 Box = World.Get<world::GlobalTransformComponent>(Left).Position;
+    const f64 DistanceM = Seen().Position.DistanceTo(Box);
+    for (const world::EntityId Under : {Right, Left}) {
+        const core::WorldPosition64 From = Seen().Position;
+        const core::Vec2 At = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Under).Position);
+        Press(At, KeyCode::MouseLeft, true);
+        Mouse(At + core::Vec2{60.0f, 0.0f}, {KeyCode::MouseLeft, KeyCode::LeftAlt}, core::Vec2{60.0f, 0.0f}, 0.0f);
+        Mouse(At, {}, None, 0.0f);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        CHECK(Seen().Position.DistanceTo(From) > 0.1);
+        CHECK(Seen().Position.DistanceTo(Box) == Approx(DistanceM).epsilon(1e-3));
+    }
+    CHECK(Test.Session.GetSelectedEntity() == Left);
+    CHECK(World.Get<world::GlobalTransformComponent>(Left).Position == Box);
+
+    // Playing, the view is the game's.
+    const runtime::ViewerCameraInfo Edited = Seen();
+    Test.Engine.SetSimulationPaused(false);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Mouse(View, {}, None, 3.0f);
+    CHECK(Seen().Position == Edited.Position);
+}
 #endif
+
+TEST_CASE(
+    "plana::editor the game's pointer pixels start at the 3D view's corner, not the window's",
+    "[editor][viewport]"
+) {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport pointer test");
+    }
+    const std::optional<ui::UiNodeRect> Image = Test.Session.FindShellNode("viewport_image");
+    REQUIRE(Image.has_value());
+    const ui::UiNodeRect View = Image.value_or(ui::UiNodeRect{});
+    REQUIRE(View.MinPixels.y > 0.0f);
+    CHECK(glm::distance(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}), View.MinPixels) < 0.01f);
+    Test.Session.Shutdown();
+    CHECK(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}) == core::Vec2{0.0f, 0.0f});
+}

@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestPaths.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
@@ -42,10 +43,10 @@ private:
     }
 };
 
-inline void UsePlayerInputGame(runtime::RuntimeConfig& Config) {
+[[nodiscard]] inline core::Result<void> StartPlayerInputGame(runtime::Runtime& Engine, runtime::RuntimeConfig Config) {
     static PlayerInputGameModule Module;
-    Config.GameModule = &Module;
-    Config.GameContentRootDirectory = PLANA_TEST_PLAYER_INPUT_GAME_DIR;
+    Config.GameContentRootDirectory = GetTestGameContentDirectory().string();
+    return Engine.Initialize(Config, &Module);
 }
 
 }  // namespace plana::test

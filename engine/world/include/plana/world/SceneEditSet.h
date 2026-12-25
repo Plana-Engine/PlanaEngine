@@ -17,6 +17,9 @@ namespace plana::world {
 
 class World;
 
+// Not valid for an entry without a parent.
+[[nodiscard]] core::Uuid ReadParentUuid(const core::Json& FileEntry);
+
 class SceneEditSet {
 public:
     struct EntityEdits {
@@ -27,13 +30,15 @@ public:
         core::Json Header = core::Json::MakeObject();
         std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
+        // Set on a spawned entity that goes into the prefab of the instance above it, under this uuid.
+        core::Uuid PrefabLocalUuid{};
 
         [[nodiscard]] bool IsEmpty() const noexcept {
             return !Spawned && !Destroyed && Header.IsEmpty() && ChangedFields.empty() && RemovedComponents.empty();
         }
     };
 
-    void RecordSpawn(const World& SourceWorld, EntityId Entity);
+    void RecordSpawn(const World& SourceWorld, EntityId Entity, const core::Uuid& PrefabLocalUuid = {});
     void RecordFields(
         const World& SourceWorld,
         EntityId Entity,
@@ -56,6 +61,11 @@ public:
     void Clear() noexcept {
         Entities.clear();
         NoteFilesWritten();
+    }
+    // The edits of Earlier, taken back as one more change: the counts keep going up.
+    void GoBackTo(const SceneEditSet& Earlier) {
+        Entities = Earlier.Entities;
+        ++RecordCount;
     }
     void NoteFilesWritten() noexcept {
         ++FileRevision;

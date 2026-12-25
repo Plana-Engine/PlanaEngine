@@ -16,8 +16,6 @@ namespace plana::anim {
 
 namespace {
 
-constexpr f32 TeleportSpeedMps = 60.0f;
-
 f32 SmoothRamp(f32 X) noexcept {
     const f32 P = std::clamp(X, 0.0f, 1.0f);
     return P * P * P * ((P * ((P * 6.0f) - 15.0f)) + 10.0f);
@@ -116,7 +114,7 @@ void SolveLegTo(
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetModel,
-            .PoleVectorModelDirection = PelvisTurnFromBind(Skeleton, Leg.Thigh, ModelMatrices) * core::Axis::Forward,
+            .PoleVectorModelDirection = core::Axis::Forward,
             .Weight = 1.0f,
             .OverrideEndModelRotation = true,
             .TargetEndModelRotation = FootModelRotation,
@@ -477,8 +475,7 @@ void StartSettlingStep(
     const core::Vec3 RightOffset = PlanarOffset(State.RightFoot.LockWorld, State.RightFoot.PreviousAnimatedWorld);
     const bool StepLeft = glm::length(LeftOffset) >= glm::length(RightOffset);
     const core::Vec3& Offset = StepLeft ? LeftOffset : RightOffset;
-    if (glm::length(Offset) <=
-        (Frame.SteppedToFacing ? Settings.TurnedSettleStepDistanceM : Settings.SettleStepDistanceM)) {
+    if (glm::length(Offset) <= Settings.SettleStepDistanceM) {
         return;
     }
     FootLockFootState& Foot = StepLeft ? State.LeftFoot : State.RightFoot;
@@ -545,10 +542,7 @@ void TrackLocomotionVelocity(
     OutVelocityMps = core::Vec3{0.0f};
     if (State.HasPreviousEntity) {
         OutVelocityMps = core::Vec3{Frame.EntityWorldPosition.OffsetFrom(State.PreviousEntityWorld)} / Frame.DeltaSec;
-        if (!std::isfinite(OutVelocityMps.x) || glm::length(OutVelocityMps) > TeleportSpeedMps) {
-            ResetLocomotionAdjustment(State);
-            OutVelocityMps = core::Vec3{0.0f};
-        } else if (State.HasPreviousVelocity) {
+        if (State.HasPreviousVelocity) {
             OutAccelerationMps2 = (OutVelocityMps - State.PreviousVelocityMps) / Frame.DeltaSec;
         }
         State.PreviousVelocityMps = OutVelocityMps;
@@ -896,8 +890,6 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
             .Describe("A foot moving fast over the ground is raised to at least this height")
             .Field("SettleStepDistanceM", &FootLockComponent::SettleStepDistanceM)
             .Describe("After a stop, a foot farther than this from the standing pose steps back to it (0 = stays)")
-            .Field("TurnedSettleStepDistanceM", &FootLockComponent::TurnedSettleStepDistanceM)
-            .Describe("The same after a turn on the spot, whose steps already ended in a natural stance")
             .Field("LockedSpeedRatio", &FootLockComponent::LockedSpeedRatio)
             .Describe("A pinned foot stays pinned up to this many times ContactSpeedMps")
             .AtLeast(1.0)
@@ -1060,9 +1052,6 @@ const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
             .Describe("Smallest stride scale (character speed / clip speed)")
             .Field("MaxStrideRatio", &StrideWarpingComponent::MaxStrideRatio)
             .Describe("Largest stride scale (character speed / clip speed)")
-            .Field("MaxCadenceRatio", &StrideWarpingComponent::MaxCadenceRatio)
-            .Describe("Faster than the longest stride covers, the steps come up to this many times quicker")
-            .AtLeast(1.0)
             .Field("MinSpeedMps", &StrideWarpingComponent::MinSpeedMps)
             .Describe("Below this character speed the stride is left alone")
             .Field("HalfLifeSec", &StrideWarpingComponent::HalfLifeSec)

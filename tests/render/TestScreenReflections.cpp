@@ -13,6 +13,7 @@
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
@@ -22,6 +23,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -173,15 +175,20 @@ namespace {
 
 struct MirrorFloorOptions {
     f32 FloorRoughness = 0.0f;
+    // Below 1 the floor is a pane of glass over the black sky.
+    f32 FloorOpacity = 1.0f;
     f32 CameraPitchDegrees = 0.0f;
     f32 WallHeightM = 8.0f;
     f32 WallWidthM = 40.0f;
     f32 WallGlow = 0.5f;
     std::string_view Quality = "Medium";
-    // The floor left of this X is too rough to trace.
+    // The floor left of this X has another roughness: black and too rough to trace at 1, a dull metal below.
     f32 RoughLeftOfM = -20.0f;
+    f32 LeftRoughness = 1.0f;
     // How far the camera walks to the right in each of the frames before the picture.
     f32 CameraStepM = 0.0f;
+    // Bars of the material of the floor, this wide and four times as far apart, over the floor that is too rough.
+    f32 BarWidthM = 0.0f;
 };
 
 struct MirrorFloorResult {
@@ -208,28 +215,47 @@ struct MirrorFloorResult {
     WriteText(
         "materials/mirror.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, 1.0], "metallic": 1.0, "roughness": {}}})",
-            Options.FloorRoughness
+            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, {}], "metallic": 1.0, "roughness": {}, "alpha_mode": "{}"}})",
+            Options.FloorOpacity,
+            Options.FloorRoughness,
+            Options.FloorOpacity < 1.0f ? "Blend" : "Opaque"
         )
     );
     WriteText(
         "materials/rough.material.json",
-        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0})"
+        std::format(
+            R"({{"schema_version": 1, "base_color": [{0}, {0}, {0}, 1.0], "metallic": {0}, "roughness": {1}}})",
+            Options.LeftRoughness < 1.0f ? 1.0f : 0.0f,
+            Options.LeftRoughness
+        )
     );
     WriteText(
         "materials/glow.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [{}, 0.0, 0.0]}})",
-            Options.WallGlow
+            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive_nits": [{}, 0.0, 0.0]}})",
+            Options.WallGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
+    std::string Bars;
+    for (i32 Bar = -40; Options.BarWidthM > 0.0f && Bar <= 40; ++Bar) {
+        Bars += std::format(
+            R"({{"name": "Bar{}", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
+                "Transform": {{"position": [{}, 0.3, 0.0], "scale": [{}, 0.01, 8.0]}}
+            }}}},)",
+            Bar,
+            static_cast<f32>(Bar) * Options.BarWidthM * 4.0f,
+            Options.BarWidthM
+        );
+    }
     WriteText(
         "scenes/mirror.scene.json",
         std::format(
             R"({{
         "schema_version": 5,
         "scene_name": "mirror",
-        "entities": [
+        "entities": [{}
             {{"name": "Sky", "components": {{"Environment": {{"sky_luminance_nits": 0.0}}}}}},
             {{"name": "Camera", "components": {{
                 "Camera": {{}}, "Exposure": {{}}, "Projection": {{}},
@@ -252,6 +278,7 @@ struct MirrorFloorResult {
             }}}}
         ]
     }})",
+            Bars,
             Options.CameraPitchDegrees,
             Options.RoughLeftOfM + 20.0f,
             Options.RoughLeftOfM - 20.0f,
@@ -323,6 +350,18 @@ struct RedRange {
     return Range;
 }
 
+[[nodiscard]] double MeanFloorRed(const render::ImageRgba8& Image) {
+    double Sum = 0.0;
+    u32 Count = 0;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            Sum += RedAt(Image, X, Y);
+            ++Count;
+        }
+    }
+    return Sum / Count;
+}
+
 // The lit floor pixel of the first picture that lost most light in the second, two pixels away from any dark one.
 [[nodiscard]] double DarkestShareOf(const render::ImageRgba8& Held, const render::ImageRgba8& Walking) {
     constexpr i32 LitRed = 100;
@@ -335,6 +374,23 @@ struct RedRange {
         }
     }
     return Darkest;
+}
+
+// How much red the first dark pixels right of a bright area gain in the second picture, on average.
+[[nodiscard]] double LightGainedInTheDark(const render::ImageRgba8& Held, const render::ImageRgba8& Walking) {
+    constexpr i32 DarkRed = 12;
+    double Gained = 0.0;
+    u32 Count = 0;
+    for (u32 Y = Held.Height * 5u / 8u; Y < Held.Height * 7u / 8u; ++Y) {
+        for (u32 X = 4u; X < Held.Width - 4u; ++X) {
+            if (RedAt(Held, X, Y) < DarkRed && RedAt(Held, X - 4u, Y) >= DarkRed) {
+                Gained += RedAt(Walking, X, Y) - RedAt(Held, X, Y);
+                ++Count;
+            }
+        }
+    }
+    REQUIRE(Count > 0u);
+    return Gained / Count;
 }
 
 // How much a floor pixel differs from the mean of its neighbours, as a share of the light on the floor.
@@ -351,6 +407,19 @@ struct RedRange {
                 }
             }
             Difference += std::abs(RedAt(Image, X, Y) - Neighbours / ((2.0 * Reach + 1.0) * (2.0 * Reach + 1.0)));
+            Light += RedAt(Image, X, Y);
+        }
+    }
+    return Difference / Light;
+}
+
+// How much the light changes from pixel to pixel along bars that run up the picture, as a share of that light.
+[[nodiscard]] double GrainAlongBars(const render::ImageRgba8& Image) {
+    double Difference = 0.0;
+    double Light = 0.0;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            Difference += std::abs(2 * RedAt(Image, X, Y) - RedAt(Image, X, Y - 1u) - RedAt(Image, X, Y + 1u)) * 0.5;
             Light += RedAt(Image, X, Y);
         }
     }
@@ -421,6 +490,53 @@ TEST_CASE(
     CHECK(KeptLight > 0.85);
 }
 
+TEST_CASE("A dark puddle beside a bright rough road has no line at its shore", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The water at the shore mirrors the black sky beside the wall, and the road blurs the light of the wall.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor({
+        .FloorRoughness = 0.045f,
+        .WallWidthM = 2.0f,
+        .WallGlow = 20.0f,
+        .Quality = "High",
+        .RoughLeftOfM = -1.2f,
+        .LeftRoughness = 0.5f,
+        .CameraStepM = 0.02f,
+    });
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping puddle shore test");
+    }
+    test::SaveTestImage("screen_reflections_shore", Result->Image);
+    test::SaveTestImage("screen_reflections_shore_held", Result->HeldImage);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Gained = LightGainedInTheDark(Result->HeldImage, Result->Image);
+    INFO("the shore gains " << Gained << " while the camera walks");
+    CHECK(Gained < 3.0);
+}
+
+TEST_CASE("Glass reflects as much light as an opaque surface", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    const std::optional<MirrorFloorResult> Opaque = RenderMirrorFloor({.FloorRoughness = 0.2f, .Quality = "High"});
+    if (!Opaque) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping glass reflection test");
+    }
+    const MirrorFloorResult Glass =
+        test::ValueOf(RenderMirrorFloor({.FloorRoughness = 0.2f, .FloorOpacity = 0.35f, .Quality = "High"}));
+    test::SaveTestImage("screen_reflections_glass", Glass.Image);
+    CHECK(Glass.ScreenReflectionsRendered);
+    CHECK(Glass.ValidationErrorCount == 0u);
+
+    const RedRange OpaqueRed = FloorRed(Opaque->Image);
+    const RedRange GlassRed = FloorRed(Glass.Image);
+    INFO("opaque " << OpaqueRed.Darkest << " to " << OpaqueRed.Brightest);
+    INFO("glass " << GlassRed.Darkest << " to " << GlassRed.Brightest);
+    CHECK(OpaqueRed.Darkest > 100);
+    CHECK(GlassRed.Darkest > OpaqueRed.Darkest * 9 / 10);
+    CHECK(GlassRed.Brightest < OpaqueRed.Brightest * 11 / 10);
+}
+
 TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -442,6 +558,87 @@ TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays"
     INFO("roughness " << Roughness << ", floor red " << Floor.Darkest << " to " << Floor.Brightest);
     CHECK(Floor.Darkest > 100);
     CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
+}
+TEST_CASE("A rough floor reflects a wall outside the picture without grain", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The roughness is above the limit of the settings, where one pixel in four traces a ray.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = 0.7f, .CameraPitchDegrees = -45.0f, .WallHeightM = 80.0f, .Quality = "High"}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping rough reflection test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    test::SaveTestImage("screen_reflections_rough_floor", Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Grain = FloorGrain(Result->Image);
+    INFO("grain " << Grain << ", darkest floor red " << FloorRed(Result->Image).Darkest);
+    CHECK(FloorRed(Result->Image).Darkest > 60);
+    CHECK(Grain < 0.05);
+}
+
+TEST_CASE("Thin rough bars reflect as much light as a rough floor", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    MirrorFloorOptions Options{
+        .FloorRoughness = 0.7f,
+        .CameraPitchDegrees = -45.0f,
+        .WallHeightM = 80.0f,
+        .Quality = "High",
+        .CameraStepM = 0.01f
+    };
+    const std::optional<MirrorFloorResult> Floor = RenderMirrorFloor(Options);
+    if (!Floor) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping thin bar reflection test");
+    }
+    if (!Floor->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    // A bar is about a pixel wide, so the other pixels of its two by two block show the floor below.
+    Options.BarWidthM = 0.006f;
+    Options.RoughLeftOfM = 20.0f;
+    const MirrorFloorResult Bars = test::ValueOf(RenderMirrorFloor(Options));
+    test::SaveTestImage("screen_reflections_thin_bars", Bars.Image);
+    CHECK(Bars.ValidationErrorCount == 0u);
+
+    // The bars cover a quarter of the picture.
+    const double BarLight = MeanFloorRed(Bars.Image) / MeanFloorRed(Floor->Image);
+    INFO("bars show " << BarLight << " of the light of the floor");
+    CHECK(BarLight > 0.22);
+}
+
+TEST_CASE("A small light reflects without grain in thin rough bars", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // As the camera walks, a pixel shows a bar in one frame and the floor far below it in the next.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = 0.7f,
+         .CameraPitchDegrees = -45.0f,
+         .WallHeightM = 80.0f,
+         .WallWidthM = 6.0f,
+         .Quality = "High",
+         .RoughLeftOfM = 20.0f,
+         .CameraStepM = 0.003f,
+         .BarWidthM = 0.006f}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping thin bar grain test");
+    }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    test::SaveTestImage("screen_reflections_thin_bars_grain", Result->Image);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Grain = GrainAlongBars(Result->Image);
+    INFO("grain " << Grain << ", mean red " << MeanFloorRed(Result->Image));
+    CHECK(MeanFloorRed(Result->Image) > 5.0);
+    CHECK(Grain < 0.16);
 }
 #endif
 

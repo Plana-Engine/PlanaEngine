@@ -248,22 +248,6 @@ void ComputeModelAndSkinningMatrices(
     }
 }
 
-core::Quat PelvisTurnFromBind(
-    const asset::SkeletonAssetData& Skeleton,
-    i32 ThighJoint,
-    const std::vector<core::Mat4>& ModelMatrices
-) noexcept {
-    const usize Count = std::min(Skeleton.Joints.size(), ModelMatrices.size());
-    const i32 Pelvis =
-        IsValidJointIndex(ThighJoint, Count) ? Skeleton.Joints[static_cast<usize>(ThighJoint)].ParentIndex : -1;
-    if (!IsValidJointIndex(Pelvis, Count)) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    const auto PelvisIndex = static_cast<usize>(Pelvis);
-    return core::ExtractRotation(ModelMatrices[PelvisIndex]) *
-        glm::inverse(ComputeBindModelRotation(Skeleton, PelvisIndex));
-}
-
 void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
@@ -277,10 +261,8 @@ void SolveTwoBoneIk(
         JointCount == 0 || InOutLocalPoses.size() < JointCount) {
         return;
     }
-    if (Target.RootJointIndex < 0 || Target.MidJointIndex < 0 || Target.EndJointIndex < 0 ||
-        std::cmp_greater_equal(Target.RootJointIndex, JointCount) ||
-        std::cmp_greater_equal(Target.MidJointIndex, JointCount) ||
-        std::cmp_greater_equal(Target.EndJointIndex, JointCount)) {
+    if (!IsValidJointIndex(Target.RootJointIndex, JointCount) || !IsValidJointIndex(Target.MidJointIndex, JointCount) ||
+        !IsValidJointIndex(Target.EndJointIndex, JointCount)) {
         return;
     }
 
@@ -335,8 +317,8 @@ void SolveLookAtIk(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !core::IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
-        std::cmp_greater_equal(Target.HeadJointIndex, JointCount) || InOutLocalPoses.size() < JointCount) {
+        !core::IsFiniteVec3(Target.TargetModelPosition) || !IsValidJointIndex(Target.HeadJointIndex, JointCount) ||
+        InOutLocalPoses.size() < JointCount) {
         return;
     }
 

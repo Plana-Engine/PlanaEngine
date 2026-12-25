@@ -9,37 +9,28 @@ namespace plana::anim {
 
 namespace {
 
-[[nodiscard]] f32 TorsoLeadRad(const EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
-    f32 Ratio = 1.0f;
-    f32 MaxRad = Item.Graph != nullptr ? core::ToRadians(Item.Graph->TurnAround.StandingMaxTwistDeg).Value : 0.0f;
-    if (const MotionMatchingDescription* Settings = Item.MotionSettings; Settings != nullptr) {
-        Ratio = Settings->TorsoLeadRatio;
-        MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
-    }
-    return std::clamp(-RootYawOffsetRad * Ratio, -MaxRad, MaxRad);
-}
-
 void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
-    const f32 TotalRad = TorsoLeadRad(Item, RootYawOffsetRad);
-    if (TotalRad == 0.0f) {
+    const MotionMatchingDescription* Settings = Item.MotionSettings;
+    if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
         return;
     }
-    const EntityAnimationCache& State = *Item.State;
+    const AnimationCacheRuntimeComponent& State = *Item.State;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     std::vector<JointLocalTransform>& Poses = Item.MeshRun->LocalPoses;
     std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
     const std::ptrdiff_t Valid = std::ranges::count_if(Chain, [&](i32 Joint) {
-        return Joint >= 0 && std::cmp_less(Joint, Poses.size()) &&
-            Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex >= 0;
+        return IsValidJointIndex(Joint, Poses.size()) && Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex >= 0;
     });
     if (Valid == 0) {
         return;
     }
+    const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
+    const f32 TotalRad = std::clamp(-RootYawOffsetRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
     const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);
     for (const i32 Joint : Chain) {
-        if (Joint < 0 || std::cmp_greater_equal(Joint, Poses.size())) {
+        if (!IsValidJointIndex(Joint, Poses.size())) {
             continue;
         }
         const i32 Parent = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
@@ -154,11 +145,12 @@ void FinishActionState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const bool PlaysAction = Item.Graph != nullptr && !Run.ActionStateName.IsEmpty() &&
         Run.ActiveState == LocomotionAnimationState::CustomState && Run.ActiveCustomStateName == Run.ActionStateName;
-    if (!PlaysAction || Item.StateSettings->Looping || !Item.ActiveStateClip.Clip) {
+    if (!PlaysAction || Item.StateSettings->Looping) {
         return;
     }
-    const f32 DurationSec = Item.ActiveStateClip.Clip->DurationSec;
-    if (DurationSec <= 1e-4f || Run.StateLocalTimeSec < DurationSec) {
+    const f32 DurationSec = Item.ActiveStateClip.Clip ? Item.ActiveStateClip.Clip->DurationSec : 0.0f;
+    const bool PlayedToEnd = DurationSec > 1e-4f && Run.StateLocalTimeSec >= DurationSec;
+    if (!PlayedToEnd && !Item.ActiveStateClip.LoadFailed) {
         return;
     }
     Item.State->LocalNotifies.push_back(
@@ -176,7 +168,7 @@ void FinishActionState(EvaluationWorkItem& Item) {
 
 void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 PreviousGlobalTime) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     Run.PoseOutput.ClipSpeedMps = 0.0f;
@@ -271,11 +263,12 @@ void AdvanceClocks(EvaluationWorkItem& Item) {
     }
 }
 
-void StartInTargetState(AnimatorRuntimeComponent& Run) {
+// A state's time runs from the first step that moves time on. Paused steps before it show the start of the state.
+void StartInTargetState(AnimatorRuntimeComponent& Run, bool TimeMoves) {
     Run.ActiveState = Run.TargetState;
     Run.ActiveCustomStateName = Run.TargetCustomStateName;
     Run.StateLocalTimeSec = 0.0f;
-    Run.StateInitialized = true;
+    Run.StateInitialized = TimeMoves;
     Run.ActionRestart = false;
 }
 
@@ -319,7 +312,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AdvanceClocks(Item);
 
     if (!Run.StateInitialized) {
-        StartInTargetState(Run);
+        StartInTargetState(Run, Item.EffectiveDeltaSec > 0.0f);
     } else if (
         Run.TargetState != Run.ActiveState || Run.TargetCustomStateName != Run.ActiveCustomStateName ||
         Run.ActionRestart
@@ -335,7 +328,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         }
     }
     UseMovingStateClips(Item);
-    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
+    // A body moved by physics or by a timeline shows that pose alone: nothing of the walk before it blends in.
+    if (Run.ActiveState == LocomotionAnimationState::Ragdoll || Item.ExternalDrive) {
         ResetGroundedMotion(Run);
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
@@ -360,7 +354,7 @@ void MakeMatricesCurrent(EvaluationWorkItem& Item) {
 }
 
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
@@ -474,8 +468,30 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
 
 }  // namespace
 
+namespace {
+
+// What the body did before a teleport must not be read as motion to the new place, however near it is.
+void ForgetMotionBeforeTeleport(EvaluationWorkItem& Item) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    if (Run.TeleportSerial == Item.EntityTeleportSerial) {
+        return;
+    }
+    Run.TeleportSerial = Item.EntityTeleportSerial;
+    ResetLocomotionAdjustment(Run.Locomotion);
+    Run.Trajectory = LocomotionTrajectoryState{};
+    Run.MotionMatching.Active = false;
+    Run.MotionMatching.History = MotionRootHistory{};
+    Run.MotionMatching.HasRootFollow = false;
+    if (Item.SpringRun != nullptr) {
+        ResetSpringBoneSimulation(Item.SpringRun->Simulation);
+    }
+}
+
+}  // namespace
+
 void RunStateStage(EvaluationWorkItem& Item) {
-    EntityAnimationCache& State = *Item.State;
+    ForgetMotionBeforeTeleport(Item);
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
 
     State.LocalNotifies.clear();

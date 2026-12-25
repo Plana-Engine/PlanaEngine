@@ -3,11 +3,13 @@
 #include <algorithm>
 
 #include "RendererState.h"
+#include "plana/render/LocalLightOrder.h"
+#include "plana/render/ProbeGiPlan.h"
 
 namespace plana::render {
 
 Renderer::Renderer()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(RendererConfig{})) {}
 
 Renderer::~Renderer() {
     Shutdown();
@@ -18,8 +20,7 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return {};
     }
 
-    Impl->Config = Config;
-    Impl->Assets = Config.Assets;
+    Impl = std::make_unique<ImplState>(Config);
 
     rhi::DeviceConfig DeviceConfig{};
     DeviceConfig.ApplicationName = "PlanaEngine";
@@ -72,32 +73,9 @@ void Renderer::Shutdown() {
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
-    // The device frees every GPU object that is left, so the handles below only have to be forgotten.
+    // The device frees every GPU object that is left, so the handles only have to be forgotten.
     Impl->RhiDevice.Shutdown();
-    Impl->Shaders = {};
-    Impl->Pipelines = {};
-    Impl->MaterialSamplers = {};
-    Impl->Targets = {};
-    Impl->LookTextures = {};
-    Impl->Ibl = {};
-    Impl->Shadows = {};
-    Impl->FrameBuffers = {};
-    Impl->LightClusters = {};
-    Impl->Decals = {};
-    Impl->VolumetricFog = {};
-    Impl->Probes = {};
-    Impl->Occlusion = {};
-    Impl->Particles = {};
-    Impl->ProbeGi = {};
-    Impl->RayScene = {};
-    Impl->Deform = {};
-    Impl->AutoExposure = {};
-    Impl->Overlay = {};
-    Impl->CameraHistory = {};
-    Impl->LastStats = {};
-    Impl->RenderedFrames = 0;
-    Impl->LastFrameCaptured = false;
-    Impl->Initialized = false;
+    Impl = std::make_unique<ImplState>(RendererConfig{});
 }
 
 bool Renderer::IsInitialized() const noexcept {
@@ -108,16 +86,13 @@ GpuAssetCache& Renderer::GetGpuAssetCache() noexcept {
     return Impl->AssetCache;
 }
 
-const GpuAssetCache& Renderer::GetGpuAssetCache() const noexcept {
-    return Impl->AssetCache;
-}
-
 void Renderer::SetRenderScene(RenderScene Scene) {
     const u32 ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
     const u32 ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
         Scene.Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
+    SortLocalLightsByKind(Scene);
     Impl->ActiveScene = std::move(Scene);
 }
 
@@ -220,11 +195,12 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     Impl->SelectedEntityIds = std::move(EntityIds);
 }
 
-bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
+core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "the renderer is not initialized");
     }
+    Impl->LastFrameCaptured = false;
 
     FrameState F{};
     F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
@@ -239,12 +215,16 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     F.ToonConfig = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the GPU buffers of the scene were not created");
     }
 
     rhi::CommandList Command;
-    if (!Impl->RhiDevice.BeginFrame(Command)) {
-        return !F.DoCapture && Impl->Config.EnableSwapchain;
+    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command);
+    if (!Start) {
+        return core::Fail(std::move(Start).error());
+    }
+    if (*Start == rhi::FrameStart::Skipped) {
+        return FrameDraw::Skipped;
     }
     // BeginFrame can recreate the swapchain in a new size.
     Impl->ResizeSwapchainTargetsIfNeeded();
@@ -257,19 +237,19 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
     if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
         Impl->RhiDevice.CancelFrame();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the frame's data was not uploaded to the GPU");
     }
 
     Impl->BeginFrameGraph(F);
     Impl->AddFramePasses(F);
     if (!Impl->Graph.Compile()) {
         Impl->RhiDevice.CancelFrame();
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "the render graph did not compile");
     }
     Impl->Graph.Execute(Command, Impl->RhiDevice);
 
-    if (!Impl->RhiDevice.EndFrame(Command)) {
-        return false;
+    if (core::Result<void> Ended = Impl->RhiDevice.EndFrame(Command); !Ended) {
+        return core::Fail(std::move(Ended).error());
     }
 
     if (F.DoCapture) {
@@ -279,7 +259,7 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     Impl->CapturedWidth = F.CaptureViewport ? Impl->ViewportWidth : Impl->TargetWidth;
     Impl->CapturedHeight = F.CaptureViewport ? Impl->ViewportHeight : Impl->TargetHeight;
     ++Impl->RenderedFrames;
-    return true;
+    return FrameDraw::Drawn;
 }
 
 bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
@@ -289,7 +269,7 @@ bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     }
 
     if (!Impl->LastFrameCaptured) {
-        if (!RenderFrame(true)) {
+        if (const core::Result<FrameDraw> Frame = RenderFrame(true); !Frame || *Frame == FrameDraw::Skipped) {
             return false;
         }
     }
@@ -317,6 +297,18 @@ u32 Renderer::GetTargetHeight() const noexcept {
 
 const RenderFrameStats& Renderer::GetLastFrameStats() const noexcept {
     return Impl->LastStats;
+}
+
+u32 Renderer::CountSettleFrames() const noexcept {
+    constexpr u32 AntiAliasingJitterFrames = 8;
+    if (!Impl->ProbeGi.Active) {
+        return AntiAliasingJitterFrames;
+    }
+    const RenderGiSettings& Gi = Impl->ActiveScene.PostProcess.Gi;
+    return std::max(
+        AntiAliasingJitterFrames,
+        CountGiSettleFrames(Impl->ProbeGi.TotalProbes, Gi.ProbesPerFrame, Gi.HistoryWeight)
+    );
 }
 
 rhi::Device& Renderer::GetDevice() noexcept {

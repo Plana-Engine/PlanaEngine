@@ -1,10 +1,16 @@
 #pragma once
 
+#include <optional>
+
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
+
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
 
 namespace plana::world {
 
@@ -22,6 +28,16 @@ struct AmbientSoundComponent {
     bool Looping = true;
     f32 MinIntervalSec = 5.0f;
     f32 MaxIntervalSec = 15.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct AmbientSoundRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = AmbientSoundComponent;
+
+    // Until the next play of a sound that does not loop.
+    std::optional<f32> WaitSec;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

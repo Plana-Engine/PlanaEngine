@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,6 +19,43 @@
 namespace plana::cooker {
 
 namespace {
+
+core::Vec3 SrgbTexelToLinear(const DecodedImageRgba& Image, core::Vec2 Uv) {
+    const auto Wrap = [](f32 Coordinate, u32 Size) {
+        const f32 Fraction = Coordinate - std::floor(Coordinate);
+        return std::min(static_cast<u32>(Fraction * static_cast<f32>(Size)), Size - 1u);
+    };
+    const usize Texel = (static_cast<usize>(Wrap(Uv.y, Image.Height)) * Image.Width + Wrap(Uv.x, Image.Width)) * 4u;
+    core::Vec3 Linear{0.0f};
+    for (i32 Channel = 0; Channel < 3; ++Channel) {
+        const f32 Value = static_cast<f32>(Image.PixelsRgba8[Texel + static_cast<usize>(Channel)]) / 255.0f;
+        Linear[Channel] = Value <= 0.04045f ? Value / 12.92f : std::pow((Value + 0.055f) / 1.055f, 2.4f);
+    }
+    return Linear;
+}
+
+constexpr core::Vec3 LuminanceWeights{0.2126f, 0.7152f, 0.0722f};
+
+// The emission of a triangle of 1 square meter with this sRGB texture, sampled about once per texel.
+EmissionSum SampleTriangle(const DecodedImageRgba& Image, core::Vec3 Nits, core::Vec2 A, core::Vec2 B, core::Vec2 C) {
+    constexpr f32 MaxSteps = 512.0f;
+    const core::Vec2 Size{static_cast<f32>(Image.Width), static_cast<f32>(Image.Height)};
+    const f32 LongestEdge = std::max({glm::length((B - A) * Size), glm::length((C - A) * Size), 1.0f});
+    const u32 Steps = static_cast<u32>(std::ceil(std::min(LongestEdge, MaxSteps)));
+    EmissionSum Sum;
+    const f32 SampleShare = 2.0f / static_cast<f32>(Steps * (Steps + 1u));
+    for (u32 Row = 0; Row < Steps; ++Row) {
+        for (u32 Column = 0; Column < Steps - Row; ++Column) {
+            const f32 WeightB = (static_cast<f32>(Row) + (1.0f / 3.0f)) / static_cast<f32>(Steps);
+            const f32 WeightC = (static_cast<f32>(Column) + (1.0f / 3.0f)) / static_cast<f32>(Steps);
+            const core::Vec3 Sample = Nits * SrgbTexelToLinear(Image, A + (B - A) * WeightB + (C - A) * WeightC);
+            const f32 Luminance = glm::dot(Sample, LuminanceWeights);
+            Sum.NitsM2 += Sample * SampleShare;
+            Sum.SquaredLuminanceM2 += Luminance * Luminance * SampleShare;
+        }
+    }
+    return Sum;
+}
 
 u32 PackRgba8Color(const core::Vec4& Color) noexcept {
     const auto ToByte = [](f32 Value) -> u32 {
@@ -258,7 +296,7 @@ bool VisitAttribute(
     const fastgltf::Asset& Gltf,
     const fastgltf::Primitive& Primitive,
     usize VertexCount,
-    const std::vector<u16>* JointRemap
+    const SkinBinding* Skin
 ) {
     std::vector<asset::SkinnedVertexBinary> Vertices(VertexCount);
     std::vector<glm::uvec4> Joints(VertexCount);
@@ -281,10 +319,11 @@ bool VisitAttribute(
     }
     for (usize Vertex = 0; Vertex < VertexCount; ++Vertex) {
         glm::uvec4 VertexJoints = Joints[Vertex];
-        if (JointRemap != nullptr) {
+        if (Skin != nullptr) {
             for (i32 Component = 0; Component < 4; ++Component) {
                 const u32 SkinJoint = VertexJoints[Component];
-                VertexJoints[Component] = SkinJoint < JointRemap->size() ? (*JointRemap)[SkinJoint] : 0u;
+                VertexJoints[Component] =
+                    SkinJoint < Skin->SkeletonJoints.size() ? Skin->SkeletonJoints[SkinJoint] : 0u;
             }
         }
         Vertices[Vertex] = PackSkinWeights(VertexJoints, Weights[Vertex]);
@@ -345,6 +384,56 @@ bool VisitAttribute(
     return Deltas;
 }
 
+// Moves a skin's vertices and morph deltas to model space, with the same matrix rules as DeformMesh.slang so that the
+// skinned result stays the same.
+void MoveToModelSpace(
+    std::span<const core::Mat4> JointToModel,
+    std::span<const asset::SkinnedVertexBinary> SkinVertices,
+    std::span<asset::PbrStaticVertex> Vertices,
+    std::span<asset::MorphDeltaVertexBinary> TargetMajorDeltas
+) {
+    const auto Move = [](const core::Mat3& Matrix, auto& Xyz) {
+        const core::Vec3 Moved = Matrix * ToVec3(Xyz);
+        Xyz = {Moved.x, Moved.y, Moved.z};
+    };
+    for (usize Index = 0; Index < Vertices.size(); ++Index) {
+        core::Mat4 ToModel{0.0f};
+        for (usize Influence = 0; Influence < 4u; ++Influence) {
+            const f32 Weight = static_cast<f32>(SkinVertices[Index].WeightsUnorm16[Influence]) / 65535.0f;
+            ToModel += JointToModel[SkinVertices[Index].JointIndices[Influence]] * Weight;
+        }
+        const core::Mat3 Linear{ToModel};
+        const core::Mat3 Cofactors{
+            glm::cross(Linear[1], Linear[2]),
+            glm::cross(Linear[2], Linear[0]),
+            glm::cross(Linear[0], Linear[1]),
+        };
+        const f32 Determinant = glm::dot(Linear[0], Cofactors[0]);
+        if (!std::isnormal(Determinant)) {
+            continue;
+        }
+        // Without the scale, so that a morph's normal delta still fits its unit normal.
+        const core::Mat3 NormalToModel = Cofactors / std::cbrt(Determinant * Determinant);
+
+        asset::PbrStaticVertex& Vertex = Vertices[Index];
+        const core::Vec3 Position{ToModel * core::Vec4{ToVec3(Vertex.Position), 1.0f}};
+        const core::Vec3 Normal = core::SafeNormalize(NormalToModel * ToVec3(Vertex.Normal), core::Axis::Up);
+        const core::Vec3 Tangent = core::SafeNormalize(Linear * ToVec3(Vertex.Tangent), core::Axis::Right);
+        Vertex.Position = {Position.x, Position.y, Position.z};
+        Vertex.Normal = {Normal.x, Normal.y, Normal.z};
+        Vertex.Tangent = {
+            Tangent.x,
+            Tangent.y,
+            Tangent.z,
+            Determinant < 0.0f ? -Vertex.Tangent[3] : Vertex.Tangent[3],
+        };
+        for (usize Delta = Index; Delta < TargetMajorDeltas.size(); Delta += Vertices.size()) {
+            Move(Linear, TargetMajorDeltas[Delta].DeltaPosition);
+            Move(NormalToModel, TargetMajorDeltas[Delta].DeltaNormal);
+        }
+    }
+}
+
 [[nodiscard]] u32 FindVertexFlags(const fastgltf::Mesh& Mesh) {
     u32 Flags = asset::MeshVertexFlags::None;
     for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
@@ -387,7 +476,9 @@ struct MeshCookWork {
     RawMeshCookInput Mesh;
     usize MorphTargetCount = 0;
     std::vector<PrimitiveMorph> PrimitiveMorphs;
-    const std::vector<u16>* JointRemap = nullptr;
+    // Null for a mesh that a node's own transform draws.
+    const SkinBinding* Skin = nullptr;
+    EmissionSum Emission;
     bool UsesToonMaterial = false;
 
     [[nodiscard]] bool Has(u32 VertexFlag) const noexcept {
@@ -396,8 +487,7 @@ struct MeshCookWork {
 };
 
 core::Result<void> GltfCookJob::CookMeshes() {
-    CookedMeshPaths.assign(Gltf.meshes.size(), std::string{});
-    CookedMeshMorphNames.assign(Gltf.meshes.size(), std::vector<std::string>{});
+    CookedMeshes.resize(Gltf.meshes.size());
     for (usize MeshIndex = 0; MeshIndex < Gltf.meshes.size(); ++MeshIndex) {
         if (core::Result<void> Step = CookMesh(MeshIndex); !Step) {
             return Step;
@@ -407,22 +497,17 @@ core::Result<void> GltfCookJob::CookMeshes() {
 }
 
 void GltfCookJob::NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const {
-    Mesh.MorphTargetNames.resize(MorphTargetCount);
-    for (usize Target = 0; Target < MorphTargetCount; ++Target) {
-        Mesh.MorphTargetNames[Target] = std::format("morph_{}", Target);
-    }
     if (MeshIndex < VrmMeta.MeshMorphTargetNames.size()) {
-        const std::vector<std::string>& Names = VrmMeta.MeshMorphTargetNames[MeshIndex];
-        for (usize Target = 0; Target < std::min(MorphTargetCount, Names.size()); ++Target) {
-            if (!Names[Target].empty()) {
-                Mesh.MorphTargetNames[Target] = Names[Target];
-            }
-        }
-    }
-    if (MeshIndex < VrmMeta.MeshDefaultMorphWeights.size()) {
+        Mesh.MorphTargetNames = VrmMeta.MeshMorphTargetNames[MeshIndex];
         Mesh.DefaultMorphWeights = VrmMeta.MeshDefaultMorphWeights[MeshIndex];
     }
+    Mesh.MorphTargetNames.resize(MorphTargetCount);
     Mesh.DefaultMorphWeights.resize(MorphTargetCount, 0.0f);
+    for (const auto& [Target, Name] : std::views::enumerate(Mesh.MorphTargetNames)) {
+        if (Name.empty()) {
+            Name = std::format("morph_{}", Target);
+        }
+    }
 }
 
 core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
@@ -432,10 +517,9 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     Mesh.VertexFlags = FindVertexFlags(SourceMesh);
     Work.MorphTargetCount = CountMorphTargets(SourceMesh);
     NameMorphTargets(MeshIndex, Work.MorphTargetCount, Mesh);
-    CookedMeshMorphNames[MeshIndex] = Mesh.MorphTargetNames;
-    const i32 SkinOfNode = MeshIndex < MeshToSkinIndex.size() ? MeshToSkinIndex[MeshIndex] : -1;
-    if (const auto Skin = static_cast<usize>(std::max(SkinOfNode, 0)); Skin < SkinJointRemap.size()) {
-        Work.JointRemap = &SkinJointRemap[Skin];
+    CookedMeshes[MeshIndex].MorphNames = Mesh.MorphTargetNames;
+    if (const std::optional<usize> Skin = MeshToSkinIndex[MeshIndex]) {
+        Work.Skin = &SkinBindings[*Skin];
     }
 
     for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
@@ -447,6 +531,13 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
         return {};
     }
 
+    if (const EmissionSum& Emission = Work.Emission; Emission.SquaredLuminanceM2 > 0.0f) {
+        const f32 LuminanceM2 = glm::dot(Emission.NitsM2, LuminanceWeights);
+        Mesh.Emission = {
+            .NitsM2 = {Emission.NitsM2.x, Emission.NitsM2.y, Emission.NitsM2.z},
+            .AreaM2 = LuminanceM2 * LuminanceM2 / Emission.SquaredLuminanceM2,
+        };
+    }
     if (Work.UsesToonMaterial || Sidecar.OutlineNormals) {
         ComputeSmoothedOutlineNormals(Mesh);
     }
@@ -463,18 +554,16 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
         return Saved;
     }
     ++Summary.MeshesCooked;
-    CookedMeshPaths[MeshIndex] = LogicalMesh;
+    CookedMeshes[MeshIndex].LogicalPath = LogicalMesh;
     return {};
 }
 
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < MaterialResultPaths.size()) {
-        const usize Material = *Primitive.materialIndex;
-        Path = MaterialResultPaths[Material];
-        if (Material < MaterialResultIsToon.size() && MaterialResultIsToon[Material]) {
-            Work.UsesToonMaterial = true;
-        }
+    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
+        const CookedGltfMaterial& Material = CookedMaterials[*Primitive.materialIndex];
+        Path = Material.LogicalPath;
+        Work.UsesToonMaterial |= Material.IsToon;
     } else {
         core::Result<std::string> Default = EnsureDefaultMaterialPath();
         if (!Default) {
@@ -488,6 +577,56 @@ core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primit
         Slots.push_back(std::move(Path));
     }
     return Slot;
+}
+
+core::Result<void> GltfCookJob::AddEmission(
+    const fastgltf::Primitive& Primitive,
+    std::span<const asset::PbrStaticVertex> Vertices,
+    std::span<const u32> Indices,
+    EmissionSum& Sum
+) {
+    if (!Primitive.materialIndex.has_value()) {
+        return {};
+    }
+    const fastgltf::Material& Material = Gltf.materials[*Primitive.materialIndex];
+    const core::Vec3 Nits =
+        core::Vec3{Material.emissiveFactor[0], Material.emissiveFactor[1], Material.emissiveFactor[2]} *
+        static_cast<f32>(Material.emissiveStrength);
+    if (Nits == core::Vec3{0.0f}) {
+        return {};
+    }
+    const DecodedImageRgba* Image = nullptr;
+    if (Material.emissiveTexture.has_value()) {
+        const core::Result<const DecodedImageRgba*> Decoded =
+            DecodeGltfTextureImage(Material.emissiveTexture->textureIndex);
+        if (!Decoded) {
+            return core::Fail(Decoded.error());
+        }
+        Image = *Decoded;
+    }
+    const f32 Luminance = glm::dot(Nits, LuminanceWeights);
+    const f32 Sides = Material.doubleSided ? 2.0f : 1.0f;
+    for (usize First = 0; First + 2 < Indices.size(); First += 3) {
+        const asset::PbrStaticVertex& A = Vertices[Indices[First]];
+        const asset::PbrStaticVertex& B = Vertices[Indices[First + 1]];
+        const asset::PbrStaticVertex& C = Vertices[Indices[First + 2]];
+        const core::Vec3 Origin = glm::make_vec3(A.Position.data());
+        const core::Vec3 Normal =
+            glm::cross(glm::make_vec3(B.Position.data()) - Origin, glm::make_vec3(C.Position.data()) - Origin);
+        const f32 AreaM2 = 0.5f * glm::length(Normal) * Sides;
+        const EmissionSum Triangle = (Image == nullptr || Image->PixelsRgba8.empty())
+            ? EmissionSum{.NitsM2 = Nits, .SquaredLuminanceM2 = Luminance * Luminance}
+            : SampleTriangle(
+                  *Image,
+                  Nits,
+                  glm::make_vec2(A.Uv0.data()),
+                  glm::make_vec2(B.Uv0.data()),
+                  glm::make_vec2(C.Uv0.data())
+              );
+        Sum.NitsM2 += Triangle.NitsM2 * AreaM2;
+        Sum.SquaredLuminanceM2 += Triangle.SquaredLuminanceM2 * AreaM2;
+    }
+    return {};
 }
 
 core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
@@ -518,6 +657,10 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         return core::Fail(MaterialSlot.error());
     }
 
+    if (core::Result<void> Added = AddEmission(Primitive, Vertices, Indices, Work.Emission); !Added) {
+        return Added;
+    }
+
     RawMeshCookInput& Mesh = Work.Mesh;
     const auto FirstVertex = static_cast<u32>(Mesh.Vertices.size());
     Mesh.Submeshes.push_back(
@@ -530,18 +673,20 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     for (const u32 Index : Indices) {
         Mesh.Indices.push_back(FirstVertex + Index);
     }
+    PrimitiveMorph Morph = ReadMorph(Gltf, Primitive, VertexCount, Work.MorphTargetCount, TurnedToEngineForward);
+    if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
+        const std::vector<asset::SkinnedVertexBinary> SkinVertices =
+            ReadSkinVertices(Gltf, Primitive, VertexCount, Work.Skin);
+        if (Work.Skin != nullptr && !Work.Skin->JointToModel.empty()) {
+            MoveToModelSpace(Work.Skin->JointToModel, SkinVertices, Vertices, Morph.TargetMajorDeltas);
+        }
+        Append(Mesh.SkinVertices, SkinVertices);
+    }
     Append(Mesh.Vertices, Vertices);
     if (Work.Has(asset::MeshVertexFlags::HasExtraStream)) {
         Append(Mesh.ExtraVertices, ReadExtraVertices(Gltf, Primitive, VertexCount));
     }
-    if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
-        Append(Mesh.SkinVertices, ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap));
-    }
-    if (Work.MorphTargetCount > 0) {
-        Work.PrimitiveMorphs.push_back(
-            ReadMorph(Gltf, Primitive, VertexCount, Work.MorphTargetCount, TurnedToEngineForward)
-        );
-    }
+    Work.PrimitiveMorphs.push_back(std::move(Morph));
     return {};
 }
 

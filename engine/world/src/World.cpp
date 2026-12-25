@@ -2,18 +2,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <set>
 #include <span>
+#include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -39,6 +43,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<CameraRuntimeComponent>();
     RegisterComponent<ProjectionComponent>();
     RegisterComponent<ExposureComponent>();
     RegisterComponent<DepthOfFieldComponent>();
@@ -49,11 +54,13 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<LightFlickerComponent>();
+    RegisterComponent<RectLightComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
     RegisterComponent<ReverbZoneComponent>();
     RegisterComponent<AmbientSoundComponent>();
+    RegisterComponent<AmbientSoundRuntimeComponent>();
     RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ParticleEffectRuntimeComponent>();
     RegisterComponent<SequencePlayerRuntimeComponent>();
@@ -236,6 +243,15 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
         return core::Fail(core::ErrorCode::Refused, "the World has commands waiting; capture between ticks");
     }
     Snapshot Saved;
+    for (const auto& [Type, Copy] : ServiceCopies) {
+        if (const auto Found = Resources.find(Type); Found != Resources.end()) {
+            core::Result<std::shared_ptr<const void>> Captured = Copy.Capture(Found->second.get());
+            if (!Captured) {
+                return core::Fail(std::move(Captured).error());
+            }
+            Saved.Services.emplace(Type, *std::move(Captured));
+        }
+    }
     Saved.Slots = Slots;
     auto Free = FreeIndices;
     Saved.FreeIndices.reserve(Free.size());
@@ -255,17 +271,7 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
         }
     }
     for (const auto& [Type, Queue] : EventQueues) {
-        std::unique_ptr<IEventQueue> Entries = Queue->CloneEntries();
-        if (Entries == nullptr) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format(
-                    "'{}' has entries waiting that can't be copied; capture between ticks",
-                    Queue->Descriptor->Name
-                )
-            );
-        }
-        Saved.EventQueues.emplace(Type, std::move(Entries));
+        Saved.EventQueues.emplace(Type, Queue->CloneEntries());
     }
     return Saved;
 }
@@ -328,6 +334,16 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
     if (TransformCache != nullptr) {
         TransformCache->Invalidate();
     }
+    for (const auto& [Type, Kept] : Saved.Services) {
+        const auto Current = Resources.find(Type);
+        if (Current == Resources.end()) {
+            return core::Fail(core::ErrorCode::Refused, "an engine service of the snapshot is not in the World");
+        }
+        if (core::Result<void> Restored = ServiceCopies.at(Type).Restore(Current->second.get(), Kept.get());
+            !Restored) {
+            return Restored;
+        }
+    }
     return {};
 }
 
@@ -369,6 +385,13 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
 }
 
+void World::NoteTuningIsAsInFile(std::string_view Name) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found != Tunings.end()) {
+        Found->Saved = TuningToJson(Name, core::FieldFilter::Saved);
+    }
+}
+
 core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
     const TuningSlot* const Slot = FindTuning(Name);
     return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), Filter) : core::Json{};
@@ -399,6 +422,18 @@ template <typename QueueMap>
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
+}
+
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
 }
 
 core::Json World::WaitingRequestsToJson() const {
@@ -658,6 +693,27 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
+usize FindOrAssignNameNumber(core::StringId ComponentName) {
+    static std::mutex Lock;
+    static std::unordered_map<core::StringId, usize, core::StringIdHasher> Numbers;
+    const std::scoped_lock Guard(Lock);
+    return Numbers.try_emplace(ComponentName, Numbers.size()).first->second;
+}
+
+usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
+    const usize PoolIndex = Pools.size();
+    const std::string& Name = Pool->GetTypeDescriptor().Name;
+    const core::StringId NameId = core::StringId::FromText(Name);
+    const bool NameIsNew = PoolsByName.emplace(NameId, PoolIndex).second;
+    PLANA_VERIFY(NameIsNew, "component name '{}' is registered under two C++ types: rename one", Name);
+    const usize NameNumber = FindOrAssignNameNumber(NameId);
+    PoolsByNameNumber.resize(std::max(PoolsByNameNumber.size(), NameNumber + 1));
+    PoolsByNameNumber[NameNumber] = {.Type = Pool->GetCppType(), .Index = PoolIndex};
+    Pools.push_back(std::move(Pool));
+    RuntimeFollowers.emplace_back();
+    return PoolIndex;
+}
+
 std::optional<usize> World::FindPoolIndex(std::string_view Name) const noexcept {
     const auto Found = PoolsByName.find(core::StringId::FromText(Name));
     if (Found == PoolsByName.end()) {
@@ -707,15 +763,11 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     std::vector<usize> TargetPools;
     TargetPools.reserve(Pools.size());
     for (const auto& Pool : Pools) {
-        const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (const std::optional<usize> Existing = Target.FindPoolIndex(Name)) {
-            TargetPools.push_back(*Existing);
-            continue;
-        }
-        TargetPools.push_back(Target.Pools.size());
-        Target.PoolsByName.emplace(core::StringId::FromText(Name), Target.Pools.size());
-        Target.Pools.push_back(Pool->CloneEmpty());
-        Target.RuntimeFollowers.emplace_back();
+        const usize Existing = Target.PoolIndexOf(
+            FindOrAssignNameNumber(core::StringId::FromText(Pool->GetTypeDescriptor().Name)),
+            Pool->GetCppType()
+        );
+        TargetPools.push_back(Existing != NoPool ? Existing : Target.AddPool(Pool->CloneEmpty()));
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -748,6 +800,33 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
+}
+
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    std::string Message;
+    if (!Entity.IsValid()) {
+        Message =
+            std::format("{} was asked of no entity: the Find or reference it came from found nothing", ComponentName);
+    } else if (!IsAlive(Entity)) {
+        Message = std::format("{} was asked of an entity that is gone ({:#x})", ComponentName, Entity.Pack64());
+    } else {
+        const auto* const Name = TryGet<NameComponent>(Entity);
+        Message = std::format(
+            "entity '{}' ({}) has no {}",
+            Name != nullptr ? Name->Name : std::string{},
+            Slots[Entity.Index].Id.ToString(),
+            ComponentName
+        );
+    }
+    if (core::ReportAssertionFailure("the entity has the component", Message, Where) == core::AssertionAction::Abort) {
+        PLANA_DEBUG_BREAK();
+        std::abort();
+    }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {
@@ -925,7 +1004,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             );
         }
     }
-    MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
+    MatchRuntimeFollowers(PoolIndexOfType<GlobalTransformComponent>(), Entity);
 }
 
 void World::SyncTransforms() {
@@ -1025,6 +1104,16 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     for (const auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().RootOnly && Pool->Contains(Entity)) {
             return Pool->GetTypeDescriptor().Name;
+        }
+    }
+    return {};
+}
+
+std::string World::FindRootOnlyComponent(const core::Json& Components) const {
+    for (const auto& [ComponentName, Fields] : Components.Members()) {
+        const IComponentPool* const Pool = FindPoolByName(ComponentName);
+        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+            return ComponentName;
         }
     }
     return {};

@@ -188,3 +188,127 @@ TEST_CASE(
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE(
+    "A character held by a wall reports the speed it moves at, not the speed it asked for",
+    "[physics][character]"
+) {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+
+    const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Center, core::Vec3 HalfExtents) {
+        const world::EntityId Entity = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Center});
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
+    };
+    SpawnBox("Floor", {0.0, -0.5, 0.0}, {50.0f, 0.5f, 50.0f});
+    SpawnBox("Wall", {0.0, 1.5, -2.1}, {5.0f, 1.5f, 0.1f});
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker, world::TransformComponent{.Position = {0.0, 0.05, 0.0}});
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTick = [&] {
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+    };
+    const auto RunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    for (i32 Tick = 0; Tick < 20; ++Tick) {
+        StepTick();
+    }
+    REQUIRE(RunOf().IsGrounded);
+
+    auto& MoveIntent = SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker);
+    MoveIntent.MoveInput = core::Vec2{0.0f, 1.0f};
+    MoveIntent.MoveSpeedMps = 4.5f;
+    for (i32 Tick = 0; Tick < 120; ++Tick) {
+        StepTick();
+    }
+    const core::WorldPosition64 Before = SimWorld.Get<world::TransformComponent>(Walker).Position;
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
+        StepTick();
+    }
+    REQUIRE(SimWorld.Get<world::TransformComponent>(Walker).Position.DistanceTo(Before) < 0.01);
+    CHECK(RunOf().HorizontalSpeedMps < 0.1f);
+    CHECK(glm::length(core::Vec2{RunOf().VelocityMps.x, RunOf().VelocityMps.z}) < 0.1f);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("A character that keeps crouch held stays crouched all the way down stairs", "[physics][character]") {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+
+    const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Center, core::Vec3 HalfExtents) {
+        const world::EntityId Entity = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Center});
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
+    };
+    SpawnBox("Floor", {0.0, -0.5, 0.0}, {50.0f, 0.5f, 50.0f});
+    // The stairs of the Third Person Sample: 0.2 m high, 0.45 m deep, down toward -Z.
+    constexpr i32 Steps = 6;
+    constexpr f32 StepHeightM = 0.2f;
+    constexpr f32 StepDepthM = 0.45f;
+    SpawnBox("Landing", {0.0, 0.6, 1.5}, {1.5f, 0.6f, 1.5f});
+    for (i32 Step = 0; Step < Steps; ++Step) {
+        const f32 HalfHeightM = StepHeightM * static_cast<f32>(Steps - Step) * 0.5f;
+        SpawnBox(
+            "Stair",
+            {0.0, static_cast<f64>(HalfHeightM), -static_cast<f64>(StepDepthM) * (Step + 0.5)},
+            {1.5f, HalfHeightM, StepDepthM * 0.5f}
+        );
+    }
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker, world::TransformComponent{.Position = {0.0, 1.25, 1.0}});
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTick = [&] {
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+    };
+    const auto RunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    for (i32 Tick = 0; Tick < 20; ++Tick) {
+        StepTick();
+    }
+    REQUIRE(RunOf().IsGrounded);
+
+    auto& MoveIntent = SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker);
+    MoveIntent.Crouch = true;
+    StepTick();
+    REQUIRE(RunOf().UsingCrouchShape);
+    SimWorld.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
+    i32 TicksStanding = 0;
+    for (i32 Tick = 0; Tick < 240; ++Tick) {
+        StepTick();
+        TicksStanding += RunOf().UsingCrouchShape ? 0 : 1;
+    }
+    REQUIRE(SimWorld.Get<world::TransformComponent>(Walker).Position.Y < 0.05);
+    CHECK(TicksStanding == 0);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

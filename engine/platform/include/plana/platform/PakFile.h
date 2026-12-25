@@ -1,7 +1,9 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,7 +20,14 @@ struct PakSource {
     std::string Alias;
     std::string Directory;
     std::vector<std::string> SkipFolders{};
+    std::set<std::string> SkipFiles{};  // relative to Directory, with '/'
 };
+
+// Physical files by logical path ("<Alias>://<path>").
+using PakFileList = std::map<std::string, std::filesystem::path, std::less<>>;
+
+// The files WritePakFile packs from Source.
+[[nodiscard]] core::Result<PakFileList> ListPakFiles(const PakSource& Source);
 
 [[nodiscard]] core::Result<void> WritePakFile(std::string_view PakPath, std::span<const PakSource> Sources);
 

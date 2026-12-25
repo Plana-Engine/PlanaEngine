@@ -389,12 +389,20 @@ struct TrackedRagdollRecord {
     }
 };
 
+// What a step leaves to the next one besides the bodies, characters and Jolt's own state. A snapshot copies all of it.
+struct CarriedStepState {
+    u32 NextCharacterId = 1u;
+    u32 NextRagdollGroupId = 1u;
+    std::vector<CollisionMessage> LastContacts;
+    f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
+    u64 StepsExecuted = 0;
+};
+
 struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
-    u32 NextCharacterId = 1u;
-    u32 NextRagdollGroupId = 1u;
+    CarriedStepState Carried;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
     std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
@@ -412,18 +420,15 @@ struct JoltSimulationState {
         : ObjectVsBroadPhaseLayerFilterInstance(InCompiledLayers)
         , ObjectPairFilter(InCompiledLayers) {}
 
-    std::unique_ptr<JPH::TempAllocatorImpl> TempAllocator;
+    std::unique_ptr<JPH::TempAllocator> TempAllocator;
     JoltJobSystemAdapter JobAdapter;
     JPH::PhysicsSystem JoltSystem;
 
     std::map<world::EntityId, TrackedBodyRecord> BodiesByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedCharacterRecord>> CharactersByEntity;
     std::map<world::EntityId, std::unique_ptr<TrackedRagdollRecord>> RagdollsByEntity;
-    std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
-    u64 StepsExecuted = 0;
     bool WarnedBodyCapacity = false;
     bool WarnedOutOfBodies = false;
     u32 WarnedUpdateErrors = 0;
@@ -433,7 +438,10 @@ struct JoltSimulationState {
 };
 
 struct PhysicsWorld::ImplState {
-    PhysicsWorldConfig Config{};
+    explicit ImplState(const PhysicsWorldConfig& InConfig)
+        : Config(InConfig) {}
+
+    const PhysicsWorldConfig Config;
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
     PhysicsLayersTuningParams LayerTuning{};
@@ -469,6 +477,13 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
+// Makes the Jolt character of a record a snapshot saved, with the ids it had.
+[[nodiscard]] bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+);
 using CharacterSourceWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -485,8 +500,7 @@ using CharacterStepWorld = world::SystemWorld<
         CharacterExternalControlComponent>,
     world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,
     world::Sends<>,
-    world::
-        Takes<CharacterJumpRequest, CharacterLaunchRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
