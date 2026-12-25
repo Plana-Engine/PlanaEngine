@@ -17,7 +17,7 @@
           "parent": "StageLumen"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/compass_floor/compass_floor/mesh_0"
+          "mesh_asset_path": "game://models/compass_floor/compass_floor.glb/mesh_0"
         }
       }
     },
@@ -29,7 +29,7 @@
         },
         "Mesh": {
           "cast_shadows": false,
-          "mesh_asset_path": "game://models/backdrop_lumen/backdrop_lumen/mesh_0"
+          "mesh_asset_path": "game://models/backdrop_lumen/backdrop_lumen.glb/mesh_0"
         },
         "Transform": {
           "position": [0, -3.3, -12.0]

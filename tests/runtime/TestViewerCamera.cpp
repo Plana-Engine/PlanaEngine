@@ -55,12 +55,15 @@ constexpr f32 PreviewMeshRadiusM = 0.35f;
 asset::MeshLease RegisterCameraPreviewMesh(runtime::Runtime& Engine) {
     asset::MeshAssetData Mesh;
     Mesh.Header.BoundingSphere = {0.0f, 0.0f, 0.0f, PreviewMeshRadiusM};
-    return Engine.GetAssetManager().RegisterMemoryMesh("engine://editor/models/editor_camera/mesh_0", std::move(Mesh));
+    return Engine.GetAssetManager().RegisterMemoryMesh(
+        "engine://editor/models/editor_camera/editor_camera.gltf/mesh_0",
+        std::move(Mesh)
+    );
 }
 
 usize CountCameraPreviews(const render::RenderScene& Scene) {
     return static_cast<usize>(std::ranges::count_if(Scene.Objects, [](const render::RenderObject& Object) {
-        return Object.CookedMeshPath.starts_with("engine://editor/models/editor_camera");
+        return Object.CookedMeshPath.GetText().starts_with("engine://editor/models/editor_camera/editor_camera.gltf");
     }));
 }
 
@@ -152,6 +155,61 @@ TEST_CASE(
     const render::RenderScene After = Engine.BuildWorldRenderScene();
     CHECK(After.Camera.WorldOrigin.DistanceTo(Focused.Position) == Catch::Approx(0.0).margin(1e-6));
     CHECK(After.CameraCutKey != Before.CameraCutKey);
+    Engine.Shutdown();
+}
+
+TEST_CASE("The mouse zooms, pans, orbits and changes the speed of the viewer camera", "[runtime][camera]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-viewer-mouse")));
+    const auto Place = [&Engine] {
+        Engine.PlaceViewerCamera(core::WorldPosition64{0.0, 2.0, 5.0}, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    };
+    const auto Position = [&Engine] {
+        return Engine.GetViewerCameraInfo().Position;
+    };
+    Engine.SetFreeCameraEnabled(true);
+    Engine.SetViewerCameraEnabled(true);
+
+    Place();
+    Engine.ZoomViewerCamera(2.0f);
+    const f64 ZoomedM = 5.0 - Position().Z;
+    CHECK(ZoomedM > 0.5);
+    Engine.ZoomViewerCamera(-2.0f);
+    CHECK(Position().Z == Catch::Approx(5.0));
+
+    // The camera follows the mouse: right, and up for a mouse moving up.
+    Engine.PanViewerCamera(core::Vec2{100.0f, -50.0f});
+    const f64 PannedM = Position().X;
+    CHECK(PannedM > 0.1);
+    CHECK(Position().Y == Catch::Approx(2.0 + (0.5 * PannedM)));
+    CHECK(Position().Z == Catch::Approx(5.0));
+
+    Place();
+    FlyUp(Engine);
+    const f64 FlownM = Position().Y - 2.0;
+    Engine.ScaleViewerCameraSpeed(2.0f);
+    Place();
+    FlyUp(Engine);
+    CHECK(Position().Y - 2.0 == Catch::Approx(FlownM * 1.44).epsilon(1e-3));
+    Engine.ScaleViewerCameraSpeed(-1000.0f);
+    Place();
+    FlyUp(Engine);
+    CHECK(Position().Y - 2.0 == Catch::Approx(FlownM * 0.1).epsilon(1e-3));
+
+    // A pivot off the middle of the view stays where it is drawn.
+    Place();
+    const core::WorldPosition64 Pivot{1.0, 1.0, 0.0};
+    const auto SeenPivot = [&] {
+        const runtime::ViewerCameraInfo View = Engine.GetViewerCameraInfo();
+        return core::Vec3{glm::inverse(glm::dquat{View.Rotation}) * Pivot.OffsetFrom(View.Position)};
+    };
+    const core::Vec3 Before = SeenPivot();
+    Engine.OrbitViewerCamera(Pivot, core::Vec2{300.0f, 120.0f});
+    CHECK(glm::length(SeenPivot() - Before) < 1e-4f);
+    // Dragging right and down shows the pivot's left side and top.
+    CHECK(Position().X < 0.0);
+    CHECK(Position().Y > 2.0);
     Engine.Shutdown();
 }
 

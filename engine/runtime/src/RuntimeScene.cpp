@@ -1523,30 +1523,31 @@ void Runtime::WatchAssetSources() {
         !std::filesystem::is_regular_file(FindCooker(), Error)) {
         return;
     }
-    const auto Watch = [this](const std::string& Manifest, AssetRecooker::FindCookKeyFunction FindCookKey) {
-        const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
-        PLANA_LOG_INFO(
-            "Changed models, textures and sounds in '{}' are cooked and swapped",
-            platform::PathToUtf8(Content)
-        );
-        return std::make_unique<AssetRecooker>(Content, std::move(FindCookKey), Self->BackgroundJobs);
-    };
+    const auto Watch =
+        [this](const std::string& Manifest, std::string_view ContentRoot, AssetRecooker::IsCookedFunction IsCooked) {
+            const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+            PLANA_LOG_INFO(
+                "Changed models, textures and sounds in '{}' are cooked and swapped",
+                platform::PathToUtf8(Content)
+            );
+            return std::make_unique<AssetRecooker>(Content, ContentRoot, std::move(IsCooked), Self->BackgroundJobs);
+        };
     if (const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath); !Manifest.empty()) {
-        Self->GameRecooker = Watch(Manifest, FindGameCookKey);
+        Self->GameRecooker = Watch(Manifest, "game://", IsCookedGameFile);
     }
     const std::string EngineManifest = Self->Vfs.LooseFilePath(EngineAssetManifestPath);
     if (EngineManifest.empty()) {
         return;
     }
-    core::Result<EngineCookKeys> Keys = ReadEngineCookKeys();
-    if (!Keys) {
-        PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Keys.error().Message);
+    core::Result<EngineCookedFiles> Files = ReadEngineCookedFiles();
+    if (!Files) {
+        PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Files.error().Message);
         return;
     }
-    Self->EngineRecooker = Watch(EngineManifest, [Keys = std::move(*Keys)](std::string_view ContentPath) {
-        const auto Found = Keys.find(ContentPath);
-        return Found != Keys.end() ? std::optional(Found->second) : std::nullopt;
-    });
+    Self->EngineRecooker =
+        Watch(EngineManifest, "engine://", [Files = std::move(*Files)](std::string_view ContentPath) {
+            return Files.contains(ContentPath);
+        });
 }
 
 void Runtime::UpdateAssetRecook() {

@@ -65,7 +65,11 @@ struct PrefabTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit PrefabTestEditor(std::string_view ScenePath, std::string EditorExecutable = "missing_editor") {
+    explicit PrefabTestEditor(
+        std::string_view ScenePath,
+        std::string EditorExecutable = "missing_editor",
+        const std::filesystem::path& OtherGameRoot = {}
+    ) {
         std::filesystem::create_directories(GameRoot.Path / "prefabs");
         std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << core::ToCanonicalJsonText(MakeCrate());
         runtime::RuntimeConfig Config{};
@@ -73,7 +77,7 @@ struct PrefabTestEditor {
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Enabled;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
-        Config.GameContentRootDirectory = GameRoot.Path.string();
+        Config.GameContentRootDirectory = (OtherGameRoot.empty() ? GameRoot.Path : OtherGameRoot).string();
         Config.CaptureDirectory = (GameRoot.Path / "captures").string();
         Config.InitialScenePath = std::string(ScenePath);
         Config.Window.Width = 1280;
@@ -180,6 +184,19 @@ TEST_CASE("The Editor shows an open prefab without its preview stage", "[editor]
     // The root starts open, so its parts are listed under it: rows are 22 px tall.
     Test.Click(Test.Node("outliner_rows").MinPixels + core::Vec2{60.0f, 22.0f + 11.0f});
     CHECK(Test.Session.GetSelectedEntity() == Lid);
+}
+
+TEST_CASE("A prefab that another window has open is closed again", "[editor][prefab]") {
+    const PrefabTestEditor First(CratePath);
+    if (!First.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping prefab window test");
+    }
+    PrefabTestEditor Second(CratePath, "missing_editor", First.GameRoot.Path);
+    REQUIRE(Second.Started);
+    CHECK(First.Engine.FindOpenPrefabRoot().IsValid());
+    CHECK_FALSE(Second.Engine.FindOpenPrefabRoot().IsValid());
+    CHECK(Second.Engine.GetLoadedScenePath().empty());
+    Second.SaveImage("editor_prefab_open_elsewhere");
 }
 
 #if !defined(_WIN32)

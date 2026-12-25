@@ -1,6 +1,7 @@
 #include "plana/gameplay/CameraRig.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <utility>
@@ -110,6 +111,7 @@ void StepThirdPersonCamera(
         Run.OrbitYawDeg = Rig.StartYawDeg;
         Run.OrbitPitchDeg = Rig.StartPitchDeg;
         Run.CurrentArmLengthM = Rig.ArmLengthM;
+        Run.ShoulderFraction = 1.0f;
         Run.HasStarted = true;
     }
     const RigLook Look =
@@ -118,22 +120,22 @@ void StepThirdPersonCamera(
     Run.OrbitPitchDeg = Look.PitchDeg;
 
     const world::EntityId PivotEntity = FindOrbitPivot(World, Rig);
-    const core::Vec3 PivotOffsetM =
-        Rig.PivotOffsetM + (Look.HorizontalRight() * Rig.ShoulderOffsetM.x) + (core::Axis::Up * Rig.ShoulderOffsetM.y);
-    const core::WorldPosition64 Pivot =
-        World.Get<world::TransformComponent>(PivotEntity).Position.Translated(PivotOffsetM);
-    const core::Vec3 Forward = Look.Forward();
-    const SpringArm Arm =
-        FitArmToWalls(World.GetResource<physics::PhysicsWorld>(), Rig, Pivot, Forward, {Followed, PivotEntity});
-    Run.WallOccluded = Arm.HitsWall;
-    if (Arm.LengthM < Run.CurrentArmLengthM) {
-        Run.CurrentArmLengthM = Arm.LengthM;
-    } else {
-        const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
-        const f32 Recovered = core::SmoothingBlend(Rig.CollisionRecoverRatePerSec, DeltaSec);
-        Run.CurrentArmLengthM = glm::mix(Run.CurrentArmLengthM, Arm.LengthM, Recovered);
-    }
-    Transform.Position = Pivot.Translated(-Forward * Run.CurrentArmLengthM);
+    const std::array Ignored{Followed, PivotEntity};
+    const auto& Physics = World.GetResource<physics::PhysicsWorld>();
+    const core::WorldPosition64 Center =
+        World.Get<world::TransformComponent>(PivotEntity).Position.Translated(Rig.PivotOffsetM);
+    const f32 Recovered =
+        core::SmoothingBlend(Rig.CollisionRecoverRatePerSec, World.GetResource<world::FixedTime>().DeltaSec);
+    // In at once, so the camera never enters a wall; back out smoothly.
+    const auto Follow = [Recovered](f32 Current, f32 Free) {
+        return Free < Current ? Free : glm::mix(Current, Free, Recovered);
+    };
+    Run.ShoulderFraction = Follow(Run.ShoulderFraction, FreeShoulderFraction(Physics, Rig, Center, Look, Ignored));
+    const core::WorldPosition64 Pivot = Center.Translated(ShoulderOffsetM(Rig, Look) * Run.ShoulderFraction);
+    const f32 FreeArmM = FreeArmLengthM(Physics, Rig, Pivot, Look, Ignored);
+    Run.WallOccluded = FreeArmM < Rig.ArmLengthM;
+    Run.CurrentArmLengthM = Follow(Run.CurrentArmLengthM, FreeArmM);
+    Transform.Position = Pivot.Translated(-Look.Forward() * Run.CurrentArmLengthM);
     Transform.Rotation = Look.Rotation();
     PlaceCamera(World, Camera, Rig, Transform);
 }

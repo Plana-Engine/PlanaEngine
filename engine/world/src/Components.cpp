@@ -561,7 +561,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field("BaseColorTexturePath", &DecalComponent::BaseColorTexturePath)
             .Describe(
                 "Cooked texture key whose color replaces the surface's base color where its alpha covers, image top "
-                "toward local +Y, e.g. engine://decals/painted_arrow"
+                "toward local +Y, e.g. engine://decals/painted_arrow.png"
             )
             .Field("Color", &DecalComponent::Color)
             .LinearColor()
@@ -648,13 +648,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field("CookieTexturePath", &SpotLightComponent::CookieTexturePath)
             .Describe(
                 "Cooked texture key of a light cookie projected along the cone (fitted around the outer cone, top "
-                "toward the light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight "
-                "(empty = none)"
+                "toward the light's local +Y), tinting the light by its color, "
+                "e.g. engine://lights/cookies/flashlight.png (empty = none)"
             )
             .Field("IesProfilePath", &SpotLightComponent::IesProfilePath)
             .Describe(
                 "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
-                "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
+                "direction at full intensity), e.g. engine://lights/ies/downlight.ies (empty = none)"
             )
             .Field("SourceMesh", &SpotLightComponent::SourceMesh)
             .Describe(

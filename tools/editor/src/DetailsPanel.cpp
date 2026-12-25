@@ -178,6 +178,7 @@ void DetailsPanel::Update() {
         MarkUnsavedFields(Editor, Shown, First);
     }
     AddMaterialRows(Shown);
+    BoneRows.AddRows(Shown, Sections);
     ShowRows(std::move(Shown));
 }
 
@@ -238,7 +239,9 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
         const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
-        if (Material == nullptr) {
+        const bool Failed = Material == nullptr &&
+            (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) == asset::AssetLoadState::Failed);
+        if (Material == nullptr && !Failed) {
             continue;
         }
         const asset::MaterialBinaryDescription* Live = nullptr;
@@ -247,10 +250,11 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
             Live = Found != Overrides->end() ? &Found->second : nullptr;
         }
         const std::string_view Name =
-            Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
-        const std::string Label =
-            Live != nullptr ? Editor.Translate("editor.details.material_changed", {{"name", Name}}) : std::string(Name);
-        if (!Shown.AddGroup(std::format("{}/{}", Header, Path), Label, Sections)) {
+            Failed || Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
+        const std::string Label = Failed ? Editor.Translate("editor.details.material_failed", {{"name", Name}})
+            : Live != nullptr            ? Editor.Translate("editor.details.material_changed", {{"name", Name}})
+                                         : std::string(Name);
+        if (!Shown.AddGroup(std::format("{}/{}", Header, Path), Label, Sections) || Failed) {
             continue;
         }
         const asset::MaterialLook Look = asset::ReadMaterialLook(Live != nullptr ? *Live : Material->Description);

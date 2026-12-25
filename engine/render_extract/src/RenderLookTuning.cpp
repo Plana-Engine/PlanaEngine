@@ -9,6 +9,7 @@
 #include <optional>
 #include <ranges>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -17,25 +18,12 @@ namespace plana::render_extract {
 
 namespace {
 
-[[nodiscard]] std::string_view TrimAscii(std::string_view Text) noexcept {
-    const auto IsSpace = [](char Ch) {
-        return Ch == ' ' || Ch == '\t' || Ch == '\r' || Ch == '\n';
-    };
-    while (!Text.empty() && IsSpace(Text.front())) {
-        Text.remove_prefix(1);
-    }
-    while (!Text.empty() && IsSpace(Text.back())) {
-        Text.remove_suffix(1);
-    }
-    return Text;
-}
-
 // The first Count numbers of Text, separated by spaces or tabs.
 template <usize Count>
 [[nodiscard]] std::optional<std::array<f32, Count>> ParseNumbers(std::string_view Text) {
     std::array<f32, Count> Numbers{};
     for (f32& Number : Numbers) {
-        Text = TrimAscii(Text);
+        Text = core::TrimAscii(Text);
         const std::string_view Word = Text.substr(0, Text.find_first_of(" \t"));
         const auto [ParsedEnd, Error] = std::from_chars(Word.data(), Word.data() + Word.size(), Number);
         if (Error != std::errc{} || ParsedEnd != Word.data() + Word.size() || !std::isfinite(Number)) {
@@ -106,7 +94,7 @@ struct CubeLut {
 [[nodiscard]] core::Result<CubeLut> ParseCubeLut(std::string_view CubeText) {
     CubeLut Lut;
     for (const auto TextLine : std::views::split(CubeText, '\n')) {
-        const std::string_view Line = TrimAscii(std::string_view(TextLine.begin(), TextLine.end()));
+        const std::string_view Line = core::TrimAscii(std::string_view(TextLine.begin(), TextLine.end()));
         if (Line.empty() || Line.front() == '#') {
             continue;
         }

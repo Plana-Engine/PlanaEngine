@@ -75,8 +75,9 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         );
         WorldRef.AddOrReplace<world::MeshComponent>(ModularBody);
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(ModularBody);
-        BodySkeleton.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-        BodySkeleton.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
+        BodySkeleton.SkeletonAssetPath =
+            core::SkeletonPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
+        BodySkeleton.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
         WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
         WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(ModularBody).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -84,9 +85,9 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
     const std::vector<std::string> PartMeshes{
-        "engine://models/vroid_sample_a/mesh_0",
-        "engine://models/vroid_sample_a/mesh_1",
-        "engine://models/vroid_sample_a/mesh_2",
+        "engine://models/vroid_sample_a/vroid_sample_a.vrm/mesh_0",
+        "engine://models/vroid_sample_a/vroid_sample_a.vrm/mesh_1",
+        "engine://models/vroid_sample_a/vroid_sample_a.vrm/mesh_2",
     };
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.Spawn("ModularTestPart");
@@ -123,7 +124,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     WorldRef.Get<world::MeshComponent>(ModularParts.back()).MeshAssetPath =
-        core::MeshPath("engine://models/ual_mannequin/mesh_0");
+        core::MeshPath("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
@@ -246,16 +247,20 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
             );
 
             WorldRef.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
-                core::MeshPath("engine://models/vroid_sample_a");
+                core::MeshPath("engine://models/vroid_sample_a/vroid_sample_a.vrm");
             auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
             if ((Index % 2) == 1) {
-                SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-                SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
+                SkeletonMesh.SkeletonAssetPath =
+                    core::SkeletonPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
+                SkeletonMesh.AvatarAssetPath =
+                    core::AvatarPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
             } else {
                 WorldRef.Get<world::MeshComponent>(Entity).MeshAssetPath =
-                    core::MeshPath("engine://models/ual_mannequin/mesh_0");
-                SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/ual_mannequin/skeleton");
-                SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/ual_mannequin/avatar");
+                    core::MeshPath("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
+                SkeletonMesh.SkeletonAssetPath =
+                    core::SkeletonPath("engine://models/ual_mannequin/ual_mannequin.glb/skeleton");
+                SkeletonMesh.AvatarAssetPath =
+                    core::AvatarPath("engine://models/ual_mannequin/ual_mannequin.glb/avatar");
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);

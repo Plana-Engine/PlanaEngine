@@ -370,8 +370,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::render::RenderScene Extracted = EngineRuntime.BuildWorldRenderScene();
     REQUIRE(Extracted.Objects.size() == 2);
     for (const plana::render::RenderObject& Object : Extracted.Objects) {
-        REQUIRE(Object.CookedMeshPath.empty());
-        REQUIRE(Object.MaterialOverridePath.empty());
+        REQUIRE(Object.CookedMeshPath.IsEmpty());
+        REQUIRE(Object.MaterialOverridePath.IsEmpty());
         const bool IsSphere = (Object.MeshKind == plana::render::RenderMeshKind::Sphere);
         REQUIRE((IsSphere || Object.MeshKind == plana::render::RenderMeshKind::Box));
         REQUIRE(Object.UseBindlessChecker == IsSphere);

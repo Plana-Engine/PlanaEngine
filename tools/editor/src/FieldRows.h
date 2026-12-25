@@ -23,9 +23,9 @@
 namespace plana::editor {
 
 // One row of a field list. Template names its row file, empty for a text field; Value is the shown value (a header's
-// arrow, an enum's name), Checked a tick (on a header: it has the remove button; on a color: it has an alpha), X to W a
-// vector's parts, Fraction a
-// ranged number's place between its limits, Options and Selected an enum's names and the index of its value.
+// arrow, an enum's name), Checked a tick (on a header: it has the remove button; on a color: it has an alpha; on a
+// pick row: it can be picked in the viewport), X to W a vector's parts, Fraction a ranged number's place between its
+// limits, Options and Selected an enum's names and the index of its value.
 struct EditorFieldItem {
     std::string Template;
     std::string Label;
@@ -43,6 +43,9 @@ struct EditorFieldItem {
     std::string Z;
     std::string W;
     bool Checked = false;
+    // An optional field's row has a tick that sets the field or leaves it unset.
+    bool IsOptional = false;
+    bool IsSet = false;
     f32 Fraction = 0.0f;
     // The name of the drawing that shows a color or keys; a click on it opens the value editor.
     std::string Drawing;
@@ -64,12 +67,14 @@ enum class FieldRowKind : u8 {
 };
 
 // What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch), a cooked material's
-// live look (material_patch) or the open particle effect (particle_patch).
+// live look (material_patch), the open particle effect (particle_patch) or the joint of a humanoid bone
+// (humanoid_save).
 enum class FieldOwnerKind : u8 {
     Tuning,
     Component,
     Material,
     Particle,
+    HumanoidBone,
 };
 
 // What a button row does to its owner.
@@ -79,6 +84,7 @@ enum class FieldButton : u8 {
     Add,
     Play,
     Record,
+    Pick,
 };
 
 // How a particle value is written: alone, as a random range, or as keys over the particle's life. A range or a set of
@@ -143,6 +149,8 @@ struct FieldRowSource {
     // The value's place in the owner's JSON, outermost key first; a list element is its index.
     std::vector<std::string> Path;
     core::Json Current;
+    // The field is optional and unset: Current is the value it starts from, and only the row's tick sets it.
+    bool Unset = false;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
@@ -160,6 +168,7 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_header"_id,
     "editor.field_text"_id,
     "editor.field_bool"_id,
+    "editor.field_set"_id,
     "editor.field_slider"_id,
     "editor.field_x"_id,
     "editor.field_y"_id,
@@ -170,8 +179,8 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_remove"_id,
     "editor.field_open"_id,
     "editor.field_key_add"_id,
-    "editor.field_entity"_id,
-    "editor.field_entity_pick"_id,
+    "editor.field_pick"_id,
+    "editor.field_pick_in_viewport"_id,
 };
 
 struct FieldRows {

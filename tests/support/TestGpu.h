@@ -43,7 +43,8 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
 
 std::filesystem::path SaveTestImage(std::string_view FileStem, const render::ImageRgba8& Image);
 
-[[nodiscard]] bool IsTestImageDirectorySet();
+// CI asks for the pictures people look at only when a change touches animation or the third person sample.
+[[nodiscard]] bool IsReviewRequested();
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason);
 

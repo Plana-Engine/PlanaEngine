@@ -77,10 +77,10 @@ core::Result<void> FileWindows::Open(
     return {};
 }
 
-void FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
+core::Result<void> FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
     const std::string& Path = Engine.GetLoadedScenePath();
     if (Path == ShownPath) {
-        return;
+        return {};
     }
     ShownPath = Path;
     LoadedMark.reset();
@@ -89,14 +89,20 @@ void FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
         Name.empty() ? std::string("Plana Editor") : std::format("{} - Plana Editor", Name)
     );
     if (!Engine.IsPreviewStageShown()) {
-        return;
+        return {};
     }
     core::Result<platform::ExclusiveFileLock> Mark = MarkAsOpen(Engine, Path);
     if (Mark) {
         LoadedMark.emplace(*std::move(Mark));
+    } else if (Mark.error().Code == core::ErrorCode::Refused) {
+        core::Result<void> OpenElsewhere =
+            core::Fail(core::ErrorCode::Refused, Shell.Translate("editor.content.open_already", {{"path", Path}}));
+        Engine.ClearWorldScene({});
+        return OpenElsewhere;
     } else {
         PLANA_LOG_WARN("'{}' is not marked as open here: {}", Path, Mark.error().Message);
     }
+    return {};
 }
 
 }  // namespace plana::editor

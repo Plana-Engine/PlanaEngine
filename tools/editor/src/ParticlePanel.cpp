@@ -175,7 +175,7 @@ ParticlePanel::Section ParticlePanel::ReadSection(const Json& Schema, const std:
         for (const Json& Option : Alone["enum"].Elements()) {
             Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Option.IsString() ? *Option.AsString() : ""});
         }
-        if (Key == "texture" || Key == "alpha_mask") {
+        if (Key == "texture" || Key == "alpha_mask" || Key == "emission_texture") {
             Entry.Field.Kind = core::FieldKind::Enum;
             for (const std::string& Texture : Textures) {
                 Entry.Field.EnumOptions.push_back(core::EnumEntry{.Name = Texture});

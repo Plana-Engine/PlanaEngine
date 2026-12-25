@@ -72,6 +72,7 @@ enum class EditorDialog : u8 {
     Recover,
     AddComponent,
     PickEntity,
+    PickJoint,
     SearchCommands,
     Unsaved,
     UndoReply
@@ -114,7 +115,7 @@ public:
     }
     [[nodiscard]] bool IsSearch() const noexcept {
         return Kind == EditorDialog::AddComponent || Kind == EditorDialog::PickEntity ||
-            Kind == EditorDialog::SearchCommands || ShowsTiles();
+            Kind == EditorDialog::PickJoint || Kind == EditorDialog::SearchCommands || ShowsTiles();
     }
     // A search dialog whose choices are files with pictures.
     [[nodiscard]] bool ShowsTiles() const noexcept {

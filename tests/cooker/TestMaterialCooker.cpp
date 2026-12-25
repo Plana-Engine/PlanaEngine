@@ -88,7 +88,7 @@ TEST_CASE(
     WriteTextFile(
         CyanPath,
         R"({
-            "parent": "game://materials/neon_base",
+            "parent": "game://materials/neon_base.material.json",
             "base_color": [0.0, 0.9, 1.0, 0.85],
             "emissive_nits": [0.0, 1.8, 2.4],
             "alpha_mode": "Blend"
@@ -116,7 +116,10 @@ TEST_CASE(
 
     const std::filesystem::path GameMaterials = Temporary.Path / "games" / "sample" / "content" / "materials";
     WriteTextFile(GameMaterials / "neon_base.material.json", R"({"custom_shader": "game://shaders/Other.slang"})");
-    WriteTextFile(GameMaterials / "neon_game.material.json", R"({"parent": "engine://materials/neon_base"})");
+    WriteTextFile(
+        GameMaterials / "neon_game.material.json",
+        R"({"parent": "engine://materials/neon_base.material.json"})"
+    );
     const core::Result<cooker::MaterialCookSummary> FromEngineParent = cooker::CookMaterialFile(
         platform::PathToUtf8(GameMaterials / "neon_game.material.json"),
         platform::PathToUtf8(Temporary.Path / "game_cooked"),

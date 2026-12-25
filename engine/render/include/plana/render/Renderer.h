@@ -51,6 +51,7 @@ struct RenderFrameStats {
     u32 OutlineInstances = 0;
     u32 HairStencilInstances = 0;
     u32 DeformedVertices = 0;
+    u32 RayMeshesBuilt = 0;  // without those that only follow a new pose
     u32 SeeThroughDraws = 0;
     u32 BloomMipsRendered = 0;
     u32 BloomDiffusionMipsRendered = 0;

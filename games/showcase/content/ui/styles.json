@@ -180,6 +180,78 @@
         "text": "hero_tab"
       }
     },
+    "material_sign": {
+      "disabled": {
+        "panel": "yellow",
+        "text": "material_sign"
+      },
+      "hovered": {
+        "panel": "ivory",
+        "text": "material_sign"
+      },
+      "normal": {
+        "panel": "yellow",
+        "text": "material_sign"
+      },
+      "pressed": {
+        "panel": "ivory",
+        "text": "material_sign"
+      }
+    },
+    "material_slider": {
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_view"
+      },
+      "hovered": {
+        "panel": "material_track",
+        "text": "material_view"
+      },
+      "normal": {
+        "panel": "material_none",
+        "text": "material_view"
+      },
+      "pressed": {
+        "panel": "material_track",
+        "text": "material_view"
+      }
+    },
+    "material_tab": {
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_tab"
+      },
+      "hovered": {
+        "panel": "red",
+        "text": "material_tab"
+      },
+      "normal": {
+        "panel": "material_none",
+        "text": "material_tab"
+      },
+      "pressed": {
+        "panel": "red",
+        "text": "material_tab"
+      }
+    },
+    "material_view": {
+      "disabled": {
+        "panel": "material_none",
+        "text": "material_view"
+      },
+      "hovered": {
+        "panel": "red",
+        "text": "material_view"
+      },
+      "normal": {
+        "panel": "material_none",
+        "text": "material_view"
+      },
+      "pressed": {
+        "panel": "red",
+        "text": "material_view"
+      }
+    },
     "min_label": {
       "disabled": {
         "panel": "min_none",
@@ -415,6 +487,9 @@
     "hero_white": [0.9137, 0.9255, 0.9608, 1],
     "hinge": [0.0745, 0.0745, 0.0745, 0.55],
     "ivory": [0.9843, 0.9686, 0.9176, 1.0],
+    "material_bar": [0.03, 0.03, 0.03, 0.86],
+    "material_note": [0.98, 0.97, 0.92, 0.8],
+    "material_track": [0.98, 0.97, 0.92, 0.22],
     "min_line": [0.9255, 0.902, 0.8549, 0.28],
     "min_muted": [0.9255, 0.902, 0.8549, 0.62],
     "min_solid": [0.9255, 0.902, 0.8549, 1.0],
@@ -499,16 +574,16 @@
       "background_color": "clear"
     },
     "doc_box": {
-      "image": "game://ui/ui_showcase/paper/box"
+      "image": "game://ui/ui_showcase/paper/box.png"
     },
     "doc_check": {
-      "image": "game://ui/ui_showcase/paper/pen_check"
+      "image": "game://ui/ui_showcase/paper/pen_check.png"
     },
     "doc_dusk": {
       "background_color": "doc_dusk"
     },
     "doc_line": {
-      "image": "game://ui/ui_showcase/paper/pen_line"
+      "image": "game://ui/ui_showcase/paper/pen_line.png"
     },
     "doc_mark": {
       "background_color": "doc_mark"
@@ -520,16 +595,16 @@
       "background_color": "doc_pen"
     },
     "doc_press": {
-      "image": "game://ui/ui_showcase/paper/press"
+      "image": "game://ui/ui_showcase/paper/press.png"
     },
     "doc_press_on": {
-      "image": "game://ui/ui_showcase/paper/press_on"
+      "image": "game://ui/ui_showcase/paper/press_on.png"
     },
     "doc_slip": {
-      "image": "game://ui/ui_showcase/paper/slip"
+      "image": "game://ui/ui_showcase/paper/slip.png"
     },
     "doc_thumb": {
-      "image": "game://ui/ui_showcase/paper/pen_mark"
+      "image": "game://ui/ui_showcase/paper/pen_mark.png"
     },
     "doc_tint": {
       "background_color": "doc_tint"
@@ -564,19 +639,19 @@
       "background_color": "hero_night"
     },
     "hero_node": {
-      "image": "game://ui/ui_showcase/hero/node"
+      "image": "game://ui/ui_showcase/hero/node.png"
     },
     "hero_node_known": {
-      "image": "game://ui/ui_showcase/hero/node_known"
+      "image": "game://ui/ui_showcase/hero/node_known.png"
     },
     "hero_plate": {
-      "image": "game://ui/ui_showcase/hero/plate"
+      "image": "game://ui/ui_showcase/hero/plate.png"
     },
     "hero_plate_lit": {
-      "image": "game://ui/ui_showcase/hero/plate_lit"
+      "image": "game://ui/ui_showcase/hero/plate_lit.png"
     },
     "hero_plate_off": {
-      "image": "game://ui/ui_showcase/hero/plate_off"
+      "image": "game://ui/ui_showcase/hero/plate_off.png"
     },
     "hero_scrim": {
       "background_color": "scrim_clear",
@@ -599,6 +674,15 @@
     },
     "ivory": {
       "background_color": "ivory"
+    },
+    "material_bar": {
+      "background_color": "material_bar"
+    },
+    "material_none": {
+      "background_color": "clear"
+    },
+    "material_track": {
+      "background_color": "material_track"
     },
     "min_line": {
       "background_color": "min_line"
@@ -689,6 +773,14 @@
       "thumb_size_pixels": [12, 12],
       "track": "hero_line",
       "track_thickness_pixels": 1
+    },
+    "material_slider": {
+      "corner_radius_pixels": 0,
+      "fill": "yellow",
+      "thumb": "yellow",
+      "thumb_size_pixels": [14, 34],
+      "track": "material_track",
+      "track_thickness_pixels": 8
     }
   },
   "text_input_styles": {
@@ -944,6 +1036,56 @@
       "color": "hero_white",
       "font": "game://fonts/GildaDisplay-Regular.ttf",
       "size_pixels": 30
+    },
+    "material_head": {
+      "color": "material_note",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 20
+    },
+    "material_label": {
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "material_note": {
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 25
+    },
+    "material_sign": {
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 34
+    },
+    "material_tab": {
+      "color": "ivory",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 40
+    },
+    "material_tab_on": {
+      "color": "black",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 40
+    },
+    "material_title": {
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 122
+    },
+    "material_value": {
+      "color": "yellow",
+      "font": "game://fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
+    },
+    "material_view": {
+      "color": "ivory",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "material_view_on": {
+      "color": "black",
+      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "size_pixels": 24
     },
     "min_body": {
       "color": "min_text",

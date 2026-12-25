@@ -5,12 +5,14 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/render/CameraData.h"
 #include "plana/render/RenderSettings.h"
@@ -46,8 +48,8 @@ struct RenderMorphWeight {
 struct RenderObject {
     u64 EntityId = 0;
     RenderMeshKind MeshKind = RenderMeshKind::Box;
-    std::string CookedMeshPath;
-    std::string MaterialOverridePath;
+    core::StringId CookedMeshPath;
+    core::StringId MaterialOverridePath;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
@@ -68,7 +70,8 @@ struct RenderObject {
     bool HasLocalMatrix = false;
     bool HasSkinning = false;
     u32 BonePaletteOffset = 0;
-    u32 PreviousBonePaletteOffset = 0;
+    // None when the last frame did not draw this pose.
+    std::optional<u32> PreviousBonePaletteOffset;
     u32 BoneCount = 0;
     u32 MorphChannelOffset = 0;
     u32 MorphChannelCount = 0;
@@ -89,10 +92,7 @@ struct RenderObject {
 
     [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPosition64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePosition = WorldPosition.ToCameraRelative(CameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
-        const core::Mat4 RotationMatrix = glm::mat4_cast(Rotation);
-        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, Scale);
-        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
+        const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, Rotation, Scale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
 
@@ -103,12 +103,23 @@ struct RenderObject {
             return BuildCameraRelativeModelMatrix(PreviousCameraOrigin);
         }
         const core::Vec3 CameraRelativePosition = PreviousWorldPosition.ToCameraRelative(PreviousCameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
-        const core::Mat4 RotationMatrix = glm::mat4_cast(PreviousRotation);
-        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, PreviousScale);
-        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
+        const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, PreviousRotation, PreviousScale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
+};
+
+struct BonePaletteSlice {
+    u64 PoseKey = 0;
+    u32 Offset = 0;
+    u32 Count = 0;
+};
+
+struct BonePaletteList {
+    std::vector<BonePaletteSlice> Slices;  // sorted by PoseKey
+    std::vector<core::Mat4> Matrices;
+
+    // Null when the pose is not in the list.
+    [[nodiscard]] const BonePaletteSlice* Find(u64 PoseKey) const noexcept;
 };
 
 struct DebugLineSegment {
@@ -168,10 +179,19 @@ inline constexpr usize RenderParticleCurveMaxKeys = 8;
 
 struct RenderParticleEmitter {
     u64 Key = 0;
+    // The same for all emitters of one effect, which stand next to each other in the scene: their smoke shades each
+    // other.
+    u64 EffectKey = 0;
     u32 MaxParticles = 256;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
+    core::Vec3 Axis = core::Axis::Forward;
+    bool MovesWithEffect = false;
+    bool SpawnsContinuously = false;
     f32 ConeHalfAngleRadians = 0.0f;
+    f32 ConeInnerHalfAngleRadians = 0.0f;
     f32 SpawnSphereRadiusM = 0.0f;
+    f32 SpawnRingRadiusM = 0.0f;
+    f32 SpawnRingWidthM = 0.0f;
     core::Vec2 SpeedMps{0.0f, 0.0f};
     core::Vec2 LifetimeSec{1.0f, 1.0f};
     core::Vec2 SizeM{0.1f, 0.1f};
@@ -181,6 +201,9 @@ struct RenderParticleEmitter {
     f32 DragPerSec = 0.0f;
     f32 TurbulenceStrengthMps2 = 0.0f;
     f32 TurbulenceScaleM = 0.5f;
+    f32 VortexPullMps2 = 0.0f;
+    f32 VortexSwirlMps2 = 0.0f;
+    f32 VortexEndRadiusM = 0.0f;
     u32 SizeKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> SizeKeys{};
     u32 ColorKeyCount = 0;
@@ -198,14 +221,21 @@ struct RenderParticleEmitter {
     bool Additive = false;
     f32 RefractionStrength = 0.0f;
     std::string TexturePath;
+    std::string SixWayNegativePath;
+    f32 SelfShadow = 0.0f;
+    bool ShadesEffect = false;
     u32 FlipbookColumns = 1;
     u32 FlipbookRows = 1;
+    std::string FlipbookMotionPath;
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
+    u32 FlipbookSkipFrames = 0;
     f32 StandingHeightRatio = 0.0f;
+    bool FacesEffect = false;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
     std::string AlphaMaskPath;
+    std::string EmissionTexturePath;
     std::string DistortionTexturePath;
     f32 DistortionStrength = 0.0f;
     core::Vec2 DistortionScrollPerSec{0.0f, 0.0f};
@@ -213,6 +243,7 @@ struct RenderParticleEmitter {
     u32 DissolveKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> DissolveKeys{};
     f32 DissolveEdgeWidth = 0.0f;
+    bool DissolveAligned = false;
     core::Vec3 DissolveEdgeRadiance{0.0f, 0.0f, 0.0f};
     bool Ribbon = false;
     i32 SortPriority = 0;
@@ -286,8 +317,9 @@ struct RenderScene {
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<RenderGiVolume> GiVolumes;
-    std::vector<core::Mat4> BoneMatrices;
-    std::vector<core::Mat4> PreviousBoneMatrices;
+    // Shared with the frame after this one, whose previous palettes these are. Null when no pose is drawn.
+    std::shared_ptr<const BonePaletteList> BonePalettes;
+    std::shared_ptr<const BonePaletteList> PreviousBonePalettes;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     std::vector<RenderParticleEmitter> ParticleEmitters;
@@ -295,6 +327,14 @@ struct RenderScene {
     u64 ParticleFrame = 0;
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
+
+    [[nodiscard]] std::span<const core::Mat4> GetBoneMatrices() const noexcept {
+        return BonePalettes != nullptr ? std::span(BonePalettes->Matrices) : std::span<const core::Mat4>{};
+    }
+    [[nodiscard]] std::span<const core::Mat4> GetPreviousBoneMatrices() const noexcept {
+        return PreviousBonePalettes != nullptr ? std::span(PreviousBonePalettes->Matrices)
+                                               : std::span<const core::Mat4>{};
+    }
 };
 
 }  // namespace plana::render

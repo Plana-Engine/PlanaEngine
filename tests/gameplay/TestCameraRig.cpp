@@ -7,6 +7,7 @@
 #include "plana/core/Math.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -175,6 +176,64 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(World.Get<gameplay::FirstPersonCameraRuntimeComponent>(Camera).PitchDeg.Value < 20.0f);
     CHECK(World.Get<world::TransformComponent>(Camera).GetForward().y < Forward.y);
+}
+
+TEST_CASE("A wall beside or behind the character keeps the camera out of it", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-wall")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("RigTarget");
+    World.AddOrReplace<world::TransformComponent>(Target);
+    const world::EntityId Camera = World.Spawn("RigCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    auto& Rig = World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
+    Rig.Target = World.MakeRef(Target);
+    Rig.StartPitchDeg = core::Degrees{0.0f};
+    const auto AddWall = [&World](const char* Name, core::WorldPosition64 Middle, core::Vec3 HalfExtentsM) {
+        const world::EntityId Wall = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Wall, world::TransformComponent{.Position = Middle});
+        World.AddOrReplace<physics::ColliderComponent>(Wall) =
+            physics::ColliderComponent{.Shape = physics::ColliderShapeKind::Box, .HalfExtentsM = HalfExtentsM};
+    };
+    // A character's capsule keeps its middle this far from a wall it touches.
+    constexpr f64 TouchingM = 0.37;
+    constexpr f64 NearPlaneM = 0.1;
+    const auto SettledPosition = [&] {
+        REQUIRE(Engine.StepFrames(60) == 60u);
+        return World.Get<world::TransformComponent>(Camera).Position;
+    };
+    const f32& ArmLengthM = World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).CurrentArmLengthM;
+
+    SECTION("beside it, looking along the wall") {
+        AddWall("RightWall", {TouchingM + 0.5, 0.0, 0.0}, {0.5f, 5.0f, 20.0f});
+        CHECK(SettledPosition().X < TouchingM - NearPlaneM);
+        CHECK(ArmLengthM == Catch::Approx(Rig.ArmLengthM));
+    }
+    SECTION("beside it, looking a little away from the wall") {
+        AddWall("RightWall", {TouchingM + 0.5, 0.0, 0.0}, {0.5f, 5.0f, 20.0f});
+        Rig.StartYawDeg = core::Degrees{2.0f};
+        CHECK(SettledPosition().X < TouchingM - NearPlaneM);
+        CHECK(ArmLengthM > 3.0f);
+    }
+    SECTION("beside it, looking away from the wall") {
+        AddWall("RightWall", {TouchingM + 0.5, 0.0, 0.0}, {0.5f, 5.0f, 20.0f});
+        Rig.StartYawDeg = core::Degrees{20.0f};
+        CHECK(SettledPosition().X < TouchingM - NearPlaneM);
+    }
+    SECTION("behind it") {
+        AddWall("BackWall", {0.0, 0.0, TouchingM + 0.5}, {20.0f, 5.0f, 0.5f});
+        CHECK(SettledPosition().Z < TouchingM - NearPlaneM);
+    }
+    SECTION("in a corner") {
+        AddWall("RightWall", {TouchingM + 0.5, 0.0, 0.0}, {0.5f, 5.0f, 20.0f});
+        AddWall("BackWall", {0.0, 0.0, TouchingM + 0.5}, {20.0f, 5.0f, 0.5f});
+        const core::WorldPosition64 Position = SettledPosition();
+        CHECK(Position.X < TouchingM - NearPlaneM);
+        CHECK(Position.Z < TouchingM - NearPlaneM);
+    }
 }
 
 TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and ignores look input", "[gameplay][camera]") {

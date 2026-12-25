@@ -144,7 +144,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--editor",
         .ValueName = "",
-        .Help = "Open Editor (viewport, Hierarchy, Inspector, AI chat) in a window; implies --window",
+        .Help = "Open Editor (viewport, Outliner, Details, AI chat) in a window; implies --window",
         .Group = WindowAndRendering,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {

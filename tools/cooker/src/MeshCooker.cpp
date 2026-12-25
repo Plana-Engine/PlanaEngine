@@ -409,6 +409,22 @@ template <typename VertexType>
     return Remapped;
 }
 
+// The coarsest level's vertices come first, so a far character is deformed by its first vertices alone.
+[[nodiscard]] std::vector<u32> MakeCoarsestFirstVertexRemap(
+    const asset::SubmeshBinaryDescription& Submesh,
+    std::span<const u32> MergedIndices,
+    usize VertexCount
+) {
+    std::vector<u32> CoarsestFirst;
+    for (u32 Lod = Submesh.LodCount; Lod-- > 0u;) {
+        const auto Indices = MergedIndices.subspan(Submesh.Lods[Lod].FirstIndex, Submesh.Lods[Lod].IndexCount);
+        CoarsestFirst.insert(CoarsestFirst.end(), Indices.begin(), Indices.end());
+    }
+    std::vector<u32> Remap(VertexCount);
+    meshopt_optimizeVertexFetchRemap(Remap.data(), CoarsestFirst.data(), CoarsestFirst.size(), VertexCount);
+    return Remap;
+}
+
 struct MergedMesh {
     MeshVertexStreams Vertices;
     std::vector<u32> Indices;
@@ -538,19 +554,14 @@ void AppendSimplifiedLods(
         sizeof(asset::PbrStaticVertex),
         1.05f
     );
-    std::vector<u32> FetchRemap(UniqueVertexCount);
-    const usize FinalVertexCount =
-        meshopt_optimizeVertexFetchRemap(FetchRemap.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertexCount);
-    meshopt_remapIndexBuffer(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), FetchRemap.data());
-    const MeshVertexStreams Optimized = RemapKeptStreams(Unique, Layout, FetchRemap, FinalVertexCount);
 
     asset::SubmeshBinaryDescription SubDescription{};
     SubDescription.BaseVertex = static_cast<u32>(Merged.Vertices.Base.size());
-    SubDescription.VertexCount = static_cast<u32>(FinalVertexCount);
+    SubDescription.VertexCount = static_cast<u32>(UniqueVertexCount);
     SubDescription.MaterialSlot = Sub.MaterialSlot;
     SubDescription.LodCount = 1;
     ComputeBoundsForIndices(
-        Optimized.Base,
+        Unique.Base,
         Lod0Indices,
         SubDescription.BoundsMin,
         SubDescription.BoundsMax,
@@ -565,12 +576,17 @@ void AppendSimplifiedLods(
     if (GenerateLods && Lod0Indices.size() >= 36u) {
         AppendSimplifiedLods(
             Lod0Indices,
-            Optimized.Base,
-            FindMorphedVertices(Input, Layout, Optimized),
+            Unique.Base,
+            FindMorphedVertices(Input, Layout, Unique),
             SubDescription,
             Merged.Indices
         );
     }
+
+    const std::vector<u32> FetchRemap = MakeCoarsestFirstVertexRemap(SubDescription, Merged.Indices, UniqueVertexCount);
+    const std::span<u32> Indices = std::span(Merged.Indices).subspan(SubDescription.Lods[0].FirstIndex);
+    meshopt_remapIndexBuffer(Indices.data(), Indices.data(), Indices.size(), FetchRemap.data());
+    const MeshVertexStreams Optimized = RemapKeptStreams(Unique, Layout, FetchRemap, UniqueVertexCount);
 
     MeshVertexStreams& Into = Merged.Vertices;
     Into.Base.insert(Into.Base.end(), Optimized.Base.begin(), Optimized.Base.end());

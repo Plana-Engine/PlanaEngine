@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ModelSourceFiles.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/AsciiText.h"
@@ -15,7 +16,6 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
-#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 
@@ -67,38 +67,15 @@ struct MaterialSource {
 
 [[nodiscard]] std::optional<MaterialSource> FindMaterialSource(runtime::Runtime& TargetRuntime, std::string_view Path) {
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    if (std::string Instance = std::format("{}.material.json", Path); Vfs.Exists(Instance)) {
-        return MaterialSource{.File = std::move(Instance), .Instance = true};
+    if (Path.ends_with(".material.json")) {
+        return Vfs.Exists(Path) ? std::optional(MaterialSource{.File = std::string(Path), .Instance = true})
+                                : std::nullopt;
     }
-    const usize Slash = Path.find_last_of('/');
-    if (Slash == std::string_view::npos) {
+    const std::string_view Model = Path.substr(0, std::min(Path.rfind('/'), Path.size()));
+    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr || !Vfs.Exists(Model)) {
         return std::nullopt;
     }
-    const std::string_view Model = Path.substr(0, Slash);
-    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
-        return std::nullopt;
-    }
-    const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
-    for (const std::string_view Extension : runtime::ModelExtensions) {
-        for (std::string File :
-             {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
-            if (Vfs.Exists(File)) {
-                return MaterialSource{.File = std::move(File)};
-            }
-        }
-    }
-    return std::nullopt;
-}
-
-[[nodiscard]] core::Result<core::Json> ReadJsonObjectFile(platform::VirtualFileSystem& Vfs, const std::string& File) {
-    if (!Vfs.Exists(File)) {
-        return core::Json::MakeObject();
-    }
-    core::Result<core::Json> Parsed = Vfs.ReadJson(File);
-    if (Parsed && !Parsed->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
-    }
-    return Parsed;
+    return MaterialSource{.File = std::string(Model)};
 }
 
 // The rule to write this material's values into: its last `name` rule. None when a `match` rule comes after it, which
@@ -177,8 +154,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    const std::string File =
-        Source->Instance ? Source->File : Source->File.substr(0, Source->File.find_last_of('.')) + ".cook.json";
+    const std::string File = Source->Instance ? Source->File : CookSidecarPath(Source->File);
     core::Result<core::Json> Document = ReadJsonObjectFile(Vfs, File);
     if (!Document) {
         return core::Fail(std::move(Document).error());

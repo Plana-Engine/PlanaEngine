@@ -24,7 +24,7 @@ constexpr f32 MinRodContactParam = 0.1f;
 ) noexcept {
     const core::Vec3 Delta = Tail - JointPosition;
     const f32 LengthSquared = glm::dot(Delta, Delta);
-    if (!std::isfinite(LengthSquared) || LengthSquared <= 1.0e-12f) {
+    if (LengthSquared <= 1.0e-12f) {
         return JointPosition + FallbackDirection * Length;
     }
     return JointPosition + Delta * (Length / std::sqrt(LengthSquared));
@@ -185,7 +185,7 @@ core::Vec3 EvaluateSpringBoneWind(
     const core::DVec3& WorldPosition
 ) noexcept {
     const f32 DirectionLengthSquared = glm::dot(Wind.Direction, Wind.Direction);
-    if (!std::isfinite(DirectionLengthSquared) || DirectionLengthSquared <= 1.0e-12f) {
+    if (DirectionLengthSquared <= 1.0e-12f) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
     const core::Vec3 Direction = Wind.Direction / std::sqrt(DirectionLengthSquared);
@@ -197,7 +197,7 @@ core::Vec3 EvaluateSpringBoneWind(
         const f64 Phase = TwoPi * static_cast<f64>(Wind.GustFrequencyHz) * SimTimeSec -
             static_cast<f64>(Wind.SpatialPhasePerM) * Along;
         const f64 Wave = (std::sin(Phase) + 0.5 * std::sin(2.3 * Phase + 1.7)) / 1.5;
-        Gust = std::isfinite(Wave) ? static_cast<f32>(Wave) : 0.0f;
+        Gust = static_cast<f32>(Wave);
     }
     return Direction * (Wind.Strength + Wind.GustStrength * Gust);
 }
@@ -252,8 +252,8 @@ struct SpringStepTiming {
     const SpringBoneTuningParams& Tuning,
     const SpringBoneStepInput& Input
 ) noexcept {
-    const f32 DeltaSec = (std::isfinite(Input.DeltaSec) && Input.DeltaSec > 0.0f) ? Input.DeltaSec : 0.0f;
-    const f32 TickDeltaSec = (std::isfinite(Input.TickSec) && Input.TickSec > 0.0f) ? Input.TickSec : DeltaSec;
+    const f32 DeltaSec = std::max(0.0f, Input.DeltaSec);
+    const f32 TickDeltaSec = Input.TickSec > 0.0f ? Input.TickSec : DeltaSec;
     u32 TickCount = 0;
     if (DeltaSec > 0.0f) {
         const f32 RawTicks = std::round(DeltaSec / TickDeltaSec);
@@ -269,7 +269,7 @@ struct SpringStepTiming {
 
 [[nodiscard]] f32 SafeEntityScale(const SpringBoneStepInput& Input) noexcept {
     const f32 RawScale = std::abs(Input.EntityUniformScale);
-    return (std::isfinite(RawScale) && RawScale > 1.0e-4f) ? RawScale : 1.0f;
+    return RawScale > 1.0e-4f ? RawScale : 1.0f;
 }
 
 [[nodiscard]] core::Quat ClampedModelSpaceTurn(
@@ -286,10 +286,6 @@ struct SpringStepTiming {
         RelativeRotation = (Angle > 1.0e-6f)
             ? glm::normalize(glm::slerp(core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, RelativeRotation, MaxAngle / Angle))
             : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    if (!std::isfinite(RelativeRotation.w) || !std::isfinite(RelativeRotation.x) ||
-        !std::isfinite(RelativeRotation.y) || !std::isfinite(RelativeRotation.z)) {
-        RelativeRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
     return RelativeRotation;
 }
@@ -468,7 +464,7 @@ public:
         const core::Vec3 RestTail = TransformPoint(RestMatrix, RestTailLocal(Rig, Joint, LocalPoses));
         const core::Vec3 RestVector = RestTail - JointPosition;
         const f32 Length = glm::length(RestVector);
-        if (!std::isfinite(Length) || Length <= MinBoneLength) {
+        if (Length <= MinBoneLength) {
             if (StepCount > 0u) {
                 Sim.CurrentTails[SimIndex] = JointPosition;
                 Sim.PreviousTails[SimIndex] = JointPosition;
@@ -485,14 +481,14 @@ public:
             .PreviousHead = Sim.PreviousJointHeads[SimIndex],
             .PreviousTail = Sim.PreviousRestTails[SimIndex],
         };
-        if (!WasInitialized || !core::IsFiniteVec3(Rest.PreviousHead) || !core::IsFiniteVec3(Rest.PreviousTail)) {
+        if (!WasInitialized) {
             Rest.PreviousHead = JointPosition;
             Rest.PreviousTail = RestTail;
         }
 
         core::Vec3 Current = Sim.CurrentTails[SimIndex];
         core::Vec3 Previous = Sim.PreviousTails[SimIndex];
-        if (!WasInitialized || !core::IsFiniteVec3(Current) || !core::IsFiniteVec3(Previous)) {
+        if (!WasInitialized) {
             Current = RestTail;
             Previous = RestTail;
         }
@@ -503,10 +499,6 @@ public:
             if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
                 Current = ConstrainLength(Current, JointPosition, Length, Rest.Direction);
             }
-        }
-        if (!core::IsFiniteVec3(Current)) {
-            Current = RestTail;
-            Previous = RestTail;
         }
         if (StepCount > 0u) {
             Sim.CurrentTails[SimIndex] = Current;
@@ -554,10 +546,7 @@ private:
                 -1.0f,
                 1.0f
             );
-            const f32 AngularSpeed = std::acos(CosStep) * InverseSubstepDeltaSec;
-            if (std::isfinite(AngularSpeed)) {
-                MaxAngularSpeedRadPerSec = std::max(MaxAngularSpeedRadPerSec, AngularSpeed);
-            }
+            MaxAngularSpeedRadPerSec = std::max(MaxAngularSpeedRadPerSec, std::acos(CosStep) * InverseSubstepDeltaSec);
             Previous = Current;
             Current = Next;
         }
@@ -604,7 +593,7 @@ private:
             }
             Params.SideSwing /= static_cast<f32>(Joint.SideCount);
         }
-        Params.SideStep = (Params.Linked && WasInitialized && core::IsFiniteVec3(Params.SideSwing))
+        Params.SideStep = (Params.Linked && WasInitialized)
             ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShareFraction, 0.0f, 1.0f), RetentionExponent)
             : 0.0f;
         return Params;
@@ -624,8 +613,7 @@ private:
         if (glm::dot(Carry.RotationStart, Carry.RotationEnd) < 0.0f) {
             Carry.RotationEnd = -Carry.RotationEnd;
         }
-        Carry.Active = core::IsFiniteVec3(Carry.PositionStart) && core::IsFiniteVec3(Carry.PositionEnd) &&
-            (Carry.PositionStart != Carry.PositionEnd || Carry.RotationStart != Carry.RotationEnd);
+        Carry.Active = Carry.PositionStart != Carry.PositionEnd || Carry.RotationStart != Carry.RotationEnd;
         return Carry;
     }
 
@@ -642,7 +630,7 @@ private:
         if (!Substep.LastStep) {
             const core::Vec3 StepRestVector = glm::mix(Rest.PreviousTail, Rest.Tail, Substep.Alpha) - Substep.Head;
             const f32 StepRestLengthSquared = glm::dot(StepRestVector, StepRestVector);
-            if (std::isfinite(StepRestLengthSquared) && StepRestLengthSquared > MinBoneLength * MinBoneLength) {
+            if (StepRestLengthSquared > MinBoneLength * MinBoneLength) {
                 Substep.RestDirection = StepRestVector / std::sqrt(StepRestLengthSquared);
             }
         }

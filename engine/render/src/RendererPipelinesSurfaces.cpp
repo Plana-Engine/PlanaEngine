@@ -63,7 +63,7 @@ namespace {
         .FragmentShader = S.PbrTransparentFs,
         .VertexAttributes = PbrVertexAttributes(),
         .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
-        .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+        .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::R8Unorm},
         .DepthAttachmentFormat = rhi::Format::D32Float,
         .DepthTestEnable = true,
         .DepthWriteEnable = false,

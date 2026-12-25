@@ -31,7 +31,7 @@
           "parent": "document_row"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/paper/pen_oval"
+          "image": "game://ui/ui_showcase/paper/pen_oval.png"
         },
         "Node": {
           "height": "60px",
