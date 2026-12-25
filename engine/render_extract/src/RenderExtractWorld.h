@@ -9,6 +9,7 @@
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
+#include "plana/water/Water.h"
 #include "plana/water/WaterContactComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -58,7 +59,9 @@ using RenderExtractWorld = world::SystemWorld<
         world::GraphicsSettingsResource,
         world::DebugDrawParams,
         particles::ParticleInstances,
-        water::WaterContacts>,
+        water::SeaComponent,
+        water::WaterContacts,
+        water::WaterService>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
 
 }  // namespace plana::render_extract

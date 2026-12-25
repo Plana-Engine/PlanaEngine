@@ -1,0 +1,127 @@
+module WaterSurface;
+
+import SurfaceMaterial;
+
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+
+// What makes one water different from another. How all of them look is WaterSurface.Shade.
+public struct WaterSurface {
+    public float2 GroundM; // where the water is, for its textures
+    public float2 FlowMps;
+    public float2 Slope; // all waves together, along x and z of the world
+    public float HiddenSlope; // mean square of the slopes too small to see
+    public float Foam; // 0 to 1
+    public float3 AbsorptionPerM;
+    public float3 ScatterColor; // of water too deep to see through
+    public float CausticStrength;
+
+    public __init() {
+        GroundM = float2(0.0, 0.0);
+        FlowMps = float2(0.0, 0.0);
+        Slope = float2(0.0, 0.0);
+        HiddenSlope = 0.0;
+        Foam = 0.0;
+        AbsorptionPerM = float3(0.44, 0.19, 0.25);
+        ScatterColor = float3(0.010, 0.034, 0.027);
+        CausticStrength = 1.0;
+    }
+
+    // Foam that drifts with the water: two copies that take turns, so neither is drawn out into streaks.
+    // r: web of bubbles, g: their shade, b: slow noise, a: net of light on the bottom.
+    float4 DriftingFoam(SurfaceEvaluationInput Input, float MetersPerTile) {
+        const float PeriodSec = 1.2;
+        Sampler2D Pattern = BindlessTextures[NonUniformResourceIndex(Input.Material.AlbedoBindlessIndex)];
+        const float Stagger = Pattern.Sample(GroundM * 0.09).b * 0.5;
+        const float PhaseA = frac(Input.TimeSec / PeriodSec + Stagger);
+        const float PhaseB = frac(PhaseA + 0.5);
+        const float4 A = Pattern.Sample((GroundM - FlowMps * (PhaseA - 0.5) * PeriodSec) / MetersPerTile);
+        const float4 B = Pattern.Sample((GroundM - FlowMps * (PhaseB - 0.5) * PeriodSec) / MetersPerTile + 0.41);
+        return dot(FlowMps, FlowMps) > 0.0 ? lerp(A, B, abs(PhaseA * 2.0 - 1.0)) : A;
+    }
+
+    struct SeenThrough {
+        float3 Nits;
+        float3 Transmittance;
+        float DepthM;
+    };
+
+    // The bottom, bent by the waves and lit by the net of light they throw on it.
+    SeenThrough LookThrough(SurfaceEvaluationInput Input, float3 Normal) {
+        SeenThrough Out;
+        Out.Nits = float3(0.0, 0.0, 0.0);
+        Out.Transmittance = float3(0.0, 0.0, 0.0);
+        Out.DepthM = 1000.0;
+        if (!Input.Behind.Exists()) {
+            return Out;
+        }
+        const float3 Surface = Input.CameraRelativePosition;
+        const float3 Bottom = Input.Behind.Position(Input.FragmentUv);
+        Out.DepthM = max(Surface.y - Bottom.y, 0.0);
+        const float Eta = 1.0 / 1.33;
+        // Only what the waves change: the steady part of the bend would push the lower rows out of the picture.
+        const float3 Bent = refract(-Input.ViewDirection, normalize(float3(Normal.x * 0.4, Normal.y, Normal.z * 0.4)), Eta);
+        const float3 Calm = refract(-Input.ViewDirection, float3(0.0, 1.0, 0.0), Eta);
+        const float ReachM = min(Out.DepthM / max(-Calm.y, 0.2), 1.2);
+        float2 Uv = Input.FragmentUv + Input.Behind.ScreenUv(Surface + Bent * ReachM) -
+            Input.Behind.ScreenUv(Surface + Calm * ReachM);
+        Uv = 1.0 - abs(1.0 - abs(Uv));
+        float3 Seen = Input.Behind.Position(Uv);
+        if (Seen.y > Surface.y - 0.004) {
+            Uv = Input.FragmentUv;
+            Seen = Bottom;
+        }
+        const float PathM = length(Seen - Surface);
+        Out.Transmittance = exp(-AbsorptionPerM * PathM);
+
+        Sampler2D Pattern = BindlessTextures[NonUniformResourceIndex(Input.Material.AlbedoBindlessIndex)];
+        const float2 GroundSeen = GroundM + (Seen - Surface).xz;
+        const float NetA = Pattern.Sample(GroundSeen * 0.62 + float2(0.105, 0.052) * Input.TimeSec + Slope * 0.05).a;
+        const float NetB = Pattern.Sample(GroundSeen * 0.71 - float2(0.066, 0.118) * Input.TimeSec + 0.31).a;
+        const float Net = pow(saturate(min(NetA, NetB) * 1.35), 1.6);
+        // Waves gather light only some way below them, and fast water keeps breaking the net.
+        const float Gathered =
+            smoothstep(0.03, 0.32, Out.DepthM) * lerp(1.0, 0.3, smoothstep(0.3, 1.0, length(FlowMps)));
+        Out.Nits = Input.Behind.ColorNits(Uv) *
+            (1.0 + (Net * 7.5 - 0.3) * CausticStrength * exp(-PathM * 0.9) * Gathered);
+        return Out;
+    }
+
+    public SurfaceEvaluationOutput Shade(SurfaceEvaluationInput Input) {
+        const float3 View = Input.ViewDirection;
+        const float2 Wake = Input.Ripples.Slope(Input.CameraRelativePosition.xz);
+        const float2 AllSlopes = Slope + Wake;
+        float3 Normal = normalize(float3(-AllSlopes.x, 1.0, -AllSlopes.y));
+        // The far side of a wave cannot be seen; what is left of it at this distance leans toward the eye.
+        const float Facing = dot(Normal, View);
+        if (Facing < 0.03) {
+            Normal = normalize(Normal + View * (0.03 - Facing));
+        }
+
+        const SeenThrough Below = LookThrough(Input, Normal);
+        const float4 Near = DriftingFoam(Input, 1.4);
+        const float4 Wide = DriftingFoam(Input, 5.3);
+        const float ShoreLine = 1.0 - smoothstep(0.0, 0.06, Below.DepthM);
+        const float Churn = saturate((Foam + ShoreLine * 0.2 + smoothstep(0.35, 1.1, length(Wake)) * 0.75) *
+                                     lerp(0.55, 1.35, Wide.b));
+        const float Web = smoothstep(1.0 - Churn * 0.92, 1.22 - Churn * 0.55, Near.r * 0.7 + Near.b * 0.36);
+        const float Dense = smoothstep(0.66, 1.2, Churn + (Near.r - 0.45) * 0.55);
+        const float FoamCover = saturate(max(Web, Dense * 0.94)) * smoothstep(0.0, 0.05, Churn);
+
+        const float Fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(Normal, View)), 5.0);
+
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        const float3 FoamNormal = normalize(Normal + float3(0.45 - Near.g, 0.0, 0.45 - Near.r) * 0.7);
+        Out.ShadingNormal = normalize(lerp(Normal, FoamNormal, FoamCover));
+        const float WavesAsRoughness = sqrt(sqrt(HiddenSlope * 0.5 + 0.0001));
+        Out.Roughness = lerp(clamp(WavesAsRoughness, 0.06, 0.6), 0.62, FoamCover);
+        Out.Metallic = 0.0;
+        Out.Ao = 1.0;
+        Out.DielectricF0 = float3(0.02, 0.02, 0.02);
+        const float3 FoamColor = float3(0.78, 0.81, 0.82) * lerp(0.45, 1.0, Near.r * 0.55 + Near.g * 0.45);
+        Out.BaseColor.rgb = lerp(ScatterColor * (1.0 - Below.Transmittance), FoamColor, FoamCover);
+        Out.BaseColor.a = 1.0;
+        Out.EmissiveNits = Below.Nits * Below.Transmittance * (1.0 - Fresnel) * (1.0 - FoamCover);
+        Out.Reactive = saturate(0.25 + Churn);
+        return Out;
+    }
+};

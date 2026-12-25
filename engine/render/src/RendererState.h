@@ -53,6 +53,8 @@ struct Renderer::ImplState {
 
     WaterRippleState Ripples{};
 
+    SeaState Sea{};
+
     RenderTargetState Targets{};
 
     LookTextureState LookTextures{};
@@ -414,6 +416,11 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadWaterContacts(std::span<const RenderWaterStep> Steps, u32 RingSlot);
     void MoveWaterRippleWindow(const core::WorldPosition64& Center);
     void AddWaterRipplePasses(const FrameState& F);
+
+    [[nodiscard]] GpuSubmeshDrawSlice MakeSeaSlice(const RenderObject& Object);
+    [[nodiscard]] bool PrepareSea(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool UploadSeaWaves(u32 RingSlot);
+    void AddSeaMeshPass(const FrameState& F);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

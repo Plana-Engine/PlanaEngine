@@ -1,3 +1,5 @@
+#include <limits>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -308,7 +310,9 @@ std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(
     MeshWinding Winding
 ) {
     std::vector<GpuSubmeshDrawSlice> Slices;
-    if (Object.CookedMeshPath.empty() || Assets == nullptr) {
+    if (Object.IsSea) {
+        Slices.push_back(MakeSeaSlice(Object));
+    } else if (Object.CookedMeshPath.empty() || Assets == nullptr) {
         Slices.push_back(ResolveProceduralSlice(
             Object.MeshKind,
             Object.UseBindlessChecker,
@@ -460,6 +464,10 @@ void Renderer::ImplState::AppendSliceInstance(
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
         AppendDeformJob(F, Object, Slice, UseSkinning, Morphs);
+    } else if (Object.IsSea) {
+        Flags |= interop::InstanceFlagDeformed;
+        Sea.DeformedVertexBase = DeformedVertexBase;
+        F.DeformedVertexCount += Slice.VertexCount;
     }
 
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
@@ -489,7 +497,9 @@ void Renderer::ImplState::AppendSliceInstance(
                 (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .Toon = Shading.IsToon,
-            .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
+            // What floats on the sea or flies over it is drawn on top.
+            .CameraDistanceSquared =
+                Object.IsSea ? std::numeric_limits<f32>::max() : glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
         }

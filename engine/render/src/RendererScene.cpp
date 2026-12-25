@@ -349,7 +349,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(F.Camera, F.RingSlot, Globals) || !PrepareDecals(F.Camera, F.RingSlot, Globals) ||
         !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot) ||
-        !PrepareWaterRipples(F, Globals)) {
+        !PrepareWaterRipples(F, Globals) || !PrepareSea(F, Globals)) {
         return false;
     }
     HideIdleParticleMeshInstances(F);
@@ -378,7 +378,7 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
     Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
     Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
-    if (!F.DeformJobs.empty()) {
+    if (F.DeformedVertexCount > 0u) {
         Builder.ReadBuffer(Deform.DeformedVertexBuffer);
     }
     Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);

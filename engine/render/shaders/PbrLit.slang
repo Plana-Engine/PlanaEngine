@@ -649,6 +649,11 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     SurfaceEvaluationInput EvaluationInput;
     EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
     EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
+    EvaluationInput.Sea.PatchBindless =
+        uint3(Globals.SeaWavesBindless[0], Globals.SeaWavesBindless[1], Globals.SeaWavesBindless[2]);
+    EvaluationInput.Sea.PatchSizesM = Globals.SeaPatchSizesM;
+    EvaluationInput.Sea.LevelY = Globals.SeaLevelY;
+    EvaluationInput.Sea.AxisX = Globals.SeaAxisX;
     const bool SeesSceneBehind = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
     EvaluationInput.Behind.ColorBindless = SeesSceneBehind ? Globals.SceneBehindColorBindless : 0xFFFFFFFFu;
     EvaluationInput.Behind.DepthBindless = SeesSceneBehind ? Globals.PrepassDepthBindless : 0xFFFFFFFFu;

@@ -27,6 +27,49 @@ public struct WaterRipples {
     }
 };
 
+public struct SeaSurfacePoint {
+    public float2 Slope; // how much the surface climbs along x and z of the world
+    // Mean square of the slopes too small to see at this distance.
+    public float HiddenSlope;
+    public float Foam;
+};
+
+// The waves of the sea in the scene.
+public struct SeaWaves {
+    public uint3 PatchBindless;
+    public float3 PatchSizesM;
+    public float LevelY; // of the still water, camera-relative
+    public float2 AxisX;
+
+    float4 PatchWaves(uint Patch, float2 RestM) {
+        return BindlessTextures[NonUniformResourceIndex(PatchBindless[Patch])].Sample(RestM / PatchSizesM[Patch]);
+    }
+
+    // RestM: Uv0 of the sea surface.
+    public SeaSurfacePoint At(float2 RestM, float TimeSec) {
+        SeaSurfacePoint Out;
+        Out.Slope = float2(0.0, 0.0);
+        Out.HiddenSlope = 0.0;
+        Out.Foam = 0.0;
+        if (any(PatchBindless == 0xFFFFFFFFu)) {
+            return Out;
+        }
+        // Ripples too short to be worked out: the finest patch again, smaller, and pushed on because its waves would
+        // run too slowly at that size.
+        const float2 Ripples = PatchWaves(SeaPatchCount - 1u, RestM * 5.3 + float2(0.0, 1.6) * TimeSec).xy;
+        float2 Slope = 0.6 * Ripples;
+        for (uint Patch = 0u; Patch < SeaPatchCount; ++Patch) {
+            const float4 Waves = PatchWaves(Patch, RestM);
+            Slope += Waves.xy;
+            Out.HiddenSlope += max(Waves.w - dot(Waves.xy, Waves.xy), 0.0);
+            Out.Foam += Waves.z;
+        }
+        Out.Slope = Slope.x * AxisX + Slope.y * float2(-AxisX.y, AxisX.x);
+        Out.Foam = saturate(Out.Foam);
+        return Out;
+    }
+};
+
 // The opaque scene behind a transparent surface, in camera-relative meters. An opaque surface has none.
 public struct SceneBehind {
     public uint ColorBindless;
@@ -58,6 +101,7 @@ public struct SceneBehind {
 
 public struct SurfaceEvaluationInput {
     public WaterRipples Ripples;
+    public SeaWaves Sea;
     public SceneBehind Behind;
     public float2 FragmentUv;
     public float3 CameraRelativePosition;

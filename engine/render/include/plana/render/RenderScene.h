@@ -81,6 +81,9 @@ struct RenderObject {
     // Objects with the same value are parts of one character; none means the object stands alone.
     std::optional<u64> CharacterEntityId;
 
+    // The water of RenderScene::Sea, drawn on a grid around the camera instead of a mesh.
+    bool IsSea = false;
+
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{0.0, 0.0, 0.0};
     core::Vec3 FaceForward = core::Axis::Forward;
@@ -249,6 +252,29 @@ struct RenderWaterStep {
     std::vector<RenderWaterContact> Contacts;
 };
 
+struct RenderSeaPoint {
+    core::Vec3 OffsetM{0.0f, 0.0f, 0.0f};  // of the water that rests at this place
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    core::Vec2 Slope{0.0f, 0.0f};
+    f32 Foam = 0.0f;
+};
+
+// A square of waves that repeats over the whole sea, along the x and z of the object that is the sea.
+struct RenderSeaPatch {
+    static constexpr u32 Cells = 128;
+
+    f32 SizeM = 0.0f;
+    std::vector<RenderSeaPoint> Points;
+};
+
+inline constexpr usize RenderSeaPatchCount = 3;
+
+struct RenderSea {
+    f64 TimeSec = 0.0;
+    core::Vec2 HalfExtentsXzM{0.0f, 0.0f};
+    std::array<RenderSeaPatch, RenderSeaPatchCount> Patches;
+};
+
 struct RenderReflectionProbe {
     u64 EntityId = 0;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
@@ -294,6 +320,7 @@ struct RenderScene {
     std::vector<RenderParticleStep> ParticleSteps;
     u64 ParticleFrame = 0;
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
+    std::optional<RenderSea> Sea;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 

@@ -194,6 +194,8 @@ const core::TypeDescriptor& SeaComponent::DescribeType() {
             .Field("FetchKm", &SeaComponent::FetchKm)
             .Describe("How far the wind blew over open water; a longer way makes higher and longer waves")
             .AtLeast(0.1)
+            .Field("Material", &SeaComponent::Material)
+            .Describe("Cooked material key; its shader reads the waves. Empty: the sea moves things but is not seen")
             .Build();
     return Descriptor;
 }
@@ -283,6 +285,18 @@ SeaWavePatch SeaWaves::Simulate(usize PatchIndex, f64 TimeSec) const {
         };
     }
     return Out;
+}
+
+void SeaWavePatch::AddFoam(const SeaWavePatch* Earlier, f32 PassedSec) {
+    constexpr f32 WhiteBelowFold = 0.52f;
+    constexpr f32 WhitePerFold = 2.6f;
+    constexpr f32 FoamLifeSec = 2.2f;
+    const f32 Kept = std::exp(-PassedSec / FoamLifeSec);
+    for (usize Index = 0; Index < Points.size(); ++Index) {
+        const f32 New = std::clamp((WhiteBelowFold - Points[Index].Fold) * WhitePerFold, 0.0f, 1.0f);
+        const f32 Old = Earlier != nullptr ? Earlier->Points[Index].Foam * Kept : 0.0f;
+        Points[Index].Foam = std::max(New, Old);
+    }
 }
 
 SeaPoint SeaWavePatch::Sample(const core::DVec2& PositionXzM) const {

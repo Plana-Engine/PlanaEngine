@@ -70,10 +70,17 @@ public:
     [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
 
     // Works out the waves of a sea at a time, unless they are here already.
-    void MoveSea(world::EntityId Entity, const SeaComponent& Sea, f64 TimeSec, core::JobSystem& Jobs);
+    void MoveSea(
+        world::EntityId Entity,
+        const SeaComponent& Sea,
+        const world::FixedTime& Time,
+        core::JobSystem& Jobs
+    );
     void ForgetSeasExcept(std::span<const world::EntityId> Entities);
     // nullptr until the sea has moved once.
     [[nodiscard]] const SeaSurface* FindSeaSurface(world::EntityId Entity) const;
+    // The surface one tick earlier. nullptr when the sea was not there or time jumped.
+    [[nodiscard]] const SeaSurface* FindSeaSurfaceTickBefore(world::EntityId Entity) const;
 
 private:
     struct MovingSea {
@@ -81,6 +88,7 @@ private:
         SeaWaves Waves;
         f64 TimeSec = 0.0;
         SeaSurface Surface;
+        std::optional<SeaSurface> TickBefore;
     };
 
     const platform::VirtualFileSystem* Files;

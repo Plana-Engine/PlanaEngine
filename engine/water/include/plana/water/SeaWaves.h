@@ -3,6 +3,7 @@
 #include <array>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -16,6 +17,7 @@ struct SeaComponent {
     f32 DepthM = 20.0f;
     f32 WindSpeedMps = 8.5f;
     f32 FetchKm = 45.0f;
+    core::MaterialPath Material;  // unset: the sea moves things but is not seen
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] bool operator==(const SeaComponent&) const = default;
@@ -26,6 +28,7 @@ struct SeaPoint {
     f32 Fold = 1.0f;  // below 0 the crest has folded over itself
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec2 Slope{0.0f, 0.0f};  // how much the surface climbs along x and z
+    f32 Foam = 0.0f;  // how much of the water is white, 0 to 1
 };
 
 // Repeats every SizeM along x and z.
@@ -36,6 +39,9 @@ struct SeaWavePatch {
     std::vector<SeaPoint> Points;  // Cells rows along z of Cells points along x
 
     [[nodiscard]] SeaPoint Sample(const core::DVec2& PositionXzM) const;
+
+    // Folded crests turn white. What an earlier moment of this patch left fades over the time between them.
+    void AddFoam(const SeaWavePatch* Earlier, f32 PassedSec);
 };
 
 // Long, middle and short waves, each on a patch of its own.

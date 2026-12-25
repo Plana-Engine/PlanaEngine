@@ -69,6 +69,13 @@ static const f32 WaterRippleSpeedMps = 0.75f;
 static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
 static const f32 WaterContactStrength = 0.35f;
 
+// The waves of the sea: patches of water that repeat, each finer than the one before.
+static const u32 SeaPatchCount = 3u;
+static const u32 SeaPatchCells = 128u;
+// The grid the sea is drawn on: circles around the camera, wider apart the farther away they are.
+static const u32 SeaGridCircles = 432u;
+static const u32 SeaGridSpokes = 256u;
+
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
 static const u32 LocalExposureSlices = 32u;
@@ -248,6 +255,10 @@ struct GpuSceneGlobals {
     u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 WaterRippleBindless = InvalidBindlessIndex;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
+    Array<u32, SeaPatchCount> SeaWavesBindless = {InvalidBindlessIndex, InvalidBindlessIndex, InvalidBindlessIndex};
+    Vec3 SeaPatchSizesM = {1.0f, 1.0f, 1.0f};
+    f32 SeaLevelY = 0.0f; // of the still water, camera-relative
+    Vec2 SeaAxisX = {1.0f, 0.0f}; // where the x of the sea points, along x and z of the world
     u32 SunVisibilityBindless = InvalidBindlessIndex;
     // Turns nits into the units of the lights and the HDR image.
     f32 CameraExposure = 1.0f;
@@ -425,6 +436,27 @@ struct DeformPushConstants {
     u32 MorphVertexStride = 0;
     u32 ActiveMorphOffset = 0;
     u32 ActiveMorphCount = 0;
+};
+
+struct GpuSeaPoint {
+    Vec3 OffsetM = {0.0f, 0.0f, 0.0f}; // of the water that rests at this place
+    f32 Reserved0 = 0.0f;
+    Vec3 VelocityMps = {0.0f, 0.0f, 0.0f};
+    f32 Reserved1 = 0.0f;
+};
+
+struct SeaMeshPushConstants {
+    u32 VertexBufferBindless = InvalidBindlessIndex;
+    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
+    u32 PointBufferBindless = InvalidBindlessIndex; // the patches one after the other
+    u32 OutputVertexBase = 0;
+    u32 DeformedVertexBase = 0;
+    f32 SinceLastFrameSec = 0.0f;
+    Vec2 HalfExtentsM = {0.0f, 0.0f};
+    Vec2 GridCenterM = {0.0f, 0.0f}; // x and z on the sea
+    f32 FirstCircleM = 0.5f;
+    f32 LastCircleM = 1000.0f;
+    Vec3 PatchSizesM = {1.0f, 1.0f, 1.0f};
 };
 
 struct IblBakePushConstants {

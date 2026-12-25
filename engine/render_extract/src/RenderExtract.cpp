@@ -683,6 +683,70 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
     }
 }
 
+[[nodiscard]] render::RenderSeaPoint BlendSeaPoints(const water::SeaPoint& A, const water::SeaPoint& B, f32 Alpha) {
+    return {
+        .OffsetM = glm::mix(A.OffsetM, B.OffsetM, Alpha),
+        .VelocityMps = glm::mix(A.VelocityMps, B.VelocityMps, Alpha),
+        .Slope = glm::mix(A.Slope, B.Slope, Alpha),
+        .Foam = std::lerp(A.Foam, B.Foam, Alpha),
+    };
+}
+
+[[nodiscard]] render::RenderSea MakeRenderSea(
+    const RenderExtractContext& Context,
+    const water::SeaComponent& Sea,
+    const water::SeaSurface& Surface,
+    const water::SeaSurface* TickBefore
+) {
+    static_assert(render::RenderSeaPatch::Cells == water::SeaWavePatch::Cells);
+    static_assert(render::RenderSeaPatchCount == water::SeaSurface::PatchCount);
+    const bool Between = TickBefore != nullptr && Context.Time.InterpolationAlpha < 1.0;
+    const f64 Alpha = Between ? std::max(Context.Time.InterpolationAlpha, 0.0) : 1.0;
+    const water::SeaSurface& From = Between ? *TickBefore : Surface;
+    render::RenderSea Out{
+        .TimeSec = (static_cast<f64>(Context.Scene.SimTick) - 1.0 + Alpha) * static_cast<f64>(Context.Scene.DeltaSec),
+        .HalfExtentsXzM = Sea.HalfExtentsXzM,
+    };
+    for (usize Patch = 0; Patch < Out.Patches.size(); ++Patch) {
+        const std::vector<water::SeaPoint>& Before = From.Patches[Patch].Points;
+        const std::vector<water::SeaPoint>& Now = Surface.Patches[Patch].Points;
+        Out.Patches[Patch].SizeM = Surface.Patches[Patch].SizeM;
+        Out.Patches[Patch].Points.resize(Now.size());
+        for (usize Index = 0; Index < Now.size(); ++Index) {
+            Out.Patches[Patch].Points[Index] = BlendSeaPoints(Before[Index], Now[Index], static_cast<f32>(Alpha));
+        }
+    }
+    return Out;
+}
+
+// One sea is drawn: the first that is visible.
+void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
+    const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
+    EachVisible<water::SeaComponent>(
+        Context,
+        [&](world::EntityId Entity, const world::GlobalTransformComponent& TickTransform, const water::SeaComponent& Sea
+        ) {
+            const water::SeaSurface* const Surface = Water.FindSeaSurface(Entity);
+            if (Context.Scene.Sea || Surface == nullptr || !Sea.Material.IsSet()) {
+                return;
+            }
+            Context.Scene.Sea = MakeRenderSea(Context, Sea, *Surface, Water.FindSeaSurfaceTickBefore(Entity));
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            render::RenderObject Object{};
+            Object.EntityId = Entity.Pack64();
+            Object.IsSea = true;
+            Object.WorldPosition = Transform.Position;
+            Object.Rotation = Transform.Rotation;
+            Object.Scale = Transform.Scale;
+            Object.MaterialOverridePath = Sea.Material.GetPath();
+            Object.WaitForAssetLoad = Context.WaitForAssets;
+            Object.CastShadows = false;
+            Motion.TrackObject(Object, 0u);
+            Context.Scene.Objects.push_back(std::move(Object));
+        }
+    );
+}
+
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -1484,6 +1548,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 
     ExtractRigidMeshes(Context, Motion);
+    ExtractSea(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
     ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);
 

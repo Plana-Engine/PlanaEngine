@@ -52,11 +52,10 @@ using MoveSeasWorld =
 void MoveSeas(MoveSeasWorld& World) {
     WaterService& Water = World.GetResource<WaterService>();
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
-    const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     std::vector<world::EntityId> Seas;
     World.Each<SeaComponent>([&](world::EntityId Entity, const SeaComponent& Sea) {
         Seas.push_back(Entity);
-        Water.MoveSea(Entity, Sea, TimeSec, World.GetResource<core::JobSystem>());
+        Water.MoveSea(Entity, Sea, Time, World.GetResource<core::JobSystem>());
     });
     Water.ForgetSeasExcept(Seas);
 }
@@ -160,18 +159,37 @@ const asset::WaterFlowMap* WaterService::FindFlow(const core::WaterFlowPath& Flo
     return Found != Flows.end() ? Found->second.get() : nullptr;
 }
 
-void WaterService::MoveSea(world::EntityId Entity, const SeaComponent& Sea, f64 TimeSec, core::JobSystem& Jobs) {
+void WaterService::MoveSea(
+    world::EntityId Entity,
+    const SeaComponent& Sea,
+    const world::FixedTime& Time,
+    core::JobSystem& Jobs
+) {
+    const f64 TimeSec = static_cast<f64>(Time.Tick) * Time.StepSec;
     auto Found = Seas.find(Entity);
     if (Found != Seas.end() && Found->second.Sea == Sea && Found->second.TimeSec == TimeSec) {
         return;
     }
-    if (Found == Seas.end() || Found->second.Sea != Sea) {
+    const bool Known = Found != Seas.end() && Found->second.Sea == Sea;
+    if (!Known) {
         Found = Seas.insert_or_assign(Entity, MovingSea{.Sea = Sea, .Waves = SeaWaves(Sea)}).first;
     }
     MovingSea& Moving = Found->second;
+    const f64 PassedSec = TimeSec - Moving.TimeSec;
+    const bool FollowsLastTick = Known && PassedSec > 0.0 && PassedSec < 1.5 * Time.StepSec;
+    if (FollowsLastTick) {
+        Moving.TickBefore = std::move(Moving.Surface);
+    } else {
+        Moving.TickBefore.reset();
+    }
     Moving.TimeSec = TimeSec;
-    Jobs.Wait(Jobs.DispatchBatch(SeaSurface::PatchCount, [&Moving, TimeSec](u32 Patch) {
-        Moving.Surface.Patches[Patch] = Moving.Waves.Simulate(Patch, TimeSec);
+    Jobs.Wait(Jobs.DispatchBatch(SeaSurface::PatchCount, [&Moving, TimeSec, PassedSec](u32 Patch) {
+        SeaWavePatch& Waves = Moving.Surface.Patches[Patch];
+        Waves = Moving.Waves.Simulate(Patch, TimeSec);
+        Waves.AddFoam(
+            Moving.TickBefore ? &Moving.TickBefore->Patches[Patch] : nullptr,
+            static_cast<f32>(PassedSec)
+        );
     }));
 }
 
@@ -184,6 +202,11 @@ void WaterService::ForgetSeasExcept(std::span<const world::EntityId> Entities) {
 const SeaSurface* WaterService::FindSeaSurface(world::EntityId Entity) const {
     const auto Found = Seas.find(Entity);
     return Found != Seas.end() ? &Found->second.Surface : nullptr;
+}
+
+const SeaSurface* WaterService::FindSeaSurfaceTickBefore(world::EntityId Entity) const {
+    const auto Found = Seas.find(Entity);
+    return Found != Seas.end() && Found->second.TickBefore ? &*Found->second.TickBefore : nullptr;
 }
 
 std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPosition64& Position) {

@@ -216,6 +216,17 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct SeaState {
+    std::optional<u32> GridFirstIndex;
+    // Slope along x and z, foam, and the mean square of the slopes; mips keep all of them right in the distance.
+    std::array<std::array<SampledTexture, SeaPatchCount>, FrameRingSlots> Waves{};
+    FrameRingBuffer Points{"SeaPoints"};
+    u32 DeformedVertexBase = 0;
+    u32 OutputVertexBase = 0;
+    f64 LastTimeSec = 0.0;
+    SeaMeshPushConstants FrameMesh{};
+};
+
 struct RenderTargetState {
     GraphTexture SceneColor;
     GraphTexture SceneDepth;
