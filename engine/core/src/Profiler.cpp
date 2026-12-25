@@ -99,18 +99,3 @@ ProfileScopeGuard::~ProfileScopeGuard() noexcept {
 #endif
 
 }  // namespace plana::core
-
-#if !defined(PLANA_ENABLE_TRACY)
-namespace plana::core {
-
-std::atomic<ScopeSum*> ScopeSum::Head{nullptr};
-
-ScopeSum::ScopeSum(const char* InName) noexcept
-    : Name(InName) {
-    Next = Head.load(std::memory_order_relaxed);
-    while (!Head.compare_exchange_weak(Next, this, std::memory_order_release, std::memory_order_relaxed)) {
-    }
-}
-
-}  // namespace plana::core
-#endif

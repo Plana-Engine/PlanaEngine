@@ -19,9 +19,6 @@ endif()
 # CLI and the cooker. The CI clang-tidy jobs build one third of the objects each and rely on that not happening.
 # Every Test*.cpp under tests/ (support/TestGpu.cpp included) is a test source: a new file joins on the next build.
 file(GLOB_RECURSE PLANA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp")
-if(PLANA_CROWD_ONLY)
-    set(PLANA_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/TestCrowdPerf.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/world/TestWorldScalePerf.cpp")
-endif()
 
 # The include folders, paths and libraries a test source needs; the games after TARGET are the ones it links.
 function(plana_configure_test_sources TARGET)
