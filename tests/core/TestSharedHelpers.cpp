@@ -149,8 +149,8 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][pl
 TEST_CASE("Toon look component and render settings share one set of shading defaults", "[core][render][toon]") {
     const render_extract::ToonComponent Look{};
     const render::RenderToonSettings Settings = Look.ToRenderSettings();
-    CHECK(Settings.Shading.Light.AmbientScale == Approx(Look.Shading.Light.AmbientScale));
-    CHECK(Settings.Shading.Eyes.ParallaxDepthUv == Approx(Look.Shading.Eyes.ParallaxDepthUv));
+    CHECK(Settings.Shading.Light.AmbientScale == Approx(Look.Light.AmbientScale));
+    CHECK(Settings.Shading.Eyes.ParallaxDepthUv == Approx(Look.Eyes.ParallaxDepthUv));
 
     const render::RenderToonSettings Fallback{};
     CHECK(Fallback.RampRows[0].SoftnessRatio == Approx(Look.OtherShadow.SoftnessRatio));
@@ -163,7 +163,7 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
         core::Json{{"light_ambient_scale", 0.5}, {"skin_shadow_amount_ratio", 0.4}},
         core::FieldFilter::All
     ));
-    CHECK(Edited.Shading.Light.AmbientScale == Approx(0.5f));
+    CHECK(Edited.Light.AmbientScale == Approx(0.5f));
     CHECK(Edited.SkinShadow.AmountRatio == Approx(0.4f));
     const core::Json Saved = Descriptor.ToJson(&Edited, core::FieldFilter::Saved);
     CHECK(test::ValueOf(Saved["light_ambient_scale"].AsF32()) == Approx(0.5f));

@@ -52,6 +52,7 @@ private:
         core::Vec2 LookDelta{0.0f, 0.0f};
         core::StringId Context;
         bool UiOverlayActive = false;
+        bool WindowFocused = true;
         std::vector<core::StringId> Down;
         std::vector<core::StringId> Pressed;
         std::vector<core::StringId> Released;

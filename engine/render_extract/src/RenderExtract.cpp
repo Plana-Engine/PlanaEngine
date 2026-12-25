@@ -666,12 +666,9 @@ std::span<const core::Mat4> ResolveDrawPalette(
     std::span<const core::Mat4> Current,
     std::vector<core::Mat4>& Scratch
 ) {
-    if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::PreviousGlobalTransformRuntimeComponent>(PoseOwner);
-    if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
-        Previous->SkinningMatrices.size() != Current.size()) {
+    const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
+    if (Previous == nullptr || Previous->SkinningMatrices.size() != Current.size() ||
+        world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
         return Current;
     }
     const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
@@ -947,8 +944,8 @@ void AppendSkinnedMeshObjects(
     Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
     Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
     Part.CharacterEntityId = PoseKey;
-    Part.FaceRadius = SceneToon.Shading.Face.RadiusM;
-    SetFaceFrame(Context, SceneToon.Shading.Face, *Pose, Part);
+    Part.FaceRadius = SceneToon.Face.RadiusM;
+    SetFaceFrame(Context, SceneToon.Face, *Pose, Part);
     const SharedBonePaletteSlice Palette = AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, Pose->Owner);
     if (Palette.HasPalette) {
         Part.HasSkinning = true;
@@ -1212,7 +1209,7 @@ namespace {
                Context.ActiveWorld,
                Context.Camera.Pose,
                Lens,
-               FindSceneToon(Context.ActiveWorld).Shading.Face.CenterHeightM
+               FindSceneToon(Context.ActiveWorld).Face.CenterHeightM
     )
         .value_or(Lens.FocusDistanceM);
 }

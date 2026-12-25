@@ -28,7 +28,8 @@ using namespace plana;
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/character_closeup.scene.json");
+    Config.InitialScenePath = "game://scenes/character_closeup.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     return Config;
 }
 

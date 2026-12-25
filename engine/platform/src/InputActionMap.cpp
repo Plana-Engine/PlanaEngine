@@ -511,6 +511,7 @@ ResolvedInputActions InputActionMap::Evaluate(
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
     Out.UiOverlayActive = ContextName == UiInputContext;
+    Out.WindowFocused = Frame.WindowFocused;
     Out.ActiveContext = ContextOrDefault(Bindings, ContextName);
     Out.Pointer = Pointer;
     if (Out.ActiveContext != ContextName && ReportedMissingContext != ContextName) {
@@ -714,6 +715,7 @@ core::Json InputActionMap::InspectLastResolved() const {
     return core::Json{
         {"active_context", LastResolved.ActiveContext.GetText()},
         {"ui_overlay_active", LastResolved.UiOverlayActive},
+        {"window_focused", LastResolved.WindowFocused},
         {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
         {"look_delta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
         {"actions_down", NamesJson(LastResolved.ActionDown)},

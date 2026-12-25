@@ -631,6 +631,7 @@ private:
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    void RecordFrameImage();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
@@ -650,6 +651,7 @@ private:
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
+    [[nodiscard]] std::optional<render::CameraData> FindDrawnCamera() const;
     [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
 
     [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(

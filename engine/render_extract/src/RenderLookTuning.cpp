@@ -587,73 +587,125 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
 namespace {
 
 // The colors and edges of the shadow on one part of the character, from the lit side to the darkest shadow.
-void RegisterToonShadow(
-    core::TypeBuilder<ToonComponent>& Builder,
-    std::string_view Group,
-    render::RenderToonRampRow ToonComponent::* Row
-) {
-    using RampRow = render::RenderToonRampRow;
-    Builder.Field(std::format("{}.Tint", Group), Row, &RampRow::Tint)
-        .Describe("Color of the shadow, multiplied with the surface's own color. White leaves no shadow.")
-        .LinearColor()
-        .Field(std::format("{}.AmountRatio", Group), Row, &RampRow::AmountRatio)
-        .Describe("How much of the surface is in shadow. 0.5 puts the edge halfway round from the light.")
+// What the fields of every body part's shadow row say and allow.
+void DescribeShadowTint(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("Color of the shadow, multiplied with the surface's own color. White leaves no shadow.")
+        .LinearColor();
+}
+
+void DescribeShadowAmountRatio(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("How much of the surface is in shadow. 0.5 puts the edge halfway round from the light.")
+        .Range(0.0, 1.0);
+}
+
+void DescribeShadowSoftnessRatio(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("How soft the edge of the shadow is. Near 0 cuts it sharp, as in cel animation.")
         .Range(0.0, 1.0)
-        .Field(std::format("{}.SoftnessRatio", Group), Row, &RampRow::SoftnessRatio)
-        .Describe("How soft the edge of the shadow is. Near 0 cuts it sharp, as in cel animation.")
-        .Range(0.0, 1.0)
-        .SliderRange(0.0, 0.3)
-        .Field(std::format("{}.DeepTint", Group), Row, &RampRow::DeepTint)
-        .Describe("Color of the second, darker shadow farthest from the light.")
-        .LinearColor()
-        .Advanced()
-        .Field(std::format("{}.DeepAmountRatio", Group), Row, &RampRow::DeepAmountRatio)
-        .Describe("How much of the surface is in the second shadow. 0 turns it off.")
-        .Range(0.0, 1.0)
-        .Advanced()
-        .Field(std::format("{}.DeepSoftnessRatio", Group), Row, &RampRow::DeepSoftnessRatio)
-        .Describe("How soft the edge of the second shadow is.")
-        .Range(0.0, 1.0)
-        .SliderRange(0.0, 0.3)
-        .Advanced();
+        .SliderRange(0.0, 0.3);
+}
+
+void DescribeShadowDeepTint(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("Color of the second, darker shadow farthest from the light.").LinearColor().Advanced();
+}
+
+void DescribeShadowDeepAmountRatio(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("How much of the surface is in the second shadow. 0 turns it off.").Range(0.0, 1.0).Advanced();
+}
+
+void DescribeShadowDeepSoftnessRatio(core::TypeBuilder<ToonComponent>& Field) {
+    Field.Describe("How soft the edge of the second shadow is.").Range(0.0, 1.0).SliderRange(0.0, 0.3).Advanced();
+}
+
+void RegisterToonShadows(core::TypeBuilder<ToonComponent>& Builder) {
+    using Self = ToonComponent;
+    using Row = render::RenderToonRampRow;
+    DescribeShadowTint(Builder.Field("SkinShadow.Tint", &Self::SkinShadow, &Row::Tint));
+    DescribeShadowAmountRatio(Builder.Field("SkinShadow.AmountRatio", &Self::SkinShadow, &Row::AmountRatio));
+    DescribeShadowSoftnessRatio(Builder.Field("SkinShadow.SoftnessRatio", &Self::SkinShadow, &Row::SoftnessRatio));
+    DescribeShadowDeepTint(Builder.Field("SkinShadow.DeepTint", &Self::SkinShadow, &Row::DeepTint));
+    DescribeShadowDeepAmountRatio(
+        Builder.Field("SkinShadow.DeepAmountRatio", &Self::SkinShadow, &Row::DeepAmountRatio)
+    );
+    DescribeShadowDeepSoftnessRatio(
+        Builder.Field("SkinShadow.DeepSoftnessRatio", &Self::SkinShadow, &Row::DeepSoftnessRatio)
+    );
+    DescribeShadowTint(Builder.Field("HairShadow.Tint", &Self::HairShadow, &Row::Tint));
+    DescribeShadowAmountRatio(Builder.Field("HairShadow.AmountRatio", &Self::HairShadow, &Row::AmountRatio));
+    DescribeShadowSoftnessRatio(Builder.Field("HairShadow.SoftnessRatio", &Self::HairShadow, &Row::SoftnessRatio));
+    DescribeShadowDeepTint(Builder.Field("HairShadow.DeepTint", &Self::HairShadow, &Row::DeepTint));
+    DescribeShadowDeepAmountRatio(
+        Builder.Field("HairShadow.DeepAmountRatio", &Self::HairShadow, &Row::DeepAmountRatio)
+    );
+    DescribeShadowDeepSoftnessRatio(
+        Builder.Field("HairShadow.DeepSoftnessRatio", &Self::HairShadow, &Row::DeepSoftnessRatio)
+    );
+    DescribeShadowTint(Builder.Field("ClothShadow.Tint", &Self::ClothShadow, &Row::Tint));
+    DescribeShadowAmountRatio(Builder.Field("ClothShadow.AmountRatio", &Self::ClothShadow, &Row::AmountRatio));
+    DescribeShadowSoftnessRatio(Builder.Field("ClothShadow.SoftnessRatio", &Self::ClothShadow, &Row::SoftnessRatio));
+    DescribeShadowDeepTint(Builder.Field("ClothShadow.DeepTint", &Self::ClothShadow, &Row::DeepTint));
+    DescribeShadowDeepAmountRatio(
+        Builder.Field("ClothShadow.DeepAmountRatio", &Self::ClothShadow, &Row::DeepAmountRatio)
+    );
+    DescribeShadowDeepSoftnessRatio(
+        Builder.Field("ClothShadow.DeepSoftnessRatio", &Self::ClothShadow, &Row::DeepSoftnessRatio)
+    );
+    DescribeShadowTint(Builder.Field("MetalShadow.Tint", &Self::MetalShadow, &Row::Tint));
+    DescribeShadowAmountRatio(Builder.Field("MetalShadow.AmountRatio", &Self::MetalShadow, &Row::AmountRatio));
+    DescribeShadowSoftnessRatio(Builder.Field("MetalShadow.SoftnessRatio", &Self::MetalShadow, &Row::SoftnessRatio));
+    DescribeShadowDeepTint(Builder.Field("MetalShadow.DeepTint", &Self::MetalShadow, &Row::DeepTint));
+    DescribeShadowDeepAmountRatio(
+        Builder.Field("MetalShadow.DeepAmountRatio", &Self::MetalShadow, &Row::DeepAmountRatio)
+    );
+    DescribeShadowDeepSoftnessRatio(
+        Builder.Field("MetalShadow.DeepSoftnessRatio", &Self::MetalShadow, &Row::DeepSoftnessRatio)
+    );
+    DescribeShadowTint(Builder.Field("OtherShadow.Tint", &Self::OtherShadow, &Row::Tint));
+    DescribeShadowAmountRatio(Builder.Field("OtherShadow.AmountRatio", &Self::OtherShadow, &Row::AmountRatio));
+    DescribeShadowSoftnessRatio(Builder.Field("OtherShadow.SoftnessRatio", &Self::OtherShadow, &Row::SoftnessRatio));
+    DescribeShadowDeepTint(Builder.Field("OtherShadow.DeepTint", &Self::OtherShadow, &Row::DeepTint));
+    DescribeShadowDeepAmountRatio(
+        Builder.Field("OtherShadow.DeepAmountRatio", &Self::OtherShadow, &Row::DeepAmountRatio)
+    );
+    DescribeShadowDeepSoftnessRatio(
+        Builder.Field("OtherShadow.DeepSoftnessRatio", &Self::OtherShadow, &Row::DeepSoftnessRatio)
+    );
 }
 
 void RegisterToonOutline(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonOutlineParams;
-    constexpr auto Group = &render::ToonShadingParams::Outline;
-    Builder.Field("Outline.Enabled", &ToonComponent::Shading, Group, &Params::Enabled)
+    Builder.Field("Outline.Enabled", &ToonComponent::Outline, &Params::Enabled)
         .Describe("Draws a line around the character.")
-        .Field("Outline.WidthPixels", &ToonComponent::Shading, Group, &Params::WidthPixels)
+        .Field("Outline.WidthPixels", &ToonComponent::Outline, &Params::WidthPixels)
         .Describe(
             "How thick the line is, in pixels of a 1080p picture. The line stops growing at Max "
             "Width, so raise both when a thicker line does not show."
         )
         .Range(0.0, 32.0)
         .SliderRange(0.0, 5.0)
-        .Field("Outline.MaxWidthM", &ToonComponent::Shading, Group, &Params::MaxWidthM)
+        .Field("Outline.MaxWidthM", &ToonComponent::Outline, &Params::MaxWidthM)
         .Describe(
             "The thickest the line gets on the character itself, in meters. It keeps a far character "
             "from being drawn all in line."
         )
         .AtLeast(0.0)
         .SliderRange(0.0, 0.02)
-        .Field("Outline.Tint", &ToonComponent::Shading, Group, &Params::Tint)
+        .Field("Outline.Tint", &ToonComponent::Outline, &Params::Tint)
         .Describe(
             "Color the line takes on. The line is a darker version of the surface it surrounds, "
             "multiplied by this."
         )
         .LinearColor()
-        .Field("Outline.FadeStartM", &ToonComponent::Shading, Group, &Params::FadeStartM)
+        .Field("Outline.FadeStartM", &ToonComponent::Outline, &Params::FadeStartM)
         .Describe("Distance from the camera where the line starts to thin out.")
         .AtLeast(0.0)
         .SliderRange(0.0, 50.0)
         .Advanced()
-        .Field("Outline.FadeLengthM", &ToonComponent::Shading, Group, &Params::FadeLengthM)
+        .Field("Outline.FadeLengthM", &ToonComponent::Outline, &Params::FadeLengthM)
         .Describe("Distance over which the line thins out to nothing.")
         .AtLeast(0.01)
         .SliderRange(0.01, 50.0)
         .Advanced()
-        .Field("Outline.DepthBiasNdc", &ToonComponent::Shading, Group, &Params::DepthBiasNdc)
+        .Field("Outline.DepthBiasNdc", &ToonComponent::Outline, &Params::DepthBiasNdc)
         .Describe(
             "Pushes the line behind the surface, so that it does not show inside the face or the "
             "clothes."
@@ -661,7 +713,7 @@ void RegisterToonOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 0.05)
         .SliderRange(0.0, 0.005)
         .Advanced()
-        .Field("Outline.FlattenViewZBlend", &ToonComponent::Shading, Group, &Params::FlattenViewZBlend)
+        .Field("Outline.FlattenViewZBlend", &ToonComponent::Outline, &Params::FlattenViewZBlend)
         .Describe(
             "How much the line only grows sideways on the screen: 0 grows toward the camera too, 1 "
             "not at all."
@@ -672,37 +724,36 @@ void RegisterToonOutline(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonRim(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonRimParams;
-    constexpr auto Group = &render::ToonShadingParams::Rim;
-    Builder.Field("Rim.Enabled", &ToonComponent::Shading, Group, &Params::Enabled)
+    Builder.Field("Rim.Enabled", &ToonComponent::Rim, &Params::Enabled)
         .Describe("Draws a bright edge along the character.")
-        .Field("Rim.Strength", &ToonComponent::Shading, Group, &Params::Strength)
+        .Field("Rim.Strength", &ToonComponent::Rim, &Params::Strength)
         .Describe("How bright the edge is.")
         .AtLeast(0.0)
         .SliderRange(0.0, 3.0)
-        .Field("Rim.WidthPixels", &ToonComponent::Shading, Group, &Params::WidthPixels)
+        .Field("Rim.WidthPixels", &ToonComponent::Rim, &Params::WidthPixels)
         .Describe("How wide the edge is, in pixels of a 1080p picture.")
         .Range(0.0, 64.0)
         .SliderRange(0.0, 12.0)
-        .Field("Rim.Color", &ToonComponent::Shading, Group, &Params::Color)
+        .Field("Rim.Color", &ToonComponent::Rim, &Params::Color)
         .Describe("Color of the edge.")
         .LinearColor()
-        .Field("Rim.ShadowSideScale", &ToonComponent::Shading, Group, &Params::ShadowSideScale)
+        .Field("Rim.ShadowSideScale", &ToonComponent::Rim, &Params::ShadowSideScale)
         .Describe("How much of the edge is left on the side away from the light.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Rim.LightFacingBlend", &ToonComponent::Shading, Group, &Params::LightFacingBlend)
+        .Field("Rim.LightFacingBlend", &ToonComponent::Rim, &Params::LightFacingBlend)
         .Describe("How much the edge keeps to the side the light comes from.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Rim.DarkStrength", &ToonComponent::Shading, Group, &Params::DarkStrength)
+        .Field("Rim.DarkStrength", &ToonComponent::Rim, &Params::DarkStrength)
         .Describe("Darkens the edge where the light does not reach it.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Rim.FresnelExponent", &ToonComponent::Shading, Group, &Params::FresnelExponent)
+        .Field("Rim.FresnelExponent", &ToonComponent::Rim, &Params::FresnelExponent)
         .Describe("Higher keeps the edge closer to the outline.")
         .Range(0.25, 16.0)
         .Advanced()
-        .Field("Rim.DepthThresholdM", &ToonComponent::Shading, Group, &Params::DepthThresholdM)
+        .Field("Rim.DepthThresholdM", &ToonComponent::Rim, &Params::DepthThresholdM)
         .Describe("How far behind the character the background must be for the edge to show.")
         .AtLeast(0.001)
         .SliderRange(0.001, 0.5)
@@ -711,22 +762,21 @@ void RegisterToonRim(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonLight(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonLightParams;
-    constexpr auto Group = &render::ToonShadingParams::Light;
-    Builder.Field("Light.DirectScale", &ToonComponent::Shading, Group, &Params::DirectScale)
+    Builder.Field("Light.DirectScale", &ToonComponent::Light, &Params::DirectScale)
         .Describe("Brightness of the sun and moon on characters.")
         .AtLeast(0.0)
         .SliderRange(0.0, 2.0)
-        .Field("Light.AmbientScale", &ToonComponent::Shading, Group, &Params::AmbientScale)
+        .Field("Light.AmbientScale", &ToonComponent::Light, &Params::AmbientScale)
         .Describe("Brightness of the sky and the surroundings on characters. Raise it to lift dark shadows.")
         .AtLeast(0.0)
         .SliderRange(0.0, 2.0)
-        .Field("Light.ShadowCoolTint", &ToonComponent::Shading, Group, &Params::ShadowCoolTint)
+        .Field("Light.ShadowCoolTint", &ToonComponent::Light, &Params::ShadowCoolTint)
         .Describe("Color that Shadow Cool Blend mixes into every shadow.")
         .LinearColor()
-        .Field("Light.ShadowCoolBlend", &ToonComponent::Shading, Group, &Params::ShadowCoolBlend)
+        .Field("Light.ShadowCoolBlend", &ToonComponent::Light, &Params::ShadowCoolBlend)
         .Describe("How much of Shadow Cool Tint every shadow takes on.")
         .Range(0.0, 1.0)
-        .Field("Light.MaxRatio", &ToonComponent::Shading, Group, &Params::MaxRatio)
+        .Field("Light.MaxRatio", &ToonComponent::Light, &Params::MaxRatio)
         .Describe(
             "Most light a character takes, as a share of what shows as white. Lower it when faces "
             "wash out."
@@ -734,44 +784,44 @@ void RegisterToonLight(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.001)
         .SliderRange(0.1, 2.0)
         .Advanced()
-        .Field("Light.MinShadowRatio", &ToonComponent::Shading, Group, &Params::MinShadowRatio)
+        .Field("Light.MinShadowRatio", &ToonComponent::Light, &Params::MinShadowRatio)
         .Describe("Least light a shadow keeps.")
         .AtLeast(0.0)
         .SliderRange(0.0, 1.0)
         .Advanced()
-        .Field("Light.ScreenAoStrength", &ToonComponent::Shading, Group, &Params::ScreenAoStrength)
+        .Field("Light.ScreenAoStrength", &ToonComponent::Light, &Params::ScreenAoStrength)
         .Describe("How dark creases and corners get.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.LocalValuePreserveBlend", &ToonComponent::Shading, Group, &Params::LocalValuePreserveBlend)
+        .Field("Light.LocalValuePreserveBlend", &ToonComponent::Light, &Params::LocalValuePreserveBlend)
         .Describe("How much overlapping lamps leave a character only as bright as the brightest of them.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IblFlattenBlend", &ToonComponent::Shading, Group, &Params::IblFlattenBlend)
+        .Field("Light.IblFlattenBlend", &ToonComponent::Light, &Params::IblFlattenBlend)
         .Describe("How evenly the surroundings light a character from every side.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectCameraPullBlend", &ToonComponent::Shading, Group, &Params::IndirectCameraPullBlend)
+        .Field("Light.IndirectCameraPullBlend", &ToonComponent::Light, &Params::IndirectCameraPullBlend)
         .Describe("How much the light of the surroundings comes from the camera's side.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectHeadSphericalBlend", &ToonComponent::Shading, Group, &Params::IndirectHeadSphericalBlend)
+        .Field("Light.IndirectHeadSphericalBlend", &ToonComponent::Light, &Params::IndirectHeadSphericalBlend)
         .Describe("How much the surroundings light the head as if it were a ball.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectMaxSaturation", &ToonComponent::Shading, Group, &Params::IndirectMaxSaturation)
+        .Field("Light.IndirectMaxSaturation", &ToonComponent::Light, &Params::IndirectMaxSaturation)
         .Describe("Most color the surroundings may give clothes and hair.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectSkinSaturation", &ToonComponent::Shading, Group, &Params::IndirectSkinSaturation)
+        .Field("Light.IndirectSkinSaturation", &ToonComponent::Light, &Params::IndirectSkinSaturation)
         .Describe("Most color the surroundings may give skin.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectMinValueRatio", &ToonComponent::Shading, Group, &Params::IndirectMinValueRatio)
+        .Field("Light.IndirectMinValueRatio", &ToonComponent::Light, &Params::IndirectMinValueRatio)
         .Describe("Least brightness the surroundings give, as a share of their average.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Light.IndirectMaxValueRatio", &ToonComponent::Shading, Group, &Params::IndirectMaxValueRatio)
+        .Field("Light.IndirectMaxValueRatio", &ToonComponent::Light, &Params::IndirectMaxValueRatio)
         .Describe("Most brightness the surroundings give, as a share of their average.")
         .AtLeast(1.0)
         .SliderRange(1.0, 4.0)
@@ -780,37 +830,36 @@ void RegisterToonLight(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonHairShine(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonHairShineParams;
-    constexpr auto Group = &render::ToonShadingParams::HairShine;
-    Builder.Field("HairShine.Strength", &ToonComponent::Shading, Group, &Params::Strength)
+    Builder.Field("HairShine.Strength", &ToonComponent::HairShine, &Params::Strength)
         .Describe("Brightness of the shine band on the hair.")
         .AtLeast(0.0)
         .SliderRange(0.0, 1.0)
-        .Field("HairShine.Exponent", &ToonComponent::Shading, Group, &Params::Exponent)
+        .Field("HairShine.Exponent", &ToonComponent::HairShine, &Params::Exponent)
         .Describe("Higher makes the shine band thinner and sharper.")
         .AtLeast(1.0)
         .SliderRange(1.0, 500.0)
-        .Field("HairShine.ShiftRatio", &ToonComponent::Shading, Group, &Params::ShiftRatio)
+        .Field("HairShine.ShiftRatio", &ToonComponent::HairShine, &Params::ShiftRatio)
         .Describe("Moves the shine band along the hair.")
         .SliderRange(-0.5, 0.5)
-        .Field("HairShine.SecondaryStrength", &ToonComponent::Shading, Group, &Params::SecondaryStrength)
+        .Field("HairShine.SecondaryStrength", &ToonComponent::HairShine, &Params::SecondaryStrength)
         .Describe("Brightness of the wide, soft second band in the hair's own color.")
         .AtLeast(0.0)
         .SliderRange(0.0, 1.0)
         .Advanced()
-        .Field("HairShine.SecondaryExponent", &ToonComponent::Shading, Group, &Params::SecondaryExponent)
+        .Field("HairShine.SecondaryExponent", &ToonComponent::HairShine, &Params::SecondaryExponent)
         .Describe("Higher makes the second band thinner.")
         .AtLeast(1.0)
         .SliderRange(1.0, 200.0)
         .Advanced()
-        .Field("HairShine.SecondaryShiftRatio", &ToonComponent::Shading, Group, &Params::SecondaryShiftRatio)
+        .Field("HairShine.SecondaryShiftRatio", &ToonComponent::HairShine, &Params::SecondaryShiftRatio)
         .Describe("Moves the second band along the hair.")
         .SliderRange(-0.5, 0.5)
         .Advanced()
-        .Field("HairShine.SphericalBlend", &ToonComponent::Shading, Group, &Params::SphericalBlend)
+        .Field("HairShine.SphericalBlend", &ToonComponent::HairShine, &Params::SphericalBlend)
         .Describe("How much the shine follows a ball around the head instead of each lock.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("HairShine.ViewLockBlend", &ToonComponent::Shading, Group, &Params::ViewLockBlend)
+        .Field("HairShine.ViewLockBlend", &ToonComponent::HairShine, &Params::ViewLockBlend)
         .Describe("How much the shine stays in place when the camera moves.")
         .Range(0.0, 1.0)
         .Advanced();
@@ -818,22 +867,21 @@ void RegisterToonHairShine(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonShine(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonShineParams;
-    constexpr auto Group = &render::ToonShadingParams::Shine;
-    Builder.Field("Shine.SpecularStrength", &ToonComponent::Shading, Group, &Params::SpecularStrength)
+    Builder.Field("Shine.SpecularStrength", &ToonComponent::Shine, &Params::SpecularStrength)
         .Describe("Brightness of highlights on skin, cloth and metal.")
         .AtLeast(0.0)
         .SliderRange(0.0, 2.0)
-        .Field("Shine.MatCapStrength", &ToonComponent::Shading, Group, &Params::MatCapStrength)
+        .Field("Shine.MatCapStrength", &ToonComponent::Shine, &Params::MatCapStrength)
         .Describe("How strongly metal shows its painted reflection.")
         .Range(0.0, 1.0)
-        .Field("Shine.FabricSheenStrength", &ToonComponent::Shading, Group, &Params::FabricSheenStrength)
+        .Field("Shine.FabricSheenStrength", &ToonComponent::Shine, &Params::FabricSheenStrength)
         .Describe("Soft glow on the edges of cloth whose material turns Fabric Sheen on.")
         .Range(0.0, 2.0)
-        .Field("Shine.MatCapShadowScale", &ToonComponent::Shading, Group, &Params::MatCapShadowScale)
+        .Field("Shine.MatCapShadowScale", &ToonComponent::Shine, &Params::MatCapShadowScale)
         .Describe("How much of the metal's reflection is left in shadow.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Shine.FabricRimDarkeningStrength", &ToonComponent::Shading, Group, &Params::FabricRimDarkeningStrength)
+        .Field("Shine.FabricRimDarkeningStrength", &ToonComponent::Shine, &Params::FabricRimDarkeningStrength)
         .Describe("Darkens the edges of that cloth.")
         .Range(0.0, 1.0)
         .Advanced();
@@ -841,20 +889,19 @@ void RegisterToonShine(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonEyes(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonEyesParams;
-    constexpr auto Group = &render::ToonShadingParams::Eyes;
-    Builder.Field("Eyes.HighlightStrength", &ToonComponent::Shading, Group, &Params::HighlightStrength)
+    Builder.Field("Eyes.HighlightStrength", &ToonComponent::Eyes, &Params::HighlightStrength)
         .Describe("Brightness of the light spot in the eyes.")
         .AtLeast(0.0)
         .SliderRange(0.0, 4.0)
-        .Field("Eyes.AlwaysLitRatio", &ToonComponent::Shading, Group, &Params::AlwaysLitRatio)
+        .Field("Eyes.AlwaysLitRatio", &ToonComponent::Eyes, &Params::AlwaysLitRatio)
         .Describe("How bright the eyes stay when the face is in shadow.")
         .Range(0.0, 1.0)
-        .Field("Eyes.HighlightExponent", &ToonComponent::Shading, Group, &Params::HighlightExponent)
+        .Field("Eyes.HighlightExponent", &ToonComponent::Eyes, &Params::HighlightExponent)
         .Describe("Higher makes the light spot smaller.")
         .AtLeast(1.0)
         .SliderRange(1.0, 500.0)
         .Advanced()
-        .Field("Eyes.ParallaxDepthUv", &ToonComponent::Shading, Group, &Params::ParallaxDepthUv)
+        .Field("Eyes.ParallaxDepthUv", &ToonComponent::Eyes, &Params::ParallaxDepthUv)
         .Describe("How deep the iris seems to lie in the eye, for materials that turn Eye Parallax on.")
         .Range(-0.25, 0.25)
         .SliderRange(-0.05, 0.05)
@@ -863,24 +910,23 @@ void RegisterToonEyes(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonEyesThroughHair(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonEyesThroughHairParams;
-    constexpr auto Group = &render::ToonShadingParams::EyesThroughHair;
-    Builder.Field("EyesThroughHair.Enabled", &ToonComponent::Shading, Group, &Params::Enabled)
+    Builder.Field("EyesThroughHair.Enabled", &ToonComponent::EyesThroughHair, &Params::Enabled)
         .Describe("Shows the eyes and brows faintly through the hair in front of them.")
-        .Field("EyesThroughHair.BrowOpacity", &ToonComponent::Shading, Group, &Params::BrowOpacity)
+        .Field("EyesThroughHair.BrowOpacity", &ToonComponent::EyesThroughHair, &Params::BrowOpacity)
         .Describe("How clearly brows, eyelashes and the eye line show through.")
         .Range(0.0, 1.0)
-        .Field("EyesThroughHair.EyeOpacity", &ToonComponent::Shading, Group, &Params::EyeOpacity)
+        .Field("EyesThroughHair.EyeOpacity", &ToonComponent::EyesThroughHair, &Params::EyeOpacity)
         .Describe("How clearly the eyes show through.")
         .Range(0.0, 1.0)
-        .Field("EyesThroughHair.MaxDepthM", &ToonComponent::Shading, Group, &Params::MaxDepthM)
+        .Field("EyesThroughHair.MaxDepthM", &ToonComponent::EyesThroughHair, &Params::MaxDepthM)
         .Describe("Hair farther in front of the eyes than this hides them.")
         .Range(0.01, 2.0)
         .Advanced()
-        .Field("EyesThroughHair.HorizontalAngleDeg", &ToonComponent::Shading, Group, &Params::HorizontalAngleDeg)
+        .Field("EyesThroughHair.HorizontalAngleDeg", &ToonComponent::EyesThroughHair, &Params::HorizontalAngleDeg)
         .Describe("How far the face may turn sideways before the eyes stop showing through.")
         .Range(5.0, 90.0)
         .Advanced()
-        .Field("EyesThroughHair.VerticalAngleDeg", &ToonComponent::Shading, Group, &Params::VerticalAngleDeg)
+        .Field("EyesThroughHair.VerticalAngleDeg", &ToonComponent::EyesThroughHair, &Params::VerticalAngleDeg)
         .Describe("How far the face may tilt up or down before the eyes stop showing through.")
         .Range(5.0, 90.0)
         .Advanced();
@@ -888,17 +934,16 @@ void RegisterToonEyesThroughHair(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonBangsShadow(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonBangsShadowParams;
-    constexpr auto Group = &render::ToonShadingParams::BangsShadow;
-    Builder.Field("BangsShadow.Enabled", &ToonComponent::Shading, Group, &Params::Enabled)
+    Builder.Field("BangsShadow.Enabled", &ToonComponent::BangsShadow, &Params::Enabled)
         .Describe("Draws the shadow the bangs cast on the face.")
-        .Field("BangsShadow.Strength", &ToonComponent::Shading, Group, &Params::Strength)
+        .Field("BangsShadow.Strength", &ToonComponent::BangsShadow, &Params::Strength)
         .Describe("How dark that shadow is.")
         .Range(0.0, 1.0)
-        .Field("BangsShadow.OffsetPixels", &ToonComponent::Shading, Group, &Params::OffsetPixels)
+        .Field("BangsShadow.OffsetPixels", &ToonComponent::BangsShadow, &Params::OffsetPixels)
         .Describe("How far the shadow reaches from the hair, in pixels of a 1080p picture.")
         .Range(0.0, 64.0)
         .SliderRange(0.0, 24.0)
-        .Field("BangsShadow.MaxDepthM", &ToonComponent::Shading, Group, &Params::MaxDepthM)
+        .Field("BangsShadow.MaxDepthM", &ToonComponent::BangsShadow, &Params::MaxDepthM)
         .Describe("Hair farther in front of the face than this casts no such shadow.")
         .AtLeast(0.001)
         .SliderRange(0.001, 0.5)
@@ -907,23 +952,22 @@ void RegisterToonBangsShadow(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonFace(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonFaceParams;
-    constexpr auto Group = &render::ToonShadingParams::Face;
-    Builder.Field("Face.SdfSoftnessRatio", &ToonComponent::Shading, Group, &Params::SdfSoftnessRatio)
+    Builder.Field("Face.SdfSoftnessRatio", &ToonComponent::Face, &Params::SdfSoftnessRatio)
         .Describe("How soft the edge of the shadow on the face is, for faces with a shadow map (face_sdf).")
         .Range(0.0, 1.0)
         .SliderRange(0.0, 0.3)
-        .Field("Face.NoseLineStrength", &ToonComponent::Shading, Group, &Params::NoseLineStrength)
+        .Field("Face.NoseLineStrength", &ToonComponent::Face, &Params::NoseLineStrength)
         .Describe("How strong the drawn line of the nose is, for faces whose map holds one.")
         .Range(0.0, 1.0)
-        .Field("Face.SphericalNormalBlend", &ToonComponent::Shading, Group, &Params::SphericalNormalBlend)
+        .Field("Face.SphericalNormalBlend", &ToonComponent::Face, &Params::SphericalNormalBlend)
         .Describe("How much a face without a shadow map is shaded as a ball, which hides bumps.")
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Face.CenterHeightM", &ToonComponent::Shading, Group, &Params::CenterHeightM)
+        .Field("Face.CenterHeightM", &ToonComponent::Face, &Params::CenterHeightM)
         .Describe("Height of the middle of the face above the head bone.")
         .SliderRange(-0.2, 0.3)
         .Advanced()
-        .Field("Face.RadiusM", &ToonComponent::Shading, Group, &Params::RadiusM)
+        .Field("Face.RadiusM", &ToonComponent::Face, &Params::RadiusM)
         .Describe("Size of the face, from its middle to its edge.")
         .AtLeast(0.001)
         .SliderRange(0.05, 0.4)
@@ -932,12 +976,11 @@ void RegisterToonFace(core::TypeBuilder<ToonComponent>& Builder) {
 
 void RegisterToonSkinGlow(core::TypeBuilder<ToonComponent>& Builder) {
     using Params = render::ToonSkinGlowParams;
-    constexpr auto Group = &render::ToonShadingParams::SkinGlow;
-    Builder.Field("SkinGlow.Strength", &ToonComponent::Shading, Group, &Params::Strength)
+    Builder.Field("SkinGlow.Strength", &ToonComponent::SkinGlow, &Params::Strength)
         .Describe("How much light seems to glow through the skin where a shadow begins.")
         .AtLeast(0.0)
         .SliderRange(0.0, 1.0)
-        .Field("SkinGlow.Tint", &ToonComponent::Shading, Group, &Params::Tint)
+        .Field("SkinGlow.Tint", &ToonComponent::SkinGlow, &Params::Tint)
         .Describe("Color of that glow.")
         .LinearColor();
 }
@@ -949,11 +992,7 @@ const core::TypeDescriptor& ToonComponent::DescribeType() {
         core::TypeBuilder<ToonComponent> Builder("How toon characters of the scene look, one group per part of them.");
         Builder.Requires<world::EnvironmentComponent>().MarkRootOnly();
         // The Editor lists the groups in this order.
-        RegisterToonShadow(Builder, "SkinShadow", &ToonComponent::SkinShadow);
-        RegisterToonShadow(Builder, "HairShadow", &ToonComponent::HairShadow);
-        RegisterToonShadow(Builder, "ClothShadow", &ToonComponent::ClothShadow);
-        RegisterToonShadow(Builder, "MetalShadow", &ToonComponent::MetalShadow);
-        RegisterToonShadow(Builder, "OtherShadow", &ToonComponent::OtherShadow);
+        RegisterToonShadows(Builder);
         RegisterToonOutline(Builder);
         RegisterToonRim(Builder);
         RegisterToonLight(Builder);
@@ -974,7 +1013,18 @@ render::RenderToonSettings ToonComponent::ToRenderSettings() const {
 
     Out.RampRows = {OtherShadow, SkinShadow, SkinShadow, HairShadow, OtherShadow, HairShadow, ClothShadow, MetalShadow};
 
-    Out.Shading = Shading;
+    Out.Shading = {
+        .Light = Light,
+        .SkinGlow = SkinGlow,
+        .Rim = Rim,
+        .Face = Face,
+        .BangsShadow = BangsShadow,
+        .HairShine = HairShine,
+        .Eyes = Eyes,
+        .EyesThroughHair = EyesThroughHair,
+        .Shine = Shine,
+        .Outline = Outline,
+    };
     return Out;
 }
 

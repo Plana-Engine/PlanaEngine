@@ -1323,6 +1323,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     Recording.StartPending = true;
     SceneStarted = false;
     ReleaseAssetsAfterNextFrame = true;
+    LoadedSceneAwaitsTick = false;
 }
 
 void Runtime::WatchShaderSources() {

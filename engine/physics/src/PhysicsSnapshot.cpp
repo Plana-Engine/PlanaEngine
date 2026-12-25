@@ -23,11 +23,15 @@ struct PhysicsSnapshot::Data {
         JPH::RefConst<JPH::Shape> Shape;
         JPH::RefConst<JPH::Shape> InnerShape;
         std::string JoltState;
+        JPH::CharacterID JoltId;
+        JPH::BodyID InnerBodyId;
     };
 
     std::map<world::EntityId, TrackedBodyRecord> Bodies;
     std::map<world::EntityId, JPH::RefConst<JPH::Shape>> BodyShapes;
     std::map<world::EntityId, Character> Characters;
+    // Jolt moves characters out of each other in this order.
+    std::vector<world::EntityId> CharactersInMeetingOrder;
     std::string JoltState;
     std::vector<JPH::BodyID> FreeBodyIds;
     std::vector<CollisionMessage> LastContacts;
@@ -99,8 +103,32 @@ namespace {
             );
         }
     }
-    for (const auto& [Entity, Record] : Saved.Bodies) {
-        Sim.BodiesByEntity.insert_or_assign(Entity, Record);
+    return {};
+}
+
+void DropChangedCharacters(JoltSimulationState& Sim, const PhysicsSnapshot::Data& Saved) {
+    std::vector<world::EntityId> Dropped;
+    for (const auto& [Entity, Record] : Sim.CharactersByEntity) {
+        const auto Kept = Saved.Characters.find(Entity);
+        if (Kept == Saved.Characters.end() || Kept->second.JoltId != Record->Character->GetID() ||
+            Kept->second.InnerBodyId != Record->Character->GetInnerBodyID()) {
+            Dropped.push_back(Entity);
+        }
+    }
+    for (const world::EntityId Entity : Dropped) {
+        DestroyTrackedCharacter(Sim, Entity);
+    }
+}
+
+[[nodiscard]] core::Result<void> MakeMissingCharacters(JoltSimulationState& Sim, const PhysicsSnapshot::Data& Saved) {
+    for (const auto& [Entity, Character] : Saved.Characters) {
+        if (!Sim.CharactersByEntity.contains(Entity) &&
+            !MakeTrackedCharacterAgain(Sim, Character.Record, Character.JoltId, Character.InnerBodyId)) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("Jolt could not make entity {:#x}'s character again with its old id", Entity.Pack64())
+            );
+        }
     }
     return {};
 }
@@ -192,13 +220,6 @@ void PutCharacterBack(
         Sim.JoltSystem.GetBodyInterface().GetShape(Character.GetInnerBodyID()) != Saved.InnerShape) {
         Character.SetInnerBodyShape(Saved.InnerShape.GetPtr());
     }
-    if (Live.RegisteredInVsCharacter != Saved.Record.RegisteredInVsCharacter) {
-        if (Saved.Record.RegisteredInVsCharacter) {
-            Sim.CharacterVsCharacter.Add(&Character);
-        } else {
-            Sim.CharacterVsCharacter.Remove(&Character);
-        }
-    }
     JPH::StateRecorderImpl Stream;
     Stream.WriteBytes(Saved.JoltState.data(), Saved.JoltState.size());
     Stream.Rewind();
@@ -233,10 +254,15 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
         if (const JPH::BodyID Inner = Record->Character->GetInnerBodyID(); !Inner.IsInvalid()) {
             Character.InnerShape = Bodies.GetShape(Inner);
         }
+        Character.JoltId = Record->Character->GetID();
+        Character.InnerBodyId = Record->Character->GetInnerBodyID();
         JPH::StateRecorderImpl Stream;
         Record->Character->SaveState(Stream);
         Character.JoltState = Stream.GetData();
         Saved.Characters.emplace(Entity, std::move(Character));
+    }
+    for (const JPH::CharacterVirtual* const Character : Sim.CharacterVsCharacter.mCharacters) {
+        Saved.CharactersInMeetingOrder.push_back(world::EntityId::Unpack64(Character->GetUserData()));
     }
     JPH::StateRecorderImpl Stream;
     Sim.JoltSystem.SaveState(Stream);
@@ -257,17 +283,17 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     }
     JoltSimulationState& Sim = *Impl->Sim;
     const PhysicsSnapshot::Data& Saved = *Snapshot.Saved;
-    const bool SameCharacters =
-        std::ranges::equal(Sim.CharactersByEntity, Saved.Characters, [](const auto& Live, const auto& Kept) {
-            return Live.first == Kept.first;
-        });
-    if (!SameCharacters) {
-        return core::Fail(core::ErrorCode::Refused, "the characters are not the ones the snapshot has");
-    }
     DestroyAllTrackedRagdolls(Sim);
     Sim.StartedRagdolls.clear();
+    DropChangedCharacters(Sim, Saved);
     if (core::Result<void> Matched = MatchBodies(Sim, Saved); !Matched) {
         return Matched;
+    }
+    if (core::Result<void> Made = MakeMissingCharacters(Sim, Saved); !Made) {
+        return Made;
+    }
+    for (const auto& [Entity, Record] : Saved.Bodies) {
+        Sim.BodiesByEntity.insert_or_assign(Entity, Record);
     }
     JPH::StateRecorderImpl Stream;
     Stream.WriteBytes(Saved.JoltState.data(), Saved.JoltState.size());
@@ -277,6 +303,10 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     }
     for (auto& [Entity, Record] : Sim.CharactersByEntity) {
         PutCharacterBack(Sim, *Record, Saved.Characters.at(Entity));
+    }
+    Sim.CharacterVsCharacter.mCharacters.clear();
+    for (const world::EntityId Entity : Saved.CharactersInMeetingOrder) {
+        Sim.CharacterVsCharacter.Add(Sim.CharactersByEntity.at(Entity)->Character.GetPtr());
     }
     RestoreFreeBodyIds(Sim, Saved.FreeBodyIds);
     Sim.ContactCollector.ClearPending();

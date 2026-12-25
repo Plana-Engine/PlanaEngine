@@ -90,7 +90,16 @@ struct ToonComponent {
         .DeepTint = {0.36f, 0.36f, 0.50f},
     };
 
-    render::ToonShadingParams Shading{};
+    render::ToonLightParams Light{};
+    render::ToonSkinGlowParams SkinGlow{};
+    render::ToonRimParams Rim{};
+    render::ToonFaceParams Face{};
+    render::ToonBangsShadowParams BangsShadow{};
+    render::ToonHairShineParams HairShine{};
+    render::ToonEyesParams Eyes{};
+    render::ToonEyesThroughHairParams EyesThroughHair{};
+    render::ToonShineParams Shine{};
+    render::ToonOutlineParams Outline{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 

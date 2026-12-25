@@ -3,11 +3,29 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "AiChatPanel.h"
+#include "ChangesPanel.h"
+#include "ContentBrowser.h"
+#include "DetailsPanel.h"
+#include "DialogPanel.h"
+#include "EnvironmentMixerPanel.h"
+#include "FieldRows.h"
+#include "HelpPanel.h"
+#include "OutlinerPanel.h"
+#include "OutputLogPanel.h"
+#include "PerformancePanel.h"
+#include "PreferencesPanel.h"
+#include "ProjectSettingsPanel.h"
+#include "ShellPanel.h"
+#include "TimelinePanel.h"
+#include "ValueEditor.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -28,99 +46,6 @@ const core::TypeDescriptor& EditorMenuItem::DescribeType() {
                                                        .Field("Keys", &EditorMenuItem::Keys)
                                                        .Field("Checked", &EditorMenuItem::Checked)
                                                        .Field("GroupStart", &EditorMenuItem::GroupStart)
-                                                       .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorEntityItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
-            .Field("Text", &EditorEntityItem::Text)
-            .Field("Style", &EditorEntityItem::Style)
-            .Field("Indent", &EditorEntityItem::Indent)
-            .Field("HasChildren", &EditorEntityItem::HasChildren)
-            .Field("Arrow", &EditorEntityItem::Arrow)
-            .Field("KindIcon", &EditorEntityItem::KindIcon)
-            .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorReportItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorReportItem>("One row of an Editor report page")
-            .Field("Template", &EditorReportItem::Template)
-            .Field("Label", &EditorReportItem::Label)
-            .Field("Value", &EditorReportItem::Value)
-            .Field("Third", &EditorReportItem::Third)
-            .Field("Fourth", &EditorReportItem::Fourth)
-            .Field("Fill", &EditorReportItem::Fill)
-            .Field("Style", &EditorReportItem::Style)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorKeyItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorKeyItem>("One line of the key list in Editor Preferences")
-            .Field("Template", &EditorKeyItem::Template)
-            .Field("Action", &EditorKeyItem::Action)
-            .Field("Keys", &EditorKeyItem::Keys)
-            .Field("KeysStyle", &EditorKeyItem::KeysStyle)
-            .Field("Changed", &EditorKeyItem::Changed)
-            .Field("CanClear", &EditorKeyItem::CanClear)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorBarItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorBarItem>("One bar of the Editor's frame graph")
-            .Field("Height", &EditorBarItem::Height)
-            .Field("Style", &EditorBarItem::Style)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorContentItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorContentItem>("One prefab tile of the Content Browser")
-            .Field("Path", &EditorContentItem::Path)
-            .Field("Label", &EditorContentItem::Label)
-            .Field("Texture", &EditorContentItem::Texture)
-            .Field("Mark", &EditorContentItem::Mark)
-            .Field("Kind", &EditorContentItem::Kind)
-            .Field("KindStyle", &EditorContentItem::KindStyle)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorTimelineItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorTimelineItem>("One block of an Editor timeline track")
-            .Field("Template", &EditorTimelineItem::Template)
-            .Field("Left", &EditorTimelineItem::Left)
-            .Field("Top", &EditorTimelineItem::Top)
-            .Field("Width", &EditorTimelineItem::Width)
-            .Field("Label", &EditorTimelineItem::Label)
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& EditorChatItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorChatItem>("One row of the Editor's AI Chat")
-                                                       .Field("Template", &EditorChatItem::Template)
-                                                       .Field("Title", &EditorChatItem::Title)
-                                                       .Field("Text", &EditorChatItem::Text)
-                                                       .Field("Style", &EditorChatItem::Style)
-                                                       .Field("Choice0", &EditorChatItem::Choice0)
-                                                       .Field("Choice1", &EditorChatItem::Choice1)
-                                                       .Field("Choice2", &EditorChatItem::Choice2)
-                                                       .Field("Choice3", &EditorChatItem::Choice3)
-                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
-                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
-                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
-                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
                                                        .Build();
     return Descriptor;
 }
@@ -164,49 +89,10 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
             .Field("StopKeys", &EditorShellResource::StopKeys)
             .Field("StepKeys", &EditorShellResource::StepKeys)
-            .Field("TimelineFraction", &EditorShellResource::TimelineFraction)
-            .Field("TimelinePlayhead", &EditorShellResource::TimelinePlayhead)
-            .Field("TimelineText", &EditorShellResource::TimelineText)
-            .Field("TimelineNote", &EditorShellResource::TimelineNote)
-            .Field("TimelinePlayIcon", &EditorShellResource::TimelinePlayIcon)
-            .Field("TimelineMarks", &EditorShellResource::TimelineMarks)
-            .Field("TimelineTracks", &EditorShellResource::TimelineTracks)
-            .Field("TimelineItems", &EditorShellResource::TimelineItems)
-            .Field("TimelineScrollShown", &EditorShellResource::TimelineScrollShown)
-            .Field("TimelineScroll", &EditorShellResource::TimelineScroll)
             .Field("StepBackKeys", &EditorShellResource::StepBackKeys)
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
             .Field("Status", &EditorShellResource::Status)
-            .Field("Entities", &EditorShellResource::Entities)
-            .Field("OutlinerCount", &EditorShellResource::OutlinerCount)
-            .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
-            .Field("InspectorNote", &EditorShellResource::InspectorNote)
-            .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
-            .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
-            .Field("InspectorRows", &EditorShellResource::InspectorRows)
-            .Field("EnvironmentMixerRows", &EditorShellResource::EnvironmentMixerRows)
-            .Field("ValueShown", &EditorShellResource::ValueShown)
-            .Field("ValueTitle", &EditorShellResource::ValueTitle)
-            .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)
-            .Field("ValueHasColor", &EditorShellResource::ValueHasColor)
-            .Field("ValueHasNumber", &EditorShellResource::ValueHasNumber)
-            .Field("ValueHasAlpha", &EditorShellResource::ValueHasAlpha)
-            .Field("ValueCanRemoveKey", &EditorShellResource::ValueCanRemoveKey)
-            .Field("ValueKeysHeight", &EditorShellResource::ValueKeysHeight)
-            .Field("ValueTop", &EditorShellResource::ValueTop)
-            .Field("ValueLife", &EditorShellResource::ValueLife)
-            .Field("ValueNumber", &EditorShellResource::ValueNumber)
-            .Field("ValueHex", &EditorShellResource::ValueHex)
-            .Field("ValueBrightness", &EditorShellResource::ValueBrightness)
-            .Field("FrameBars", &EditorShellResource::FrameBars)
-            .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
-            .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
-            .Field("OutputLogNote", &EditorShellResource::OutputLogNote)
-            .Field("ChangesTab", &EditorShellResource::ChangesTab)
-            .Field("ChangesRows", &EditorShellResource::ChangesRows)
-            .Field("ChangesNote", &EditorShellResource::ChangesNote)
-            .Field("ChangesNone", &EditorShellResource::ChangesNone)
             .Field("ViewportHint", &EditorShellResource::ViewportHint)
             .Field("ViewportHintStyle", &EditorShellResource::ViewportHintStyle)
             .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
@@ -216,50 +102,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("Immersive", &EditorShellResource::Immersive)
             .Field("BottomPanelShown", &EditorShellResource::BottomPanelShown)
             .Field("StatusButtonsShown", &EditorShellResource::StatusButtonsShown)
-            .Field("ContentTiles", &EditorShellResource::ContentTiles)
-            .Field("ContentNote", &EditorShellResource::ContentNote)
-            .Field("ContentStatus", &EditorShellResource::ContentStatus)
-            .Field("ContentShowEngine", &EditorShellResource::ContentShowEngine)
-            .Field("ChatAgent", &EditorShellResource::ChatAgent)
-            .Field("ChatShowAgent", &EditorShellResource::ChatShowAgent)
-            .Field("ChatMode", &EditorShellResource::ChatMode)
-            .Field("ChatShowMode", &EditorShellResource::ChatShowMode)
-            .Field("ChatStatus", &EditorShellResource::ChatStatus)
-            .Field("ChatStatusStyle", &EditorShellResource::ChatStatusStyle)
-            .Field("ChatButton", &EditorShellResource::ChatButton)
-            .Field("ChatButtonTip", &EditorShellResource::ChatButtonTip)
-            .Field("ChatShowButton", &EditorShellResource::ChatShowButton)
-            .Field("ChatUndoDisabled", &EditorShellResource::ChatUndoDisabled)
-            .Field("ChatUndoTip", &EditorShellResource::ChatUndoTip)
-            .Field("ChatShowContext", &EditorShellResource::ChatShowContext)
-            .Field("ChatContextPercent", &EditorShellResource::ChatContextPercent)
-            .Field("ChatShowLog", &EditorShellResource::ChatShowLog)
-            .Field("ChatLogErrors", &EditorShellResource::ChatLogErrors)
-            .Field("ChatLogWarnings", &EditorShellResource::ChatLogWarnings)
-            .Field("ChatLogStyle", &EditorShellResource::ChatLogStyle)
-            .Field("ChatRows", &EditorShellResource::ChatRows)
-            .Field("DialogShown", &EditorShellResource::DialogShown)
-            .Field("DialogTitle", &EditorShellResource::DialogTitle)
-            .Field("DialogLines", &EditorShellResource::DialogLines)
-            .Field("DialogShowField", &EditorShellResource::DialogShowField)
-            .Field("DialogHint", &EditorShellResource::DialogHint)
-            .Field("DialogShowChoices", &EditorShellResource::DialogShowChoices)
-            .Field("DialogChoices", &EditorShellResource::DialogChoices)
-            .Field("DialogShowConfirm", &EditorShellResource::DialogShowConfirm)
-            .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
-            .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
-            .Field("DialogShowDiscard", &EditorShellResource::DialogShowDiscard)
-            .Field("DialogDiscard", &EditorShellResource::DialogDiscard)
-            .Field("DialogShowCancel", &EditorShellResource::DialogShowCancel)
-            .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
-            .Field("KeyRows", &EditorShellResource::KeyRows)
-            .Field("PreferencesNote", &EditorShellResource::PreferencesNote)
-            .Field("ProjectSettingsShown", &EditorShellResource::ProjectSettingsShown)
-            .Field("ProjectCategories", &EditorShellResource::ProjectCategories)
-            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
-            .Field("HelpShown", &EditorShellResource::HelpShown)
-            .Field("HelpTopics", &EditorShellResource::HelpTopics)
-            .Field("HelpLines", &EditorShellResource::HelpLines)
             .Build();
     return Descriptor;
 }
@@ -269,9 +111,30 @@ namespace {
 // The tab region of the bottom panel under the 3D view.
 constexpr std::string_view BottomPanelTabs = "tools";
 
-// Every action the shell screen sends; EditorSession handles each one.
-const std::vector<core::StringId>& ShellActions() {
-    static const std::vector<core::StringId> Names = {
+// Every panel, drawn in this order over the shell.
+std::span<const ShellPanel> GetPanels() {
+    static const std::array Panels = {
+        AiChatPanel::DescribePanel(),
+        PerformancePanel::DescribePanel(),
+        ContentBrowserPanel::DescribePanel(),
+        OutputLogPanel::DescribePanel(),
+        ChangesPanel::DescribePanel(),
+        TimelinePanel::DescribePanel(),
+        OutlinerPanel::DescribePanel(),
+        DetailsPanel::DescribePanel(),
+        EnvironmentMixerPanel::DescribePanel(),
+        DialogPanel::DescribePanel(),
+        PreferencesPanel::DescribePanel(),
+        ProjectSettingsPanel::DescribePanel(),
+        ValueEditor::DescribePanel(),
+        HelpPanel::DescribePanel(),
+    };
+    return Panels;
+}
+
+// Every action the shell, its panels and their field rows send; EditorSession handles each one.
+std::vector<core::StringId> ListActions() {
+    std::vector<core::StringId> Names = {
         "editor.file_menu"_id,
         "editor.load_scene"_id,
         "editor.edit_menu"_id,
@@ -296,71 +159,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.step"_id,
         "editor.capture"_id,
         "editor.record"_id,
-        "editor.timeline_scrub"_id,
-        "editor.timeline_scroll"_id,
-        "editor.timeline_to_start"_id,
-        "editor.timeline_step_back"_id,
-        "editor.timeline_play"_id,
-        "editor.timeline_step_forward"_id,
-        "editor.timeline_to_end"_id,
-        "editor.deselect"_id,
-        "editor.select_entity"_id,
-        "editor.toggle_children"_id,
-        "editor.field_header"_id,
-        "editor.field_text"_id,
-        "editor.field_bool"_id,
-        "editor.field_slider"_id,
-        "editor.field_x"_id,
-        "editor.field_y"_id,
-        "editor.field_z"_id,
-        "editor.field_w"_id,
-        "editor.field_enum"_id,
-        "editor.field_button"_id,
-        "editor.frame_bar"_id,
-        "editor.report_button"_id,
         "editor.drop_prefab"_id,
-        "editor.content_refresh"_id,
-        "editor.content_engine"_id,
-        "editor.content_tile"_id,
-        "editor.open_prefab"_id,
-        "editor.chat_agent"_id,
-        "editor.chat_mode"_id,
-        "editor.chat_button"_id,
-        "editor.chat_new"_id,
-        "editor.chat_undo"_id,
-        "editor.chat_log"_id,
-        "editor.chat_input"_id,
-        "editor.chat_toggle"_id,
-        "editor.chat_choice_0"_id,
-        "editor.chat_choice_1"_id,
-        "editor.chat_choice_2"_id,
-        "editor.chat_choice_3"_id,
-        "editor.dialog_confirm"_id,
-        "editor.dialog_cancel"_id,
-        "editor.dialog_discard"_id,
-        "editor.dialog_field"_id,
-        "editor.dialog_choice"_id,
-        "editor.add_component"_id,
-        "editor.field_remove"_id,
-        "editor.field_open"_id,
-        "editor.value_close"_id,
-        "editor.value_remove_key"_id,
-        "editor.value_restore"_id,
-        "editor.value_life"_id,
-        "editor.value_number"_id,
-        "editor.value_hex"_id,
-        "editor.value_brightness"_id,
-        "editor.field_key_add"_id,
-        "editor.window_close"_id,
-        "editor.preferences_open"_id,
-        "editor.preferences_search"_id,
-        "editor.key_change"_id,
-        "editor.key_clear"_id,
-        "editor.key_reset"_id,
-        "editor.key_reset_all"_id,
-        "editor.help_topic"_id,
-        "editor.project_category"_id,
-        "editor.project_search"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
@@ -368,16 +167,36 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.bottom_panel_changes"_id,
         "editor.bottom_panel_timeline"_id,
         "editor.bottom_panel_profiler"_id,
-        "editor.outliner_search"_id,
         "editor.details_search"_id,
-        "editor.output_log_clear"_id,
-        "editor.changes_pick"_id,
-        "editor.changes_save"_id,
-        "editor.changes_discard"_id,
-        "editor.changes_discard_all"_id,
-        "editor.toggle_visibility"_id,
     };
+    std::ranges::copy(FieldRowActions, std::back_inserter(Names));
+    for (const ShellPanel& Panel : GetPanels()) {
+        std::ranges::copy(Panel.Actions, std::back_inserter(Names));
+    }
     return Names;
+}
+
+// shell.ui.json with the entities of every panel's screen after its own.
+core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs) {
+    core::Result<core::Json> Shell = Vfs.ReadJson(EditorShellScreen);
+    if (!Shell) {
+        return Shell;
+    }
+    const std::string_view ChildOf = world::ChildOfComponent::DescribeType().Name;
+    core::Json& Entities = (*Shell)["entities"];
+    for (const ShellPanel& Panel : GetPanels()) {
+        const core::Result<core::Json> Screen = Vfs.ReadJson(Panel.Screen);
+        if (!Screen) {
+            return Screen;
+        }
+        for (core::Json Entity : (*Screen)["entities"].Elements()) {
+            if (core::Json& Components = Entity["components"]; !Components.Contains(ChildOf)) {
+                Components[ChildOf] = core::Json{{"parent", std::string(Panel.Parent)}};
+            }
+            Entities.PushBack(std::move(Entity));
+        }
+    }
+    return Shell;
 }
 
 }  // namespace
@@ -408,6 +227,9 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     }
     Self->Engine = &Engine;
     Self->State.RegisterGameResource<EditorShellResource>();
+    for (const ShellPanel& Panel : GetPanels()) {
+        Panel.RegisterResource(Self->State);
+    }
     Self->Ui = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
         .Purpose = ui::UiPurpose::Editor,
         .ReadFile = [&Engine](std::string_view Path) -> core::Result<std::vector<u8>> {
@@ -430,14 +252,14 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
         return core::Fail(std::move(Registered).error().WithContext("Editor shell UI"));
     }
     Ui.SetGameWorld(&Self->State);
-    Ui.SetActionNames(ShellActions());
+    Ui.SetActionNames(ListActions());
     if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
         return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
     }
     if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
-    const core::Result<core::Json> Screen = Engine.GetVfs().ReadJson(EditorShellScreen);
+    const core::Result<core::Json> Screen = ReadShellScreen(Engine.GetVfs());
     if (!Screen) {
         return core::Fail(Screen.error().WithContext("Editor shell"));
     }
@@ -462,8 +284,8 @@ void EditorShell::Shutdown() {
     Self->Engine = nullptr;
 }
 
-EditorShellResource& EditorShell::GetResource() noexcept {
-    return *Self->State.TryGetResource<EditorShellResource>();
+world::World& EditorShell::GetState() noexcept {
+    return Self->State;
 }
 
 std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::InputFrame& Input) {

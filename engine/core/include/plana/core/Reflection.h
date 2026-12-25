@@ -582,14 +582,15 @@ public:
         });
     }
 
-    // The value inside ClassType that the member pointers lead to, one after another.
-    template <typename NestedType, typename... PathPointers>
-        requires(sizeof...(PathPointers) > 0u)
-    TypeBuilder& Field(std::string_view CppName, NestedType ClassType::* NestedPtr, PathPointers... Path) {
-        const auto Access = [NestedPtr, Path...](auto& Instance) -> auto& {
-            return ((Instance.*NestedPtr).*....*Path);
-        };
-        return AddField<std::remove_reference_t<decltype(Access(std::declval<ClassType&>()))>>(CppName, Access);
+    template <typename NestedType, typename MemberType>
+    TypeBuilder& Field(
+        std::string_view CppName,
+        NestedType ClassType::* NestedPtr,
+        MemberType NestedType::* MemberPtr
+    ) {
+        return AddField<MemberType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
+            return (Instance.*NestedPtr).*MemberPtr;
+        });
     }
 
     TypeBuilder& Describe(std::string_view Text) {

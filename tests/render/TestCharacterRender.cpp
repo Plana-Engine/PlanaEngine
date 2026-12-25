@@ -38,7 +38,8 @@ using namespace plana;
     Config.Graphics = runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = std::string(PLANA_TEST_SCENE_DIR "/") + std::string(SceneName) + ".scene.json";
+    Config.InitialScenePath = "game://scenes/" + std::string(SceneName) + ".scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.Window.Width = Width;
     Config.Window.Height = Height;
     return Config;
@@ -247,10 +248,10 @@ TEST_CASE(
     };
     const auto* const LookBefore = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
     REQUIRE(LookBefore != nullptr);
-    const f32 FaceHeightM = LookBefore->Shading.Face.CenterHeightM;
+    const f32 FaceHeightM = LookBefore->Face.CenterHeightM;
     const FaceSample FaceLow = FindFace();
     REQUIRE(FaceLow.Found);
-    CHECK(FaceLow.RadiusM == Catch::Approx(LookBefore->Shading.Face.RadiusM * 1.5f));
+    CHECK(FaceLow.RadiusM == Catch::Approx(LookBefore->Face.RadiusM * 1.5f));
     REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(
         Sky,
         core::Json{{"Toon", {{"face_center_height_m", FaceHeightM + 0.2f}}}},
@@ -295,7 +296,7 @@ TEST_CASE(
     );
     const auto* const SkyToon = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
     REQUIRE(SkyToon != nullptr);
-    CHECK(SkyToon->Shading.Rim.Strength == Catch::Approx(0.0f));
+    CHECK(SkyToon->Rim.Strength == Catch::Approx(0.0f));
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -535,7 +536,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         core::Json{{"rim_strength", 0.9}, {"outline_tint", {0.1, 0.2, 0.3}}},
         core::FieldFilter::All
     ));
-    CHECK(Toon.Shading.Rim.Strength == Catch::Approx(0.9f));
+    CHECK(Toon.Rim.Strength == Catch::Approx(0.9f));
     REQUIRE(ToonDescriptor.PatchFromJson(
         &Toon,
         core::Json{
@@ -550,11 +551,11 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         },
         core::FieldFilter::All
     ));
-    CHECK(Toon.Shading.Light.IndirectMaxSaturation == Catch::Approx(0.3f));
-    CHECK(Toon.Shading.Light.IndirectMaxValueRatio == Catch::Approx(1.5f));
+    CHECK(Toon.Light.IndirectMaxSaturation == Catch::Approx(0.3f));
+    CHECK(Toon.Light.IndirectMaxValueRatio == Catch::Approx(1.5f));
     CHECK(Toon.ClothShadow.AmountRatio == Catch::Approx(0.42f));
     CHECK(Toon.MetalShadow.SoftnessRatio == Catch::Approx(0.02f));
-    CHECK(Toon.Shading.Light.ShadowCoolBlend == Catch::Approx(0.65f));
+    CHECK(Toon.Light.ShadowCoolBlend == Catch::Approx(0.65f));
 
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
@@ -576,7 +577,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         render_extract::ToonComponent Candidate = Toon;
         CHECK_FALSE(ToonDescriptor.PatchFromJson(&Candidate, Bad, core::FieldFilter::All));
     }
-    CHECK(Toon.Shading.Rim.Strength == Catch::Approx(Before.Shading.Rim.Strength));
+    CHECK(Toon.Rim.Strength == Catch::Approx(Before.Rim.Strength));
 
     const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
@@ -595,7 +596,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].SoftnessRatio ==
         Catch::Approx(Toon.MetalShadow.SoftnessRatio)
     );
-    CHECK(Settings.Shading.Outline.FadeLengthM == Catch::Approx(Toon.Shading.Outline.FadeLengthM));
+    CHECK(Settings.Shading.Outline.FadeLengthM == Catch::Approx(Toon.Outline.FadeLengthM));
 
     const core::TypeDescriptor& PostDescriptor = render_extract::PostProcessComponent::DescribeType();
     render_extract::PostProcessComponent Post{};
