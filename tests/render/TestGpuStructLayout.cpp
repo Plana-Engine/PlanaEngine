@@ -206,7 +206,6 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonIndirectRangeAndOutline),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonLightLimitParams),
-            PLANA_CPP_FIELD(GpuSceneGlobals, ToonCoolTintAndBlend),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonSeeThroughParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ToonFabricParams),
             PLANA_CPP_FIELD(GpuSceneGlobals, ReflectionProbeBufferBindless),

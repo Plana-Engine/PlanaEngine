@@ -204,7 +204,6 @@ struct GpuSceneGlobals {
     Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.5f, 0.6f};
 
     Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
-    Vec4 ToonCoolTintAndBlend = {0.78f, 0.84f, 1.0f, 0.0f};
     Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
     Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
 
