@@ -349,28 +349,25 @@ void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFra
     return Staged;
 }
 
-// The frames that ran. While paused, a frame runs a requested tick only when its time has come, so more frames than
-// ticks may be needed.
-[[nodiscard]] core::Result<u64> StepSimulation(runtime::Runtime& Engine, u64 Frames) {
-    const bool Paused = Engine.IsSimulationPaused();
-    if (Paused) {
-        Engine.RequestSimulationStep(static_cast<u32>(Frames));
-    }
-    const u64 MaxFrames = Paused ? Frames + (Frames * 64u) + 64u : Frames;
-    u64 Executed = 0;
-    while (Executed < Frames || (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u)) {
+// Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
+[[nodiscard]] core::Result<u64> StepFramesWithInputs(
+    runtime::Runtime& Engine,
+    u64 Frames,
+    const std::vector<platform::InputFrame>& Inputs
+) {
+    for (u64 Frame = 0; Frame < Frames; ++Frame) {
+        if (Frame < Inputs.size()) {
+            Engine.GetPlatform().InjectInput(Inputs[Frame]);
+        }
         core::Result<runtime::FrameEnd> Ended = Engine.StepFrame();
         if (!Ended) {
-            return core::Fail(
-                std::move(Ended).error().WithContext(std::format("frame {} of {}", Executed + 1u, Frames))
-            );
+            return core::Fail(std::move(Ended).error().WithContext(std::format("frame {} of {}", Frame + 1u, Frames)));
         }
         if (*Ended == runtime::FrameEnd::Quit) {
-            break;
+            return Frame;
         }
-        ++Executed;
     }
-    return Executed;
+    return Frames;
 }
 
 [[nodiscard]] core::Json ValueOrError(core::Result<core::Json> Result) {
@@ -429,12 +426,20 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
     if (!Staged) {
         return core::Fail(std::move(Staged).error());
     }
-    for (const platform::InputFrame& Frame : Staged->Frames) {
-        TargetRuntime.GetPlatform().InjectInput(Frame);
+    if (Staged->Frames.size() > Frames) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'inputs' hold {} frames but 'frames' is {}: ask for at least as many frames as inputs",
+                Staged->Frames.size(),
+                Frames
+            )
+        );
     }
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
-    core::Result<u64> Executed = StepSimulation(TargetRuntime, Frames);
+    TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+    core::Result<u64> Executed = StepFramesWithInputs(TargetRuntime, Frames, Staged->Frames);
     if (!Executed) {
         return core::Fail(std::move(Executed).error());
     }
@@ -548,7 +553,8 @@ std::vector<EditorCommand> ListSimulationCommands(const world::World&) {
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames): move_axis, look_delta (mouse), keys (KeyCode names such as "
+            "(repeat=N for N frames; no more in all than frames): move_axis, look_delta (mouse), keys (KeyCode names "
+            "such as "
             "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "

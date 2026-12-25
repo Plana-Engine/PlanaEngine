@@ -50,8 +50,10 @@
 #include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -172,6 +174,7 @@ template <typename FormatTraits>
         .Kind = FormatTraits::Name,
         .TakeNewlyReadPaths =
             [&Library] {
+                Library.ReadAppearedFiles();
                 return Library.TakeNewlyReadPaths();
             },
         .Contains =
@@ -1349,6 +1352,13 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    Sequences.Release(Audio);
+    // What was drawn before is no pose to blend from; the count of view cuts goes on.
+    ActiveWorld.SetResource(
+        world::DrawnCamera{
+            .ViewCutSerial = std::as_const(ActiveWorld).TryGetResource<world::DrawnCamera>()->ViewCutSerial,
+        }
+    );
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();

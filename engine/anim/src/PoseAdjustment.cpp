@@ -232,7 +232,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
     const AnimatorComponent& Animation = *Item.Animator;
     const bool Advancing = Animation.Playing && std::isfinite(Item.EffectiveDeltaSec) && Item.EffectiveDeltaSec > 0.0f;
     return LocomotionFrameInfo{
-        .EntityWorldPosition = Item.EntityWorldPosition,
+        .EntityWorldPosition = Item.PositionOnGround,
         .EntityWorldRotation = Item.EntityWorldRotation,
         .EntityWorldScale = Item.EntityWorldScale,
         .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,

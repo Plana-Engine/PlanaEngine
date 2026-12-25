@@ -234,6 +234,8 @@ void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDelta
     if (Recorded.Ticks.Append(Inputs.Slots[0], SimDeltaSec)) {
         Recorded.OtherPlayerTicks.Append(Inputs, SimDeltaSec);
         Recording.SimTimeSec += SimDeltaSec;
+    } else {
+        Recording.LeftOutSec += SimDeltaSec;
     }
 }
 
@@ -296,27 +298,32 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     }
     const u64 TickCount = Recorded->Ticks.GetTickCount();
     const u64 WatchTicks = WatchLastSec < 0.0 ? TickCount : static_cast<u64>(std::llround(WatchLastSec / TimestepSec));
-    core::Json Started = Self->StartReplayTicks({
+    Self->Replay = Impl::ReplayState{
         .Phase = ReplayPhase::Playing,
         .Recorded = Recorded,
         .FastUntilTick = TickCount - std::min(WatchTicks, TickCount),
         .EndTick = TickCount,
-    });
+    };
+    core::Json Started = StartReplayTicks();
     Started["duration_sec"] = static_cast<f64>(TickCount) * TimestepSec;
     Started["warnings"] = *std::move(Warnings);
     PLANA_LOG_INFO("Replaying {} ticks of '{}'", TickCount, Recorded->Start.ScenePath);
     return Started;
 }
 
-core::Json Runtime::Impl::StartReplayTicks(ReplayState Started) {
-    Replay = std::move(Started);
-    SimulationPaused = false;
-    PendingSimulationSteps = 0;
-    SaveSlotsAreRecorded = true;
+core::Json Runtime::StartReplayTicks() {
+    Impl::ReplayState& Replay = Self->Replay;
+    Self->SimulationPaused = false;
+    Self->PendingSimulationSteps = 0;
+    Self->SaveSlotsAreRecorded = true;
+    if (Replay.NextTick == 0) {
+        // The requests that waited when the recording began are part of its start, also when no tick is replayed.
+        RepeatDueChanges();
+    }
     return core::Json{
         {"tick_count", Replay.EndTick - Replay.NextTick},
-        {"start_tick", Stats.SimTicksExecuted},
-        {"watch_from_tick", Stats.SimTicksExecuted + (Replay.FastUntilTick - Replay.NextTick)},
+        {"start_tick", Self->Stats.SimTicksExecuted},
+        {"watch_from_tick", Self->Stats.SimTicksExecuted + (Replay.FastUntilTick - Replay.NextTick)},
     };
 }
 
@@ -502,7 +509,7 @@ void Runtime::RepeatSaveSlotAnswers() {
     }
 }
 
-void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec) {
+void Runtime::RepeatDueChanges() {
     Impl::ReplayState& Replay = Self->Replay;
     const std::vector<RepeatedChange>& Changes = Replay.Recorded->RepeatedChanges;
     while (Replay.NextRepeatedChange < Changes.size() &&
@@ -510,6 +517,11 @@ void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDel
         RepeatChange(Changes[Replay.NextRepeatedChange]);
         ++Replay.NextRepeatedChange;
     }
+}
+
+void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec) {
+    Impl::ReplayState& Replay = Self->Replay;
+    RepeatDueChanges();
     Replay.Recorded->Ticks.ReadTick(Replay.NextTick, InOutInputs.Slots[0], OutSimDeltaSec);
     Replay.Recorded->OtherPlayerTicks.ReadTick(Replay.NextTick, InOutInputs);
     ++Replay.NextTick;
@@ -576,7 +588,15 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         };
     }
     const std::shared_ptr<const PlayRecording> Recorded = Self->Rewind.Recorded;
-    const u64 EndTick = Recorded->Ticks.CountTicksForSimTime(std::clamp(SimTimeSec, 0.0, Self->Rewind.LengthSec));
+    const f64 RecordedSec = Recorded->Ticks.GetSimTimeSec(Recorded->Ticks.GetTickCount());
+    const f64 WantedSec = std::clamp(SimTimeSec, 0.0, Self->Rewind.LengthSec);
+    if (Recorded->Ticks.IsFull() && WantedSec > RecordedSec) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("only the first {:.0f} s of this play were recorded; rewind to a time in them", RecordedSec)
+        );
+    }
+    const u64 EndTick = Recorded->Ticks.CountTicksForSimTime(WantedSec);
     Impl::ReplayState Rewinding{
         .Phase = ReplayPhase::Rewinding,
         .Recorded = Recorded,
@@ -605,7 +625,8 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
     }
     const f64 StartSec = Recorded->Ticks.GetSimTimeSec(Rewinding.NextTick);
     const f64 EndSec = Recorded->Ticks.GetSimTimeSec(EndTick);
-    core::Json Started = Self->StartReplayTicks(std::move(Rewinding));
+    Self->Replay = std::move(Rewinding);
+    core::Json Started = StartReplayTicks();
     Started["duration_sec"] = EndSec - StartSec;
     Started["time_sec"] = EndSec;
     Started["length_sec"] = Self->Rewind.LengthSec;

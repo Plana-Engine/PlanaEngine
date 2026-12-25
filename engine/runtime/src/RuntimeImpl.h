@@ -257,11 +257,12 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         f64 SimTimeSec = 0.0;
+        f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
 
         [[nodiscard]] f64 GetPlayedSec() const noexcept {
-            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount()) + LeftOutSec;
         }
     };
     InputRecordingState Recording;
@@ -283,7 +284,6 @@ struct Runtime::Impl {
         }
     };
     ReplayState Replay;
-    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
         std::shared_ptr<const PlayRecording> Recorded;

@@ -77,10 +77,11 @@ void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) n
     }
 }
 
-void InputTickLog::Reset(u64 MaxTicks) {
+void InputTickLog::Reset(u64 MaxMovingTicks) {
     Runs.clear();
     TickCount = 0;
-    MaxTickCount = MaxTicks;
+    MovingTickCount = 0;
+    MaxMovingTickCount = MaxMovingTicks;
 }
 
 InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
@@ -115,6 +116,7 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
     }
     ++Runs.back().Count;
     ++TickCount;
+    MovingTickCount += SimDeltaSec > 0.0 ? 1u : 0u;
     return true;
 }
 
@@ -125,6 +127,10 @@ void InputTickLog::KeepFirst(u64 Ticks) {
     });
     if (!Runs.empty()) {
         Runs.back().Count = TickCount - Runs.back().FirstTick;
+    }
+    MovingTickCount = 0;
+    for (const Run& Kept : Runs) {
+        MovingTickCount += Kept.Input.SimDeltaSec > 0.0 ? Kept.Count : 0u;
     }
 }
 

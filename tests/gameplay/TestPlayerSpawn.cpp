@@ -210,6 +210,22 @@ TEST_CASE(
     CHECK(ControlledOnJoin.size() == 2u);
 }
 
+TEST_CASE("A new scene joins this machine's player at its first Play", "[gameplay][player][runtime]") {
+    const test::ScopedConsoleSilence Silence;
+    ControlledOnJoin.clear();
+    JoinCountingModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-player-join-new-scene");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("blank");
+    CHECK(Engine.GetWorld().GetAliveEntityCount() == 0u);
+
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK(Engine.GetWorld().FindEntityByName("PlayerSlot0").IsValid());
+    CHECK(ControlledOnJoin.size() == 1u);
+}
+
 TEST_CASE(
     "A scene the game loads is drawn only after its first tick spawned the player",
     "[gameplay][player][runtime]"

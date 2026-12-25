@@ -216,6 +216,18 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         CHECK(Log.GetTickCount() == 2u);
     }
 
+    SECTION("ticks of a pause do not fill the log") {
+        Log.Reset(2);
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK(Log.Append(Walk, 0.0));
+        CHECK_FALSE(Log.IsFull());
+        CHECK(Log.Append(Walk, TickSec));
+        CHECK(Log.IsFull());
+        Log.KeepFirst(2);
+        CHECK_FALSE(Log.IsFull());
+    }
+
     SECTION("hand-written ticks are checked") {
         const auto ErrorFor = [&](const core::Json& TicksJson) {
             runtime::InputTickLog Rejected;

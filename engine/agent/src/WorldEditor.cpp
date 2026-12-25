@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -683,7 +684,7 @@ core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath&
     return Physical;
 }
 
-core::Result<void> WorldEditor::WriteNewPrefabFile(
+core::Result<std::shared_ptr<const world::PrefabTemplate>> WorldEditor::WriteNewPrefabFile(
     UndoStep& Step,
     const core::PrefabPath& Path,
     const std::string& Physical,
@@ -697,12 +698,13 @@ core::Result<void> WorldEditor::WriteNewPrefabFile(
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
     Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
-    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
+    auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path);
+    if (!ReadBack) {
         std::error_code FileError;
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
-    return {};
+    return ReadBack;
 }
 
 core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path) {
@@ -714,7 +716,11 @@ core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    return WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+    if (const auto Written = WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+        !Written) {
+        return core::Fail(Written.error());
+    }
+    return {};
 }
 
 core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
@@ -755,13 +761,18 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
     UndoStep& Step = RecordStep();
-    if (core::Result<void> Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab); !Written) {
-        return core::Fail(std::move(Written).error());
+    const auto Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab);
+    if (!Written) {
+        return core::Fail(Written.error());
     }
 
+    std::map<core::Uuid, core::Uuid> Moved;
     for (const world::EntityId Entity : Selection) {
+        const core::Uuid Id = TargetWorld.GetUuid(Entity);
+        Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
         RecordDestroyed(Step, Entity);
     }
+    const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
@@ -772,6 +783,14 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Spawned.error().Message
             )
         );
+    }
+    for (const world::EntityFields& Linking : LinksIntoIt) {
+        for (const auto& [Component, Fields] : Linking.Components.Members()) {
+            Step.BeforeComponentFields(TargetWorld, Linking.Entity, Component, KeysOf(Fields));
+        }
+        if (core::Result<void> Linked = ApplyFields(Linking.Entity, Linking.Components); !Linked) {
+            return core::Fail(std::move(Linked).error());
+        }
     }
     const world::EntityId Instance = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
     TargetWorld.SyncTransforms();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -84,7 +85,8 @@ private:
     [[nodiscard]] UndoStep& RecordStep();
     // The physical path for a prefab file that does not exist yet.
     [[nodiscard]] core::Result<std::string> FindNewPrefabFile(const core::PrefabPath& Path) const;
-    [[nodiscard]] core::Result<void> WriteNewPrefabFile(
+    // The prefab as it reads back from the new file.
+    [[nodiscard]] core::Result<std::shared_ptr<const world::PrefabTemplate>> WriteNewPrefabFile(
         UndoStep& Step,
         const core::PrefabPath& Path,
         const std::string& Physical,

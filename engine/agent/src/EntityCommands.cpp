@@ -535,8 +535,9 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "Save an entity and its children as a new prefab file (engine:// or "
             "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
             "instance of it: the root keeps its uuid, name, placement and parent, the children get "
-            "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
-            "the selection, are refused. Writes the file right away; the scene records the instance "
+            "prefab instance uuids, and links to them from other entities follow. Entities already in a prefab "
+            "instance, or links to entities outside the selection, are refused. Writes the file right away; the "
+            "scene records the instance "
             "root for scene_save"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandlePrefabCreateVariant>(

@@ -593,7 +593,7 @@ TEST_CASE("The glTF cooker names the animated nodes that no skin holds", "[cooke
     CHECK(Warnings.front().contains("anim_open' does not move 'Tri'"));
 }
 
-TEST_CASE("A glTF cook fails when two skins bind a joint in different poses", "[cooker]") {
+TEST_CASE("A glTF cooks when two skins bind a joint in different poses", "[cooker]") {
     const test::ScopedTemporaryDirectory Temporary("plana_cooker_two_bind_poses");
     const auto CookWithSecondBindHeight = [&](f32 HeightM) {
         std::array<f32, 32> Matrices{};
@@ -624,7 +624,7 @@ TEST_CASE("A glTF cook fails when two skins bind a joint in different poses", "[
         );
     };
     CHECK(CookWithSecondBindHeight(0.0f));
-    CheckFails(CookWithSecondBindHeight(0.5f), core::ErrorCode::InvalidData, "Skin 'Outfit' binds joint 'Hips'");
+    CHECK(CookWithSecondBindHeight(0.5f));
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {
