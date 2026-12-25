@@ -11,6 +11,7 @@ struct ToonSurface {
     float3 KeyRadiance;
     float3 CameraRelativePosition;
     float2 Uv0;
+    float2 OnIris;
     float2 FragmentCoordinate;
     float Roughness;
     float Metallic;
@@ -91,14 +92,76 @@ float ComputeToonFovScale(GpuSceneGlobals Globals) {
     return clamp(ReferenceHalfFovSlope / max(Globals.CameraParams.z, 0.05), 0.35, 3.0);
 }
 
-float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Material, float3 V, float3 T,
-                                float3 B, float3 N) {
+struct EyeSurface {
+    float2 Uv0;
+    float2 OnIris;
+    float3 V;
+    float3 T;
+    float3 B;
+    float3 N;
+};
+
+// How far the line of sight moves sideways for each unit it goes into the eye.
+float2 FindLookSlope(GpuInstanceData Instance, float3 V) {
+    const float3 FaceForward = normalize(Instance.FaceForward.xyz);
+    const float3 FaceRight = normalize(Instance.FaceRight.xyz);
+    return float2(dot(V, FaceRight), dot(V, cross(FaceRight, FaceForward))) / max(dot(V, FaceForward), 0.35);
+}
+
+// The iris is a bowl: its middle lies deeper than its rim.
+float2 FindBowlOffset(float2 OnIris, float2 LookSlope) {
+    return -LookSlope * 0.28 * saturate(1.0 - dot(OnIris, OnIris));
+}
+
+float2 ComputeEyeParallaxOffset(GpuSceneGlobals Globals, GpuMaterialData Material, GpuInstanceData Instance,
+                                EyeSurface Eye) {
+    const float4 IrisSlope = float4(ddx(Eye.OnIris), ddy(Eye.OnIris));
+    const float4 UvSlope = float4(ddx(Eye.Uv0), ddy(Eye.Uv0));
     if (Material.ShadingModel != ShadingModelToon || Material.PartRole != PartRoleEye ||
         (Material.ToonFlags & ToonFlagEyeParallax) == 0u) {
         return float2(0.0, 0.0);
     }
-    float3 Vt = float3(dot(V, T), dot(V, B), dot(V, N));
-    return -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
+    const float3 Vt = float3(dot(Eye.V, Eye.T), dot(Eye.V, Eye.B), dot(Eye.V, Eye.N));
+    const float2 FlatOffset = -Vt.xy / max(Vt.z, 0.35) * Globals.ToonEyeParams.x;
+    const float Determinant = IrisSlope.x * IrisSlope.w - IrisSlope.y * IrisSlope.z;
+    if (Instance.FaceCenterAndRadius.w <= 0.0 || abs(Determinant) < 1e-12) {
+        return FlatOffset;
+    }
+    const float2 Offset = FindBowlOffset(Eye.OnIris, FindLookSlope(Instance, Eye.V));
+    const float2 Pixels = float2(Offset.x * IrisSlope.w - Offset.y * IrisSlope.z,
+                                 Offset.y * IrisSlope.x - Offset.x * IrisSlope.y) / Determinant;
+    return lerp(FlatOffset, UvSlope.xy * Pixels.x + UvSlope.zw * Pixels.y, Globals.GetEyeLayersBlend());
+}
+
+bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float ModelScale) {
+    const float3 View = mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).xyz;
+    const float Aspect = Globals.ViewportSizeAndInverse.x * Globals.ViewportSizeAndInverse.w;
+    const float HalfHeight = Globals.CameraParams.z * (Globals.CameraOrthographic != 0u ? 1.0 : -View.z);
+    const float2 Uv = 0.5 + 0.5 * float2(View.x / Aspect, -View.y) / HalfHeight;
+    const float Gap = -View.z - SampleToonSceneViewDepth(Globals, Uv);
+    return Gap > 0.0015 * ModelScale && Gap < 0.022 * ModelScale;
+}
+
+// How much the lid and lashes shade the eye below them, from the depth already drawn, so it follows a blink.
+float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
+    const int Steps = 6;
+    for (int Step = 1; Step <= Steps; ++Step) {
+        float Open = float(Step - 1) / float(Steps);
+        float Covered = float(Step) / float(Steps);
+        if (!IsBehindLid(Globals, CameraRelativePosition + ToLid * Covered, ModelScale)) {
+            continue;
+        }
+        for (int Halving = 0; Halving < 4; ++Halving) {
+            const float Middle = 0.5 * (Open + Covered);
+            if (IsBehindLid(Globals, CameraRelativePosition + ToLid * Middle, ModelScale)) {
+                Covered = Middle;
+            } else {
+                Open = Middle;
+            }
+        }
+        return smoothstep(0.0, 0.75, 1.0 - Covered);
+    }
+    return 0.0;
 }
 
 float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instance, float2 FragmentCoordinate,
@@ -168,7 +231,45 @@ float StrandNoise(float Strand) {
     return lerp(Ends.x, Ends.y, smoothstep(0.0, 1.0, Strand - Cell));
 }
 
-// Single hairs, lighter and darker than their lock, from -0.5 to 0.5. They fade out before they get thinner than a pixel.
+// The painted eye seen as a glass bead: dark under the lid, light gathered across from the sun, a small second glint.
+float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, ToonSurface S, bool IsIris,
+                         float ModelScale) {
+    const float3 FaceForward = normalize(Instance.FaceForward.xyz);
+    const float3 FaceRight = normalize(Instance.FaceRight.xyz);
+    const float LightSide = dot(S.L, FaceRight);
+    float LidShade = 0.0;
+    if (S.AllowSceneDepth && Globals.PrepassDepthBindless != 0xFFFFFFFFu) {
+        const float3 ToLid = cross(FaceRight, FaceForward) + FaceRight * clamp(LightSide, -0.6, 0.6);
+        LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), ModelScale);
+    }
+    float3 Color = S.BaseColor;
+    float3 Glow = float3(0.0, 0.0, 0.0);
+    if (IsIris) {
+        const float2 LookSlope = FindLookSlope(Instance, S.V);
+        const float2 Deep = S.OnIris + FindBowlOffset(S.OnIris, LookSlope);
+        const float Inside = 1.0 - smoothstep(0.80, 0.90, length(S.OnIris));
+        Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.40, 0.26, 0.55), smoothstep(-0.2, 0.75, Deep.y) * Inside);
+
+        const float2 Gather = float2(-0.34 * clamp(LightSide * 1.6, -1.0, 1.0), -0.50);
+        const float2 FromGather = (Deep - Gather) / float2(0.62, 0.40);
+        const float Angle = atan2(Deep.y, Deep.x);
+        const float Threads = lerp(0.75, 1.25, StrandNoise(Angle * 9.0 + 40.0)) *
+                              lerp(0.88, 1.12, StrandNoise(Angle * 23.0 + 90.0));
+        const float Peak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
+        const float3 Pure = pow(S.BaseColor / max(Peak, 1e-3), float3(1.8, 1.8, 1.8));
+        Glow = Pure * (0.75 * exp(-dot(FromGather, FromGather)) * Inside *
+                       lerp(1.0, Threads, smoothstep(0.15, 0.55, length(Deep))));
+
+        const float2 FromGlint = S.OnIris + LookSlope * 0.10 - Gather - float2(0.10, -0.03);
+        const float GlintEdge = length(FromGlint / float2(0.13, 0.085));
+        Glow += float3(1.0, 0.92, 0.95) * (0.8 * (1.0 - smoothstep(0.85, 1.05, GlintEdge)));
+    }
+    Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.60, 0.55, 0.76), LidShade);
+    return Color + Glow * (1.0 - 0.6 * LidShade);
+}
+
+// Single hairs, lighter and darker than their lock, from -0.5 to 0.5. They fade out before a hair is thinner than a
+// pixel.
 float EvaluateFineStrand(GpuInstanceData Instance, ToonSurface S, float3 N, float3 FaceForward, float3 FaceRight) {
     const float3 HeadOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
     const float Around =
@@ -420,6 +521,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     bool HasShadeColor = (Material.ToonFlags & ToonFlagHasShadeColor) != 0u;
     float3 ShadeColor = HasShadeColor ? (Material.ShadeColorFactor.rgb * S.ShadeTextureColor) : S.BaseColor;
     float3 SurfaceColor = lerp(S.BaseColor, ShadeColor * 0.72, NoseLineMask);
+    const bool IsIris = Role == PartRoleEye && (Material.ToonFlags & ToonFlagEyeParallax) != 0u;
+    if (Role == PartRoleEye && HasFaceFrame && Globals.GetEyeLayersBlend() > 0.0) {
+        SurfaceColor = lerp(SurfaceColor, EvaluateEyeLayers(Globals, Instance, S, IsIris, ModelScale),
+                            Globals.GetEyeLayersBlend());
+    }
     float3 Tint = HasShadeColor ? lerp(float3(1.0, 1.0, 1.0), RampTint, 0.35) : RampTint;
     float3 Diffuse = lerp(ShadeColor, SurfaceColor, RampLit) * Tint;
 
@@ -449,7 +555,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             const float3 Mirror = mul(Globals.CameraRelativeView, float4(reflect(-S.V, N), 0.0)).xyz;
             const float2 MatCapUv = float2(Mirror.x * 0.35 + 0.5, 0.5 - Mirror.y * 0.35);
             const float Reflected =
-                dot(BindlessTextures[NonUniformResourceIndex(Globals.ToonMatCapBindless)].SampleLevel(MatCapUv, 0.0).rgb,
+                dot(BindlessTextures[NonUniformResourceIndex(Globals.ToonMatCapBindless)]
+                        .SampleLevel(MatCapUv, 0.0)
+                        .rgb,
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
             Diffuse += Reflected * Reflected * Fresnel * Smoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
@@ -471,9 +579,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                                             FaceForward, FaceRight) *
                    (1.0 + 2.0 * FineStrand);
     } else if (Role == PartRoleEye) {
-        if ((Material.ToonFlags & ToonFlagEyeParallax) != 0u) {
+        if (IsIris) {
             float Catchlight = pow(saturate(dot(N, H)), max(Globals.ToonEyeParams.z, 1.0));
-            Specular = float3(1.0, 1.0, 1.0) * (Catchlight * Globals.ToonEyeParams.y);
+            Specular = float3(1.0, 1.0, 1.0) *
+                       (Catchlight * Globals.ToonEyeParams.y * (1.0 - Globals.GetEyeLayersBlend()));
         }
     } else if (Role != PartRoleFace && Role != PartRoleSkin && Role != PartRoleBrow) {
         float NdotV = max(dot(N, S.V), 1e-4);

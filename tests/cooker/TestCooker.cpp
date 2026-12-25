@@ -1,10 +1,12 @@
 #include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestPaths.h"
@@ -161,6 +163,54 @@ void WriteMaterialExtensionsGltf(const std::filesystem::path& Directory) {
     Out << plana::core::ToCompactJsonText(Gltf);
 }
 
+// Two square eyes, each with its iris in its own part of one picture.
+void WriteTwoEyesGltf(const std::filesystem::path& Directory) {
+    std::vector<float> Positions;
+    std::vector<plana::u32> Indices;
+    for (const float MiddleX : {-0.04f, 0.04f}) {
+        const auto First = static_cast<plana::u32>(Positions.size() / 3u);
+        for (const auto& [X, Y] : std::to_array<std::pair<float, float>>({{-1, -1}, {1, -1}, {1, 1}, {-1, 1}})) {
+            Positions.insert(Positions.end(), {MiddleX + X * 0.01f, 1.4f + Y * 0.02f, 0.0f});
+        }
+        for (const plana::u32 Corner : {0u, 1u, 2u, 0u, 2u, 3u}) {
+            Indices.push_back(First + Corner);
+        }
+    }
+    const plana::usize PositionBytes = Positions.size() * sizeof(float);
+    const plana::usize IndexBytes = Indices.size() * sizeof(plana::u32);
+    {
+        std::ofstream Out(Directory / "eyes.bin", std::ios::binary);
+        Out.write(reinterpret_cast<const char*>(Positions.data()), static_cast<std::streamsize>(PositionBytes));
+        Out.write(reinterpret_cast<const char*>(Indices.data()), static_cast<std::streamsize>(IndexBytes));
+    }
+    const plana::core::Json Primitive{{"attributes", {{"POSITION", 0}}}, {"indices", 1}, {"material", 0}};
+    const plana::core::Json Buffer{{"uri", "eyes.bin"}, {"byteLength", PositionBytes + IndexBytes}};
+    const plana::core::Json Gltf{
+        {"asset", {{"version", "2.0"}}},
+        {"scene", 0},
+        {"scenes", plana::core::Json::MakeArray({plana::core::Json{{"nodes", plana::core::Json::MakeArray({0})}}})},
+        {"nodes", plana::core::Json::MakeArray({plana::core::Json{{"name", "Eyes"}, {"mesh", 0}}})},
+        {"materials", plana::core::Json::MakeArray({plana::core::Json{{"name", "Iris"}}})},
+        {"meshes",
+         plana::core::Json::MakeArray({plana::core::Json{{"primitives", plana::core::Json::MakeArray({Primitive})}}})},
+        {"buffers", plana::core::Json::MakeArray({Buffer})},
+        {"bufferViews",
+         {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", PositionBytes}},
+          {{"buffer", 0}, {"byteOffset", PositionBytes}, {"byteLength", IndexBytes}}}},
+        {"accessors",
+         {{{"bufferView", 0},
+           {"componentType", 5126},
+           {"count", 8},
+           {"type", "VEC3"},
+           {"min", {-0.05, 1.38, 0.0}},
+           {"max", {0.05, 1.42, 0.0}}},
+          {{"bufferView", 1}, {"componentType", 5125}, {"count", 12}, {"type", "SCALAR"}}}},
+    };
+    std::ofstream(Directory / "eyes.gltf") << plana::core::ToCompactJsonText(Gltf);
+    std::ofstream(Directory / "eyes.cook.json")
+        << R"({"materials": [{"match": "Iris", "shading_model": "Toon", "role": "Eye", "eye_parallax": true}]})";
+}
+
 }  // namespace
 
 TEST_CASE("Material samples cook the Blender shader ball as one static mesh", "[cooker][asset]") {
@@ -222,6 +272,51 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     CHECK(Plain->Description.Ior == Defaults.Ior);
     CHECK(Plain->Description.SpecularFactor == Defaults.SpecularFactor);
     CHECK(Plain->Description.ClearcoatFactor == Defaults.ClearcoatFactor);
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#endif
+}
+
+TEST_CASE("Cooker measures where each vertex lies on its iris", "[cooker][asset][toon]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_iris_test");
+    WriteTwoEyesGltf(Temporary.Path);
+
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = false;
+    Options.LogicalPrefix = "engine://models/eyes";
+    const plana::core::Result<plana::cooker::GltfCookSummary> Cook = plana::cooker::CookGltfFile(
+        (Temporary.Path / "eyes.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        Options
+    );
+    if (!Cook) {
+        FAIL("Cook error: " << Cook.error().Message);
+    }
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    Vfs.Initialize(VfsConfig);
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    {
+        const plana::asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/eyes/mesh_0");
+        const plana::asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        REQUIRE(Mesh != nullptr);
+        REQUIRE(Mesh->HasExtraAttributes());
+        REQUIRE(Mesh->Vertices.size() == 8u);
+        for (plana::usize Vertex = 0; Vertex < Mesh->Vertices.size(); ++Vertex) {
+            const auto& Position = Mesh->Vertices[Vertex].Position;
+            const float MiddleX = Position[0] > 0.0f ? 0.04f : -0.04f;
+            CHECK(Mesh->ExtraVertices[Vertex].Uv1[0] == Catch::Approx((Position[0] - MiddleX) / 0.01f).margin(1e-3));
+            CHECK(Mesh->ExtraVertices[Vertex].Uv1[1] == Catch::Approx((Position[1] - 1.4f) / 0.02f).margin(1e-3));
+        }
+    }
 
     Assets.Shutdown();
     Jobs.Shutdown();

@@ -466,9 +466,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     float3 T = Frame.T;
     float3 B = Frame.B;
 
-    float2 AlbedoUv = Input.Uv0 +
-                      ComputeEyeParallaxOffset(Globals, Material, normalize(-Input.CameraRelativePosition), T, B,
-                                               GeomN);
+    const EyeSurface Eye = {Input.Uv0, Input.Uv1, normalize(-Input.CameraRelativePosition), T, B, GeomN};
+    const float2 AlbedoUv = Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material, Instance, Eye);
 
     float4 AlbedoSample =
         BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(AlbedoUv);
@@ -587,6 +586,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.V = V;
         Surface.CameraRelativePosition = Input.CameraRelativePosition;
         Surface.Uv0 = Input.Uv0;
+        Surface.OnIris = Input.Uv1;
         Surface.FragmentCoordinate = Input.Position.xy;
         Surface.Roughness = Roughness;
         Surface.Metallic = Metallic;

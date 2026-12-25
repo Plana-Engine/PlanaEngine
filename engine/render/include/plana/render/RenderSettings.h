@@ -309,6 +309,9 @@ struct ToonShadingParams {
     f32 EyeHighlightStrength = 1.4f;
     f32 EyeHighlightExponent = 180.0f;
     f32 EyeAlwaysLitRatio = 0.72f;
+    // How far an eye is built up of layers as in Japanese animation: the shade of the lid, a deep pupil and light that
+    // gathers in the iris across from the sun.
+    f32 EyeLayersBlend = 0.0f;
     bool SeeThroughEnabled = true;
     f32 SeeThroughBrowOpacity = 0.45f;  // Eyelashes and the eye line have the brow role too.
     f32 SeeThroughEyeOpacity = 0.20f;

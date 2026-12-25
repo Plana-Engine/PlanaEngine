@@ -6,14 +6,14 @@
       "shading_model": "Toon"
     },
     {
+      "match": "Face_SKIN",
+      "role": "Face",
       "face_shade": {
         "chin_height_m": 1.355,
         "eye_height_m": 1.435,
         "mouth_height_m": 1.385,
         "nose_tip_height_m": 1.407
-      },
-      "match": "Face_SKIN",
-      "role": "Face"
+      }
     },
     {
       "match": "Ear_SKIN",
@@ -32,6 +32,7 @@
       "role": "Brow"
     },
     {
+      "eye_parallax": true,
       "match": "EyeIris",
       "role": "Eye"
     },

@@ -26,6 +26,7 @@
           "ramp_skin_deep_shadow_tint": [0.72, 0.56, 0.7],
           "ramp_skin_shadow_tint": [0.86, 0.7, 0.77],
           "shading_ambient_scale": 0.7,
+          "shading_eye_layers_blend": 1.0,
           "shading_fabric_fiber_ratio": 0.06,
           "shading_fabric_rim_darkening_strength": 0.15,
           "shading_fabric_roughness_look_blend": 1.0,

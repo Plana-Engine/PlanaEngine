@@ -642,6 +642,7 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     CookedMaterials.push_back({
         .LogicalPath = MaterialData.LogicalPath,
         .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
+        .IsIris = (MaterialData.Description.ToonFlags & asset::MaterialToonFlags::EyeParallax) != 0u,
     });
     return {};
 }

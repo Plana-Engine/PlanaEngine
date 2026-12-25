@@ -144,6 +144,7 @@ private:
     [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
+    [[nodiscard]] bool IsIris(const fastgltf::Primitive& Primitive) const;
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
@@ -206,6 +207,7 @@ private:
     struct CookedGltfMaterial {
         std::string LogicalPath;
         bool IsToon = false;
+        bool IsIris = false;
     };
     std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;

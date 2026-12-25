@@ -117,6 +117,7 @@ public extension GpuSceneGlobals {
     public float GetSkinCoolLightWarming() { return ToonSurfaceParams.x; }
     public float GetFabricRoughnessLookBlend() { return ToonSurfaceParams.y; }
     public float GetHairFineStrandStrength() { return ToonSurfaceParams.z; }
+    public float GetEyeLayersBlend() { return ToonSurfaceParams.w; }
     public float GetHairSphericalNormalBlend() { return ToonFabricParams.z; }
 }
 

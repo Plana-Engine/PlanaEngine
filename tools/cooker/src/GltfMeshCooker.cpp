@@ -263,6 +263,36 @@ bool VisitAttribute(
     return Vertices;
 }
 
+// Where each vertex lies on its iris: (0, 0) is the middle, 1 the rim, +X the character's right and +Y up.
+void MeasureIrises(
+    std::span<const asset::PbrStaticVertex> Vertices,
+    std::span<const u32> Indices,
+    std::span<asset::ExtraMeshVertex> Out
+) {
+    for (const bool RightSide : {false, true}) {
+        core::Vec2 Low{std::numeric_limits<f32>::max()};
+        core::Vec2 High{std::numeric_limits<f32>::lowest()};
+        const auto IsHere = [&](u32 Vertex) {
+            return (Vertices[Vertex].Position[0] > 0.0f) == RightSide;
+        };
+        for (const u32 Vertex : Indices) {
+            if (IsHere(Vertex)) {
+                const core::Vec2 Position{Vertices[Vertex].Position[0], Vertices[Vertex].Position[1]};
+                Low = glm::min(Low, Position);
+                High = glm::max(High, Position);
+            }
+        }
+        const core::Vec2 HalfSize = glm::max((High - Low) * 0.5f, core::Vec2{1e-6f});
+        for (const u32 Vertex : Indices) {
+            if (IsHere(Vertex)) {
+                const core::Vec2 Position{Vertices[Vertex].Position[0], Vertices[Vertex].Position[1]};
+                const core::Vec2 OnIris = (Position - (Low + High) * 0.5f) / HalfSize;
+                Out[Vertex].Uv1 = {OnIris.x, OnIris.y};
+            }
+        }
+    }
+}
+
 [[nodiscard]] std::vector<asset::SkinnedVertexBinary> ReadSkinVertices(
     const fastgltf::Asset& Gltf,
     const fastgltf::Primitive& Primitive,
@@ -433,6 +463,11 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     MeshCookWork Work;
     RawMeshCookInput& Mesh = Work.Mesh;
     Mesh.VertexFlags = FindVertexFlags(SourceMesh);
+    if (std::ranges::any_of(SourceMesh.primitives, [this](const auto& Primitive) {
+            return IsIris(Primitive);
+        })) {
+        Mesh.VertexFlags |= asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasExtraStream;
+    }
     Work.MorphTargetCount = CountMorphTargets(SourceMesh);
     NameMorphTargets(MeshIndex, Work.MorphTargetCount, Mesh);
     CookedMeshes[MeshIndex].MorphNames = Mesh.MorphTargetNames;
@@ -507,6 +542,11 @@ std::vector<FaceShadeVertex> GltfCookJob::ReadTriangles(usize MaterialIndex) con
     return Triangles;
 }
 
+bool GltfCookJob::IsIris(const fastgltf::Primitive& Primitive) const {
+    return Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size() &&
+        CookedMaterials[*Primitive.materialIndex].IsIris;
+}
+
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
     if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
@@ -567,7 +607,11 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     }
     Append(Mesh.Vertices, Vertices);
     if (Work.Has(asset::MeshVertexFlags::HasExtraStream)) {
-        Append(Mesh.ExtraVertices, ReadExtraVertices(Gltf, Primitive, VertexCount));
+        std::vector<asset::ExtraMeshVertex> ExtraVertices = ReadExtraVertices(Gltf, Primitive, VertexCount);
+        if (IsIris(Primitive)) {
+            MeasureIrises(Vertices, Indices, ExtraVertices);
+        }
+        Append(Mesh.ExtraVertices, ExtraVertices);
     }
     if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
         Append(Mesh.SkinVertices, ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap));

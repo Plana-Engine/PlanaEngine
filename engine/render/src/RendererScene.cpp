@@ -238,7 +238,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
         Toon.SkinCoolLightWarming,
         Toon.FabricRoughnessLookBlend,
         Toon.HairFineStrandStrength,
-        0.0f,
+        Toon.EyeLayersBlend,
     };
     const auto CosSpan = [](f32 AngleDeg) {
         return std::max(1.0f - std::cos(glm::radians(std::clamp(AngleDeg, 5.0f, 90.0f))), 1e-3f);

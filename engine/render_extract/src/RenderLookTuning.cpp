@@ -827,6 +827,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Advanced()
         .Field("Shading.EyeAlwaysLitRatio", &Self::Shading, &render::ToonShadingParams::EyeAlwaysLitRatio)
         .Range(0.0, 1.0)
+        .Field("Shading.EyeLayersBlend", &Self::Shading, &render::ToonShadingParams::EyeLayersBlend)
+        .Range(0.0, 1.0)
         .Advanced()
         .Field("Shading.SeeThroughEnabled", &Self::Shading, &render::ToonShadingParams::SeeThroughEnabled)
         .Field("Shading.SeeThroughBrowOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughBrowOpacity)
