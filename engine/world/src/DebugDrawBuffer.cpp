@@ -30,7 +30,7 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
             )
             .Field("PlayerStarts", &Self::PlayerStarts)
             .Describe(
-                "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
+                "Each PlayerStart as the capsule of a character starting there (the default CharacterController size) "
                 "and an arrow toward its facing"
             )
             .Field("Cameras", &Self::Cameras)

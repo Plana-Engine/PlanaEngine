@@ -26,7 +26,7 @@ What a person changed and what the AI changed land in the same history and are u
   Exposure, screen effects and depth of field are edited in Details with a camera selected.
 - Values that rarely change are inside the folded Advanced row.
   A search finds folded values too.
-- Project Settings: values all scenes share, such as rendering, input and physics, saved to the files in the `config` folder.
+- Project Settings: values all scenes share, such as rendering, input and physics, saved to the files in the `tuning` folder.
   Open it with Edit > Project Settings ({keys:open_project_settings}) and pick a category on the left.
   A search looks in every category, and picking a category narrows it down.
   In Input every action shows its keyboard and mouse keys and its gamepad buttons in two boxes.
