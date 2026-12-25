@@ -5,15 +5,13 @@ entries are found by content, so caches of several runs add up. This takes the n
 
   main line      the merge queue run of the commit this run builds on. Main only takes commits from the queue, so that
                  is the run of main's newest commit, or of the queue entry ahead. Without one, the commit before it, ...
-  pull request   the last run of the same pull request.
+  pull request   the last run of the same pull request, of this job and of the further jobs named (the clang-tidy jobs
+                 compile the objects that the build in the merge queue needs).
 
 An actions/cache entry could not do this: a merge queue run cannot read what a pull request run or the entry ahead of
-it saved, and main's own entry came three merges late on average.
+it saved. A download that fails is a warning: the job then only compiles more.
 
-Prints `main_line=true` for $GITHUB_OUTPUT when the first one was found; the job reads the actions/cache entry of main
-otherwise. A download that fails is a warning: the job then only compiles more.
-
-usage: restore_build_cache.py <artifact name> <directory the archive is unpacked in>
+usage: restore_build_cache.py <directory the archives are unpacked in> <runner image> <cache prefix>...
 Needs GH_TOKEN (actions: read, pull-requests: read), GH_REPO, EVENT_NAME, and PULL_REQUEST_BRANCH or MERGE_GROUP_REF.
 """
 
@@ -29,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 ARCHIVE = "build-cache.tar"
-MAIN_LINE_COMMITS = 30
+MAIN_LINE_COMMITS = 100
 
 
 def github(path: str):
@@ -86,22 +84,20 @@ def unpack(artifact: dict, directory: Path) -> None:
 
 
 def main() -> int:
-    name, directory = sys.argv[1], Path(sys.argv[2])
-    found = {}
+    directory, image, *prefixes = sys.argv[1:]
     try:
-        artifacts = github(f"actions/artifacts?name={name}&per_page=100")["artifacts"]
-        chosen = choose(artifacts, main_line_commits(), pull_request_branch())
-        for source, artifact in zip(("main line", "pull request"), chosen, strict=True):
-            if artifact is None:
-                print(f"{source}: no build cache named {name}", file=sys.stderr)
-                continue
-            print(f"{source}: build cache of {artifact['workflow_run']['head_sha'][:9]}", file=sys.stderr)
-            unpack(artifact, directory)
-            found[source] = True
+        commits, branch = main_line_commits(), pull_request_branch()
+        for prefix in prefixes:
+            artifacts = github(f"actions/artifacts?name={prefix}-{image}&per_page=100")["artifacts"]
+            main_line, pull_request = choose(artifacts, commits if prefix == prefixes[0] else [], branch)
+            for source, artifact in (("main line", main_line), ("pull request", pull_request)):
+                if artifact is None:
+                    continue
+                print(f"{source}: {prefix} of {artifact['workflow_run']['head_sha'][:9]}", file=sys.stderr)
+                unpack(artifact, Path(directory))
     except (subprocess.CalledProcessError, OSError, zipfile.BadZipFile, tarfile.TarError, KeyError) as error:
         detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else None
         print(f"::warning::Build cache of an earlier run not restored: {error} {detail or ''}", file=sys.stderr)
-    print(f"main_line={'true' if 'main line' in found else 'false'}")
     return 0
 
 

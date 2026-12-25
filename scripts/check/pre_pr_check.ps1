@@ -43,9 +43,9 @@
     Steps 4, 6 and 8 are scripts/check/check_changed_files.py; steps 8 to 11 run in scripts/check/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/check/setup_wsl_checks.ps1.
-    CI still runs: clang-tidy on every file (windows-debug and headless-debug), the shipping games, and the motion
-    quality measurement and review movies of animation changes; the merge queue also runs windows-release (build and
-    tests) and the sanitizers.
+    CI still runs: clang-tidy on every file; in the merge queue all debug tests, coverage, and the motion quality
+    measurement and review movies of animation changes; on main windows-release, the shipping games and the sanitizers
+    (scripts/ci/ci_matrix.py).
 #>
 param([switch]$FullTests, [switch]$Linux, [switch]$Mutation)
 

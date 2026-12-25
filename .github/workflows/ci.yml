@@ -4,12 +4,12 @@ on:
   push:
     branches: ["main"]
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
-  # A pull request runs the fast jobs; the merge queue runs every job (scripts/ci/ci_matrix.py lists them by event).
+  # Which jobs run on a pull request, in the merge queue and on main: scripts/ci/ci_matrix.py.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue: GitHub tests each queued pull request merged on top of main and the pull requests ahead of it,
   # and merges only if this run passes. Two pull requests that pass alone but break main together fail here.
-  # Every required job runs in full here, so nothing reaches main that the whole matrix has not built and tested.
+  # Every debug test runs here; main runs the rest after the merge (main-health.yml reports a failure).
   merge_group:
     types: [checks_requested]
   # Manual re-run on a branch, e.g. when a push to an open PR started no pull_request run.
@@ -36,12 +36,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # One required check: branch protection requires only "CI" (the last job), which passes when every other required
-# job succeeded or was skipped. A run lists only the jobs it needs (scripts/ci/ci_matrix.py): a pull request runs the
-# fast jobs, and the slow ones (Windows release, the Linux sanitizers) run in the merge queue. main only takes changes
-# through the merge queue, and the queue requires the "CI" check of its own run, so nothing reaches main that the whole
-# set has not built and tested. To run the whole set on a pull request's branch before queueing it, start this workflow
-# by hand on that branch (workflow_dispatch).
-# Each Windows and Linux preset with clang-tidy runs it on its debug build only, in three parallel parts: the release
+# job succeeded or was skipped. A run lists only the jobs it needs (scripts/ci/ci_matrix.py). To run the whole set on a
+# branch before the merge, start this workflow by hand on it (workflow_dispatch).
+# Each Windows and Linux preset with clang-tidy runs it on its debug build only, in parallel parts: the release
 # clang-tidy jobs never failed alone (Dec 14-22, 2026: each time the debug ones failed too).
 
 jobs:
@@ -101,8 +98,8 @@ jobs:
         run: |
           code=true
           # Review movies (tests tagged [review_movie], ARCHITECTURE 3.7 Offline Movie Output) take minutes on
-          # Lavapipe: render them for pull requests that touch animation or the movie output, and on manual runs.
-          # Merge queue entries skip them: the pull request run already rendered them for review.
+          # Lavapipe: the merge queue renders them for pull requests that touch animation or the movie output, and
+          # manual runs always do.
           review_movies=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             review_movies=true
@@ -116,7 +113,8 @@ jobs:
                 code=false
               fi
               motion_paths='^engine/anim/|^games/third_person_sample/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/content/(author_|retarget_|generate_ual_|generate_mpfb2_)|^scripts/capture/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
-              if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
+              # Only this entry's own changes, not those of the entries ahead of it.
+              if [ "$EVENT_NAME" = "merge_group" ] && git diff --name-only HEAD^1 HEAD | grep -E "$motion_paths" > /dev/null; then
                 review_movies=true
               fi
             else
@@ -186,14 +184,14 @@ jobs:
   windows:
     name: Windows (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.windows != ''
     runs-on: windows-latest
     # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
     # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
+      actions: write # Stop the merge queue run
       pull-requests: read # restore_build_cache.py
     strategy:
       fail-fast: false
@@ -206,9 +204,6 @@ jobs:
       TEST_SHARD: ${{ matrix.test_shard }}
       # Build cache entry of this job: the build job's sccache objects, or a clang-tidy job's results and objects.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-win-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-win-{0}', matrix.preset) }}
-      # A main push builds and saves the caches without testing: main only takes commits through the merge queue,
-      # whose run built and tested that same commit (the queue's merge commit becomes main).
-      RUN_TESTS: ${{ github.event_name != 'push' }}
       CTEST_PARALLEL_LEVEL: '4'
       # A test that cannot start Vulkan fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: ${{ matrix.test_shard && '1' || '' }}
@@ -280,11 +275,11 @@ jobs:
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
-      # The compiler caches of the nearest earlier runs: main's newest commit (or the merge queue entry ahead) and the
-      # last run of the same pull request.
-      - name: Restore build cache of earlier runs
-        id: earlier-cache
-        if: github.event_name != 'schedule' && !matrix.test_shard
+      # sccache objects and clang-tidy results (scripts/check/clang_tidy_cache.py) of the nearest earlier runs, so only
+      # files whose inputs changed are compiled and checked again. The nightly run starts empty: every file is compiled
+      # and checked from scratch, which also covers any input the clang-tidy cache key cannot see.
+      - name: Restore build cache
+        if: github.event_name != 'schedule' || matrix.test_shard
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -292,29 +287,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PULL_REQUEST_BRANCH: ${{ github.event.pull_request.head.ref }}
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
-        run: python scripts/ci/restore_build_cache.py "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}" "$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
-
-      # sccache objects + clang-tidy results (scripts/check/clang_tidy_cache.py). PRs, dispatched runs and main pushes
-      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
-      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
-      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
-      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
-      # of the same runner image.
-      # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
-      # per image lets a job on either image hit its own compiler's sccache objects.
-      - name: Restore build cache
-        if: (github.event_name != 'schedule' || matrix.test_shard) && steps.earlier-cache.outputs.main_line != 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ${{ env.SCCACHE_DIR }}
-            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
-          key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
-          # A clang-tidy job without an entry of its own starts from the build job's (its objects).
-          restore-keys: |
-            ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-
-            build-cache-win-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
-            build-cache-win-${{ matrix.preset }}-
+        run: python scripts/ci/restore_build_cache.py "$RUNNER_TEMP" "${{ steps.runner-image.outputs.version }}" "$CACHE_PREFIX"
 
       # Before the build: the validation layer it names is one of the vcpkg ports the build makes.
       - name: Install a software Vulkan driver
@@ -373,26 +346,8 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      - name: Save build cache
-        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ${{ env.SCCACHE_DIR }}
-            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
-          key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
-
-      - name: Delete replaced build caches
-        if: ${{ success() && !matrix.test_shard && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
-
       - name: Test
-        if: env.TIDY_SHARD == '' && env.RUN_TESTS == 'true'
+        if: env.TIDY_SHARD == ''
         shell: pwsh
         env:
           PRESET: ${{ matrix.preset }}
@@ -409,7 +364,7 @@ jobs:
       # GPU driver (vulkan-1.dll); the Visual C++ runtime does not count as Windows, so the executable must not import
       # it.
       # Nightly and dispatched runs only: the step took about 25 minutes of the merge queue's Windows release job, and
-      # the Linux shipping step still builds, packages and runs the games on every pull request.
+      # the Linux shipping step still builds, packages and runs the games on main.
       - name: Build, package, and run the Windows shipping games
         if: matrix.preset == 'windows-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
@@ -567,19 +522,19 @@ jobs:
         run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
 
   # headless-debug: `build` (no clang-tidy, with coverage counters) is the `linux-debug-build` job and its tests run in
-  # `linux-debug-tests`; three clang-tidy jobs run here, like on Windows.
+  # `linux-debug-tests`; the clang-tidy jobs run here, like on Windows.
   # headless-release only builds the shipping games (`shipping games`): its tests and clang-tidy jobs found nothing in
   # Dec 14-22, 2026 that the headless-debug ones did not, apart from one navigation mesh test.
   linux-headless:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.linux != ''
     runs-on: ubuntu-latest
     # See the Windows job.
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
+      actions: write # Stop the merge queue run
       pull-requests: read # restore_build_cache.py
     strategy:
       fail-fast: false
@@ -597,9 +552,7 @@ jobs:
         name: Checkout repository
         uses: actions/checkout@v7
         with:
-          # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the coverage
-          # check compares against.
-          fetch-depth: 2
+          fetch-depth: 2 # the coverage check and restore_build_cache.py read the parent commit
 
       - &linux-runner-image
         name: Read runner image version
@@ -657,9 +610,9 @@ jobs:
           sudo rm -f "$HOME/apt-archives/lock"
           sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-archives"
 
-      # All presets install the same packages; headless-debug saves the entry.
+      # All presets install the same packages; one job saves the entry.
       - name: Save apt package downloads
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.name == 'build' && steps.apt-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.name == 'shipping games' && steps.apt-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -715,10 +668,10 @@ jobs:
       - name: Configure build caches
         run: bash scripts/ci/configure_build_cache.sh
 
-      # The compiler caches of the nearest earlier runs: main's newest commit (or the merge queue entry ahead) and the
-      # last run of the same pull request.
-      - name: Restore build cache of earlier runs
-        id: earlier-cache
+      # sccache objects and clang-tidy results (scripts/check/clang_tidy_cache.py) of the nearest earlier runs, so only
+      # files whose inputs changed are compiled and checked again. The nightly run starts empty: every file is compiled
+      # and checked from scratch, which also covers any input the clang-tidy cache key cannot see.
+      - name: Restore build cache
         if: github.event_name != 'schedule'
         shell: bash
         env:
@@ -727,29 +680,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PULL_REQUEST_BRANCH: ${{ github.event.pull_request.head.ref }}
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
-        run: python scripts/ci/restore_build_cache.py "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}" "$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
-
-      # sccache objects + clang-tidy results (scripts/check/clang_tidy_cache.py). PRs, dispatched runs and main pushes
-      # start from the latest main entry, so only files whose inputs changed are compiled and clang-tidy-checked
-      # again; a main push then saves the result, so the next PRs start from a cache of the newest main. The
-      # nightly scheduled run starts empty: every file is compiled and checked from scratch (this also covers any
-      # input the clang-tidy cache key cannot see). Main pushes and the nightly run replace the previous main entry
-      # of the same runner image.
-      # GitHub rolls new images out gradually, so two image versions run side by side for days; keeping one entry
-      # per image lets a job on either image hit its own compiler's sccache objects.
-      - name: Restore build cache
-        if: github.event_name != 'schedule' && steps.earlier-cache.outputs.main_line != 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ${{ env.SCCACHE_DIR }}
-            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
-          key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
-          # A clang-tidy job without an entry of its own starts from the build job's (its objects).
-          restore-keys: |
-            ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-
-            build-cache-linux-${{ matrix.preset }}-${{ steps.runner-image.outputs.version }}-
-            build-cache-linux-${{ matrix.preset }}-
+        run: python scripts/ci/restore_build_cache.py "$RUNNER_TEMP" "${{ steps.runner-image.outputs.version }}" "$CACHE_PREFIX" ${{ matrix.objects_from }}
 
       # ThreadSanitizer's runtime cannot map its shadow memory under Ubuntu 24.04's default 32 bits of mmap
       # randomization and aborts with "unexpected memory mapping"; 28 bits is the value it supports.
@@ -768,7 +699,7 @@ jobs:
 
       # What the test shards need to run this build: everything but the objects and libraries that went into it.
       - name: Pack the build
-        if: ${{ matrix.name == 'build' && github.event_name != 'push' }}
+        if: matrix.name == 'build'
         env:
           PRESET: ${{ matrix.preset }}
         run: |
@@ -778,7 +709,7 @@ jobs:
           ls -lh "$RUNNER_TEMP/$PRESET.tar.zst"
 
       - name: Upload the build
-        if: ${{ matrix.name == 'build' && github.event_name != 'push' }}
+        if: matrix.name == 'build'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.preset }}
@@ -866,23 +797,6 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      - name: Save build cache
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ${{ env.SCCACHE_DIR }}
-            ${{ env.PLANA_CLANG_TIDY_CACHE_DIR }}
-          key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
-
-      - name: Delete replaced build caches
-        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
-
       - name: Check the vcpkg cache key
         if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
         shell: bash
@@ -903,13 +817,13 @@ jobs:
   linux-debug-build:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.debug_builds != ''
     runs-on: ubuntu-latest
     # See the Windows job.
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
+      actions: write # Stop the merge queue run
       pull-requests: read # restore_build_cache.py
     strategy:
       fail-fast: false
@@ -928,7 +842,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
+      actions: write # Stop the merge queue run
       pull-requests: read # restore_build_cache.py
     strategy:
       fail-fast: false
@@ -1008,11 +922,11 @@ jobs:
 
       # This shard's line counts, added up by linux-coverage.
       - name: Coverage counts
-        if: matrix.preset == 'headless-debug' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+        if: matrix.preset == 'headless-debug' && (github.event_name == 'merge_group' || github.event_name == 'schedule')
         run: bash scripts/ci/coverage.sh counts build/headless-debug "scratch/coverage/counts-${{ matrix.test_shard }}.json"
 
       - name: Upload coverage counts
-        if: matrix.preset == 'headless-debug' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+        if: matrix.preset == 'headless-debug' && (github.event_name == 'merge_group' || github.event_name == 'schedule')
         uses: actions/upload-artifact@v7
         with:
           name: coverage-counts-${{ matrix.test_shard }}
@@ -1088,16 +1002,16 @@ jobs:
 
   # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a pull
   # request changes. The job summary lists the lines they miss. Adds up the line counts of the test shards: the
-  # whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request the
+  # whole-engine coverage numbers (report only) in the merge queue and the nightly run, and in the queue the
   # changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage artifact.
   linux-coverage:
     name: Linux (headless-debug) coverage
     needs: [changes, linux-debug-tests]
-    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+    if: github.event_name == 'merge_group' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the check compares against.
+      # HEAD^1, the base the check compares against, is the queue entry ahead or main.
       - *linux-checkout
       - *linux-python
 
@@ -1110,7 +1024,7 @@ jobs:
 
       - name: Coverage
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          BASE: ${{ github.event_name == 'merge_group' && 'HEAD^1' || '' }}
           SHARDS: ${{ fromJSON(needs.changes.outputs.debug_tests).include[0].shards }}
         run: |
           shopt -s nullglob

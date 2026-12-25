@@ -5,14 +5,12 @@ Prints `windows=<json>`, `linux=<json>`, `debug_builds=<json>`, `debug_tests=<js
 need is not in its matrix at all, so no step has to skip itself; a matrix without any job is an empty value, which skips
 the whole job.
 
-  pull_request   the fast jobs: windows-debug and headless-debug (build + tests, clang-tidy in three parts) and the
-                 headless-release shipping games.
-  merge_group    everything: the pull request's jobs plus windows-release (build + tests) and the sanitizers
-  dispatch       (one build each, tested in shards). main only takes changes through the merge queue, so nothing
-  schedule       reaches main that this full set has not built and tested.
-  push           main: every job that saves a build cache entry, building without tests (the merge queue run already
-                 tested this commit).
-  schedule       also runs the Windows tests on a software Vulkan driver, in four parts (`tests with drawing`).
+  pull_request   clang-tidy on Linux, which also compiles every file.
+  merge_group    the debug build and all its tests on Windows and Linux, and the changed-line coverage.
+  push           main, after the merge: what rarely fails or takes long, so clang-tidy, windows-release (build + tests),
+                 the shipping games and the sanitizers. main-health.yml runs failed jobs once more, then reports them.
+  dispatch       all of it.
+  schedule       all of it, and the Windows tests on a software Vulkan driver, in four parts (`tests with drawing`).
 
 usage: ci_matrix.py <event name>
 """
@@ -20,10 +18,13 @@ usage: ci_matrix.py <event name>
 import json
 import sys
 
+LINUX_TIDY_PARTS = 6
 
-def tidy_parts(preset: str) -> list[dict]:
+
+def tidy_parts(preset: str, parts: int) -> list[dict]:
     return [
-        {"preset": preset, "name": f"clang-tidy {shard}/3", "tidy_shard": shard, "shards": 3} for shard in (1, 2, 3)
+        {"preset": preset, "name": f"clang-tidy {part}/{parts}", "tidy_shard": part, "shards": parts}
+        for part in range(1, parts + 1)
     ]
 
 
@@ -40,35 +41,37 @@ def matrix(jobs: list[dict]) -> str:
 
 def main() -> int:
     event = sys.argv[1]
-    full = event != "pull_request"
+    everything = event in ("workflow_dispatch", "schedule")
+    before_merge = everything or event == "merge_group"
+    after_merge = everything or event == "push"
 
-    windows = [{"preset": "windows-debug", "name": "build"}, *tidy_parts("windows-debug")]
-    linux = [
-        *tidy_parts("headless-debug"),
-        {"preset": "headless-release", "name": "shipping games"},
-    ]
-    if full:
-        windows.append({"preset": "windows-release", "name": "build"})
-
+    windows = []
+    linux = []
+    debug_builds = []
+    debug_tests = []
+    sanitizer_builds = []
+    sanitizer_tests = []
+    if event != "merge_group":
+        linux += tidy_parts("headless-debug", LINUX_TIDY_PARTS)
+    if before_merge:
+        windows.append({"preset": "windows-debug", "name": "build"})
+        tidy_caches = [f"tidy-cache-linux-headless-debug-{part}" for part in range(1, LINUX_TIDY_PARTS + 1)]
+        debug_builds.append({"preset": "headless-debug", "name": "build", "objects_from": " ".join(tidy_caches)})
+        debug_tests += test_shards("headless-debug", 8)
+    if after_merge:
+        windows += [*tidy_parts("windows-debug", 3), {"preset": "windows-release", "name": "build"}]
+        linux.append({"preset": "headless-release", "name": "shipping games"})
+        sanitizer_builds += [
+            {"preset": "headless-sanitize-address", "name": "build"},
+            {"preset": "headless-sanitize-thread", "name": "build"},
+        ]
+        # The tests start when both builds are done, so ThreadSanitizer (the longer tests) gets enough shards to end
+        # with AddressSanitizer.
+        sanitizer_tests += test_shards("headless-sanitize-address", 6) + test_shards("headless-sanitize-thread", 5)
     if event == "schedule":
         windows += [
             {**part, "name": f"tests with drawing {part['test_shard']}/4"} for part in test_shards("windows-debug", 4)
         ]
-
-    debug_builds = [{"preset": "headless-debug", "name": "build"}]
-    debug_tests = [] if event == "push" else test_shards("headless-debug", 6)
-
-    sanitizer_builds = []
-    sanitizer_tests = []
-    if full:
-        sanitizer_builds = [
-            {"preset": "headless-sanitize-address", "name": "build"},
-            {"preset": "headless-sanitize-thread", "name": "build"},
-        ]
-    if full and event != "push":
-        # The tests start when both builds are done, so ThreadSanitizer (the longer tests) gets enough shards to end
-        # with AddressSanitizer.
-        sanitizer_tests = test_shards("headless-sanitize-address", 6) + test_shards("headless-sanitize-thread", 5)
 
     print(f"windows={matrix(windows)}")
     print(f"linux={matrix(linux)}")
