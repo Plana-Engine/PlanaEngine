@@ -3,6 +3,8 @@
 // The Renderer's resource and per-frame state types and sizes: the parts of Renderer::ImplState (RendererState.h),
 // one struct per group of GPU resources.
 
+#include <bit>
+
 #include "FrameRingBuffer.h"
 #include "GpuArena.h"
 #include "RendererPassHelpers.h"
@@ -34,10 +36,15 @@ inline constexpr usize InitialMaxInstances = 4096;
 inline constexpr u32 IrradianceCubeDimension = 32;
 inline constexpr u32 PrefilterCubeMips = 5;
 inline constexpr u32 BrdfLutDimension = 128;
-inline constexpr u32 ProbeSourceMips = 4;
 inline constexpr u32 ProbeQuietFramesBeforeCapture = 3;
 inline constexpr u32 ProbeMaxFramesBetweenCaptures = 30;
 inline constexpr u32 MaxDepthPyramidLevels = 16;
+
+// Mips of a cube that light is gathered from, down to the 8 texels per face that IntegrateIrradiance (IblBake.slang)
+// sums.
+constexpr u32 LightSourceCubeMips(u32 Dimension) {
+    return static_cast<u32>(std::bit_width(Dimension / 8u));
+}
 
 struct SkyCubeSizes {
     u32 SkyDimension = 0;
