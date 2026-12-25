@@ -724,6 +724,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "audio.footsteps",
             "audio.play_sounds",
+            "water.find_contacts",
             "render_extract.particles_step"
         }
     );

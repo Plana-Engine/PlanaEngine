@@ -68,7 +68,7 @@ flowchart TD
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video
     Gameplay --> AI & Anim & Water
-    RenderExtract --> Render & Physics & Anim & Particles
+    RenderExtract --> Render & Water & Anim & Particles
     AI --> Navigation --> Physics
     Water --> Physics
     Physics & Anim --> World & Asset
@@ -104,9 +104,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana::water` | Rivers and still water: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
 | `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
@@ -195,6 +195,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **씬·프리팹·UI 파일**: 기본값과 `uuid`는 적지 않습니다.
   uuid는 이름에서 나오므로 같은 파일의 엔티티는 이름으로, 다른 파일의 엔티티나 이름이 겹치는 엔티티는 uuid로 가리킵니다.
   이름을 바꾼 엔티티에는 옛 `uuid`(`scripts/content/entity_uuid.py`의 `uuid_from_name`)를 적어 두어야 세이브와 Fast Restart가 계속 맞습니다.
+- **프리팹 변형**: 값만 조금 다른 종류(체력이나 색이 다른 적)는 프리팹을 복사하지 않고, 원본(`base_prefab`)과 다른 것만 적은 프리팹 파일로 만듭니다(`prefab_create_variant`).
+  엔티티는 원본에서의 이름으로 가리키고, 적은 필드는 통째로 바뀌며, 빼는 것은 `removed_entities`와 `removed_components`에 적습니다.
+  원본에 없는 것을 가리키면 오타와 구별할 수 없으므로 오류입니다.
+  변형은 읽을 때 온전한 프리팹으로 채워지므로 스폰, 씬, 세이브는 변형을 따로 알지 못합니다.
+  프리팹 안에 다른 프리팹을 넣거나 씬의 인스턴스마다 값을 바꾸는 기능은 없습니다: 값이 다르면 변형을 만듭니다.
 - **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `double`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `float`가 됩니다.
   셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점(`physics::NavigationGeometry`)에서 잰 `float`입니다.
 - **축** (AGENTS.md 규칙 `axis-convention`): 외부 모델은 쿠커가 한 번만 돌리고, 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
@@ -327,6 +332,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **프리팹 편집**: 프리팹은 따로 만든 편집기가 아니라 `scene_load`로 연 씬과 같은 길을 씁니다.
   둘레의 조명·바닥·카메라(`PreviewStage`)는 실행 중 생성 엔티티라 어떤 저장에도 들어가지 않습니다.
   루트의 `Transform`은 놓인 인스턴스마다 다르므로 여기서 고칠 수 없습니다.
+  변형은 원본의 부분까지 모두 보이게 열리고 다른 값만 저장되며, 변형을 깨뜨리는 원본 저장은 거절합니다.
 - **파티클 편집**: 파티클도 `scene_load`로 파일 하나만 열고, 같은 `PreviewStage` 위에서 바로 재생됩니다.
   효과는 엔티티가 아니라 파일의 값이라 변경 세트에 들어가지 않습니다: 머티리얼처럼 켠 채로 바꾸고(`particle_patch`) 저장할 때만 파일에 씁니다.
   이미터는 이름, 모듈은 종류로 가리키므로 순서가 바뀌어도 같은 값을 고칩니다.
@@ -383,6 +389,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   물에 들어간 Dynamic 강체는 따로 설정하지 않아도 콜라이더 부피와 `MassKg`로 뜨거나 가라앉으므로, 뜨는 높이는 질량으로 정합니다.
   래그돌은 콜라이더가 몸보다 가늘어 부피 대신 사람의 밀도로 뜹니다.
   안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
+- **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
+  게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
+  물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.

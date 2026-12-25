@@ -491,6 +491,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
+    EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
+    EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = GeomN;

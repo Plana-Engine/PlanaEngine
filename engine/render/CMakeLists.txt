@@ -45,6 +45,7 @@ add_library(plana_render STATIC
     src/RendererShadows.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
+    src/RendererWaterRipples.cpp
     src/SampledTexture.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp
