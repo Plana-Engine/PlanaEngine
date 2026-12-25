@@ -608,16 +608,14 @@ Pick in this order on a new branch from the main that holds A:
   agent_scene. Any other golden that moves: stop and ask. Tolerances stay.
 - Blanks in `pr/pr_bundle_b_ko.md`: @MS@, @MS_B@, @COUNT@, @TESTS@, @GOLDENS@, @CHECKS@.
 
-## Fix for A, to go up with the merge of #1141
-Bug in A, found by reading: a reflection probe capture evaluates all lights, but its face globals keep `PanelDiffuseBindless` and
-`PanelSpecularBindless` of the main view, so a face reads the traced panel shadows of the screen at unrelated pixels (only with rays).
-After #1141 `GiLookupBindless` would leak the same way (`res1141.py` clears it).
-Fix in the structure, as a commit of its own after the merge: in `RendererScene.cpp` call `FillScreenTextureGlobals` after
-`PrepareReflectionProbes`, set the GI lookup there too, move `ExposureBufferBindless` (and the fog, if captures want it) out of it, and drop
-the lines in `UploadReflectionProbeFaceGlobals` that only undo it. Test: the capture of a probe in a room with a panel light and a
-blocker is the same from two main cameras.
+## No probe capture bug in A (16:55 KST, corrects an earlier note)
+Captures draw with `PbrDoubleSidedPipeline`, whose `FragmentMain` has `ReadsScreenLight` false: it reads neither the traced panel shadows nor
+the GI lookup, even when the globals name them. A capture test gave the same light with rays and with shadow maps on the unfixed code, so it
+was dropped. The new order in the merge with #1141 (captures before `FillScreenTextureGlobals`) stays as structure; it fixes nothing visible.
+Real, older than A, and gone with #1141: a new probe at the place of a removed one is never captured (the slot keeps the old key).
+Open: the face globals keep `CameraOrthographic` of the main view, so captures under an orthographic camera use its view direction.
+GPU of A alone in its own alley, 3 runs: night 5.93 to 6.03, day 3.53 ms (`scratch/stagea`; the alley in `rays` needs B and gives 7.8).
 
 ## CI findings of A (fixed locally, not pushed)
 - ff6afcbb6: clang-tidy unchecked optional in TestScreenReflections.cpp ("Thin rough bars"). It does not know Catch's REQUIRE: use
   `test::ValueOf(...)`, also for tests of B and D. The other tests of A are fine by reading.
-- The probe capture fix goes in with the merge of #1141 (`res1141.py` makes it; test in `probe_test.txt`, not run).
