@@ -289,7 +289,7 @@ TEST_CASE("Navigation obstacles leave the floor above them connected", "[navigat
 TEST_CASE("A covered tile cannot hide the removal of another island", "[navigation][navmesh]") {
     plana::core::JobSystem Jobs;
     Jobs.Initialize(1);
-    plana::navigation::NavigationService Service;
+    plana::navigation::NavigationState Service;
     std::vector<Vec3> One;
     AddBox(One, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
     auto Both = One;
@@ -318,7 +318,7 @@ TEST_CASE(
 ) {
     plana::core::JobSystem Jobs;
     Jobs.Initialize(1);
-    plana::navigation::NavigationService Service;
+    plana::navigation::NavigationState Service;
     std::vector<Vec3> Level;
     AddBox(Level, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
     Service.Build({}, Level);
@@ -332,4 +332,22 @@ TEST_CASE(
     REQUIRE(Service.TryGetMesh());
     CHECK(Service.GetOrigin() == NewOrigin);
     CHECK(Service.GetMeshVersion() > OriginalVersion);
+}
+
+TEST_CASE("A copy made during a navigation rebuild finishes it the same way", "[navigation][navmesh][snapshot]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    plana::navigation::NavigationState Played;
+    std::vector<Vec3> Level;
+    AddBox(Level, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    Played.Build({}, Level);
+    AddBox(Level, {16.0f, -0.2f, 1.0f}, {21.0f, 0.0f, 6.0f});
+    Played.BeginRebuild({}, Level, Jobs);
+    plana::navigation::NavigationState Saved = Played;
+    Played.FinishRebuild(Jobs);
+    Saved.FinishRebuild(Jobs);
+    REQUIRE(Played.TryGetMesh());
+    CHECK(Played.TryGetMesh()->GetTileCount() == 2u);
+    CHECK(Saved.TryGetMesh() == Played.TryGetMesh());
+    CHECK(Saved.GetMeshVersion() == Played.GetMeshVersion());
 }

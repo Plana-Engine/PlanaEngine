@@ -673,6 +673,14 @@ const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& AmbientSoundRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<AmbientSoundRuntimeComponent>("When an ambient sound plays next (runtime only)")
+            .Field("WaitSec", &AmbientSoundRuntimeComponent::WaitSec)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReverbZoneComponent>("A room's reverb, heard while the active camera is inside its box")

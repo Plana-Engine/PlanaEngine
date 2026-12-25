@@ -43,7 +43,8 @@ Hold every change against these; cite rules by slug.
 - **Engine/Game Split** (`tuning-not-constants`): No gameplay, physics or balance numbers in `.cpp` (`tuning-single-source`); `engine/*` stays genre-agnostic.
   An engine feature's pull request names the later ROADMAP Stage that reuses it; if none, it belongs in the game.
 - **State Placement** (`ecs-state-placement`, why: ARCHITECTURE 3.3): State read on a later tick lives in components (large: `MarkRuntimeOnly()`), game-wide state in `world::GameResource`, never `IGameModule` members.
-  A `world::EngineService` holds only SDK handles and caches whose loss changes no result; outputs for other modules go in the owner's `*RuntimeComponent`.
+  A `world::EngineService` holds only SDK handles and caches whose loss changes no result, and systems only read it; `Writes<>` takes one with a snapshot or `OutsideSimulation` (`plana/world/EngineService.h`).
+  Outputs for other modules go in the owner's `*RuntimeComponent`.
   Link entities with `world::EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
   Use `core::Axis::*`, `GetForward()`, `core::YawForward`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.

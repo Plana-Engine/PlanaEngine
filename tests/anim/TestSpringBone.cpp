@@ -1555,7 +1555,7 @@ TEST_CASE(
     );
 
     REQUIRE(Engine.StepFrame());
-    CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Revision());
+    CHECK(Engine.GetAnimationEngine().Inspect(Engine.GetWorld())["spring_bones"]["tuning_revision"] == Revision());
 
     const u64 RevisionBeforeReload = Revision();
     WriteConfig(
@@ -1618,7 +1618,7 @@ TEST_CASE(
         for (i32 Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        OutAnimationInspect = Engine.GetAnimationEngine().Inspect();
+        OutAnimationInspect = Engine.GetAnimationEngine().Inspect(Engine.GetWorld());
         OutEntityInspect = Engine.GetAnimationEngine().InspectEntity(W, Hero);
         const u64 Hash = HashSkinningPalettes(Engine);
         Engine.Shutdown();
@@ -1877,7 +1877,10 @@ TEST_CASE(
             OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
             OutMaxSimulatedJoints = std::max(
                 OutMaxSimulatedJoints,
-                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].AsU32().value_or(0u)
+                OutEngine.GetAnimationEngine()
+                    .Inspect(OutEngine.GetWorld())["spring_bones"]["last_simulated_joints"]
+                    .AsU32()
+                    .value_or(0u)
             );
         }
     };

@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "AnimationWriteKey.h"
 #include "PlayerInputGameModule.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
@@ -222,7 +223,10 @@ TEST_CASE("Paused single steps reproduce continuous play exactly", "[runtime][si
         REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
         REQUIRE(Engine.StepFrames(WarmupFrames) == WarmupFrames);
         for (u32 Tick = 0; Tick < SteppedTicks; ++Tick) {
-            Engine.GetAnimationEngine().ResetCaches();
+            Engine.GetAnimationEngine().DropSharedCaches();
+            anim::AnimationEngine::ForgetEntityCaches(
+                anim::AnimationCacheWorld(Engine.GetWorld(), anim::AnimationWrite)
+            );
             REQUIRE(Engine.StepFrame());
         }
         CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");

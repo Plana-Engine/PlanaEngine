@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTypes.h"
@@ -18,6 +19,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
@@ -43,6 +45,25 @@ struct AnimationLodThrottleConfig {
     bool Enabled = false;
     f32 HalfRateDistanceM = 28.0f;
     f32 QuarterRateDistanceM = 55.0f;
+};
+
+struct AnimationPrepareOptions {
+    f32 DeltaSec = 0.0f;
+    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
+    AnimationLodThrottleConfig Throttle{};
+    bool WaitForAssets = false;
+};
+
+// What the animation of the whole World carries to the next tick.
+struct AnimationWorldState {
+    static constexpr std::string_view ResourceName = "AnimationWorldState";
+    using WriteKey = AnimationWriteKey;
+
+    // Stands while the simulation is paused.
+    f64 SimTimeSec = 0.0;
+    u64 StepsExecuted = 0;
+    // The assets the entity caches were made from.
+    u64 AssetManifestRevision = 0;
 };
 
 enum class AnimationStage : u8 {
@@ -96,6 +117,7 @@ using AnimationStageWorld = world::SystemWorld<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
+        AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent>>;
 using AnimationPrepareWorld = world::SystemWorld<
     world::Reads<
@@ -126,7 +148,9 @@ using AnimationPrepareWorld = world::SystemWorld<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
-        world::BoneSocketRuntimeComponent>,
+        AnimationCacheRuntimeComponent,
+        world::BoneSocketRuntimeComponent,
+        AnimationWorldState>,
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 using AnimationFinishWorld = world::SystemWorld<
@@ -155,29 +179,14 @@ using AnimationFinishWorld = world::SystemWorld<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
         SpringBoneRuntimeComponent,
+        AnimationCacheRuntimeComponent,
         world::BoneSocketRuntimeComponent,
         AnimationNotifyMessage>>;
 
 using AnimationRagdollPoseWorld = world::SystemWorld<
     world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
-    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
-
-// The animation state the next tick reads that is not on components (per-entity caches, spring time), for rewind
-// keyframes.
-class AnimationSnapshot {
-public:
-    AnimationSnapshot();
-    AnimationSnapshot(AnimationSnapshot&&) noexcept;
-    AnimationSnapshot& operator=(AnimationSnapshot&&) noexcept;
-    AnimationSnapshot(const AnimationSnapshot&) = delete;
-    AnimationSnapshot& operator=(const AnimationSnapshot&) = delete;
-    ~AnimationSnapshot();
-
-private:
-    friend class AnimationEngine;
-    struct Data;
-    std::unique_ptr<Data> Saved;
-};
+    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent, AnimationCacheRuntimeComponent>>;
+using AnimationCacheWorld = world::SystemWorld<world::Reads<>, world::Writes<AnimationCacheRuntimeComponent>>;
 
 class AnimationEngine {
 public:
@@ -191,25 +200,19 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    void ResetCaches();
-    void ResetState();
-    [[nodiscard]] AnimationSnapshot CaptureSnapshot() const;
-    void RestoreSnapshot(const AnimationSnapshot& Snapshot);
+    void DropSharedCaches();
+    static void ForgetEntityCaches(AnimationCacheWorld TargetWorld);
 
     [[nodiscard]] AnimationGraphLibrary& GetAnimationGraphs() noexcept;
     [[nodiscard]] const AnimationGraphLibrary& GetAnimationGraphs() const noexcept;
 
-    void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
-    void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
-
     void Prepare(
         AnimationPrepareWorld TargetWorld,
         asset::AssetManager& Assets,
-        f32 DeltaSec,
-        bool WaitForAssets = false
-    );
-    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
-    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
+        const AnimationPrepareOptions& Options
+    ) const;
+    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
+    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs) const;
 
     void ApplyRagdollWorldPoses(
         AnimationRagdollPoseWorld TargetWorld,
@@ -217,17 +220,17 @@ public:
         world::EntityId Entity,
         std::span<const RagdollLimbWorldPose> LimbPoses,
         bool WaitForAssets = false
-    );
+    ) const;
 
-    [[nodiscard]] core::Json Inspect() const;
-    [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
+    [[nodiscard]] core::Json Inspect(const world::World& TargetWorld) const;
+    [[nodiscard]] static core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity);
 
 private:
     [[nodiscard]] bool CanRunItems(AnimationStage Stage) const;
-    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
+    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const;
 
     struct ImplState;
-    std::unique_ptr<ImplState> Impl;
+    std::unique_ptr<const ImplState> Impl;
 };
 
 }  // namespace plana::anim
