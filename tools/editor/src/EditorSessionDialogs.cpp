@@ -10,12 +10,14 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "EntityRows.h"
 #include "plana/agent/AssetImport.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/AssetPath.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 #include "plana/world/Components.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
@@ -72,6 +74,12 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         );
         Dialog.Error.clear();
         Dialog.EditText();
+    } else if (Kind == EditorDialog::MakePrefabVariant) {
+        std::string_view Name = FileName(VariantBase);
+        Name.remove_suffix(core::PrefabFileSuffix.size());
+        Dialog.Text = std::format("{}://prefabs/{}_variant{}", GetNewFileMount(), Name, core::PrefabFileSuffix);
+        Dialog.Error.clear();
+        Dialog.EditText();
     } else if (Dialog.IsSearch()) {
         Dialog.SetChoices(
             Kind == EditorDialog::SearchCommands  ? ListCommandChoices()
@@ -111,6 +119,36 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
     }
     Editor.Selection.Set(World.FindEntityByUuid(Id));
     Editor.StatusBanner = Editor.Translate("editor.status.made_prefab", {{"path", Dialog.Text}});
+}
+
+std::string EditorSession::ImplState::FindVariantBase() const {
+    const runtime::Runtime& Engine = *Editor.RuntimePtr;
+    if (const auto Instance = world::FindPrefabInstanceOf(Engine.GetWorld(), Editor.Selection.GetActive())) {
+        return Instance->Prefab.GetPath();
+    }
+    return Engine.FindOpenPrefabRoot().IsValid() ? Engine.GetLoadedScenePath() : std::string();
+}
+
+void EditorSession::ImplState::OpenVariantDialog() {
+    VariantBase = FindVariantBase();
+    if (VariantBase.empty()) {
+        Editor.StatusBanner = Editor.Translate("editor.status.select_instance");
+        return;
+    }
+    OpenDialog(EditorDialog::MakePrefabVariant);
+}
+
+void EditorSession::ImplState::MakePrefabVariant() {
+    const core::Json Params{{"base", VariantBase}, {"path", Dialog.Text}};
+    if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("prefab_create_variant", Params); !Made) {
+        Dialog.Error = Made.error().Message;
+        Dialog.Kind = EditorDialog::MakePrefabVariant;
+        return;
+    }
+    Editor.StatusBanner = Editor.Translate("editor.status.made_prefab", {{"path", Dialog.Text}});
+    if (ContentBrowser != nullptr) {
+        ContentBrowser->OpenFileWindow(Dialog.Text);
+    }
 }
 
 void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
@@ -391,6 +429,18 @@ void EditorSession::ImplState::UpdateDialog() {
             State.Confirm = Editor.Translate("editor.dialog.make");
             State.ConfirmDisabled = Dialog.Text.empty();
             break;
+        case EditorDialog::MakePrefabVariant:
+            State.Title = Editor.Translate("editor.dialog.make_variant");
+            Line(Editor.Translate("editor.dialog.make_variant_as", {{"name", FileName(VariantBase)}}));
+            State.ShowField = true;
+            Line(Editor.Translate("editor.dialog.make_variant_note"), "editor_muted");
+            Line(Editor.Translate("editor.dialog.make_variant_rest"), "editor_muted");
+            if (!Dialog.Error.empty()) {
+                Line(Dialog.Error, "editor_error");
+            }
+            State.Confirm = Editor.Translate("editor.dialog.make");
+            State.ConfirmDisabled = Dialog.Text.empty();
+            break;
         case EditorDialog::Rename:
             State.Title = Editor.Translate("editor.dialog.rename_entity");
             Line(Editor.Translate("editor.dialog.new_name"));
@@ -469,6 +519,9 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::MakePrefab:
             MakePrefabOfSelected();
             break;
+        case EditorDialog::MakePrefabVariant:
+            MakePrefabVariant();
+            break;
         case EditorDialog::SavePath:
             if (const core::Result<void> Saved = SaveSceneAs(Dialog.Text); !Saved) {
                 Dialog.Error = Saved.error().Message;
@@ -502,7 +555,8 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     }
     const auto ConfirmIfAllowed = [this] {
         const bool NeedsText = Dialog.Kind == EditorDialog::SavePath || Dialog.Kind == EditorDialog::Rename ||
-            Dialog.Kind == EditorDialog::Import || Dialog.Kind == EditorDialog::MakePrefab;
+            Dialog.Kind == EditorDialog::Import || Dialog.Kind == EditorDialog::MakePrefab ||
+            Dialog.Kind == EditorDialog::MakePrefabVariant;
         const bool CanImport = Dialog.Kind != EditorDialog::Import ||
             (!ImportConfirmed && FindImportKind(ImportQueue.front()).has_value());
         if (Dialog.IsSearch() && !Dialog.HasMatches() && !CanLoadScene()) {

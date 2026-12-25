@@ -68,6 +68,7 @@ enum class EditorDialog : u8 {
     Rename,
     Import,
     MakePrefab,
+    MakePrefabVariant,
     Recover,
     AddComponent,
     SearchCommands,

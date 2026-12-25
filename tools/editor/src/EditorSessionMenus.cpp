@@ -115,6 +115,13 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
                     OpenForSelected(EditorDialog::MakePrefab);
                 },
         },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.make_prefab_variant"},
+            .Run =
+                [this] {
+                    OpenVariantDialog();
+                },
+        },
         CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
         CommandRow("editor.panel.project_settings", ShortcutCommand::OpenProjectSettings),
     };
