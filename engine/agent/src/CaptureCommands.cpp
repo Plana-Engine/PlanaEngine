@@ -12,9 +12,9 @@
 #include <utility>
 #include <vector>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
+#include "EditorCommandGroups.h"
 #include "ImageSheet.h"
-#include "Mp4Metadata.h"
 #include "RecordingMetadata.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
@@ -22,9 +22,15 @@
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/EntityBounds.h"
@@ -38,6 +44,9 @@
 namespace plana::agent {
 
 namespace {
+
+constexpr const char* CapturePathHelp = "A capture PNG or a recording's .mp4 or .png, e.g. 'capture/<name>.png'";
+constexpr const char* AtSecHelp = "Recordings only: the moment this many seconds into the video (default: its end)";
 
 std::string EncodeBase64(const std::vector<u8>& Bytes) {
     static constexpr std::string_view Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -318,6 +327,135 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
     return Restored;
 }
 
+struct CaptureViewParams {
+    core::WorldPosition64 Position;
+    core::WorldPosition64 LookAt;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureViewParams>()
+                                                           .Field("Position", &CaptureViewParams::Position)
+                                                           .Required()
+                                                           .Describe("World position to look from")
+                                                           .Field("LookAt", &CaptureViewParams::LookAt)
+                                                           .Required()
+                                                           .Describe("World position at the center of the image")
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+struct RenderCaptureParams {
+    std::string Path;
+    bool IncludeBase64 = false;
+    std::optional<std::string> VisualizationMode;
+    std::optional<CaptureViewParams> View;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<RenderCaptureParams>()
+                .Field("Path", &RenderCaptureParams::Path)
+                .Describe("PNG to write, e.g. 'capture/<name>.png'")
+                .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
+                .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
+                .Field("View", &RenderCaptureParams::View)
+                .Describe(
+                    "Take this one capture from here without moving any camera (default: the active camera). Leaves "
+                    "out "
+                    "the "
+                    "game's UI and depth of field; the field of view stays the active camera's"
+                )
+                .Build();
+        return Descriptor;
+    }
+};
+
+struct RenderTurnaroundParams {
+    std::string Path;
+    std::string Uuid;
+    std::optional<std::string> VisualizationMode;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<RenderTurnaroundParams>()
+                .Field("Path", &RenderTurnaroundParams::Path)
+                .Required()
+                .Describe("PNG to write, e.g. 'capture/<name>.png'")
+                .Field("Uuid", &RenderTurnaroundParams::Uuid)
+                .Describe("The entity to look at, with its children; empty is the open prefab")
+                .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
+                .Describe("As in render_capture, e.g. WorldNormal or Roughness")
+                .Build();
+        return Descriptor;
+    }
+};
+
+struct RenderRecordParams {
+    std::string Path;
+    f64 DurationSec = 3.0;
+    u32 FramesPerSec = 30;
+    u32 Stills = 8;
+    std::optional<CaptureViewParams> View;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<RenderRecordParams>()
+                .Field("Path", &RenderRecordParams::Path)
+                .Required()
+                .Describe(
+                    "'capture/<name>.png' for the sheet of stills alone, 'capture/<name>.mp4' for a video too (its "
+                    "sheet "
+                    "is <name>.png beside it)"
+                )
+                .Field("DurationSec", &RenderRecordParams::DurationSec)
+                .Range(0.01, static_cast<f64>(MaxRecordingSec))
+                .Field("FramesPerSec", &RenderRecordParams::FramesPerSec)
+                .Range(10.0, 60.0)
+                .Field("Stills", &RenderRecordParams::Stills)
+                .Range(1.0, 16.0)
+                .Describe("Images on the sheet, spread evenly over the time, left to right and then down")
+                .Field("View", &RenderRecordParams::View)
+                .Describe("Look from here for the whole recording (default: what the viewport shows)")
+                .Build();
+        return Descriptor;
+    }
+};
+
+struct CaptureReadParams {
+    std::string Path;
+    std::optional<f64> AtSec;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>()
+                                                           .Field("Path", &CaptureReadParams::Path)
+                                                           .Required()
+                                                           .Describe(CapturePathHelp)
+                                                           .Field("AtSec", &CaptureReadParams::AtSec)
+                                                           .AtLeast(0.0)
+                                                           .Describe(AtSecHelp)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+struct CaptureRestoreParams {
+    std::string Path;
+    std::optional<f64> AtSec;
+    bool LoadScene = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>()
+                                                           .Field("Path", &CaptureRestoreParams::Path)
+                                                           .Required()
+                                                           .Describe(CapturePathHelp)
+                                                           .Field("AtSec", &CaptureRestoreParams::AtSec)
+                                                           .AtLeast(0.0)
+                                                           .Describe(AtSecHelp)
+                                                           .Field("LoadScene", &CaptureRestoreParams::LoadScene)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 [[nodiscard]] core::Result<world::TransformComponent> MakeViewPose(const CaptureViewParams& View) {
     constexpr f64 MinLookDistanceM = 1e-3;
     if (glm::length(View.LookAt.OffsetFrom(View.Position)) < MinLookDistanceM) {
@@ -410,8 +548,6 @@ constexpr std::array<TurnaroundView, 6> TurnaroundViews{{
     {.Name = "top", .Side = {0.0f, 1.0f, -0.01f}},
 }};
 constexpr u32 MaxTurnaroundCellPixels = 512;
-constexpr const char* CapturePathHelp = "A capture PNG or a recording's .mp4 or .png, e.g. 'capture/<name>.png'";
-constexpr const char* AtSecHelp = "Recordings only: the moment this many seconds into the video (default: its end)";
 
 // The middle square of Source.
 void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 Index, render::ImageRgba8& Sheet) {
@@ -468,107 +604,8 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
     return Entity;
 }
 
-}  // namespace
-
-const core::TypeDescriptor& RenderTurnaroundParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RenderTurnaroundParams>()
-            .Field("Path", &RenderTurnaroundParams::Path)
-            .Required()
-            .Describe("PNG to write, e.g. 'capture/<name>.png'")
-            .Field("Uuid", &RenderTurnaroundParams::Uuid)
-            .Describe("The entity to look at, with its children; empty is the open prefab")
-            .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
-            .Describe("As in render_capture, e.g. WorldNormal or Roughness")
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& RenderRecordParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RenderRecordParams>()
-            .Field("Path", &RenderRecordParams::Path)
-            .Required()
-            .Describe(
-                "'capture/<name>.png' for the sheet of stills alone, 'capture/<name>.mp4' for a video too (its sheet "
-                "is <name>.png beside it)"
-            )
-            .Field("DurationSec", &RenderRecordParams::DurationSec)
-            .Range(0.01, static_cast<f64>(MaxRecordingSec))
-            .Field("FramesPerSec", &RenderRecordParams::FramesPerSec)
-            .Range(10.0, 60.0)
-            .Field("Stills", &RenderRecordParams::Stills)
-            .Range(1.0, 16.0)
-            .Describe("Images on the sheet, spread evenly over the time, left to right and then down")
-            .Field("View", &RenderRecordParams::View)
-            .Describe("Look from here for the whole recording (default: what the viewport shows)")
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& CaptureViewParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureViewParams>()
-                                                       .Field("Position", &CaptureViewParams::Position)
-                                                       .Required()
-                                                       .Describe("World position to look from")
-                                                       .Field("LookAt", &CaptureViewParams::LookAt)
-                                                       .Required()
-                                                       .Describe("World position at the center of the image")
-                                                       .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RenderCaptureParams>()
-            .Field("Path", &RenderCaptureParams::Path)
-            .Describe("PNG to write, e.g. 'capture/<name>.png'")
-            .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
-            .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
-            .Field("View", &RenderCaptureParams::View)
-            .Describe(
-                "Take this one capture from here without moving any camera (default: the active camera). Leaves out "
-                "the "
-                "game's UI and depth of field; the field of view stays the active camera's"
-            )
-            .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& CaptureReadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>()
-                                                       .Field("Path", &CaptureReadParams::Path)
-                                                       .Required()
-                                                       .Describe(CapturePathHelp)
-                                                       .Field("AtSec", &CaptureReadParams::AtSec)
-                                                       .AtLeast(0.0)
-                                                       .Describe(AtSecHelp)
-                                                       .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>()
-                                                       .Field("Path", &CaptureRestoreParams::Path)
-                                                       .Required()
-                                                       .Describe(CapturePathHelp)
-                                                       .Field("AtSec", &CaptureRestoreParams::AtSec)
-                                                       .AtLeast(0.0)
-                                                       .Describe(AtSecHelp)
-                                                       .Field("LoadScene", &CaptureRestoreParams::LoadScene)
-                                                       .Build();
-    return Descriptor;
-}
-
-const core::TypeDescriptor& PerformanceInspectParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerformanceInspectParams>()
-                                                       .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
-                                                       .Field("TopSystems", &PerformanceInspectParams::TopSystems)
-                                                       .Build();
-    return Descriptor;
-}
-
-core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const RenderCaptureParams& Params) {
+core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, const RenderCaptureParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     if (!TargetRuntime.IsGraphicsActive()) {
         return core::Fail(
             core::ErrorCode::Unsupported,
@@ -633,7 +670,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
     return Response;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const RenderTurnaroundParams& Params) {
+core::Result<core::Json> HandleRenderTurnaround(EditorCommandRegistry& Commands, const RenderTurnaroundParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     if (!TargetRuntime.IsGraphicsActive()) {
         return core::Fail(
             core::ErrorCode::Unsupported,
@@ -713,28 +751,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
     };
 }
 
-core::Result<void> EditorCommandRegistry::StartRecording(const std::string& OutputPath, SceneRecording Wanted) {
-    const std::filesystem::path Asked(OutputPath);
-    const bool Video = core::ToLowerAscii(Asked.extension().string()) == ".mp4";
-    core::Result<std::string> SheetPath = ResolveAgentCapturePngPath(
-        TargetRuntime,
-        Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
-    );
-    if (!SheetPath) {
-        return core::Fail(std::move(SheetPath).error().WithContext("path (.png or .mp4)"));
-    }
-    Wanted.SheetPath = *SheetPath;
-    if (Video) {
-        Wanted.VideoPath = platform::PathToUtf8(platform::Utf8ToPath(*SheetPath).replace_extension(".mp4"));
-    }
-    core::Result<void> Started = Recorder->Start(Wanted);
-    if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
-        TargetRuntime.RestartParticleEffects();
-    }
-    return Started;
-}
-
-core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderRecordParams& Params) {
+core::Result<core::Json> HandleRenderRecord(EditorCommandRegistry& Commands, const RenderRecordParams& Params) {
     SceneRecording Wanted{
         .FramesPerSec = Params.FramesPerSec,
         .FrameCount = std::max(
@@ -750,30 +767,30 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderR
         }
         Wanted.View = *Pose;
     }
-    if (core::Result<void> Started = StartRecording(Params.Path, std::move(Wanted)); !Started) {
+    if (core::Result<void> Started = Commands.StartRecording(Params.Path, std::move(Wanted)); !Started) {
         return core::Fail(std::move(Started).error());
     }
-    while (Recorder->GetPhase() == SceneRecorderPhase::Recording) {
-        core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+    while (Commands.GetRecorder().GetPhase() == SceneRecorderPhase::Recording) {
+        core::Result<runtime::FrameEnd> Ended = Commands.GetRuntime().StepFrame();
         if (!Ended) {
-            Recorder->Cancel();
+            Commands.GetRecorder().Cancel();
             return core::Fail(std::move(Ended).error().WithContext("recording"));
         }
         if (*Ended == runtime::FrameEnd::Quit) {
-            Recorder->Cancel();
-        } else if (TargetRuntime.GetPlatform().GetWindowWidth() == 0u) {
-            Recorder->Cancel();
+            Commands.GetRecorder().Cancel();
+        } else if (Commands.GetRuntime().GetPlatform().GetWindowWidth() == 0u) {
+            Commands.GetRecorder().Cancel();
             return core::Fail(core::ErrorCode::Cancelled, "the window was minimized, so there is nothing to record");
         }
     }
-    while (!Recorder->Poll()) {
+    while (!Commands.GetRecorder().Poll()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    return Recorder->GetResult();
+    return Commands.GetRecorder().GetResult();
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureReadParams& Params) {
-    core::Result<core::Json> Metadata = ReadCaptureMetadata(Params.Path, Params.AtSec);
+core::Result<core::Json> HandleCaptureRead(EditorCommandRegistry& Commands, const CaptureReadParams& Params) {
+    core::Result<core::Json> Metadata = ReadCaptureMetadata(Commands.GetRuntime(), Params.Path, Params.AtSec);
     if (!Metadata) {
         return core::Fail(std::move(Metadata).error());
     }
@@ -781,8 +798,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureR
     return core::Json{{"metadata", std::move(Metadata).value()}};
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const CaptureRestoreParams& Params) {
-    core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Params.Path, Params.AtSec);
+core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, const CaptureRestoreParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Commands.GetRuntime(), Params.Path, Params.AtSec);
     if (!ReadMetadata) {
         return core::Fail(std::move(ReadMetadata).error());
     }
@@ -823,42 +841,79 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const Captu
     return Response;
 }
 
-core::Result<core::Json> EditorCommandRegistry::ReadCaptureMetadata(const std::string& Path, std::optional<f64> AtSec) {
-    const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
-    if (!Physical) {
-        return core::Fail(Physical.error());
+}  // namespace
+
+core::Result<void> EditorCommandRegistry::StartRecording(const std::string& OutputPath, SceneRecording Wanted) {
+    const std::filesystem::path Asked(OutputPath);
+    const bool Video = core::ToLowerAscii(Asked.extension().string()) == ".mp4";
+    core::Result<std::string> SheetPath = ResolveAgentCapturePngPath(
+        TargetRuntime,
+        Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
+    );
+    if (!SheetPath) {
+        return core::Fail(std::move(SheetPath).error().WithContext("path (.png or .mp4)"));
     }
-    const std::filesystem::path File = platform::Utf8ToPath(*Physical);
-    const bool Video = core::ToLowerAscii(File.extension().string()) == ".mp4";
-    const core::Result<std::string> Text = Video ? ReadMp4CaptureMetadata(File) : render::ReadPngCaptureMetadata(File);
-    if (!Text) {
-        return core::Fail(
-            Text.error().Code,
-            std::format(
-                "'{}' has no '{}' capture metadata ({}); only images and videos the engine saved carry it",
-                Path,
-                render::CaptureMetadataPngKey,
-                Text.error().Message
-            )
-        );
+    Wanted.SheetPath = *SheetPath;
+    if (Video) {
+        Wanted.VideoPath = platform::PathToUtf8(platform::Utf8ToPath(*SheetPath).replace_extension(".mp4"));
     }
-    core::Json Metadata = core::Json::Parse(*Text).value_or(core::Json());
-    if (!Metadata.IsObject()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("'{}' capture metadata is not a JSON object", Path)
-        );
+    core::Result<void> Started = Recorder->Start(Wanted);
+    if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
+        TargetRuntime.RestartParticleEffects();
     }
-    if (AtSec.has_value()) {
-        return SelectRecordedMoment(std::move(Metadata), *AtSec);
-    }
-    return Metadata;
+    return Started;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandlePerformanceSnapshot(const PerformanceInspectParams& Params) {
-    return TargetRuntime.CapturePerformanceSnapshot(
-        runtime::PerformanceSnapshotOptions{.ResetPeaks = Params.ResetPeaks, .TopSystems = Params.TopSystems}
-    );
+std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
+    return {
+        MakeCommand<EditorCommandKind::Control, &HandleRenderCapture>(
+            "render_capture",
+            "Render the current scene offscreen and save PNG; capture_compare shows what changed between two of them. "
+            "Paths are logical VFS paths only: write PNGs under "
+            "'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+            "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
+            "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
+            "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
+            "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
+            "world_query include_resources: render visualization_mode description). To keep a mode on, "
+            "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleRenderTurnaround>(
+            "render_turnaround",
+            "See an entity (with its children) or the open prefab from every side in one PNG: a 3x2 sheet framed "
+            "to fit it, quarter / front / right on top, back / left / top below, always from the same places so "
+            "two sheets compare before and after an edit. Moves no camera. Uses the scene's own light; other "
+            "entities may stand in the way (a prefab open by itself has none). A closer look from one side is "
+            "render_capture with view: this result's position and look_at"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleRenderRecord>(
+            "render_record",
+            "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
+            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg; no "
+            "sound). The game runs on at its exact speed however slowly the frames draw, and pauses again if it was "
+            "paused. An effect open by itself starts from its first frame, so two recordings compare"
+        ),
+        MakeCommand<EditorCommandKind::Query, &HandleCaptureRead>(
+            "capture_read",
+            "Read the reproduction info inside an engine capture PNG (render_capture, the PrtScr key or the "
+            "Editor's capture button): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
+            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). A recording "
+            "(render_record or the Editor's record button) also has the input, the log and, every tenth of a "
+            "second, the camera, the game time, the frame time and where the moving entities were: start here "
+            "when a person shows a bug in a video, then at_sec for the moment it happens and replay_play for "
+            "the same play again. path is a logical VFS path such as 'capture/<name>.png'"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleCaptureRestore>(
+            "capture_restore",
+            "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
+            "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
+            "(paused) and moves the camera there; then render_capture shows the same view. Live only "
+            "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
+            "material_patch / unsaved entity edits are only reported in warnings. A picture taken through the "
+            "Editor's own camera needs render_capture with view = drawn_view of the reply. Check same_commit "
+            "and same_config in the reply before comparing pixels"
+        ),
+    };
 }
 
 }  // namespace plana::agent

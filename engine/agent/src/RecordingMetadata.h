@@ -1,6 +1,8 @@
 #pragma once
 
 #include <map>
+#include <optional>
+#include <string>
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -42,6 +44,12 @@ private:
     u32 Frames = 0;
 };
 
+// What an image or video the engine saved says about itself; for a recording, as SelectRecordedMoment gives it.
+[[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(
+    const runtime::Runtime& Engine,
+    const std::string& Path,
+    std::optional<f64> AtSec = std::nullopt
+);
 // The metadata as it was AtSec into the recording: the camera, game time and frame times of the nearest moment, and
 // where every entity that moves during the recording was.
 [[nodiscard]] core::Result<core::Json> SelectRecordedMoment(core::Json Metadata, f64 AtSec);

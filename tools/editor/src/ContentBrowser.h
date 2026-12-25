@@ -5,10 +5,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "FileWindow.h"
+#include "ShellPanel.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
@@ -31,6 +34,32 @@ namespace plana::editor {
 
 class EditorShell;
 
+// One Content Browser tile: the prefab's path (dragged, shown as tooltip), its name, the texture name of its
+// thumbnail once rendered (UiWorld::SetTexture) and the mark shown until then ("?", "...").
+struct EditorContentItem {
+    std::string Path;
+    std::string Label;
+    std::string Texture;
+    std::string Mark;
+    // String key of what the file is and the panel style of its color strip.
+    std::string Kind = "editor.asset.prefab";
+    std::string KindStyle = "editor_asset_prefab";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EditorContentResource {
+    static constexpr std::string_view ResourceName = "EditorContent";
+
+    std::vector<EditorContentItem> Tiles;
+    // String key of the line shown when no prefab is listed.
+    std::string Note = "editor.field.empty";
+    std::string Status;
+    bool ShowEngine = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead when it hits nothing; nothing
 // without a renderer. Dropped prefabs and the Create menu's entities go there.
 [[nodiscard]] std::optional<core::WorldPosition64> FindViewportPoint(
@@ -43,6 +72,8 @@ class EditorShell;
 // name, path as tooltip) that a person drags onto the 3D Viewport to spawn it there.
 class ContentBrowserPanel {
 public:
+    [[nodiscard]] static ShellPanel DescribePanel();
+
     ContentBrowserPanel(
         agent::EditorCommandRegistry& InCommands,
         rhi::SamplerHandle InThumbnailSampler,

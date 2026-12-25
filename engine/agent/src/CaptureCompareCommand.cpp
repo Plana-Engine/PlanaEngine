@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdlib>
 #include <format>
 #include <optional>
@@ -10,7 +9,9 @@
 #include <utility>
 #include <vector>
 
-#include "AgentToolParams.h"
+#include "CommandTargets.h"
+#include "EditorCommandGroups.h"
+#include "RecordingMetadata.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -19,6 +20,7 @@
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace plana::agent {
 
@@ -266,35 +268,39 @@ struct ComparisonSheet {
     return core::Json{{"x", Rect.X}, {"y", Rect.Y}, {"width", Rect.Width}, {"height", Rect.Height}};
 }
 
-}  // namespace
+struct CaptureCompareParams {
+    std::string Before;
+    std::string After;
+    std::string Path;
 
-const core::TypeDescriptor& CaptureCompareParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureCompareParams>()
-                                                       .Field("Before", &CaptureCompareParams::Before)
-                                                       .Required()
-                                                       .Describe("A render_capture PNG from before the edit")
-                                                       .Field("After", &CaptureCompareParams::After)
-                                                       .Required()
-                                                       .Describe("A render_capture PNG from after it")
-                                                       .Field("Path", &CaptureCompareParams::Path)
-                                                       .Required()
-                                                       .Describe("PNG to write, e.g. 'capture/<name>.png'")
-                                                       .Build();
-    return Descriptor;
-}
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureCompareParams>()
+                                                           .Field("Before", &CaptureCompareParams::Before)
+                                                           .Required()
+                                                           .Describe("A render_capture PNG from before the edit")
+                                                           .Field("After", &CaptureCompareParams::After)
+                                                           .Required()
+                                                           .Describe("A render_capture PNG from after it")
+                                                           .Field("Path", &CaptureCompareParams::Path)
+                                                           .Required()
+                                                           .Describe("PNG to write, e.g. 'capture/<name>.png'")
+                                                           .Build();
+        return Descriptor;
+    }
+};
 
-core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const CaptureCompareParams& Params) {
+core::Result<core::Json> HandleCaptureCompare(EditorCommandRegistry& Commands, const CaptureCompareParams& Params) {
     struct Capture {
         std::string PhysicalPath;
         core::Json Metadata;
         render::ImageRgba8 Image;
     };
-    const auto Load = [this](const std::string& Path) -> core::Result<Capture> {
-        core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
+    const auto Load = [&Commands](const std::string& Path) -> core::Result<Capture> {
+        core::Result<std::string> Physical = ResolveAgentReadPath(Commands.GetRuntime(), Path);
         if (!Physical) {
             return core::Fail(std::move(Physical).error());
         }
-        core::Result<core::Json> Metadata = ReadCaptureMetadata(Path);
+        core::Result<core::Json> Metadata = ReadCaptureMetadata(Commands.GetRuntime(), Path);
         if (!Metadata) {
             return core::Fail(std::move(Metadata).error());
         }
@@ -316,7 +322,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
     if (!After) {
         return core::Fail(After.error());
     }
-    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.Path);
+    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(Commands.GetRuntime(), Params.Path);
     if (!OutputPath) {
         return core::Fail(OutputPath.error());
     }
@@ -373,6 +379,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
         );
     }
     return Response;
+}
+
+}  // namespace
+
+std::vector<EditorCommand> ListCaptureCompareCommands(const world::World&) {
+    return {
+        MakeCommand<EditorCommandKind::Control, &HandleCaptureCompare>(
+            "capture_compare",
+            "See what an edit changed: writes one PNG with the changed part of two render_capture PNGs, before, after "
+            "and difference (4x, red = changed). Refuses captures that differ in more than the edit (scene, game "
+            "time, camera, image size, visualization mode) and says how to take 'after' again. To judge an edit, look "
+            "at the PNG; the numbers only say how much changed, not whether it is better"
+        ),
+    };
 }
 
 }  // namespace plana::agent
