@@ -724,8 +724,9 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
     const water::WaterService& Water = Context.ActiveWorld.GetResource<water::WaterService>();
     EachVisible<water::SeaComponent>(
         Context,
-        [&](world::EntityId Entity, const world::GlobalTransformComponent& TickTransform, const water::SeaComponent& Sea
-        ) {
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const water::SeaComponent& Sea) {
             const water::SeaSurface* const Surface = Water.FindSeaSurface(Entity);
             if (Context.Scene.Sea || Surface == nullptr || !Sea.Material.IsSet()) {
                 return;

@@ -165,17 +165,19 @@ if(NOT PLANA_SHIPPING)
         "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
-# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
+# Decals, textures, materials, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
 # light profiles and the Editor's images: the key is the path in content/ without the extension.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
+    "${CMAKE_SOURCE_DIR}/content/textures/*/*.png"
+    "${CMAKE_SOURCE_DIR}/content/materials/*/*.material.json"
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
 )
 foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)
-    string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
+    string(REGEX REPLACE "(\\.material)?\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
     _plana_cook_engine_asset("${_plana_file}" "${_plana_key}")
 endforeach()
 

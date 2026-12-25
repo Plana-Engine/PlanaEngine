@@ -80,3 +80,16 @@ TEST_CASE("Slope and velocity of the sea belong to the surface that moves", "[wa
     }
     CHECK(LargestError < 0.06);
 }
+
+TEST_CASE("Folded crests leave foam that fades", "[water]") {
+    water::SeaWavePatch Crest{.SizeM = 1.0f, .Points = {{.Fold = 0.4f}, {.Fold = 1.0f}}};
+    Crest.AddFoam(nullptr, 0.0f);
+    CHECK(Crest.Points[0].Foam == 1.0f);
+    CHECK(Crest.Points[1].Foam == 0.0f);
+
+    water::SeaWavePatch Later{.SizeM = 1.0f, .Points = {{.Fold = 1.0f}, {.Fold = 1.0f}}};
+    Later.AddFoam(&Crest, 1.0f);
+    CHECK(Later.Points[0].Foam > 0.3f);
+    CHECK(Later.Points[0].Foam < 0.9f);
+    CHECK(Later.Points[1].Foam == 0.0f);
+}

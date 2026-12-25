@@ -70,12 +70,7 @@ public:
     [[nodiscard]] const asset::WaterFlowMap* FindFlow(const core::WaterFlowPath& Flow) const;
 
     // Works out the waves of a sea at a time, unless they are here already.
-    void MoveSea(
-        world::EntityId Entity,
-        const SeaComponent& Sea,
-        const world::FixedTime& Time,
-        core::JobSystem& Jobs
-    );
+    void MoveSea(world::EntityId Entity, const SeaComponent& Sea, const world::FixedTime& Time, core::JobSystem& Jobs);
     void ForgetSeasExcept(std::span<const world::EntityId> Entities);
     // nullptr until the sea has moved once.
     [[nodiscard]] const SeaSurface* FindSeaSurface(world::EntityId Entity) const;

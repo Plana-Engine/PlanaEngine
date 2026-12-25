@@ -103,8 +103,10 @@ public struct WaterSurface {
         const float ShoreLine = 1.0 - smoothstep(0.0, 0.06, Below.DepthM);
         const float Churn = saturate((Foam + ShoreLine * 0.2 + smoothstep(0.35, 1.1, length(Wake)) * 0.75) *
                                      lerp(0.55, 1.35, Wide.b));
-        const float Web = smoothstep(1.0 - Churn * 0.92, 1.22 - Churn * 0.55, Near.r * 0.7 + Near.b * 0.36);
-        const float Dense = smoothstep(0.66, 1.2, Churn + (Near.r - 0.45) * 0.55);
+        // Fresh foam is dense; as it thins, holes open until only a web is left.
+        const float Bubbles = Near.r * 0.5 + Wide.r * 0.3 + Wide.b * 0.2;
+        const float Web = smoothstep(0.98 - Churn * 0.75, 1.25 - Churn * 0.55, Bubbles + 0.12) * smoothstep(0.0, 0.5, Churn);
+        const float Dense = smoothstep(0.75, 1.3, Churn + (Bubbles - 0.45) * 0.8);
         const float FoamCover = saturate(max(Web, Dense * 0.94)) * smoothstep(0.0, 0.05, Churn);
 
         const float Fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(Normal, View)), 5.0);

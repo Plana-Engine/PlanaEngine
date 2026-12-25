@@ -288,9 +288,9 @@ SeaWavePatch SeaWaves::Simulate(usize PatchIndex, f64 TimeSec) const {
 }
 
 void SeaWavePatch::AddFoam(const SeaWavePatch* Earlier, f32 PassedSec) {
-    constexpr f32 WhiteBelowFold = 0.52f;
-    constexpr f32 WhitePerFold = 2.6f;
-    constexpr f32 FoamLifeSec = 2.2f;
+    constexpr f32 WhiteBelowFold = 0.80f;
+    constexpr f32 WhitePerFold = 6.0f;
+    constexpr f32 FoamLifeSec = 4.0f;
     const f32 Kept = std::exp(-PassedSec / FoamLifeSec);
     for (usize Index = 0; Index < Points.size(); ++Index) {
         const f32 New = std::clamp((WhiteBelowFold - Points[Index].Fold) * WhitePerFold, 0.0f, 1.0f);

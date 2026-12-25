@@ -186,10 +186,13 @@ void WaterService::MoveSea(
     Jobs.Wait(Jobs.DispatchBatch(SeaSurface::PatchCount, [&Moving, TimeSec, PassedSec](u32 Patch) {
         SeaWavePatch& Waves = Moving.Surface.Patches[Patch];
         Waves = Moving.Waves.Simulate(Patch, TimeSec);
-        Waves.AddFoam(
-            Moving.TickBefore ? &Moving.TickBefore->Patches[Patch] : nullptr,
-            static_cast<f32>(PassedSec)
-        );
+        constexpr u32 PatchesThatBreak = 2;  // the waves of the finest one are too short to leave foam
+        if (Patch < PatchesThatBreak) {
+            Waves.AddFoam(
+                Moving.TickBefore ? &Moving.TickBefore->Patches[Patch] : nullptr,
+                static_cast<f32>(PassedSec)
+            );
+        }
     }));
 }
 

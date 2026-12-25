@@ -1,0 +1,2 @@
+foam_pattern.png: made for this engine by code, no outside source. Red: web of foam, green: its light and shade,
+blue: noise, alpha: caustics.
