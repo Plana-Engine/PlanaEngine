@@ -71,6 +71,7 @@ constexpr usize HairAJoint = 2;
 constexpr usize HairDJoint = 5;
 constexpr usize RibAJoint = 6;
 constexpr usize RibCJoint = 8;
+constexpr usize LegJoint = 9;
 
 [[nodiscard]] asset::SkeletonAssetData BuildTestSkeleton() {
     asset::SkeletonAssetData Skeleton{};
@@ -84,6 +85,7 @@ constexpr usize RibCJoint = 8;
     AddJoint(Skeleton, "RibA", 1, core::Vec3{0.1f, 0.0f, 0.0f});
     AddJoint(Skeleton, "RibB", 6, core::Vec3{0.15f, 0.0f, 0.0f});
     AddJoint(Skeleton, "RibC", 7, core::Vec3{0.15f, 0.0f, 0.0f});
+    AddJoint(Skeleton, "Leg", 0, core::Vec3{0.0f, 1.45f, -0.35f});
     FinalizeInverseBinds(Skeleton);
     return Skeleton;
 }
@@ -1183,6 +1185,30 @@ TEST_CASE("A strand moves along with a body part that comes closer than in the b
     INFO("distance " << Left << " -> " << Following);
     CHECK(Left < Radius - 0.02f);
     CHECK(Following > Radius - 0.005f);
+}
+
+TEST_CASE("Linked strands stay together when a leg comes close to one of them", "[anim][springbone]") {
+    asset::SpringBoneSetDescription Description{};
+    Description.Springs.push_back(MakeHairSpring(1.0f, 0.0f, 0.5f));
+    Description.Springs.push_back(MakeRibbonSpring(1.0f, 0.0f, 0.5f, 0.0f));
+    Description.Springs[0].Joints[0].SideJointNames = {"RibA"};
+    Description.Springs[1].Joints[0].SideJointNames = {"HairA"};
+    Description.Springs[0].ColliderGroupIndices = {0u};
+    Description.ColliderGroups.push_back({.Name = "Leg", .ColliderIndices = {0u}});
+    Description.Colliders.push_back({.JointName = "Leg", .Radius = 0.15f});
+    SolverHarness Harness(Description);
+    const auto PushedM = [&](usize Joint) {
+        return Harness.JointPosition(Joint).z - Harness.RestPosition(Joint).z;
+    };
+    for (i32 Tick = 0; Tick < 120; ++Tick) {
+        Harness.LocalPoses[LegJoint].Translation.z = -0.35f + 0.003f * static_cast<f32>(std::min(Tick, 60));
+        Harness.Tick();
+    }
+    const f32 TouchedM = PushedM(HairAJoint + 1u);
+    const f32 NeighborM = PushedM(RibAJoint + 1u);
+    INFO("touched strand " << TouchedM << " m, its neighbor " << NeighborM << " m");
+    CHECK(TouchedM > 0.05f);
+    CHECK(NeighborM > 0.6f * TouchedM);
 }
 
 TEST_CASE("SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone]") {

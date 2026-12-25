@@ -502,7 +502,7 @@ public:
             Previous = RestTail;
         }
         if (StepCount > 0u) {
-            SimulateSubsteps(Joint, Rest, Current, Previous);
+            SimulateSubsteps(SimIndex, Rest, Current, Previous);
         } else {
             const f32 HeldLength = glm::length(Current - JointPosition);
             if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
@@ -585,12 +585,13 @@ private:
     }
 
     void SimulateSubsteps(
-        const SpringBoneSimJoint& Joint,
+        usize SimIndex,
         const SpringJointRest& Rest,
         core::Vec3& Current,
         core::Vec3& Previous
     ) noexcept {
-        const SpringJointStepParams Params = MakeJointStepParams(Joint, Rest.Head);
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+        const SpringJointStepParams Params = MakeJointStepParams(SimIndex, Rest.Head);
         const AnchorCarryPath Carry = FindAnchorCarryPath(Joint);
         for (u32 Step = 0; Step < StepCount; ++Step) {
             const SpringSubstep Substep = MakeSubstep(Rest, Step, Params.InverseStepCount);
@@ -620,9 +621,10 @@ private:
     }
 
     [[nodiscard]] SpringJointStepParams MakeJointStepParams(
-        const SpringBoneSimJoint& Joint,
+        usize SimIndex,
         const core::Vec3& JointPosition
     ) const noexcept {
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
         const f32 GravityMultiplier = Tuning.GravityScale * Input.GravityScale;
         core::Vec3 Force = InverseEntityRotation * (Joint.GravityDirection * (Joint.GravityPower * GravityMultiplier));
         const f32 WindMultiplier = Input.WindScale;
@@ -657,7 +659,9 @@ private:
         if (Params.Linked && WasInitialized) {
             for (u32 Side = 0; Side < Joint.SideCount; ++Side) {
                 const usize SideIndex = Rig.SideJoints[Joint.SideBegin + Side];
-                Params.SideSwing += Sim.CurrentTails[SideIndex] - Sim.PreviousRestTails[SideIndex];
+                // Counted from the animated pose, so strands that follow the body by different amounts stay together.
+                Params.SideSwing += Sim.CurrentTails[SideIndex] - Sim.PreviousRestTails[SideIndex] +
+                    Sim.BodyFollowShifts[SideIndex] - Sim.BodyFollowShifts[SimIndex];
             }
             Params.SideSwing /= static_cast<f32>(Joint.SideCount);
         }
@@ -810,6 +814,9 @@ private:
                 const f32 StepHitRadius = std::max(0.0f, Params.HitRadius - Allowance);
                 StepCollider.Radius =
                     std::max(0.0f, StepCollider.Radius - std::max(0.0f, Allowance - Params.HitRadius));
+                if (Joint.ParentSimIndex < 0) {
+                    ShrinkBesideHead(StepHitRadius, Substep.Head, Next, StepCollider);
+                }
                 if (PushOutOfCollider(StepCollider, StepHitRadius, Substep, Length, Next)) {
                     ++PenetrationCount;
                 }
@@ -817,8 +824,25 @@ private:
         }
     }
 
+    // Nothing moves the top of a strand out of a collider. Trying to free the part beside it would throw the bone up,
+    // so the collider shrinks there, the more the deeper the top is.
+    static void ShrinkBesideHead(
+        f32 HitRadius,
+        const core::Vec3& Head,
+        const core::Vec3& Tail,
+        SpringBoneModelCollider& InOutCollider
+    ) noexcept {
+        const core::Vec3 Closest = ClosestPointOnSegment(Head, InOutCollider.PointA, InOutCollider.PointB);
+        const f32 HeadGap = glm::length(Head - Closest) - InOutCollider.Radius - HitRadius;
+        if (HeadGap < 0.0f) {
+            constexpr f32 FadePerDepth = 2.0f;
+            const f32 Param = ClosestParamToSegment(Head, Tail, InOutCollider.PointA, InOutCollider.PointB);
+            InOutCollider.Radius = std::max(0.0f, InOutCollider.Radius + HeadGap * (1.0f - Param) * FadePerDepth);
+        }
+    }
+
     [[nodiscard]] static bool PushOutOfCollider(
-        SpringBoneModelCollider Collider,
+        const SpringBoneModelCollider& Collider,
         f32 HitRadius,
         const SpringSubstep& Substep,
         f32 Length,
@@ -826,12 +850,6 @@ private:
     ) noexcept {
         const core::Vec3& Head = Substep.Head;
         const f32 Param = ClosestParamToSegment(Head, Next, Collider.PointA, Collider.PointB);
-        // No turn moves the head out of a collider. Trying to free the part beside the head would throw the bone up, so
-        // the collider shrinks there, the more the deeper the head is.
-        const f32 HeadGap = glm::length(Head - ClosestPointOnSegment(Head, Collider.PointA, Collider.PointB)) -
-            Collider.Radius - HitRadius;
-        constexpr f32 FadePerDepth = 2.0f;
-        Collider.Radius = std::max(0.0f, Collider.Radius + std::min(0.0f, HeadGap) * (1.0f - Param) * FadePerDepth);
         const f32 ProbeLength = Length * Param;
         core::Vec3 Probe = Head + (Next - Head) * Param;
         if (Param > MinContactParam && ProbeLength > MinBoneLength &&
