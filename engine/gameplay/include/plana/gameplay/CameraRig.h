@@ -36,7 +36,6 @@ struct ThirdPersonCameraComponent {
     core::Vec3 PivotOffsetM{0.0f, 1.52f, 0.0f};
     core::Vec3 ShoulderOffsetM{0.36f, 0.06f, 0.0f};
     f32 ProbeSphereRadiusM = 0.22f;
-    f32 MinWallClearanceDistanceM = 0.45f;
     f32 CollisionRecoverRatePerSec = 7.5f;
     core::Degrees PitchMinDeg{-70.0f};
     core::Degrees PitchMaxDeg{52.0f};
@@ -55,6 +54,8 @@ struct ThirdPersonCameraRuntimeComponent {
     core::Degrees OrbitYawDeg{0.0f};
     core::Degrees OrbitPitchDeg{-16.0f};
     f32 CurrentArmLengthM = 3.60f;
+    // How far out to the shoulder the camera is: a wall beside the character leaves less room.
+    f32 ShoulderFraction = 1.0f;
     bool WallOccluded = false;
     bool HasStarted = false;
     world::EntityRef Followed{};
