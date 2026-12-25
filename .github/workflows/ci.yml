@@ -872,10 +872,9 @@ jobs:
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
       # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review.
-      # Set only in the jobs that upload them: tests that only render review frames skip when it is unset.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-debug' && format('{0}/scratch/test-images', github.workspace) || '' }}
-      # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
-      # uploaded below.
+      # Review movies (tests tagged [review_movie]) and review frames are rendered here when `changes` asks for them;
+      # encoded and uploaded below.
       PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
       # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes
       # minutes: measured on the same pull requests as the review movies (animation, character tuning, motion capture),
