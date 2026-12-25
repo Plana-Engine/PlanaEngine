@@ -246,11 +246,15 @@ struct ColumnStage {
         Scene.Objects.push_back(MakeObject(Path, Position));
     }
 
-    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene, u32 FrameCount = 4) {
+    void DrawFrames(const render::RenderScene& Scene, u32 FrameCount) {
         TargetRenderer.SetRenderScene(Scene);
         for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
+    }
+
+    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene, u32 FrameCount = 4) {
+        DrawFrames(Scene, FrameCount);
         render::ImageRgba8 Image{};
         REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image;
@@ -426,10 +430,10 @@ TEST_CASE("A character that changes its level of detail builds no ray mesh of th
         ColumnStage::AddDeformed(Scene, core::WorldPosition64{X, 0.0, 0.0}, Pose{});
     }
     const auto CountBuilt = [&Stage](const render::RenderScene& Drawn) {
-        (void)Stage.Draw(Drawn, 1);
+        Stage.DrawFrames(Drawn, 1);
         return Stage.TargetRenderer.GetLastFrameStats().RayMeshesBuilt;
     };
-    (void)Stage.Draw(Scene);
+    Stage.DrawFrames(Scene, 4);
     CHECK(CountBuilt(Scene) == 0u);
     Scene.Objects[1].ForcedLodLevel = 1;
     CHECK(CountBuilt(Scene) == 1u);
@@ -493,7 +497,7 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
         return Scene;
     };
     const auto CountDeformedVertices = [&Stage](const render::RenderScene& Scene) {
-        (void)Stage.Draw(Scene, 1);
+        Stage.DrawFrames(Scene, 1);
         return Stage.TargetRenderer.GetLastFrameStats().DeformedVertices;
     };
     constexpr u32 ColumnVertices = RingCount * 2u * 4u;
