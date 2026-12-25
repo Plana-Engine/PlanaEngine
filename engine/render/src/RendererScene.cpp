@@ -81,6 +81,10 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
                            });
     F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
+
+    F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
+        return !Draw.CustomShaderPath.empty();
+    });
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -187,6 +191,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     if (F.RunFaceDepth) {
         Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
+    }
+    if (F.RunSceneBehindCopy) {
+        Globals.SceneBehindColorBindless = Targets.RefractedHdrColor.GetIndexForGpuTable();
     }
     if (F.RunHairDepth) {
         Globals.ToonHairDepthBindless = Targets.ToonHairDepth.GetIndexForGpuTable();
