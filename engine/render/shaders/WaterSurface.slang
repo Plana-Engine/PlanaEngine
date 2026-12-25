@@ -32,7 +32,7 @@ public struct WaterSurface {
         Slope = float2(0.0, 0.0);
         HiddenSlope = 0.0;
         Foam = 0.0;
-        AbsorptionPerM = float3(0.44, 0.19, 0.25);
+        AbsorptionPerM = float3(0.30, 0.11, 0.15);
         ScatterColor = float3(0.010, 0.034, 0.027);
         CausticStrength = 1.0;
     }
@@ -94,13 +94,15 @@ public struct WaterSurface {
         Sampler2D Pattern = BindlessTextures[NonUniformResourceIndex(Input.Material.AlbedoBindlessIndex)];
         const float2 GroundSeen = GroundM + (Seen - Surface).xz;
         const float NetA = Pattern.Sample(GroundSeen * 0.62 + float2(0.105, 0.052) * Input.TimeSec + Slope * 0.05).a;
-        const float NetB = Pattern.Sample(GroundSeen * 0.71 - float2(0.066, 0.118) * Input.TimeSec + 0.31).a;
-        const float Net = pow(saturate(min(NetA, NetB) * 1.35), 1.6);
+        const float NetB = Pattern.Sample(GroundSeen.yx * 0.71 - float2(0.066, 0.118) * Input.TimeSec + 0.31).a;
+        const float Net = min(81.0 * NetA * NetA * NetB * NetB, 9.0);
         // Waves gather light only some way below them, and fast water keeps breaking the net.
-        const float Gathered =
-            smoothstep(0.08, 0.5, Out.DepthM) * lerp(1.0, 0.3, smoothstep(0.3, 1.0, length(FlowMps)));
-        Out.Nits = Input.Behind.ColorNits(Uv) *
-            (1.0 + (Net * 7.5 - 0.3) * CausticStrength * exp(-PathM * 0.9) * Gathered);
+        const float SeenDepthM = max(Surface.y - Seen.y, 0.0);
+        const float Gathered = smoothstep(0.05, 0.5, SeenDepthM) * exp(-SeenDepthM * 0.5) *
+            lerp(1.0, 0.3, smoothstep(0.3, 1.0, length(FlowMps)));
+        // The light has come down through the water before it goes up to the eye.
+        const float3 LightLeft = exp(-AbsorptionPerM * SeenDepthM);
+        Out.Nits = Input.Behind.ColorNits(Uv) * LightLeft * lerp(1.0, Net, CausticStrength * Gathered);
         return Out;
     }
 
