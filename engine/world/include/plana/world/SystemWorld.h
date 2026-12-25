@@ -138,6 +138,13 @@ public:
     [[nodiscard]] const std::string& GetSceneName() const noexcept {
         return Target->GetSceneName();
     }
+    [[nodiscard]] u32 GetLocalPeer() const noexcept {
+        return Target->GetLocalPeer();
+    }
+    // Whether this machine decides the rules of the game: always, except on a machine that joined another's game.
+    [[nodiscard]] bool IsHost() const noexcept {
+        return Target->IsHost();
+    }
     [[nodiscard]] DeclaredCommands<WriteTypes...> GetCommands() const noexcept {
         return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }

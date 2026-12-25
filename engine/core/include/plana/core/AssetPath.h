@@ -3,7 +3,9 @@
 #include <concepts>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -154,6 +156,22 @@ struct FieldCodec<AssetPath<PathKind>> {
             }
         }
         return AssetPath<PathKind>::FromData(*Text);
+    }
+};
+
+template <AssetPathKind PathKind>
+struct BinaryCodec<AssetPath<PathKind>> {
+    static void Write(BitWriter& Writer, const AssetPath<PathKind>& Value, f64 = 0.0) {
+        Writer.WriteText(Value.GetPath());
+    }
+    [[nodiscard]] static bool Read(BitReader& Reader, AssetPath<PathKind>& OutValue, f64 = 0.0) {
+        Result<AssetPath<PathKind>> Path =
+            FieldCodec<AssetPath<PathKind>>::FromJson(Json(Reader.ReadText(MaxBinaryTextLength)));
+        if (Reader.HasFailed() || !Path) {
+            return false;
+        }
+        OutValue = *std::move(Path);
+        return true;
     }
 };
 

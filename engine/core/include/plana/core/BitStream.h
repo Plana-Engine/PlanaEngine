@@ -43,6 +43,11 @@ public:
         return Bytes;
     }
     [[nodiscard]] std::vector<u8> TakeBytes() noexcept;
+    // Starts anew in the same memory.
+    void Clear() noexcept {
+        Bytes.clear();
+        BitCount = 0;
+    }
 
 private:
     std::vector<u8> Bytes;

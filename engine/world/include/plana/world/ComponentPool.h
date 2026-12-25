@@ -108,6 +108,9 @@ private:
 
     [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
 
+    // Edits a copy, of the defaults if the entity has no such component yet, and stores it if Edit returns true.
+    virtual bool EditRaw(EntityId Entity, const std::function<bool(void*)>& Edit) = 0;
+
     // Checks the patch now and returns the write, so that a patch of several components changes all of them or none.
     [[nodiscard]] virtual core::Result<std::function<void()>> CheckPatchJson(
         EntityId Entity,
@@ -378,6 +381,15 @@ private:
         return std::function<void()>([this, Entity, Value = std::move(Patched)]() mutable {
             EmplaceOrReplace(Entity, std::move(Value));
         });
+    }
+
+    bool EditRaw(EntityId Entity, const std::function<bool(void*)>& Edit) override {
+        auto Edited = CurrentOrDefault(Entity);
+        if (!Edit(&Edited)) {
+            return false;
+        }
+        EmplaceOrReplace(Entity, std::move(Edited));
+        return true;
     }
 
     void Assign(ComponentType& Stored, const ComponentType& Value)
