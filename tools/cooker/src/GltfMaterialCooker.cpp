@@ -4,8 +4,6 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
@@ -290,9 +288,11 @@ core::Result<void> GltfCookJob::LoadCookSidecar() {
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return {};
     }
-    std::ifstream SidecarFile(SidecarPath, std::ios::binary);
-    const std::string Text{std::istreambuf_iterator<char>(SidecarFile), std::istreambuf_iterator<char>()};
-    core::Result<CookSidecar> Parsed = ParseCookSidecar(Text);
+    const core::Result<std::string> Text = platform::ReadFileText(SidecarPath);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    core::Result<CookSidecar> Parsed = ParseCookSidecar(*Text);
     if (!Parsed) {
         return core::Fail(
             std::move(Parsed).error().WithContext(

@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "TestTemporaryPath.h"
 #include "plana/core/Result.h"
@@ -79,6 +80,18 @@ TEST_CASE("A child process reports how it ended", "[platform][process]") {
         Code = Child.GetExitCode();
     }
     CHECK(Code == 3);
+}
+
+TEST_CASE("RunProcess returns everything the program wrote and its exit code", "[platform][process]") {
+    const core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
+        {.ExecutablePath = "/bin/sh", .Arguments = {"-c", "echo one; echo two; echo bad >&2; cat; exit 3"}},
+        {}
+    );
+    REQUIRE(Finished);
+    CHECK(Finished->ExitCode == 3);
+    CHECK(Finished->OutputLines == std::vector<std::string>{"one", "two"});
+    CHECK(Finished->ErrorLines == std::vector<std::string>{"bad"});
+    CHECK_FALSE(platform::RunProcess({.ExecutablePath = MissingProgramPath()}, {}));
 }
 
 TEST_CASE("A child process gets every byte written to it, also when it reads late", "[platform][process]") {

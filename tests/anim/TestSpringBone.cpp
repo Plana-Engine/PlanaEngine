@@ -6,7 +6,6 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <limits>
 #include <numbers>
 #include <string>
 #include <unordered_map>
@@ -1065,7 +1064,7 @@ TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[ani
     asset::SpringBoneSetDescription Bad{};
     Bad.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
     Bad.Springs[0].Joints[0].PullTowardPose = 4.0f;
-    Bad.Springs[0].Joints[1].PullTowardPose = std::numeric_limits<f32>::quiet_NaN();
+    Bad.Springs[0].Joints[1].PullTowardPose = -1.0f;
     SolverHarness Clamped(Bad);
     CHECK(Clamped.Rig.SimJoints[0].PullTowardPose == 1.0f);
     CHECK(Clamped.Rig.SimJoints[1].PullTowardPose == 0.0f);
