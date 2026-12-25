@@ -109,6 +109,14 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             &Shaders::SkyTableFs
         ),
         Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "AirTableMain",
+            ShaderStage::Fragment,
+            "AirTableFS",
+            &Shaders::AirTableFs
+        ),
+        Stage(
             "ReflectionProbeCapture",
             "ReflectionProbeCapture.slang",
             "VertexMain",
@@ -272,6 +280,15 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             rhi::Format::RGBA16Float,
             sizeof(SkyAtmospherePushConstants),
             "SkyTablePipeline"
+        );
+    }));
+    Out.push_back(Graphics("AirTablePipeline", &Pipes::AirTablePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.AirTableFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "AirTablePipeline"
         );
     }));
     Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {

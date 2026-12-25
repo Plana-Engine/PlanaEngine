@@ -85,6 +85,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddCharacterOutlinePass(F);
     AddToonSeeThroughPass(F);
     AddVolumetricFogPasses(F);
+    AddFogAndAirPass(F);
     AddTransparentAndParticlePasses(F);
     AddTaaPass(F);
     AddDepthOfFieldPass(F);

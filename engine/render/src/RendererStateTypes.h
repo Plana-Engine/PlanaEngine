@@ -288,18 +288,34 @@ struct IblBakeInputs {
     }
 };
 
+struct SkyCubes {
+    SampledTexture Sky;
+    SampledTexture Irradiance;
+    SampledTexture Prefiltered;
+    // What Sky and Prefiltered were created with.
+    SkyCubeSizes Sizes{};
+};
+
+struct SkyRefresh {
+    IblBakeInputs Inputs;
+    u32 Step = 0;
+};
+
 struct IblState {
-    SampledTexture SkyCube;
-    SampledTexture IrradianceCube;
-    SampledTexture PrefilteredCube;
+    // One set is shown while a refresh draws the other. The second one exists from the first change of the sky on.
+    std::array<SkyCubes, 2> Cubes{};
+    u32 ShownCubes = 0;
     SampledTexture BrdfLut;
     SampledTexture SkyTransmittance;
     SampledTexture SkyMultiScattering;
     SampledTexture SkyTable;
-    // What SkyCube and PrefilteredCube were created with.
-    SkyCubeSizes CubeSizes{};
+    SampledTexture AirTable;
+    // The camera's distance from the planet's center that the tables were drawn for. None without an atmosphere.
+    std::optional<f32> TablesRadiusKm;
     bool BrdfLutBaked = false;
     std::optional<IblBakeInputs> BakedFrom;
+    std::optional<SkyRefresh> Refresh;
+    u32 FinishedRefreshes = 0;
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
         return BakedFrom.has_value() && BakedFrom->HasSkyTexture();

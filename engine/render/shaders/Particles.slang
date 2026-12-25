@@ -233,13 +233,10 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     bool Additive = Input.DepthFadeAndBlend.z > 0.5;
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
     float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb + Material.EdgeRadiance;
-    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
-        GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
-        float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);
-        Color *= saturate(Volume.a);
-        if (!Additive) {
-            Color += max(Volume.rgb, float3(0.0, 0.0, 0.0));
-        }
+    const float4 Volume = FogAndAirInFrontOf(Globals, Input.Position.xy, ParticleViewDepth);
+    Color *= Volume.a;
+    if (!Additive) {
+        Color += Volume.rgb;
     }
     Out.Color = float4(Color * Alpha, Transmittance);
     Out.Reactive = float4(Alpha, 0.0, 0.0, Transmittance);

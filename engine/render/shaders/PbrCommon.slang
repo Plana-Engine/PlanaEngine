@@ -412,6 +412,12 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL * Surface.ClearcoatHighlightShare) * Radiance;
 }
 
+// Keeps the few very bright texels of a sky texture from showing as dots. The atmosphere has none.
+public float3 LargestSkyRadiance(uint SkyTableBindless, float InTexture) {
+    const float Largest = (SkyTableBindless != 0xFFFFFFFFu) ? 65504.0 : InTexture;
+    return float3(Largest, Largest, Largest);
+}
+
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,
                                     float3 ZenithColor, float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);

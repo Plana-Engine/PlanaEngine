@@ -37,19 +37,29 @@ static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 // Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
 static const f32 PointShadowGuardTexels = 5.0f;
 
-// The air of the Earth (S. Hillaire, EGSR 2020), in kilometers.
+// The air of the Earth (S. Hillaire, EGSR 2020), in kilometers. The colors of the Rayleigh scattering and the ozone
+// are averages over the wavelengths that each channel sees. The usual values are those of 680, 550 and 440 nm, which
+// make the light after sunset twice as red as a sum over the whole spectrum does.
 static const f32 GroundRadiusKm = 6360.0f;
 static const f32 AtmosphereRadiusKm = 6460.0f;
-static const Vec3 RayleighScatteringPerKm = {0.005802f, 0.013558f, 0.0331f};
+static const Vec3 RayleighScatteringPerKm = {0.007246f, 0.013763f, 0.032528f};
 static const f32 RayleighHeightKm = 8.0f;
 static const f32 MieScatteringPerKm = 0.003996f;
 static const f32 MieExtinctionPerKm = 0.00444f;
 static const f32 MieHeightKm = 1.2f;
-static const Vec3 OzoneAbsorptionPerKm = {0.00065f, 0.001881f, 0.000085f};
+static const Vec3 OzoneAbsorptionPerKm = {0.002452f, 0.001787f, 0.0f};
 static const f32 OzoneCenterKm = 25.0f;
 static const f32 OzoneHalfWidthKm = 15.0f;
+// The tables and the sky cube hold the light of a sun this strong. Half floats would show steps in the light after
+// sunset for a sun of 1.
+static const f32 SkyTableLight = 1024.0f;
 static const u32 SkyTableWidth = 200u;
 static const u32 SkyTableHeight = 100u;
+// The air in front of things: directions like in the sky table, once per distance, side by side.
+static const u32 AirTableWidth = 32u;
+static const u32 AirTableHeight = 48u;
+static const u32 AirTableSlices = 32u;
+static const f32 AirTableReachKm = 32.0f;
 
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
@@ -276,6 +286,7 @@ struct GpuSceneGlobals {
     u32 PanelDiffuseBindless = InvalidBindlessIndex;
     // The light of the whole sky from the camera, or none without an atmosphere.
     u32 SkyTableBindless = InvalidBindlessIndex;
+    u32 AirTableBindless = InvalidBindlessIndex;
     f32 CameraRadiusKm = GroundRadiusKm;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when

@@ -19,13 +19,14 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
     return Out;
 }
 
-// The share of the light that reaches a place, 0 in the shadow of the planet.
+// The light that reaches a place, 0 in the shadow of the planet.
 float3 LightAt(float RadiusKm, float CosLightZenith) {
     if (CosLightZenith < 0.0 && DistanceToSphereKm(RadiusKm, CosLightZenith, GroundRadiusKm) >= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
     const float2 Uv = TransmittanceUv(RadiusKm, CosLightZenith);
-    return BindlessTextures[NonUniformResourceIndex(Push.TransmittanceBindless)].SampleLevel(Uv, 0.0).rgb;
+    const uint Table = NonUniformResourceIndex(Push.TransmittanceBindless);
+    return SkyTableLight * BindlessTextures[Table].SampleLevel(Uv, 0.0).rgb;
 }
 
 float3 MultiScatteringAt(float RadiusKm, float CosLightZenith) {
@@ -108,9 +109,10 @@ void ScatterAlongRay(float RadiusKm, float3 Direction, float CosLight, float Cos
         const float End = float(Step + 1u) / float(StepCount);
         const float To = End * End * LengthKm;
         const float T = 0.5 * (From + To);
-        const float Radius = sqrt(RadiusKm * RadiusKm + T * T + 2.0 * RadiusKm * Direction.y * T);
+        const float Radius =
+            max(sqrt(RadiusKm * RadiusKm + T * T + 2.0 * RadiusKm * Direction.y * T), GroundRadiusKm + 0.001);
         const float CosHere = clamp((RadiusKm * CosLight + T * CosToLight) / Radius, -1.0, 1.0);
-        const AtmosphereMedium Medium = AtmosphereMediumAt(max(Radius - GroundRadiusKm, 0.0), Push.HazeScale);
+        const AtmosphereMedium Medium = AtmosphereMediumAt(Radius - GroundRadiusKm, Push.HazeScale);
         const float3 Source = (Medium.Rayleigh * Rayleigh + Medium.Mie * Mie) * LightAt(Radius, CosHere) +
                               (Medium.Rayleigh + Medium.Mie) * MultiScatteringAt(Radius, CosHere);
         const float3 StepTransmittance = exp(-Medium.Extinction * (To - From));
@@ -123,7 +125,8 @@ void ScatterAlongRay(float RadiusKm, float3 Direction, float CosLight, float Cos
 [shader("fragment")]
 float4 SkyTableMain(FullscreenOutput Input) : SV_Target0 {
     const float RadiusKm = Push.CameraRadiusKm;
-    const float3 Direction = SkyTableDirection(RadiusKm, Input.Uv);
+    const float3 Direction =
+        SkyTableDirection(RadiusKm, Input.Uv, float2(float(SkyTableWidth), float(SkyTableHeight)));
     const float CosLight = Push.LightDirection.y;
     const float SinLight = sqrt(max(1.0 - CosLight * CosLight, 0.0));
     const float CosToLight = Direction.y * CosLight + Direction.x * SinLight;
@@ -138,4 +141,21 @@ float4 SkyTableMain(FullscreenOutput Input) : SV_Target0 {
                   Pi * MultiScatteringAt(GroundRadiusKm, CosGround));
     }
     return float4(Light, 1.0);
+}
+
+[shader("fragment")]
+float4 AirTableMain(FullscreenOutput Input) : SV_Target0 {
+    const float RadiusKm = Push.CameraRadiusKm;
+    const float Column = Input.Uv.x * float(AirTableSlices);
+    const uint Slice = min(uint(Column), AirTableSlices - 1u);
+    const float3 Direction = SkyTableDirection(RadiusKm, float2(Column - float(Slice), Input.Uv.y),
+                                               float2(float(AirTableWidth), float(AirTableHeight)));
+    const float CosLight = Push.LightDirection.y;
+    const float CosToLight = Direction.y * CosLight + Direction.x * sqrt(max(1.0 - CosLight * CosLight, 0.0));
+    const float Reach = float(Slice + 1u) / float(AirTableSlices);
+    float3 Light;
+    float3 Throughput;
+    ScatterAlongRay(RadiusKm, Direction, CosLight, CosToLight, Reach * Reach * AirTableReachKm, 4u + Slice / 2u, Light,
+                    Throughput);
+    return float4(Light, dot(Throughput, float3(1.0, 1.0, 1.0) / 3.0));
 }

@@ -103,7 +103,7 @@ float3 IntegrateIrradiance(float3 N) {
         if (Weight > 0.0) {
             float3 Radiance =
                 BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)].SampleLevel(L, Lod).rgb;
-            Accumulated += min(Radiance, float3(16.0, 16.0, 16.0)) * Weight;
+            Accumulated += min(Radiance, LargestSkyRadiance(Push.SkyTableBindless, 16.0)) * Weight;
             TotalWeight += Weight;
         }
     }
@@ -196,7 +196,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
             float3 SampleCol = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]
                                    .SampleLevel(L, Lod)
                                    .rgb;
-            Prefiltered += min(SampleCol, float3(24.0, 24.0, 24.0)) * NdotL;
+            Prefiltered += min(SampleCol, LargestSkyRadiance(Push.SkyTableBindless, 24.0)) * NdotL;
             TotalWeight += NdotL;
         }
     }

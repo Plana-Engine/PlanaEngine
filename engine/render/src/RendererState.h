@@ -204,10 +204,15 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool RecreateBakedTexture(SampledTexture& Texture, const rhi::TextureDescription& Description);
     [[nodiscard]] IblBakeInputs GatherIblBakeInputs(const core::Vec3& SafeSunDirection);
-    void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection);
+    // Draws the light of a changed sky a step per frame, or at once when no older sky is on the screen.
+    void RefreshSkyLight(const core::Vec3& SafeSunDirection);
+    [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
+    void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
+    [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
     void BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs);
-    void BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs);
-    void BakeSkyLighting(rhi::CommandList& Command, const IblBakeInputs& Inputs);
+    void BakeSkyCube(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakeIrradiance(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs);
+    void BakePrefilteredMip(rhi::CommandList& Command, const SkyCubes& Cubes, const IblBakeInputs& Inputs, u32 Mip);
     void BakeBrdfLut(rhi::CommandList& Command);
 
     void DestroyReflectionProbeTextures();
@@ -385,6 +390,7 @@ struct Renderer::ImplState {
     void AddCharacterOutlinePass(FrameState& F);
     void AddToonSeeThroughPass(FrameState& F);
     void AddVolumetricFogPasses(FrameState& F);
+    void AddFogAndAirPass(FrameState& F);
     void OrderTransparentRuns(FrameState& F);
     void AddTransparentAndParticlePasses(FrameState& F);
     void AddParticleSimulatePass(FrameState& F);

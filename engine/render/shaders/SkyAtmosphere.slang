@@ -84,28 +84,28 @@ float HorizonZenithAngle(float RadiusKm) {
 
 // Half of the rows show the sky and half the ground, and both crowd toward the horizon. Columns run from the light's
 // side to the far side.
-float2 SkyTableUv(float RadiusKm, float3 Direction, float3 LightDirection) {
+float2 SkyTableUv(float RadiusKm, float3 Direction, float3 LightDirection, float2 TableSize) {
     const float Horizon = HorizonZenithAngle(RadiusKm);
     const float ViewAngle = acos(clamp(Direction.y, -1.0, 1.0));
     float2 Uv;
     if (ViewAngle < Horizon) {
         const float Row = 0.5 * (1.0 - sqrt(1.0 - ViewAngle / Horizon));
-        Uv.y = min(Row, 0.5 - 0.5 / float(SkyTableHeight));
+        Uv.y = min(Row, 0.5 - 0.5 / TableSize.y);
     } else {
         const float Row = 0.5 + 0.5 * sqrt((ViewAngle - Horizon) / (Pi - Horizon));
-        Uv.y = max(Row, 0.5 + 0.5 / float(SkyTableHeight));
+        Uv.y = max(Row, 0.5 + 0.5 / TableSize.y);
     }
     const float2 View = Direction.xz;
     const float2 Light = LightDirection.xz;
     const float Lengths = length(View) * length(Light);
     const float CosAzimuth = (Lengths > 1e-5) ? clamp(dot(View, Light) / Lengths, -1.0, 1.0) : 1.0;
     // The first and the last column lie on the ends of the half circle.
-    Uv.x = (0.5 + sqrt(0.5 - 0.5 * CosAzimuth) * float(SkyTableWidth - 1u)) / float(SkyTableWidth);
+    Uv.x = (0.5 + sqrt(0.5 - 0.5 * CosAzimuth) * (TableSize.x - 1.0)) / TableSize.x;
     return Uv;
 }
 
 // The direction of a texel of the table, for a light on the +X side.
-float3 SkyTableDirection(float RadiusKm, float2 Uv) {
+float3 SkyTableDirection(float RadiusKm, float2 Uv, float2 TableSize) {
     const float Horizon = HorizonZenithAngle(RadiusKm);
     float ViewAngle;
     if (Uv.y < 0.5) {
@@ -115,14 +115,31 @@ float3 SkyTableDirection(float RadiusKm, float2 Uv) {
         const float Row = 2.0 * Uv.y - 1.0;
         ViewAngle = Horizon + (Pi - Horizon) * Row * Row;
     }
-    const float Column = saturate((Uv.x * float(SkyTableWidth) - 0.5) / float(SkyTableWidth - 1u));
+    const float Column = saturate((Uv.x * TableSize.x - 0.5) / (TableSize.x - 1.0));
     const float CosAzimuth = 1.0 - 2.0 * Column * Column;
     const float SinAzimuth = sqrt(max(1.0 - CosAzimuth * CosAzimuth, 0.0));
     return float3(sin(ViewAngle) * CosAzimuth, cos(ViewAngle), sin(ViewAngle) * SinAzimuth);
 }
 
-// The light of the sky from a direction, per unit of light above the atmosphere.
+// The light of the sky from a direction, for SkyTableLight above the atmosphere.
 float3 SampleSkyTable(uint TableBindless, float RadiusKm, float3 Direction, float3 LightDirection) {
-    const float2 Uv = SkyTableUv(RadiusKm, Direction, LightDirection);
+    const float2 Uv =
+        SkyTableUv(RadiusKm, Direction, LightDirection, float2(float(SkyTableWidth), float(SkyTableHeight)));
     return BindlessTextures[NonUniformResourceIndex(TableBindless)].SampleLevel(Uv, 0.0).rgb;
+}
+
+// The light the air adds in front of a place, for SkyTableLight above the atmosphere, and the share it lets through.
+float4 SampleAirTable(uint TableBindless, float RadiusKm, float3 Direction, float3 LightDirection, float DistanceKm) {
+    const float2 Uv =
+        SkyTableUv(RadiusKm, Direction, LightDirection, float2(float(AirTableWidth), float(AirTableHeight)));
+    const float Slice = sqrt(saturate(DistanceKm / AirTableReachKm)) * float(AirTableSlices);
+    const float Nearer = clamp(floor(Slice), 1.0, float(AirTableSlices - 1u));
+    const float2 Scale = float2(1.0 / float(AirTableSlices), 1.0);
+    const uint Table = NonUniformResourceIndex(TableBindless);
+    const float4 First = BindlessTextures[Table].SampleLevel((Uv + float2(Nearer - 1.0, 0.0)) * Scale, 0.0);
+    if (Slice < 1.0) {
+        return lerp(float4(0.0, 0.0, 0.0, 1.0), First, Slice * Slice);
+    }
+    const float4 Second = BindlessTextures[Table].SampleLevel((Uv + float2(Nearer, 0.0)) * Scale, 0.0);
+    return lerp(First, Second, Slice - Nearer);
 }

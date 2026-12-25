@@ -1017,11 +1017,10 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     }
     float3 Color = Output.HdrColor.rgb;
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    if ((Push.PassFlags & PassFlagApplyFog) != 0u && Globals.FogParamsBindless != 0xFFFFFFFFu) {
-        GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
+    if ((Push.PassFlags & PassFlagApplyFog) != 0u) {
         float ViewDepth = -mul(Globals.CameraRelativeView, float4(Input.CameraRelativePosition, 1.0)).z;
-        float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ViewDepth);
-        Color = Color * saturate(Volume.a) + max(Volume.rgb, float3(0.0, 0.0, 0.0));
+        const float4 Volume = FogAndAirInFrontOf(Globals, Input.Position.xy, ViewDepth);
+        Color = Color * Volume.a + Volume.rgb;
     }
     return float4(Color, Alpha);
 }
