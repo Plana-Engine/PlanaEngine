@@ -161,9 +161,7 @@ bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float M
     return Gap > 0.0015 * ModelScale && Gap < 0.022 * ModelScale;
 }
 
-// How much the lid and lashes shade the eye below them, from the depth of the face without its
-// hair and eyes, so it follows a blink.
-float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
+float TraceLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
     const int Steps = 6;
     for (int Step = 1; Step <= Steps; ++Step) {
         float Open = float(Step - 1) / float(Steps);
@@ -182,6 +180,18 @@ float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, f
         return smoothstep(0.0, 0.75, 1.0 - Covered);
     }
     return 0.0;
+}
+
+// How much the lid and lashes shade the eye below them, from the depth of the face without its
+// hair and eyes, so it follows a blink. Rays side by side blend pointed lashes into one soft edge.
+float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float3 FaceRight,
+                       float ModelScale) {
+    float Shade = 0.0;
+    for (int Ray = -2; Ray <= 2; ++Ray) {
+        const float3 Aside = FaceRight * (float(Ray) * 0.0014 * ModelScale);
+        Shade += TraceLidShade(Globals, CameraRelativePosition, ToLid + Aside, ModelScale) * (3.0 - abs(float(Ray)));
+    }
+    return Shade / 9.0;
 }
 
 float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instance, float2 FragmentCoordinate,
@@ -271,7 +281,8 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
     }
     if (Globals.ToonLidDepthBindless != 0xFFFFFFFFu) {
         const float3 ToLid = cross(FaceRight, FaceForward) + FaceRight * clamp(LightSide, -0.6, 0.6);
-        LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), ModelScale);
+        LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), FaceRight,
+                                    ModelScale);
     }
     float3 Color = S.BaseColor;
     float3 Glow = float3(0.0, 0.0, 0.0);
