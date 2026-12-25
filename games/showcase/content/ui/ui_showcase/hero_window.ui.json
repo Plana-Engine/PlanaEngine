@@ -23,7 +23,7 @@
           "parent": "hero_window"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/shade"
+          "image": "game://ui/ui_showcase/hero/shade.png"
         },
         "Node": {
           "height": "100%",
@@ -96,7 +96,7 @@
           "parent": "head"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_mark"
+          "image": "game://ui/ui_showcase/hero/star_mark.png"
         },
         "Node": {
           "height": "40px",
@@ -149,7 +149,7 @@
           "parent": "hero_window"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/thread"
+          "image": "game://ui/ui_showcase/hero/thread.png"
         },
         "Node": {
           "height": "420px",
@@ -235,7 +235,7 @@
           "parent": "quote"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair"
+          "image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
           "height": "4px",
@@ -390,7 +390,7 @@
           "parent": "seal"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/seals/moon"
+          "image": "game://ui/ui_showcase/seals/moon.png"
         },
         "Node": {
           "height": "176px",
@@ -865,7 +865,7 @@
           "parent": "fill"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_mark"
+          "image": "game://ui/ui_showcase/hero/star_mark.png"
         },
         "Node": {
           "height": "40px",
@@ -1189,7 +1189,7 @@
           "parent": "gear_tab"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair"
+          "image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
           "height": "4px",
@@ -1396,7 +1396,7 @@
           "parent": "skill_icon"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/moonlight"
+          "image": "game://ui/ui_showcase/icons/moonlight.png"
         },
         "Node": {
           "height": "56px",
@@ -1474,7 +1474,7 @@
           "parent": "skills_tab"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair"
+          "image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
           "height": "4px",
@@ -1802,7 +1802,7 @@
           "parent": "card"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/cards/ember_lantern"
+          "image": "game://ui/ui_showcase/cards/ember_lantern.jpg"
         },
         "Node": {
           "height": "552px",
@@ -1825,7 +1825,7 @@
           "parent": "card"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/card_frame"
+          "image": "game://ui/ui_showcase/hero/card_frame.png"
         },
         "Node": {
           "height": "592px",
@@ -1884,7 +1884,7 @@
           "parent": "tree"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring_thin"
+          "image": "game://ui/ui_showcase/ring_thin.png"
         },
         "Node": {
           "height": "580px",
@@ -1905,7 +1905,7 @@
           "parent": "tree"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring_thin"
+          "image": "game://ui/ui_showcase/ring_thin.png"
         },
         "Node": {
           "height": "340px",
@@ -2012,7 +2012,7 @@
           "parent": "speech"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair_both"
+          "image": "game://ui/ui_showcase/hero/hair_both.png"
         },
         "Node": {
           "height": "4px",

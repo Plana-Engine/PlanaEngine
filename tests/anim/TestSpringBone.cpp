@@ -579,9 +579,11 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::HumanoidAvatarPtr Avatar = Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/avatar");
+    const asset::HumanoidAvatarPtr Avatar =
+        Assets.FindOrLoadAvatar("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     REQUIRE(Avatar != nullptr);
-    const asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/vroid_sample_a/skeleton");
+    const asset::SkeletonLease SkeletonLease =
+        Assets.LoadSkeletonSync("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
     const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
     REQUIRE(Skeleton != nullptr);
 
@@ -652,7 +654,8 @@ TEST_CASE(
     CHECK(Budgeted.SimJoints.size() == 5u);
     CHECK(Budgeted.JointsOverBudget == Set.TotalJointCount() - 5u);
 
-    const asset::HumanoidAvatarPtr Mpfb2Avatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
+    const asset::HumanoidAvatarPtr Mpfb2Avatar =
+        Assets.FindOrLoadAvatar("engine://models/mpfb2_human/mpfb2_human.glb/avatar");
     REQUIRE(Mpfb2Avatar != nullptr);
     CHECK(Mpfb2Avatar->SpringBones.IsEmpty());
 
@@ -1699,10 +1702,11 @@ world::EntityId SpawnSpringDancer(world::World& W, i32 Index) {
     world::TransformComponent Transform{};
     Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
     W.AddOrReplace<world::TransformComponent>(Entity, Transform);
-    W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
+    W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
+        core::MeshPath("engine://models/vroid_sample_a/vroid_sample_a.vrm");
     auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-    SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
+    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
+    SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/vroid_sample_a.vrm/avatar");
     auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
     W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
     Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);

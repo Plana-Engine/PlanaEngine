@@ -594,7 +594,7 @@ TEST_CASE("Sequence music given as a manifest key plays the cooked stream", "[ru
     if (!Cooked) {
         FAIL(Cooked.error().Message);
     }
-    REQUIRE(Cooked->LogicalKey == "engine://music/test_tone");
+    REQUIRE(Cooked->LogicalKey == "engine://music/test_tone.wav");
 
     const test::ScopedConsoleSilence Quiet;
     Stage S(

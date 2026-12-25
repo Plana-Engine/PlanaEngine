@@ -130,7 +130,10 @@ TEST_CASE("Built-in primitive meshes are closed, outward-wound and sized like th
     }
 
     CHECK_FALSE(plana::asset::IsBuiltinPrimitiveMeshPath("engine://primitives/torus"));
-    CHECK(plana::asset::BuildBuiltinPrimitiveMesh("engine://models/pbr_test_kit/mesh_0").Vertices.empty());
+    CHECK(
+        plana::asset::BuildBuiltinPrimitiveMesh("engine://models/pbr_test_kit/pbr_test_kit.gltf/mesh_0")
+            .Vertices.empty()
+    );
 }
 
 TEST_CASE("Ramp rises toward local -Z, the forward axis", "[asset][primitives][convention]") {

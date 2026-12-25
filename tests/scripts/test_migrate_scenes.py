@@ -43,6 +43,39 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(migrated, bindings({"sources": ["LeftStickX"], "max_value": 1.0}))
 
+    def test_gives_cooked_asset_paths_their_file_extension(self):
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory) / "content"
+            files = (
+                "ui/hero.png",
+                "ui/hero/hair.png",
+                "models/hero.glb",
+                "materials/gold.material.json",
+                "water/a.water.json",
+            )
+            for file in files:
+                (content / file).parent.mkdir(parents=True, exist_ok=True)
+                (content / file).touch()
+            scene = content / "scenes" / "old.scene.json"
+            scene.parent.mkdir()
+            renamed = {
+                "game://ui/hero": "game://ui/hero.png",
+                "game://ui/hero/hair": "game://ui/hero/hair.png",
+                "game://models/hero": "game://models/hero.glb",
+                "game://models/hero/mesh_0": "game://models/hero.glb/mesh_0",
+                "game://materials/gold": "game://materials/gold.material.json",
+                "game://water/a/surface": "game://water/a.water.json/surface",
+                "engine://decals/painted_arrow": "engine://decals/painted_arrow.png",
+                "engine://models/campfire/mesh_1": "engine://models/campfire/campfire.gltf/mesh_1",
+                "engine://primitives/box": "engine://primitives/box",
+                "game://ui/unknown": "game://ui/unknown",
+            }
+            scene.write_text(json.dumps({"entities": [{"paths": list(renamed)}]}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
+
     def test_refuses_old_schema_versions(self):
         crate = {"components": {"Transform": {}}}
         migrate_scenes.check_schema_version({"entities": [crate]})

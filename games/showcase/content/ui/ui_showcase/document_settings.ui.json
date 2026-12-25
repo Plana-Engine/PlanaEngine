@@ -69,7 +69,7 @@
           "parent": "stack"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/paper/settings"
+          "image": "game://ui/ui_showcase/paper/settings.png"
         },
         "Node": {
           "height": "1070px",
@@ -1023,7 +1023,7 @@
           "parent": "sheet"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/paper/wear"
+          "image": "game://ui/ui_showcase/paper/wear.png"
         },
         "Node": {
           "height": "860px",
@@ -1068,7 +1068,7 @@
           "parent": "stamp_place"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/paper/accepted"
+          "image": "game://ui/ui_showcase/paper/accepted.png"
         },
         "Node": {
           "height": "264px",

@@ -57,7 +57,7 @@
           "parent": "hero_line_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/star_mark"
+          "image": "game://ui/ui_showcase/hero/star_mark.png"
         },
         "Node": {
           "height": "40px",
@@ -80,7 +80,7 @@
           "parent": "hero_line_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair"
+          "image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
           "height": "4px",

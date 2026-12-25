@@ -1135,7 +1135,7 @@ core::Result<VmdCookSummary> CookVmdFile(
     }
 
     Summary.LogicalKey =
-        Options.LogicalKey.empty() ? ("engine://motions/" + PathToUtf8(VmdPath.stem())) : Options.LogicalKey;
+        Options.LogicalKey.empty() ? ("engine://motions/" + PathToUtf8(VmdPath.filename())) : Options.LogicalKey;
     Summary.ContentHash = Cooked->ContentHash;
     Summary.DurationSec = Baked->Clip.DurationSec;
     Summary.CutTimes = Baked->Clip.CutTimes;

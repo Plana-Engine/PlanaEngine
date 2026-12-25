@@ -52,18 +52,23 @@ bool HasContentRoot(std::string_view Key) noexcept {
 
 std::string MissingContentRootError(std::string_view Key) {
     return std::format(
-        "asset key '{}' must name its content root, e.g. 'engine://models/<name>' or 'game://models/<name>'",
+        "asset key '{}' must name its content root, e.g. 'engine://models/<file>' or 'game://models/<file>'",
         Key
     );
 }
 
 std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath) {
     std::string Prefix =
-        Requested.empty() ? ("engine://models/" + PathToUtf8(ModelPath.stem())) : std::string(Requested);
+        Requested.empty() ? ("engine://models/" + PathToUtf8(ModelPath.filename())) : std::string(Requested);
     while (!Prefix.empty() && Prefix.back() == '/') {
         Prefix.pop_back();
     }
     return Prefix;
+}
+
+std::filesystem::path SidecarPathOf(std::filesystem::path Source) {
+    Source += ".cook.json";
+    return Source;
 }
 
 std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex) {

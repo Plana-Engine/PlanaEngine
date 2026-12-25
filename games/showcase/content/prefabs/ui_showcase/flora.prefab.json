@@ -145,11 +145,11 @@
           "state_name": "Greeting"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/avatar_flora/avatar_flora"
+          "mesh_asset_path": "game://models/avatar_flora/avatar_flora.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/avatar_flora/avatar_flora/avatar",
-          "skeleton_asset_path": "game://models/avatar_flora/avatar_flora/skeleton"
+          "avatar_asset_path": "game://models/avatar_flora/avatar_flora.vrm/avatar",
+          "skeleton_asset_path": "game://models/avatar_flora/avatar_flora.vrm/skeleton"
         },
         "SpringBone": {
           "wind_scale": 0.8

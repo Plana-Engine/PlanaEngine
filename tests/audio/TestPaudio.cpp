@@ -240,7 +240,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     if (!Summary) {
         FAIL(Summary.error().Message);
     }
-    CHECK(Summary->LogicalKey == "engine://music/tone");
+    CHECK(Summary->LogicalKey == "engine://music/tone.wav");
     CHECK(Summary->Channels == 1u);
     CHECK(Summary->TotalFrames >= 47990u);
     CHECK(Summary->TotalFrames <= 48010u);
@@ -248,9 +248,9 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
 
     // Closed before cooking again: Windows cannot replace a file that is still open.
     const core::Json Manifest = plana::test::ReadJsonFile(Cooked / "asset_manifest.json");
-    REQUIRE(Manifest["assets"].Contains("engine://music/tone"));
-    CHECK(Manifest["assets"]["engine://music/tone"]["kind"] == "Audio");
-    CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary->CookedRelativePath);
+    REQUIRE(Manifest["assets"].Contains("engine://music/tone.wav"));
+    CHECK(Manifest["assets"]["engine://music/tone.wav"]["kind"] == "Audio");
+    CHECK(Manifest["assets"]["engine://music/tone.wav"]["cooked_path"] == Summary->CookedRelativePath);
 
     const core::Result<cooker::AudioCookSummary> Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
     if (!Again) {

@@ -288,7 +288,7 @@ core::Result<AudioCookSummary> CookAudioFile(
     }
 
     Summary.LogicalKey =
-        Options.LogicalKey.empty() ? ("engine://music/" + PathToUtf8(InPath.stem())) : Options.LogicalKey;
+        Options.LogicalKey.empty() ? ("engine://music/" + PathToUtf8(InPath.filename())) : Options.LogicalKey;
     Summary.ContentHash = Cooked->ContentHash;
     Summary.TotalFrames = Cooked->TotalFrames;
     Summary.Channels = Audio->Channels;

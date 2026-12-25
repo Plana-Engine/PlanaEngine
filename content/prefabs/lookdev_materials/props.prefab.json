@@ -70,7 +70,7 @@
           "parent": "Props"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/pbr_material_kit"
+          "mesh_asset_path": "engine://models/pbr_material_kit/pbr_material_kit.gltf"
         }
       }
     }

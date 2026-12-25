@@ -1,5 +1,4 @@
 #include <format>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,7 +30,7 @@ struct HumanoidInspectParams {
             core::TypeBuilder<HumanoidInspectParams>()
                 .Field("Model", &HumanoidInspectParams::Model)
                 .Required()
-                .Describe("A cooked model name, such as game://models/hero")
+                .Describe("A cooked model name, such as game://models/hero.glb")
                 .Field("IncludeJoints", &HumanoidInspectParams::IncludeJoints)
                 .Describe("Also list every joint of the model")
                 .Build();
@@ -48,7 +47,7 @@ struct HumanoidSaveParams {
             core::TypeBuilder<HumanoidSaveParams>()
                 .Field("Model", &HumanoidSaveParams::Model)
                 .Required()
-                .Describe("A cooked model name, such as game://models/hero")
+                .Describe("A cooked model name, such as game://models/hero.glb")
                 .Field("Bones", &HumanoidSaveParams::Bones)
                 .Required()
                 .Describe(
@@ -86,14 +85,13 @@ constexpr std::string_view BonesKey = "humanoid_bones";
 
 // The .cook.json of the model; it need not exist yet.
 [[nodiscard]] core::Result<std::string> FindSidecar(runtime::Runtime& TargetRuntime, std::string_view Model) {
-    const std::optional<std::string> Source = FindModelSourceFile(TargetRuntime.GetVfs(), Model);
-    if (!Source) {
+    if (!TargetRuntime.GetVfs().Exists(Model)) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format("the file the model '{}' is cooked from is not in the content folders", Model)
         );
     }
-    return CookSidecarPath(*Source);
+    return CookSidecarPath(Model);
 }
 
 [[nodiscard]] core::Result<core::Json> TakeBonesOfFile(const core::Json& Document, std::string_view File) {

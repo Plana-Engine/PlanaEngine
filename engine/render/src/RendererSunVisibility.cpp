@@ -9,6 +9,18 @@ bool Renderer::ImplState::WantsTracedShadows() const {
         RhiDevice.GetProperties().SupportsRayQuery;
 }
 
+bool Renderer::ImplState::WantsTracedPanelShadows() const {
+    return WantsTracedShadows() && std::ranges::any_of(ActiveScene.LocalLights, [](const RenderLocalLight& Light) {
+               return Light.Type == RenderLocalLightType::Rect && Light.CastShadows;
+           });
+}
+
+bool Renderer::ImplState::WantsRaysToHitCharacters() const {
+    const bool SunIsTraced = WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
+    return RhiDevice.GetProperties().SupportsRayQuery &&
+        (WantsScreenReflections() || SunIsTraced || WantsTracedPanelShadows());
+}
+
 void Renderer::ImplState::AddSunVisibilityPasses(const FrameState& F) {
     if (!F.RunSunVisibility) {
         return;

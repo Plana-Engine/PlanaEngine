@@ -43,8 +43,8 @@ void ReadManifestAssets(
         } else {
             Assets.Read(Key, CookedPath);
         }
-        if (std::string AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !CookedPath.empty()) {
-            OutRoutes[std::move(AssetKey)] = std::string(ManifestRoot) + CookedPath;
+        if (const std::string_view AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !CookedPath.empty()) {
+            OutRoutes[std::string(AssetKey)] = std::string(ManifestRoot) + CookedPath;
         }
     }
 }
@@ -85,8 +85,8 @@ void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::
         }
         for (CookedModelNodeDescription& Node : Entry.Nodes) {
             Node.MeshLogicalPath = CheckAssetKey(Node.MeshLogicalPath);
-            Node.SkeletonLogicalPath =
-                Node.SkeletonLogicalPath.empty() ? Entry.SkeletonLogicalPath : CheckAssetKey(Node.SkeletonLogicalPath);
+            Node.SkeletonLogicalPath = Node.SkeletonLogicalPath.empty() ? std::string_view(Entry.SkeletonLogicalPath)
+                                                                        : CheckAssetKey(Node.SkeletonLogicalPath);
             for (std::string& Material : Node.MaterialSlotPaths) {
                 Material = CheckAssetKey(Material);
             }
@@ -97,14 +97,14 @@ void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::
 
 }  // namespace
 
-std::string CheckAssetKey(std::string_view Key) {
+std::string_view CheckAssetKey(std::string_view Key) {
     if (Key.empty()) {
         return {};
     }
     const bool HasRoot =
         (Key.starts_with("engine://") && Key.size() > 9u) || (Key.starts_with("game://") && Key.size() > 7u);
     if (HasRoot && Key.find('\\') == std::string_view::npos) {
-        return std::string(Key);
+        return Key;
     }
     static std::mutex WarnedMutex;
     static std::unordered_set<std::string> Warned;
@@ -112,7 +112,7 @@ std::string CheckAssetKey(std::string_view Key) {
         std::scoped_lock Lock(WarnedMutex);
         if (Warned.size() < 256u && Warned.emplace(Key).second) {
             PLANA_LOG_ERROR(
-                "Asset key '{}' does not name its content root; write it as 'engine://models/<model>/...' "
+                "Asset key '{}' does not name its content root; write it as 'engine://models/<model file>/...' "
                 "or 'game://...' (python scripts/content/migrate_scenes.py converts old scenes)",
                 Key
             );

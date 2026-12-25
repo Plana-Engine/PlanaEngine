@@ -8,6 +8,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
+#include "plana/core/Thread.h"
 
 namespace plana::core {
 
@@ -66,9 +67,9 @@ void JobSystem::Initialize(u32 RequestedWorkers) {
 
     Workers.reserve(Count);
     for (u32 Index = 0; Index < Count; ++Index) {
-        Workers.emplace_back([this, Index]() {
+        Workers.push_back(StartThread([this, Index] {
             WorkerLoop(Index);
-        });
+        }));
     }
 }
 
