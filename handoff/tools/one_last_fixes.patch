@@ -1,0 +1,307 @@
+From 0c168791e7e9bdc3deb138dce85feceffd9adc3e Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 01:55:32 +0900
+Subject: [PATCH 1/5] Close the streets across the alley's ends with houses
+
+The streets ended after 14 m in the meadow of the sky's photo. They now go on
+for 21 m between houses, and a house across each end closes the view. Coarse GI
+volumes hold them, so that the walls no longer change color where the alley's
+own volume ends.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scripts/content/city_alley_kit.py   | 24 ++++++++--
+ scripts/content/fetch_city_alley.py | 73 ++++++++++++++++++++++++++++-
+ 2 files changed, 91 insertions(+), 6 deletions(-)
+
+diff --git a/scripts/content/city_alley_kit.py b/scripts/content/city_alley_kit.py
+index 73d0c9324..3f34ef5be 100644
+--- a/scripts/content/city_alley_kit.py
++++ b/scripts/content/city_alley_kit.py
+@@ -14,6 +14,7 @@ HALF_ROAD_M = 2.1
+ HALF_ALLEY_M = 2.9
+ ALLEY_NEAR_Z = 13.0
+ ALLEY_FAR_Z = -14.0
++STREET_END_M = 20.9  # From the alley to the houses that close the streets across its ends.
+ KERB_HEIGHT_M = 0.12
+ WATER_Y = -0.009
+ MANHOLE = (0.55, 3.4)  # x and z
+@@ -208,12 +209,25 @@ def flat(part, material, low, high, y, tile_m):
+ 
+ 
+ def cross_streets():
++    """The streets across the alley's ends. Their ground goes on under the walls, whose doors stand back."""
+     part = Part()
+-    for low, high in ((-21.0, ALLEY_FAR_Z), (ALLEY_NEAR_Z, 20.0)):
+-        flat(part, "asphalt", (-14.0, low), (14.0, high), 0.0, ASPHALT_TILE_M)
+-    for low, high, kerb in ((-23.0, -21.0, -21.0), (20.0, 22.0, 20.0)):
+-        flat(part, "pavement", (-14.0, low), (14.0, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+-        part.box("concrete", (-14.0, -0.05, kerb - 0.08), (14.0, KERB_HEIGHT_M + 0.004, kerb + 0.08), 0.6)
++    end = STREET_END_M
++    kerb_x = end - 2.0
++    kerb_top = KERB_HEIGHT_M + 0.004
++    beside_x = HALF_ALLEY_M + 9.0
++    for alley_z, kerb_z, away in ((ALLEY_FAR_Z, -21.0, -1), (ALLEY_NEAR_Z, 20.0, 1)):
++        z0, z1 = sorted((alley_z, kerb_z))
++        flat(part, "asphalt", (-kerb_x, z0), (kerb_x, z1), 0.0, ASPHALT_TILE_M)
++        low, high = sorted((kerb_z, kerb_z + 2.6 * away))
++        flat(part, "pavement", (-end, low), (end, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
++        part.box("concrete", (-kerb_x, -0.05, kerb_z - 0.08), (kerb_x, kerb_top, kerb_z + 0.08), 0.6)
++        low, high = sorted((alley_z, alley_z - 0.6 * away))
++        for side in (-1, 1):
++            x0, x1 = sorted((side * kerb_x, side * (end + 0.6)))
++            flat(part, "pavement", (x0, z0), (x1, z1), KERB_HEIGHT_M, PAVEMENT_TILE_M)
++            part.box("concrete", (side * kerb_x - 0.08, -0.05, z0), (side * kerb_x + 0.08, kerb_top, z1), 0.6)
++            x0, x1 = sorted((side * beside_x, side * end))
++            flat(part, "asphalt", (x0, low), (x1, high), 0.0, ASPHALT_TILE_M)
+     return part
+ 
+ 
+diff --git a/scripts/content/fetch_city_alley.py b/scripts/content/fetch_city_alley.py
+index 41b0dc5dc..d7f9cf7c6 100644
+--- a/scripts/content/fetch_city_alley.py
++++ b/scripts/content/fetch_city_alley.py
+@@ -260,12 +260,14 @@ ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its wind
+ ROOMS_END_M = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05  # From the facade to the building's body behind the rooms.
+ 
+ 
+-# x and z on the wall, and the yaw of the wall: two over the alley and one across each of the streets at its ends.
++# x and z on the wall, and the yaw of the wall: two over the alley, then those across the streets at its ends.
+ STREET_LAMPS = (
+     (-kit.HALF_ALLEY_M + 0.02, -4.4, -90.0),
+     (kit.HALF_ALLEY_M - 0.02, 8.6, 90.0),
+     (-2.2, -22.98, 180.0),
+     (2.35, 21.98, 0.0),
++    (-16.5, -22.98, 180.0),
++    (16.5, 21.98, 0.0),
+ )
+ 
+ 
+@@ -332,6 +334,61 @@ APARTMENT_WINDOWS = (
+ FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_centered_double", "window_centered_large")
+ 
+ 
++STREET_GROUND_FLOORS = {
++    APARTMENTS: ("window_centered_large_02", "door_centered_small_01", "window_centered_double_02",
++                 "door_centered_large_01", "window_centered_large_02", "window_centered_double_02"),
++    FACTORY: ("window_centered_double_02", "door_garage_centered_01", "door_recessed_small_01",
++              "window_centered_large_02", "window_centered_double_02"),
++}  # fmt: skip
++
++
++def street_house(level, asset, bays, floors, position, yaw, generator):
++    """A house along the streets at the alley's ends: a facade as facade() places it, and the body behind its rooms."""
++    ground = []
++    for piece in STREET_GROUND_FLOORS[asset]:
++        if sum(map(bay_width, ground)) < bays * BAY_M:
++            ground.append(piece)
++    windows, variants = (APARTMENT_WINDOWS, 3) if asset == APARTMENTS else (FACTORY_WINDOWS, 2)
++    first = generator.randrange(4)
++    upper = [
++        [f"{windows[(bay + floor + first) % 4]}_{(floor - 1) % variants + 1:02}" for bay in range(bays)]
++        for floor in range(1, floors)
++    ]
++    facade(level, asset, [ground, *upper], position, yaw, generator, 0.0)
++    turn = rotation_matrix(0, yaw, 0)
++    width, top = bays * BAY_M, floors * FLOOR_M + 0.1 - position[1]
++    for name, low, high in (
++        ("Body", (-width, -position[1], ROOMS_END_M), (0.0, top, 6.0)),
++        ("Eaves", (-width, top - 0.05, 0.02), (0.0, top, ROOMS_END_M)),
++        ("Gable", (-width, -position[1], 0.02), (0.01 - width, top, ROOMS_END_M)),
++        ("Gable", (-0.01, -position[1], 0.02), (0.0, top, ROOMS_END_M)),
++    ):
++        corners = zip(transform(turn, low), transform(turn, high), position, strict=True)
++        sides = [sorted((a + at, b + at)) for a, b, at in corners]
++        level.box(f"Street{name}", [side[0] for side in sides], [side[1] for side in sides], (0.3, 0.28, 0.26))
++
++
++def build_cross_streets(level, generator):
++    """The streets go on past the alley's own houses, and a house across each of their ends closes the view."""
++    curb = kit.KERB_HEIGHT_M
++    end = kit.STREET_END_M
++    for alley_z, wall_z, yaw, opposite, floors in (
++        (kit.ALLEY_FAR_Z, -23.0, 180.0, FACTORY, 4),
++        (kit.ALLEY_NEAR_Z, 22.0, 0.0, APARTMENTS, 3),
++    ):
++        back = 1 if yaw else -1  # Toward the alley.
++        for side in (-1, 1):
++            # A facade begins at its left end as seen from the street.
++            start = 9.0 if side * back > 0 else 9.0 + 4 * BAY_M
++            street_house(level, opposite, 4, floors, (side * start, curb, wall_z), yaw, generator)
++            beside, beside_floors = (FACTORY, 4) if side < 0 else (APARTMENTS, 3)
++            start = end if side * back > 0 else end - 3 * BAY_M
++            street_house(level, beside, 3, beside_floors, (side * start, 0.0, alley_z), 180.0 - yaw, generator)
++            low_z, high_z = sorted((alley_z, wall_z))
++            across = low_z if side > 0 else high_z
++            street_house(level, APARTMENTS, 3, 4, (side * end, curb, across), side * 90.0, generator)
++
++
+ def build_street(level):
+     generator = random.Random(11)
+     for part in ("road", "cross_streets", "sidewalks", "cables"):
+@@ -398,6 +455,7 @@ def build_street(level):
+         level.box("Eaves", [x0, top - 0.05, far], [x1, top, near], wall)
+     for z0, z1, top in ((-23.0 - ROOMS_END_M, -23.02, 12.1), (22.02, 22.0 + ROOMS_END_M, 9.1)):
+         level.box("Eaves", [-9.0, top - 0.05, z0], [9.0, top, z1], wall)
++    build_cross_streets(level, generator)
+ 
+ 
+ def fire_escape(level, z):
+@@ -676,6 +734,19 @@ def build_lighting(level):
+             "Transform": {"position": [0.0, 6.3, -0.5]},
+         },
+     )
++    # The streets are seen from afar, so their probes stand further apart. Where volumes overlap, the smaller one wins.
++    for alley_z, wall_z in ((kit.ALLEY_FAR_Z, -23.0), (kit.ALLEY_NEAR_Z, 22.0)):
++        half_z = abs(wall_z - alley_z) / 2 + ROOMS_END_M
++        level.add(
++            "StreetGi",
++            {
++                "GiVolume": {
++                    "half_extents_m": [kit.STREET_END_M + ROOMS_END_M, 6.6, half_z],
++                    "probe_spacing_m": 3.0,
++                },
++                "Transform": {"position": [0.0, 6.3, (alley_z + wall_z) / 2]},
++            },
++        )
+     # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
+     for z in (8.5, -0.5, -9.5):
+         level.add(
+-- 
+2.54.0.windows.1
+
+
+From b07c892fd333bdd8783749070870f7bea59eb5d7 Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 20:21:24 +0900
+Subject: [PATCH 2/5] Name the relief test's materials by their place in the
+ game
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tests/render/TestCustomSurfaceShader.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/render/TestCustomSurfaceShader.cpp b/tests/render/TestCustomSurfaceShader.cpp
+index 7382174bf..0f7326f0f 100644
+--- a/tests/render/TestCustomSurfaceShader.cpp
++++ b/tests/render/TestCustomSurfaceShader.cpp
+@@ -498,7 +498,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
+         BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+         World.Set(Box, BoxTransform);
+         World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+-            core::MaterialPath("game://materials/" + Name);
++            core::MaterialPath::InGame("materials/" + Name);
+         REQUIRE(Engine.StepFrames(2) == 2ULL);
+         render::ImageRgba8 Image{};
+         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+-- 
+2.54.0.windows.1
+
+
+From 5cd6337f60396dcda4519f9615dfebb26b0dc8b2 Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 20:49:14 +0900
+Subject: [PATCH 3/5] Count the relief test's pixels in usize
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ tests/render/TestCustomSurfaceShader.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/render/TestCustomSurfaceShader.cpp b/tests/render/TestCustomSurfaceShader.cpp
+index 0f7326f0f..8482d2308 100644
+--- a/tests/render/TestCustomSurfaceShader.cpp
++++ b/tests/render/TestCustomSurfaceShader.cpp
+@@ -426,7 +426,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
+     const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+     const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+     const auto CookSurface = [&](const std::string& Name, u8 Height, f32 ReliefDepthM) {
+-        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(256u * 256u * 4u)};
++        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(usize{256} * 256u * 4u)};
+         for (u32 Texel = 0; Texel < 256u * 256u; ++Texel) {
+             const bool IsWhite = ((Texel % 256u) / 16u + (Texel / 256u) / 16u) % 2u == 0u;
+             for (u32 Channel = 0; Channel < 3u; ++Channel) {
+-- 
+2.54.0.windows.1
+
+
+From 2f1cf0682a7401fe1f8892607314c95883d72bbe Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 20:49:14 +0900
+Subject: [PATCH 4/5] Leave a settled exposure exactly as it is
+
+lerp becomes a * (1 - t) + b * t, which rounds even when both ends are equal, so
+the second frame of a still picture had a slightly different exposure than the
+first. The dithered output showed that as single pixels one step off.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ engine/render/shaders/LuminanceHistogram.slang | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/engine/render/shaders/LuminanceHistogram.slang b/engine/render/shaders/LuminanceHistogram.slang
+index 55a562dec..cf2d5e5d2 100644
+--- a/engine/render/shaders/LuminanceHistogram.slang
++++ b/engine/render/shaders/LuminanceHistogram.slang
+@@ -97,8 +97,9 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
+                 TargetExposure;
+         } else {
+             float T = saturate(1.0 - exp(-Push.DeltaSec * Push.AdaptationSpeed));
++            // Unlike lerp, which rounds two products, this leaves an exposure that has arrived exactly as it is.
+             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
+-                lerp(PreviousExposure, TargetExposure, T);
++                PreviousExposure + (TargetExposure - PreviousExposure) * T;
+         }
+     }
+ }
+-- 
+2.54.0.windows.1
+
+
+From 0a0ad48ff86d4cb91dd891313f6278e1bc85564b Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 20:50:47 +0900
+Subject: [PATCH 5/5] Give a surface in full light exactly the full light
+
+The weights of the smooth shadow filter add up to 144 only up to rounding, so a
+lit surface got a little more or less light depending on where the texels of the
+shadow map lay. The dithered output showed that as single pixels one step off
+when the same scene was drawn far from the world origin.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ engine/render/shaders/ShadowTap.slang | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/engine/render/shaders/ShadowTap.slang b/engine/render/shaders/ShadowTap.slang
+index 794fedc3e..00a6291bd 100644
+--- a/engine/render/shaders/ShadowTap.slang
++++ b/engine/render/shaders/ShadowTap.slang
+@@ -58,16 +58,19 @@ float SampleShadowSmooth(uint ShadowArrayBindless, uint CasterMapBindless, float
+     const float2 TapWeight[3] = {4.0 - 3.0 * T, float2(7.0, 7.0), 1.0 + 3.0 * T};
+     const float2 TapOffset[3] = {(3.0 - 2.0 * T) / TapWeight[0] - 2.0, (3.0 + T) / 7.0, T / TapWeight[2] + 2.0};
+     float Sum = 0.0;
++    // Their sum is 144 but for rounding. Dividing by it as it came out gives a surface in full light exactly 1.
++    float WeightSum = 0.0;
+     [unroll]
+     for (int Y = 0; Y < 3; ++Y) {
+         [unroll]
+         for (int X = 0; X < 3; ++X) {
+             const float2 Tap = Base + float2(TapOffset[X].x, TapOffset[Y].y) - 0.5;
+             const float2 SampleUv = clamp(lerp(Position, Tap, FilterScale) * Texel, MinUv, MaxUv);
+-            Sum += TapWeight[X].x * TapWeight[Y].y *
+-                   SampleShadowTap(ShadowArrayBindless, CasterMapBindless, SampleUv, Layer, RefDepth,
+-                                   ReceiverCharacter);
++            const float Weight = TapWeight[X].x * TapWeight[Y].y;
++            WeightSum += Weight;
++            Sum += Weight * SampleShadowTap(ShadowArrayBindless, CasterMapBindless, SampleUv, Layer, RefDepth,
++                                            ReceiverCharacter);
+         }
+     }
+-    return Sum / 144.0;
++    return Sum / WeightSum;
+ }
+-- 
+2.54.0.windows.1
+

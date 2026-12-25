@@ -5,6 +5,16 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
+## State of 2026-12-25 21:00 KST (newest)
+
+- The one combined pull request is the local branch `tmp-one2` on `tmp-base5` (#1164 + #1141 at 59808991 + main 3dc9595d0).
+- `tools/res1165.patch`: what #1164 adds to the three files that conflict with #1165. In the real merge take main's side
+  of them, then apply this patch.
+- `tools/one_last_fixes.patch`: its last commits: relief test path, usize, exposure that has arrived stays as it is, and
+  the shadow filter divided by the sum of its weights. The last two make
+  "Vulkan 1.3 Headless Renderer ... Golden Diff" pass its zero difference far from the origin again.
+- Next: full suites on it, record the seven approved goldens once, GPU times, blanks of `pr/pr_one_ko.md`.
+
 ## Branches
 
 The three bundles sit on main ea636f79c (with #1119, the eyes and brows), each on top of the one before, one commit per change.
