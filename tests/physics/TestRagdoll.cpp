@@ -102,7 +102,7 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     plana::test::UsePlayerInputGame(Config);
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -263,7 +263,7 @@ TEST_CASE("Ragdoll joints swing loosely, and a tuning change reaches a falling r
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         plana::test::UsePlayerInputGame(Config);
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
@@ -315,7 +315,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     plana::test::UsePlayerInputGame(Config);
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
@@ -510,7 +510,7 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
         plana::test::UsePlayerInputGame(Config);
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;

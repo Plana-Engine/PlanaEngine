@@ -246,7 +246,7 @@ struct SolverHarness {
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.RandomSeed = 0x504C414E415F4D36ULL;
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;

@@ -439,9 +439,8 @@ TEST_CASE(
     "Frames between ticks draw a skinned pose blended between the last two ticks",
     "[runtime][render_interpolation]"
 ) {
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
-        "plana-render-interpolation-pose",
-        PLANA_TEST_SCENE_DIR "/character_closeup.scene.json"
+    runtime::RuntimeConfig Config = test::InTestGame(
+        test::MakeHeadlessConfig("plana-render-interpolation-pose", "game://scenes/character_closeup.scene.json")
     );
     Config.DeterministicFrameDeltaSec = FrameSec;
     runtime::Runtime Engine;

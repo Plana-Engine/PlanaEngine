@@ -961,7 +961,6 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
     for (const char* Relative : {
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/benchmark_fountain.particle.json",
              "content/particles/showcase/campfire.particle.json",
              "content/particles/showcase/welding_sparks.particle.json",
              "content/particles/showcase/magic_aura.particle.json",

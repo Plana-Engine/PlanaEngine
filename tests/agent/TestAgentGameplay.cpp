@@ -26,7 +26,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config =
-        plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        plana::test::MakeHeadlessConfig("plana-agent-tuning", "game://scenes/humanoid_showcase.scene.json");
     plana::test::UsePlayerInputGame(Config);
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);

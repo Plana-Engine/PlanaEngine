@@ -198,7 +198,7 @@ TEST_CASE("A replay gives the game the recorded pointer rays, not the live ones"
     const test::ScopedConsoleSilence Silence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(
-        test::MakeHeadlessConfig("plana-pointer-replay", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json")
+        test::InTestGame(test::MakeHeadlessConfig("plana-pointer-replay", "game://scenes/humanoid_showcase.scene.json"))
     ));
     const auto Step = [&Engine](core::Vec2 Pointer) {
         platform::InputFrame Frame{};
