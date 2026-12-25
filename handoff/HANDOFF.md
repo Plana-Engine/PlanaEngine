@@ -702,3 +702,16 @@ Dropped: weighting by brightness (dims the lamp in the puddle, day road -2.6 %),
 Films with reflections on: `film.py <day|night> <name>`, sets them with `--rpc tuning_patch`, no engine change needed. 100 s, two at once are fine once the first has read its shaders.
 The default in `RenderSettings.h` is back to Off and lightbase's `plana.exe` is rebuilt from it.
 Next: test the four history pixels one by one instead of `FindSurfaceInHistory` (Olejnik, SIGGRAPH 2026).
+
+## Round 43: lamp glow in fog flickered (2026-12-26 05:00 KST)
+Branch `claude/next-graphics` (local, on main f5e0144ae): the round 42 fix 6ad67a68f and 9ce56ce75 "Sample every fog cell at its own depth". Not pushed, no PR.
+The branch `claude/next-reflection-dots` holds the same round 42 fix on the old base.
+Gap ranking of the merged main: 1. flicker of the glow under street lamps (fixed here); 2. reflection noise in dark rooms; 3. occlusion behind railings
+(visibility bitmask, a look change); 4. the plain orange house without weathering; 5. wide dark puddle edges.
+Not a gap: black doors in day shade. Paint 0.042, stain decals bring it near 0.02, light equal to the wall (`vis.py`). Left alone, as in line 243.
+Cause: every froxel sampled the same depth in a frame, so all hit or missed the lamp together, and the clamp dropped the history.
+Fix: interleaved gradient noise per froxel. Alley walk: worst block 32.5 to 7.5 (`fogcmp.py`). Still point light at 12 m: 38 % to 6 % swing.
+Brightness near a lamp was 29 % too low, now 3 %. Fog injection 0.147 to 0.155 ms (`fogcost.py`). Day unchanged.
+Dropped: equiangular sampling (Kulla 2012), 7.5 to 5.0 for 25 more lines. No clamp at all: smoother, but lights that change would trail.
+Spot lights still swing by 25 to 58 % in a still test close to the lamp (before: over 200 %).
+`film_keep.py` is `film.py` with `plana_keep.exe`, for use while `plana.exe` is being built.

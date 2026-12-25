@@ -1,24 +1,18 @@
-# shots.py tag scene-dir [views]: every view of the alley, day and night, reflections High
-import subprocess,json,glob,os,sys
-from PIL import Image
-W=os.getcwd().replace("\\","/"); tag,sd=sys.argv[1:3]; EXE=os.environ.get("EXE","plana_all.exe")
-VIEWS=sys.argv[3].split(",") if len(sys.argv)>3 else ["Wide","Behind","Medium","Wall","Ground","Plaster","Hero"]
-exec("def find"+open("scratch/tooncmp.py").read().split("def find")[1].split("def shot")[0])
-os.makedirs(f"scratch/shots/{tag}",exist_ok=True)
-for d in os.environ.get("TIMES","day,night").split(","):
-  P=subprocess.Popen([f"{W}/build/windows-release/bin/{EXE}","--render","--no-validation","--no-hot-reload","--content-root",W+"/content","--scene",f"engine://local/scenes/{sd}/lookdev_{d}.scene.json","--width","1920","--height","1080","--frames","0","--mcp"],cwd=W,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open(f"scratch/shots/{tag}/{d}.log","w"),text=True,encoding="utf8"); k=0
-  def call(m,a):
-    global k; k+=1; P.stdin.write(json.dumps({"jsonrpc":"2.0","id":k,"method":m,"params":a})+"\n"); P.stdin.flush()
-    while True:
-      l=P.stdout.readline(); assert l,"closed"
-      try: j=json.loads(l)
-      except ValueError: continue
-      if j.get("id")==k: assert "error" not in j,j; return j
-  try:
-    call("tuning_patch",{"domain":"render","patch":{"screen_reflection_quality":"High"}}); q=call("world_query",{}); ids={v:find(q,"Shot_"+v) for v in ["Wide","Behind","Medium","Wall","Ground","Plaster","Hero"]}
-    for v in VIEWS:
-      for n,u in ids.items():
-        if u: call("entity_patch",{"uuid":u,"components":{"Camera":{"is_active":n==v}}})
-      call("sim_step",{"frames":int(os.environ.get("WARM","150"))}); call("render_capture",{"output_path":"capture/shot_tmp.png"})
-      f=max(glob.glob(f"{W}/scratch/**/shot_tmp.png",recursive=True),key=os.path.getmtime); Image.open(f).convert("RGB").save(f"scratch/shots/{tag}/{d}_{v}.png")
-  finally: P.kill()
+# shots.py <name> [exe]: the five cameras of the alley, day and night, reflections High, in rounds/s_<name>
+import json,subprocess,os,sys
+W="C:/PlanaEngine.worktrees/lightbase"; O="C:/PlanaEngine.worktrees/rays/scratch/rounds/s_"+sys.argv[1]; os.makedirs(O,exist_ok=True); exe=sys.argv[2] if len(sys.argv)>2 else "plana.exe"
+D=W+"/content/local/scenes/"; J=[]
+def flush():
+  for n,p in J:
+    o=p.communicate(timeout=250)[0]; print(n,p.returncode,"" if p.returncode==0 else o[-300:],flush=True)
+  J.clear()
+for d in("day","night"):
+  for s in("Wide","Behind","Medium","Wall","Ground"):
+    t=json.load(open(D+f"city_alley/lookdev_{d}.scene.json",encoding="utf8")); f=False
+    for e in t["entities"]:
+      c=e.get("components",{}).get("Camera")
+      if c is not None: c["is_active"]=e["name"]=="Shot_"+s; f|=c["is_active"]
+    assert f; json.dump(t,open(D+f"tmp_gap/s_{d}_{s}.scene.json","w",encoding="utf8"))
+    J.append((d+s,subprocess.Popen([W+"/build/windows-release/bin/"+exe,"--render","--no-validation","--no-hot-reload","--content-root",W+"/content","--scene",f"engine://local/scenes/tmp_gap/s_{d}_{s}.scene.json","--width","1920","--height","1080","--rpc",'{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"screen_reflection_quality":"High"}}}',"--frames","150","--capture",f"{O}/{d}_{s}.png"],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf8",errors="replace",cwd=W)))
+    if len(J)==3: flush()
+flush()
