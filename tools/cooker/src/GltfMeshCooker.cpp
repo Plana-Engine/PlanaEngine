@@ -527,25 +527,31 @@ core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primit
     return Slot;
 }
 
-void GltfCookJob::AddEmission(
+core::Result<void> GltfCookJob::AddEmission(
     const fastgltf::Primitive& Primitive,
     std::span<const asset::PbrStaticVertex> Vertices,
     std::span<const u32> Indices,
     EmissionSum& Sum
 ) {
     if (!Primitive.materialIndex.has_value()) {
-        return;
+        return {};
     }
     const fastgltf::Material& Material = Gltf.materials[*Primitive.materialIndex];
     const core::Vec3 Nits =
         core::Vec3{Material.emissiveFactor[0], Material.emissiveFactor[1], Material.emissiveFactor[2]} *
         static_cast<f32>(Material.emissiveStrength);
     if (Nits == core::Vec3{0.0f}) {
-        return;
+        return {};
     }
-    const DecodedImageRgba* Image = Material.emissiveTexture.has_value()
-        ? TryGetDecodedGltfTextureImage(Material.emissiveTexture->textureIndex)
-        : nullptr;
+    const DecodedImageRgba* Image = nullptr;
+    if (Material.emissiveTexture.has_value()) {
+        const core::Result<const DecodedImageRgba*> Decoded =
+            DecodeGltfTextureImage(Material.emissiveTexture->textureIndex);
+        if (!Decoded) {
+            return core::Fail(Decoded.error());
+        }
+        Image = *Decoded;
+    }
     const f32 Luminance = glm::dot(Nits, LuminanceWeights);
     const f32 Sides = Material.doubleSided ? 2.0f : 1.0f;
     for (usize First = 0; First + 2 < Indices.size(); First += 3) {
@@ -568,6 +574,7 @@ void GltfCookJob::AddEmission(
         Sum.NitsM2 += Triangle.NitsM2 * AreaM2;
         Sum.SquaredLuminanceM2 += Triangle.SquaredLuminanceM2 * AreaM2;
     }
+    return {};
 }
 
 core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
@@ -598,7 +605,9 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         return core::Fail(MaterialSlot.error());
     }
 
-    AddEmission(Primitive, Vertices, Indices, Work.Emission);
+    if (core::Result<void> Added = AddEmission(Primitive, Vertices, Indices, Work.Emission); !Added) {
+        return Added;
+    }
 
     RawMeshCookInput& Mesh = Work.Mesh;
     const auto FirstVertex = static_cast<u32>(Mesh.Vertices.size());
