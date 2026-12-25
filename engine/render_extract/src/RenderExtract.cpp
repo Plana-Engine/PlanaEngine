@@ -581,7 +581,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                     Object.WaitForAssetLoad = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
-                Scene.Objects.push_back(std::move(Object));
+                Scene.Objects.push_back(Object);
                 return;
             }
 
@@ -607,14 +607,14 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                     NodeObject.HasLocalMatrix = true;
                     NodeObject.LocalMatrix = Node.LocalToModel;
                     PopulatePreviousTransform(NodeObject, SubNodeIndex++);
-                    CookedMeshObjects.push_back(std::move(NodeObject));
+                    CookedMeshObjects.push_back(NodeObject);
                 }
                 return;
             }
 
             Object.CookedMeshPath = core::StringId::FromText(Mesh.MeshAssetPath.GetPath());
             PopulatePreviousTransform(Object, 0u);
-            CookedMeshObjects.push_back(std::move(Object));
+            CookedMeshObjects.push_back(Object);
         }
     );
     Scene.Objects.insert(
@@ -1099,7 +1099,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             }
             for (u32 PartIndex = 0; render::RenderObject& Part : Parts) {
                 Motion.TrackObject(Part, PartIndex++);
-                Context.Scene.Objects.push_back(std::move(Part));
+                Context.Scene.Objects.push_back(Part);
             }
         }
     );

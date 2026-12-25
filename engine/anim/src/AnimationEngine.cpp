@@ -1,7 +1,6 @@
 #include "plana/anim/AnimationEngine.h"
 
 #include <map>
-#include <ranges>
 #include <set>
 #include <utility>
 
@@ -382,8 +381,9 @@ struct AnimationEngine::ImplState {
                                       );
         };
         const auto ResolveAll = [&](const std::vector<core::AnimationClipPath>& ClipPaths) {
-            return ClipPaths | std::views::transform(&core::AnimationClipPath::GetPath) |
-                std::views::transform(Resolve) | std::ranges::to<std::vector>();
+            std::vector<ResolvedClipRef> Refs;
+            std::ranges::transform(ClipPaths, std::back_inserter(Refs), Resolve, &core::AnimationClipPath::GetPath);
+            return Refs;
         };
         Clips.LocomotionSamples.clear();
         for (const BlendSpaceSample2D& Sample : Graph.LocomotionSamples2D) {
@@ -420,8 +420,8 @@ struct AnimationEngine::ImplState {
         if (!std::ranges::all_of(Clips.TurnAroundClips, IsLoaded)) {
             Clips.TurnAroundClips.clear();
         }
-        Clips.MotionClips =
-            Graph.MotionMatching.Clips | std::views::transform(Resolve) | std::ranges::to<std::vector>();
+        Clips.MotionClips.clear();
+        std::ranges::transform(Graph.MotionMatching.Clips, std::back_inserter(Clips.MotionClips), Resolve);
         const bool HasFeet = Joints.Hips >= 0 && Joints.LeftFoot >= 0 && Joints.RightFoot >= 0;
         if (Clips.Motion == nullptr && Graph.MotionMatching.IsEnabled() && HasFeet &&
             std::ranges::all_of(Clips.MotionClips, IsLoaded)) {

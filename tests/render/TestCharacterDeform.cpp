@@ -234,7 +234,7 @@ struct ColumnStage {
                 .PreviousWeight = Previous.MorphWeight
             }
         );
-        Scene.Objects.push_back(std::move(Object));
+        Scene.Objects.push_back(Object);
     }
 
     void AddExpected(render::RenderScene& Scene, core::WorldPosition64 Position, const Pose& Current) {
