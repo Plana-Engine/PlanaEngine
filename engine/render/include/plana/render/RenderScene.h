@@ -212,6 +212,7 @@ struct RenderParticleEmitter {
     std::string TexturePath;
     std::string SixWayNegativePath;
     f32 SelfShadow = 0.0f;
+    bool ShadesEffect = false;
     u32 FlipbookColumns = 1;
     u32 FlipbookRows = 1;
     std::string FlipbookMotionPath;

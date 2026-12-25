@@ -488,7 +488,8 @@ float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, flo
     for (uint Index = 0u; Index < Emitter.EffectEmitterCount; ++Index) {
         GpuParticleEmitter Smoke =
             EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][Emitter.FirstEffectEmitter + Index];
-        if ((Smoke.Flags & ParticleFlagSixWayLight) == 0u) {
+        bool Own = Smoke.SlotOffset == Emitter.SlotOffset;
+        if ((Smoke.Flags & ParticleFlagSixWayLight) == 0u || (!Own && (Smoke.Flags & ParticleFlagShadesEffect) == 0u)) {
             continue;
         }
         uint Stride = (Smoke.Capacity + MaxShadingPuffs - 1u) / MaxShadingPuffs;

@@ -572,6 +572,8 @@ template <typename ValuesType, typename GetValuesType>
                 .Field("SelfShadow", &ParticleSixWayLight::SelfShadow)
                 .AtLeast(0.0)
                 .Describe("How much the emitter's particles shade each other; 0 is not at all")
+                .Field("ShadesEffect", &ParticleSixWayLight::ShadesEffect)
+                .Describe("The particles also shade the smoke of the effect's other emitters")
         ),
         Emitter{
             .Render = {

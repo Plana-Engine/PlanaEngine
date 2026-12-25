@@ -2691,8 +2691,9 @@ TEST_CASE("Particles: six-way lit smoke is shaded by the effect's other emitters
     std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
         << plana::core::ToCanonicalJsonText(SmokeSceneLitFromTheRight());
 
-    const auto OnePuffPerEmitter = [](f64 SelfShadow) {
-        core::Json Effect = SmokePuffs(1.0, SelfShadow);
+    const auto OnePuffPerEmitter = [](bool ShadesEffect) {
+        core::Json Effect = SmokePuffs(1.0, 1.0);
+        Effect["emitters"][0]["render"]["six_way_light"]["shades_effect"] = ShadesEffect;
         // The view is taken after 40 frames, when each emitter has made one puff.
         Effect["emitters"][0]["spawn"]["rate_per_sec"] = 2.5;
         const core::Json Puff = Effect["emitters"][0];
@@ -2703,11 +2704,11 @@ TEST_CASE("Particles: six-way lit smoke is shaded by the effect's other emitters
         return Effect;
     };
     render::ImageRgba8 Shaded{};
-    if (!RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(1.0), Shaded)) {
+    if (!RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(true), Shaded)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping smoke shade between emitters test");
     }
     render::ImageRgba8 Unshaded{};
-    REQUIRE(RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(0.0), Unshaded));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(false), Unshaded));
     test::SaveTestImage("particles_smoke_emitters_shaded", Shaded);
     test::SaveTestImage("particles_smoke_emitters_unshaded", Unshaded);
     const f64 ShadedMean = MeanGreen(Shaded, 0u, Shaded.Width);

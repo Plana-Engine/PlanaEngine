@@ -182,6 +182,7 @@ struct ParticleSixWayLight {
     core::TexturePath PositiveTexture;
     core::TexturePath NegativeTexture;
     f32 SelfShadow = 1.0f;
+    bool ShadesEffect = false;
 };
 
 struct ParticleUvDistortion {

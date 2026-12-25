@@ -56,6 +56,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u) |
         (Emitter.FacesEffect ? ParticleFlagFacesEffect : 0u) |
         (Emitter.DissolveAligned ? ParticleFlagAlignedMask : 0u) |
+        (Emitter.ShadesEffect ? ParticleFlagShadesEffect : 0u) |
         (Emitter.Ribbon || Emitter.SpawnsContinuously ? ParticleFlagSpawnsAlongPath : 0u);
     Gpu.SelfShadow = std::max(Emitter.SelfShadow, 0.0f);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {

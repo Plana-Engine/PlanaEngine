@@ -642,6 +642,7 @@ void ExtractInstanceParticles(
                 : Emitter.Render.Texture.GetPath(),
             .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
             .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
+            .ShadesEffect = Emitter.Render.SixWayLight.ShadesEffect,
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
             .FlipbookMotionPath = Emitter.Render.Flipbook.MotionTexture.GetPath(),
