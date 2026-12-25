@@ -1,0 +1,13 @@
+{
+  "materials": [
+    {
+      "base_color": [0.72, 0.4, 0.13, 1.0],
+      "match": "*",
+      "metallic": 1.0,
+      "outline": false,
+      "role": "Metal",
+      "roughness": 0.25,
+      "shading_model": "Toon"
+    }
+  ]
+}
