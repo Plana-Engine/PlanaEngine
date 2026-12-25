@@ -398,7 +398,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             ProcessPendingRequests();
         });
     }
-    Impl->AcceptThread = core::StartThread([State = Impl.get(), Listener = Impl->ListenSocket] {
+    Impl->AcceptThread = core::StartThread([State = Impl.get(), Listener = NativeSocket{Impl->ListenSocket}] {
         State->AcceptConnections(Listener);
     });
     PLANA_LOG_INFO(
