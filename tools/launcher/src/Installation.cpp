@@ -23,10 +23,10 @@ namespace fs = std::filesystem;
 
 using HashByPath = std::unordered_map<std::string_view, std::string_view>;
 
-HashByPath MapHashes(const ReleasePack* Pack) {
+HashByPath MapHashes(const ReleaseManifest& Manifest) {
     HashByPath Hashes;
-    if (Pack != nullptr) {
-        for (const ReleaseFile& File : Pack->Files) {
+    for (const ReleasePack& Pack : Manifest.Packs) {
+        for (const ReleaseFile& File : Pack.Files) {
             Hashes.emplace(File.Path, File.Sha256);
         }
     }
@@ -41,6 +41,19 @@ std::set<std::string_view> ListPaths(const ReleaseManifest& Manifest) {
         }
     }
     return Paths;
+}
+
+bool IsPackNeeded(const ReleaseManifest& Release, const std::string& Pack, const ProductNames& Products) {
+    bool IsForAll = true;
+    for (const ReleaseProduct& Product : Release.Products) {
+        if (std::ranges::contains(Product.Packs, Pack)) {
+            if (Products.contains(Product.Name)) {
+                return true;
+            }
+            IsForAll = false;
+        }
+    }
+    return IsForAll;
 }
 
 core::Result<void> MoveFile(const fs::path& From, const fs::path& To) {
@@ -196,8 +209,8 @@ core::Result<u32> Installation::InstallPack(
 
     const fs::path EngineFolder = GetEngineFolder();
     const fs::path KeptFolder = GetKeptChangesFolder() / platform::LocalTimeStampForFileName();
-    const ReleasePack* Old = FindPack(Installed, Pack.Name);
-    const HashByPath OldHashes = MapHashes(Old);
+    // Of every pack: a file may have moved here from another one.
+    const HashByPath OldHashes = MapHashes(Installed);
     u32 KeptCount = 0;
     for (const ReleaseFile& File : Pack.Files) {
         const fs::path Relative = platform::Utf8ToPath(File.Path);
@@ -215,18 +228,22 @@ core::Result<u32> Installation::InstallPack(
             return core::Fail(std::move(Moved).error());
         }
     }
-    if (Old != nullptr) {
-        core::Result<u32> Kept = RemoveOldFiles(*Old, ListPaths(Latest), EngineFolder, KeptFolder);
+    std::optional<ReleasePack> Old;
+    if (const ReleasePack* Found = FindPack(Installed, Pack.Name); Found != nullptr) {
+        Old = *Found;
+    }
+    std::erase_if(Installed.Packs, [&Pack](const ReleasePack& Entry) {
+        return Entry.Name == Pack.Name;
+    });
+    Installed.Packs.push_back(Pack);
+    if (Old.has_value()) {
+        // A file that moves to a pack still to be installed goes too: that pack brings it.
+        core::Result<u32> Kept = RemoveOldFiles(*Old, ListPaths(Installed), EngineFolder, KeptFolder);
         if (!Kept) {
             return Kept;
         }
         KeptCount += *Kept;
     }
-
-    std::erase_if(Installed.Packs, [&Pack](const ReleasePack& Entry) {
-        return Entry.Name == Pack.Name;
-    });
-    Installed.Packs.push_back(Pack);
     if (core::Result<void> Written = WriteInstalled(Installed); !Written) {
         return core::Fail(std::move(Written).error());
     }
@@ -235,17 +252,20 @@ core::Result<u32> Installation::InstallPack(
     return KeptCount;
 }
 
-core::Result<u32> Installation::FinishUpdate(const ReleaseManifest& Latest) const {
+core::Result<u32> Installation::FinishUpdate(ReleaseManifest Release, const ProductNames& Products) const {
     core::Result<std::optional<ReleaseManifest>> Read = ReadInstalled();
     if (!Read) {
         return core::Fail(std::move(Read).error());
     }
     const ReleaseManifest Installed = Read->value_or(ReleaseManifest{});
-    const std::set<std::string_view> StillUsed = ListPaths(Latest);
+    std::erase_if(Release.Packs, [&Release, &Products](const ReleasePack& Pack) {
+        return !IsPackNeeded(Release, Pack.Name, Products);
+    });
+    const std::set<std::string_view> StillUsed = ListPaths(Release);
     const fs::path KeptFolder = GetKeptChangesFolder() / platform::LocalTimeStampForFileName();
     u32 KeptCount = 0;
     for (const ReleasePack& Pack : Installed.Packs) {
-        if (FindPack(Latest, Pack.Name) != nullptr) {
+        if (FindPack(Release, Pack.Name) != nullptr) {
             continue;
         }
         core::Result<u32> Kept = RemoveOldFiles(Pack, StillUsed, GetEngineFolder(), KeptFolder);
@@ -254,7 +274,7 @@ core::Result<u32> Installation::FinishUpdate(const ReleaseManifest& Latest) cons
         }
         KeptCount += *Kept;
     }
-    if (core::Result<void> Written = WriteInstalled(Latest); !Written) {
+    if (core::Result<void> Written = WriteInstalled(Release); !Written) {
         return core::Fail(std::move(Written).error());
     }
     std::error_code Error;
@@ -330,12 +350,43 @@ bool Installation::IsAnyProductRunning(const ReleaseManifest& Installed) const {
     });
 }
 
+const ReleaseProduct* FindInstalledProduct(const std::optional<ReleaseManifest>& Installed, std::string_view Name) {
+    if (!Installed.has_value()) {
+        return nullptr;
+    }
+    const ReleaseProduct* Product = FindProduct(*Installed, Name);
+    const bool IsComplete =
+        Product != nullptr && std::ranges::all_of(Product->Packs, [&Release = *Installed](const std::string& Pack) {
+            return FindPack(Release, Pack) != nullptr;
+        });
+    return IsComplete ? Product : nullptr;
+}
+
+ProductNames ListChosenProducts(const std::optional<ReleaseManifest>& Installed, const ReleaseManifest& Latest) {
+    // Launchers from before products could be chosen installed all of them and recorded no packs of products.
+    const bool HasEverything =
+        Installed.has_value() && std::ranges::all_of(Installed->Products, [](const ReleaseProduct& Product) {
+            return Product.Packs.empty();
+        });
+    ProductNames Chosen;
+    for (const ReleaseProduct& Product : Latest.Products) {
+        if (HasEverything || FindInstalledProduct(Installed, Product.Name) != nullptr) {
+            Chosen.insert(Product.Name);
+        }
+    }
+    return Chosen;
+}
+
 std::vector<const ReleasePack*> ListMissingPacks(
     const std::optional<ReleaseManifest>& Installed,
-    const ReleaseManifest& Latest
+    const ReleaseManifest& Latest,
+    const ProductNames& Products
 ) {
     std::vector<const ReleasePack*> Missing;
     for (const ReleasePack& Pack : Latest.Packs) {
+        if (!IsPackNeeded(Latest, Pack.Name, Products)) {
+            continue;
+        }
         const ReleasePack* Present = Installed.has_value() ? FindPack(*Installed, Pack.Name) : nullptr;
         if (Present == nullptr || Present->Archive.Sha256 != Pack.Archive.Sha256) {
             Missing.push_back(&Pack);

@@ -23,13 +23,36 @@ constexpr std::chrono::milliseconds SpeedWindow{800};
 
 bool IsBusy(LauncherPhase Phase) {
     return Phase == LauncherPhase::Checking || Phase == LauncherPhase::Downloading ||
-        Phase == LauncherPhase::Installing || Phase == LauncherPhase::Verifying || Phase == LauncherPhase::Uninstalling;
+        Phase == LauncherPhase::Installing || Phase == LauncherPhase::Verifying || Phase == LauncherPhase::Removing ||
+        Phase == LauncherPhase::Uninstalling;
 }
 
 fs::path GetReplacedLauncherProgram(const fs::path& LauncherProgram) {
     fs::path Replaced = LauncherProgram;
     Replaced += ".old";
     return Replaced;
+}
+
+struct UpdateSize {
+    u64 Download = 0;
+    // The archives stay until every pack is unpacked.
+    u64 Disk = 0;
+};
+
+UpdateSize MeasureUpdate(const LauncherState& State, const std::string& NewProduct) {
+    UpdateSize Size;
+    if (State.Latest.has_value()) {
+        ProductNames Products = ListChosenProducts(State.Installed, *State.Latest);
+        Products.insert(NewProduct);
+        for (const ReleasePack* Pack : ListMissingPacks(State.Installed, *State.Latest, Products)) {
+            Size.Download += Pack->Archive.Size;
+            for (const ReleaseFile& File : Pack->Files) {
+                Size.Disk += File.Size;
+            }
+        }
+        Size.Disk += Size.Download;
+    }
+    return Size;
 }
 
 }  // namespace
@@ -50,34 +73,28 @@ core::Json ToPageJson(const LauncherState& State) {
         Out["error_message"] = State.Failure->Message;
     }
     if (State.Latest.has_value()) {
-        u64 DownloadSize = 0;
-        u64 UnpackedSize = 0;
-        for (const ReleasePack* Pack : ListMissingPacks(State.Installed, *State.Latest)) {
-            DownloadSize += Pack->Archive.Size;
-            for (const ReleaseFile& File : Pack->Files) {
-                UnpackedSize += File.Size;
-            }
-        }
-        Out["update_download_bytes"] = DownloadSize;
-        // The archives stay until every pack is unpacked.
-        Out["update_disk_bytes"] = DownloadSize + UnpackedSize;
+        const UpdateSize Size = MeasureUpdate(State, {});
+        Out["update_download_bytes"] = Size.Download;
+        Out["update_disk_bytes"] = Size.Disk;
     }
     core::Json Products = core::Json::MakeArray();
-    // The news is about the newest release; what can start is what is installed.
-    const std::optional<ReleaseManifest>& News = State.Latest.has_value() ? State.Latest : State.Installed;
-    if (News.has_value()) {
-        Out["title"] = News->Title;
-        Out["release_date"] = News->ReleaseDate;
-        Out["notes"] = core::Json(News->Notes);
-    }
-    const std::optional<ReleaseManifest>& Startable = State.InstalledVersion.empty() ? State.Latest : State.Installed;
-    if (Startable.has_value()) {
-        for (const ReleaseProduct& Product : Startable->Products) {
+    const std::optional<ReleaseManifest>& Newest = State.Latest.has_value() ? State.Latest : State.Installed;
+    if (Newest.has_value()) {
+        Out["title"] = Newest->Title;
+        Out["release_date"] = Newest->ReleaseDate;
+        Out["notes"] = core::Json(Newest->Notes);
+        for (const ReleaseProduct& Product : Newest->Products) {
+            const ReleaseProduct* Present = FindInstalledProduct(State.Installed, Product.Name);
+            const UpdateSize Size = Present != nullptr ? UpdateSize{} : MeasureUpdate(State, Product.Name);
             core::Json Item = core::Json::MakeObject();
             Item["name"] = Product.Name;
             Item["display_name"] = Product.DisplayName;
             Item["description"] = Product.Description;
             Item["is_game"] = Product.IsGame;
+            Item["is_installed"] = Present != nullptr;
+            Item["is_removable"] = Present != nullptr && !Present->Packs.empty();
+            Item["download_bytes"] = Size.Download;
+            Item["disk_bytes"] = Size.Disk;
             Products.PushBack(std::move(Item));
         }
     }
@@ -146,7 +163,7 @@ void LauncherSession::CheckForUpdate() {
     });
 }
 
-void LauncherSession::Update() {
+void LauncherSession::Update(std::string NewProduct) {
     if (IsBusy(GetState().Phase)) {
         return;
     }
@@ -158,8 +175,41 @@ void LauncherSession::Update() {
         Changed.BytesPerSecond = 0.0;
         Changed.KeptChangeCount = 0;
     });
-    StartJob([this](const std::stop_token& Stop) {
-        SettlePhase(DownloadAndInstall(Stop));
+    StartJob([this, NewProduct = std::move(NewProduct)](const std::stop_token& Stop) {
+        SettlePhase(DownloadAndInstall(NewProduct, Stop));
+    });
+}
+
+void LauncherSession::RemoveProduct(std::string Name) {
+    if (IsBusy(GetState().Phase)) {
+        return;
+    }
+    ChangeState([](LauncherState& Changed) {
+        Changed.Phase = LauncherPhase::Removing;
+        Changed.Failure.reset();
+        Changed.KeptChangeCount = 0;
+    });
+    StartJob([this, Name = std::move(Name)](const std::stop_token&) {
+        const LauncherState Current = GetState();
+        if (!Current.Installed.has_value() || FindInstalledProduct(Current.Installed, Name) == nullptr) {
+            SettlePhase(core::Fail(core::ErrorCode::Internal, std::format("'{}' is not installed", Name)));
+            return;
+        }
+        if (Install.IsAnyProductRunning(*Current.Installed)) {
+            SettlePhase(core::Fail(core::ErrorCode::Refused, "close the Editor and the games first"));
+            return;
+        }
+        ProductNames Remaining = ListChosenProducts(Current.Installed, *Current.Installed);
+        Remaining.erase(Name);
+        core::Result<u32> Kept = Install.FinishUpdate(*Current.Installed, Remaining);
+        if (!Kept) {
+            SettlePhase(core::Fail(std::move(Kept).error()));
+            return;
+        }
+        ChangeState([&Kept](LauncherState& Changed) {
+            Changed.KeptChangeCount = *Kept;
+        });
+        SettlePhase({});
     });
 }
 
@@ -187,7 +237,7 @@ void LauncherSession::Repair() {
         ChangeState([](LauncherState& Changed) {
             Changed.Phase = LauncherPhase::Downloading;
         });
-        SettlePhase(DownloadAndInstall(Stop));
+        SettlePhase(DownloadAndInstall({}, Stop));
     });
 }
 
@@ -237,7 +287,12 @@ void LauncherSession::SettlePhase(core::Result<void> Outcome) {
         } else if (
             Changed.Latest.has_value() &&
             (Changed.Latest->Version != Changed.InstalledVersion ||
-             !ListMissingPacks(Changed.Installed, *Changed.Latest).empty())
+             !ListMissingPacks(
+                  Changed.Installed,
+                  *Changed.Latest,
+                  ListChosenProducts(Changed.Installed, *Changed.Latest)
+             )
+                  .empty())
         ) {
             Changed.Phase = LauncherPhase::UpdateAvailable;
         } else {
@@ -347,7 +402,7 @@ core::Result<void> LauncherSession::UpdateLauncherProgram(const std::stop_token&
     return {};
 }
 
-core::Result<void> LauncherSession::DownloadAndInstall(const std::stop_token& Stop) {
+core::Result<void> LauncherSession::DownloadAndInstall(const std::string& NewProduct, const std::stop_token& Stop) {
     if (core::Result<void> Fetched = FetchLatest(); !Fetched) {
         return Fetched;
     }
@@ -360,7 +415,14 @@ core::Result<void> LauncherSession::DownloadAndInstall(const std::stop_token& St
         return core::Fail(core::ErrorCode::NotFound, "there is no release to install");
     }
     const ReleaseManifest& Latest = *Current.Latest;
-    const std::vector<const ReleasePack*> Missing = ListMissingPacks(*Installed, Latest);
+    ProductNames Products = ListChosenProducts(*Installed, Latest);
+    if (!NewProduct.empty()) {
+        if (FindProduct(Latest, NewProduct) == nullptr) {
+            return core::Fail(core::ErrorCode::Internal, std::format("the newest release has no '{}'", NewProduct));
+        }
+        Products.insert(NewProduct);
+    }
+    const std::vector<const ReleasePack*> Missing = ListMissingPacks(*Installed, Latest, Products);
 
     ChangeState([this, &Missing](LauncherState& Changed) {
         for (const ReleasePack* Pack : Missing) {
@@ -393,7 +455,7 @@ core::Result<void> LauncherSession::DownloadAndInstall(const std::stop_token& St
         }
         KeptCount += *Kept;
     }
-    core::Result<u32> Kept = Install.FinishUpdate(Latest);
+    core::Result<u32> Kept = Install.FinishUpdate(Latest, Products);
     if (!Kept) {
         return core::Fail(std::move(Kept).error());
     }
@@ -406,21 +468,17 @@ core::Result<void> LauncherSession::DownloadAndInstall(const std::stop_token& St
 
 core::Result<void> LauncherSession::StartProduct(std::string_view Name, ProductMode Mode) {
     const LauncherState Current = GetState();
-    if (!Current.Installed.has_value()) {
-        return core::Fail(core::ErrorCode::NotFound, "the engine is not installed");
+    const ReleaseProduct* Product = FindInstalledProduct(Current.Installed, Name);
+    if (Product == nullptr) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not installed", Name));
     }
-    const std::vector<ReleaseProduct>& Products = Current.Installed->Products;
-    const auto Product = std::ranges::find(Products, Name, &ReleaseProduct::Name);
-    if (Product == Products.end()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("the installed engine has no '{}'", Name));
-    }
+
     platform::ProcessLaunchRequest Request;
     Request.ExecutablePath =
         platform::PathToUtf8(Install.GetEngineFolder() / platform::Utf8ToPath(Product->Executable));
     Request.HideConsole = true;
-    if (Mode == ProductMode::Edit) {
-        Request.Arguments = {"--editor", "--scene", Product->DefaultScene, "--maximized"};
-    }
+    Request.Arguments =
+        {Mode == ProductMode::Edit ? "--editor" : "--window", "--scene", Product->DefaultScene, "--maximized"};
     if (core::Result<void> Started = platform::LaunchProcess(Request); !Started) {
         return Started;
     }

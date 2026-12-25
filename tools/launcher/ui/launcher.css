@@ -168,6 +168,8 @@ header {
   flex-direction: column;
   gap: 14px;
   width: 80px;
+  overflow-y: auto;
+  scrollbar-width: none;
   padding-top: 72px;
   background: var(--panel);
 }
@@ -191,6 +193,10 @@ header {
 #products button:hover img,
 #products button[aria-pressed="true"] img {
   opacity: 1;
+}
+
+#products .absent img {
+  filter: grayscale(1);
 }
 
 #products button[aria-pressed="true"]::before {
