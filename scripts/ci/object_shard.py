@@ -5,6 +5,9 @@ The clang-tidy jobs and the compile jobs each build only their shard's objects, 
 exactly once across the shards. A file's shard comes from a hash of its path relative to the source directory, so it
 stays in the same shard (and its cache entry) from run to run.
 
+It also takes the steps that cook, check or copy content out of what an object waits for in build.ninja. No C++ file
+reads their output, but they run the cooker, so every shard would first compile, link and run it.
+
 Usage: object_shard.py <build dir> <shard, 1-based> <shard count>
 """
 
@@ -12,8 +15,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
+
+CONTENT_STEP = re.compile(r" (?:(?:\S*[/\\])?plana_(?:cook|check|stage)_\S+|bin[/\\]\S+)")
+
+
+def compile_without_cooking(build_file: Path) -> None:
+    lines = build_file.read_text(encoding="utf-8").splitlines(keepends=True)
+    with build_file.open("w", encoding="utf-8", newline="") as file:
+        for line in lines:
+            waits_for = line.startswith("build cmake_object_order_depends_target_")
+            file.write(CONTENT_STEP.sub("", line) if waits_for else line)
 
 
 def main() -> int:
@@ -28,6 +42,7 @@ def main() -> int:
         return 2
     source_directory = Path(__file__).resolve().parents[2]
     entries = json.loads((build_directory / "compile_commands.json").read_text(encoding="utf-8"))
+    compile_without_cooking(build_directory / "build.ninja")
     selected = 0
     for entry in entries:
         source = Path(entry["file"])
