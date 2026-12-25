@@ -319,6 +319,24 @@ class RetargetTest(unittest.TestCase):
             for a, b in zip(plain.deltas[30][bone], matched.deltas[30][bone], strict=True):
                 self.assertAlmostEqual(a, b, places=6)
 
+    def test_straight_neck_keeps_a_level_head_level(self) -> None:
+        skeleton = [(name, parent, (0.0, 12.0, 0.0) if name == "Head" else offset) for name, parent, offset in SKELETON]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path, skeleton)
+            take = retarget.read_bvh(path, 60.0)
+
+        def looks_up_deg(*, straight_neck: bool) -> float:
+            motion = retarget.retarget(take, self.mannequin, straight_neck=straight_neck)
+            return math.degrees(math.asin(retarget.q_rotate(motion.deltas[0]["head"], [0.0, 0.0, 1.0])[1]))
+
+        self.assertGreater(looks_up_deg(straight_neck=False), 10.0)
+        self.assertAlmostEqual(looks_up_deg(straight_neck=True), 0.0, places=3)
+
+        bent, straight = (retarget.retarget(take, self.mannequin, straight_neck=flag) for flag in (False, True))
+        self.assertGreater(retarget.neck_bent_back_deg(bent), retarget.MAX_NECK_BENT_BACK_DEG)
+        self.assertLess(retarget.neck_bent_back_deg(straight), retarget.MAX_NECK_BENT_BACK_DEG)
+
     def test_smooth_arms_and_head_calms_a_flicker_and_keeps_the_swing(self) -> None:
         motion = retarget.HumanoidMotion()
         swing_rad, flicker_rad = 0.4, 0.1

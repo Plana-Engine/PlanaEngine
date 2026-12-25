@@ -152,6 +152,25 @@ SampledClip ResampleTrack(const SampledClip& Source, f32 TimeScale) {
     return Track;
 }
 
+std::vector<u8> LabelStanding(const std::vector<core::Vec3>& Foot, f32 SampleRateHz) {
+    constexpr f32 ClearanceM = 0.05f;
+    constexpr f32 MaxSpeedMps = 0.6f;
+    f32 LowestM = std::numeric_limits<f32>::infinity();
+    for (const core::Vec3& Position : Foot) {
+        LowestM = std::min(LowestM, Position.y);
+    }
+    std::vector<u8> Standing(Foot.size(), 0);
+    for (usize Sample = 0; Sample < Foot.size(); ++Sample) {
+        const usize Before = Sample > 0 ? Sample - 1 : Sample;
+        const usize After = std::min(Sample + 1, Foot.size() - 1);
+        const core::Vec3 Moved = Foot[After] - Foot[Before];
+        const f32 ElapsedSec = static_cast<f32>(std::max<usize>(After - Before, 1)) / SampleRateHz;
+        const f32 SpeedMps = std::hypot(Moved.x, Moved.z) / ElapsedSec;
+        Standing[Sample] = Foot[Sample].y <= LowestM + ClearanceM && SpeedMps <= MaxSpeedMps ? 1 : 0;
+    }
+    return Standing;
+}
+
 std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     const usize Count = Track.Hips.size();
     std::vector<u8> Running(Count, 0);
@@ -370,6 +389,8 @@ void AppendClipFrames(
     MotionDatabase& Database
 ) {
     const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
+    const std::vector<u8> LeftStands = LabelStanding(Track.LeftFoot, Database.SampleRateHz);
+    const std::vector<u8> RightStands = LabelStanding(Track.RightFoot, Database.SampleRateHz);
     const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz, PhaseRules);
     const auto LastStretchStart = static_cast<usize>(
         std::lround(MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2] * Database.SampleRateHz)
@@ -383,6 +404,7 @@ void AppendClipFrames(
                 .ClipIndex = ClipIndex,
                 .TimeSec = static_cast<f32>(Sample) * Variant.TimeScale / Database.SampleRateHz,
                 .Running = Running[Sample] != 0,
+                .FootStands = {LeftStands[Sample] != 0, RightStands[Sample] != 0},
                 .EndSpeedMps = glm::length(core::Vec2{LastStretchM.x, LastStretchM.z}) * Variant.StrideScale() /
                     std::max(LastStretchSec, 1e-3f),
                 .Phase = Phases[Sample],

@@ -462,6 +462,23 @@ TEST_CASE("Motion database playback variants play clips faster with longer strid
     CHECK(BuildWalkerDatabase(Skeleton, Clips).Clips.size() == 2u);
 }
 
+TEST_CASE("Motion database frames know which foot stands", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const anim::MotionDatabase Marching = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 0.0f}});
+    const anim::MotionDatabase Hopping = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 0.0f, .Hops = true}});
+    const auto StandsAt = [](const anim::MotionDatabase& Database, f32 TimeSec) {
+        const auto Frame = static_cast<usize>(std::lround(TimeSec * Database.SampleRateHz));
+        return Database.Frames[Frame].FootStands;
+    };
+    constexpr f32 FeetFarthestApartSec = 0.3125f;
+    constexpr f32 FeetPassingSec = 0.625f;
+    constexpr f32 HighestInHopSec = 0.9f;
+    CHECK(StandsAt(Marching, FeetFarthestApartSec) == std::array{true, true});
+    CHECK(StandsAt(Marching, FeetPassingSec) == std::array{false, false});
+    CHECK(StandsAt(Marching, HighestInHopSec) == std::array{true, true});
+    CHECK(StandsAt(Hopping, HighestInHopSec) == std::array{false, false});
+}
+
 TEST_CASE("Motion search keeps the first of frames that cost the same", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const std::vector<WalkerClip> Clips{WalkerClip{.SpeedMps = 1.0f}, WalkerClip{.SpeedMps = 1.0f}};
@@ -926,6 +943,7 @@ struct MatchedWalk {
     f32 MaxClipSpeedChangeMps = 0.0f;
     f32 MinWalkingClipMps = 1e6f;
     std::optional<f32> SetOffAfterSec;
+    std::optional<f32> StopsAfterSec;
     i32 StartBlendTicks = 0;
     i32 StraightBlendTicks = 0;
     i32 StopBlendTicks = 0;
@@ -977,14 +995,16 @@ MatchedWalk RunMatchedWalk(
     core::Vec3 PreviousRight{0.0f};
     bool PreviousLeftLower = false;
     bool HasPreviousFoot = false;
+    constexpr f32 StopSec = 6.5f;
     u32 JumpsWhileStanding = 0;
+    u32 JumpsBeforeStop = 0;
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec - StandFirstSec;
-        const bool AsksToWalk = TimeSec >= 0.0f && TimeSec < 6.5f;
+        const bool AsksToWalk = TimeSec >= 0.0f && TimeSec < StopSec;
         f32 Speed = WalkMps;
         if (TimeSec < 1.0f) {
             Speed = WalkMps * std::max(0.0f, TimeSec);
-        } else if (TimeSec > 6.5f) {
+        } else if (TimeSec > StopSec) {
             Speed = std::max(0.0f, WalkMps * (7.3f - TimeSec) / 0.8f);
         }
         const f32 TurnRate = (TimeSec > 3.0f && TimeSec < 4.0f) ? std::numbers::pi_v<f32> * 0.5f : 0.0f;
@@ -1018,6 +1038,11 @@ MatchedWalk RunMatchedWalk(
             JumpsWhileStanding = Jumps;
         } else if (Jumps > JumpsWhileStanding && !Result.SetOffAfterSec.has_value()) {
             Result.SetOffAfterSec = TimeSec;
+        }
+        if (TimeSec < StopSec) {
+            JumpsBeforeStop = Jumps;
+        } else if (Jumps > JumpsBeforeStop && !Result.StopsAfterSec.has_value()) {
+            Result.StopsAfterSec = TimeSec - StopSec;
         }
         const core::Vec3 ClipMps =
             World.Get<anim::AnimatorRuntimeComponent>(Entity).PendingRootMotion.LocalTranslationDelta / DeltaSec;
@@ -1137,7 +1162,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Standard animation skeleton: a standing character sets off without waiting for the next search",
+    "Standard animation skeleton: a start or a stop does not wait for the next search",
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -1145,6 +1170,7 @@ TEST_CASE(
         R"({"motion_matching": {"clip_moves_capsule": true, "miss_goal_cost": 100, "search_interval_sec": 1.0}})";
     const MatchedWalk Walk = RunMatchedWalk(RarelySearches, test::BasicMotionMatchingGraph, 1.5f);
     CHECK(test::ValueOf(Walk.SetOffAfterSec) < 0.1f);
+    CHECK(test::ValueOf(Walk.StopsAfterSec) < 0.1f);
 }
 
 TEST_CASE(
@@ -1330,6 +1356,71 @@ TEST_CASE(
     INFO("farthest a joint moved in an evaluation without time: " << MaxTimelessMoveM * 100.0f << " cm");
     CHECK(MaxTimelessMoveM < 1e-4f);
     CHECK(MaxHipsStepChangeM < 0.05f);
+}
+
+namespace {
+
+anim::MotionMatchingState TurnBackWhileWalking(f32 SideInput) {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationEngine Animation;
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::MotionMatchingGraph);
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 WalkMps = 1.25f;
+    const core::GroundMoveLimits Limits{
+        .AccelerationMps2 = 3.5f,
+        .DecelerationMps2 = 2.0f,
+        .TurnRateRadPerSec = std::numbers::pi_v<f32>,
+        .TurnFrictionPerSec = 3.0f,
+        .FaceBeforeAccelerating = true,
+    };
+    const i32 TurnTick = 150;
+    f32 DistanceM = 0.0f;
+    for (i32 Tick = 0; Tick <= TurnTick + 8; ++Tick) {
+        const f32 Speed = WalkMps * std::min(1.0f, static_cast<f32>(Tick) * DeltaSec);
+        DistanceM += Speed * DeltaSec;
+        auto Transform = World.Get<world::TransformComponent>(Entity);
+        Transform.Position = core::WorldPosition64{0.0, 0.0, -DistanceM};
+        World.Set(Entity, Transform);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveInput = Tick < TurnTick ? core::Vec2{0.0f, -1.0f} : core::Vec2{SideInput, 1.0f};
+        Motion.AskedSpeedMps = WalkMps;
+        Motion.LocomotionSpeedMps = Speed;
+        Motion.LocalMoveLimits = Limits;
+        World.ClearMessages();
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
+    }
+    return World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Standard animation skeleton: turning right round takes the clip that fits, whichever side the stick leans to",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const anim::MotionMatchingState Left = TurnBackWhileWalking(-0.01f);
+    const anim::MotionMatchingState Right = TurnBackWhileWalking(0.01f);
+    CHECK(Left.JumpCount == Right.JumpCount);
+    CHECK(Left.CurrentFrame == Right.CurrentFrame);
 }
 
 #endif

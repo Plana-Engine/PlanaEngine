@@ -70,6 +70,8 @@ struct MotionDatabaseFrame {
     f32 TimeSec = 0.0f;
     // Near a moment with both feet off the ground.
     bool Running = false;
+    // Left, right.
+    std::array<bool, 2> FootStands{false, false};
     // Speed at the end of the trajectory that this frame's features describe.
     f32 EndSpeedMps = 0.0f;
     // Clip time left after this frame, up to the last frame in the database.
@@ -308,11 +310,15 @@ struct LocomotionTrajectoryState {
     f32 YawRateRadPerSec = 0.0f;
 };
 
+struct MotionWorldGoal {
+    f32 YawRad = 0.0f;
+    f32 SpeedMps = 0.0f;
+};
+
 // The goal that the playing clip was chosen for.
 struct MotionCommitment {
     f32 ArriveAtClipSec = 0.0f;
-    f32 WorldYawRad = 0.0f;
-    f32 SpeedMps = 0.0f;
+    MotionWorldGoal Goal;
 };
 
 struct MotionMatchingState {
@@ -327,6 +333,7 @@ struct MotionMatchingState {
     f32 JumpFromTimeSec = 0.0f;
     MotionTrajectoryQuery LastQuery{};
     std::optional<MotionCommitment> Commitment;
+    std::optional<MotionWorldGoal> LastSearchedGoal;
     i32 LowerFoot = -1;
     bool HasRootFollow = false;
     core::Vec2 TravelMps{0.0f, 0.0f};

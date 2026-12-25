@@ -346,6 +346,28 @@ TEST_CASE("Foot lock pins a sliding planted foot and springs it back after lift-
     CHECK_FALSE(Airborne.LeftFoot.Locked);
 }
 
+TEST_CASE("A foot that stands in the clip stays put while a clip change moves it fast", "[anim][footlock]") {
+    const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    const anim::FootLockComponent Settings{};
+    const f32 DeltaSec = 1.0f / 60.0f;
+    for (const bool Stands : {true, false}) {
+        CAPTURE(Stands);
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        for (i32 Tick = 0; Tick < 10; ++Tick) {
+            const f32 ChangeSec = static_cast<f32>(std::max(0, Tick - 6)) * DeltaSec;
+            std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+            Pose[0].Translation.z = 3.0f * ChangeSec;
+            anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+            const anim::LocomotionFrameInfo Frame{.DeltaSec = DeltaSec, .ClipContacts = {Stands, false}};
+            anim::ApplyFootLock(Skeleton, LegJoints(), Settings, Frame, State, Pose, Model, Skinning);
+        }
+        CHECK(State.LeftFoot.Locked == Stands);
+        CHECK_FALSE(State.RightFoot.Locked);
+    }
+}
+
 TEST_CASE("A foot that just landed keeps a minimum stance across a motion matching jump", "[anim][footlock]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     const anim::LocomotionJointIndices Joints = LegJoints();

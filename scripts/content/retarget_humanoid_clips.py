@@ -16,6 +16,10 @@ How the source is read:
   rest pose (rigs whose own rest pose is bent: ACCAD).
 - Torso lean: an entry with "match_torso_lean": true swings the torso each frame so the mannequin's pelvis-to-head
   line leans as the source's does (rigs whose spine joints sit where the mannequin's do not: O3DE).
+- Straight neck: an entry with "straight_neck": true keeps the mannequin's own neck and head pose for the source's rest
+  pose (rigs whose neck joints stand upright above each other in a standing actor: CMU). Turned onto the mannequin's
+  forward-leaning neck like the other segments, their neck bends back by that lean and the head looks up. A take whose
+  neck comes out bent back stops the conversion until its entry says true or false.
 - Arm smoothing: an entry with "smooth_arms_hz" low-passes the arm and head rotations at that cutoff (takes whose arms
   flick between swings: O3DE); pelvis, spine and legs are untouched.
 - The character is turned to face +Z with its left side on +X (glTF's convention; the cooker turns every model to the
@@ -50,6 +54,9 @@ Quat = list[float]  # [x, y, z, w]
 Vector = list[float]
 
 STANDING_HIPS_NORMALIZED = 0.94
+# Walking and running takes converted right come out below 0 (the neck a little ahead of the chest) or, for a sprinter
+# leaning far forward, up to 20 with "straight_neck": true; CMU takes without it come out at 20 to 48.
+MAX_NECK_BENT_BACK_DEG = 12.0
 
 # VRM humanoid parent of each bone the builder animates.
 HUMANOID_PARENT = {
@@ -881,7 +888,12 @@ def facing_basis(rest_positions: list[Vector], mapping: dict[str, int]) -> Quat:
 
 
 def calibrate_t_pose(
-    mapping: dict[str, int], positions: list[Vector], rotations: list[Quat], mannequin: Mannequin
+    mapping: dict[str, int],
+    positions: list[Vector],
+    rotations: list[Quat],
+    mannequin: Mannequin,
+    *,
+    straight_neck: bool = False,
 ) -> dict[str, Quat]:
     """World rotations of the source's rest pose with every limb and torso segment turned onto the mannequin's."""
     t_pose = {bone: rotations[joint] for bone, joint in mapping.items()}
@@ -909,6 +921,9 @@ def calibrate_t_pose(
         [bone for bone in TORSO_BONES if bone in mapping],
         lambda parent, child: torso_direction(mannequin, parent, child),
     )
+    if straight_neck:
+        for bone in ("neck", "head"):
+            t_pose[bone] = rotations[mapping[bone]]
     for side in ("left", "right"):
         for bone in (f"{side}Foot", f"{side}Toes"):
             if bone in t_pose:
@@ -990,7 +1005,9 @@ def stand_on_ground(motion: HumanoidMotion, mannequin: Mannequin) -> None:
         hips[1] -= sum(window) / len(window)
 
 
-def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> HumanoidMotion:
+def retarget(
+    take: Take, mannequin: Mannequin, *, match_lean: bool = False, straight_neck: bool = False
+) -> HumanoidMotion:
     rest_positions, rest_rotations = take.world(take.rest_translation, take.rest_rotation)
     mapping = map_humanoid(take, rest_positions)
     head_joint = mapping.get("head", mapping["upperChest"])
@@ -999,7 +1016,7 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
     basis = facing_basis(rest_positions, mapping)
     rest_positions = [q_rotate(basis, position) for position in rest_positions]
     rest_rotations = [q_normalize(q_multiply(basis, rotation)) for rotation in rest_rotations]
-    t_pose = calibrate_t_pose(mapping, rest_positions, rest_rotations, mannequin)
+    t_pose = calibrate_t_pose(mapping, rest_positions, rest_rotations, mannequin, straight_neck=straight_neck)
 
     hips_height = rest_positions[mapping["hips"]][1]
     source_leg = 0.5 * (
@@ -1024,6 +1041,20 @@ def retarget(take: Take, mannequin: Mannequin, *, match_lean: bool = False) -> H
         motion.left_foot.append(left_foot)
     stand_on_ground(motion, mannequin)
     return motion
+
+
+def neck_bent_back_deg(motion: HumanoidMotion) -> float:
+    """How far the neck tips back against the chest, averaged over the take."""
+
+    def looks_up_rad(rotation: Quat) -> float:
+        return math.asin(max(-1.0, min(1.0, q_rotate(rotation, [0.0, 0.0, 1.0])[1])))
+
+    bends = [
+        looks_up_rad(deltas["neck"]) - looks_up_rad(deltas["upperChest"])
+        for deltas in motion.deltas
+        if "neck" in deltas and "upperChest" in deltas
+    ]
+    return math.degrees(sum(bends) / len(bends)) if bends else 0.0
 
 
 def local_deltas(deltas: dict[str, Quat]) -> dict[str, Quat]:
@@ -1598,7 +1629,19 @@ def main() -> None:
             mapping = map_humanoid(take, rest_positions)
             print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
             continue
-        motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
+        motion = retarget(
+            take,
+            mannequin,
+            match_lean=entry.get("match_torso_lean", False),
+            straight_neck=entry.get("straight_neck", False),
+        )
+        bent_back_deg = neck_bent_back_deg(motion)
+        if "straight_neck" not in entry and bent_back_deg > MAX_NECK_BENT_BACK_DEG:
+            raise SystemExit(
+                f"{entry['name']}: the neck is bent back {bent_back_deg:.0f} deg against the chest on average. "
+                'Look at the clip with "straight_neck": true in its entry and keep it if the head is level then; '
+                "set false if the actor really holds the head like that."
+            )
         if "smooth_arms_hz" in entry:
             smooth_arms_and_head(motion, entry["smooth_arms_hz"])
         clip = build_clip(motion, entry, mannequin)

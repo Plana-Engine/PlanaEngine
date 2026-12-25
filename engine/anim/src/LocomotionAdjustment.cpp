@@ -241,8 +241,8 @@ struct AnimatedFoot {
 
     const f32 UnlockDistanceM = Animated.BodyStanding
         ? std::numeric_limits<f32>::max()
-        : Settings.UnlockDistanceM * (Frame.UsesClipContacts ? Settings.ClipContactReachRatio : 1.0f);
-    if ((!Contact && !HeldAfterJump) || glm::length(Offset) > UnlockDistanceM) {
+        : Settings.UnlockDistanceM * (Frame.ClipContacts[Animated.Side] ? Settings.ClipContactReachRatio : 1.0f);
+    if ((!Contact && !HeldAfterJump && !Frame.ClipContacts[Animated.Side]) || glm::length(Offset) > UnlockDistanceM) {
         Foot.Locked = false;
         Foot.ReleaseOffsetM = Foot.HasPrevious ? PlanarOffset(Foot.LockWorld, Foot.PreviousAnimatedWorld) : Offset;
         Foot.ReleaseVelocityMps = (Offset - Foot.ReleaseOffsetM) / Frame.DeltaSec;
@@ -935,7 +935,7 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
             .Describe("A pinned foot stays pinned up to this many times ContactSpeedMps")
             .AtLeast(1.0)
             .Field("ClipContactReachRatio", &FootLockComponent::ClipContactReachRatio)
-            .Describe("UnlockDistanceM grows by this while the clip itself says which feet stand (a turn-around)")
+            .Describe("UnlockDistanceM grows by this while the foot stands in the clip itself")
             .AtLeast(1.0)
             .Field("FullSwingSpeedRatio", &FootLockComponent::FullSwingSpeedRatio)
             .Describe("A free foot gets its whole SwingClearanceM at this many times ContactSpeedMps")

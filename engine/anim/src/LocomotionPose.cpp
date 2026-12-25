@@ -515,21 +515,34 @@ MotionGaitQuery DescribeWantedGait(
     return Gait;
 }
 
-[[nodiscard]] f32 GoalWorldYawRad(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
-    return core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) + Goal.TurnRad;
+[[nodiscard]] MotionWorldGoal ToWorldGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
+    return {
+        .YawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) + Goal.TurnRad,
+        .SpeedMps = Goal.SpeedMps,
+    };
+}
+
+bool StartsStopsOrTurns(const MotionWorldGoal& From, const MotionWorldGoal& To, f32 TurnRad) {
+    if (From.SpeedMps <= 0.0f || To.SpeedMps <= 0.0f) {
+        return (From.SpeedMps > 0.0f) != (To.SpeedMps > 0.0f);
+    }
+    return std::abs(core::WrapSignedRad(From.YawRad - To.YawRad)) >= TurnRad;
 }
 
 // The playing clip was chosen for the goal that the player still asks for.
 bool KeepsMotionGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
-    constexpr f32 SameTurnRad = 0.35f;
+    constexpr f32 OtherTurnRad = 0.35f;
     constexpr f32 SameSpeedMps = 0.2f;
     const std::optional<MotionCommitment>& Chosen = Item.Carried->MotionMatching.Commitment;
-    if (!Chosen.has_value() || (Chosen->SpeedMps > 0.0f) != (Goal.SpeedMps > 0.0f)) {
-        return false;
-    }
-    return Goal.SpeedMps <= 0.0f ||
-        (std::abs(core::WrapSignedRad(Chosen->WorldYawRad - GoalWorldYawRad(Item, Goal))) < SameTurnRad &&
-         std::abs(Chosen->SpeedMps - Goal.SpeedMps) < SameSpeedMps);
+    return Chosen.has_value() && std::abs(Chosen->Goal.SpeedMps - Goal.SpeedMps) < SameSpeedMps &&
+        !StartsStopsOrTurns(Chosen->Goal, ToWorldGoal(Item, Goal), OtherTurnRad);
+}
+
+// Going on with the playing clip until the next search would drag a foot or turn the body before the feet.
+bool NeedsNewMotionAtOnce(const EvaluationWorkItem& Item, const MotionGoal& Goal) {
+    constexpr f32 TurnsBackRad = glm::radians(150.0f);
+    const std::optional<MotionWorldGoal>& Searched = Item.Carried->MotionMatching.LastSearchedGoal;
+    return Searched.has_value() && StartsStopsOrTurns(*Searched, ToWorldGoal(Item, Goal), TurnsBackRad);
 }
 
 void CommitToMotionGoal(EvaluationWorkItem& Item, const MotionGaitQuery& Gait) {
@@ -547,8 +560,7 @@ void CommitToMotionGoal(EvaluationWorkItem& Item, const MotionGaitQuery& Gait) {
         const f32 TimeScale = Item.MotionDatabasePtr->Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale;
         Motion.Commitment = MotionCommitment{
             .ArriveAtClipSec = Motion.ClipTimeSec + Arrival.AfterSec * TimeScale,
-            .WorldYawRad = GoalWorldYawRad(Item, *Gait.Goal),
-            .SpeedMps = Gait.Goal->SpeedMps,
+            .Goal = ToWorldGoal(Item, *Gait.Goal),
         };
     }
 }
@@ -587,40 +599,57 @@ i64 SearchBetterMotionFrame(
     const PlayingMotion& Playing
 ) {
     constexpr f32 IgnoreNearPlayingSec = 0.2f;
+    // A turn right round may go either way, whichever way the prediction turns.
+    constexpr f32 EitherWayTurnRad = 0.95f * std::numbers::pi_v<f32>;
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const usize NoFrame = Database.Frames.size();
     const std::optional<MotionShownPose> Shown =
         Playing.Frame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, Item.PlaybackDeltaSec);
+    const MotionGoal Goal = FindMotionGoal(*Item.Input);
+    const MotionGaitQuery Gait =
+        DescribeWantedGait(*Item.MotionSettings, Trajectory, Goal, WorkerScratch().ExcludedMotionSources);
     std::array<f32, MotionFeatureCount> Query{};
-    BuildMotionQuery(
-        Database,
-        Playing.Frame >= 0 ? static_cast<usize>(Playing.Frame) : NoFrame,
-        Shown.has_value() ? &*Shown : nullptr,
-        Trajectory,
-        Query
-    );
-    const MotionGaitQuery Gait = DescribeWantedGait(
-        *Item.MotionSettings,
-        Trajectory,
-        FindMotionGoal(*Item.Input),
-        WorkerScratch().ExcludedMotionSources
-    );
+    const auto SearchAlong = [&](const MotionTrajectoryQuery& Path) {
+        BuildMotionQuery(
+            Database,
+            Playing.Frame >= 0 ? static_cast<usize>(Playing.Frame) : NoFrame,
+            Shown.has_value() ? &*Shown : nullptr,
+            Path,
+            Query
+        );
+        return SearchMotionDatabase(
+            Database,
+            Query,
+            Playing.HasClip ? Motion.ClipIndex : -1,
+            Motion.ClipTimeSec,
+            IgnoreNearPlayingSec,
+            Gait
+        );
+    };
+    MotionSearchResult Best = SearchAlong(Trajectory);
+    if (std::abs(Goal.TurnRad) > EitherWayTurnRad) {
+        MotionTrajectoryQuery OtherWay = Trajectory;
+        for (usize Point = 0; Point < OtherWay.Directions.size(); ++Point) {
+            OtherWay.PositionsM[Point].x = -OtherWay.PositionsM[Point].x;
+            OtherWay.Directions[Point].x = -OtherWay.Directions[Point].x;
+        }
+        const std::array<f32, MotionFeatureCount> FirstQuery = Query;
+        const MotionSearchResult Other = SearchAlong(OtherWay);
+        if (Other.Cost < Best.Cost) {
+            Best = Other;
+        } else {
+            Query = FirstQuery;
+        }
+    }
     const f32 PlayingCost = Playing.CanGoOn()
         ? MotionFrameCost(Database, Query, static_cast<usize>(Playing.Frame), Gait)
         : std::numeric_limits<f32>::infinity();
-    const MotionSearchResult Best = SearchMotionDatabase(
-        Database,
-        Query,
-        Playing.HasClip ? Motion.ClipIndex : -1,
-        Motion.ClipTimeSec,
-        IgnoreNearPlayingSec,
-        Gait
-    );
     const auto Breakdown = [&](usize Frame) {
         return MotionFrameCostBreakdown(Database, Query, Frame, Gait);
     };
     Motion.SinceSearchSec = 0.0f;
+    Motion.LastSearchedGoal = ToWorldGoal(Item, Goal);
     Motion.LastQuery = Trajectory;
     Motion.LastCost = std::isfinite(PlayingCost) ? PlayingCost : Best.Cost;
     Motion.CurrentBreakdown = Breakdown(Playing.CanGoOn() ? static_cast<usize>(Playing.Frame) : NoFrame);
@@ -653,9 +682,8 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     const MotionGoal Goal = FindMotionGoal(*Item.Input);
     const bool OnTheWay = Playing.HasClip && KeepsMotionGoal(Item, Goal) && Chosen.has_value() &&
         Motion.ClipTimeSec < Chosen->ArriveAtClipSec;
-    const bool SetsOff = Chosen.has_value() && Chosen->SpeedMps <= 0.0f && Goal.SpeedMps > 0.0f;
-    const bool SearchDue =
-        !OnTheWay && (!Playing.CanGoOn() || SetsOff || Motion.SinceSearchSec >= Settings.SearchIntervalSec);
+    const bool SearchDue = !OnTheWay &&
+        (!Playing.CanGoOn() || NeedsNewMotionAtOnce(Item, Goal) || Motion.SinceSearchSec >= Settings.SearchIntervalSec);
     Motion.CurrentFrame = SearchDue ? SearchBetterMotionFrame(Item, Trajectory, Playing) : Playing.Frame;
 }
 
@@ -704,6 +732,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {
+        Run.PoseOutput.ClipContacts = Database.Frames[static_cast<usize>(CurrentFrame)].FootStands;
         const std::span<const f32> Row = Database.Row(static_cast<usize>(CurrentFrame));
         const usize X = MotionFeatureHipsVelocityOffset;
         const usize Z = MotionFeatureHipsVelocityOffset + 2;
