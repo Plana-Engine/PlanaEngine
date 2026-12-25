@@ -26,6 +26,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-k` | On J: `1242637ed` detail levels of meshes. **In no bundle**, see round 34. |
 | `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
 | `claude/next-main2-m` | Bundle M, on L: `08b07d686` fog slices over the distance. Pull request B. |
+| `claude/next-main2-n` | Bundle N, on M: `459df0ff2` smooth reflections take the light around the reflected direction. Pull request B. Needs nothing from F to M except the shader file as L left it. |
 | `claude/next-ao-history-kept` | Dropped in round 37: keeps the ambient occlusion of the last frames. In no bundle; its test was never built. |
 | `claude/next-fog-depth-kept` | Dropped: skips fog froxels behind walls, 0.04 ms for 100 lines. In no bundle. |
 
@@ -485,7 +486,8 @@ Measured against those on the same frames of the walk by day (rmse of 255, all o
 of the frame), old 3.43 / 3.54 / 1.67:
 
 - History of the last frames on the same surface, 16 frames: 3.69 / 4.39 / 1.77; 8 frames: 3.59 / 4.04 / 1.73.
-  A still view gets smooth. Parked on `claude/next-ao-history-kept`.
+  A still view gets smooth.
+  Parked on `claude/next-ao-history-kept`.
 - Random numbers that do not repeat, tiles of 4 by 4 shifted by noise: 3.47 / 3.47 / 1.77; a hash per pixel:
   3.46 / 3.48 / 1.74.
   The blotches turn into a fine grid or into grain, as visible as before.
@@ -496,3 +498,31 @@ Flicker there falls from 0.91 to 0.51 and 0.54, but the grid and the grain stay 
 Tools: `ao37.py` (still views of the occlusion), `r37films.py` and `r37cmp.py` (the walk, by region).
 They need the shader of the parked branch (`so_new.slang`).
 What is left to try: more samples (cost), or a wider filter that follows the surface.
+
+## Round 38: smooth surfaces reflected the open sky
+
+The three most visible differences by day, seen from walking height, reflections Off (the default):
+
+1. Window trims in the shade shone white.
+   Fixed in bundle N.
+2. Glass by day is flat black where it faces into the alley.
+3. The far orange house is saturated and even, without any haze by day.
+
+Cause of 1: without traced reflections a surface shows the prefiltered sky.
+The relighting (`7e3515eed`) faded out with
+roughness, and compared the light that falls on the surface, not the light around the reflected direction.
+Now `GiLookup.slang` reads both directions from the same eight probes, and its alpha holds the reflected luminance.
+Read in the lit pass instead, the same picture cost 0.2 to 0.29 ms; in the lookup pass it costs 0.04 to 0.06.
+RMSE to the picture with reflections High (0 to 255), reflections Off: day walk 15.5 to 12.8, brick wall 11.8 to 4.8,
+south end 5.8 to 4.2, night north end 2.5 to 2.5.
+Night walk got worse, 5.2 to 5.7: the puddle is darker, because a
+mirror shows one lamp or window that the average does not know.
+Tried: relighting the sky fully and probes only when rough.
+The night stays (5.3), the day gains half as much (14.9).
+Tools: `r38cmp.sh`, `r38num.py`, `cost38.py` (needs the shaders copied to `scratch/v38m` and `v38n`), `film38.sh`.
+
+White dots on trims in captures with reflections High do not show in films: a capture is a camera cut and averages 8
+frames only.
+Judge dots in films.
+The old `tmp_gap/q_*` scenes are stale copies of the alley without the street GI volumes: make views with `cams38.py`.
+GPU idea not taken: drawing the shadow cascades in turns saves about 0.27 ms, but moving shadows lag on glass and fog.
