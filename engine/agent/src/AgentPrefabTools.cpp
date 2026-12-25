@@ -52,6 +52,18 @@ const core::TypeDescriptor& PrefabCreateParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& PrefabCreateVariantParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabCreateVariantParams>()
+                                                       .Field("Base", &PrefabCreateVariantParams::Base)
+                                                       .Required()
+                                                       .Describe("The prefab to take everything from")
+                                                       .Field("Path", &PrefabCreateVariantParams::Path)
+                                                       .Required()
+                                                       .Describe("The new prefab file")
+                                                       .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>()
                                                        .Field("Prefab", &PrefabThumbnailParams::Prefab)
@@ -156,14 +168,14 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     WorldRef.SyncTransforms();
 
     render::ImageRgba8 Image{};
-    const bool Captured = TargetRuntime.RenderAndCaptureSettled(Image);
+    core::Result<void> Captured = TargetRuntime.RenderAndCaptureSettled(Image);
 
     WorldRef.Set(Camera, SavedCamera);
     WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
 
     if (!Captured) {
-        return core::Fail(core::ErrorCode::DeviceLost, "offscreen capture failed");
+        return core::Fail(std::move(Captured).error());
     }
     if (core::Result<void> Saved = render::SavePng(*ResolvedOutput, Image); !Saved) {
         return core::Fail(std::move(Saved).error());
@@ -211,6 +223,24 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(
         {"uuid", RootUuid.ToString()},
         {"entity_uuids", std::move(EntityUuids)},
     };
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreateVariant(
+    WorldEditor& Editor,
+    const PrefabCreateVariantParams& Params
+) {
+    for (const std::string& Path : {Params.Base, Params.Path}) {
+        if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path); !Checked) {
+            return core::Fail(std::move(Checked).error());
+        }
+    }
+    if (core::Result<void> Created =
+            Editor.CreatePrefabVariant(core::PrefabPath(Params.Base), core::PrefabPath(Params.Path));
+        !Created) {
+        return core::Fail(std::move(Created).error());
+    }
+    PLANA_LOG_INFO("Created prefab '{}', a variant of '{}'", Params.Path, Params.Base);
+    return core::Json{{"prefab", Params.Path}, {"base_prefab", Params.Base}};
 }
 
 }  // namespace plana::agent

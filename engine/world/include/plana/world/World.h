@@ -5,7 +5,9 @@
 #include <concepts>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <queue>
 #include <set>
 #include <span>
@@ -409,9 +411,10 @@ public:
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
         for (const GameResourceSlot& Slot : GameResources) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Descriptor->Name != Descriptor.Name,
-                "two game resources share one name"
+                "game resource name '{}' is registered under two C++ types: rename one",
+                Descriptor.Name
             );
             if (Slot.Type == Key) {
                 return;
@@ -514,6 +517,14 @@ public:
         EventQueue<RequestType>& Queue = GetEventQueue<RequestType>();
         Queue.WaitedOneTickCount = 0;
         return std::exchange(Queue.Entries, {});
+    }
+
+    // For a request that makes sense once a tick: the last one counts, and a warning names it when others came before.
+    template <ReflectableRequest RequestType>
+    [[nodiscard]] std::optional<RequestType> TakeLastRequest() {
+        WarnAboutOverruledRequests(GetEventQueue<RequestType>());
+        std::vector<RequestType> Requests = TakeRequests<RequestType>();
+        return Requests.empty() ? std::nullopt : std::optional(std::move(Requests.back()));
     }
 
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
@@ -652,9 +663,10 @@ private:
         static_assert(core::TypeName<TuningType>().ends_with("Params"), "a tuning type is named <Name>Params");
         const std::type_index Key(typeid(TuningType));
         for (const TuningSlot& Slot : Tunings) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
-                "two tuning resources share one TuningName"
+                "tuning name '{}' is registered under two C++ types: rename one",
+                TuningType::TuningName
             );
             if (Slot.Type == Key) {
                 return;
@@ -706,15 +718,8 @@ private:
                 core::ReflectedName<ComponentType>().starts_with("Global"),
             "a component with a WriteKey is a <Name>RuntimeComponent or a Global<Name>Component"
         );
-        const core::StringId NameId = ComponentNameId<ComponentType>();
-        if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
-            IComponentPool& Existing = *Pools[Found->second];
-            PLANA_ASSERT(
-                Existing.GetCppType() == std::type_index(typeid(ComponentType)),
-                "component name '{}' is registered under two C++ types",
-                Existing.GetTypeDescriptor().Name
-            );
-            return static_cast<ComponentPool<ComponentType>&>(Existing);
+        if (auto* const Existing = FindStoragePool<ComponentType>()) {
+            return *Existing;
         }
 
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType();
@@ -722,14 +727,11 @@ private:
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
             RegisterComponent<InputType>();
-            InputPool = PoolsByName.at(ComponentNameId<InputType>());
+            InputPool = PoolIndexOfType<InputType>();
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
-        const usize PoolIndex = Pools.size();
-        Pools.push_back(std::move(PoolPtr));
-        PoolsByName.emplace(NameId, PoolIndex);
-        RuntimeFollowers.emplace_back();
+        const usize PoolIndex = AddPool(std::move(PoolPtr));
         if constexpr (RuntimeComponent<ComponentType>) {
             AddRuntimeFollower(InputPool, PoolIndex);
         }
@@ -740,10 +742,26 @@ private:
     [[nodiscard]] auto* FindStoragePool(this SelfType& Self) noexcept {
         using Pool = ComponentPool<ComponentType>;
         using Storage = std::conditional_t<std::is_const_v<SelfType>, const Pool, Pool>;
-        const auto Found = Self.PoolsByName.find(ComponentNameId<ComponentType>());
-        return Found == Self.PoolsByName.end() ? nullptr : static_cast<Storage*>(Self.Pools[Found->second].get());
+        const usize Index = Self.template PoolIndexOfType<ComponentType>();
+        return Index == NoPool ? nullptr : static_cast<Storage*>(Self.Pools[Index].get());
     }
 
+    usize AddPool(std::unique_ptr<IComponentPool> Pool);
+    static constexpr usize NoPool = std::numeric_limits<usize>::max();
+    struct PoolOfType {
+        std::type_index Type = typeid(IComponentPool);
+        usize Index = NoPool;
+    };
+    [[nodiscard]] usize PoolIndexOf(usize NameNumber, std::type_index Type) const noexcept {
+        if (NameNumber >= PoolsByNameNumber.size() || PoolsByNameNumber[NameNumber].Type != Type) {
+            return NoPool;
+        }
+        return PoolsByNameNumber[NameNumber].Index;
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] usize PoolIndexOfType() const {
+        return PoolIndexOf(NameNumberOf<ComponentType>(), typeid(ComponentType));
+    }
     [[nodiscard]] std::optional<usize> FindPoolIndex(std::string_view Name) const noexcept;
     enum class PatchTarget { Authored, EngineState };
     [[nodiscard]] core::Result<usize> ResolvePatchPool(std::string_view Name, PatchTarget Target) const;
@@ -852,7 +870,7 @@ private:
             MatchGlobalTransform(Entity);
         }
         if (!WasThere) {
-            MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
+            MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
         }
         return Added;
     }
@@ -881,7 +899,7 @@ private:
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
+        MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
     }
 
     struct EntitySlot {
@@ -915,6 +933,7 @@ private:
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unique_ptr<TransformSyncCache> TransformCache;
+    std::vector<PoolOfType> PoolsByNameNumber;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
@@ -1003,6 +1022,7 @@ private:
             WaitedOneTickCount = Source.WaitedOneTickCount;
         }
     };
+    static void WarnAboutOverruledRequests(const IEventQueue& Requests);
     template <typename EventType>
     EventQueue<EventType>& GetEventQueue() {
         std::unique_ptr<IEventQueue>& Queue = EventQueues[std::type_index(typeid(EventType))];
@@ -1010,9 +1030,10 @@ private:
             Queue = std::make_unique<EventQueue<EventType>>();
             auto& ByName = Queue->IsMessage ? MessageQueuesByName : RequestQueuesByName;
             const core::StringId NameId = core::StringId::FromText(Queue->Descriptor->Name);
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 !ByName.contains(NameId),
-                "Duplicate request or message descriptor name registered under a different C++ type"
+                "request or message name '{}' is registered under two C++ types: rename one",
+                Queue->Descriptor->Name
             );
             ByName.emplace(NameId, Queue.get());
         }

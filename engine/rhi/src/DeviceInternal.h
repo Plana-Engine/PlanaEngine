@@ -31,13 +31,16 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 #include "HandleTable.h"
+#include "plana/core/Result.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::rhi {
@@ -168,6 +171,13 @@ struct SwapchainImage {
     VkSemaphore RenderFinished = VK_NULL_HANDLE;
 };
 
+// Work recorded with Device::RecordBeforeFrame. Its command pool is reused once the GPU has passed RetireTimelineValue.
+struct PreFrameBatch {
+    VkCommandPool Pool = VK_NULL_HANDLE;
+    VkCommandBuffer Command = VK_NULL_HANDLE;
+    u64 RetireTimelineValue = 0;
+};
+
 struct DeviceImplState {
     static constexpr u32 MaxFramesInFlight = 2;
 
@@ -186,9 +196,10 @@ struct DeviceImplState {
     VkQueue GraphicsQueue = VK_NULL_HANDLE;
     VmaAllocator Allocator = VK_NULL_HANDLE;
 
-    VkCommandPool ImmediatePool = VK_NULL_HANDLE;
-    VkCommandBuffer ImmediateCommand = VK_NULL_HANDLE;
-    VkFence ImmediateFence = VK_NULL_HANDLE;
+    std::vector<PreFrameBatch> PreFrameBatches;
+    // The batch that is still recording and goes out with the next submit.
+    std::optional<usize> OpenPreFrameBatch;
+    u64 OpenPreFrameStagingBytes = 0;
 
     VkSemaphore TimelineSemaphore = VK_NULL_HANDLE;
     u64 NextTimelineValue = 0;
@@ -206,6 +217,7 @@ struct DeviceImplState {
     std::vector<PendingRelease> PendingReleases;
     u64 TotalGarbageCollected = 0;
     u64 WaitIdleCount = 0;
+    u64 UploadCount = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
     Format SwapchainFormat = Format::Undefined;
@@ -253,7 +265,7 @@ struct DeviceImplState {
 
     // The value the timeline reaches when the GPU has finished all work recorded so far.
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept {
-        return FrameActive ? (NextTimelineValue + 1ULL) : NextTimelineValue;
+        return FrameActive || OpenPreFrameBatch.has_value() ? (NextTimelineValue + 1ULL) : NextTimelineValue;
     }
 };
 
@@ -272,11 +284,45 @@ struct Device::ImplState : DeviceImplState {};
     VkBufferUsageFlags Usage
 );
 
+// A pool with the one command buffer that is recorded from it.
+[[nodiscard]] core::Result<void> CreateCommands(
+    const DeviceImplState& State,
+    VkCommandPool& OutPool,
+    VkCommandBuffer& OutCommand
+);
+
+// The name validation messages and RenderDoc show for the object.
+template <typename VulkanHandle>
+void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle Object, const std::string& Name) {
+    if (vkSetDebugUtilsObjectNameEXT == nullptr || Name.empty()) {
+        return;
+    }
+    const VkDebugUtilsObjectNameInfoEXT NameInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        .objectType = Type,
+        .objectHandle = std::bit_cast<u64>(Object),
+        .pObjectName = Name.c_str(),
+    };
+    vkSetDebugUtilsObjectNameEXT(State.LogicalDevice, &NameInfo);
+}
+
 // Null when Vulkan refuses it.
 [[nodiscard]] VkSemaphore CreateBinarySemaphore(const DeviceImplState& State);
 
 void DestroySwapchain(DeviceImplState& State);
-[[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
+// The one place that gives the device up: after it the device submits no more work.
+core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
+
+enum class SwapchainBuild : u8 {
+    Ready,
+    // The window has no area now, or changed size while the swapchain was made. Another try can work.
+    TryAgain,
+};
+[[nodiscard]] core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
+    DeviceImplState& State,
+    u32 RequestedWidth,
+    u32 RequestedHeight
+);
 
 inline constexpr VkImageSubresourceRange FirstColorSubresource{
     .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,

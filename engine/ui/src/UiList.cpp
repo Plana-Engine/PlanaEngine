@@ -20,7 +20,14 @@
 
 namespace plana::ui {
 
-core::Result<core::FieldKind> FindListElementKind(const world::World* Game, const UiBindSource& Source) {
+UiListItemKind UiListItemKind::OfList(const core::FieldDescriptor& List) {
+    return {
+        .ElementKind = List.ElementKind,
+        .Type = List.DescribeElementType != nullptr ? &List.DescribeElementType() : nullptr,
+    };
+}
+
+core::Result<UiListItemKind> FindListItemKind(const world::World* Game, const UiBindSource& Source) {
     if (Game == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "lists need the game world (UiWorld::SetGameWorld)");
     }
@@ -32,7 +39,7 @@ core::Result<core::FieldKind> FindListElementKind(const world::World* Game, cons
             std::format("list source '{}' is not an array field of a game resource", SourceText(Source))
         );
     }
-    return Found->Field->ElementKind;
+    return UiListItemKind::OfList(*Found->Field);
 }
 
 namespace {
@@ -114,10 +121,8 @@ std::optional<ListArray> ReadListArray(
     const UiBindSource& From
 ) {
     if (From.Resource == UiListItemSource) {
-        const world::EntityId Row = FindUp(Ui, List, [&Frame](world::EntityId At) {
-            return Frame.Rows.contains(At.Pack64());
-        });
-        return Row.IsValid() ? WholeArray(Frame.Rows.at(Row.Pack64())->Find(From.Field)) : std::nullopt;
+        const core::Json* Item = FindItem(Ui, Frame, List);
+        return Item != nullptr ? WholeArray(Item->Find(From.Field)) : std::nullopt;
     }
     const std::optional<UiGameField> Found = FindGameField(*Frame.Game, From);
     if (!Found || Found->Field->Kind != core::FieldKind::Array) {

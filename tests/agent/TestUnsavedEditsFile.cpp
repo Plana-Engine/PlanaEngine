@@ -202,6 +202,20 @@ TEST_CASE("The kept file goes once nothing is unsaved and with a normal end", "[
     CHECK_FALSE(std::filesystem::exists(Yard.KeptFile));
 }
 
+TEST_CASE("A run that failed leaves its unsaved edits for the next one", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    {
+        YardRun Failed(Yard);
+        Failed.MovePost(3.0);
+        Failed.Commands.KeepUnsavedEditsForNextRun();
+        Failed.Kept.Close();
+    }
+    YardRun Next(Yard);
+    REQUIRE(Next.Kept.GetLeftover().has_value());
+    Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Next.GetPostX() == 3.0);
+}
+
 TEST_CASE("Edits are kept at once, then at most once per interval", "[agent][unsaved_edits]") {
     const CrashedYard Yard;
     YardRun Run(Yard);

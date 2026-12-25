@@ -1,0 +1,160 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "flora",
+  "entities": [
+    {
+      "name": "Flora",
+      "components": {
+        "Animator": {},
+        "Expression": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_flora.animgraph.json"
+        },
+        "Hero": {
+          "name": "flora",
+          "element": "flower",
+          "experience": 0.18,
+          "gear": "still_watch",
+          "level": 60,
+          "max_level": 80,
+          "order": 2,
+          "path": "heal",
+          "skill_points": 4,
+          "stars": 5,
+          "lines": [
+            {
+              "name": "hello",
+              "happy": 0.15,
+              "read_sec": 4.0,
+              "relaxed": 0.6
+            },
+            {
+              "name": "stars",
+              "read_sec": 4.2,
+              "relaxed": 0.3,
+              "sad": 0.6
+            },
+            {
+              "name": "thanks",
+              "happy": 0.25,
+              "read_sec": 3.4,
+              "relaxed": 0.75
+            },
+            {
+              "name": "battle",
+              "read_sec": 3.8,
+              "sad": 0.7
+            }
+          ],
+          "skills": [
+            {
+              "name": "flora_breath",
+              "icon": "leaf",
+              "level": 3,
+              "max_level": 3,
+              "place": [280.0, 690.0]
+            },
+            {
+              "name": "flora_tailwind",
+              "after": "flora_breath",
+              "icon": "feather",
+              "level": 1,
+              "max_level": 3,
+              "place": [150.0, 560.0]
+            },
+            {
+              "name": "flora_petals",
+              "after": "flora_breath",
+              "icon": "petal",
+              "level": 2,
+              "max_level": 3,
+              "place": [410.0, 560.0]
+            },
+            {
+              "name": "flora_scent",
+              "after": "flora_tailwind",
+              "icon": "sparkle",
+              "max_level": 1,
+              "place": [80.0, 400.0]
+            },
+            {
+              "name": "flora_cleanse",
+              "after": "flora_breath",
+              "icon": "drop",
+              "level": 1,
+              "max_level": 3,
+              "place": [280.0, 430.0]
+            },
+            {
+              "name": "flora_seedbed",
+              "after": "flora_petals",
+              "icon": "seed",
+              "level": 1,
+              "max_level": 1,
+              "place": [480.0, 400.0]
+            },
+            {
+              "name": "flora_cheer",
+              "after": "flora_cleanse",
+              "icon": "heart",
+              "max_level": 3,
+              "place": [280.0, 240.0]
+            },
+            {
+              "name": "flora_fullbloom",
+              "after": "flora_cheer",
+              "icon": "bloom",
+              "max_level": 1,
+              "place": [280.0, 80.0]
+            }
+          ],
+          "stats": [
+            {
+              "name": "health",
+              "base": 1120.0,
+              "per_level": 29.0
+            },
+            {
+              "name": "mastery",
+              "base": 74.0,
+              "per_level": 2.1
+            },
+            {
+              "name": "defense",
+              "base": 84.0,
+              "per_level": 1.8
+            },
+            {
+              "name": "speed",
+              "base": 109.0
+            },
+            {
+              "name": "attack",
+              "base": 460.0,
+              "per_level": 8.0
+            }
+          ]
+        },
+        "HeroFace": {
+          "smile": 0.35,
+          "yaw": 174.0
+        },
+        "HeroGreeting": {
+          "state_name": "Greeting"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/avatar_flora/avatar_flora"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "game://models/avatar_flora/avatar_flora/avatar",
+          "skeleton_asset_path": "game://models/avatar_flora/avatar_flora/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 0.8
+        }
+      }
+    }
+  ]
+}

@@ -42,15 +42,18 @@
       "name": "row",
       "components": {
         "Button": {
-          "style": "editor_item"
+          "style": "editor_menu_item"
         },
         "ChildOf": {
           "parent": "item"
         },
         "Node": {
           "align_items": "Center",
+          "border_radius_pixels": [3, 3, 3, 3],
           "flex_direction": "Row",
           "height": "24px",
+          "margin_left": "4px",
+          "margin_right": "4px",
           "padding_left": "6px",
           "padding_right": "12px"
         },

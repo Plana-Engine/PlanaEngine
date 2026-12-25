@@ -42,6 +42,7 @@ struct SequencePlayerRuntimeComponent {
     u32 CutCount = 0;
     u32 SeekCount = 0;
     bool ClipsReady = false;
+    bool ClipsLoading = false;
     bool AudioReady = false;
 
     [[nodiscard]] bool IsRunning() const noexcept {

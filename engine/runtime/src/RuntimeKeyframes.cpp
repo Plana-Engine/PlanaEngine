@@ -33,7 +33,7 @@ void Runtime::CaptureKeyframeIfDue() {
     if (Recording.SimTimeSec < LastSec + Recording.KeyframeEverySec) {
         return;
     }
-    bool SequenceRunning = Self->Sequences.HoldsViewCamera();
+    bool SequenceRunning = false;
     std::as_const(Self->ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {

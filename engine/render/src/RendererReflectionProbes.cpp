@@ -326,11 +326,9 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses() {
                 IblBakePushConstants Push = Bake;
                 Push.FaceIndex = Face;
                 Push.SourceCubeBindless = Builder.ReadTexture(Probes.SourceCube);
-                Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
-                if (Ibl.HasSkyTexture()) {
-                    Push.SampleCount *= 4u;
-                    Push.PanoramaCubeDimension = Probes.Resolution;
-                }
+                Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount * 4u;
+                // The room around a probe holds lamps and their highlights, as a sky photo holds the sun.
+                Push.PanoramaCubeDimension = Probes.Resolution;
                 return Push;
             }
         );

@@ -164,6 +164,11 @@ struct ResolvedInputActions {
 
     std::shared_ptr<const InputNameCatalog> KnownNames;
 
+    // Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
+    [[nodiscard]] bool HasAction(core::StringId Name) const {
+        return KnownNames != nullptr && KnownNames->Actions.contains(Name);
+    }
+
     [[nodiscard]] bool IsActionDown(core::StringId Name) const {
         CheckKnownAction(Name);
         const auto It = ActionDown.find(Name);

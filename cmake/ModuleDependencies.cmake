@@ -22,7 +22,7 @@ set(PLANA_MODULE_DEPENDENCIES
     "plana::water|core platform asset world physics"
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world physics anim navigation ai water"
-    "plana::render_extract|core platform asset render particles world physics anim"
+    "plana::render_extract|core platform asset render particles world physics anim water"
     "plana::runtime|core platform asset rhi render particles world physics anim audio video gameplay render_extract ui navigation ai water net"
     "plana::launch|core runtime"
     "plana::agent|core platform render world render_extract runtime"

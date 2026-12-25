@@ -56,9 +56,8 @@ using GraphicsSettingsWorld = world::SystemWorld<
     world::Takes<world::GraphicsSettingsRequest>>;
 
 void TakeGraphicsSettings(GraphicsSettingsWorld& World) {
-    const std::vector<world::GraphicsSettingsRequest> Requests = World.TakeRequests<world::GraphicsSettingsRequest>();
-    if (!Requests.empty()) {
-        World.GetResource<world::GraphicsSettingsResource>().Quality = Requests.back().Quality;
+    if (const auto Request = World.TakeLastRequest<world::GraphicsSettingsRequest>()) {
+        World.GetResource<world::GraphicsSettingsResource>().Quality = Request->Quality;
     }
 }
 

@@ -27,9 +27,9 @@ fi
 # content: both sides need the newest version.
 packages=(
     ccache ffmpeg g++-14 libc6-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libxrandr-dev linux-libc-dev
-    nasm ninja-build pkg-config unzip zip zstd
+    mold nasm ninja-build pkg-config unzip zip zstd
 )
-if ! command -v ccache > /dev/null || ! command -v g++-14 > /dev/null; then
+if ! command -v ccache > /dev/null || ! command -v g++-14 > /dev/null || ! command -v mold > /dev/null; then
     sudo apt-get update -qq
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${packages[@]}"
 fi
@@ -84,4 +84,5 @@ fi
 ccache --set-config compiler_check=content --set-config max_size=5G
 
 cd "${REPO_ROOT}"
-exec "$@" -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR="${ports}" -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+exec "$@" -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR="${ports}" -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+    -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold

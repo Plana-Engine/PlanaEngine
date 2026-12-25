@@ -84,6 +84,7 @@ struct EntitySpawnParams;
 struct EntityPatchParams;
 struct PrefabSpawnParams;
 struct PrefabCreateParams;
+struct PrefabCreateVariantParams;
 struct PrefabThumbnailParams;
 struct AssetImportParams;
 struct ContentCheckParams;
@@ -220,6 +221,10 @@ public:
     void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
         UnsavedEdits.Update(TargetRuntime, Undo, CommandsRun, Now);
     }
+    // The run ended without asking the person about their edits, so the next Editor offers them.
+    void KeepUnsavedEditsForNextRun() {
+        UnsavedEdits.LeaveForNextRun(TargetRuntime, Undo);
+    }
 
 private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);
@@ -282,6 +287,10 @@ private:
     [[nodiscard]] static core::Result<core::Json> HandlePrefabCreate(
         WorldEditor& Editor,
         const PrefabCreateParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandlePrefabCreateVariant(
+        WorldEditor& Editor,
+        const PrefabCreateVariantParams& Params
     );
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const PrefabThumbnailParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleAssetImport(const AssetImportParams& Params);

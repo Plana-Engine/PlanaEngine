@@ -104,9 +104,6 @@ public:
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
         return Effects;
     }
-    [[nodiscard]] const ParticleEffectLibrary& GetEffects() const noexcept {
-        return Effects;
-    }
 
     void Step(ParticleInstances& Instances, std::span<ParticleSourceState> Sources, f32 TickSec, bool Paused);
 

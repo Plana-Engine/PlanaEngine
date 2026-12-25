@@ -4,7 +4,6 @@
 
 #include "UiSystems.h"
 #include FT_FREETYPE_H
-#include FT_MODULE_H
 #include <hb.h>
 
 #include <algorithm>
@@ -17,6 +16,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "GlyphDistanceField.h"
 #include "UiWriteKey.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -27,9 +27,16 @@ namespace plana::ui {
 
 namespace {
 
-constexpr u32 BakeEmPixels = 48;
-constexpr i32 SdfSpreadPixels = 8;
+constexpr u32 SmallBakeEmPixels = 48;
+// Large letters show the corners a small distance field rounds off.
+constexpr u32 LargeBakeEmPixels = 192;
+constexpr f32 LargestSmallBakeEmPixels = 128.0f;
+constexpr u32 SdfSpreadPixels = 8;
 constexpr u32 AtlasPaddingPixels = 1;
+
+u32 BakeEmPixelsFor(f32 EmPixels) {
+    return EmPixels > LargestSmallBakeEmPixels ? LargeBakeEmPixels : SmallBakeEmPixels;
+}
 
 std::pair<u32, u32> DecodeUtf8(std::string_view Text, usize Offset) {
     const auto Lead = static_cast<u8>(Text[Offset]);
@@ -160,7 +167,6 @@ struct UiTextService::Impl {
             Font.Face = nullptr;
             return false;
         }
-        FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels);
         Font.Blob = hb_blob_create(
             reinterpret_cast<const char*>(Font.Bytes.data()),
             static_cast<u32>(Font.Bytes.size()),
@@ -348,38 +354,53 @@ struct UiTextService::Impl {
     }
 
     // Empty when the atlas has no room left.
-    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex) {
+    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels) {
         const LoadedFont& Font = Fonts[FontIndex];
-        if (Font.Failed || FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
+        if (Font.Failed || FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels) != 0 ||
+            FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
             return UiAtlasGlyph{};
         }
         FT_GlyphSlot Slot = Font.Face->glyph;
         if (Slot->format != FT_GLYPH_FORMAT_OUTLINE || Slot->outline.n_points == 0 ||
-            FT_Render_Glyph(Slot, FT_RENDER_MODE_NORMAL) != 0 || FT_Render_Glyph(Slot, FT_RENDER_MODE_SDF) != 0) {
+            FT_Render_Glyph(Slot, FT_RENDER_MODE_NORMAL) != 0) {
             return UiAtlasGlyph{};
         }
         const FT_Bitmap& Bitmap = Slot->bitmap;
         if (Bitmap.width == 0 || Bitmap.rows == 0) {
             return UiAtlasGlyph{};
         }
+        const GlyphDistanceField Field = MakeGlyphDistanceField(
+            GlyphCoverage{
+                .Pixels = Bitmap.buffer,
+                .RowStride = Bitmap.pitch,
+                .Width = Bitmap.width,
+                .Height = Bitmap.rows,
+            },
+            SdfSpreadPixels
+        );
         u32 X = 0;
         u32 Y = 0;
-        if (!Allocate(Bitmap.width, Bitmap.rows, X, Y)) {
+        if (!Allocate(Field.Width, Field.Height, X, Y)) {
             return std::nullopt;
         }
-        for (u32 Row = 0; Row < Bitmap.rows; ++Row) {
-            const u8* Source = Bitmap.buffer + static_cast<std::ptrdiff_t>(Row) * Bitmap.pitch;
+        for (u32 Row = 0; Row < Field.Height; ++Row) {
+            const usize Source = static_cast<usize>(Row) * Field.Width;
             const usize Target = static_cast<usize>(Y + Row) * AtlasSize + X;
-            std::copy_n(Source, Bitmap.width, AtlasPixels.begin() + static_cast<std::ptrdiff_t>(Target));
+            std::copy_n(Field.Pixels.data() + Source, Field.Width, AtlasPixels.data() + Target);
         }
         const f32 InverseSize = 1.0f / static_cast<f32>(AtlasSize);
         const f32 PerPixel = 1.0f / static_cast<f32>(BakeEmPixels);
+        const auto SpreadPixels = static_cast<f32>(SdfSpreadPixels);
+        const core::Vec2 TopLeftPixels{
+            static_cast<f32>(Slot->bitmap_left) - SpreadPixels,
+            static_cast<f32>(-Slot->bitmap_top) - SpreadPixels,
+        };
         ++AtlasRevision;
         return UiAtlasGlyph{
             .UvMin = core::Vec2{static_cast<f32>(X), static_cast<f32>(Y)} * InverseSize,
-            .UvMax = core::Vec2{static_cast<f32>(X + Bitmap.width), static_cast<f32>(Y + Bitmap.rows)} * InverseSize,
-            .OffsetEm = core::Vec2{static_cast<f32>(Slot->bitmap_left), static_cast<f32>(-Slot->bitmap_top)} * PerPixel,
-            .SizeEm = core::Vec2{static_cast<f32>(Bitmap.width), static_cast<f32>(Bitmap.rows)} * PerPixel,
+            .UvMax = core::Vec2{static_cast<f32>(X + Field.Width), static_cast<f32>(Y + Field.Height)} * InverseSize,
+            .OffsetEm = TopLeftPixels * PerPixel,
+            .SizeEm = core::Vec2{static_cast<f32>(Field.Width), static_cast<f32>(Field.Height)} * PerPixel,
             .Empty = false,
         };
     }
@@ -391,9 +412,6 @@ UiTextService::UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels)
     if (FT_Init_FreeType(&Self->Library) != 0) {
         PLANA_LOG_ERROR("FreeType did not start: UI text draws nothing");
         Self->Library = nullptr;
-    } else {
-        FT_Int Spread = SdfSpreadPixels;
-        FT_Property_Set(Self->Library, "bsdf", "spread", &Spread);
     }
     Self->Buffer = hb_buffer_create();
     Self->AtlasSize = std::max(AtlasSizePixels, 64u);
@@ -437,12 +455,13 @@ void UiTextService::Prune(u64 Frame) {
     });
 }
 
-const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex) {
-    const u64 Key = (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
+const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, f32 EmPixels) {
+    const u32 BakeEmPixels = BakeEmPixelsFor(EmPixels);
+    const u64 Key = (static_cast<u64>(BakeEmPixels) << 48u) | (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
     if (const auto Found = Self->AtlasGlyphs.find(Key); Found != Self->AtlasGlyphs.end()) {
         return &Found->second;
     }
-    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex);
+    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex, BakeEmPixels);
     return Glyph.has_value() ? &Self->AtlasGlyphs.emplace(Key, *Glyph).first->second : nullptr;
 }
 
@@ -730,7 +749,7 @@ bool PlaceGlyphs(
                 Out.CaretStops.push_back(UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = LineIndex});
             }
             const UiAtlasGlyph* Atlas =
-                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex);
+                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, Em);
             if (!Glyph.Space && Atlas == nullptr) {
                 AllFit = false;
                 if (Full == WhenAtlasFull::Stop) {

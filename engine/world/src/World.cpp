@@ -4,16 +4,19 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <set>
 #include <span>
+#include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -39,6 +42,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<CameraRuntimeComponent>();
     RegisterComponent<ProjectionComponent>();
     RegisterComponent<ExposureComponent>();
     RegisterComponent<DepthOfFieldComponent>();
@@ -401,6 +405,18 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
 }
 
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
+}
+
 core::Json World::WaitingRequestsToJson() const {
     core::Json Waiting = core::Json::MakeArray();
     for (const core::TypeDescriptor* const Type : GetRequestTypes()) {
@@ -658,6 +674,27 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
     return {};
 }
 
+usize FindOrAssignNameNumber(core::StringId ComponentName) {
+    static std::mutex Lock;
+    static std::unordered_map<core::StringId, usize, core::StringIdHasher> Numbers;
+    const std::scoped_lock Guard(Lock);
+    return Numbers.try_emplace(ComponentName, Numbers.size()).first->second;
+}
+
+usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
+    const usize PoolIndex = Pools.size();
+    const std::string& Name = Pool->GetTypeDescriptor().Name;
+    const core::StringId NameId = core::StringId::FromText(Name);
+    const bool NameIsNew = PoolsByName.emplace(NameId, PoolIndex).second;
+    PLANA_VERIFY(NameIsNew, "component name '{}' is registered under two C++ types: rename one", Name);
+    const usize NameNumber = FindOrAssignNameNumber(NameId);
+    PoolsByNameNumber.resize(std::max(PoolsByNameNumber.size(), NameNumber + 1));
+    PoolsByNameNumber[NameNumber] = {.Type = Pool->GetCppType(), .Index = PoolIndex};
+    Pools.push_back(std::move(Pool));
+    RuntimeFollowers.emplace_back();
+    return PoolIndex;
+}
+
 std::optional<usize> World::FindPoolIndex(std::string_view Name) const noexcept {
     const auto Found = PoolsByName.find(core::StringId::FromText(Name));
     if (Found == PoolsByName.end()) {
@@ -707,15 +744,11 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     std::vector<usize> TargetPools;
     TargetPools.reserve(Pools.size());
     for (const auto& Pool : Pools) {
-        const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (const std::optional<usize> Existing = Target.FindPoolIndex(Name)) {
-            TargetPools.push_back(*Existing);
-            continue;
-        }
-        TargetPools.push_back(Target.Pools.size());
-        Target.PoolsByName.emplace(core::StringId::FromText(Name), Target.Pools.size());
-        Target.Pools.push_back(Pool->CloneEmpty());
-        Target.RuntimeFollowers.emplace_back();
+        const usize Existing = Target.PoolIndexOf(
+            FindOrAssignNameNumber(core::StringId::FromText(Pool->GetTypeDescriptor().Name)),
+            Pool->GetCppType()
+        );
+        TargetPools.push_back(Existing != NoPool ? Existing : Target.AddPool(Pool->CloneEmpty()));
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -925,7 +958,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             );
         }
     }
-    MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
+    MatchRuntimeFollowers(PoolIndexOfType<GlobalTransformComponent>(), Entity);
 }
 
 void World::SyncTransforms() {

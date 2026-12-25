@@ -1,7 +1,6 @@
 #include "plana/core/FramePacer.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace plana::core {
 
@@ -9,8 +8,6 @@ namespace {
 
 constexpr f64 AverageWeight = 0.05;
 constexpr f64 OwedTimeWeight = 0.05;
-constexpr f64 SnapToleranceRatio = 0.1;
-constexpr f64 CorrectionThresholdTicks = 0.75;
 constexpr f64 HitchTicks = 4.0;
 
 }  // namespace
@@ -38,18 +35,7 @@ f64 FramePacer::Advance(f64 MeasuredSec) noexcept {
     const f64 Weight = std::max(AverageWeight, 1.0 / static_cast<f64>(AveragedFrames));
     AverageSec += (Measured - AverageSec) * Weight;
 
-    const f64 WholeTicks = std::round(AverageSec / TickSec);
-    const f64 SnappedSec = WholeTicks * TickSec;
-    const bool Snapped = WholeTicks >= 1.0 && std::abs(AverageSec - SnappedSec) <= SnappedSec * SnapToleranceRatio;
-    f64 Advanced = 0.0;
-    if (Snapped) {
-        const bool Drifted = std::abs(SmoothedOwedSec) > TickSec * CorrectionThresholdTicks;
-        const f64 CorrectionSec = Drifted ? std::copysign(TickSec, SmoothedOwedSec) : 0.0;
-        Advanced = SnappedSec + CorrectionSec;
-        SmoothedOwedSec -= CorrectionSec;
-    } else {
-        Advanced = std::max(0.0, AverageSec + SmoothedOwedSec * OwedTimeWeight);
-    }
+    const f64 Advanced = std::max(0.0, AverageSec + SmoothedOwedSec * OwedTimeWeight);
     OwedSec -= Advanced;
     SmoothedOwedSec += (OwedSec - SmoothedOwedSec) * OwedTimeWeight;
     return Advanced;

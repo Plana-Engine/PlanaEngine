@@ -30,6 +30,17 @@ world::EntityId SpawnBox(world::World& SimWorld, const core::WorldPosition64& Po
     return Box;
 }
 
+void SpawnFloor(world::World& SimWorld) {
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
+    auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
+    FloorCollider.Shape = physics::ColliderShapeKind::Box;
+    FloorCollider.HalfExtentsM = core::Vec3{30.0f, 0.5f, 30.0f};
+}
+
 // Every position, rotation and character velocity after each tick, so two runs match only if every tick did.
 using Trace = std::vector<f64>;
 
@@ -65,14 +76,7 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
     physics::PhysicsWorld Physics;
     Physics.Initialize(Jobs);
 
-    const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(
-        Floor,
-        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
-    );
-    auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
-    FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtentsM = core::Vec3{30.0f, 0.5f, 30.0f};
+    SpawnFloor(SimWorld);
 
     std::vector<world::EntityId> Boxes;
     Boxes.reserve(5);
@@ -132,6 +136,71 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
     REQUIRE(SimWorld.RestoreSnapshot(*SavedWorld));
     REQUIRE(Physics.RestoreSnapshot(*SavedPhysics));
     CHECK(PlayOn() == FirstTime);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("Bodies made after a physics snapshot restore move as they did the first time", "[physics][snapshot]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+    SpawnFloor(SimWorld);
+
+    const auto Tick = [&] {
+        test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        test::StepPhysics(Physics, SimWorld, DeltaSec);
+        test::SyncPhysicsToWorld(Physics, SimWorld);
+    };
+    const auto SpawnPile = [&](f64 X) {
+        std::vector<world::EntityId> Pile;
+        Pile.reserve(6);
+        for (i32 Index = 0; Index < 6; ++Index) {
+            Pile.push_back(SpawnBox(SimWorld, core::WorldPosition64{X + 0.2 * (Index % 3), 0.5 + 0.7 * Index, 0.0}));
+        }
+        return Pile;
+    };
+    // Bodies that are gone before the snapshot leave ids behind for the next ones to take.
+    const std::vector<world::EntityId> Gone = SpawnPile(0.0);
+    Tick();
+    for (const usize Index : {2u, 0u, 3u}) {
+        SimWorld.Despawn(Gone[Index]);
+        Tick();
+    }
+
+    core::Result<world::World::Snapshot> SavedWorld = SimWorld.CaptureSnapshot();
+    REQUIRE(SavedWorld);
+    core::Result<physics::PhysicsSnapshot> SavedPhysics = Physics.CaptureSnapshot();
+    REQUIRE(SavedPhysics);
+
+    const auto PlayOn = [&] {
+        Trace Out;
+        const std::vector<world::EntityId> Pile = SpawnPile(0.1);
+        for (i32 Index = 0; Index < 120; ++Index) {
+            if (Index == 40) {
+                SimWorld.Despawn(Pile[1]);
+                SimWorld.Despawn(Pile[4]);
+            }
+            if (Index == 60) {
+                SpawnPile(-0.2);
+            }
+            Tick();
+            Record(SimWorld, Out);
+        }
+        return Out;
+    };
+    const Trace FirstTime = PlayOn();
+    for (i32 Time = 0; Time < 2; ++Time) {
+        REQUIRE(SimWorld.RestoreSnapshot(*SavedWorld));
+        REQUIRE(Physics.RestoreSnapshot(*SavedPhysics));
+        const bool SameTicks = PlayOn() == FirstTime;
+        CHECK(SameTicks);
+    }
 
     Physics.Shutdown();
     Jobs.Shutdown();
