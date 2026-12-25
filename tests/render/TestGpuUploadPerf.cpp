@@ -17,6 +17,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -67,7 +68,6 @@ asset::MeshAssetData MakePropMesh(std::string_view MaterialKey) {
     Mesh.Header.TotalVertexCount = static_cast<u32>(Mesh.Vertices.size());
     Mesh.Header.TotalIndexCount = static_cast<u32>(Mesh.Indices.size());
     Mesh.Header.SubmeshCount = 1;
-    Mesh.Header.MaterialSlotCount = 1;
     Mesh.Header.BoundingSphere = {0.0f, 0.5f, 0.0f, 0.8f};
     asset::SubmeshBinaryDescription Submesh{};
     Submesh.VertexCount = Mesh.Header.TotalVertexCount;
@@ -111,7 +111,7 @@ std::vector<Prop> RegisterProps(asset::AssetManager& Assets, u32 Count) {
              {Material.AlbedoTexturePath, Material.NormalTexturePath, Material.OrmTexturePath}) {
             Props[Index].TextureLeases.push_back(Assets.RegisterMemoryTexture(TextureKey, MakePropTexture()));
         }
-        Props[Index].Mesh = core::MeshPath{Key + "/mesh"};
+        Props[Index].Mesh = core::MeshPath(core::PathText{Key + "/mesh"});
         Props[Index].MeshLease = Assets.RegisterMemoryMesh(Key + "/mesh", MakePropMesh(Key + "/material"));
         Props[Index].MaterialLease = Assets.RegisterMemoryMaterial(Key + "/material", std::move(Material));
     }

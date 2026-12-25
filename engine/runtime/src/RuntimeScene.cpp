@@ -31,6 +31,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
@@ -100,7 +101,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path)) {
         return {};
     }
-    if (const auto Read = world::ReadPrefabJson(Source, Files, core::PrefabPath(Path), Root); !Read) {
+    if (const auto Read = world::ReadPrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), Root); !Read) {
         return core::Fail(Read.error().WithContext(std::format("prefab '{}'", Path)));
     }
     return {};
@@ -118,7 +119,8 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!Root || !world::IsPrefabVariantFile(*Root)) {
         return Text;
     }
-    core::Result<core::Json> Whole = world::ReadWholePrefabJson(Source, Files, core::PrefabPath(Path), *Root);
+    core::Result<core::Json> Whole =
+        world::ReadWholePrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), *Root);
     if (!Whole) {
         return core::Fail(std::move(Whole).error().WithContext(std::format("prefab '{}'", Path)));
     }
@@ -142,7 +144,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path) || !Target.GetPrefabs().Contains(Path)) {
         return {};
     }
-    return Target.GetPrefabs().Reload(Target, core::PrefabPath(Path), Root);
+    return Target.GetPrefabs().Reload(Target, core::PrefabPath(core::PathText{Path}), Root);
 }
 
 [[nodiscard]] world::EntityId FindAuthoredRoot(const world::World& Source) {
@@ -196,7 +198,7 @@ template <typename FormatTraits>
             },
         .Reload =
             [&TargetWorld](std::string_view Path, const core::Json& Root) {
-                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(Path), Root);
+                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(core::PathText{Path}), Root);
             },
     };
 }
@@ -782,6 +784,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
+        .AudioClockFrames = std::as_const(Self->ActiveWorld).TryGetResource<world::AudioClock>()->Frames,
         .RandomSeed = Self->ActiveWorld.GetDeterministicSeed(),
         .Paused = Self->SimulationPaused,
         .Played = Self->PlayStart.Started,
@@ -843,6 +846,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
         Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
+    Self->ActiveWorld.TryGetResource<world::AudioClock>()->Frames = Contents->Run.AudioClockFrames;
     Self->SetRandomSeed(Contents->Run.RandomSeed);
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
@@ -1145,9 +1149,15 @@ core::Result<void> Runtime::SaveScene(
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     const bool SavedToLoadedFile = IsLoadedSceneFile(LogicalOrPhysicalPath);
     if (IsPrefabFile(LogicalOrPhysicalPath) && IsPrefabFile(LoadedPath)) {
-        const core::PrefabPath Prefab(SavedToLoadedFile ? std::string_view(LoadedPath) : LogicalOrPhysicalPath);
-        core::Result<core::Json> File =
-            world::MakePrefabFileJson(Self->ActiveWorld, Self->Vfs, core::PrefabPath(LoadedPath), std::move(Root));
+        const core::PrefabPath Prefab(
+            core::PathText{SavedToLoadedFile ? std::string_view(LoadedPath) : LogicalOrPhysicalPath}
+        );
+        core::Result<core::Json> File = world::MakePrefabFileJson(
+            Self->ActiveWorld,
+            Self->Vfs,
+            core::PrefabPath(core::PathText{LoadedPath}),
+            std::move(Root)
+        );
         if (!File) {
             return core::Fail(std::move(File).error().WithContext(std::format("prefab '{}'", LoadedPath)));
         }
@@ -1226,10 +1236,6 @@ core::Result<core::Json> Runtime::StopPlay() {
 
 world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
     return Self->SceneEdits;
-}
-
-void Runtime::SetSceneEdits(world::SceneEditSet Edits) {
-    Self->SceneEdits = std::move(Edits);
 }
 
 const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
@@ -1325,6 +1331,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     Recording.StartPending = true;
     SceneStarted = false;
     ReleaseAssetsAfterNextFrame = true;
+    LoadedSceneAwaitsTick = false;
 }
 
 void Runtime::WatchShaderSources() {
@@ -1394,24 +1401,50 @@ core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
 }
 
 void Runtime::WatchAssetSources() {
-    Self->Recooker.reset();
-    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    Self->GameRecooker.reset();
+    Self->EngineRecooker.reset();
     std::error_code Error;
     if (!Self->Config.EnableHotReload ||
-        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) ||
         !std::filesystem::is_regular_file(FindCooker(), Error)) {
         return;
     }
-    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
-    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
-    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+    const auto Watch = [this](const std::string& Manifest, AssetRecooker::FindCookKeyFunction FindCookKey) {
+        const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+        PLANA_LOG_INFO(
+            "Changed models, textures and sounds in '{}' are cooked and swapped",
+            platform::PathToUtf8(Content)
+        );
+        return std::make_unique<AssetRecooker>(Content, std::move(FindCookKey), Self->BackgroundJobs);
+    };
+    if (const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath); !Manifest.empty()) {
+        Self->GameRecooker = Watch(Manifest, FindGameCookKey);
+    }
+    const std::string EngineManifest = Self->Vfs.LooseFilePath(EngineAssetManifestPath);
+    if (EngineManifest.empty()) {
+        return;
+    }
+    core::Result<EngineCookKeys> Keys = ReadEngineCookKeys();
+    if (!Keys) {
+        PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Keys.error().Message);
+        return;
+    }
+    Self->EngineRecooker = Watch(EngineManifest, [Keys = std::move(*Keys)](std::string_view ContentPath) {
+        const auto Found = Keys.find(ContentPath);
+        return Found != Keys.end() ? std::optional(Found->second) : std::nullopt;
+    });
 }
 
 void Runtime::UpdateAssetRecook() {
-    if (Self->Recooker == nullptr) {
+    if (Self->EngineRecooker != nullptr) {
+        if (const std::optional<AssetRecooker::Outcome> Done = Self->EngineRecooker->Update()) {
+            ReportReload("asset", "engine://" + Done->Source, Done->Cooked);
+        }
+    }
+    if (Self->GameRecooker == nullptr) {
         return;
     }
-    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    const std::optional<AssetRecooker::Outcome> Done = Self->GameRecooker->Update();
     if (!Done.has_value()) {
         return;
     }
@@ -1491,7 +1524,7 @@ core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Pat
 
 std::vector<core::PrefabPath> Runtime::Impl::ListBasesOfOpenPrefab() const {
     return IsPrefabFile(WatchedSceneLogicalPath)
-        ? world::ListBasePrefabs(Vfs, core::PrefabPath(WatchedSceneLogicalPath))
+        ? world::ListBasePrefabs(Vfs, core::PrefabPath(core::PathText{WatchedSceneLogicalPath}))
         : std::vector<core::PrefabPath>{};
 }
 

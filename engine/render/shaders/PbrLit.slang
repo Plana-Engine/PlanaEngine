@@ -759,7 +759,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     }
 
     PbrFragmentOutput Out;
-    Out.HdrColor = float4(max(FinalHdr, float3(0.0, 0.0, 0.0)), BaseColor.a);
+    Out.HdrColor = float4(LimitToSceneColorRange(max(FinalHdr, float3(0.0, 0.0, 0.0))), BaseColor.a);
     Out.Velocity = Velocity;
     return Out;
 }

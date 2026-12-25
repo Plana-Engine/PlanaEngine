@@ -225,6 +225,7 @@ struct InputFrame {
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
     bool LastGamepadUnplugged = false;
+    bool WindowFocused = true;
 
     KeySet KeysDown;
     KeySet KeysPressed;

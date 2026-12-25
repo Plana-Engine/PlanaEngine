@@ -592,8 +592,7 @@
           "parent": "subtitles"
         },
         "Text": {
-          "key": "document_settings.subtitles_text",
-          "style": "doc_print"
+          "key": "document_settings.subtitles_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -645,8 +644,7 @@
           "parent": "invert_look"
         },
         "Text": {
-          "key": "document_settings.invert_look_text",
-          "style": "doc_print"
+          "key": "document_settings.invert_look_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -699,8 +697,7 @@
           "parent": "quality"
         },
         "Text": {
-          "key": "document_settings.quality_face",
-          "style": "doc_pen"
+          "key": "document_settings.quality_face"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -787,8 +784,7 @@
           "parent": "quality_high"
         },
         "Text": {
-          "key": "document_settings.quality_high_text",
-          "style": "doc_pen"
+          "key": "document_settings.quality_high_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -825,8 +821,7 @@
           "parent": "quality_medium"
         },
         "Text": {
-          "key": "document_settings.quality_medium_text",
-          "style": "doc_pen"
+          "key": "document_settings.quality_medium_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -863,8 +858,7 @@
           "parent": "quality_low"
         },
         "Text": {
-          "key": "document_settings.quality_low_text",
-          "style": "doc_pen"
+          "key": "document_settings.quality_low_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -924,8 +918,7 @@
           "flex_shrink_factor": 0.0
         },
         "Text": {
-          "key": "document_settings.name_hint",
-          "style": "doc_pen"
+          "key": "document_settings.name_hint"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -972,8 +965,7 @@
           "parent": "save"
         },
         "Text": {
-          "key": "document_settings.save_text",
-          "style": "doc_stamp"
+          "key": "document_settings.save_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -1017,8 +1009,7 @@
           "parent": "reset"
         },
         "Text": {
-          "key": "document_settings.reset_text",
-          "style": "doc_print"
+          "key": "document_settings.reset_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

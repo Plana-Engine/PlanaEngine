@@ -211,8 +211,7 @@
           "parent": "sort"
         },
         "Text": {
-          "key": "material_storage.sort_text",
-          "style": "wood_button"
+          "key": "material_storage.sort_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

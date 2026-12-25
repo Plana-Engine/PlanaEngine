@@ -12,7 +12,7 @@
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config fonts localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
 set(_PLANA_ENGINE_EXPORTS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/WriteEngineExports.cmake")
@@ -168,6 +168,18 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         VERBATIM
     )
     add_dependencies(${EXECUTABLE} plana_stage_${NAME}_content)
+    # Shipping builds cook elsewhere; plana_cooker --package checks the names there.
+    if(TARGET plana_cook_default_assets AND NOT PLANA_SHIPPING)
+        add_custom_target(plana_check_${NAME}_names
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --check-game "${CMAKE_CURRENT_SOURCE_DIR}"
+                --input "${CMAKE_SOURCE_DIR}/content"
+            COMMENT "Checking the engine assets that game project '${NAME}' names"
+            VERBATIM
+        )
+        add_dependencies(plana_check_${NAME}_names plana_cooker plana_cook_default_assets)
+        add_dependencies(${EXECUTABLE} plana_check_${NAME}_names)
+    endif()
 endfunction()
 
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
@@ -354,6 +366,14 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             DEPENDS ${_before_rivers}
         )
     endforeach()
+    # A stamp without a source is from a removed or renamed one. Its assets are still in the manifest, which does not say
+    # what they were cooked from, so cook everything into a new one.
+    file(GLOB _old_stamps "${_stamp_dir}/*.stamp")
+    list(REMOVE_ITEM _old_stamps ${_stamps})
+    if(_old_stamps)
+        file(REMOVE_RECURSE "${_stamp_dir}")
+        file(REMOVE "${_cooked_dir}/asset_manifest.json")
+    endif()
     set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
     add_custom_command(
         OUTPUT "${_staged_stamp}"

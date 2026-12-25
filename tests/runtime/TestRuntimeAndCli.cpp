@@ -299,7 +299,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         }
     );
 
-    const auto Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     REQUIRE(Stats.FramesExecuted == 10);
     REQUIRE(Stats.SimTicksExecuted == 10);
     REQUIRE(ParallelPhysicsWork.load() == 640);
@@ -342,6 +342,30 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     REQUIRE(plana::test::ValueOf(StageMs["Physics"]["max_ms"].AsF64()) > 0.0);
 
     EngineRuntime.Shutdown();
+}
+
+TEST_CASE("Runtime::Run gives back why a frame failed", "[runtime]") {
+    const plana::test::ScopedConsoleSilence Quiet;
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-failed-frame");
+    Config.MaxFrames = 10;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    {
+        const plana::test::ScopedTestSystem NeverRuns(
+            Engine,
+            plana::world::SystemDescription{
+                .Name = "test.after_itself",
+                .Stage = plana::world::SystemStage::Physics,
+                .After = {"test.after_itself"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        const plana::core::Result<plana::runtime::RuntimeStats> Stats = Engine.Run();
+        REQUIRE_FALSE(Stats);
+        INFO(Stats.error().Message);
+        CHECK(Stats.error().Message.contains("test.after_itself"));
+    }
+    Engine.Shutdown();
 }
 
 namespace {
@@ -950,7 +974,7 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
 
     REQUIRE(WindowedRuntime.Initialize(WinConfig));
     REQUIRE(WindowedRuntime.GetPlatform().GetNativeWindowHandle() != nullptr);
-    const auto WinStats = WindowedRuntime.Run();
+    const plana::runtime::RuntimeStats WinStats = plana::test::ValueOf(WindowedRuntime.Run());
     REQUIRE(WinStats.FramesExecuted == 3);
     const auto Snapshot = WindowedRuntime.Inspect();
     REQUIRE(Snapshot["mode"] == "Window");
@@ -986,7 +1010,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
         }
     );
 
-    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     OutSnapshot = EngineRuntime.CapturePerformanceSnapshot();
     EngineRuntime.Shutdown();
     return Stats;
@@ -1125,7 +1149,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
             }
         }
     );
-    const plana::runtime::RuntimeStats Stats = EngineRuntime.Run();
+    const plana::runtime::RuntimeStats Stats = plana::test::ValueOf(EngineRuntime.Run());
     REQUIRE(Stats.LongFrames >= 2);
     REQUIRE(Stats.LongFrames <= Stats.TimedFrames);
 

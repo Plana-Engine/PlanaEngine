@@ -18,6 +18,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
@@ -652,7 +653,7 @@ core::Result<void> UndoStep::RestorePrefabFile(
         return Restored;
     }
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    const core::PrefabPath Prefab(Path);
+    const core::PrefabPath Prefab(core::PathText{Path});
     if (!Edit.Before.has_value()) {
         TargetWorld.GetPrefabs().Forget(Prefab);
         return {};

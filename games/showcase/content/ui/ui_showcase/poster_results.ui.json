@@ -362,8 +362,7 @@
           "parent": "again"
         },
         "Text": {
-          "key": "poster_results.again_text",
-          "style": "poster_button"
+          "key": "poster_results.again_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -407,8 +406,7 @@
           "parent": "go_on"
         },
         "Text": {
-          "key": "poster_results.go_on_text",
-          "style": "poster_button_black"
+          "key": "poster_results.go_on_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

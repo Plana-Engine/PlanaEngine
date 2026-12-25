@@ -369,7 +369,7 @@ TEST_CASE("Large text takes a finer glyph than small text and is as wide for its
         R"({"palette": {"ink": [1, 1, 1, 1]}, "text_styles": {"body": {"size_pixels": 32, "color": "ink"},
             "poster": {"size_pixels": 320, "color": "ink"}}})"
     )};
-    core::Result<ui::UiStyles> Styles = ui::UiStyles::FromJson(Files);
+    core::Result<ui::UiStyles> Styles = test::ReadUiStyles(Files);
     REQUIRE(Styles);
     Test.Entities().SetResource(std::move(*Styles));
     Test.SetStrings(R"({"label": "가"})");

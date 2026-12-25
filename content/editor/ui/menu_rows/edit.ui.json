@@ -75,8 +75,7 @@
           "width": "18px"
         },
         "Text": {
-          "key": "editor.check",
-          "style": "editor_body"
+          "key": "editor.check"
         },
         "UiBind": {
           "bindings": [
@@ -102,8 +101,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "UiBind": {
           "bindings": [

@@ -434,7 +434,8 @@ jobs:
     name: Mutation (changed lines)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The script stops 80 minutes after its start; building every port first takes up to 45 more.
+    timeout-minutes: 150
     continue-on-error: true
     env:
       # vcpkg builds the ports with the compiler in CC/CXX. Plana code and its ports must come from the same compiler:
@@ -457,23 +458,6 @@ jobs:
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           python3 scripts/ci/mutation_changed_lines.py plan "$base"
-
-      - name: Read runner image version
-        id: runner-image
-        if: steps.plan.outputs.mutate == 'true'
-        shell: bash
-        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
-
-      # Only this image's own Clang 19 entries: archives from another image or compiler have other ABI hashes.
-      - name: Restore vcpkg binary archives
-        id: vcpkg-cache
-        if: steps.plan.outputs.mutate == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
-          restore-keys: |
-            vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 
       - name: Install Clang 19, Mull and build tools
         if: steps.plan.outputs.mutate == 'true'
@@ -503,17 +487,43 @@ jobs:
             echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
           fi
 
-      - name: Build with Mull and run mutants
+      # Clang 19 entries only (see Restore vcpkg binary archives in the Linux job for the toolchain id).
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
         if: steps.plan.outputs.mutate == 'true'
-        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh "$CXX" --version >> "$GITHUB_OUTPUT"
 
-      # Saved even when mutants survive: the archives are produced at configure time and stay valid.
+      - name: Restore vcpkg binary archives
+        id: vcpkg-cache
+        if: steps.plan.outputs.mutate == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-linux-clang19-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
+          restore-keys: |
+            vcpkg-linux-clang19-${{ steps.vcpkg-toolchain.outputs.id }}-
+
+      # A step of its own, so that ports built from source (GitHub drops the archives when the shared cache is full) do
+      # not use up the script's time. freedesktop.org, FreeType's download host, refuses runners at times (429): the
+      # script gets FreeType from its GitHub mirror.
+      - name: Build vcpkg ports
+        if: steps.plan.outputs.mutate == 'true'
+        env:
+          X_VCPKG_ASSET_SOURCES: "x-script,${{ github.workspace }}/scripts/cloud/vcpkg_fetch_asset.sh {url} {sha512} {dst}"
+        run: cmake --preset headless-mutation
+
+      # Only after every port was built: an exact key hit is never saved again, so a partial entry would stay partial.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && steps.plan.outputs.mutate == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: steps.plan.outputs.mutate == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Build with Mull and run mutants
+        if: steps.plan.outputs.mutate == 'true'
+        run: python3 scripts/ci/mutation_changed_lines.py run build/headless-mutation "${{ steps.plan.outputs.base }}"
 
   # headless-debug runs like windows-debug: `build` (no clang-tidy, tests, coverage) and three clang-tidy jobs.
   # headless-release only builds the shipping games (`shipping games`): its tests and clang-tidy jobs found nothing in

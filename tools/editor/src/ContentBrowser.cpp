@@ -1,6 +1,7 @@
 #include "ContentBrowser.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -14,6 +15,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/ChildProcess.h"
@@ -25,6 +27,44 @@
 #include "plana/world/World.h"
 
 namespace plana::editor {
+
+const core::TypeDescriptor& EditorContentItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorContentItem>("One prefab tile of the Content Browser")
+            .Field("Path", &EditorContentItem::Path)
+            .Field("Label", &EditorContentItem::Label)
+            .Field("Texture", &EditorContentItem::Texture)
+            .Field("Mark", &EditorContentItem::Mark)
+            .Field("Kind", &EditorContentItem::Kind)
+            .Field("KindStyle", &EditorContentItem::KindStyle)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& EditorContentResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorContentResource>("What the Content Browser page shows")
+            .Field("Tiles", &EditorContentResource::Tiles)
+            .Field("Note", &EditorContentResource::Note)
+            .Field("Status", &EditorContentResource::Status)
+            .Field("ShowEngine", &EditorContentResource::ShowEngine)
+            .Build();
+    return Descriptor;
+}
+
+ShellPanel ContentBrowserPanel::DescribePanel() {
+    static constexpr std::array Actions = {
+        "editor.content_refresh"_id,
+        "editor.content_engine"_id,
+        "editor.content_tile"_id,
+    };
+    return {
+        .Screen = "engine://editor/ui/panels/content_browser.ui.json",
+        .Parent = "tools",
+        .RegisterResource = &RegisterPanelResource<EditorContentResource>,
+        .Actions = Actions,
+    };
+}
 
 namespace {
 
@@ -64,7 +104,7 @@ constexpr f64 DoubleClickSec = 0.5;
         return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
     }
     world::World& World = Engine.GetWorld();
-    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(Path));
+    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
     return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
 }
 
@@ -181,7 +221,7 @@ bool ContentBrowserPanel::HasChangedPrefab() const {
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
     return std::ranges::any_of(Files, [&](const std::string& Path) {
         const std::shared_ptr<const world::PrefabTemplate> Template =
-            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(Path));
+            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(core::PathText{Path}));
         const auto Found = Thumbnails.find(Path);
         return Template != nullptr && Found != Thumbnails.end() && Found->second.ContentHash != Template->ContentHash;
     });
@@ -351,16 +391,16 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
     if (!Shown) {
         return;
     }
-    EditorShellResource& State = Shell.GetResource();
-    State.ContentTiles.clear();
-    State.ContentShowEngine = ShowEngineContent;
-    State.ContentStatus = StatusLine;
+    auto& State = Shell.GetResource<EditorContentResource>();
+    State.Tiles.clear();
+    State.ShowEngine = ShowEngineContent;
+    State.Status = StatusLine;
     if (!Files.empty()) {
-        State.ContentNote = "editor.field.empty";
+        State.Note = "editor.field.empty";
     } else {
-        State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
+        State.Note = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    State.ContentTiles.reserve(Files.size());
+    State.Tiles.reserve(Files.size());
     for (const std::string& Path : Files) {
         EditorContentItem Tile{.Path = Path, .Label = TileLabel(Path), .Mark = "?"};
         if (IsParticleEffect(Path)) {
@@ -383,7 +423,7 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
                 Tile.Mark = "...";
             }
         }
-        State.ContentTiles.push_back(std::move(Tile));
+        State.Tiles.push_back(std::move(Tile));
     }
 }
 

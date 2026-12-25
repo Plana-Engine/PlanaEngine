@@ -34,8 +34,11 @@ constexpr f32 LargestSmallBakeEmPixels = 128.0f;
 constexpr u32 SdfSpreadPixels = 8;
 constexpr u32 AtlasPaddingPixels = 1;
 
-u32 BakeEmPixelsFor(f32 EmPixels) {
-    return EmPixels > LargestSmallBakeEmPixels ? LargeBakeEmPixels : SmallBakeEmPixels;
+// Both bakes reach SdfSpreadPixels past a letter, so a wide outline fits only around the small one.
+u32 BakeEmPixelsFor(f32 EmPixels, f32 OutlinePixels) {
+    const f32 LargeReachPixels = static_cast<f32>(SdfSpreadPixels - 1) * EmPixels / static_cast<f32>(LargeBakeEmPixels);
+    return EmPixels > LargestSmallBakeEmPixels && OutlinePixels <= LargeReachPixels ? LargeBakeEmPixels
+                                                                                    : SmallBakeEmPixels;
 }
 
 std::pair<u32, u32> DecodeUtf8(std::string_view Text, usize Offset) {
@@ -455,8 +458,7 @@ void UiTextService::Prune(u64 Frame) {
     });
 }
 
-const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, f32 EmPixels) {
-    const u32 BakeEmPixels = BakeEmPixelsFor(EmPixels);
+const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels) {
     const u64 Key = (static_cast<u64>(BakeEmPixels) << 48u) | (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
     if (const auto Found = Self->AtlasGlyphs.find(Key); Found != Self->AtlasGlyphs.end()) {
         return &Found->second;
@@ -727,6 +729,7 @@ bool PlaceGlyphs(
     TextRuntimeComponent& Out
 ) {
     const f32 Em = Placed.Measured.EmPixels;
+    const u32 BakeEmPixels = BakeEmPixelsFor(Em, Placed.Measured.OutlinePixels);
     const f32 LineHeight = Placed.Measured.LineHeightPixels;
     const f32 MaxWidthEm = Em > 0.0f ? (Placed.WidthPixels + 1.0f) / Em : 0.0f;
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measured.LineBreak);
@@ -749,7 +752,7 @@ bool PlaceGlyphs(
                 Out.CaretStops.push_back(UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = LineIndex});
             }
             const UiAtlasGlyph* Atlas =
-                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, Em);
+                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, BakeEmPixels);
             if (!Glyph.Space && Atlas == nullptr) {
                 AllFit = false;
                 if (Full == WhenAtlasFull::Stop) {

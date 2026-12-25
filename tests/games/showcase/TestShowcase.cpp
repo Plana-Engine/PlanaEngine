@@ -169,7 +169,7 @@ TEST_CASE("Showcase: every page opens its screen without an error", "[showcase][
     for (u32 Page = 0; Page < Count; ++Page) {
         Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "ui_showcase.choose_page"_id, .Item = Page});
         REQUIRE(Engine.StepFrames(3) == 3u);
-        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen;
+        const std::string Screen = Engine.GetWorld().TryGetResource<UiPagesResource>()->ShownScreen.GetPath();
         CAPTURE(Screen);
         CHECK(
             Engine.TryGetUi()->GetOpenScreens() ==
@@ -375,7 +375,7 @@ TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", 
     const u32 Scrap = Bench.Scrap;
     Game.Send({.Action = "ui_showcase.build_part"_id});
     CHECK(Bench.Builds == 0u);
-    CHECK(Bench.RingRight > core::Degrees{0.0f});
+    CHECK(Bench.HeldRatio > 0.0f);
     REQUIRE(Game.Engine.StepFrames(200) == 200u);
     CHECK(Bench.Builds == 1u);
     CHECK(Bench.Built);

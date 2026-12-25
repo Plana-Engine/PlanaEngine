@@ -2,14 +2,50 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "ShellPanel.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::editor {
 
-struct EditorShellResource;
+// One row of the Timeline page: a track (Label its name), a mark of the ruler, or a block on the tracks. Left, Top and
+// Width place a block over the tracks ("40%", "26px"); Template names its row file: empty for a stretch of time, or a
+// moment.
+struct EditorTimelineItem {
+    std::string Template;
+    std::string Left = "0%";
+    std::string Top = "0px";
+    std::string Width = "0%";
+    std::string Label;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct EditorTimelineResource {
+    static constexpr std::string_view ResourceName = "EditorTimeline";
+
+    // Timeline page: the playhead's place on the ruler (0 to 1, and as a length for the line over the tracks), the
+    // time shown, the string key of the line beside it, the ruler's marks, the tracks and the blocks on them (one list,
+    // each block placed on its track's row).
+    f32 Fraction = 0.0f;
+    std::string Playhead = "0%";
+    std::string Text;
+    std::string Note = "editor.timeline.empty";
+    std::string PlayIcon = "editor.icon.play";
+    std::vector<EditorTimelineItem> Marks;
+    std::vector<EditorTimelineItem> Tracks;
+    std::vector<EditorTimelineItem> Items;
+    // The sideways scroll bar under the tracks, shown when the timeline is longer than one width: where the shown
+    // window starts, 0 to 1.
+    bool ScrollShown = false;
+    f32 Scroll = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 // One block on a timeline track, in seconds from the timeline's start; EndSec == StartSec marks one moment.
 struct TimelineItem {
@@ -55,8 +91,10 @@ struct TimelineRequest {
 // its tracks and takes the requests the same way.
 class TimelinePanel {
 public:
+    [[nodiscard]] static ShellPanel DescribePanel();
+
     // Writes the page's playhead, time, ruler, tracks and sideways scroll bar.
-    void Update(const TimelineView& View, EditorShellResource& State);
+    void Update(const TimelineView& View, EditorTimelineResource& State);
     // The editor.timeline_* actions; nothing for any other action, or while the ruler is dragged (TakeSeek).
     [[nodiscard]] std::optional<TimelineRequest> RunAction(const ui::UiRequestedAction& Action);
     // While the ruler is dragged, a seek to where it is now, once the source is no longer Busy with the last one: the

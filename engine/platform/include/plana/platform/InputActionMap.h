@@ -150,6 +150,8 @@ struct ResolvedInputActions {
 
     core::StringId ActiveContext = DefaultInputContext;
     bool UiOverlayActive = false;
+    // False while the player is in another program or the window is minimized: a game that should wait pauses itself.
+    bool WindowFocused = true;
 
     core::Vec2 MoveVector{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};

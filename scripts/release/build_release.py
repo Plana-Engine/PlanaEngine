@@ -29,6 +29,7 @@ SCHEMA_VERSION = 1
 MAX_NEWS_LINES = 8
 LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
+GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
@@ -36,6 +37,7 @@ EDITOR_PRODUCT = {
     "executable": "plana.exe",
     "default_scene": "engine://scenes/default_sandbox.scene.json",
     "is_game": False,
+    "packs": [],
 }
 
 
@@ -73,15 +75,37 @@ def game_product(game: dict) -> dict:
         "executable": f"{game['executable']}.exe",
         "default_scene": game["default_scene"],
         "is_game": True,
+        "packs": [] if game["name"] in GAMES_FOR_ALL else [f"{game['name']}_program", game["name"]],
     }
+
+
+def game_products(root: Path, game: dict) -> list[dict]:
+    """One product, or one for each level of a game that starts with a menu of levels (games/showcase)."""
+    product = game_product(game)
+    content = root / "games" / game["name"] / "content"
+    menu = content / "prefabs" / "level_menu.prefab.json"
+    if not menu.exists():
+        return [product]
+    entities = json.loads(menu.read_text(encoding="utf-8"))["entities"]
+    levels = next(entity["components"]["LevelMenu"]["levels"] for entity in entities)
+    texts = json.loads((content / "localization" / f"{game['default_language']}.json").read_text(encoding="utf-8"))
+    return [
+        product
+        | {
+            "name": f"{game['name']}_{level['name']}",
+            "display_name": f"{texts['level.' + level['name']]} {game['display_name']}",
+            "description": texts[f"level.{level['name']}.note"],
+            "default_scene": level["scene"],
+        }
+        for level in levels
+    ]
 
 
 def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) -> dict[str, dict[str, Path]]:
     """Pack name -> path in the engine folder -> source file. Files that change together share a pack."""
     games = read_released_games(root)
 
-    program = ["plana.exe", "plana_cooker.exe", *(f"{game['executable']}.exe" for game in games)]
-    packs = {"program": {name: bin_folder / name for name in program}}
+    packs = {"program": {name: bin_folder / name for name in ["plana.exe", "plana_cooker.exe"]}}
     packs["program"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(bin_folder / "shaders")}
 
     packs["libraries"] = {path.name: path for folder in (bin_folder, runtime) for path in folder.glob("*.dll")}
@@ -93,6 +117,9 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
     packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
     packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
     for game in games:
+        # Apart from the content, which changes far less often than the program.
+        program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
+        packs.setdefault(program, {})[f"{game['executable']}.exe"] = bin_folder / f"{game['executable']}.exe"
         folder = f"games/{game['name']}/content"
         files = tracked_files(root, folder) + files_below(root / folder / "cooked")
         packs[game["name"]] = {path.relative_to(root).as_posix(): path for path in files}
@@ -182,7 +209,10 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
         "title": arguments.title or f"새 버전 {arguments.version}",
         "notes": notes,
         "launcher": describe_asset(launcher, tag),
-        "products": [EDITOR_PRODUCT, *(game_product(game) for game in read_released_games(root))],
+        "products": [
+            EDITOR_PRODUCT,
+            *(product for game in read_released_games(root) for product in game_products(root, game)),
+        ],
         "packs": [
             build_pack(name, files, previous_packs.get(name), tag, arguments.output) for name, files in packs.items()
         ],

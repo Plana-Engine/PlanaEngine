@@ -290,7 +290,6 @@ struct MotionMatchingState {
     f32 PreviousEntityYawRad = 0.0f;
     std::array<core::DVec2, MotionTrajectoryTimesSec.size()> PredictedPathWorldM{};
     std::array<core::DVec2, MotionTrajectoryTimesSec.size()> PlayingPathWorldM{};
-    u32 TeleportSerial = 0;
     MotionRootHistory History;
     f32 LastCost = 0.0f;
     u32 JumpCount = 0;

@@ -215,6 +215,7 @@ struct ScrollPositionComponent {
 
 struct ImageNodeComponent {
     std::string Image;
+    core::StringId Color;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -241,6 +242,13 @@ struct UiTransformComponent {
     core::Degrees Rotation{};
 
     bool operator==(const UiTransformComponent&) const noexcept = default;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct UiRadialFillComponent {
+    f32 Fraction = 1.0f;
+    core::Degrees Start{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -278,6 +286,7 @@ struct UiTransitionValues {
     core::Degrees Rotation{};
     f32 Opacity = 1.0f;
     core::Vec4 FillColor{0.0f};
+    core::Vec4 FillEndColor{0.0f};
     core::Vec4 BorderColor{0.0f};
     core::Vec4 TextColor{0.0f};
 
@@ -564,6 +573,8 @@ struct TextRuntimeComponent {
     using RuntimeOf = TextComponent;
     using WriteKey = UiWriteKey;
 
+    // The Text's own style, or the look of the Button around it.
+    core::StringId Style;
     std::string String;
     core::Vec2 SizePixels{0.0f, 0.0f};
     u32 LineCount = 0;
@@ -610,6 +621,7 @@ enum class UiBindTarget : u8 {
     Opacity,
     ClipPlayCount,
     TextVisibleRatio,
+    RadialFraction,
 };
 
 struct UiBinding {

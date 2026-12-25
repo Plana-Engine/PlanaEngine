@@ -331,6 +331,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("StateMovingClip", &AnimatorRuntimeComponent::StateMovingClip)
             .Field("ActiveUpperBodyAction", &AnimatorRuntimeComponent::ActiveUpperBodyAction)
             .Field("RagdollDriven", &AnimatorRuntimeComponent::RagdollDriven)
+            .Field("TeleportSerial", &AnimatorRuntimeComponent::TeleportSerial)
             .Field("PendingInertialization", &AnimatorRuntimeComponent::PendingInertialization)
             .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec)
             .Build();

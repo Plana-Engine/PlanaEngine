@@ -10,14 +10,38 @@
 
 #include "ColorModel.h"
 #include "FieldRows.h"
+#include "ShellPanel.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::editor {
 
 class EditorShell;
+
+struct EditorValueResource {
+    static constexpr std::string_view ResourceName = "EditorValue";
+
+    // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
+    // the number at the top of the graph.
+    bool Shown = false;
+    std::string Title;
+    bool HasKeys = false;
+    bool HasColor = false;
+    bool HasNumber = false;
+    bool HasAlpha = false;
+    bool CanRemoveKey = false;
+    std::string KeysHeight = "120px";
+    std::string Top;
+    std::string Life;
+    std::string Number;
+    std::string Hex;
+    std::string Brightness;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 // One key of a curve or gradient: a number is held in Value.x.
 struct LifeKey {
@@ -29,6 +53,8 @@ struct LifeKey {
 
 class ValueEditor {
 public:
+    [[nodiscard]] static ShellPanel DescribePanel();
+
     // Opens on the value of Opened, or closes when it is already open on it.
     void Toggle(const FieldRowSource& Opened);
     void Close();

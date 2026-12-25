@@ -59,12 +59,13 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
         return std::nullopt;
     }
     ViewportView View{
-        .Camera = RuntimePtr->TryGetRenderer()->GetRenderCamera(),
+        .Camera = Editor.RuntimePtr->TryGetRenderer()->GetRenderCamera(),
         .MinPixels = ViewportRect->MinPixels,
         .SizePixels = ViewportRect->SizePixels,
     };
     // The renderer keeps the last frame's camera; the viewer camera has already moved for this one.
-    if (const runtime::ViewerCameraInfo Viewer = RuntimePtr->GetViewerCameraInfo(); Viewer.Enabled && Viewer.Placed) {
+    if (const runtime::ViewerCameraInfo Viewer = Editor.RuntimePtr->GetViewerCameraInfo();
+        Viewer.Enabled && Viewer.Placed) {
         View.Camera.WorldOrigin = Viewer.Position;
         View.Camera.Forward = Viewer.Rotation * core::Axis::Forward;
         View.Camera.Up = Viewer.Rotation * core::Axis::Up;
@@ -73,25 +74,25 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
 }
 
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
-    const world::World& World = RuntimePtr->GetWorld();
-    if (Immersive || MenuOpen || Dialog != EditorDialog::None || CurrentPlayState() == EditorPlayState::Playing ||
-        !World.IsAlive(Selection.GetActive())) {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    if (Immersive || MenuOpen || Dialog.IsOpen() || CurrentPlayState() == EditorPlayState::Playing ||
+        !World.IsAlive(Editor.Selection.GetActive())) {
         return std::nullopt;
     }
-    const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Selection.GetActive());
+    const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Editor.Selection.GetActive());
     // The place of a prefab's root comes from each instance, so there is nothing to move.
-    if (Pose == nullptr || Selection.GetActive() == RuntimePtr->FindOpenPrefabRoot()) {
+    if (Pose == nullptr || Editor.Selection.GetActive() == Editor.RuntimePtr->FindOpenPrefabRoot()) {
         return std::nullopt;
     }
     return GizmoPose{.Position = Pose->Position, .Rotation = Pose->Rotation, .Scale = Pose->Scale};
 }
 
 void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame& Input) {
-    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
     const std::optional<ViewportView> View = FindViewportView();
     const std::optional<GizmoPose> Pose = FindGizmoPose();
     HoveredHandle.reset();
-    if (!PointerDown || !Pose.has_value() || Selection.GetActive() != GizmoStart.Active) {
+    if (!PointerDown || !Pose.has_value() || Editor.Selection.GetActive() != GizmoStart.Active) {
         EndGizmoDrag();
     }
     if (!Pointer.has_value() || !View.has_value()) {
@@ -119,19 +120,19 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         BeginGizmoDrag(*View, *Pose, *HoveredHandle, *Pointer);
         return;
     }
-    world::World& World = RuntimePtr->GetWorld();
-    const world::EntityId Hit = FindEntityAlongRay(*RuntimePtr, View->RayThrough(*Pointer));
+    world::World& World = Editor.RuntimePtr->GetWorld();
+    const world::EntityId Hit = FindEntityAlongRay(*Editor.RuntimePtr, View->RayThrough(*Pointer));
     const SelectionChange Change = ReadSelectionChange(Input);
     if (Change == SelectionChange::Replace) {
-        Selection.Set(ChooseClicked(World, Hit, Selection.GetActive()));
+        Editor.Selection.Set(ChooseClicked(World, Hit, Editor.Selection.GetActive()));
     } else if (
         const world::EntityId Clicked = ChooseClicked(World, Hit, world::EntityId{}); Change == SelectionChange::Toggle
     ) {
-        Selection.Toggle(Clicked);
+        Editor.Selection.Toggle(Clicked);
     } else if (Clicked.IsValid()) {
-        Selection.Add(Clicked);
+        Editor.Selection.Add(Clicked);
     }
-    InitialSelectionDone = true;
+    Outliner.SelectFirstEntity(false);
 }
 
 void EditorSession::ImplState::BeginGizmoDrag(
@@ -140,10 +141,11 @@ void EditorSession::ImplState::BeginGizmoDrag(
     GizmoHandle Handle,
     core::Vec2 Pointer
 ) {
-    const world::World& World = RuntimePtr->GetWorld();
-    GizmoStart = GizmoDragStart{.Active = Selection.GetActive(), .Mode = Handles.Mode, .World = Pose, .Entities = {}};
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    GizmoStart =
+        GizmoDragStart{.Active = Editor.Selection.GetActive(), .Mode = Handles.Mode, .World = Pose, .Entities = {}};
     std::vector<core::Uuid> Held;
-    for (const world::EntityId Entity : Selection.ListTopmost(World)) {
+    for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
         const auto* const Local = World.TryGet<world::TransformComponent>(Entity);
         const auto* const Global = World.TryGet<world::GlobalTransformComponent>(Entity);
         if (Local == nullptr || Global == nullptr) {
@@ -210,8 +212,8 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
             continue;
         }
         Dragged.Sent = Changed;
-        EditComponent(
-            RuntimePtr->GetWorld().GetUuid(Dragged.Entity),
+        Editor.EditComponent(
+            Editor.RuntimePtr->GetWorld().GetUuid(Dragged.Entity),
             world::TransformComponent::DescribeType().Name,
             std::move(Changed)
         );
@@ -264,9 +266,9 @@ void EditorSession::ImplState::UpdateGizmoTools(EditorShellResource& State) cons
     State.GizmoMoveOn = Handles.Mode == GizmoMode::Move;
     State.GizmoRotateOn = Handles.Mode == GizmoMode::Rotate;
     State.GizmoScaleOn = Handles.Mode == GizmoMode::Scale;
-    State.GizmoMoveKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoMove);
-    State.GizmoRotateKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoRotate);
-    State.GizmoScaleKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoScale);
+    State.GizmoMoveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoMove);
+    State.GizmoRotateKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoRotate);
+    State.GizmoScaleKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoScale);
     State.GizmoAxesIcon = Handles.LocalAxes ? "editor.icon.axes_local" : "editor.icon.axes_world";
     State.GizmoAxesTip = Handles.LocalAxes ? "editor.tip.axes_local" : "editor.tip.axes_world";
     State.SnapOn = SnapOn;

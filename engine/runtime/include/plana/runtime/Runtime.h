@@ -182,6 +182,11 @@ struct StageTimingStats {
     f64 MaxMs = 0.0;
 };
 
+enum class FrameEnd : u8 {
+    Continue,
+    Quit,
+};
+
 struct RuntimeStats {
     u64 FramesExecuted = 0;
     u64 TimedFrames = 0;
@@ -334,7 +339,6 @@ public:
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    void SetSceneEdits(world::SceneEditSet Edits);
     // The unsaved edits to keep if this run ended now: those of the scene Play began in when the game went on to
     // another one, as Stop keeps them.
     [[nodiscard]] UnsavedScene GetUnsavedScene() const;
@@ -387,15 +391,18 @@ public:
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
-    [[nodiscard]] bool RenderAndCaptureOffscreen(
+    [[nodiscard]] core::Result<void> RenderAndCaptureOffscreen(
         render::ImageRgba8& OutImage,
         bool WaitForAssets = true,
         render::CaptureSource Source = render::CaptureSource::Window
     );
     // The same moment always gives the same image, whatever was drawn before. RenderAndCaptureOffscreen is the next
     // frame of the live view instead.
-    [[nodiscard]] bool RenderAndCaptureSettled(render::ImageRgba8& OutImage);
-    [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
+    [[nodiscard]] core::Result<void> RenderAndCaptureSettled(render::ImageRgba8& OutImage);
+    [[nodiscard]] core::Result<void> RenderAndCaptureFromView(
+        render::ImageRgba8& OutImage,
+        const world::TransformComponent& View
+    );
 
     // Until StopFrameRecording, every frame moves the game on by exactly FrameSec however long it takes to draw, looks
     // from View when one is given, and hands what the viewport shows to OnImage. In a window no frame takes less than
@@ -407,11 +414,13 @@ public:
     );
     void StopFrameRecording();
 
-    [[nodiscard]] bool StepFrame();
+    // A failure means the frame did not finish. Its reason is logged once, here.
+    [[nodiscard]] core::Result<FrameEnd> StepFrame();
 
     u64 StepFrames(u64 FrameCount);
 
-    RuntimeStats Run();
+    // Runs until the game or the person quits, or MaxFrames is reached. A frame that fails ends it with the reason.
+    [[nodiscard]] core::Result<RuntimeStats> Run();
 
     [[nodiscard]] core::JobSystem& GetJobSystem() noexcept;
     [[nodiscard]] const core::JobSystem& GetJobSystem() const noexcept;
@@ -540,6 +549,7 @@ private:
     struct TickPace;
     struct TickTime;
     struct FixedTicksResult;
+    [[nodiscard]] core::Result<FrameEnd> RunFrame();
     [[nodiscard]] bool RunBoundaryHooks();
     [[nodiscard]] FrameClock AdvanceFrameClock();
     [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
@@ -551,19 +561,21 @@ private:
         Shown,
         Hidden,
     };
-    [[nodiscard]] bool CaptureSettled(
+    [[nodiscard]] core::Result<void> PrepareCapture(bool WaitForAssets);
+    [[nodiscard]] core::Result<void> CaptureDrawnFrame(render::ImageRgba8& OutImage, render::CaptureSource Source);
+    [[nodiscard]] core::Result<void> CaptureSettled(
         render::ImageRgba8& OutImage,
         render::RenderScene Still,
         render::RenderScene Shown,
         CaptureUi Ui
     );
-    [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
+    [[nodiscard]] core::Result<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
         const FrameClock& Clock,
         StageTimes& Stages
     );
-    [[nodiscard]] bool RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
-    [[nodiscard]] std::optional<f64> RunFixedTick(
+    [[nodiscard]] core::Result<void> RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
+    [[nodiscard]] core::Result<f64> RunFixedTick(
         FrameContext& Context,
         const FrameClock& Clock,
         const TickPace& Pace,
@@ -588,9 +600,9 @@ private:
         const platform::InputFrame& Input,
         core::Vec2 RigLookDelta
     );
-    [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
-    [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
-    [[nodiscard]] bool RerunAnimationStage(bool WaitForAssets);
+    [[nodiscard]] core::Result<void> RunFixedTickStages(StageTimes& Stages);
+    [[nodiscard]] core::Result<void> RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
+    [[nodiscard]] core::Result<void> RerunAnimationStage(bool WaitForAssets);
     void TakeTickEndRequests();
     void DropUntakenRequests(u64 Tick);
     void ApplyPendingSaveGame();
@@ -618,7 +630,8 @@ private:
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
-    [[nodiscard]] bool RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    void RecordFrameImage();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
@@ -638,6 +651,7 @@ private:
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
+    [[nodiscard]] std::optional<render::CameraData> FindDrawnCamera() const;
     [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
 
     [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(

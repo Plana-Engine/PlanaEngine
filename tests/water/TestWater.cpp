@@ -111,7 +111,7 @@ TEST_CASE("A body floats as deep as its weight, and a heavy one sinks", "[water]
 TEST_CASE("A ragdoll floats, but a standing character does not", "[water][physics][ragdoll][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-water-ragdoll", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        test::MakeHeadlessConfig("plana-water-ragdoll", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));

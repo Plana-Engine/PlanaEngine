@@ -123,7 +123,7 @@ TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
     "[runtime][render][determinism]"
 ) {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"});
+    CheckCaptureLeavesSimulationIdentical({.ScenePath = "game://scenes/humanoid_showcase.scene.json"});
 }
 
 TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism]") {

@@ -29,7 +29,8 @@
 namespace {
 
 PLANA_TEST_NO_INLINE void CrashProbeWriteThroughNull() {
-    plana::i32* volatile Target = nullptr;
+    // Both volatile: an optimizer may drop a write through null, not a volatile one.
+    volatile plana::i32* volatile Target = nullptr;
     // The crash is the point of this function.
     // NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
     *Target = 42;

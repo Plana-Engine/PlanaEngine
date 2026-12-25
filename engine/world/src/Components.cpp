@@ -125,6 +125,7 @@ const core::TypeDescriptor& PreviousGlobalTransformRuntimeComponent::DescribeTyp
             .Field("TeleportSerial", &PreviousGlobalTransformRuntimeComponent::TeleportSerial)
             .Field("CameraCutSerial", &PreviousGlobalTransformRuntimeComponent::CameraCutSerial)
             .Field("Tick", &PreviousGlobalTransformRuntimeComponent::Tick)
+            .Field("Shown", &PreviousGlobalTransformRuntimeComponent::Shown)
             .Build();
     return Description;
 }
@@ -250,6 +251,17 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Field("CutSerial", &CameraComponent::CutSerial)
             .Transient()
             .Describe("Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& CameraRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<CameraRuntimeComponent>(
+            "Whether a sequence shows this camera, and the IsActive it gets back afterwards (runtime only)"
+        )
+            .Field("TakenBySequence", &CameraRuntimeComponent::TakenBySequence)
+            .Field("WasActiveBeforeSequence", &CameraRuntimeComponent::WasActiveBeforeSequence)
             .Build();
     return Description;
 }
@@ -449,7 +461,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .Step(0.05)
             .Field("RecaptureSerial", &ReflectionProbeComponent::RecaptureSerial)
             .Transient()
-            .Describe("Bumped by MarkRecapture(); a change forces a recapture")
+            .Describe("A change forces a recapture")
             .Build();
     return Description;
 }
@@ -715,6 +727,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
             .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
+            .Field("ClipsLoading", &SequencePlayerRuntimeComponent::ClipsLoading)
             .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
     return Description;

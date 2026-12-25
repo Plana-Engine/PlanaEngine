@@ -12,6 +12,7 @@
 #include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -25,7 +26,9 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    return plana::test::MakeGpuSceneConfig("plana-local-lights", PLANA_TEST_SCENE_DIR "/local_lights.scene.json");
+    return plana::test::InTestGame(
+        plana::test::MakeGpuSceneConfig("plana-local-lights", "game://scenes/local_lights.scene.json")
+    );
 }
 
 void ShowLocalLights(world::World& SimWorld, world::Visibility Shown) {
@@ -127,7 +130,9 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(
-            plana::test::MakeGpuSceneConfig("plana-spot-cookie", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-spot-cookie", "game://scenes/spot_shadow.scene.json")
+            )
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
     }
@@ -138,7 +143,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
 
     const auto SetCookie = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.CookieTexturePath = core::TexturePath(Path);
+            Light.CookieTexturePath = core::TexturePath(core::PathText{Path});
         });
     };
     SetCookie("engine://lights/cookies/window_blinds");
@@ -183,7 +188,9 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(
-            plana::test::MakeGpuSceneConfig("plana-spot-ies", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-spot-ies", "game://scenes/spot_shadow.scene.json")
+            )
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
     }
@@ -194,7 +201,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
 
     const auto SetProfile = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.IesProfilePath = core::LightProfilePath(Path);
+            Light.IesProfilePath = core::LightProfilePath(core::PathText{Path});
         });
     };
     SetProfile("engine://lights/ies/halo_rings");

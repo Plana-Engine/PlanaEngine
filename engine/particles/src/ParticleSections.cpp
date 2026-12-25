@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "ParticleFieldCodecs.h"
+#include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 
 namespace plana::particles {
@@ -334,7 +335,7 @@ template <typename ValuesType, typename GetValuesType>
                 ),
                 Emitter{
                     .Dissolve = {
-                        .Texture = core::TexturePath("engine://particles/textures/noise_perlin"),
+                        .Texture = core::TexturePath(core::DefaultNoiseTexture),
                         .Amount = MakeRamp(0.0f, 1.0f),
                     }
                 }
@@ -480,7 +481,7 @@ template <typename ValuesType, typename GetValuesType>
         Emitter{
             .Render = {
                 .UvDistortion = {
-                    .Texture = core::TexturePath("engine://particles/textures/noise_perlin"),
+                    .Texture = core::TexturePath(core::DefaultNoiseTexture),
                     .Strength = 0.05f,
                     .Scroll = {0.0f, 0.2f},
                 },
