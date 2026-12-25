@@ -147,10 +147,9 @@ void NavigationState::BeginRebuild(
     Pending = std::make_shared<PendingBuild>();
     Pending->Origin = InOrigin;
     const std::shared_ptr<const NavigationMesh> MeshAtSameOrigin = InOrigin == Origin ? Mesh : nullptr;
-    Pending->Work =
-        Jobs.Dispatch([Output = Pending, MeshAtSameOrigin, Input = std::move(Triangles), &Jobs] {
-            Output->Result.emplace(NavigationMesh::Build(Input, {}, &Jobs, MeshAtSameOrigin.get()));
-        });
+    Pending->Work = Jobs.Dispatch([Output = Pending, MeshAtSameOrigin, Input = std::move(Triangles), &Jobs] {
+        Output->Result.emplace(NavigationMesh::Build(Input, {}, &Jobs, MeshAtSameOrigin.get()));
+    });
 }
 
 void NavigationState::FinishRebuild(core::JobSystem& Jobs) {
