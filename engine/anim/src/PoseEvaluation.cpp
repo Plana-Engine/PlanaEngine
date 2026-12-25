@@ -14,7 +14,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
     if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
         return;
     }
-    const EntityAnimationCache& State = *Item.State;
+    const AnimationCacheRuntimeComponent& State = *Item.State;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     std::vector<JointLocalTransform>& Poses = Item.MeshRun->LocalPoses;
     std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
@@ -168,7 +168,7 @@ void FinishActionState(EvaluationWorkItem& Item) {
 
 void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 PreviousGlobalTime) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     Run.PoseOutput.ClipSpeedMps = 0.0f;
@@ -354,7 +354,7 @@ void MakeMatricesCurrent(EvaluationWorkItem& Item) {
 }
 
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
@@ -491,7 +491,7 @@ void ForgetMotionBeforeTeleport(EvaluationWorkItem& Item) {
 
 void RunStateStage(EvaluationWorkItem& Item) {
     ForgetMotionBeforeTeleport(Item);
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
 
     State.LocalNotifies.clear();

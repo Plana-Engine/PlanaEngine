@@ -215,8 +215,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
     Builder
         .Field("Advanced.SunShadowFilterScale", &Self::Advanced, &render::RenderAdvancedSettings::SunShadowFilterScale)
         .Describe(
-            "Softness of sun shadow edges: spacing of the 3x3 shadow map taps in texels (higher = softer, and the "
-            "shadow starts a little further from its caster)"
+            "Softness of sun shadow edges where they come from the shadow map (1 = smooth over 5x5 texels, higher = "
+            "softer with visible texel steps, and the shadow starts a little further from its caster)"
         )
         .Range(1.0, 3.0)
         .Field(
@@ -259,6 +259,15 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
             "ghosting, more flicker)"
         )
         .Range(0.25, 4.0)
+        .Field(
+            "Advanced.TaaMotionSharpenStrength",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::TaaMotionSharpenStrength
+        )
+        .Describe(
+            "Sharpening that gives back the detail Taa loses where the image moves (0 = off, a still is not touched)"
+        )
+        .Range(0.0, 1.0)
         .Field(
             "Advanced.ScreenReflectionRefineSteps",
             &Self::Advanced,
@@ -340,8 +349,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
         .Range(256.0, 2048.0)
         .Field("Advanced.SkyLightSampleCount", &Self::Advanced, &render::RenderAdvancedSettings::SkyLightSampleCount)
         .Describe(
-            "Samples per texel when the sky and the reflection probes are blurred into ambient light and rough "
-            "reflections; a change bakes them again"
+            "Samples per texel when the sky and the reflection probes are blurred into rough reflections; a change "
+            "bakes them again"
         )
         .Range(16.0, 256.0);
 }
@@ -504,7 +513,10 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Range(0.0, 4096.0)
             .Advanced()
             .Field("MeshLodDistanceScale", &Self::MeshLodDistanceScale)
-            .Describe("Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)")
+            .Describe(
+                "A mesh is simplified while it strays less than a pixel divided by this (> 1 keeps finer LODs further "
+                "out)"
+            )
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")
@@ -733,6 +745,8 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
         .AtLeast(1.0)
         .Advanced()
+        .Field("Shading.FarSideShadowRatio", &Self::Shading, &render::ToonShadingParams::FarSideShadowRatio)
+        .Range(0.0, 1.0)
         .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
         .LinearColor()
         .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)

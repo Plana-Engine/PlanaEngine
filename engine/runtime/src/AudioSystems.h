@@ -30,6 +30,8 @@ class VirtualFileSystem;
 
 namespace plana::runtime {
 
+struct RuntimeWriteKey;
+
 // How much a sound matters when more want to play than the limits allow.
 struct SoundRank {
     audio::SoundPriority Priority = audio::SoundPriority::Normal;
@@ -62,6 +64,14 @@ struct SoundStart {
     SoundRank Rank{};
 };
 
+// Numbers the random draws of a play: which sound of a cue, its pitch, how long an ambient sound waits.
+struct SoundRandomState {
+    static constexpr std::string_view ResourceName = "SoundRandomState";
+    using WriteKey = RuntimeWriteKey;
+
+    u32 DrawCount = 0;
+};
+
 class SoundPlayer;
 
 using PlaySoundsWorld = world::SystemWorld<
@@ -73,13 +83,14 @@ using PlaySoundsWorld = world::SystemWorld<
         world::AmbientSoundComponent,
         physics::PhysicsWorld,
         asset::AssetManager>,
-    world::Writes<SoundPlayer, audio::AudioEngine>,
+    world::Writes<SoundPlayer, audio::AudioEngine, SoundRandomState, world::AmbientSoundRuntimeComponent>,
     world::Sends<>,
     world::Takes<world::SoundPlayRequest>>;
 
 class SoundPlayer {
 public:
     static constexpr std::string_view ServiceName = "SoundPlayer";
+    static constexpr bool OutsideSimulation = true;
 
     explicit SoundPlayer(const platform::VirtualFileSystem& InVfs) noexcept
         : Vfs(InVfs) {}
@@ -92,16 +103,8 @@ public:
         return Cues;
     }
     [[nodiscard]] core::Json Inspect() const;
-    [[nodiscard]] u32 GetDrawCount() const noexcept {
-        return DrawCount;
-    }
-    void SetDrawCount(u32 Count) noexcept {
-        DrawCount = Count;
-    }
 
 private:
-    [[nodiscard]] u32 NextDraw() noexcept;
-    [[nodiscard]] f32 DrawAmbientWait(const world::AmbientSoundComponent& Ambient);
     [[nodiscard]] const std::vector<u8>& GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound);
     // Sounds in the world stop with it while the game is paused; 2D ones (UI, music) play on.
     void HoldWorldSounds(audio::AudioEngine& Audio, bool Held);
@@ -133,17 +136,15 @@ private:
 
     audio::SoundCueLibrary Cues;
     bool WorldSoundsHeld = false;
-    u32 DrawCount = 0;
     f32 ReverbDecaySec = DryReverbDecaySec;
     f32 ReverbWetGain = 0.0f;
-    std::map<world::EntityId, f32> AmbientWaitsSec;
     u64 LimitedCount = 0;
     std::vector<SoundVoice> Voices;
     std::map<std::string, std::vector<u8>, std::less<>> Files;
     const platform::VirtualFileSystem& Vfs;
 };
 
-void RegisterSoundSettingsTypes(world::World& TargetWorld);
+void RegisterSoundTypes(world::World& TargetWorld);
 
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,

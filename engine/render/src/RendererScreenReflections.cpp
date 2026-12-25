@@ -100,22 +100,11 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
 }
 
 // Puts the front panes of glass over the surfaces the reflections are traced from.
-void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F, const ScreenReflectionPushConstants& Shared) {
+void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F) {
     if (F.ReflectionDepth == nullptr) {
         return;
     }
-    AddFullscreenPass(
-        "ReflectionDepthCopyPass",
-        Pipelines.ReflectionDepthCopyPipeline,
-        F.ViewW,
-        F.ViewH,
-        [&](RenderGraph::PassBuilder& Builder) {
-            ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
-            Builder.WriteClearedDepth(*F.ReflectionDepth);
-            return Push;
-        }
-    );
+    AddDepthCopyPass(F, "ReflectionDepthCopyPass", Targets.PrepassDepth, *F.ReflectionDepth);
     Graph.AddPass(
         "GlassNormalRoughnessPass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -150,8 +139,8 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     LastStats.ScreenReflectionsRendered = true;
 
     const ScreenReflectionPushConstants Shared = MakeScreenReflectionSettings(F);
-    AddGlassReflectorPasses(F, Shared);
-    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
+    AddGlassReflectorPasses(F);
+    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : Targets.PrepassDepth;
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     AddFullscreenPass(

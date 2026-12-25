@@ -34,6 +34,9 @@ typealias Vec4 = float4;
 
 static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 
+// Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
+static const f32 PointShadowGuardTexels = 5.0f;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
@@ -91,7 +94,7 @@ struct GpuMaterialData {
     u32 MatCapBindlessIndex = InvalidBindlessIndex;
     u32 ToonFlags = 0;
     Vec4 DielectricSpecular = {0.04f, 0.04f, 0.04f, 1.0f};
-    Vec4 ClearcoatParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ClearcoatAndRelief = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 DetailNormalBindlessIndex = InvalidBindlessIndex;
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
@@ -158,7 +161,7 @@ struct GpuSceneGlobals {
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
     u32 MaterialBufferBindless = InvalidBindlessIndex;
     f32 ShadowNormalBias = 0.025f;
-    f32 ShadowPcfRadius = 1.0f / 1024.0f;
+    f32 SunShadowTexel = 1.0f / 1024.0f;
     u32 VisualizationMode = 0;
     u32 ScreenOcclusionBindless = InvalidBindlessIndex;
 
@@ -261,8 +264,9 @@ struct GpuSceneGlobals {
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
-    u32 ReservedA = 0;
-    u32 ReservedB = 0;
+    // Added to the mip level of every material texture on a visible surface.
+    f32 MaterialMipBias = 0.0f;
+    f32 SunShadowFilterScale = 1.0f;
     u32 ReservedC = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -732,7 +736,7 @@ struct ScreenOcclusionPushConstants {
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
-    u32 AoSliceCount = 2;
+    u32 AoSliceCount = 4;
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -865,8 +869,16 @@ struct ParticleRefractionPushConstants {
 
 struct FxaaPushConstants {
     u32 SourceTextureBindless = 0;
-    u32 Enabled = 1;
+    f32 DitherStep = 0.0f;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+};
+
+struct DisplayOutputPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 Sharpness = 0.0f;
+    f32 DitherStep = 0.0f;
 };
 
 struct OverlayPushConstants {

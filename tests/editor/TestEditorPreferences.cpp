@@ -203,6 +203,19 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
     CHECK(editor::KeyChordLabel(Partial.Keys.GetChord(RowOf("play_faster"))) == "Ctrl+Z");
     CHECK_FALSE(Partial.Keys.GetChord(RowOf("undo")).IsBound());
 
+    // Never is null, the starting time is left out, and a value that is no time counts as the starting one.
+    CHECK(Partial.IdleEngineExitMinutes == 15u);
+    editor::EditorPreferences Idle;
+    for (const std::optional<u32> Minutes : {std::optional<u32>(5u), std::optional<u32>(15u), std::optional<u32>()}) {
+        Idle.IdleEngineExitMinutes = Minutes;
+        REQUIRE(editor::WriteEditorPreferences(File, Idle).has_value());
+        CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == Minutes);
+    }
+    for (const std::string_view Text : {"0", "-1", "\"15\"", "1.5"}) {
+        std::ofstream(File) << R"({"idle_engine_exit_minutes": )" << Text << "}";
+        CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == 15u);
+    }
+
     std::ofstream(File) << "not json";
     CHECK_FALSE(editor::ReadEditorPreferences(File).has_value());
 }
@@ -295,6 +308,49 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
     Test.Click("preferences_reset_all");
     CHECK(Test.KeysOf("next_visualization") == "F3");
     CHECK(Test.KeysOf("show_help") == "F1");
+}
+
+TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed minutes", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Folder("editor_idle_engine");
+    const std::filesystem::path File = Folder.Path / "editor_preferences.json";
+    PreferencesTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor idle time test");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{
+            .StartPaused = true,
+            .PreferencesFile = platform::PathToUtf8(File),
+            .OsLanguages = {"ko-KR"},
+        }
+    ));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
+    // The field of the second row, under the language.
+    const auto TypeMinutes = [&](std::string_view Shown, std::string_view Text) {
+        Test.Click("value", 1u);
+        test::EraseText(Test.Engine.GetPlatform(), Shown);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput(Text);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextEditKey(KeyCode::Enter);
+        REQUIRE(Test.Engine.StepFrames(3) == 3);
+    };
+    const auto SavedMinutes = [&File] {
+        return test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes;
+    };
+    TypeMinutes("15", "45");
+    CHECK(SavedMinutes() == 45u);
+    for (const std::string_view Refused : {"soon", "-5", "1.5", "100000"}) {
+        TypeMinutes("45", Refused);
+        CHECK(SavedMinutes() == 45u);
+    }
+    render::ImageRgba8 Shot{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
+    test::SaveTestImage("editor_preferences_idle_time", Shot);
+    TypeMinutes("45", "0");
+    CHECK_FALSE(SavedMinutes().has_value());
 }
 
 TEST_CASE("The Editor follows the system language until a person picks one", "[editor][shell]") {

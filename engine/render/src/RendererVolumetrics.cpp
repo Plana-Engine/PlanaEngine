@@ -58,8 +58,7 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     }
     const f32 Near = std::max(Camera.NearPlane, 0.05f);
     const f32 Far = std::max(std::min(Fog.MaxDistanceM, Camera.FarPlane), Near * 2.0f);
-    const f32 LogRatio = std::log(Far / Near);
-    const core::Vec4 DepthParams{Near, Far, LogRatio, 1.0f / LogRatio};
+    const core::Vec4 DepthParams{Near, Far, std::log1p(Far / FogEvenDepthM), FogEvenDepthM};
     const bool SameLayout = VolumetricFog.FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} &&
         VolumetricFog.FogHistoryDepthParams == DepthParams;
     bool HistoryValid =

@@ -55,6 +55,7 @@ struct UiAtlasGlyph {
 class UiTextService {
 public:
     static constexpr std::string_view ServiceName = "UiText";
+    static constexpr bool OutsideSimulation = true;
 
     UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels);
     ~UiTextService();

@@ -14,12 +14,12 @@ struct HipsPose {
     f32 YawRad = 0.0f;
 };
 
-[[nodiscard]] core::Quat HipsTPoseRotation(const EntityAnimationCache& State) {
+[[nodiscard]] core::Quat HipsTPoseRotation(const AnimationCacheRuntimeComponent& State) {
     return State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
 [[nodiscard]] HipsPose ReadHips(const EvaluationWorkItem& Item, std::span<const JointLocalTransform> Pose) {
-    const EntityAnimationCache& State = *Item.State;
+    const AnimationCacheRuntimeComponent& State = *Item.State;
     return HipsPose{
         .PositionM = ExtractHipsTranslationFromPose(*Item.Skeleton, State.Joints.Hips, Pose),
         .YawRad = ExtractHipsYawFromPose(*Item.Skeleton, State.Joints.Hips, HipsTPoseRotation(State), Pose),
@@ -33,7 +33,7 @@ struct HipsPose {
 }
 
 [[nodiscard]] f32 FindClipStartYaw(EvaluationWorkItem& Item, const ResolvedClipRef& Clip) {
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, Clip.Clip) ||
         !SameOwner(State.RootYawBaseRigPair, Clip.RigPair)) {
         State.RootYawBaseRad = SampleHips(Item, Clip, 0.0f).YawRad;
@@ -90,7 +90,7 @@ struct RootDelta {
 }
 
 void HoldHipsOverRoot(EvaluationWorkItem& Item, std::optional<f32> ClipStartYawRad) {
-    const EntityAnimationCache& State = *Item.State;
+    const AnimationCacheRuntimeComponent& State = *Item.State;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     std::vector<JointLocalTransform>& Pose = Item.MeshRun->LocalPoses;
     const usize RootJoint = Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u;
@@ -135,7 +135,7 @@ void ExtractRootMotion(EvaluationWorkItem& Item, const RootMotionSpan& Span, f32
 
 void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const core::StringId Action = Run.TargetUpperBodyAction;
@@ -497,7 +497,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
 }  // namespace
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
-    EntityAnimationCache& State = *Item.State;
+    AnimationCacheRuntimeComponent& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
