@@ -86,11 +86,46 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
     return {};
 }
 
+// What the scene itself put under parts that go away hangs under the nearest part that stays, at the same place.
+void LiftSceneChildren(
+    World& Target,
+    const std::vector<PrefabInstanceEntity>& OldEntities,
+    const std::vector<core::Uuid>& Dropped,
+    std::vector<EntityId>& OutLifted
+) {
+    std::vector<EntityId> Children;
+    std::as_const(Target).Each<ChildOfComponent>([&](EntityId Entity, const ChildOfComponent& ChildOf) {
+        if (std::ranges::contains(Dropped, ChildOf.Parent.Id) &&
+            !std::ranges::contains(OldEntities, Target.GetUuid(Entity), &PrefabInstanceEntity::Id)) {
+            Children.push_back(Entity);
+        }
+    });
+    for (const EntityId Child : Children) {
+        EntityRef Parent = std::as_const(Target).Get<ChildOfComponent>(Child).Parent;
+        TransformComponent Placed = Target.GetOrAdd<TransformComponent>(Child);
+        while (std::ranges::contains(Dropped, Parent.Id)) {
+            const EntityId Part = Target.FindEntityByUuid(Parent.Id);
+            if (const auto* const Under = std::as_const(Target).TryGet<TransformComponent>(Part)) {
+                Placed.Position =
+                    Under->TransformPoint(core::Vec3{Placed.Position.OffsetFrom(core::WorldPosition64{})});
+                Placed.Rotation = glm::normalize(Under->Rotation * Placed.Rotation);
+                Placed.Scale = Under->Scale * Placed.Scale;
+            }
+            const auto* const PartOf = std::as_const(Target).TryGet<ChildOfComponent>(Part);
+            Parent = PartOf != nullptr ? PartOf->Parent : EntityRef{};
+        }
+        Target.AddOrReplace<ChildOfComponent>(Child, ChildOfComponent{.Parent = Parent});
+        Target.AddOrReplace<TransformComponent>(Child, Placed);
+        OutLifted.push_back(Child);
+    }
+}
+
 [[nodiscard]] core::Result<void> ReloadInstance(
     World& Target,
     const PrefabTemplate& Old,
     const PrefabTemplate& New,
-    const core::Uuid& InstanceRoot
+    const core::Uuid& InstanceRoot,
+    std::vector<EntityId>& OutLifted
 ) {
     const std::vector<PrefabInstanceEntity> OldEntities = MakePrefabInstanceEntities(Target, Old, InstanceRoot);
     const std::vector<PrefabInstanceEntity> NewEntities = MakePrefabInstanceEntities(Target, New, InstanceRoot);
@@ -99,7 +134,8 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
         const EntityId Live = Target.FindEntityByUuid(NewEntity.Id);
         core::Result<void> Reloaded;
         if (OldEntity == OldEntities.end()) {
-            Reloaded = SpawnAddedEntity(Target, NewEntity);
+            // A part put back in this instance and then saved to the prefab is here already.
+            Reloaded = Live.IsValid() ? core::Result<void>{} : SpawnAddedEntity(Target, NewEntity);
         } else if (Live.IsValid()) {
             Reloaded = PatchEntity(Target, Live, NewEntity.Id == InstanceRoot, *OldEntity, NewEntity);
         }
@@ -107,10 +143,16 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
             return Reloaded;
         }
     }
+    std::vector<core::Uuid> Dropped;
     for (const PrefabInstanceEntity& OldEntity : OldEntities) {
-        const bool Dropped = !std::ranges::contains(NewEntities, OldEntity.Id, &PrefabInstanceEntity::Id);
-        const EntityId Live = Target.FindEntityByUuid(OldEntity.Id);
-        if (Dropped && Live.IsValid()) {
+        if (!std::ranges::contains(NewEntities, OldEntity.Id, &PrefabInstanceEntity::Id) &&
+            Target.FindEntityByUuid(OldEntity.Id).IsValid()) {
+            Dropped.push_back(OldEntity.Id);
+        }
+    }
+    LiftSceneChildren(Target, OldEntities, Dropped, OutLifted);
+    for (const core::Uuid& Id : Dropped) {
+        if (const EntityId Live = Target.FindEntityByUuid(Id); Live.IsValid()) {
             Target.Despawn(Live);
         }
     }
@@ -120,7 +162,8 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
 [[nodiscard]] core::Result<void> ReloadInstancesOf(
     World& Target,
     const PrefabTemplate& Old,
-    const PrefabTemplate& New
+    const PrefabTemplate& New,
+    std::vector<EntityId>& OutLifted
 ) {
     std::vector<core::Uuid> InstanceRoots;
     std::as_const(Target).Each<PrefabComponent>([&](EntityId Entity, const PrefabComponent& Marker) {
@@ -129,7 +172,7 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
         }
     });
     for (const core::Uuid& InstanceRoot : InstanceRoots) {
-        if (const core::Result<void> Reloaded = ReloadInstance(Target, Old, New, InstanceRoot); !Reloaded) {
+        if (const core::Result<void> Reloaded = ReloadInstance(Target, Old, New, InstanceRoot, OutLifted); !Reloaded) {
             return core::Fail(Reloaded.error().WithContext(
                 std::format("prefab '{}': instance {}", New.Path.GetPath(), InstanceRoot.ToString())
             ));
@@ -140,7 +183,12 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
 
 }  // namespace
 
-core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson) {
+core::Result<void> PrefabLibrary::Reload(
+    World& Target,
+    const core::PrefabPath& Path,
+    const core::Json& RootJson,
+    std::vector<EntityId>* OutLifted
+) {
     if (Files == nullptr) {
         return core::Fail(core::ErrorCode::Unsupported, "this world has no file system to read prefabs from");
     }
@@ -179,14 +227,18 @@ core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& 
             return Fits;
         }
     }
+    std::vector<EntityId> Lifted;
     for (const std::shared_ptr<const PrefabTemplate>& New : Updated) {
         const std::shared_ptr<const PrefabTemplate> Old = std::exchange(Templates[New->Path.GetPath()], New);
         if (Old == nullptr) {
             continue;
         }
-        if (core::Result<void> Reloaded = ReloadInstancesOf(Target, *Old, *New); !Reloaded) {
+        if (core::Result<void> Reloaded = ReloadInstancesOf(Target, *Old, *New, Lifted); !Reloaded) {
             return Reloaded;
         }
+    }
+    if (OutLifted != nullptr) {
+        *OutLifted = std::move(Lifted);
     }
     return {};
 }

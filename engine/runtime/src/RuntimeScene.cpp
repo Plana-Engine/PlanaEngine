@@ -139,15 +139,11 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     return Text ? FillInSceneText(Source, Files, Path, *std::move(Text)) : std::move(Text);
 }
 
-[[nodiscard]] core::Result<void> RefreshCachedPrefab(
-    world::World& Target,
-    std::string_view Path,
-    const core::Json& Root
-) {
-    if (!IsPrefabFile(Path) || !Target.GetPrefabs().Contains(Path)) {
-        return {};
-    }
-    return Target.GetPrefabs().Reload(Target, core::PrefabPath(core::PathText{Path}), Root);
+void RecordPlaceInScene(const world::World& Source, world::EntityId Entity, world::SceneEditSet& OutEdits) {
+    static const std::vector<std::string> Parent{"parent"};
+    static const std::vector<std::string> Placement{"position", "rotation", "scale"};
+    OutEdits.RecordFields(Source, Entity, "ChildOf", Parent);
+    OutEdits.RecordFields(Source, Entity, "Transform", Placement);
 }
 
 [[nodiscard]] world::EntityId FindAuthoredRoot(const world::World& Source) {
@@ -185,24 +181,6 @@ template <typename FormatTraits>
         .Reload =
             [&Library](std::string_view Path, const core::Json& Root) {
                 return Library.FromJson(Path, Root);
-            },
-    };
-}
-
-[[nodiscard]] HotReloadLibrary MakeHotReloadLibrary(world::World& TargetWorld) {
-    return {
-        .Kind = "Prefab",
-        .TakeNewlyReadPaths =
-            [&TargetWorld] {
-                return TargetWorld.GetPrefabs().TakeNewlyReadPaths();
-            },
-        .Contains =
-            [&TargetWorld](std::string_view Path) {
-                return TargetWorld.GetPrefabs().Contains(Path);
-            },
-        .Reload =
-            [&TargetWorld](std::string_view Path, const core::Json& Root) {
-                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(core::PathText{Path}), Root);
             },
     };
 }
@@ -1101,20 +1079,55 @@ core::Result<void> Runtime::ReapplyInstanceEdits(const world::SceneEditSet& Inst
     return {};
 }
 
-core::Result<void> Runtime::WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs) {
+core::Result<std::vector<core::Uuid>> Runtime::Impl::ReloadPrefab(
+    const core::PrefabPath& Path,
+    const core::Json& Root
+) {
+    std::vector<world::EntityId> Lifted;
+    if (core::Result<void> Reloaded = ActiveWorld.GetPrefabs().Reload(ActiveWorld, Path, Root, &Lifted); !Reloaded) {
+        return core::Fail(std::move(Reloaded).error());
+    }
+    std::vector<core::Uuid> Moved;
+    for (const world::EntityId Entity : Lifted) {
+        RecordPlaceInScene(ActiveWorld, Entity, SceneEdits);
+        Moved.push_back(ActiveWorld.GetUuid(Entity));
+        PLANA_LOG_WARN(
+            "Entity {} hung under a part that prefab '{}' no longer has, so it is under the part above now",
+            Moved.back().ToString(),
+            Path.GetPath()
+        );
+    }
+    return Moved;
+}
+
+core::Result<void> Runtime::Impl::RefreshCachedPrefab(std::string_view Path, const core::Json& Root) {
+    if (!ActiveWorld.GetPrefabs().Contains(Path)) {
+        return {};
+    }
+    const core::Result<std::vector<core::Uuid>> Reloaded = ReloadPrefab(core::PrefabPath(core::PathText{Path}), Root);
+    return Reloaded ? core::Result<void>{} : core::Fail(Reloaded.error());
+}
+
+core::Result<void> Runtime::ReloadPrefab(const core::PrefabPath& Path, const core::Json& Root) {
+    const core::Result<std::vector<core::Uuid>> Reloaded = Self->ReloadPrefab(Path, Root);
+    return Reloaded ? core::Result<void>{} : core::Fail(Reloaded.error());
+}
+
+core::Result<std::vector<core::Uuid>> Runtime::WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs) {
+    std::vector<core::Uuid> Moved;
     for (world::PrefabPatchBack& Patch : Prefabs) {
         if (core::Result<void> Written =
                 Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
             !Written) {
             return core::Fail(std::move(Written).error().WithContext("prefab"));
         }
-        if (core::Result<void> Reloaded =
-                Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
-            !Reloaded) {
-            return Reloaded;
+        core::Result<std::vector<core::Uuid>> Reloaded = Self->ReloadPrefab(Patch.Prefab, Patch.NewFile);
+        if (!Reloaded) {
+            return core::Fail(std::move(Reloaded).error());
         }
+        Moved.insert(Moved.end(), Reloaded->begin(), Reloaded->end());
     }
-    return {};
+    return Moved;
 }
 
 bool Runtime::IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const {
@@ -1164,8 +1177,15 @@ core::Result<void> Runtime::SaveScene(
         Unsaved.SetEntityEdits(Id, {});
     }
     const world::SceneEditSet UnsavedInInstances = world::TakeInstanceEdits(Self->ActiveWorld, Self->Vfs, Unsaved);
-    if (core::Result<void> Written = WritePrefabFiles(Prefabs); !Written) {
-        return Written;
+    const core::Result<std::vector<core::Uuid>> Moved = WritePrefabFiles(Prefabs);
+    if (!Moved) {
+        return core::Fail(Moved.error());
+    }
+    for (const core::Uuid& Id : *Moved) {
+        if (OnlyEntities.empty() || std::ranges::contains(SavedIds, Id)) {
+            RecordPlaceInScene(Self->ActiveWorld, Self->ActiveWorld.FindEntityByUuid(Id), SceneOnlyEdits);
+            SavedIds.push_back(Id);
+        }
     }
     for (const core::Uuid& Id : SavedIds) {
         const world::SceneEditSet::EntityEdits* const Left = SceneOnlyEdits.FindEntityEdits(Id);
@@ -1221,7 +1241,7 @@ core::Result<void> Runtime::SaveScene(
         *OutPrefabs = std::move(Prefabs);
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
-    return RefreshCachedPrefab(Self->ActiveWorld, LogicalOrPhysicalPath, Root);
+    return Self->RefreshCachedPrefab(LogicalOrPhysicalPath, Root);
 }
 
 world::EntityId Runtime::FindOpenPrefabRoot() const {
@@ -1582,7 +1602,21 @@ std::vector<HotReloadLibrary> Runtime::Impl::ListHotReloadLibraries() {
         MakeHotReloadLibrary(Behaviors.GetBehaviors()),
         MakeHotReloadLibrary(Sequences.GetSequences()),
         MakeHotReloadLibrary(Animation.GetAnimationGraphs()),
-        MakeHotReloadLibrary(ActiveWorld),
+        {
+            .Kind = "Prefab",
+            .TakeNewlyReadPaths =
+                [this] {
+                    return ActiveWorld.GetPrefabs().TakeNewlyReadPaths();
+                },
+            .Contains =
+                [this](std::string_view Path) {
+                    return ActiveWorld.GetPrefabs().Contains(Path);
+                },
+            .Reload =
+                [this](std::string_view Path, const core::Json& Root) {
+                    return RefreshCachedPrefab(Path, Root);
+                },
+        },
     };
 }
 
@@ -1622,7 +1656,7 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
     if (Path == Self->WatchedSceneLogicalPath && !IsParticleEffectFile(Path)) {
         core::Result<void> Loaded = ReloadLoadedScene(Text);
         if (Loaded) {
-            Loaded = RefreshCachedPrefab(Self->ActiveWorld, Path, *Root);
+            Loaded = Self->RefreshCachedPrefab(Path, *Root);
         }
         return Report("scene", Loaded);
     }
@@ -1630,7 +1664,7 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
         core::Result<void> Loaded =
             ReloadLoadedScene(Self->Vfs.ReadText(Self->WatchedSceneLogicalPath).value_or(std::string{}));
         if (Loaded) {
-            Loaded = RefreshCachedPrefab(Self->ActiveWorld, Path, *Root);
+            Loaded = Self->RefreshCachedPrefab(Path, *Root);
         }
         return Report("base prefab", Loaded);
     }

@@ -232,6 +232,30 @@ void IndexInstance(
     return Index;
 }
 
+// A part put back under an instance after the prefab lost it is one of the instance's again.
+void IndexPartsPutBack(const SceneEditSet& Edits, InstanceIndex& InOutIndex) {
+    bool Found = true;
+    while (Found) {
+        Found = false;
+        for (const auto& [Id, Recorded] : Edits.GetEntityEdits()) {
+            if (!Recorded.PrefabLocalUuid.IsValid() || InOutIndex.contains(Id)) {
+                continue;
+            }
+            const auto Above = InOutIndex.find(ReadParentUuid(Recorded.Header));
+            if (Above == InOutIndex.end()) {
+                continue;
+            }
+            InstanceEntity Part = Above->second;
+            Part.LocalUuid = Recorded.PrefabLocalUuid;
+            Part.IsRoot = false;
+            if (MakePrefabInstanceUuid(Part.RootUuid, *Part.Template, Part.LocalUuid) == Id) {
+                InOutIndex.emplace(Id, std::move(Part));
+                Found = true;
+            }
+        }
+    }
+}
+
 // The one place that decides which edits belong to a prefab file: these leave InOutEdits, the scene's own stay.
 [[nodiscard]] SceneEditSet TakeEditsOfPrefabs(
     const World& ComponentSource,
@@ -242,7 +266,8 @@ void IndexInstance(
     SceneEditSet Remaining = InOutEdits;
     for (const auto& [Id, Recorded] : InOutEdits.GetEntityEdits()) {
         const auto Where = Instances.find(Id);
-        if (Where == Instances.end() || (Recorded.Spawned && !Where->second.IsRoot)) {
+        if (Where == Instances.end() ||
+            (Recorded.Spawned && !Where->second.IsRoot && !Recorded.PrefabLocalUuid.IsValid())) {
             continue;
         }
         SceneEditSet::EntityEdits Stay;
@@ -376,16 +401,17 @@ std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, Enti
     if (!Source.IsAlive(Root)) {
         return std::nullopt;
     }
-    const bool IsMember = std::ranges::any_of(
-        ListPrefabInstanceMembers(Source, Root),
-        [EntityUuid = Source.GetUuid(Entity)](const core::Uuid& Member) {
-            return Member == EntityUuid;
-        }
-    );
-    if (Root != Entity && !IsMember) {
+    PrefabInstanceInfo Info{.Root = Root, .Prefab = Source.Get<PrefabComponent>(Root).Path};
+    if (const std::shared_ptr<const PrefabTemplate> Template = Source.GetPrefabs().Find(Info.Prefab)) {
+        const auto Part = std::ranges::find_if(Template->Entities, [&](const PrefabEntity& Candidate) {
+            return MakePrefabInstanceUuid(Source.GetUuid(Root), *Template, Candidate.LocalUuid) ==
+                Source.GetUuid(Entity);
+        });
+        Info.LocalUuid = Part != Template->Entities.end() ? Part->LocalUuid : core::Uuid{};
+    }
+    if (Root != Entity && !Info.LocalUuid.IsValid()) {
         return std::nullopt;
     }
-    PrefabInstanceInfo Info{.Root = Root, .Prefab = Source.Get<PrefabComponent>(Root).Path};
     Source.Each<PrefabComponent>([&](EntityId, const PrefabComponent& Other) {
         Info.LiveInstanceCount += Other.Path == Info.Prefab ? 1u : 0u;
     });
@@ -456,19 +482,18 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits
 ) {
-    const InstanceIndex Instances = IndexLiveInstances(Source, Vfs);
+    InstanceIndex Instances = IndexLiveInstances(Source, Vfs);
+    IndexPartsPutBack(Edits, Instances);
     std::map<std::string, usize, std::less<>> InstanceCounts;
     for (const auto& [Id, Where] : Instances) {
         InstanceCounts[Where.Template->Path.GetPath()] += Where.IsRoot ? 1u : 0u;
     }
     std::map<std::string, std::map<core::Uuid, SceneEditSet>, std::less<>> ByFile;
-    std::map<core::Uuid, std::shared_ptr<const PrefabTemplate>> TemplateOfRoot;
     SceneEditSet Remaining = Edits;
     const SceneEditSet ToPrefabs = TakeEditsOfPrefabs(Source, Instances, Remaining);
     for (const auto& [Id, ToPrefab] : ToPrefabs.GetEntityEdits()) {
         const InstanceEntity& Where = Instances.at(Id);
         ByFile[Where.Template->Path.GetPath()][Where.RootUuid].SetEntityEdits(Where.LocalUuid, ToPrefab);
-        TemplateOfRoot[Where.RootUuid] = Where.Template;
     }
 
     std::vector<PrefabPatchBack> Patches;
@@ -501,13 +526,11 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
                     )
                 );
             }
-            const PrefabTemplate& Template = *TemplateOfRoot.at(RootUuid);
             std::map<std::string, std::string, std::less<>> ToLocal;
-            for (const PrefabEntity& Entity : Template.Entities) {
-                ToLocal.emplace(
-                    MakePrefabInstanceUuid(RootUuid, Template, Entity.LocalUuid).ToString(),
-                    Entity.LocalUuid.ToString()
-                );
+            for (const auto& [Id, Where] : Instances) {
+                if (Where.RootUuid == RootUuid) {
+                    ToLocal.emplace(Id.ToString(), Where.LocalUuid.ToString());
+                }
             }
             RenameStrings(*Whole, ToLocal);
             std::set<core::Uuid> Deleted;

@@ -143,7 +143,13 @@ public:
         NewlyReadPaths.clear();
     }
 
-    [[nodiscard]] core::Result<void> Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson);
+    // OutLifted: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    [[nodiscard]] core::Result<void> Reload(
+        World& Target,
+        const core::PrefabPath& Path,
+        const core::Json& RootJson,
+        std::vector<EntityId>* OutLifted = nullptr
+    );
     // Also true for the base of a variant read before.
     [[nodiscard]] bool Contains(std::string_view Path) const;
     [[nodiscard]] std::vector<std::pair<std::string, u64>> ListContentHashes() const {

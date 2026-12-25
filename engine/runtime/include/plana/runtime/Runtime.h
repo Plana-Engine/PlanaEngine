@@ -375,6 +375,8 @@ public:
     // LoadScene also opens a prefab file by itself, on a preview stage no save keeps: its root entity, or an invalid id
     // while a scene is loaded.
     [[nodiscard]] world::EntityId FindOpenPrefabRoot() const;
+    // Takes the new content of a prefab over into its live instances.
+    [[nodiscard]] core::Result<void> ReloadPrefab(const core::PrefabPath& Path, const core::Json& Root);
     // LoadScene opens a particle effect the same way: it plays on the preview stage and SaveScene writes its values.
     // Empty while something else is loaded.
     [[nodiscard]] std::string FindOpenParticleEffect() const;
@@ -574,7 +576,8 @@ private:
     void SetUiTextInput(const platform::TextInputRequest& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
-    [[nodiscard]] core::Result<void> WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs);
+    // Returns the scene's own entities that hang under another part now.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs);
     [[nodiscard]] bool IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const;
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();

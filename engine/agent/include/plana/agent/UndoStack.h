@@ -113,6 +113,8 @@ private:
         bool Existed = true;
         std::optional<std::string> Name;
         core::Json Destroyed;
+        // Of a part of a prefab instance: its uuid in the prefab file.
+        core::Uuid PrefabLocalUuid{};
         bool SpawnedAtRuntime = false;
         std::map<std::string, ComponentBefore, std::less<>> Components;
     };
@@ -169,7 +171,7 @@ private:
     );
     void RecordRevivedAsSceneEdit(
         const world::World& RestoredWorld,
-        world::EntityId Entity,
+        const EntityBefore& Revived,
         world::SceneEditSet& SceneEdits
     ) const;
     void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
