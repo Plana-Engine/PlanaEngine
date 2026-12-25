@@ -1,6 +1,7 @@
 #include "plana/games/showcase/ShowcaseModule.h"
 
 #include "plana/gameplay/GameModule.h"
+#include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/QuitAction.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
 #include "plana/games/showcase/material_showcase/UnitCamera.h"
@@ -21,6 +22,7 @@ void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Comp
     RegisterQuitActionComponents(Components);
     RegisterAgedUnitsComponents(Components);
     RegisterUnitCameraComponents(Components);
+    RegisterLevelVariantsComponents(Components);
     RegisterBagComponents(Components);
     RegisterScheduleComponents(Components);
     RegisterReportComponents(Components);
@@ -37,6 +39,7 @@ void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     RegisterQuitActionSystems(Systems);
     RegisterAgedUnitsSystems(Systems);
     RegisterUnitCameraSystems(Systems);
+    RegisterLevelVariantsSystems(Systems);
     RegisterBagSystems(Systems);
     RegisterScheduleSystems(Systems);
     RegisterReportSystems(Systems);

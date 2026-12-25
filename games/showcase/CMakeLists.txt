@@ -3,6 +3,7 @@ add_library(plana_showcase_lib STATIC
     src/QuitAction.cpp
     src/material_showcase/AgedUnits.cpp
     src/material_showcase/UnitCamera.cpp
+    src/LevelVariants.cpp
     src/ui_showcase/Bag.cpp
     src/ui_showcase/Schedule.cpp
     src/ui_showcase/Numbers.cpp

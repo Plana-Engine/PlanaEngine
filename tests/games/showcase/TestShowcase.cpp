@@ -13,6 +13,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
 #include "plana/games/showcase/material_showcase/UnitCamera.h"
@@ -84,6 +85,19 @@ TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_
     Game.Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "showcase.quit"_id});
     REQUIRE(Game.Engine.StepFrame());
     CHECK(Game.Engine.GetPlatform().ShouldQuit());
+}
+
+TEST_CASE("Showcase: the smoke level switches between day and night", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/smoke.scene.json");
+    REQUIRE(Game.Shown<LevelVariantsResource>().Variants.size() == 2u);
+
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 7u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke");
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 1u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke_night");
+    CHECK(Game.Shown<LevelVariantsResource>().Opened);
+    Game.Send({.Action = "showcase.open_variant"_id, .Item = 0u});
+    CHECK(Game.Engine.GetWorld().GetSceneName() == "smoke");
 }
 
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {
