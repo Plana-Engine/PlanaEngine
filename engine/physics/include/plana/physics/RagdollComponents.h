@@ -78,8 +78,7 @@ struct RagdollComponent {
     f32 TorsoImpulseFraction = 0.40f;
     f32 FallbackGroundOffsetM = 0.12f;
     f32 MinActiveDurationSec = 0.60f;
-    f32 SettleLinearSpeedMps = 0.30f;
-    f32 SettleAngularSpeedRad = 0.55f;
+    f32 SettleSpeedMps = 0.20f;
     f32 SettleRequiredDurationSec = 0.50f;
     f32 GetUpDurationSec = 0.85f;
 
