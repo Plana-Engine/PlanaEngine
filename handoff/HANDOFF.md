@@ -681,3 +681,14 @@ One cascade without the ray: 0.90% of pixels change by day, nearly all window gl
 Toon rays: no clear extra gain, and the ray hits the character's own body, so toon characters have to keep reading the maps.
 A real version needs a second transparent shader for ray query devices, also for custom surfaces and cooked shaders, and four maps elsewhere.
 Main checkout: 2651 cooked files of schema 1; main reads 2 since #1148, #1176 makes it 3. Cook only after pull and build (release, debug).
+
+## Follow-ups after #1176, results (2026-12-26 03:20 KST; nothing committed, nothing to push)
+Sun shadow: dropped. With one map the building's shadow on a close toon character is gone (day, Shot_Medium). Two maps plus a glass ray: 0.10-0.15 ms.
+TAA rules: all stay. Films of the day walk: without the wire or highlight rule the mesh of the air conditioners breaks up, without memory it is dots;
+without the thin surface rule the fire escape flickers. Together 0.085 ms. `rulewalk.py` films, `fm2.py` flicker.
+Probe light at half resolution: `GiLookupPass` 0.133 to 0.039 night, 0.138 to 0.040 day, before the upsample. Dropped, not built.
+Still lamps' shadows: `LocalShadowAtlasPass` is 0.161 in all. Dropped, not built again (`next-shadow-cache-kept`: about 860 lines).
+Reflection rules: none costs more than 0.01 ms; shared rays save 0.32 night, 0.26 day. Films with reflections on are still missing.
+Films take reflections High only from an engine built with it as the default; `content/config/render.json` did not switch them on.
+`render_capture` is a camera cut: dots on the road seen there at night do not show in films without reflections. Check with reflections on.
+State: lightbase has `RenderSettings.h` changed to High and `plana.exe` built from it; `plana_keep.exe` beside it is the right engine.
