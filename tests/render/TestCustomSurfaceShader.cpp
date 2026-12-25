@@ -426,7 +426,7 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
     const std::filesystem::path GameContentRoot = Temporary.Path / "content";
     const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
     const auto CookSurface = [&](const std::string& Name, u8 Height, f32 ReliefDepthM) {
-        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(256u * 256u * 4u)};
+        render::ImageRgba8 Stripes{.Width = 256u, .Height = 256u, .Pixels = std::vector<u8>(usize{256} * 256u * 4u)};
         for (u32 Texel = 0; Texel < 256u * 256u; ++Texel) {
             const bool IsWhite = ((Texel % 256u) / 16u + (Texel / 256u) / 16u) % 2u == 0u;
             for (u32 Channel = 0; Channel < 3u; ++Channel) {
