@@ -27,16 +27,14 @@ std::vector<u8> BakeToonRampAtlas(
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = RampRows[Row];
-        const f32 Soft = std::max(RampRow.ShadowSoftnessRatio, 1e-3f);
-        const f32 DeepSoft = std::max(RampRow.DeepShadowSoftnessRatio, 1e-3f);
-        const core::Vec3 ShadowTint = glm::mix(RampRow.ShadowTint, RampRow.ShadowTint * CoolTint, CoolBlend);
-        const core::Vec3 DeepShadowTint =
-            glm::mix(RampRow.DeepShadowTint, RampRow.DeepShadowTint * CoolTint, CoolBlend);
+        const f32 Soft = std::max(RampRow.SoftnessRatio, 1e-3f);
+        const f32 DeepSoft = std::max(RampRow.DeepSoftnessRatio, 1e-3f);
+        const core::Vec3 ShadowTint = glm::mix(RampRow.Tint, RampRow.Tint * CoolTint, CoolBlend);
+        const core::Vec3 DeepShadowTint = glm::mix(RampRow.DeepTint, RampRow.DeepTint * CoolTint, CoolBlend);
         for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
             const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
-            const f32 Lit = SmoothStep(RampRow.ShadowThresholdRatio - Soft, RampRow.ShadowThresholdRatio + Soft, U);
-            const f32 Deep =
-                SmoothStep(RampRow.DeepShadowThresholdRatio - DeepSoft, RampRow.DeepShadowThresholdRatio + DeepSoft, U);
+            const f32 Lit = SmoothStep(RampRow.AmountRatio - Soft, RampRow.AmountRatio + Soft, U);
+            const f32 Deep = SmoothStep(RampRow.DeepAmountRatio - DeepSoft, RampRow.DeepAmountRatio + DeepSoft, U);
             const core::Vec3 PrimaryTint = glm::mix(ShadowTint, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
             const core::Vec3 ShadowBandTint = glm::mix(DeepShadowTint, ShadowTint, Deep);
 
@@ -93,8 +91,8 @@ bool Renderer::ImplState::ReplaceLookTexture(
 }
 
 void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
-    const core::Vec3 CoolTint = glm::max(Toon.Shading.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
-    const f32 CoolBlend = std::clamp(Toon.Shading.ShadowCoolBlend, 0.0f, 1.0f);
+    const core::Vec3 CoolTint = glm::max(Toon.Shading.Light.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
+    const f32 CoolBlend = std::clamp(Toon.Shading.Light.ShadowCoolBlend, 0.0f, 1.0f);
     if (LookTextures.ToonRampAtlas.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows &&
         LookTextures.BakedToonCoolTint == CoolTint && LookTextures.BakedToonCoolBlend == CoolBlend) {
         return;

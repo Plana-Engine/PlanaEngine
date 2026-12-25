@@ -107,7 +107,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     SetFlag(MaterialToonFlags::FabricSheen, Look.FabricSheen);
     SetFlag(MaterialToonFlags::FaceFeatureMap, Look.FaceFeatureMap);
     Out.CustomParams = ToArray4(Look.CustomParams);
-    Out.ToonParams = ToArray4(Look.ToonParams);
+    Out.ToonParams = {Look.OutlineWidthScale, Look.RimScale, Look.SpecularScale, Look.ShadowScale};
     Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
     Out.OutlineColor = ToArray4(Look.OutlineColor);
     Out.Ior = Look.Ior;
@@ -143,19 +143,36 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Range(0.0, 1.0)
             .Field("DoubleSided", &MaterialLook::DoubleSided)
             .Field("Outline", &MaterialLook::Outline)
+            .Describe("Toon: draws a line around this part")
+            .Field("OutlineWidthScale", &MaterialLook::OutlineWidthScale)
+            .Describe("Toon: how thick that line is, 1 as thick as the scene's Toon Shading sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
             .Field("SeeThrough", &MaterialLook::SeeThrough)
+            .Describe("Toon: an eye or brow that shows faintly through the hair in front of it")
             .Field("EyeParallax", &MaterialLook::EyeParallax)
+            .Describe("Toon: the iris seems to lie inside the eye")
             .Field("FabricSheen", &MaterialLook::FabricSheen)
+            .Describe("Toon: cloth with a soft glow on its edges")
             .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
             .Field("CustomParams", &MaterialLook::CustomParams)
             .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
-            .Field("ToonParams", &MaterialLook::ToonParams)
-            .Describe("Toon: OutlineWidthScale, RimScale, SpecularScale, ShadowScale")
             .Field("ShadeColor", &MaterialLook::ShadeColor)
             .LinearColor()
             .Field("OutlineColor", &MaterialLook::OutlineColor)
             .LinearColor()
-            .Describe("Outline rgb tint, a = blend toward it")
+            .Describe("Toon: color the line takes on, and how much of it (a) instead of the scene's")
+            .Field("RimScale", &MaterialLook::RimScale)
+            .Describe("Toon: how bright the edge light is on this part, 1 as the scene sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
+            .Field("SpecularScale", &MaterialLook::SpecularScale)
+            .Describe("Toon: how bright the shine is on this part, 1 as the scene sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
+            .Field("ShadowScale", &MaterialLook::ShadowScale)
+            .Describe("Toon: how dark shadows cast on this part are, 0 for none")
+            .Range(0.0, 1.0)
             .Field("Ior", &MaterialLook::Ior)
             .AtLeast(0.0)
             .Describe("0 (infinite) or at least 1")
@@ -195,14 +212,17 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .AlphaCutoff = Description.AlphaCutoff,
         .DoubleSided = Description.DoubleSided != 0u,
         .Outline = !HasFlag(MaterialToonFlags::DisableOutline),
+        .OutlineWidthScale = Description.ToonParams[0],
         .SeeThrough = !HasFlag(MaterialToonFlags::DisableSeeThrough),
         .EyeParallax = HasFlag(MaterialToonFlags::EyeParallax),
         .FabricSheen = HasFlag(MaterialToonFlags::FabricSheen),
         .FaceFeatureMap = HasFlag(MaterialToonFlags::FaceFeatureMap),
         .CustomParams = ToVec4(Description.CustomParams),
-        .ToonParams = ToVec4(Description.ToonParams),
         .ShadeColor = {Shade[0], Shade[1], Shade[2]},
         .OutlineColor = ToVec4(Description.OutlineColor),
+        .RimScale = Description.ToonParams[1],
+        .SpecularScale = Description.ToonParams[2],
+        .ShadowScale = Description.ToonParams[3],
         .Ior = Description.Ior,
         .SpecularFactor = Description.SpecularFactor,
         .SpecularColor = {Specular[0], Specular[1], Specular[2]},

@@ -27,7 +27,7 @@ using CameraFocusWorld = world::SystemWorld<
 
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
-    const f32 FaceCenterHeightM = FindSceneToon(World).Shading.FaceCenterHeightM;
+    const f32 FaceCenterHeightM = FindSceneToon(World).Shading.Face.CenterHeightM;
     World.Each<world::DepthOfFieldComponent, world::GlobalTransformComponent, world::DepthOfFieldRuntimeComponent>(
         [&](world::EntityId Entity,
             const world::DepthOfFieldComponent& Lens,

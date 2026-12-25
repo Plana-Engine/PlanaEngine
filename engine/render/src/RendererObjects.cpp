@@ -118,7 +118,7 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
     }
     u32 Flags = interop::InstanceFlagToon;
     const bool OutlineDisabled = (Shading.ToonFlags & asset::MaterialToonFlags::DisableOutline) != 0u;
-    if (Settings.OutlineEnabled && !AlphaBlend && !Shading.IsEyeOrBrow() && !OutlineDisabled) {
+    if (Settings.Outline.Enabled && !AlphaBlend && !Shading.IsEyeOrBrow() && !OutlineDisabled) {
         Flags |= interop::InstanceFlagOutline;
     }
     if (Shading.PartRole == asset::MaterialPartRole::Hair && !AlphaBlend) {
@@ -128,14 +128,14 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
 }
 
 f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
-    if (!Shading.IsToon || !Settings.SeeThroughEnabled ||
+    if (!Shading.IsToon || !Settings.EyesThroughHair.Enabled ||
         (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) != 0u) {
         return 0.0f;
     }
     if (Shading.PartRole == asset::MaterialPartRole::Eye) {
-        return Settings.SeeThroughEyeOpacity;
+        return Settings.EyesThroughHair.EyeOpacity;
     }
-    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.SeeThroughBrowOpacity : 0.0f;
+    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.EyesThroughHair.BrowOpacity : 0.0f;
 }
 
 // Every part of one character gets the same id, so a toon receiver can tell its own casters from the rest.

@@ -70,15 +70,15 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     core::Result<core::Json> PatchedResult = agent::PatchMaterial(
         Engine,
         "engine://models/toon_test_kit/mat_5",
-        {{"role", "Hair"}, {"toon_params", core::Json::MakeArray({0.5})}}
+        {{"role", "Hair"}, {"outline_width_scale", 0.5}}
     );
     REQUIRE(PatchedResult.has_value());
     core::Json Patched = std::move(PatchedResult).value();
     CHECK(Patched["values"]["role"] == "Hair");
-    CHECK(Patched["values"]["toon_params"] == core::Json{0.5, 1.0, 1.0, 1.0});
+    CHECK(Patched["values"]["outline_width_scale"] == 0.5);
     CHECK(
         Patched["cook_json_rule"] ==
-        core::Json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"toon_params", {0.5, 1.0, 1.0, 1.0}}}
+        core::Json{{"name", "Kit_Tops_CLOTH"}, {"role", "Hair"}, {"outline_width_scale", 0.5}}
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);
@@ -101,7 +101,7 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(UnknownField.error().Code == core::ErrorCode::InvalidData);
     CHECK_FALSE(agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"role", "Tail"}}).has_value());
     CHECK_FALSE(
-        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}})
+        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"custom_params", {1, 2, 3, 4, 5}}})
             .has_value()
     );
     const core::Result<core::Json> Missing =

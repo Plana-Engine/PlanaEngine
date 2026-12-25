@@ -208,7 +208,7 @@ TEST_CASE(
     CHECK(Scene.PostProcess.ColorGrading.LutSize == 0u);
     CHECK(Scene.PostProcess.ColorGrading.Contrast == Catch::Approx(1.0f));
     CHECK(Scene.PostProcess.ColorGrading.Saturation == Catch::Approx(1.06f));
-    CHECK(Scene.Toon.Shading.OutlineWidthPixels == Catch::Approx(2.0f));
+    CHECK(Scene.Toon.Shading.Outline.WidthPixels == Catch::Approx(2.0f));
 
     bool FoundFaceFrame = false;
     for (const render::RenderObject& Object : Scene.Objects) {
@@ -247,13 +247,13 @@ TEST_CASE(
     };
     const auto* const LookBefore = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
     REQUIRE(LookBefore != nullptr);
-    const f32 FaceHeightM = LookBefore->Shading.FaceCenterHeightM;
+    const f32 FaceHeightM = LookBefore->Shading.Face.CenterHeightM;
     const FaceSample FaceLow = FindFace();
     REQUIRE(FaceLow.Found);
-    CHECK(FaceLow.RadiusM == Catch::Approx(LookBefore->Shading.FaceRadiusM * 1.5f));
+    CHECK(FaceLow.RadiusM == Catch::Approx(LookBefore->Shading.Face.RadiusM * 1.5f));
     REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(
         Sky,
-        core::Json{{"Toon", {{"shading_face_center_height_m", FaceHeightM + 0.2f}}}},
+        core::Json{{"Toon", {{"face_center_height_m", FaceHeightM + 0.2f}}}},
         core::FieldFilter::All
     ));
     const FaceSample FaceHigh = FindFace();
@@ -266,9 +266,9 @@ TEST_CASE(
     CHECK(glm::length(Lift) == Catch::Approx(0.2f * 1.5f).margin(0.002f));
 
     const core::Json ToonPatch{
-        {"shading_outline_enabled", false},
-        {"shading_see_through_enabled", false},
-        {"shading_rim_strength", 0.0},
+        {"outline_enabled", false},
+        {"eyes_through_hair_enabled", false},
+        {"rim_strength", 0.0},
     };
     REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", ToonPatch}}, core::FieldFilter::All));
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
@@ -289,13 +289,13 @@ TEST_CASE(
     CHECK_FALSE(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
-    const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}, {"shading_rim_strength", 0.7}};
+    const core::Json BadPatch{{"outline_width_pixels", -4.0}, {"rim_strength", 0.7}};
     CHECK_FALSE(
         Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", BadPatch}}, core::FieldFilter::All)
     );
     const auto* const SkyToon = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
     REQUIRE(SkyToon != nullptr);
-    CHECK(SkyToon->Shading.RimStrength == Catch::Approx(0.0f));
+    CHECK(SkyToon->Shading.Rim.Strength == Catch::Approx(0.0f));
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -532,70 +532,70 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     render_extract::ToonComponent Toon{};
     REQUIRE(ToonDescriptor.PatchFromJson(
         &Toon,
-        core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
+        core::Json{{"rim_strength", 0.9}, {"outline_tint", {0.1, 0.2, 0.3}}},
         core::FieldFilter::All
     ));
-    CHECK(Toon.Shading.RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.Shading.Rim.Strength == Catch::Approx(0.9f));
     REQUIRE(ToonDescriptor.PatchFromJson(
         &Toon,
         core::Json{
-            {"shading_indirect_max_saturation", 0.3},
-            {"shading_indirect_max_value_ratio", 1.5},
-            {"ramp_cloth_shadow_threshold_ratio", 0.42},
-            {"ramp_metal_shadow_softness_ratio", 0.02},
-            {"shading_shadow_cool_blend", 0.65},
-            {"shading_hair_spherical_blend", 0.8},
-            {"shading_see_through_max_depth_m", 0.22},
-            {"shading_local_light_value_preserve_blend", 0.9},
+            {"light_indirect_max_saturation", 0.3},
+            {"light_indirect_max_value_ratio", 1.5},
+            {"cloth_shadow_amount_ratio", 0.42},
+            {"metal_shadow_softness_ratio", 0.02},
+            {"light_shadow_cool_blend", 0.65},
+            {"hair_shine_spherical_blend", 0.8},
+            {"eyes_through_hair_max_depth_m", 0.22},
+            {"light_local_value_preserve_blend", 0.9},
         },
         core::FieldFilter::All
     ));
-    CHECK(Toon.Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
-    CHECK(Toon.Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
-    CHECK(Toon.RampCloth.ShadowThresholdRatio == Catch::Approx(0.42f));
-    CHECK(Toon.RampMetal.ShadowSoftnessRatio == Catch::Approx(0.02f));
-    CHECK(Toon.Shading.ShadowCoolBlend == Catch::Approx(0.65f));
+    CHECK(Toon.Shading.Light.IndirectMaxSaturation == Catch::Approx(0.3f));
+    CHECK(Toon.Shading.Light.IndirectMaxValueRatio == Catch::Approx(1.5f));
+    CHECK(Toon.ClothShadow.AmountRatio == Catch::Approx(0.42f));
+    CHECK(Toon.MetalShadow.SoftnessRatio == Catch::Approx(0.02f));
+    CHECK(Toon.Shading.Light.ShadowCoolBlend == Catch::Approx(0.65f));
 
     const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
-             core::Json{{"ramp_skin_shadow_threshold_ratio", 1.5}},
-             core::Json{{"ramp_cloth_shadow_threshold_ratio", -0.1}},
-             core::Json{{"shading_indirect_max_saturation", 1.5}},
-             core::Json{{"shading_light_max_ratio", 0.0}},
-             core::Json{{"shading_rim_light_facing_blend", 1.5}},
-             core::Json{{"shading_rim_fresnel_exponent", 0.1}},
-             core::Json{{"shading_shadow_cool_blend", 1.2}},
-             core::Json{{"shading_see_through_max_depth_m", 0.0}},
-             core::Json{{"shading_see_through_vertical_angle_deg", 2.0}},
-             core::Json{{"shading_outline_flatten_view_z_blend", 1.5}},
-             core::Json{{"shading_indirect_min_value_ratio", 1.5}},
-             core::Json{{"shading_indirect_max_value_ratio", 0.9}},
-             core::Json{{"shading_outline_fade_length_m", 0.0}},
+             core::Json{{"skin_shadow_amount_ratio", 1.5}},
+             core::Json{{"cloth_shadow_amount_ratio", -0.1}},
+             core::Json{{"light_indirect_max_saturation", 1.5}},
+             core::Json{{"light_max_ratio", 0.0}},
+             core::Json{{"rim_light_facing_blend", 1.5}},
+             core::Json{{"rim_fresnel_exponent", 0.1}},
+             core::Json{{"light_shadow_cool_blend", 1.2}},
+             core::Json{{"eyes_through_hair_max_depth_m", 0.0}},
+             core::Json{{"eyes_through_hair_vertical_angle_deg", 2.0}},
+             core::Json{{"outline_flatten_view_z_blend", 1.5}},
+             core::Json{{"light_indirect_min_value_ratio", 1.5}},
+             core::Json{{"light_indirect_max_value_ratio", 0.9}},
+             core::Json{{"outline_fade_length_m", 0.0}},
              core::Json{{"NotAField", 1}},
          }) {
         render_extract::ToonComponent Candidate = Toon;
         CHECK_FALSE(ToonDescriptor.PatchFromJson(&Candidate, Bad, core::FieldFilter::All));
     }
-    CHECK(Toon.Shading.RimStrength == Catch::Approx(Before.Shading.RimStrength));
+    CHECK(Toon.Shading.Rim.Strength == Catch::Approx(Before.Shading.Rim.Strength));
 
     const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].ShadowTint.x ==
-        Catch::Approx(Toon.RampSkin.ShadowTint.x)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].Tint.x ==
+        Catch::Approx(Toon.SkinShadow.Tint.x)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThresholdRatio ==
-        Catch::Approx(Toon.RampHair.ShadowThresholdRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].AmountRatio ==
+        Catch::Approx(Toon.HairShadow.AmountRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].ShadowThresholdRatio ==
-        Catch::Approx(Toon.RampCloth.ShadowThresholdRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Cloth)].AmountRatio ==
+        Catch::Approx(Toon.ClothShadow.AmountRatio)
     );
     CHECK(
-        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].ShadowSoftnessRatio ==
-        Catch::Approx(Toon.RampMetal.ShadowSoftnessRatio)
+        Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Metal)].SoftnessRatio ==
+        Catch::Approx(Toon.MetalShadow.SoftnessRatio)
     );
-    CHECK(Settings.Shading.OutlineFadeLengthM == Catch::Approx(Toon.Shading.OutlineFadeLengthM));
+    CHECK(Settings.Shading.Outline.FadeLengthM == Catch::Approx(Toon.Shading.Outline.FadeLengthM));
 
     const core::TypeDescriptor& PostDescriptor = render_extract::PostProcessComponent::DescribeType();
     render_extract::PostProcessComponent Post{};
@@ -763,7 +763,7 @@ TEST_CASE(
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
         core::Json{
-            {"Toon", {{"shading_hair_shadow_offset_pixels", 12.0}, {"shading_hair_shadow_strength", 0.85}}},
+            {"Toon", {{"bangs_shadow_offset_pixels", 12.0}, {"bangs_shadow_strength", 0.85}}},
             {"Transform", {{"rotation", {-45.0, -145.0, 0.0}}}},
         },
         core::FieldFilter::All
@@ -808,7 +808,7 @@ TEST_CASE(
 
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_hair_shadow_enabled", false}}}},
+        core::Json{{"Toon", {{"bangs_shadow_enabled", false}}}},
         core::FieldFilter::All
     ));
     render::ImageRgba8 RampWithoutBangs{};
@@ -879,12 +879,12 @@ TEST_CASE(
         core::Json{
             {"Toon",
              {
-                 {"shading_see_through_enabled", true},
-                 {"shading_see_through_horizontal_angle_deg", 70.0},
-                 {"shading_see_through_max_depth_m", 0.18},
-                 {"shading_see_through_brow_opacity", 0.85},
-                 {"shading_see_through_eye_opacity", 0.85},
-                 {"shading_see_through_vertical_angle_deg", 40.0},
+                 {"eyes_through_hair_enabled", true},
+                 {"eyes_through_hair_horizontal_angle_deg", 70.0},
+                 {"eyes_through_hair_max_depth_m", 0.18},
+                 {"eyes_through_hair_brow_opacity", 0.85},
+                 {"eyes_through_hair_eye_opacity", 0.85},
+                 {"eyes_through_hair_vertical_angle_deg", 40.0},
              }},
         },
         core::FieldFilter::All
@@ -909,7 +909,7 @@ TEST_CASE(
     const double FrontExcess = CaptureEyeRegionBlue();
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_see_through_enabled", false}}}},
+        core::Json{{"Toon", {{"eyes_through_hair_enabled", false}}}},
         core::FieldFilter::All
     ));
     const double HairOnlyExcess = CaptureEyeRegionBlue();
@@ -919,7 +919,7 @@ TEST_CASE(
     // Face skin between the hair and the eyes hides them, as it hides the sides of an eyeball inside the head.
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_see_through_enabled", true}}}},
+        core::Json{{"Toon", {{"eyes_through_hair_enabled", true}}}},
         core::FieldFilter::All
     ));
     const world::EntityId FaceSheet = WorldRef.Spawn("FaceSkinCover");
@@ -944,7 +944,7 @@ TEST_CASE(
     ));
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_see_through_enabled", true}, {"shading_see_through_max_depth_m", 0.08}}}},
+        core::Json{{"Toon", {{"eyes_through_hair_enabled", true}, {"eyes_through_hair_max_depth_m", 0.08}}}},
         core::FieldFilter::All
     ));
     const double DistantHairExcess = CaptureEyeRegionBlue();
@@ -958,7 +958,7 @@ TEST_CASE(
     ));
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_see_through_max_depth_m", 0.18}}}},
+        core::Json{{"Toon", {{"eyes_through_hair_max_depth_m", 0.18}}}},
         core::FieldFilter::All
     ));
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
@@ -976,7 +976,7 @@ TEST_CASE(
         core::Json{
             {"DirectionalLight", {{"illuminance_lux", 0.0}}},
             {"Environment", {{"sky_luminance_nits", 0.0}}},
-            {"Toon", {{"shading_light_max_ratio", 10.0}, {"shading_local_light_value_preserve_blend", 0.0}}},
+            {"Toon", {{"light_max_ratio", 10.0}, {"light_local_value_preserve_blend", 0.0}}},
         },
         core::FieldFilter::All
     ));
@@ -1017,7 +1017,7 @@ TEST_CASE(
 
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         SkyEntity,
-        core::Json{{"Toon", {{"shading_local_light_value_preserve_blend", 1.0}}}},
+        core::Json{{"Toon", {{"light_local_value_preserve_blend", 1.0}}}},
         core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrames(3) == 3ULL);

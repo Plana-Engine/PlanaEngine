@@ -1021,27 +1021,27 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Sky = World.Spawn("sky");
     World.AddOrReplace<world::EnvironmentComponent>(Sky);
-    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
+    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).SkinShadow.AmountRatio;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
     // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Fog button, Toon Shading, then one closed
-    // row per group, RampDefault first.
+    // row per group, SkinShadow first.
     const ui::UiNodeRect List = Test.Node("env_mixer_rows");
     const auto OnRow = [&](f32 Row, f32 Part) {
         return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * Row) + 12.0f};
     };
-    const auto ShadowThresholdRatio = [&] {
-        return World.Get<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
+    const auto AmountRatio = [&] {
+        return World.Get<render_extract::ToonComponent>(Sky).SkinShadow.AmountRatio;
     };
     Test.Click(OnRow(0.0f, 0.2f));
     Test.Click(OnRow(3.0f, 0.2f));
-    // The slider under it starts right after the label (44% of the row).
-    Test.Click(OnRow(4.0f, 0.48f));
+    // Under it, after the color, is the amount. Its slider starts right after the label (44% of the row).
+    Test.Click(OnRow(5.0f, 0.48f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    const f32 Edited = ShadowThresholdRatio();
+    const f32 Edited = AmountRatio();
     CHECK(Edited != Start);
     render::ImageRgba8 Image{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
@@ -1051,7 +1051,7 @@ TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[edi
     Test.Click(OnRow(3.0f, 0.2f));
     Test.Click(OnRow(4.0f, 0.7f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(ShadowThresholdRatio() == Edited);
+    CHECK(AmountRatio() == Edited);
 }
 
 TEST_CASE("plana::editor Project Settings lists the tunings, Env. Mixer does not", "[editor][shell]") {

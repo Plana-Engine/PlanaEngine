@@ -25,14 +25,17 @@ struct MaterialLook {
     f32 AlphaCutoff = 0.5f;
     bool DoubleSided = false;
     bool Outline = true;
+    f32 OutlineWidthScale = 1.0f;
     bool SeeThrough = true;
     bool EyeParallax = false;
     bool FabricSheen = false;
     bool FaceFeatureMap = false;
     core::Vec4 CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec3 ShadeColor{1.0f, 1.0f, 1.0f};
     core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
+    f32 RimScale = 1.0f;
+    f32 SpecularScale = 1.0f;
+    f32 ShadowScale = 1.0f;
     f32 Ior = 1.5f;
     f32 SpecularFactor = 1.0f;
     core::Vec3 SpecularColor{1.0f, 1.0f, 1.0f};

@@ -56,38 +56,38 @@ struct RenderTuningParams {
 };
 
 struct ToonComponent {
-    render::RenderToonRampRow RampDefault{};
-    render::RenderToonRampRow RampSkin{
-        .ShadowThresholdRatio = 0.50f,
-        .ShadowSoftnessRatio = 0.035f,
-        .DeepShadowThresholdRatio = 0.14f,
-        .DeepShadowSoftnessRatio = 0.10f,
-        .ShadowTint = {0.88f, 0.66f, 0.66f},
-        .DeepShadowTint = {0.70f, 0.50f, 0.56f},
+    render::RenderToonRampRow OtherShadow{};
+    render::RenderToonRampRow SkinShadow{
+        .AmountRatio = 0.50f,
+        .SoftnessRatio = 0.035f,
+        .DeepAmountRatio = 0.14f,
+        .DeepSoftnessRatio = 0.10f,
+        .Tint = {0.88f, 0.66f, 0.66f},
+        .DeepTint = {0.70f, 0.50f, 0.56f},
     };
-    render::RenderToonRampRow RampHair{
-        .ShadowThresholdRatio = 0.48f,
-        .ShadowSoftnessRatio = 0.06f,
-        .DeepShadowThresholdRatio = 0.16f,
-        .DeepShadowSoftnessRatio = 0.12f,
-        .ShadowTint = {0.62f, 0.56f, 0.70f},
-        .DeepShadowTint = {0.42f, 0.38f, 0.54f},
+    render::RenderToonRampRow HairShadow{
+        .AmountRatio = 0.48f,
+        .SoftnessRatio = 0.06f,
+        .DeepAmountRatio = 0.16f,
+        .DeepSoftnessRatio = 0.12f,
+        .Tint = {0.62f, 0.56f, 0.70f},
+        .DeepTint = {0.42f, 0.38f, 0.54f},
     };
-    render::RenderToonRampRow RampCloth{
-        .ShadowThresholdRatio = 0.50f,
-        .ShadowSoftnessRatio = 0.045f,
-        .DeepShadowThresholdRatio = 0.18f,
-        .DeepShadowSoftnessRatio = 0.10f,
-        .ShadowTint = {0.60f, 0.58f, 0.72f},
-        .DeepShadowTint = {0.40f, 0.38f, 0.55f},
+    render::RenderToonRampRow ClothShadow{
+        .AmountRatio = 0.50f,
+        .SoftnessRatio = 0.045f,
+        .DeepAmountRatio = 0.18f,
+        .DeepSoftnessRatio = 0.10f,
+        .Tint = {0.60f, 0.58f, 0.72f},
+        .DeepTint = {0.40f, 0.38f, 0.55f},
     };
-    render::RenderToonRampRow RampMetal{
-        .ShadowThresholdRatio = 0.48f,
-        .ShadowSoftnessRatio = 0.025f,
-        .DeepShadowThresholdRatio = 0.18f,
-        .DeepShadowSoftnessRatio = 0.06f,
-        .ShadowTint = {0.56f, 0.56f, 0.68f},
-        .DeepShadowTint = {0.36f, 0.36f, 0.50f},
+    render::RenderToonRampRow MetalShadow{
+        .AmountRatio = 0.48f,
+        .SoftnessRatio = 0.025f,
+        .DeepAmountRatio = 0.18f,
+        .DeepSoftnessRatio = 0.06f,
+        .Tint = {0.56f, 0.56f, 0.68f},
+        .DeepTint = {0.36f, 0.36f, 0.50f},
     };
 
     render::ToonShadingParams Shading{};

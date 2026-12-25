@@ -125,8 +125,8 @@ TEST_CASE("Toon light: a cast shadow removes the key light and the cap follows t
         Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 0.2f, 1.0f});
         Scene.Environment.SunColor = core::Vec3{1.0f, 1.0f, 1.0f};
         Scene.Objects.front().TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-        Scene.Toon.Shading.SpecularStrength = 0.0f;
-        Scene.Toon.Shading.RimStrength = 0.0f;
+        Scene.Toon.Shading.Shine.SpecularStrength = 0.0f;
+        Scene.Toon.Shading.Rim.Strength = 0.0f;
         for (const render::ToneMapOperator ToneMapper : core::EnumValues<render::ToneMapOperator>) {
             Scene.PostProcess.ToneMapper = ToneMapper;
             const BoxLumas Capped = RenderBoxes(TargetRenderer, Scene);

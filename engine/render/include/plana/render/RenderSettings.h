@@ -239,94 +239,127 @@ struct RenderPostProcessSettings {
 };
 
 struct RenderToonRampRow {
-    f32 ShadowThresholdRatio = 0.50f;
-    f32 ShadowSoftnessRatio = 0.045f;
-    f32 DeepShadowThresholdRatio = 0.18f;
-    f32 DeepShadowSoftnessRatio = 0.10f;
-    core::Vec3 ShadowTint{0.60f, 0.58f, 0.72f};
-    core::Vec3 DeepShadowTint{0.40f, 0.38f, 0.55f};
+    f32 AmountRatio = 0.50f;
+    f32 SoftnessRatio = 0.045f;
+    f32 DeepAmountRatio = 0.18f;
+    f32 DeepSoftnessRatio = 0.10f;
+    core::Vec3 Tint{0.60f, 0.58f, 0.72f};
+    core::Vec3 DeepTint{0.40f, 0.38f, 0.55f};
 
     [[nodiscard]] bool operator==(const RenderToonRampRow&) const = default;
 };
 
 inline constexpr u32 ToonRampRowCount = 8;
 
-struct ToonShadingParams {
-    f32 DirectLightScale = 1.0f;
+struct ToonLightParams {
+    f32 DirectScale = 1.0f;
     f32 AmbientScale = 1.0f;
     // Most light a toon surface takes, as a share of the light the tone mapper shows as display white.
-    f32 LightMaxRatio = 1.0f;
+    f32 MaxRatio = 1.0f;
     f32 IblFlattenBlend = 0.75f;
-    f32 MinShadowLightRatio = 0.0f;
+    f32 MinShadowRatio = 0.0f;
     f32 IndirectCameraPullBlend = 0.35f;
     f32 IndirectHeadSphericalBlend = 1.0f;
     f32 IndirectMaxSaturation = 0.45f;
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
-
-    core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
-    f32 SssStrength = 0.22f;
     core::Vec3 ShadowCoolTint{0.78f, 0.84f, 1.0f};
     f32 ShadowCoolBlend = 0.0f;
+    f32 ScreenAoStrength = 0.5f;
+    f32 LocalValuePreserveBlend = 0.80f;
+};
 
-    bool RimEnabled = true;
-    core::Vec3 RimColor{1.0f, 0.97f, 0.92f};
-    f32 RimStrength = 0.55f;
-    f32 RimWidthPixels = 3.5f;
-    f32 RimDepthThresholdM = 0.06f;
-    f32 RimShadowSideScale = 0.35f;
-    f32 RimLightFacingBlend = 1.0f;
-    f32 RimFresnelExponent = 2.0f;
-    f32 RimDarkStrength = 0.12f;
+struct ToonSkinGlowParams {
+    core::Vec3 Tint{1.0f, 0.42f, 0.30f};
+    f32 Strength = 0.22f;
+};
 
-    f32 FaceSdfSoftnessRatio = 0.04f;
-    f32 FaceSphericalNormalBlend = 0.80f;
-    f32 FaceCenterHeightM = 0.085f;
-    f32 FaceRadiusM = 0.13f;
-    f32 FaceNoseLineStrength = 0.45f;
-    bool HairShadowEnabled = true;
-    f32 HairShadowOffsetPixels = 7.0f;
-    f32 HairShadowStrength = 0.55f;
-    f32 HairShadowMaxDepthM = 0.12f;
+struct ToonRimParams {
+    bool Enabled = true;
+    core::Vec3 Color{1.0f, 0.97f, 0.92f};
+    f32 Strength = 0.55f;
+    f32 WidthPixels = 3.5f;
+    f32 DepthThresholdM = 0.06f;
+    f32 ShadowSideScale = 0.35f;
+    f32 LightFacingBlend = 1.0f;
+    f32 FresnelExponent = 2.0f;
+    f32 DarkStrength = 0.12f;
+};
 
-    f32 HairSpecularStrength = 0.20f;
-    f32 HairSpecularExponent = 220.0f;
-    f32 HairSpecularShiftRatio = 0.12f;
-    f32 HairSphericalBlend = 0.65f;
-    f32 HairSecondaryStrength = 0.06f;
-    f32 HairSecondaryExponent = 40.0f;
-    f32 HairSecondaryShiftRatio = -0.18f;
-    f32 HairViewLockBlend = 0.30f;
+struct ToonFaceParams {
+    f32 SdfSoftnessRatio = 0.04f;
+    f32 SphericalNormalBlend = 0.80f;
+    f32 CenterHeightM = 0.085f;
+    f32 RadiusM = 0.13f;
+    f32 NoseLineStrength = 0.45f;
+};
 
-    f32 EyeParallaxDepthUv = 0.012f;
-    f32 EyeHighlightStrength = 1.4f;
-    f32 EyeHighlightExponent = 180.0f;
-    f32 EyeAlwaysLitRatio = 0.72f;
-    bool SeeThroughEnabled = true;
-    f32 SeeThroughBrowOpacity = 0.45f;  // Eyelashes and the eye line have the brow role too.
-    f32 SeeThroughEyeOpacity = 0.20f;
-    f32 SeeThroughMaxDepthM = 0.18f;
-    f32 SeeThroughHorizontalAngleDeg = 70.0f;
-    f32 SeeThroughVerticalAngleDeg = 45.0f;
+struct ToonBangsShadowParams {
+    bool Enabled = true;
+    f32 OffsetPixels = 7.0f;
+    f32 Strength = 0.55f;
+    f32 MaxDepthM = 0.12f;
+};
 
+struct ToonHairShineParams {
+    f32 Strength = 0.20f;
+    f32 Exponent = 220.0f;
+    f32 ShiftRatio = 0.12f;
+    f32 SphericalBlend = 0.65f;
+    f32 SecondaryStrength = 0.06f;
+    f32 SecondaryExponent = 40.0f;
+    f32 SecondaryShiftRatio = -0.18f;
+    f32 ViewLockBlend = 0.30f;
+};
+
+struct ToonEyesParams {
+    f32 ParallaxDepthUv = 0.012f;
+    f32 HighlightStrength = 1.4f;
+    f32 HighlightExponent = 180.0f;
+    f32 AlwaysLitRatio = 0.72f;
+};
+
+struct ToonEyesThroughHairParams {
+    bool Enabled = true;
+    f32 BrowOpacity = 0.45f;  // Eyelashes and the eye line have the brow role too.
+    f32 EyeOpacity = 0.20f;
+    f32 MaxDepthM = 0.18f;
+    f32 HorizontalAngleDeg = 70.0f;
+    f32 VerticalAngleDeg = 45.0f;
+};
+
+struct ToonShineParams {
     f32 SpecularStrength = 0.85f;
     f32 MatCapStrength = 0.65f;
     f32 MatCapShadowScale = 0.55f;
     f32 FabricSheenStrength = 0.35f;
     f32 FabricRimDarkeningStrength = 0.25f;
+};
 
-    f32 ScreenAoStrength = 0.5f;
-    f32 LocalLightValuePreserveBlend = 0.80f;
+struct ToonOutlineParams {
+    bool Enabled = true;
+    f32 WidthPixels = 1.6f;
+    f32 MaxWidthM = 0.004f;
+    f32 FadeStartM = 14.0f;
+    f32 FadeLengthM = 24.0f;
+    f32 DepthBiasNdc = 0.0006f;
+    f32 FlattenViewZBlend = 0.60f;
+    core::Vec3 Tint{0.28f, 0.22f, 0.26f};
+};
 
-    bool OutlineEnabled = true;
-    f32 OutlineWidthPixels = 1.6f;
-    f32 OutlineMaxWidthM = 0.004f;
-    f32 OutlineFadeStartM = 14.0f;
-    f32 OutlineFadeLengthM = 24.0f;
-    f32 OutlineDepthBiasNdc = 0.0006f;
-    f32 OutlineFlattenViewZBlend = 0.60f;
-    core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
+// What the toon look sets besides the shadow colors, one group per part of the character.
+struct ToonShadingParams {
+    ToonLightParams Light{};
+    ToonSkinGlowParams SkinGlow{};
+    ToonRimParams Rim{};
+    ToonFaceParams Face{};
+    ToonBangsShadowParams BangsShadow{};
+    ToonHairShineParams HairShine{};
+    ToonEyesParams Eyes{};
+    ToonEyesThroughHairParams EyesThroughHair{};
+    ToonShineParams Shine{};
+    ToonOutlineParams Outline{};
 };
 
 struct RenderToonSettings {
