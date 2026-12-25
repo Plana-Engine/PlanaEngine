@@ -32,6 +32,7 @@ add_library(plana_editor_lib STATIC
     src/GitCheckout.cpp
     src/HelpPanel.cpp
     src/HelpTopics.cpp
+    src/HumanoidBoneRows.cpp
     src/InputRows.cpp
     src/OutlinerPanel.cpp
     src/OutputLogPanel.cpp

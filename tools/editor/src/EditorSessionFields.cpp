@@ -54,8 +54,8 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ProjectSettings.WaitForKey(*Row);
         return;
     }
-    if (Action.Action == "editor.field_entity"_id || Action.Action == "editor.field_entity_pick"_id) {
-        PickEntityFor(*Row, Action.Action == "editor.field_entity_pick"_id);
+    if (Action.Action == "editor.field_pick"_id || Action.Action == "editor.field_pick_in_viewport"_id) {
+        PickEntityFor(*Row, Action.Action == "editor.field_pick_in_viewport"_id);
         return;
     }
     // Each entity's own value with this edit: typing X leaves every entity's Y and Z.
@@ -144,6 +144,8 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
         case FieldOwnerKind::Particle:
             PatchEffect(ParticlePanel::MakeEdit(Row, std::move(Shown)));
             return;
+        case FieldOwnerKind::HumanoidBone:
+            return;  // its rows are buttons
     }
 }
 
@@ -228,6 +230,10 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             return;
         case FieldOwnerKind::Particle:
             RunEffectButton(Row);
+            return;
+        case FieldOwnerKind::HumanoidBone:
+            Details.GetBoneRows().SetPickedBone(asset::ParseHumanoidBoneId(Row.Owner));
+            OpenDialog(EditorDialog::PickJoint);
             return;
         case FieldOwnerKind::Component:
             if (Row.Entity.has_value()) {

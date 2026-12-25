@@ -18,6 +18,7 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -84,12 +85,11 @@ enum class ExitCode : i32 {
     }
     std::string Line;
     while (std::getline(Input, Line)) {
-        const usize Start = Line.find_first_not_of(" \t\r");
-        if (Start == std::string::npos || Line[Start] == '#') {
+        const std::string_view Command = core::TrimAscii(Line);
+        if (Command.empty() || Command.front() == '#') {
             continue;
         }
-        const usize End = Line.find_last_not_of(" \t\r");
-        Commands.push_back(Line.substr(Start, End - Start + 1));
+        Commands.emplace_back(Command);
     }
     return Commands;
 }

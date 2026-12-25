@@ -19,11 +19,17 @@ namespace plana::runtime {
 // cooked asset manifest then changes, and its reload swaps the assets.
 class AssetRecooker {
 public:
-    // The key a file of the folder cooks to; empty for a file that is no source. The scan job calls it too.
-    using FindCookKeyFunction = std::function<std::optional<std::string>(std::string_view ContentPath)>;
+    // Whether a file of the folder is cooked. The scan job calls it too.
+    using IsCookedFunction = std::function<bool(std::string_view ContentPath)>;
 
     // Files changed since the last run count as changed; without a last run the build cooked them as they are.
-    AssetRecooker(std::filesystem::path InContentDirectory, FindCookKeyFunction InFindCookKey, core::JobSystem& InJobs);
+    // ContentRoot is what names the folder in keys, engine:// or game://.
+    AssetRecooker(
+        std::filesystem::path InContentDirectory,
+        std::string_view InContentRoot,
+        IsCookedFunction InIsCooked,
+        core::JobSystem& InJobs
+    );
 
     struct Outcome {
         std::string Source;
@@ -43,7 +49,8 @@ private:
     [[nodiscard]] std::optional<Outcome> StartNextCook();
 
     std::filesystem::path ContentDirectory;
-    FindCookKeyFunction FindCookKey;
+    std::string ContentRoot;
+    IsCookedFunction IsCooked;
     core::JobSystem& Jobs;
     // The scan job alone touches this until ScanJob is complete.
     std::shared_ptr<SourceScan> Scan;

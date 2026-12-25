@@ -20,6 +20,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Result.h"
+#include "plana/core/TransparentStringHash.h"
 
 namespace plana::asset {
 
@@ -47,7 +48,12 @@ struct AssetManager::ImplState {
     mutable std::shared_mutex TableMutex;
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
-    std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> CookedModels;
+    std::unordered_map<
+        std::string,
+        std::unique_ptr<const CookedModelEntry>,
+        core::TransparentStringHash,
+        std::equal_to<>>
+        CookedModels;
     std::unordered_map<std::string, ManifestKeys> KeysByManifest;
     std::vector<std::unique_ptr<const CookedModelEntry>> RetiredCookedModels;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
@@ -118,7 +124,7 @@ struct AssetManager::ImplState {
     }
 
     [[nodiscard]] std::string ResolveCookedUnlocked(std::string_view RawKey) const {
-        std::string CleanKey = CheckAssetKey(RawKey);
+        std::string CleanKey(CheckAssetKey(RawKey));
         if (CleanKey.empty()) {
             return {};
         }
@@ -235,7 +241,7 @@ struct AssetManager::ImplState {
         if (!Initialized.load(std::memory_order_acquire) || !TryReservePendingLoad()) {
             return {};
         }
-        const std::string Key = CheckAssetKey(RawKey);
+        const std::string Key(CheckAssetKey(RawKey));
         if (Key.empty()) {
             ReleasePendingLoad();
             return {};
@@ -327,7 +333,7 @@ struct AssetManager::ImplState {
         if (!Initialized.load(std::memory_order_acquire) || !AcceptingRequests.load(std::memory_order_acquire)) {
             return {};
         }
-        const std::string Key = CheckAssetKey(LogicalKey);
+        const std::string Key(CheckAssetKey(LogicalKey));
         if (Key.empty()) {
             return {};
         }
@@ -562,8 +568,7 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
         return nullptr;
     }
     std::shared_lock Lock(Impl->TableMutex);
-    const std::string Clean = CheckAssetKey(SourceLogicalPath);
-    const auto Found = Impl->CookedModels.find(Clean);
+    const auto Found = Impl->CookedModels.find(CheckAssetKey(SourceLogicalPath));
     return Found != Impl->CookedModels.end() ? Found->second.get() : nullptr;
 }
 
@@ -571,7 +576,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
     if (!IsInitialized() || AvatarOrSkeletonKey.empty()) {
         return nullptr;
     }
-    const std::string Clean = CheckAssetKey(AvatarOrSkeletonKey);
+    const std::string Clean(CheckAssetKey(AvatarOrSkeletonKey));
     if (Clean.empty()) {
         return nullptr;
     }
@@ -630,7 +635,7 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     if (!IsInitialized() || LogicalKey.empty()) {
         return;
     }
-    const std::string Clean = CheckAssetKey(LogicalKey);
+    const std::string Clean(CheckAssetKey(LogicalKey));
     Avatar.LogicalPath = Clean;
     auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Avatar));
     std::unique_lock Lock(Impl->TableMutex);

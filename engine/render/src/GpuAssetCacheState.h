@@ -13,6 +13,8 @@
 #include "GpuArena.h"
 #include "SampledTexture.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
+#include "plana/core/TransparentStringHash.h"
 #include "plana/render/GpuAssetCache.h"
 
 namespace plana::render {
@@ -40,6 +42,15 @@ struct CachedGpuMaterial {
     u64 LastUseMark = 0;
 };
 
+// The submeshes with their materials, as resolved in Frame. Further objects of that frame draw them as they are.
+struct DrawnMesh {
+    u64 Frame = 0;
+    core::StringId MaterialOverridePath;
+    MeshWinding Winding = MeshWinding::AsCooked;
+    bool Waited = false;
+    std::vector<GpuSubmeshDrawSlice> Slices;
+};
+
 struct CachedGpuMesh {
     asset::MeshLease CpuLease{};
     ArenaRange Vertices;
@@ -56,6 +67,7 @@ struct CachedGpuMesh {
     // The CPU asset the GPU copy came from; another one in CpuLease means the asset was swapped.
     asset::MeshAssetHandle UploadedFrom{};
     u64 LastUseMark = 0;
+    DrawnMesh LastDrawn;
 };
 
 [[nodiscard]] std::vector<u32> ReverseTriangles(std::span<const u32> Indices);
@@ -70,16 +82,8 @@ struct PendingArenaFree {
     ArenaRange Range;
 };
 
-struct TransparentStringHash {
-    using is_transparent = void;
-
-    [[nodiscard]] usize operator()(std::string_view Text) const noexcept {
-        return std::hash<std::string_view>{}(Text);
-    }
-};
-
 template <typename EntryType>
-using EntriesByPath = std::unordered_map<std::string, EntryType, TransparentStringHash, std::equal_to<>>;
+using EntriesByPath = std::unordered_map<std::string, EntryType, core::TransparentStringHash, std::equal_to<>>;
 
 // Loads the asset of a cache entry on its first use, and again after it was unloaded.
 template <typename LeaseType, typename LoadFunction>
@@ -171,8 +175,9 @@ struct GpuAssetCache::ImplState {
 
     EntriesByPath<CachedGpuTexture> TexturesByPath;
     EntriesByPath<CachedGpuMaterial> MaterialsByPath;
-    EntriesByPath<CachedGpuMesh> MeshesByPath;
+    std::unordered_map<core::StringId, CachedGpuMesh, core::StringIdHasher> MeshesByPath;
     u64 UseMark = 0;
+    u64 FrameNumber = 1;
 
     [[nodiscard]] bool CreateMaterialBuffer();
     [[nodiscard]] core::Result<void> CreateBuiltinTextures();

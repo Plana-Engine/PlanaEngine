@@ -178,17 +178,19 @@ std::optional<SurfaceHit> FindDrawnSurface(runtime::Runtime& Engine, const World
             .Mirrored = glm::determinant(core::Mat3{ToLocal}) < 0.0f,
         };
         f32 Distance = Missed;
-        if (Object.CookedMeshPath.empty()) {
-            const HitSides Sides = Object.MaterialOverridePath.empty()
+        if (Object.CookedMeshPath.IsEmpty()) {
+            const HitSides Sides = Object.MaterialOverridePath.IsEmpty()
                 ? HitSides::Front
-                : FindDrawnSides(Assets, Object.MaterialOverridePath);
+                : FindDrawnSides(Assets, Object.MaterialOverridePath.GetText());
             Distance = FindBuiltinHit(Local, Object.MeshKind, Sides);
-        } else if (const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath); Lease.HoldsSlot()) {
+        } else if (
+            const asset::MeshLease Lease = Assets.LoadMeshAsync(Object.CookedMeshPath.GetText()); Lease.HoldsSlot()
+        ) {
             if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get()); Mesh != nullptr) {
-                const auto Bones = Object.HasSkinning ? std::span<const core::Mat4>(Scene.BoneMatrices)
-                                                            .subspan(Object.BonePaletteOffset, Object.BoneCount)
-                                                      : std::span<const core::Mat4>{};
-                Distance = FindMeshHit(Local, *Mesh, Bones, Assets, Object.MaterialOverridePath);
+                const auto Bones = Object.HasSkinning
+                    ? Scene.GetBoneMatrices().subspan(Object.BonePaletteOffset, Object.BoneCount)
+                    : std::span<const core::Mat4>{};
+                Distance = FindMeshHit(Local, *Mesh, Bones, Assets, Object.MaterialOverridePath.GetText());
             }
         }
         if (Distance < Nearest) {

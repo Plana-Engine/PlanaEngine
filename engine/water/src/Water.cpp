@@ -22,7 +22,7 @@ const core::TypeDescriptor& RiverComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RiverComponent>("Running water baked over a terrain model; place it where the terrain is")
             .Field("Flow", &RiverComponent::Flow)
-            .Describe("Key of the cooked .water.json, such as game://water/stream")
+            .Describe("Key of the cooked .water.json, such as game://water/stream.water.json")
             .Build();
     return Descriptor;
 }

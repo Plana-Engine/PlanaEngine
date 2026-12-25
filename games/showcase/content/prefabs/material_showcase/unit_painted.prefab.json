@@ -22,11 +22,11 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/brick_whitewashed",
+          "material_asset_path": "game://materials/material_showcase/brick_whitewashed.material.json",
           "shader_params": [0, 0, 0, 148.0]
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/material_showcase/unit_brick/unit_brick"
+          "mesh_asset_path": "game://models/material_showcase/unit_brick/unit_brick.glb"
         },
         "Transform": {
           "rotation": [0, 180, 0]
@@ -40,11 +40,11 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/concrete_red",
+          "material_asset_path": "game://materials/material_showcase/concrete_red.material.json",
           "shader_params": [0, 0, 0, 148.0]
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/material_showcase/unit_concrete/unit_concrete"
+          "mesh_asset_path": "game://models/material_showcase/unit_concrete/unit_concrete.glb"
         },
         "Transform": {
           "rotation": [0, 180, 0]
@@ -58,11 +58,11 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/metal_yellow",
+          "material_asset_path": "game://materials/material_showcase/metal_yellow.material.json",
           "shader_params": [0, 0, 0, 148.0]
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/material_showcase/unit_metal/unit_metal"
+          "mesh_asset_path": "game://models/material_showcase/unit_metal/unit_metal.glb"
         },
         "Transform": {
           "rotation": [0, 180, 0]
@@ -76,11 +76,11 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/wood_blue",
+          "material_asset_path": "game://materials/material_showcase/wood_blue.material.json",
           "shader_params": [0, 0, 0, 148.0]
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/material_showcase/unit_wood/unit_wood"
+          "mesh_asset_path": "game://models/material_showcase/unit_wood/unit_wood.glb"
         },
         "Transform": {
           "rotation": [0, 180, 0]
@@ -94,7 +94,7 @@
           "parent": "Unit"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/material_showcase/lamp_glow"
+          "material_asset_path": "game://materials/material_showcase/lamp_glow.material.json"
         },
         "Mesh": {
           "cast_shadows": false,

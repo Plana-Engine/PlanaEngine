@@ -90,7 +90,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
-        "texture": "engine://particles/textures/flame_4x4",
+        "texture": "engine://particles/textures/flame_4x4.png",
         "flipbook": {
           "columns": 4,
           "frames_per_sec": 20.0,
@@ -174,7 +174,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 5000.0,
-        "texture": "engine://particles/textures/spark_streak",
+        "texture": "engine://particles/textures/spark_streak.png",
         "velocity_stretch_sec": 0.05
       },
       "spawn": {
@@ -258,7 +258,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/debris_chunk"
+        "texture": "engine://particles/textures/debris_chunk.png"
       },
       "spawn": {
         "burst_count": 28,
@@ -350,7 +350,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/smoke_puff_4x4",
+        "texture": "engine://particles/textures/smoke_puff_4x4.png",
         "flipbook": {
           "columns": 4,
           "rows": 4

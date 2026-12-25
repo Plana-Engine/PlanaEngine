@@ -50,7 +50,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/debris_chunk"
+        "texture": "engine://particles/textures/debris_chunk.png"
       },
       "spawn": {
         "burst_count": 30,
@@ -133,7 +133,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/smoke_puff_4x4",
+        "texture": "engine://particles/textures/smoke_puff_4x4.png",
         "flipbook": {
           "columns": 4,
           "rows": 4

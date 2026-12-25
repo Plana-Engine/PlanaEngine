@@ -119,11 +119,11 @@
           "parent": "Props"
         },
         "MaterialOverride": {
-          "material_asset_path": "engine://models/particle_showcase_glass/mat_0"
+          "material_asset_path": "engine://models/particle_showcase_glass/particle_showcase_glass.gltf/mat_0"
         },
         "Mesh": {
           "cast_shadows": false,
-          "mesh_asset_path": "engine://models/particle_showcase_glass/mesh_0"
+          "mesh_asset_path": "engine://models/particle_showcase_glass/particle_showcase_glass.gltf/mesh_0"
         },
         "Tag": {
           "tag": "Environment"

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "FieldRows.h"
+#include "HumanoidBoneRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
 #include "plana/world/World.h"
@@ -26,12 +27,14 @@ struct EditorDetailsResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The Details page: the selected entity's components and materials, or the values of the particle effect that is open
-// by itself (EditorSessionParticles.cpp). The session runs the rows' actions (EditorSessionFields.cpp).
+// The Details page: the selected entity's components, materials and humanoid bones, or the values of the particle
+// effect that is open by itself (EditorSessionParticles.cpp). The session runs the rows' actions
+// (EditorSessionFields.cpp).
 class DetailsPanel {
 public:
     explicit DetailsPanel(EditorContext& InEditor)
-        : Editor(InEditor) {}
+        : Editor(InEditor)
+        , BoneRows(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
 
@@ -52,6 +55,9 @@ public:
     }
     // Row for each selected entity that has its component, the shown one first. Any other row stands for itself alone.
     [[nodiscard]] std::vector<FieldRowSource> ListEditedRows(const FieldRowSource& Row) const;
+    [[nodiscard]] HumanoidBoneRows& GetBoneRows() noexcept {
+        return BoneRows;
+    }
     // The components the active selected entity does not have, for the Add Component dialog.
     [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
 
@@ -60,6 +66,7 @@ private:
     void AddMaterialRows(FieldRows& Shown);
 
     EditorContext& Editor;
+    HumanoidBoneRows BoneRows;
     FieldRows Rows;
     std::string Search;
     FieldSections Sections;

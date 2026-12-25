@@ -67,21 +67,15 @@ struct MaterialSource {
 
 [[nodiscard]] std::optional<MaterialSource> FindMaterialSource(runtime::Runtime& TargetRuntime, std::string_view Path) {
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    if (std::string Instance = std::format("{}.material.json", Path); Vfs.Exists(Instance)) {
-        return MaterialSource{.File = std::move(Instance), .Instance = true};
+    if (Path.ends_with(".material.json")) {
+        return Vfs.Exists(Path) ? std::optional(MaterialSource{.File = std::string(Path), .Instance = true})
+                                : std::nullopt;
     }
-    const usize Slash = Path.find_last_of('/');
-    if (Slash == std::string_view::npos) {
+    const std::string_view Model = Path.substr(0, std::min(Path.rfind('/'), Path.size()));
+    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr || !Vfs.Exists(Model)) {
         return std::nullopt;
     }
-    const std::string_view Model = Path.substr(0, Slash);
-    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
-        return std::nullopt;
-    }
-    if (std::optional<std::string> File = FindModelSourceFile(Vfs, Model)) {
-        return MaterialSource{.File = *std::move(File)};
-    }
-    return std::nullopt;
+    return MaterialSource{.File = std::string(Model)};
 }
 
 // The rule to write this material's values into: its last `name` rule. None when a `match` rule comes after it, which

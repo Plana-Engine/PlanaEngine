@@ -1,6 +1,7 @@
 #include "plana/gameplay/CameraRigSystems.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 
 #include "CameraRigSystem.h"
@@ -77,18 +78,15 @@ template <typename RigComponent>
         world::BlendBetweenTicks(World, Time, PivotEntity, *PivotTick).Position.OffsetFrom(PivotTick->Position);
     const RigLook TickLook{.YawDeg = Run->OrbitYawDeg, .PitchDeg = Run->OrbitPitchDeg};
     const RigLook Look = TurnedBy(TickLook, PendingLookOf(World, *Rig), *Rig);
-    const core::Vec3 ShoulderMovedM = (Look.HorizontalRight() - TickLook.HorizontalRight()) * Rig->ShoulderOffsetM.x;
-    const core::WorldPosition64 Pivot = Transform->Position.Translated(TickLook.Forward() * Run->CurrentArmLengthM)
-                                            .Translated(PivotMovedM)
-                                            .Translated(ShoulderMovedM);
-    const SpringArm Arm = FitArmToWalls(
-        World.GetResource<physics::PhysicsWorld>(),
-        *Rig,
-        Pivot,
-        Look.Forward(),
-        {FindFollowedEntity(World, *Rig), PivotEntity}
-    );
-    const f32 ArmLengthM = std::min(Run->CurrentArmLengthM, Arm.LengthM);
+    const std::array Ignored{FindFollowedEntity(World, *Rig), PivotEntity};
+    const auto& Physics = World.GetResource<physics::PhysicsWorld>();
+    const core::WorldPosition64 Center = Transform->Position.Translated(TickLook.Forward() * Run->CurrentArmLengthM)
+                                             .Translated(-ShoulderOffsetM(*Rig, TickLook) * Run->ShoulderFraction)
+                                             .Translated(PivotMovedM);
+    const f32 ShoulderFraction =
+        std::min(Run->ShoulderFraction, FreeShoulderFraction(Physics, *Rig, Center, Look, Ignored));
+    const core::WorldPosition64 Pivot = Center.Translated(ShoulderOffsetM(*Rig, Look) * ShoulderFraction);
+    const f32 ArmLengthM = std::min(Run->CurrentArmLengthM, FreeArmLengthM(Physics, *Rig, Pivot, Look, Ignored));
     return DrawnView{.Position = Pivot.Translated(-Look.Forward() * ArmLengthM), .Rotation = Look.Rotation()};
 }
 

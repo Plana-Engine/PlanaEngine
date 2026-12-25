@@ -370,7 +370,7 @@ TEST_CASE("Edits of the scene Play began in are kept while the game is in anothe
 
 TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edits][material]") {
     const CrashedYard Yard;
-    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    const std::string Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     const std::string Scene = "game://scenes/character_closeup.scene.json";
     std::filesystem::copy(test::GetTestGameContentDirectory(), Yard.GameRoot, std::filesystem::copy_options::recursive);
     {

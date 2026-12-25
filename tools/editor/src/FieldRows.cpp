@@ -277,7 +277,8 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
             Item.Value = Current.IsString() ? *Current.AsString() : "";
             return Item;
         case core::FieldKind::EntityRef:
-            Item.Template = FieldRowFile("entity");
+            Item.Template = FieldRowFile("pick");
+            Item.Checked = true;
             return Item;
         case core::FieldKind::Array:
         case core::FieldKind::Object:

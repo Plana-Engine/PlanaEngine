@@ -50,7 +50,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/leaf"
+        "texture": "engine://particles/textures/leaf.png"
       },
       "spawn": {
         "rate_per_sec": 9.0
