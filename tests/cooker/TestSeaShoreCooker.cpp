@@ -71,11 +71,15 @@ TEST_CASE("Baked waves take as long to a beach as long waves in water that gets 
     const auto SecondsToShore = [](f32 DepthM) {
         return 2.0f * std::sqrt(DepthM / 9.81f) / BeachSlope;
     };
+    // Counted from a place in the water, because the last centimeters of depth are finer than the cells.
+    constexpr f32 NearShoreZ = 3.0f;
+    const f32 NearShoreSec = SampleAt(Map, {30.0f, NearShoreZ}).Arrival.TimeSec;
     for (const f32 Z : {6.0f, 20.0f, 60.0f, 120.0f}) {
         const asset::SeaShoreSample Sample = SampleAt(Map, {30.0f, Z});
         CAPTURE(Z);
         CHECK(Sample.GroundHeightM == Catch::Approx(-BeachSlope * Z).margin(0.001));
-        CHECK(Sample.Arrival.TimeSec == Catch::Approx(-SecondsToShore(BeachSlope * Z)).margin(0.6));
+        const f32 ExpectedSec = SecondsToShore(BeachSlope * Z) - SecondsToShore(BeachSlope * NearShoreZ);
+        CHECK(NearShoreSec - Sample.Arrival.TimeSec == Catch::Approx(ExpectedSec).margin(0.6));
         CHECK(Sample.Arrival.TravelX == Catch::Approx(0.0).margin(0.01));
         CHECK(Sample.Arrival.TravelZ == Catch::Approx(-1.0).margin(0.01));
         CHECK(Sample.Arrival.BeachSlope == Catch::Approx(BeachSlope).margin(0.002));
@@ -98,8 +102,8 @@ TEST_CASE("Waves turn around a cape and get weak behind it", "[water][cooker]") 
         core::Vec3{40.0f, 2.0f, 40.0f}
     );
     const asset::SeaShoreMap Map = Bake(Triangles);
-    const asset::SeaShoreArrival Behind = SampleAt(Map, {5.0f, 36.0f}).Arrival;
-    const asset::SeaShoreArrival Beside = SampleAt(Map, {55.0f, 36.0f}).Arrival;
+    const asset::SeaShoreArrival Behind = SampleAt(Map, {5.0f, 39.0f}).Arrival;
+    const asset::SeaShoreArrival Beside = SampleAt(Map, {55.0f, 39.0f}).Arrival;
     CHECK(Behind.TimeSec > Beside.TimeSec + 3.0f);
     CHECK(Behind.TravelX < 0.0f);
     CHECK(glm::length(core::Vec2{Behind.TravelX, Behind.TravelZ}) < 0.5f);
@@ -126,14 +130,14 @@ TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]
         return *Water;
     };
     constexpr u32 Steps = 600;
-    u32 TimesCovered = 0;
+    u32 RunUps = 0;
     f32 HighestM = 0.0f;
-    bool WasWet = false;
+    bool WasRising = false;
     for (u32 Step = 0; Step < Steps; ++Step) {
         const f64 TimeSec = 100.0 + 0.1 * static_cast<f64>(Step);
-        const bool IsWet = FindAt(-1.5f, TimeSec).IsWet();
-        TimesCovered += IsWet && !WasWet ? 1u : 0u;
-        WasWet = IsWet;
+        const bool Rising = FindAt(-1.5f, TimeSec + 0.1).RunUpM > FindAt(-1.5f, TimeSec).RunUpM;
+        RunUps += Rising && !WasRising ? 1u : 0u;
+        WasRising = Rising;
         CHECK_FALSE(FindAt(-18.0f, TimeSec).IsWet());
         const water::ShoreWater Shallow = FindAt(20.0f, TimeSec);
         CHECK(Shallow.HeightM <= 0.8f * Shallow.DepthM);
@@ -143,8 +147,8 @@ TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]
         CHECK(std::abs(FindAt(-1.5f, TimeSec + 0.001).RunUpM - FindAt(-1.5f, TimeSec).RunUpM) < 0.05f);
     }
     const f32 WavesInTime = 0.1f * static_cast<f32>(Steps) / Waves.PeriodSec;
-    CHECK(static_cast<f32>(TimesCovered) > 0.5f * WavesInTime);
-    CHECK(static_cast<f32>(TimesCovered) < 1.5f * WavesInTime);
+    CHECK(static_cast<f32>(RunUps) > 0.5f * WavesInTime);
+    CHECK(static_cast<f32>(RunUps) < 1.5f * WavesInTime);
     CHECK(HighestM > 0.3f);
 }
 

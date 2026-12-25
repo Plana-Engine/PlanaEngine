@@ -253,7 +253,7 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
         .SinceLastFrameSec = PassedSec > 0.0 && PassedSec < LongestFrameSec ? static_cast<f32>(PassedSec) : 0.0f,
         .HalfExtentsM = Drawn.HalfExtentsXzM,
         .GridCenterM = Center,
-        .FirstCircleM = std::max(0.3f, 0.2f * std::abs(Camera.y)),
+        .FirstCircleM = std::max(0.15f, 0.08f * std::abs(Camera.y)),
         .ViewAngleRad = std::atan2(Ahead.z, Ahead.x),
         .PatchSizesM = Globals.SeaPatchSizesM,
         .Shore = Globals.SeaShore,

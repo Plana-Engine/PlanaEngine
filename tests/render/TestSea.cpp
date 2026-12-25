@@ -160,7 +160,8 @@ public struct CustomSurface : ISurfaceMaterial {
     );
 
     std::vector<std::pair<f64, u32>> HeightAndBrightness;
-    for (u32 Look = 0; Look < 6; ++Look) {
+    constexpr u32 LooksInOneWave = 11;  // of the beach, which come every 7 s
+    for (u32 Look = 0; Look < LooksInOneWave; ++Look) {
         REQUIRE(Engine.StepFrames(41) == 41);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
