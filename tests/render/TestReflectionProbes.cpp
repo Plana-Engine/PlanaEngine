@@ -223,6 +223,54 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
     TargetRenderer.Shutdown();
 }
 
+TEST_CASE("A reflection probe captures the same room under an orthographic camera", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping orthographic probe capture test");
+    }
+
+    const auto DrawRoom = [&TargetRenderer](bool Orthographic, u32 RecaptureSerial) {
+        render::RenderScene Scene = MakeClosedRoom(true);
+        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Camera.Orthographic = Orthographic;
+        Scene.Camera.OrthographicHeight = 2.0f;
+        Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
+        render::RenderLocalLight Lamp{};
+        Lamp.Type = render::RenderLocalLightType::Point;
+        Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
+        Lamp.Intensity = 20.0f;
+        Lamp.RangeM = 10.0f;
+        Scene.LocalLights.push_back(Lamp);
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+    };
+    const auto ReadImage = [&TargetRenderer] {
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return Image;
+    };
+    DrawRoom(false, 0u);
+    DrawRoom(true, 0u);
+    const render::ImageRgba8 CapturedInPerspective = ReadImage();
+    DrawRoom(true, 1u);
+    const render::ImageRgba8 CapturedInOrthographic = ReadImage();
+    const double Difference = plana::test::MeanAbsoluteDifference(CapturedInPerspective, CapturedInOrthographic);
+    INFO("mean difference " << Difference * 255.0 << " of 255");
+    CHECK(Difference * 255.0 < 0.05);
+
+    TargetRenderer.Shutdown();
+}
+
 TEST_CASE("Probe resolution, texture anisotropy and cascade split change between frames", "[render][probes]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

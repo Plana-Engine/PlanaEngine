@@ -270,6 +270,7 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
+        FaceGlobals.CameraOrthographic = 0;
         FaceGlobals.VisualizationMode = 0;
         FaceGlobals.MaterialMipBias = 0.0f;
         FaceGlobals.LightSourceShare = 0.0f;
