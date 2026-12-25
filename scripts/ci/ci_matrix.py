@@ -55,7 +55,7 @@ def matrix(jobs: list[dict]) -> str:
 
 
 def main() -> int:
-    event = "merge_group" if sys.argv[1] == "pull_request" else sys.argv[1]
+    event = sys.argv[1]
     everything = event in ("workflow_dispatch", "schedule")
     before_merge = everything or event == "merge_group"
     after_merge = everything or event == "push"
