@@ -39,7 +39,8 @@ public:
         f64 NowSec
     );
     // Names this window after the file it has loaded and marks a prefab or an effect as open, while it stays loaded.
-    void ShowLoadedFile(runtime::Runtime& Engine);
+    // One that another window has open is closed here, which the error says.
+    [[nodiscard]] core::Result<void> ShowLoadedFile(runtime::Runtime& Engine);
 
 private:
     const EditorShell& Shell;
