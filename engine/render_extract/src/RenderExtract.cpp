@@ -1343,11 +1343,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
-    BlendPostProcessVolumes(Context, CameraPostProcess);
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     ExtractLights(Context, Exposure);
@@ -1357,9 +1357,9 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
+    Look.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+        .Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
