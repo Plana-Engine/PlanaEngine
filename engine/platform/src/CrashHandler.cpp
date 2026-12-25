@@ -549,7 +549,10 @@ void OnFatalSignal(i32 Signal) {
         pthread_sigmask(SIG_SETMASK, &NoSignals, nullptr);
         RelaunchAfterCrash();
 #if defined(PLANA_COVERAGE)
-        __gcov_dump();
+        // It uses the heap, which malloc keeps locked when it aborts.
+        if (Signal != SIGABRT || TerminateReason != nullptr) {
+            __gcov_dump();
+        }
 #endif
     }
     std::signal(Signal, SIG_DFL);
