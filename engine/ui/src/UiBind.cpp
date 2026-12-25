@@ -73,6 +73,7 @@ using BindWorld = world::SystemWorld<
         DrawingNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
+        UiRadialFillComponent,
         UiClipComponent,
         TextLayoutComponent>>;
 
@@ -261,6 +262,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
         case UiBindTarget::TextVisibleRatio:
             return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
+        case UiBindTarget::RadialFraction:
+            return FieldRule<UiRadialFillComponent, &UiRadialFillComponent::Fraction>(&IsNumber);
     }
     std::unreachable();
 }

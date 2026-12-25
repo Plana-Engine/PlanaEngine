@@ -124,8 +124,7 @@
           "width": "60px"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -175,8 +174,7 @@
           "parent": "changes_save"
         },
         "Text": {
-          "key": "editor.changes.save",
-          "style": "editor_body"
+          "key": "editor.changes.save"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -218,8 +216,7 @@
           "parent": "changes_discard"
         },
         "Text": {
-          "key": "editor.changes.discard",
-          "style": "editor_body"
+          "key": "editor.changes.discard"
         },
         "TextLayout": {
           "line_break": "NoWrap"

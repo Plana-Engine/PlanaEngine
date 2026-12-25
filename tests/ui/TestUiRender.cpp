@@ -268,6 +268,73 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
     Engine.Shutdown();
 }
 
+TEST_CASE("UI looks: a gradient, a gauge swept like a clock and outlined letters", "[ui][render]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-looks", "", 480, 270);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI looks");
+    }
+    test::TurnOffAntiAliasingForGolden(Engine);
+    ui::UiWorld* Ui = Engine.TryGetUi();
+    REQUIRE(Ui != nullptr);
+    world::World& Entities = Ui->GetWorld();
+    ui::UiStringTable Table;
+    Table.Strings["label"_id] = "ㅡ";
+    Entities.SetResource(std::move(Table));
+    constexpr core::Vec4 Red{1.0f, 0.0f, 0.0f, 1.0f};
+    constexpr core::Vec4 Green{0.0f, 1.0f, 0.0f, 1.0f};
+    constexpr core::Vec4 Blue{0.0f, 0.0f, 1.0f, 1.0f};
+    HudBuilder Builder{.Entities = Entities, .Colored = {}};
+    ui::NodeComponent Root{};
+    Root.Width = ui::UiLength::Percent(100.0f);
+    Root.Height = ui::UiLength::Percent(100.0f);
+    const world::EntityId Screen = Builder.Add(Root, {}, Blue);
+    const auto Box = [](f32 Left) {
+        ui::NodeComponent Node{};
+        Node.PositionType = ui::UiPositionType::Absolute;
+        Node.Left = ui::UiLength::Px(Left);
+        Node.Top = ui::UiLength::Px(400.0f);
+        Node.Width = ui::UiLength::Px(400.0f);
+        Node.Height = ui::UiLength::Px(400.0f);
+        return Node;
+    };
+    const world::EntityId Fade = Builder.Add(Box(0.0f), Screen, Red);
+    const core::StringId FadeStyle = Entities.Get<ui::PanelComponent>(Fade).Style;
+    Entities.TryGetResource<ui::UiStyles>()->PanelStyles.at(FadeStyle).BackgroundEndColor = Green;
+    const world::EntityId Gauge = Builder.Add(Box(640.0f), Screen, Red);
+    Entities.AddOrReplace<ui::UiRadialFillComponent>(Gauge, ui::UiRadialFillComponent{.Fraction = 0.25f});
+    const world::EntityId Label = Builder.Add(Box(1280.0f), Screen, std::nullopt);
+    const core::StringId Outlined = test::AddTextStyle(
+        *Ui,
+        "outlined",
+        ui::UiTextStyle{.SizePixels = 400.0f, .Color = Red, .OutlineColor = Green, .OutlinePixels = 40.0f}
+    );
+    Entities.AddOrReplace<ui::TextComponent>(Label, ui::TextComponent{.Key = "label"_id, .Style = Outlined});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    render::ImageRgba8 Frame{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Frame, true));
+
+    const std::array<u8, 4> FadeTop = PixelAt(Frame, 50, 101);
+    const std::array<u8, 4> FadeBottom = PixelAt(Frame, 50, 198);
+    CHECK(FadeTop[0] > FadeTop[1] + 150u);
+    CHECK(FadeBottom[1] > FadeBottom[0] + 150u);
+    CHECK(IsNearColor(PixelAt(Frame, 235, 125), Red));
+    CHECK(IsNearColor(PixelAt(Frame, 185, 125), Blue));
+    CHECK(IsNearColor(PixelAt(Frame, 235, 175), Blue));
+    u32 LetterPixels = 0;
+    u32 OutlinePixels = 0;
+    for (u32 Y = 100; Y < 200; ++Y) {
+        const auto Pixel = PixelAt(Frame, 370, Y);
+        LetterPixels += IsNearColor(Pixel, Red) ? 1u : 0u;
+        OutlinePixels += IsNearColor(Pixel, Green) ? 1u : 0u;
+    }
+    CHECK(LetterPixels > 3u);
+    CHECK(OutlinePixels >= 16u);
+    CHECK(OutlinePixels <= 22u);
+    Engine.Shutdown();
+}
+
 namespace {
 
 asset::TextureLease RegisterImage(runtime::Runtime& Engine, std::string_view Key, u32 Size, auto&& Paint) {

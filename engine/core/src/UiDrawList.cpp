@@ -223,6 +223,7 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
             .Scissor = Options.Scissor.value_or(UiScissor{.Width = DisplayWidth, .Height = DisplayHeight}),
             .BindlessTextureIndex = Options.BindlessTextureIndex,
             .Kind = UiShapeKind::SdfText,
+            .TextGrowPixels = Options.GrowPixels,
         }
     );
 }

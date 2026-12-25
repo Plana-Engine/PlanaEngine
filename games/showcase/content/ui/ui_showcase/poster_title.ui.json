@@ -281,8 +281,7 @@
           "parent": "continue"
         },
         "Text": {
-          "key": "poster_title.continue_text",
-          "style": "poster_menu"
+          "key": "poster_title.continue_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -322,8 +321,7 @@
           "parent": "new"
         },
         "Text": {
-          "key": "poster_title.new_text",
-          "style": "poster_menu"
+          "key": "poster_title.new_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -363,8 +361,7 @@
           "parent": "quit"
         },
         "Text": {
-          "key": "poster_title.quit_text",
-          "style": "poster_menu"
+          "key": "poster_title.quit_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
