@@ -42,13 +42,14 @@ blocks('engine/render/src/ShaderLoaderSlang.cpp',lambda o,t:t)
 p='engine/render/src/ShaderLoaderSlang.cpp'; s=rd(p); k='{"FragmentMain", "FragmentMainTransparent"}'; assert s.count(k)==1; wr(p,s.replace(k,'CustomSurfaceEntryPoints'))
 p='tests/render/TestShaderCooking.cpp'; s=rd(p); k='    constexpr std::array<std::string_view, 2> EntryPoints{"FragmentMain", "FragmentMainTransparent"};\n'
 if k in s: s=s.replace(k,'').replace('for (const std::string_view EntryPoint : EntryPoints)','for (const std::string_view EntryPoint : plana::render::CustomSurfaceEntryPoints)')
+s=s.replace('    CHECK(CountFiles(Output / "custom", ".spv") == (Packaged.size() + EngineShaders) * EntryPoints.size());\n','    CHECK(\n        CountFiles(Output / "custom", ".spv") ==\n        (Packaged.size() + EngineShaders) * plana::render::CustomSurfaceEntryPoints.size()\n    );\n')
 wr(p,s)
 blocks('tools/cooker/src/GltfMeshCooker.cpp',lambda o,t:t+'    EmissionSum Emission;\n')
 p='tools/cooker/src/GltfCookJob.h'; s=rd(p)
-wr(p,B.sub(lambda m: m[1][m[1].index('// The emission of a mesh'):]+m[2] if 'EmissionSum' in m[1] else m[0],s))
+wr(p,B.sub(lambda m: m[1][m[1].index('// The emission of a mesh'):]+'};\n\n'+m[2] if 'EmissionSum' in m[1] else m[0],s))
 # One test of #1141 before A's first one.
 p='tests/render/TestCustomSurfaceShader.cpp'; o=git(OURS,p); t=git(THEIRS,p)
 a=t.index('TEST_CASE("Occlusion culling keeps what shows'); b=t.index('\n}\n',a)+3
 k=o.index('TEST_CASE(\n    "Reflections see the roughness'); inc=lambda s:set(re.findall(r'^#include .*$',s,re.M))
-print('  includes only in theirs:',inc(t)-inc(o)); wr(p,o[:k]+t[a:b]+'\n'+o[k:])
+print('  includes only in theirs:',inc(t)-inc(o)); wr(p,(o[:k]+t[a:b]+'\n'+o[k:]).replace('core::MaterialPath(std::string("game://materials/") + Name)','core::MaterialPath::InGame(std::string("materials/") + Name)'))
 print('by hand:',left)

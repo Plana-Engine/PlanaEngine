@@ -619,3 +619,19 @@ GPU of A alone in its own alley, 3 runs: night 5.93 to 6.03, day 3.53 ms (`scrat
 ## CI findings of A (fixed locally, not pushed)
 - ff6afcbb6: clang-tidy unchecked optional in TestScreenReflections.cpp ("Thin rough bars"). It does not know Catch's REQUIRE: use
   `test::ValueOf(...)`, also for tests of B and D. The other tests of A are fine by reading.
+
+## Trial merge with #1141 (head 64c3dc6f), 17:20 KST
+`res1141.py` resolves all seven files, incl. the two test fixes the build asked for (`MaterialPath::InGame`, `CustomSurfaceEntryPoints.size()`).
+Local commit a5eca8fed on `tmp-trial` (worktree lightbase, detached; NEVER push, it holds another PR). Windows debug builds.
+After "#1141 is in main": merge origin/main into `claude/graphics-lighting`, run the script, compare with `git diff tmp-trial`, push once.
+
+## Dark blocks between the balls of lookdev_day (round 41, open)
+Cause, measured: the ambient occlusion takes 2 directions x 4 steps per pixel, and the noise repeats every 4x4 pixels, so all of a block
+misses or meets a ball together. The rough dark pedestal shows mostly probe specular, which `ComputeSpecularOcclusion` cuts by that value.
+With 32 directions it is smooth. Shadow, GI and TAA are not the cause; with reflections High it does not show.
+Same cost, no gain (rmse to 32 directions in the shade 12.4 now): golden-ratio frames, stratified directions, XeGTAO's Hilbert R2 noise
+(9.3, but cloudy patches). 4 directions: a quarter of the error of the picture (0.65 to 0.21). Next: measure its GPU time. It moves goldens.
+
+## For B
+Small commit with a test: `CameraOrthographic = 0` in `UploadReflectionProbeFaceGlobals` (captures under an orthographic camera).
+Test: capture under a perspective camera, switch to an orthographic one, picture; recapture, picture; both the same.
