@@ -764,15 +764,15 @@
       "max_particles": 52,
       "spawn": {
         "burst_count": 28,
-        "delay_sec": 0.31
+        "delay_sec": 0.24000000000000002
       },
       "init": [
         {
           "type": "Lifetime",
           "sec": {
             "random": [
-              0.35,
-              0.8
+              0.18,
+              0.42
             ]
           }
         },
@@ -922,9 +922,9 @@
     },
     {
       "name": "jet",
-      "max_particles": 96,
+      "max_particles": 44,
       "spawn": {
-        "burst_count": 57,
+        "burst_count": 44,
         "delay_sec": 0.2
       },
       "init": [
@@ -955,8 +955,8 @@
           "type": "Size",
           "m": {
             "random": [
-              2.0,
-              3.6
+              1.5,
+              2.9
             ]
           }
         },
@@ -965,16 +965,16 @@
           "color": {
             "random": [
               [
-                0.42,
-                0.43,
-                0.47,
-                0.5
+                0.34,
+                0.35,
+                0.39,
+                0.55
               ],
               [
-                0.7,
-                0.71,
-                0.74,
-                0.82
+                0.56,
+                0.57,
+                0.6,
+                0.85
               ]
             ]
           }
@@ -1023,8 +1023,178 @@
         },
         {
           "type": "Turbulence",
-          "strength_mps2": 4,
-          "scale_m": 2
+          "strength_mps2": 9.0,
+          "scale_m": 1.1
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.35
+              ],
+              [
+                0.2,
+                1.1
+              ],
+              [
+                1,
+                2.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.05,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.35,
+                [
+                  1,
+                  1,
+                  1,
+                  0.65
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "shell",
+      "max_particles": 40,
+      "spawn": {
+        "burst_count": 40,
+        "delay_sec": 0.23
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.0,
+              2.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.3
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 78,
+          "speed_mps": {
+            "random": [
+              7,
+              27
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              1.0,
+              2.3
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.24,
+                0.24,
+                0.27,
+                0.45
+              ],
+              [
+                0.4,
+                0.4,
+                0.44,
+                0.7
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              -24,
+              24
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -7,
+              7
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 1,
+        "texture": "engine://particles/textures/arcane_dust_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -1.6,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 3.4
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 9.0,
+          "scale_m": 1.1
         },
         {
           "type": "SizeOverLife",
@@ -1135,16 +1305,16 @@
           "color": {
             "random": [
               [
-                0.4,
-                0.41,
-                0.46,
-                0.1
+                0.34,
+                0.35,
+                0.39,
+                0.18
               ],
               [
-                0.6,
+                0.56,
+                0.57,
                 0.61,
-                0.65,
-                0.22
+                0.34
               ]
             ]
           }
@@ -2039,11 +2209,11 @@
     },
     {
       "name": "late_51",
-      "max_particles": 30,
+      "max_particles": 16,
       "spawn": {
-        "rate_per_sec": 20,
-        "duration_sec": 1.15,
-        "delay_sec": 0.55
+        "rate_per_sec": 40,
+        "duration_sec": 0.35,
+        "delay_sec": 0.34
       },
       "init": [
         {
@@ -2073,8 +2243,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.16,
-              0.62
+              0.12,
+              0.8
             ]
           }
         },
@@ -2130,11 +2300,11 @@
     },
     {
       "name": "late_39",
-      "max_particles": 30,
+      "max_particles": 16,
       "spawn": {
-        "rate_per_sec": 20,
-        "duration_sec": 1.15,
-        "delay_sec": 0.55
+        "rate_per_sec": 40,
+        "duration_sec": 0.35,
+        "delay_sec": 0.34
       },
       "init": [
         {
@@ -2164,8 +2334,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.16,
-              0.62
+              0.12,
+              0.8
             ]
           }
         },
@@ -2221,11 +2391,11 @@
     },
     {
       "name": "late_30",
-      "max_particles": 30,
+      "max_particles": 16,
       "spawn": {
-        "rate_per_sec": 20,
-        "duration_sec": 1.15,
-        "delay_sec": 0.55
+        "rate_per_sec": 40,
+        "duration_sec": 0.35,
+        "delay_sec": 0.34
       },
       "init": [
         {
@@ -2255,8 +2425,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.16,
-              0.62
+              0.12,
+              0.8
             ]
           }
         },
@@ -2312,11 +2482,11 @@
     },
     {
       "name": "late_grit",
-      "max_particles": 120,
+      "max_particles": 80,
       "spawn": {
-        "rate_per_sec": 80,
-        "duration_sec": 1.4,
-        "delay_sec": 0.5
+        "rate_per_sec": 170,
+        "duration_sec": 0.45,
+        "delay_sec": 0.34
       },
       "init": [
         {
@@ -2446,16 +2616,16 @@
           "color": {
             "random": [
               [
-                0.3,
-                0.32,
-                0.37,
-                0.16
+                0.26,
+                0.27,
+                0.31,
+                0.28
               ],
               [
-                0.48,
-                0.49,
-                0.54,
-                0.3
+                0.46,
+                0.47,
+                0.51,
+                0.5
               ]
             ]
           }
@@ -2492,7 +2662,7 @@
           "type": "Acceleration",
           "mps2": [
             0,
-            -0.45,
+            -1.5,
             0
           ]
         },
@@ -2502,8 +2672,8 @@
         },
         {
           "type": "Turbulence",
-          "strength_mps2": 1.2,
-          "scale_m": 2.0
+          "strength_mps2": 3.5,
+          "scale_m": 1.3
         },
         {
           "type": "SizeOverLife",
