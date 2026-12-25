@@ -129,6 +129,11 @@ struct Stage {
         std::string_view ContentRoot = {},
         asset::AnimationAssetData Clip = MakeStageClip()
     ) {
+        std::filesystem::copy(
+            test::GetTestGameContentDirectory() / "audio",
+            GameRoot.Path / "audio",
+            std::filesystem::copy_options::recursive
+        );
         WriteSequence(StagePath, SequenceText);
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sequence-test");
         Config.GameContentRootDirectory = GameRoot.Path.generic_string();
@@ -293,7 +298,7 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
             {"time_sec": 1.0, "position": [5, 1, 0]}]},
         {"name": "Monster", "type": "Animation", "clip": "game://animations/roar"},
         {"name": "Sun", "type": "Light", "clip": "engine://motions/sun"},
-        {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": 0.5}]})");
+        {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": 0.5}]})");
     REQUIRE(Parsed);
     CHECK(Parsed->LockPlayerInput);
     CHECK_FALSE(Parsed->HoldAtEnd);
@@ -305,7 +310,7 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CHECK((Parsed->Tracks[0].Keys[0].Rotation * core::Axis::Forward).x == Catch::Approx(-1.0f).margin(1e-5f));
     CHECK(Parsed->Tracks[1].Name == "Monster"_id);
     CHECK(Parsed->Tracks[1].Clip.GetPath() == "game://animations/roar");
-    CHECK(Parsed->Tracks[3].Sound.GetPath() == "engine://audio/test_tone.wav");
+    CHECK(Parsed->Tracks[3].Sound.GetPath() == "game://audio/test_tone.wav");
     CHECK(Parsed->Tracks[3].OffsetSec == 0.5f);
     CHECK_FALSE(Parsed->Tracks[3].SoundCategory.has_value());
 
@@ -317,6 +322,10 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CheckRefused(R"({"type": "Animation", "clip": "engine://a"})", "name: names the entity");
     CheckRefused(R"({"name": "A", "type": "Animation"})", "has a clip and no keys");
     CheckRefused(R"({"type": "Audio"})", "has a sound");
+    CheckRefused(
+        R"({"name": "L", "type": "Light", "clip": "engine://a", "preview_prefab": "game://prefabs/b.prefab.json"})",
+        "only an Animation track has a preview_prefab"
+    );
     CheckRefused(R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound": "engine://b"})", "only an Audio");
     CheckRefused(
         R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound_category": "Ui"})",
@@ -488,7 +497,7 @@ TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequ
 
 TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav"})"));
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav"})"));
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     REQUIRE(S.GetRun().AudioReady);
     const auto MusicState = [&S]() {
@@ -515,7 +524,7 @@ TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence
 
 TEST_CASE("A paused game holds the music with its sequence and plays on in time", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav"})"));
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav"})"));
     world::World& World = S.Engine.GetWorld();
     REQUIRE(gameplay::SetGameStates(World, {"Playing"_id}, "Playing"_id));
     REQUIRE(gameplay::SetPauseStates(World, {"Menu"_id}));
@@ -549,7 +558,7 @@ TEST_CASE("Sequence music given as a manifest key plays the cooked stream", "[ru
     const test::ScopedTemporaryDirectory TemporaryContent("plana_sequence_music");
     std::filesystem::create_directories(TemporaryContent.Path / "cooked");
     const core::Result<cooker::AudioCookSummary> Cooked = cooker::CookAudioFile(
-        (test::GetContentDirectory() / "audio" / "test_tone.wav").string(),
+        (test::GetTestGameContentDirectory() / "audio" / "test_tone.wav").string(),
         (TemporaryContent.Path / "cooked").string()
     );
     if (!Cooked) {
@@ -633,7 +642,7 @@ TEST_CASE("A sequence whose clip cannot load still ends and gives the input back
 
 TEST_CASE("Sequence music with a negative offset starts that much later", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": -0.5})"));
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": -0.5})"));
     const auto Cursor = [&S]() {
         const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.Size() == 1u);
@@ -745,6 +754,15 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
 
     test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
+
+    // A seek while the simulation is paused holds as well.
+    S.Engine.SetSimulationPaused(true);
+    S.Play(3.0f, true);
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+    CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
+    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
+    CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
+    S.Engine.SetSimulationPaused(false);
 
     World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
@@ -937,6 +955,32 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     REQUIRE(SendPlay(std::nullopt, false).Contains("result"));
     REQUIRE(S.Engine.StepFrames(6) == 6ULL);
     CHECK(S.GetRun().TimeSec == Catch::Approx(3.1f).margin(1e-5f));
+}
+
+TEST_CASE("A sequence file written after it was first asked for plays", "[runtime][sequence][hotreload]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Root("plana_sequence_late_file");
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sequence-late-file");
+    Config.GameContentRootDirectory = Root.Path.generic_string();
+    Config.EnableHotReload = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Player = World.Spawn("Cutscene");
+    World.AddOrReplace<world::TransformComponent>(Player);
+    auto& Sequence = World.AddOrReplace<world::SequencePlayerComponent>(Player);
+    Sequence.Sequence = core::SequencePath("game://sequences/late.sequence.json");
+    Sequence.PlayOnStart = true;
+    REQUIRE(Engine.StepFrames(3) == 3u);
+
+    std::filesystem::create_directories(Root.Path / "sequences");
+    std::ofstream(Root.Path / "sequences" / "late.sequence.json") << R"({"schema_version": 1, "tracks": [
+        {"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0, "position": [0, 1, 0]}, {"time_sec": 5, "position": [0, 2, 0]}]}]})";
+    REQUIRE(Engine.StepFrames(30) == 30u);
+    const auto* Run = World.TryGet<world::SequencePlayerRuntimeComponent>(Player);
+    REQUIRE(Run != nullptr);
+    CHECK(Run->Started);
 }
 
 TEST_CASE("A cutscene goes on and gives the view back after a rebuild or a Fast Restart", "[runtime][sequence]") {

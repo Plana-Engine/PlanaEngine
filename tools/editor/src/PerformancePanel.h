@@ -9,11 +9,9 @@
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
-namespace plana::runtime {
-class Runtime;
-}
-
 namespace plana::editor {
+
+struct EditorContext;
 
 // One bar of the Profiler frame graph: its height in the graph ("40%") and its panel style.
 struct EditorBarItem {
@@ -37,18 +35,21 @@ struct EditorProfilerResource {
 // agent tool perf_inspect (runtime::FrameHistory, the system timings), so a person and an agent see the same numbers.
 class PerformancePanel {
 public:
+    explicit PerformancePanel(EditorContext& InEditor)
+        : Editor(InEditor) {}
+
     [[nodiscard]] static ShellPanel DescribePanel();
 
     static constexpr f32 MinBarPitchPixels = 4.0f;
     static constexpr usize MaxBarCount = 120;
 
-    // Rewrites the page's graph bars (at most what GraphWidthPixels fits, or MaxBarCount before layout) and rows in
-    // State.
-    void Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorProfilerResource& State);
+    // Rewrites the page's graph bars (at most what GraphWidthPixels fits, or MaxBarCount before layout) and rows.
+    void Update(f32 GraphWidthPixels);
     // A clicked bar picks its frame; the page's button shows the slowest frame again.
     void RunAction(const ui::UiRequestedAction& Action);
 
 private:
+    EditorContext& Editor;
     // FrameSample::FrameIndex of the frame picked in the graph; 0 shows the slowest recent frame.
     u64 PickedFrame = 0;
     // The frame each bar of the graph shows, as last written.

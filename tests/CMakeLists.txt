@@ -41,8 +41,7 @@ function(plana_configure_test_sources TARGET)
             $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>
             PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
             PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
-            PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
-            PLANA_TEST_PLAYER_INPUT_GAME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/support/player_input_game"
+            PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
             PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
@@ -96,6 +95,7 @@ plana_configure_test_sources(plana_tests_objects ${PLANA_TEST_GAMES})
 add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
+plana_record_build(plana_tests plana_tests)
 
 add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
 
@@ -144,6 +144,7 @@ if(PLANA_GAME_MODULE_DLL)
         ${PLANA_GP_module_target} "${PLANA_GP_module_header}" "${PLANA_GP_module_class}")
     target_compile_definitions(plana_game_library_tests PRIVATE
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
+        PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
         PLANA_TEST_GAME_LIBRARY="$<TARGET_FILE_NAME:plana_game_library_tests_game>"
     )
     # Run as one CTest test: discovery would start the program while its DLL is still being built.

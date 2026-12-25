@@ -9,6 +9,7 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/particles/ParticleEffect.h"
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
@@ -36,7 +37,7 @@ constexpr core::Degrees SunPitch{-44.6f};
 
 void SpawnPreviewCamera(
     world::Commands& Commands,
-    const char* Prefab,
+    const core::PrefabPath& Prefab,
     const EntityBounds& Subject,
     const core::DVec3& Side
 ) {
@@ -48,7 +49,7 @@ void SpawnPreviewCamera(
         &world::ProjectionComponent::FarPlaneM,
         static_cast<f32>(std::max(MinFarPlaneM, Subject.GetRadiusM() * FarPlanePerRadius))
     );
-    Commands.SpawnPrefab(core::PrefabPath(Prefab), std::move(Camera));
+    Commands.SpawnPrefab(Prefab, std::move(Camera));
 }
 
 [[nodiscard]] f32 GetLargestScale(const particles::ParticleCurve& Curve) {
@@ -131,7 +132,7 @@ void SpawnPreviewStage(world::World& TargetWorld, const EntityBounds& Subject) {
 
     SpawnPreviewCamera(
         Commands,
-        "engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json",
+        core::PrefabPath("engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"),
         Subject,
         CameraSide
     );
@@ -153,15 +154,13 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
     const bool Night = GivesLight(Effect);
     world::Commands& Commands = TargetWorld.GetCommands();
     Commands.SpawnPrefab(
-        core::PrefabPath(
-            Night ? "engine://editor/prefabs/particle_preview/night_stage.prefab.json"
-                  : "engine://editor/prefabs/particle_preview/day_stage.prefab.json"
-        )
+        Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_stage.prefab.json")
+              : core::PrefabPath("engine://editor/prefabs/particle_preview/day_stage.prefab.json")
     );
     SpawnPreviewCamera(
         Commands,
-        Night ? "engine://editor/prefabs/particle_preview/night_camera.prefab.json"
-              : "engine://editor/prefabs/particle_preview/day_camera.prefab.json",
+        Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_camera.prefab.json")
+              : core::PrefabPath("engine://editor/prefabs/particle_preview/day_camera.prefab.json"),
         Subject,
         ParticleCameraSide
     );
@@ -169,7 +168,10 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
         .Position = core::WorldPosition64(0.0, HeightM, 0.0),
         .Rotation = glm::angleAxis(core::ToRadians(core::Degrees{90.0f}).Value, core::Axis::Right),
     };
-    Playing.SetRootField(&world::ParticleEffectComponent::EffectPath, core::ParticleEffectPath(Effect.Path));
+    Playing.SetRootField(
+        &world::ParticleEffectComponent::EffectPath,
+        core::ParticleEffectPath(core::PathText{Effect.Path})
+    );
     Playing.SetRootField(
         &world::ParticleEffectComponent::Playback,
         PlaysOnce(Effect) ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous

@@ -43,6 +43,7 @@ add_library(plana_cooker_lib STATIC
     src/StbImageUsage.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
+    src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
     src/WaterFlowCooker.cpp
@@ -211,4 +212,14 @@ add_custom_target(plana_cook_default_assets ALL DEPENDS ${_plana_stamps})
 # The engine opens these assets, so building it alone (scripts/dev/launcher.ps1) cooks the changed ones too.
 if(TARGET plana_cli)
     add_dependencies(plana_cli plana_cook_default_assets)
+endif()
+if(NOT PLANA_SHIPPING)
+    add_custom_target(plana_check_engine_names ALL
+        COMMAND $<TARGET_FILE:plana_cooker>
+            --check-engine "${CMAKE_SOURCE_DIR}/engine"
+            --input "${CMAKE_SOURCE_DIR}/content"
+        COMMENT "Checking the cooked engine assets that engine code names"
+        VERBATIM
+    )
+    add_dependencies(plana_check_engine_names plana_cooker plana_cook_default_assets)
 endif()

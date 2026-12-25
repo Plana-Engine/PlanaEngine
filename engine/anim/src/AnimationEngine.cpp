@@ -100,10 +100,11 @@ bool ApplyTickRequests(
             }
         }
         const bool DriveSent = Sent != Requests.Drives.end();
-        if (Advancing) {
+        // A paused tick keeps the last drive, so the frames drawn until the next tick show the same pose.
+        if (Advancing || DriveSent) {
             Run.ExternalDriveApplied = DriveSent;
         }
-        ExternalDrive = DriveSent || Run.ExternalDriveApplied;
+        ExternalDrive = Run.ExternalDriveApplied;
 
         if (const auto Action = Requests.Actions.find(Entity);
             Action != Requests.Actions.end() && CanPlayAction(Graph, GraphPlayer, Action->second)) {
@@ -748,6 +749,7 @@ struct AnimationEngine::ImplState {
         BindPoseSettings(TargetWorld, Item);
         if (Transform != nullptr) {
             Item.EntityWorldPosition = Transform->Position;
+            Item.PositionOnGround = Transform->Position.Translated(-Item.Input->GroundTravelM);
             Item.EntityWorldRotation = Transform->Rotation;
             Item.EntityWorldScale = Transform->Scale;
             Item.EntityTeleportSerial = Transform->TeleportSerial;

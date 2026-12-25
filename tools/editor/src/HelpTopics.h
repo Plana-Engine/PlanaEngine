@@ -8,7 +8,8 @@
 
 namespace plana::editor {
 
-inline constexpr std::string_view HelpFile = "engine://editor/ui/help.md";
+// The engine help in one of EditorShell::Languages.
+[[nodiscard]] std::string GetHelpFile(std::string_view Language);
 
 struct HelpLine {
     enum class Kind : u8 {
@@ -29,7 +30,7 @@ struct HelpTopic {
 // empty one are one paragraph.
 [[nodiscard]] std::vector<HelpTopic> ParseHelpTopics(std::string_view Markdown);
 
-// Text with every {keys:save_scene} (EditorShortcut::Name) replaced by the key that row has now.
-[[nodiscard]] std::string FillHelpKeys(std::string_view Text, const EditorKeymap& Keys);
+// Text with every {keys:save_scene} (EditorShortcut::Name) replaced by the key that row has now, or NoKey.
+[[nodiscard]] std::string FillHelpKeys(std::string_view Text, const EditorKeymap& Keys, std::string_view NoKey);
 
 }  // namespace plana::editor

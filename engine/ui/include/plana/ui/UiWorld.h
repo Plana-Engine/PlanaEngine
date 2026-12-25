@@ -57,6 +57,8 @@ namespace plana::ui {
 
 using UiScheduler = world::BasicSystemScheduler<UiStage>;
 
+struct UiTextArgs;
+
 struct UiTime {
     static constexpr std::string_view ResourceName = "UiTime";
 
@@ -353,6 +355,8 @@ public:
     void SetGameWorld(const world::World* Game) noexcept;
     [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
     void SetPseudoLocalized(bool PseudoLocalized);
+    // The text a node with this key and these arguments shows; the key itself when no string table has it.
+    [[nodiscard]] std::string GetText(core::StringId Key, const UiTextArgs& Args) const;
 
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
 

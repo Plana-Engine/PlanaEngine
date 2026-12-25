@@ -109,7 +109,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
-| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
+| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `audio`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
 | `plana::launcher_lib` | Installs and updates released engines | `core`, `platform` |
 | `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
@@ -339,7 +339,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   저장 안 된 값이 있으면 디스크에서 바뀐 파일로 덮지 않고, 저장도 그 파일을 덮어쓰지 않습니다.
 - **짧은 녹화** (`render_record`): 뷰포트에 보이는 그림을 고정 간격으로 녹화해 시간별 그림 한 장과 MP4를 만들고, Editor의 녹화 버튼과 에이전트가 같은 녹화기를 씁니다.
   프레임은 ffmpeg의 표준 입력으로 바로 보내고, 창에서는 실제 시간보다 빨리 가지 않아 사람이 플레이하면서 녹화할 수 있습니다.
-  30초까지이고 소리는 담지 않습니다.
+  30초까지이고, 게임 소리는 영상에 담기며 듣지 못하는 AI를 위해 크기, 좌우, 음역이 숫자로도 나옵니다.
   MP4와 그림 파일에는 캡처 PNG와 같은 재현 정보에 더해 0.1초 간격의 카메라·게임 시간·프레임 시간·움직인 엔티티의 위치, 입력, 로그, 리플레이가 들어 있습니다.
   영상만 받은 에이전트는 `capture_read`의 `at_sec`로 문제가 난 순간을 읽고, `replay_play`로 같은 플레이를 다시 돌린 뒤 `sim_rewind`로 그 순간의 모든 상태를 봅니다.
 - **비정상 종료 뒤 복구** (`scene_recover`): Editor는 저장 안 된 편집(씬, tuning, 머티리얼, 파티클)을 AI Chat 상태 폴더의 파일에 최대 1초 간격으로 베껴 두고 정상 종료할 때 지웁니다.
@@ -351,6 +351,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **난수 시드**: 사람이 창이나 Editor에서 하는 플레이는 시작할 때마다(Editor는 Stop마다) 새 시드를 뽑고, 에이전트·스크립트·headless 실행은 고정 시드를 써서 고치기 전후를 비교할 수 있습니다.
   프로젝트 설정에는 두지 않습니다: 개발 중에 고정한 값이 그대로 배포되기 쉽습니다.
   시드는 로그, 캡처 메타데이터, 크래시 리포트, 리플레이에 남고 `--seed`로 다시 씁니다.
+- **컷신 미리 보기** (`sequence_preview`): 편집 중에 게임을 시작하지 않고 `.sequence.json`의 한 순간을 보여 줍니다.
+  시뮬레이션은 멈춘 채로 두고, 재생할 때도 시퀀스의 시계·소리·애니메이션만 움직입니다(`FixedTime::PreviewsSequence`).
+  컷신이 움직인 값은 따로 되돌리지 않고 Stop과 같은 길로 씬을 다시 불러와 버리므로, 저장에도 이어지는 플레이에도 남지 않습니다.
+  게임이 플레이 중에 만들어 연결하는 대상은 트랙의 `preview_prefab`이 대신 보여 줍니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 기록한 입력을 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
   리플레이는 씬 시작부터, 되감기는 플레이 중 게임 시간 몇 초마다 메모리에 남긴 키프레임 중 목표 직전 것부터 돌리고, 맞는 키프레임이 없거나 복원이 거절되면 씬 시작부터 돌립니다.
@@ -362,9 +366,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
-- **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **엔진 도움말**: 내용은 [help.md](../content/editor/ui/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
+  컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
@@ -396,7 +402,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplashComponent`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
-- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
+- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.

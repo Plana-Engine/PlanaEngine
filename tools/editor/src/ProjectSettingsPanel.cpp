@@ -37,18 +37,19 @@ namespace {
 
 // The engine's tunings in the order Project Settings lists them; the game's own come after them.
 struct EngineTuning {
+    // String key of its category.
     std::string_view Category;
     std::string_view Name;
 };
 constexpr std::array<EngineTuning, 8> EngineTunings = {{
-    {.Category = "Rendering", .Name = render_extract::RenderTuningParams::TuningName},
-    {.Category = "Input", .Name = platform::InputBindingsParams::TuningName},
-    {.Category = "Input", .Name = platform::InputPromptParams::TuningName},
-    {.Category = "Physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
-    {.Category = "Physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
-    {.Category = "Animation", .Name = anim::AnimationTuningParams::TuningName},
-    {.Category = "Animation", .Name = anim::SpringBoneTuningParams::TuningName},
-    {.Category = "Debug", .Name = world::DebugDrawParams::TuningName},
+    {.Category = "editor.project_category.rendering", .Name = render_extract::RenderTuningParams::TuningName},
+    {.Category = "editor.project_category.input", .Name = platform::InputBindingsParams::TuningName},
+    {.Category = "editor.project_category.input", .Name = platform::InputPromptParams::TuningName},
+    {.Category = "editor.project_category.physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
+    {.Category = "editor.project_category.physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
+    {.Category = "editor.project_category.animation", .Name = anim::AnimationTuningParams::TuningName},
+    {.Category = "editor.project_category.animation", .Name = anim::SpringBoneTuningParams::TuningName},
+    {.Category = "editor.project_category.debug", .Name = world::DebugDrawParams::TuningName},
 }};
 
 }  // namespace
@@ -85,26 +86,28 @@ void ProjectSettingsPanel::Update() {
     Rows = FieldRows{};
     const bool EveryCategory = !Search.empty() && SearchesEveryCategory;
     State.Categories.clear();
+    ShownCategories.clear();
     const auto AddTuning = [&](std::string_view Category, const world::TuningSlot& Slot) {
         const std::string Name(Slot.Name);
         const bool Picked = !EveryCategory && Category == PickedCategory;
-        if (State.Categories.empty() || State.Categories.back().Label != Category) {
+        if (ShownCategories.empty() || ShownCategories.back() != Category) {
+            ShownCategories.push_back(Category);
             State.Categories.push_back(
-                EditorReportItem{.Label = std::string(Category), .Style = Picked ? "editor_selected" : "row"}
+                EditorReportItem{.Label = Editor.Translate(Category), .Style = Picked ? "editor_selected" : "row"}
             );
         }
         if (!Picked && !EveryCategory) {
             return;
         }
-        const std::string Label = EveryCategory ? std::format("{}: {}", Category, Name) : Name;
+        const std::string Label = EveryCategory ? std::format("{}: {}", Editor.Translate(Category), Name) : Name;
         if (Name == platform::InputBindingsParams::TuningName) {
             if (Rows.AddHeader(Name, Label, Sections)) {
                 const auto& Bindings = World.GetTuning<platform::InputBindingsParams>();
-                AddInputBindingRows(Rows, Bindings, Sections, AddingKeyTo);
+                AddInputBindingRows(Rows, Bindings, Sections, AddingKeyTo, Editor.Shell);
             }
         } else if (Name == platform::InputPromptParams::TuningName) {
             if (Rows.AddHeader(Name, Label, Sections)) {
-                AddInputPromptRows(Rows, World.GetTuning<platform::InputPromptParams>(), Sections);
+                AddInputPromptRows(Rows, World.GetTuning<platform::InputPromptParams>(), Sections, Editor.Shell);
             }
         } else {
             const FieldSection Section{.Section = Name, .Label = Label, .Owner = Name};
@@ -115,7 +118,7 @@ void ProjectSettingsPanel::Update() {
                 FieldOwnerKind::Tuning,
                 Slot.Name,
                 FieldButton::Save,
-                std::format("Save {}", world::TuningConfigPath(Slot))
+                Editor.Translate("editor.project_settings.save", {{"file", world::TuningConfigPath(Slot)}})
             );
         }
     };
@@ -126,7 +129,7 @@ void ProjectSettingsPanel::Update() {
     }
     for (const world::TuningSlot& Slot : Slots) {
         if (!std::ranges::contains(EngineTunings, Slot.Name, &EngineTuning::Name)) {
-            AddTuning("Game", Slot);
+            AddTuning("editor.project_category.game", Slot);
         }
     }
     Rows.KeepMatching(Search);
@@ -135,17 +138,16 @@ void ProjectSettingsPanel::Update() {
 }
 
 void ProjectSettingsPanel::RunAction(const ui::UiRequestedAction& Action) {
-    const std::vector<EditorReportItem>& Categories =
-        Editor.Shell.GetResource<EditorProjectSettingsResource>().Categories;
     if (Action.Action == "editor.project_search"_id) {
         SearchesEveryCategory = true;
         Search = Action.Text;
         Sections.ShowAll = !Search.empty();
     } else if (
-        Action.Action == "editor.project_category"_id && Action.Item.has_value() && *Action.Item < Categories.size()
+        Action.Action == "editor.project_category"_id && Action.Item.has_value() &&
+        *Action.Item < ShownCategories.size()
     ) {
         SearchesEveryCategory = false;
-        PickedCategory = Categories[*Action.Item].Label;
+        PickedCategory = ShownCategories[*Action.Item];
     } else {
         return;
     }
@@ -165,8 +167,8 @@ void ProjectSettingsPanel::FlipSection(const std::string& Name) {
 void ProjectSettingsPanel::WaitForKey(const FieldRowSource& Row) {
     AddingKeyTo = AddingKeyTo == Row.Path ? std::nullopt : std::optional(Row.Path);
     Editor.StatusBanner = AddingKeyTo.has_value()
-        ? std::format("Press a key or gamepad button for '{}' (Esc cancels)", Row.Path.back())
-        : "";
+        ? Editor.Translate("editor.project_settings.press_key", {{"name", Row.Path.back()}})
+        : std::string();
     ShownTuningRevisions.clear();
 }
 

@@ -500,7 +500,8 @@
       "background_color": "editor_question"
     },
     "editor_timeline_span": {
-      "background_color": "editor_timeline_span"
+      "background_color": "editor_timeline_span",
+      "border_color": "editor_field"
     },
     "editor_tool": {
       "background_color": "editor_tool"
@@ -660,6 +661,11 @@
     },
     "editor_small": {
       "color": "editor_text_muted",
+      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "size_pixels": 11
+    },
+    "editor_small_bright": {
+      "color": "editor_text_bright",
       "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
       "size_pixels": 11
     },

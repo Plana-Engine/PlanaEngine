@@ -246,7 +246,7 @@ struct SolverHarness {
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.RandomSeed = 0x504C414E415F4D36ULL;
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
@@ -1578,7 +1578,7 @@ TEST_CASE(
     CHECK(Params.Wind.Strength == Catch::Approx(0.91f));
     CHECK(Params.Wind.Direction.z == Catch::Approx(1.0f));
     CHECK(Params.MaxTailSpeedMps == Catch::Approx(9.0f));
-    CHECK(Params.StiffnessScale == Catch::Approx(1.0f));
+    CHECK(Params.StiffnessScale == Catch::Approx(1.5f));
 
     {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);

@@ -20,6 +20,7 @@ const core::TypeDescriptor& EditorTimelineItem::DescribeType() {
             .Field("Left", &EditorTimelineItem::Left)
             .Field("Top", &EditorTimelineItem::Top)
             .Field("Width", &EditorTimelineItem::Width)
+            .Field("Icon", &EditorTimelineItem::Icon)
             .Field("Label", &EditorTimelineItem::Label)
             .Build();
     return Descriptor;
@@ -38,6 +39,8 @@ const core::TypeDescriptor& EditorTimelineResource::DescribeType() {
             .Field("Items", &EditorTimelineResource::Items)
             .Field("ScrollShown", &EditorTimelineResource::ScrollShown)
             .Field("Scroll", &EditorTimelineResource::Scroll)
+            .Field("CameraShown", &EditorTimelineResource::CameraShown)
+            .Field("CameraOn", &EditorTimelineResource::CameraOn)
             .Build();
     return Descriptor;
 }
@@ -51,6 +54,7 @@ ShellPanel TimelinePanel::DescribePanel() {
         "editor.timeline_play"_id,
         "editor.timeline_step_forward"_id,
         "editor.timeline_to_end"_id,
+        "editor.timeline_camera"_id,
     };
     return {
         .Screen = "engine://editor/ui/panels/timeline.ui.json",
@@ -108,7 +112,7 @@ void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 StartSec, f64 Win
     State.Items.clear();
     const f64 EndSec = StartSec + WindowSec;
     for (usize Row = 0; Row < Tracks.size(); ++Row) {
-        State.Tracks.push_back(EditorTimelineItem{.Label = Tracks[Row].Name});
+        State.Tracks.push_back(EditorTimelineItem{.Icon = Tracks[Row].Icon, .Label = Tracks[Row].Name});
         const std::string Top = std::format("{:.0f}px", (static_cast<f64>(Row) * TrackPitchPixels) + BlockInsetPixels);
         for (const TimelineItem& Item : Tracks[Row].Items) {
             if (Item.EndSec < StartSec || Item.StartSec > EndSec) {
@@ -170,6 +174,8 @@ void TimelinePanel::Update(const TimelineView& View, EditorTimelineResource& Sta
     State.Text = std::format("{:.2f} / {:.2f} s", ShownSec, View.LengthSec);
     State.Note = View.Note;
     State.PlayIcon = View.Playing ? "editor.icon.pause" : "editor.icon.play";
+    State.CameraShown = View.HasCamera;
+    State.CameraOn = CameraFollowed;
     const f64 ScrollRangeSec = View.LengthSec - WindowSec;
     State.ScrollShown = ScrollRangeSec > 0.0;
     State.Scroll = ScrollRangeSec > 0.0 ? static_cast<f32>(ViewStartSec / ScrollRangeSec) : 0.0f;
@@ -200,6 +206,10 @@ std::optional<TimelineRequest> TimelinePanel::RunAction(const ui::UiRequestedAct
     }
     if (Action.Action == "editor.timeline_scroll"_id) {
         ViewStartSec = ClampStart(static_cast<f64>(Action.Input) * (Shown.LengthSec - GetWindowSec()));
+        return std::nullopt;
+    }
+    if (Action.Action == "editor.timeline_camera"_id) {
+        CameraFollowed = !CameraFollowed;
         return std::nullopt;
     }
     for (const auto& [Name, Button] : Buttons) {

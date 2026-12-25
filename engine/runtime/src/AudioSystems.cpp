@@ -441,14 +441,16 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
         if (Listener != nullptr && Mix.Gain > 0.0f) {
             const bool Behind =
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
-            const f32 Before = Voice.Occlusion;
-            Voice.Occlusion = StepToward(Before, Behind ? 1.0f : 0.0f, OcclusionStep);
-            if (Voice.Occlusion > 0.0f || Before > 0.0f) {
-                const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
+            const f32 Target = Behind ? 1.0f : 0.0f;
+            const f32 Before = Voice.Occlusion.value_or(Target);
+            const f32 Now = StepToward(Before, Target, OcclusionStep);
+            Voice.Occlusion = Now;
+            if (Now > 0.0f || Before > 0.0f) {
+                const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Now);
                 Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
             }
         }
-        const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
+        const f32 OcclusionGain = 1.0f + (Voice.Occlusion.value_or(0.0f) * (Voice.OccludedGain - 1.0f));
         Audio.SetStreamMix(
             Voice.Stream,
             {.Gain = Mix.Gain * Voice.VolumeGain * OcclusionGain, .Direction = Mix.Direction}

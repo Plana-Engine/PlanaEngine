@@ -8,6 +8,9 @@
 #include <vector>
 
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/gameplay/Player.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
@@ -186,8 +189,8 @@ core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::S
 namespace {
 
 using StateTransitionWorld = world::SystemWorld<
-    world::Reads<GameStartComponent>,
-    world::Writes<GameStateResource>,
+    world::Reads<GameStartComponent, PlayerComponent>,
+    world::Writes<GameStateResource, physics::CharacterMoveInputComponent>,
     world::Sends<>,
     world::Takes<GameStateChangeRequest, GamePauseRequest>>;
 
@@ -207,6 +210,17 @@ void ChangePause(GameStateResource& State, core::StringId Next) {
     } else {
         EnterPause(State, Next);
     }
+}
+
+// The state that read the player's input may have ended with it, so nobody would let go of the stick for them. A state
+// that reads it too writes the input again before the next physics step.
+void StopPlayerCharacters(StateTransitionWorld& World) {
+    World.Each<PlayerComponent>([&World](world::EntityId, const PlayerComponent& Player) {
+        if (auto* const Move = World.TryGet<physics::CharacterMoveInputComponent>(World.Resolve(Player.Controlled))) {
+            Move->MoveInput = core::Vec2{0.0f, 0.0f};
+            Move->Crouch = false;
+        }
+    });
 }
 
 void TransitionGameState(StateTransitionWorld& World) {
@@ -238,6 +252,7 @@ void TransitionGameState(StateTransitionWorld& World) {
         EnterPause(*State, {});
         State->Exited = std::exchange(State->Current, Next);
         State->Entered = Next;
+        StopPlayerCharacters(World);
     }
     if (AskedPause.has_value()) {
         ChangePause(*State, AskedPause->Next);

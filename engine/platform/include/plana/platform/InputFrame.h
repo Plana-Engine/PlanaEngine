@@ -2,7 +2,9 @@
 
 #include <array>
 #include <bitset>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -206,6 +208,18 @@ struct GamepadFrame {
     }
 };
 
+struct TextEditKeyPress {
+    KeyCode Key = KeyCode::Count;
+    bool Shift = false;
+    bool Control = false;
+};
+
+struct TextInputFrame {
+    std::string Typed;
+    std::string Composition;
+    std::vector<TextEditKeyPress> Presses;
+};
+
 struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
@@ -225,6 +239,7 @@ struct InputFrame {
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
     bool LastGamepadUnplugged = false;
+    bool WindowFocused = true;
 
     KeySet KeysDown;
     KeySet KeysPressed;
@@ -236,6 +251,9 @@ struct InputFrame {
 
     bool QuitRequested = false;
     bool Injected = false;
+    // Typing an injected frame brings for the game's own UI. A person's typing comes from Platform::TakeTextInput,
+    // which the Editor reads first, so text sent to the game never lands in an Editor field.
+    TextInputFrame Text;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
         return KeysDown.Contains(Key);

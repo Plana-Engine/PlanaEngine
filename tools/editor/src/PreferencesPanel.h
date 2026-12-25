@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "FieldRows.h"
 #include "ShellPanel.h"
 #include "Shortcuts.h"
 #include "plana/core/Reflection.h"
@@ -34,15 +35,16 @@ struct EditorKeyItem {
 struct EditorPreferencesResource {
     static constexpr std::string_view ResourceName = "EditorPreferences";
 
-    // Editor Preferences: the key list and the line under it.
+    // Editor Preferences: its settings, the key list and the line under it.
     bool Shown = false;
+    std::vector<EditorFieldItem> PreferenceRows;
     std::vector<EditorKeyItem> KeyRows;
     std::string Note;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The Editor Preferences window: the key of every shortcut, kept in the person's preferences file.
+// The Editor Preferences window: the language and the key of every shortcut, kept in the person's preferences file.
 class PreferencesPanel {
 public:
     explicit PreferencesPanel(EditorContext& InEditor)
@@ -50,8 +52,9 @@ public:
 
     [[nodiscard]] static ShellPanel DescribePanel();
 
-    // The file that keeps the preferences; an empty path saves nothing.
-    void SetFile(std::filesystem::path InFile);
+    // InFile keeps the preferences; an empty path saves nothing. InOsLanguages are the person's system languages, best
+    // first, which the Editor follows until a language is picked.
+    void Start(std::filesystem::path InFile, std::vector<std::string> InOsLanguages);
     // Reads the file: at the start, and when a person comes back to this window, because another Editor may have
     // changed it.
     void Read();
@@ -70,9 +73,12 @@ public:
 private:
     void Save();
     void ChangeKey(usize Row, KeyChord Chord);
+    void ChangeLanguage(usize Option);
+    void ShowLanguage();
 
     EditorContext& Editor;
     std::filesystem::path File;
+    std::vector<std::string> OsLanguages;
     std::string Search;
     // The EditorShortcuts row of each shown line (nothing for a heading), and the row waiting for its new key.
     std::vector<std::optional<usize>> ShownKeyRows;

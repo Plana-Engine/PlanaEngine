@@ -26,7 +26,7 @@ struct EditorHelpResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The engine help window, read from HelpFile.
+// The engine help window, read from GetHelpFile.
 class HelpPanel {
 public:
     explicit HelpPanel(EditorContext& InEditor)
@@ -34,7 +34,7 @@ public:
 
     [[nodiscard]] static ShellPanel DescribePanel();
 
-    // Reads the topics the first time.
+    // Reads the topics in the shown language.
     [[nodiscard]] core::Result<void> Open();
     void Update();
     void RunAction(const ui::UiRequestedAction& Action);

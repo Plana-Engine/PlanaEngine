@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -115,22 +116,24 @@ public:
         u32 Frame,
         std::array<f32, 3> Position,
         std::array<f32, 4> Rotation,
-        std::array<u8, 4> XCurve
+        std::array<u8, 4> XCurve,
+        std::array<u8, 2> PhysicsSwitch = {0, 0}
     ) {
         Name(NameSjis, 15);
         Put(Frame);
         Floats({Position[0], Position[1], Position[2], Rotation[0], Rotation[1], Rotation[2], Rotation[3]});
-        std::array<u8, 64> Interp{};
-        for (usize Curve = 0; Curve < 4u; ++Curve) {
-            Interp[Curve] = 20;
-            Interp[Curve + 4u] = 20;
-            Interp[Curve + 8u] = 107;
-            Interp[Curve + 12u] = 107;
+        // MMD writes the 16 curve bytes four times, each time one byte further, and then puts the bone's physics switch
+        // over bytes 2 and 3.
+        std::array<u8, 16> Curves{20, 20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107};
+        for (usize Point = 0; Point < 4u; ++Point) {
+            Curves[Point * 4u] = XCurve[Point];
         }
-        Interp[0] = XCurve[0];
-        Interp[4] = XCurve[1];
-        Interp[8] = XCurve[2];
-        Interp[12] = XCurve[3];
+        std::array<u8, 64> Interp{};
+        for (usize Row = 0; Row < 4u; ++Row) {
+            std::ranges::copy(std::span(Curves).subspan(Row), Interp.begin() + static_cast<std::ptrdiff_t>(Row * 16u));
+        }
+        Interp[2] = PhysicsSwitch[0];
+        Interp[3] = PhysicsSwitch[1];
         Bytes.insert(Bytes.end(), Interp.begin(), Interp.end());
     }
     void Morph(std::string_view NameSjis, u32 Frame, f32 Weight) {
@@ -345,6 +348,34 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         CHECK(Ik->TargetJointIndex == 2u);
         CHECK(Sample(Clip, *Ik, 1.99f)[0] == 1.0f);
         CHECK(Sample(Clip, *Ik, 2.0f)[0] == 0.0f);
+    }
+}
+
+TEST_CASE("The physics switch of a VMD bone key changes no curve", "[cooker][anim]") {
+    const f32 Half = std::sqrt(0.5f);
+    constexpr std::array<u8, 2> PhysicsOn{0x00, 0x00};
+    constexpr std::array<u8, 2> PhysicsOff{0x63, 0x0F};
+    for (const std::array<u8, 2>& Switch : {PhysicsOn, PhysicsOff}) {
+        CAPTURE(Switch[0]);
+        VmdWriter W;
+        W.Put(u32{2});
+        W.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107}, Switch);
+        W.Bone(CenterSjis, 30, {0.0f, 0.0f, 5.0f}, {0.0f, Half, 0.0f, Half}, {20, 20, 107, 107}, Switch);
+        for (i32 EmptySection = 0; EmptySection < 5; ++EmptySection) {
+            W.Put(u32{0});
+        }
+        const core::Result<cooker::BakedVmdMotion> Baked =
+            cooker::BakeVmdMotion(W.Bytes, MakeModelGltf(), cooker::VmdCookOptions{});
+        REQUIRE(Baked);
+        const asset::AnimationChannelBinaryDescription* const Move =
+            FindChannel(Baked->Clip, asset::AnimationTargetProperty::Translation, "Center");
+        const asset::AnimationChannelBinaryDescription* const Turn =
+            FindChannel(Baked->Clip, asset::AnimationTargetProperty::Rotation, "Center");
+        REQUIRE(Move != nullptr);
+        REQUIRE(Turn != nullptr);
+        // All curves are linear, so a quarter of the time is a quarter of the way.
+        CHECK(Near(Sample(Baked->Clip, *Move, 0.25f)[2], -0.1f));
+        CHECK(Near(Sample(Baked->Clip, *Turn, 0.25f)[3], std::cos(Pi / 16.0f), 1e-3f));
     }
 }
 

@@ -15,6 +15,7 @@
 #include "CameraLensSystems.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -68,6 +69,9 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
     Scene.Camera.Orthographic = false;
+    if (Viewer.FovY.has_value()) {
+        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
+    }
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 
@@ -572,7 +576,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             if (const std::optional<render::RenderMeshKind> Primitive =
                     render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
@@ -666,12 +670,9 @@ std::span<const core::Mat4> ResolveDrawPalette(
     std::span<const core::Mat4> Current,
     std::vector<core::Mat4>& Scratch
 ) {
-    if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::PreviousGlobalTransformRuntimeComponent>(PoseOwner);
-    if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
-        Previous->SkinningMatrices.size() != Current.size()) {
+    const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
+    if (Previous == nullptr || Previous->SkinningMatrices.size() != Current.size() ||
+        world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
         return Current;
     }
     const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
@@ -1326,6 +1327,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
+    Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
     render::MotionHistoryCache NoHistory;
     render::MotionHistoryCache& Motion = Options.HoldStill ? NoHistory : Extractor.MotionHistory;

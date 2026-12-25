@@ -11,6 +11,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
@@ -169,5 +170,73 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     REQUIRE(Navigate.Contains("result"));
     const core::Json Focused = Call(Dispatcher, "engine_state", {{"subsystem", "ui"}});
     CHECK(Focused["result"]["focus"]["name"] == "resume");
+    Engine.Shutdown();
+}
+
+TEST_CASE("The agent types into the game's text field through sim_step", "[agent][ui]") {
+    constexpr const char* NameEntry = R"({
+      "schema_version": 5,
+      "screen": "name_entry",
+      "input_mode": "menu",
+      "entities": [
+        {"name": "name", "components": {
+          "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
+                   "overflow_x": "Scroll"},
+          "Panel": {"style": "text_input"},
+          "Button": {"style": "text_input"},
+          "TextInput": {"style": "text_input", "max_characters": 20},
+          "ScrollPosition": {}}},
+        {"name": "value", "components": {
+          "Node": {"flex_shrink_factor": 0},
+          "Text": {"key": "name.placeholder", "style": "body"},
+          "TextLayout": {"line_break": "NoWrap"},
+          "ChildOf": {"parent": "name"}}}
+      ]
+    })";
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana-agent-typing");
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-agent-typing", "", 1920, 1080);
+    Config.GameContentRootDirectory = GameRoot.Path.generic_string();
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the agent typing test");
+    }
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("game://ui/name.ui.json", NameEntry));
+    REQUIRE(Engine.LoadUiScreen("game://ui/name.ui.json"));
+    REQUIRE(Engine.StepFrame());
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Step = [&](core::Json Inputs) {
+        u64 Frames = 1;
+        for (const core::Json& Input : Inputs.Elements()) {
+            Frames += Input["repeat"].AsU64().value_or(1u);
+        }
+        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames}, {"inputs", std::move(Inputs)}});
+        INFO(core::ToCompactJsonText(Done));
+        REQUIRE(Done.Contains("result"));
+    };
+    const auto ReadField = [&] {
+        const core::Json Query = Call(Dispatcher, "world_query", {{"world", "ui"}, {"name", "name"}});
+        INFO(core::ToCompactJsonText(Query));
+        const core::Json& Entity = Query["result"]["entities"][0];
+        return Entity["components"]["TextInput"].StringOr("text");
+    };
+    const core::Json At = core::Json::MakeArray({300.0, 130.0});
+
+    Step(core::Json::MakeArray({core::Json{{"typed_text", "lost"}}}));
+    CHECK(ReadField().empty());
+
+    Step(
+        core::Json::MakeArray({
+            core::Json{{"keys", core::Json::MakeArray({"MouseLeft"})}, {"pointer", At}},
+            core::Json{{"pointer", At}},
+            core::Json{{"typed_text", "프라나 ab"}, {"repeat", 3}},
+        })
+    );
+    CHECK(ReadField() == "프라나 ab");
+
+    // A held key edits once, like the first press of a real one.
+    Step(core::Json::MakeArray({core::Json{{"keys", core::Json::MakeArray({"Backspace"})}, {"repeat", 5}}}));
+    CHECK(ReadField() == "프라나 a");
     Engine.Shutdown();
 }

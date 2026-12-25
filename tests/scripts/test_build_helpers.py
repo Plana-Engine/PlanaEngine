@@ -2,8 +2,8 @@
 """Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
 MSVC folder, Test-ConfigureNeeded says when Ninja alone would build with old presets or cache entries, Test-ExeStale
-compares an executable with the sources it is built from, ConvertTo-QuotedArguments keeps arguments with spaces whole,
-and rebuild_and_restart.ps1 reads its plan as UTF-8. Windows only."""
+compares the recorded build of an executable with the sources it is built from, ConvertTo-QuotedArguments keeps
+arguments with spaces whole, and rebuild_and_restart.ps1 reads its plan as UTF-8. Windows only."""
 
 import json
 import os
@@ -91,14 +91,30 @@ class ConfigureNeededTest(unittest.TestCase):
 class ExeStaleTest(unittest.TestCase):
     def test_a_newer_test_source_makes_only_the_tests_stale(self):
         with tempfile.TemporaryDirectory() as temporary:
-            for path, modified_sec in (("engine/Engine.cpp", 1000), ("built.exe", 2000), ("tests/Test.cpp", 3000)):
+            for path, modified_sec in (("engine/Engine.cpp", 1000), ("built.exe", 500), ("tests/Test.cpp", 3000)):
+                full = os.path.join(temporary, *path.split("/"))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                open(full, "w").close()
+                os.utime(full, (modified_sec, modified_sec))
+            with open(os.path.join(temporary, "built.exe.built"), "w", encoding="utf-8") as handle:
+                handle.write("2000.5\n")
+            check = f"Test-ExeStale -Exe '{os.path.join(temporary, 'built.exe')}' -RepoRoot '{temporary}'"
+            self.assertEqual(run_helper(check), "False")
+            self.assertEqual(run_helper(check + " -SourceFolders ($EngineSourceFolders + 'tests')"), "True")
+
+    def test_a_source_saved_after_the_build_started_makes_the_executable_stale(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for path, modified_sec in (("engine/Engine.cpp", 2001), ("built.exe", 3000)):
                 full = os.path.join(temporary, *path.split("/"))
                 os.makedirs(os.path.dirname(full), exist_ok=True)
                 open(full, "w").close()
                 os.utime(full, (modified_sec, modified_sec))
             check = f"Test-ExeStale -Exe '{os.path.join(temporary, 'built.exe')}' -RepoRoot '{temporary}'"
-            self.assertEqual(run_helper(check), "False")
-            self.assertEqual(run_helper(check + " -SourceFolders ($EngineSourceFolders + 'tests')"), "True")
+            self.assertEqual(run_helper(check), "True")
+            for start, stale in (("2000.5", "True"), ("2001.5", "False")):
+                with open(os.path.join(temporary, "built.exe.built"), "w", encoding="utf-8") as handle:
+                    handle.write(start + "\n")
+                self.assertEqual(run_helper(check), stale)
 
 
 @unittest.skipUnless(sys.platform == "win32", "the build helpers are Windows PowerShell")

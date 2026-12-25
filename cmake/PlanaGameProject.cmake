@@ -168,6 +168,18 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         VERBATIM
     )
     add_dependencies(${EXECUTABLE} plana_stage_${NAME}_content)
+    # Shipping builds cook elsewhere; plana_cooker --package checks the names there.
+    if(TARGET plana_cook_default_assets AND NOT PLANA_SHIPPING)
+        add_custom_target(plana_check_${NAME}_names
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --check-game "${CMAKE_CURRENT_SOURCE_DIR}"
+                --input "${CMAKE_SOURCE_DIR}/content"
+            COMMENT "Checking the engine assets that game project '${NAME}' names"
+            VERBATIM
+        )
+        add_dependencies(plana_check_${NAME}_names plana_cooker plana_cook_default_assets)
+        add_dependencies(${EXECUTABLE} plana_check_${NAME}_names)
+    endif()
 endfunction()
 
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
@@ -490,6 +502,9 @@ function(plana_add_game_project)
         endif()
         plana_add_game_library(
             ${_game_library} ${_executable} ${_module_target} "${_module_header}" "${_module_class}")
+        plana_record_build(${_executable} ${_game_library})
+    else()
+        plana_record_build(${_executable} ${_executable})
     endif()
 
     set(_content_dir "")

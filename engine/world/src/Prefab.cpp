@@ -14,6 +14,7 @@
 #include "PrefabVariant.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ComponentPool.h"
 #include "plana/world/EntityLinks.h"
@@ -635,7 +636,7 @@ std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem&
     std::vector<core::PrefabPath> Paths;
     for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
         for (std::string& Path : Vfs.ListFiles(Folder, core::PrefabFileSuffix, true)) {
-            Paths.emplace_back(std::move(Path));
+            Paths.emplace_back(core::PathText{Path});
         }
     }
     return Paths;

@@ -157,18 +157,18 @@ bool ChordRepeat::Fires(const platform::InputFrame& Input, KeyChord Chord, f64 D
     return Repeats(HeldSec) > Before;
 }
 
-std::string ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) {
+std::string_view ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) {
     if (!Chord.IsBound()) {
-        return Shortcut.Required ? "It always needs a key: without one there is no way back" : "";
+        return Shortcut.Required ? "editor.preferences.key_required" : "";
     }
     if (Chord == KeyChord{.Key = platform::KeyCode::Escape}) {
-        return "Escape closes windows and cancels; add Ctrl, Shift or Alt";
+        return "editor.preferences.key_escape";
     }
     if (Shortcut.InTextInput && IsPlainChord(Chord)) {
-        return "It also works while you type, so it needs Ctrl, Alt or a function key";
+        return "editor.preferences.key_typing";
     }
     if (Shortcut.WhileGameHasInput && !Chord.Ctrl && !Chord.Shift && !Chord.Alt) {
-        return "It also works while the game plays, where single keys are the game's; add Ctrl, Shift or Alt";
+        return "editor.preferences.key_in_game";
     }
     return {};
 }

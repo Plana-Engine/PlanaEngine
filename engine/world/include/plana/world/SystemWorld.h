@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -143,8 +144,12 @@ public:
 
     template <ValueComponent ComponentType>
         requires CanWrite<ComponentType>
-    void Set(EntityId Entity, const ComponentType& Value) const {
-        Target->SetComponent(Entity, Value);
+    void Set(
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) const {
+        Target->SetComponent(Entity, Value, Where);
     }
 
     template <ReflectableComponent ComponentType>
@@ -165,9 +170,14 @@ public:
     }
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
-    [[nodiscard]] Access<ComponentType> Get(EntityId Entity) const noexcept {
+    [[nodiscard]] Access<ComponentType> Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) const noexcept {
         auto* const Found = TryGet<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            Target->FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>

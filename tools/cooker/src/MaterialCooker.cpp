@@ -114,8 +114,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         Reader.Fail("custom_shader", "must use forward slashes without '..'");
         return;
     }
-    const std::string Lower = ToLowerAscii(*Path);
-    if (!Lower.ends_with(".slang")) {
+    if (!Path->ends_with(".slang")) {
         Reader.Fail("custom_shader", "must name a .slang file");
         return;
     }

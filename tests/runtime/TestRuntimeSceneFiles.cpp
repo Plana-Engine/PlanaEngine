@@ -80,11 +80,12 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     REQUIRE(Engine.SaveScene("engine://scenes/good.scene.json"));
     REQUIRE(Vfs.WriteTextAtomic("engine://scenes/good.scene.json", "{"));
     CheckFails(
-        Engine.SaveScene("engine://scenes/copy.scene.json"),
+        Engine.SaveScene("engine://scenes/good.scene.json"),
         core::ErrorCode::InvalidData,
         "no longer valid JSON"
     );
-    CHECK_FALSE(Vfs.Exists("engine://scenes/copy.scene.json"));
+    REQUIRE(Engine.SaveScene("engine://scenes/copy.scene.json"));
+    CHECK(Vfs.Exists("engine://scenes/copy.scene.json"));
 
     Engine.ClearWorldScene();
     CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "atomic write failed");

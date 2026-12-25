@@ -27,7 +27,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         } else if (Row->Entity.has_value()) {
             const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
             if (Editor.InvokeAsPerson("entity_patch", Params)) {
-                Editor.StatusBanner = std::format("Removed {}", Row->Owner);
+                Editor.StatusBanner = Editor.Translate("editor.status.removed", {{"name", Row->Owner}});
             }
         }
         return;
@@ -163,7 +163,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             } else if (
                 const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"path", Row.Owner}})
             ) {
-                Editor.StatusBanner = std::format("Saved {}", Saved->StringOr("file"));
+                Editor.StatusBanner = Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("file")}});
             }
             return;
         case FieldOwnerKind::Particle:
@@ -221,8 +221,7 @@ bool EditorSession::ImplState::RunOutlinerRowAction(const ui::UiRequestedAction&
 }
 
 bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Action) {
-    if (Outliner.RunAction(Action) || RunOutlinerRowAction(Action) ||
-        UnsavedChanges.RunAction(Action, *Editor.Commands, Editor.StatusBanner)) {
+    if (Outliner.RunAction(Action) || RunOutlinerRowAction(Action) || UnsavedChanges.RunAction(Action)) {
         return true;
     }
     if (Action.Action == "editor.details_search"_id) {

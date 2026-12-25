@@ -56,8 +56,8 @@ struct ArenaDescription {
     const char* DebugName = "";
 };
 
-// A GPU buffer that many meshes share. It moves to a larger buffer when it is full, so read its handle and
-// index again in every frame.
+// A GPU buffer that many meshes or particle emitters share. It moves to a larger buffer when it is full, so read its
+// handle and index again in every frame.
 class GpuArena {
 public:
     explicit GpuArena(const ArenaDescription& InDescription)
@@ -79,6 +79,9 @@ public:
     [[nodiscard]] bool Upload(rhi::Device& Device, std::span<const std::byte> Bytes, ArenaRange& OutRange);
 
     [[nodiscard]] GraphBuffer& GetBuffer() noexcept {
+        return Buffer;
+    }
+    [[nodiscard]] const GraphBuffer& GetBuffer() const noexcept {
         return Buffer;
     }
     [[nodiscard]] const RangeAllocator& GetRanges() const noexcept {
