@@ -280,10 +280,11 @@ struct ToonShadingParams {
     f32 RimFresnelExponent = 2.0f;
     f32 RimDarkStrength = 0.12f;
     f32 RimBlackSurfaceScale = 1.0f;
+    f32 RimSkyStrength = 0.0f;
 
     f32 FaceSdfSoftnessRatio = 0.04f;
     f32 FaceSphericalNormalBlend = 0.80f;
-    f32 SkinCoolLightWarming = 0.0f;
+    f32 SkinCoolLightWarmingRatio = 0.0f;
     f32 FaceCenterHeightM = 0.085f;
     f32 FaceRadiusM = 0.13f;
     f32 FaceNoseLineStrength = 0.45f;

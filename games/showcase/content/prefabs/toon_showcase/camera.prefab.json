@@ -84,12 +84,12 @@
             },
             {
               "name": "moved",
-              "eye_tremble": 1,
+              "eye_tremble_strength": 1,
               "pupil_scale": 1.3
             },
             {
               "name": "lifeless",
-              "eye_catchlight": 0,
+              "eye_catchlight_strength": 0,
               "pupil_scale": 0.9
             }
           ],

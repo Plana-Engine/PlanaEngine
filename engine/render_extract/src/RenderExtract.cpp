@@ -811,8 +811,8 @@ void SetFaceFrame(
     if (const auto* const Expression = Context.ActiveWorld.TryGet<anim::ExpressionComponent>(Pose.Owner)) {
         Object.EyeLook = render::RenderEyeLook{
             .PupilScale = Expression->PupilScale,
-            .Catchlight = Expression->EyeCatchlight,
-            .Tremble = Expression->EyeTremble,
+            .Catchlight = Expression->EyeCatchlightStrength,
+            .Tremble = Expression->EyeTrembleStrength,
         };
     }
 }

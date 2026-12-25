@@ -686,6 +686,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     Specular *= SpecularScale;
 
     float3 Rim = float3(0.0, 0.0, 0.0);
+    float SkyRim = 0.0;
     if (SceneDepthOk && Globals.ToonRimParams.w > 0.5 && Role != PartRoleEye && Role != PartRoleBrow) {
         float ViewNLength = length(ViewN.xy);
         if (ViewNLength > 1e-3) {
@@ -713,6 +714,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                   (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
             const float SurfacePeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
             Rim *= lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
+
+            SkyRim = RimMask * (1.0 - Facing) * saturate(ScreenLLength * 2.0) * Globals.GetRimSkyStrength() *
+                     Material.GetRimScale();
 
             float DarkRim =
                 saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *
@@ -757,8 +761,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 DirectLight = SunRadiance * (KeyVisibility * Globals.ToonLightParams.x / Pi);
 
     if (Role == PartRoleFace || Role == PartRoleSkin) {
-        DirectLight = WarmCoolLight(DirectLight, Globals.GetSkinCoolLightWarming());
-        AmbientLight = WarmCoolLight(AmbientLight, Globals.GetSkinCoolLightWarming());
+        DirectLight = WarmCoolLight(DirectLight, Globals.GetSkinCoolLightWarmingRatio());
+        AmbientLight = WarmCoolLight(AmbientLight, Globals.GetSkinCoolLightWarmingRatio());
     }
 
     float3 TotalLight = DirectLight + AmbientLight;
@@ -776,6 +780,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float EffectiveAo = S.Ao * PermanentShadow;
     float3 Ambient = SurfaceColor * AmbientLight * (lerp(1.0, EffectiveAo, 0.5) * ScreenAo);
 
+    const float3 SkyLight = Irradiances[1] / max(max(Irradiances[1].r, max(Irradiances[1].g, Irradiances[1].b)), 1e-6);
+    const float RimLightPeak = max(DirectLight.r, max(DirectLight.g, DirectLight.b));
     return Diffuse * DirectLight + (Specular + Rim) * (DirectLight + AmbientLight * 0.5) + Ambient +
-           S.Emissive;
+           SkyLight * (SkyRim * RimLightPeak) + S.Emissive;
 }

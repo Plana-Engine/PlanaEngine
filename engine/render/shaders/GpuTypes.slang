@@ -185,7 +185,7 @@ struct GpuSceneGlobals {
     f32 LocalShadowAtlasTexel = 0.0f;
 
     Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
-    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.5f, 0.6f};
+    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.0f, 0.6f};
 
     Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
     Vec4 ToonSurfaceParams = {0.0f, 0.0f, 0.0f, 0.0f};

@@ -747,6 +747,9 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("Shading.RimFresnelExponent", &Self::Shading, &render::ToonShadingParams::RimFresnelExponent)
         .Range(0.25, 16.0)
         .Advanced()
+        .Field("Shading.RimSkyStrength", &Self::Shading, &render::ToonShadingParams::RimSkyStrength)
+        .Describe("Rim in the sky's color on the edge that faces away from the light")
+        .Range(0.0, 8.0)
         .Field("Shading.RimBlackSurfaceScale", &Self::Shading, &render::ToonShadingParams::RimBlackSurfaceScale)
         .Range(0.0, 1.0)
         .Advanced()
@@ -767,7 +770,11 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Shading.SkinCoolLightWarming", &Self::Shading, &render::ToonShadingParams::SkinCoolLightWarming)
+        .Field(
+            "Shading.SkinCoolLightWarmingRatio",
+            &Self::Shading,
+            &render::ToonShadingParams::SkinCoolLightWarmingRatio
+        )
         .Range(0.0, 1.0)
         .Advanced()
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)

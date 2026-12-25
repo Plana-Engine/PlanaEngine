@@ -225,8 +225,8 @@ void ExpressToonStage(ExpressToonStageWorld& World) {
     const f32 Ratio = 1.0f - std::exp(-Stage.FollowPerSec * World.GetResource<world::FixedTime>().DeltaSec);
     anim::ExpressionComponent& Expression = World.Get<anim::ExpressionComponent>(Character);
     Expression.PupilScale += (Mood.PupilScale - Expression.PupilScale) * Ratio;
-    Expression.EyeCatchlight += (Mood.EyeCatchlight - Expression.EyeCatchlight) * Ratio;
-    Expression.EyeTremble += (Mood.EyeTremble - Expression.EyeTremble) * Ratio;
+    Expression.EyeCatchlightStrength += (Mood.EyeCatchlightStrength - Expression.EyeCatchlightStrength) * Ratio;
+    Expression.EyeTrembleStrength += (Mood.EyeTrembleStrength - Expression.EyeTrembleStrength) * Ratio;
 }
 
 }  // namespace
@@ -268,8 +268,8 @@ const core::TypeDescriptor& ToonMood::DescribeType() {
             .Field("Name", &ToonMood::Name)
             .Describe("Its text is the key toon_mood.<Name>")
             .Field("PupilScale", &ToonMood::PupilScale)
-            .Field("EyeCatchlight", &ToonMood::EyeCatchlight)
-            .Field("EyeTremble", &ToonMood::EyeTremble)
+            .Field("EyeCatchlightStrength", &ToonMood::EyeCatchlightStrength)
+            .Field("EyeTrembleStrength", &ToonMood::EyeTrembleStrength)
             .Build();
     return Descriptor;
 }

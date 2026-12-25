@@ -192,8 +192,8 @@ struct ExpressionComponent {
     f32 OhWeight = 0.0f;
 
     f32 PupilScale = 1.0f;
-    f32 EyeCatchlight = 1.0f;
-    f32 EyeTremble = 0.0f;
+    f32 EyeCatchlightStrength = 1.0f;
+    f32 EyeTrembleStrength = 0.0f;
 
     bool AutoBlinkEnabled = true;
     f32 BlinkIntervalSec = 3.8f;

@@ -122,8 +122,8 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
         const auto Face = std::ranges::find_if(Scene.Objects, &render::RenderObject::HasFaceFrame);
         REQUIRE(Face != Scene.Objects.end());
         CHECK(Face->EyeLook.PupilScale == Catch::Approx(Stage.Moods[Mood].PupilScale).margin(0.01f));
-        CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlight).margin(0.01f));
-        CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTremble).margin(0.01f));
+        CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlightStrength).margin(0.01f));
+        CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTrembleStrength).margin(0.01f));
     }
 
     const world::EntityId Character = World.Find<anim::SkinnedMeshRuntimeComponent>();

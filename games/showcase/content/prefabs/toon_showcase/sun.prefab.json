@@ -45,9 +45,10 @@
           "shading_rim_black_surface_scale": 0.3,
           "shading_rim_dark_strength": 0.0,
           "shading_rim_shadow_side_scale": 0.9,
+          "shading_rim_sky_strength": 1.0,
           "shading_rim_strength": 1.5,
           "shading_rim_width_pixels": 3.2,
-          "shading_skin_cool_light_warming": 1.0,
+          "shading_skin_cool_light_warming_ratio": 1.0,
           "shading_sss_strength": 0.12
         }
       }

@@ -229,7 +229,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonIndirectRangeAndOutline = core::Vec4{
         Toon.IndirectMinValueRatio,
         Toon.IndirectMaxValueRatio,
-        0.0f,
+        Toon.RimSkyStrength,
         Toon.OutlineFlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
@@ -239,7 +239,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
         Toon.RimDarkStrength,
     };
     Globals.ToonSurfaceParams = core::Vec4{
-        Toon.SkinCoolLightWarming,
+        Toon.SkinCoolLightWarmingRatio,
         Toon.FabricRoughnessLookBlend,
         Toon.HairFineStrandStrength,
         Toon.EyeLayersBlend,
