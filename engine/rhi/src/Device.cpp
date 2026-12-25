@@ -829,6 +829,27 @@ const DeviceProperties& Device::GetProperties() const noexcept {
     return Impl->Properties;
 }
 
+GpuMemoryStats Device::GetMemoryStats() const {
+    GpuMemoryStats Stats;
+    if (Impl->Allocator == VK_NULL_HANDLE) {
+        return Stats;
+    }
+    const VkPhysicalDeviceMemoryProperties* Memory = nullptr;
+    vmaGetMemoryProperties(Impl->Allocator, &Memory);
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> Budgets{};
+    vmaGetHeapBudgets(Impl->Allocator, Budgets.data());
+    for (u32 Heap = 0; Heap < Memory->memoryHeapCount; ++Heap) {
+        const VmaStatistics& Use = Budgets[Heap].statistics;
+        Stats.UsedBytes += Use.allocationBytes;
+        Stats.ReservedBytes += Use.blockBytes;
+        Stats.AllocationCount += Use.allocationCount;
+        if ((Memory->memoryHeaps[Heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0u) {
+            Stats.VideoMemoryUsedBytes += Use.allocationBytes;
+        }
+    }
+    return Stats;
+}
+
 ValidationStats Device::GetValidationStats() const {
     std::scoped_lock Lock(Impl->ValidationMutex);
     return Impl->Validation;
