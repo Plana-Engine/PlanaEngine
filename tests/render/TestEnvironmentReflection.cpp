@@ -85,7 +85,7 @@ TEST_CASE("A rough metal seen at a shallow angle reflects as much sky as its mic
     Scene.Environment.SunIntensity = 0.0f;
     render::RenderObject Floor{};
     Floor.MeshKind = render::RenderMeshKind::Box;
-    Floor.MaterialOverridePath = "engine://test/metal";
+    Floor.MaterialOverridePath = "engine://test/metal"_id;
     Floor.UseBindlessChecker = false;
     Floor.WaitForAssetLoad = true;
     Floor.WorldPosition = core::WorldPosition64{0.0, -0.5, 0.0};

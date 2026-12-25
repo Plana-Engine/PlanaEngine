@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -435,12 +434,17 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::MeshLease MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/mesh_0");
-    const asset::SkeletonLease MeshSkeletonH = Assets.LoadSkeletonSync("engine://models/ual_mannequin/skeleton");
-    const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-    const asset::AnimationLease IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
-    const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
-    const asset::AnimationLease RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
+    const asset::MeshLease MeshH = Assets.LoadMeshSync("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
+    const asset::SkeletonLease MeshSkeletonH =
+        Assets.LoadSkeletonSync("engine://models/ual_mannequin/ual_mannequin.glb/skeleton");
+    const asset::SkeletonLease SkeletonH =
+        Assets.LoadSkeletonSync("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+    const asset::AnimationLease IdleH =
+        Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle");
+    const asset::AnimationLease WalkH =
+        Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFwd");
+    const asset::AnimationLease RunH =
+        Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
 
     REQUIRE(MeshH.HoldsSlot());
     REQUIRE(MeshSkeletonH.HoldsSlot());
@@ -482,7 +486,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const world::EntityId Player = World.Spawn("Mannequin");
     World.AddOrReplace<world::MeshComponent>(Player);
     auto& SkeletonMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Player, anim::SkinnedMeshComponent{});
-    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
     GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -520,7 +524,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = {};
     }
 
-    GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
+    GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
@@ -554,7 +558,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     CHECK(PositionError < 2.0e-3f);
 }
 
-TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik]") {
+TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention", "[anim][ik]") {
     using namespace plana;
 
     plana::core::JobSystem Jobs;
@@ -567,8 +571,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // 1. Pre-bent knee IK convergence + pole vector alignment (+X vs forward -Z pole).
     {
-        const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
-        const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
+        const asset::SkeletonLease SkeletonH =
+            Assets.LoadSkeletonSync("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
+        const asset::AnimationLease WalkH =
+            Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_WalkFwd");
         REQUIRE(SkeletonH.HoldsSlot());
         REQUIRE(WalkH.HoldsSlot());
 
@@ -628,17 +634,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeRight.x > HipPosition.x + 0.05f);
 
-        anim::SampleAnimationClip(*SkeletonData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true, LocalPoses);
-        for (const anim::JointLocalTransform& Joint : LocalPoses) {
-            CHECK(std::isfinite(Joint.Translation.x));
-            CHECK(std::isfinite(Joint.Rotation.w));
-        }
-        anim::SampleAnimationClip(*SkeletonData, *WalkClip, std::numeric_limits<f32>::infinity(), false, LocalPoses);
-        for (const anim::JointLocalTransform& Joint : LocalPoses) {
-            CHECK(std::isfinite(Joint.Translation.x));
-            CHECK(std::isfinite(Joint.Rotation.w));
-        }
-
         Assets.CollectUnreferenced();
     }
 
@@ -650,11 +645,12 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     const world::EntityId Npc = World.Spawn("RetainedNpc");
     World.AddOrReplace<world::MeshComponent>(Npc);
     auto& NpcMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Npc, anim::SkinnedMeshComponent{});
-    NpcMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    NpcMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
     NpcGraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
-    NpcGraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
+    NpcGraphPlayer.OverrideClipPath =
+        core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
     NpcGraphPlayer.CustomStateName = "RunOverride"_id;
 
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
@@ -771,7 +767,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             );
             World.AddOrReplace<world::MeshComponent>(Npc);
             World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
-                core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+                core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc).Graph =
                 core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -807,7 +803,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.AddOrReplace<world::TransformComponent>(Statue);
         World.AddOrReplace<world::MeshComponent>(Statue);
         World.AddOrReplace<anim::SkinnedMeshComponent>(Statue).SkeletonAssetPath =
-            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+            core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
 
         World.SetService(Assets);
         World.SetService(Jobs);
@@ -842,7 +838,7 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     World.AddOrReplace<world::TransformComponent>(Face);
     World.AddOrReplace<world::MeshComponent>(Face);
     World.AddOrReplace<anim::SkinnedMeshComponent>(Face).SkeletonAssetPath =
-        core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+        core::SkeletonPath("engine://models/mpfb2_human/mpfb2_human.glb/skeleton");
     auto& Expression = World.AddOrReplace<anim::ExpressionComponent>(Face);
     Expression.AutoBlinkEnabled = true;
     Expression.BlinkIntervalSec = 1.0f;

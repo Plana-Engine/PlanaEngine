@@ -165,22 +165,43 @@ void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
 }
 
 void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) {
-    const bool HasTexture = Emitter.Render.Texture.IsSet();
+    const bool HasTexture = Emitter.Render.Texture.IsSet() || Emitter.Render.SixWayLight.PositiveTexture.IsSet();
     if (Render.Has("flipbook") && !HasTexture) {
         Render.Fail("flipbook", R"(needs a "texture")");
     }
-    if (Render.Has("uv_scroll") &&
-        (!HasTexture || Emitter.Render.Flipbook.Columns * Emitter.Render.Flipbook.Rows > 1u)) {
+    const ParticleFlipbook& Flipbook = Emitter.Render.Flipbook;
+    if (Flipbook.SkipFrames > 0u && Flipbook.SkipFrames >= Flipbook.Columns * Flipbook.Rows) {
+        Render.Fail("flipbook", R"("skip_frames" leaves no frame to play)");
+    }
+    if (Render.Has("uv_scroll") && (!HasTexture || Flipbook.Columns * Flipbook.Rows > 1u)) {
         Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
     }
     if (Render.Has("uv_distortion") && !HasTexture) {
         Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
+    }
+    if (Render.Has("emission_texture") && !HasTexture) {
+        Render.Fail("emission_texture", R"(needs a "texture" whose frames it lights up)");
     }
 }
 
 void CheckStanding(Reader& Render) {
     if (Render.Has("standing") && Render.Has("velocity_stretch_sec")) {
         Render.Fail("standing", R"(has a fixed height, so it does not go with "velocity_stretch_sec")");
+    }
+}
+
+void CheckFacing(Reader& Render) {
+    if (!IsText(Render, "facing", core::EnumName(ParticleFacing::Effect))) {
+        return;
+    }
+    for (const std::string_view Key : {"standing", "velocity_stretch_sec"}) {
+        if (Render.Has(Key)) {
+            Render.Fail(
+                Key,
+                R"(does not go with "facing": "Effect", which lays the sprite across the effect's forward)"
+            );
+            return;
+        }
     }
 }
 
@@ -194,6 +215,7 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     }
     CheckDistortion(Render, Emitter.Render.Type);
     CheckStanding(Render);
+    CheckFacing(Render);
     CheckKeysFitRenderer(Render, Emitter.Render.Type);
     if (Render.HasError()) {
         return;

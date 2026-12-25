@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
@@ -30,14 +29,16 @@ struct ProjectEntry {
 
 core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::string_view GameName) {
     const fs::path RegistryPath = BinDirectory / "projects.json";
-    std::ifstream File(RegistryPath, std::ios::binary);
-    const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    const core::Result<core::Json> Root = core::Json::Parse(Text);
-    if (!Root) {
+    const core::Result<std::string> Text = platform::ReadFileText(RegistryPath);
+    if (!Text) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("{} is missing or not JSON: is this the bin folder of a build?", PathToUtf8(RegistryPath))
+            std::format("{}: is this the bin folder of a build?", Text.error().Message)
         );
+    }
+    const core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext(PathToUtf8(RegistryPath)));
     }
     core::JsonObjectReader Reader(*Root, "projects.json", core::JsonObjectReader::UnknownKeys::Allow);
     std::vector<ProjectEntry> Projects;
@@ -122,15 +123,18 @@ core::Result<std::vector<ThirdPartyNotice>> ListLibraryNotices(const fs::path& F
 
 core::Result<std::string> ReadNoticeText(const fs::path& File) {
     constexpr std::string_view Utf8Bom = "\xEF\xBB\xBF";
-    std::ifstream Stream(File, std::ios::binary);
-    std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
+    core::Result<std::string> Read = platform::ReadFileText(File);
+    if (!Read) {
+        return core::Fail(std::move(Read).error().WithContext("cannot read the license"));
+    }
+    std::string Text = *std::move(Read);
     if (Text.starts_with(Utf8Bom)) {
         Text.erase(0, Utf8Bom.size());
     }
     std::erase(Text, '\r');
     Text.erase(Text.find_last_not_of(" \n") + 1);
     if (Text.empty()) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot read the license {}", PathToUtf8(File)));
+        return core::Fail(core::ErrorCode::IoFailed, std::format("the license {} is empty", PathToUtf8(File)));
     }
     return Text;
 }
@@ -263,10 +267,12 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
             if (File.extension() != ".json") {
                 continue;
             }
-            std::ifstream Stream(File, std::ios::binary);
-            const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-            if (Text.contains("engine://local/") || Text.contains("game://local/") ||
-                Text.contains(core::EditorContentPrefix)) {
+            const core::Result<std::string> Text = platform::ReadFileText(File);
+            if (!Text) {
+                return core::Fail(Text.error());
+            }
+            if (Text->contains("engine://local/") || Text->contains("game://local/") ||
+                Text->contains(core::EditorContentPrefix)) {
                 UnpackedReferences.push_back(LogicalPath);
             }
         }

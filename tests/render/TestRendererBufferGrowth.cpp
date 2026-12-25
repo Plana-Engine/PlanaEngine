@@ -81,9 +81,9 @@ namespace {
     return Mesh;
 }
 
-[[nodiscard]] render::RenderObject MakeSquareObject(std::string MeshPath, core::WorldPosition64 Position) {
+[[nodiscard]] render::RenderObject MakeSquareObject(std::string_view MeshPath, core::WorldPosition64 Position) {
     render::RenderObject Object{};
-    Object.CookedMeshPath = std::move(MeshPath);
+    Object.CookedMeshPath = core::StringId::FromText(MeshPath);
     Object.WorldPosition = Position;
     return Object;
 }

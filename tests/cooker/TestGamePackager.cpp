@@ -302,6 +302,7 @@ TEST_CASE("A game that names an engine asset that does not exist fails its check
     };
     WriteCookedAssets(Bin / "content", Assets);
     WriteTestFile(Bin / "content" / "editor" / "prefabs" / "floor.prefab.json", "{}");
+    WriteTestFile(Bin / "content" / "ui" / "not_cooked.png", "");
     const std::filesystem::path Game = Temporary.Path / "source";
     const std::string GameText = Game.string();
     const std::string ContentText = (Bin / "content").string();
@@ -330,7 +331,10 @@ TEST_CASE("A game that names an engine asset that does not exist fails its check
               "engine://editor/prefabs/floor.prefab.json"},
              {"content/scenes/level.scene.json",
               R"({"mesh": "engine://models/hreo/mesh_0"})",
-              "engine://models/hreo/mesh_0"}}
+              "engine://models/hreo/mesh_0"},
+             {"content/scenes/level.scene.json",
+              R"({"image": "engine://ui/not_cooked.png"})",
+              "engine://ui/not_cooked.png"}}
         )
     );
     CAPTURE(File, Text);

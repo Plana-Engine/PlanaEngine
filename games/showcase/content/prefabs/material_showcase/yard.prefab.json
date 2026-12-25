@@ -16,7 +16,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean",
+          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
           "uv_scale": [7, 2.4]
         },
         "Mesh": {
@@ -35,7 +35,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean",
+          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
           "shader_params": [0, 0.1, 0.0, 0],
           "uv_scale": [50, 50]
         },
@@ -55,7 +55,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/brick/clean",
+          "material_asset_path": "game://materials/library/brick/clean.material.json",
           "shader_params": [0, 0.4, 0, -11],
           "uv_scale": [10, 0.9]
         },
@@ -75,7 +75,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean",
+          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
           "shader_params": [0, 0.4, 0, 0],
           "uv_scale": [10, 0.2]
         },
@@ -95,7 +95,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/brick/clean",
+          "material_asset_path": "game://materials/library/brick/clean.material.json",
           "shader_params": [0, 0.4, 0, 11],
           "uv_scale": [10, 0.9]
         },
@@ -115,7 +115,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean",
+          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
           "shader_params": [0, 0.4, 0, 0],
           "uv_scale": [10, 0.2]
         },

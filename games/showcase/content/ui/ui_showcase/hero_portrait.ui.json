@@ -33,7 +33,7 @@
           "parent": "hero_portrait"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/heroes/mora"
+          "image": "game://ui/ui_showcase/heroes/mora.png"
         },
         "Node": {
           "height": "74px",
@@ -57,7 +57,7 @@
           "parent": "hero_portrait"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/veil"
+          "image": "game://ui/ui_showcase/hero/veil.png"
         },
         "Node": {
           "height": "74px",
@@ -84,7 +84,7 @@
           "parent": "hero_portrait"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/portrait_ring"
+          "image": "game://ui/ui_showcase/hero/portrait_ring.png"
         },
         "Node": {
           "height": "92px",
@@ -108,6 +108,6 @@
     "current": true,
     "name_key": "hero.mora",
     "other": false,
-    "portrait": "game://ui/ui_showcase/heroes/mora"
+    "portrait": "game://ui/ui_showcase/heroes/mora.png"
   }
 }

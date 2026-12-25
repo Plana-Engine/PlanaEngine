@@ -13,7 +13,9 @@ and no uncommitted old file is left.
 
 from __future__ import annotations
 
+import functools
 import json
+import re
 import shutil
 import sys
 import time
@@ -77,6 +79,61 @@ def migrate_input_bindings(bindings: dict) -> None:
                     axis.setdefault("sources", []).append(name.title().replace("_", ""))
 
 
+MODEL_PART = r"/(?:mesh_|anim_|mat_|tex_|orm_mat_|skeleton|avatar)"
+
+
+@functools.cache
+def cooked_paths(content: Path, root: str) -> tuple[re.Pattern[str], dict[str, str]]:
+    """A pattern of the old paths of the cooked files in `content`, which left the extension out, and the new ones."""
+    renamed = {}
+    models = set()
+    for file in content.rglob("*"):
+        relative = file.relative_to(content).as_posix()
+        match = re.fullmatch(
+            r"(.+?)(\.material\.json|\.water\.json|\.(?:gltf|glb|vrm|fbx|png|jpg|jpeg|tga|hdr|ies|mp4|mov|webm|mkv))",
+            relative,
+        )
+        if match is None or relative.startswith(("local/", "cooked/")):
+            continue
+        old = match[1]
+        folder, _, name = old.rpartition("/")
+        if root == "engine://" and folder.startswith(("models/", "editor/models/", "skies/")):
+            if folder.rpartition("/")[2] != name:
+                continue
+            old = folder
+        renamed[root + old] = root + relative
+        if match[2] in (".gltf", ".glb", ".vrm", ".fbx", ".water.json"):
+            models.add(root + old)
+    parts = [
+        re.escape(old) + (f"(?={MODEL_PART}|/surface|(?![\\w./-]))" if old in models else r"(?![\w./-])")
+        for old in sorted(renamed, key=len, reverse=True)
+    ]
+    return re.compile("|".join(parts) or r"(?!)"), renamed
+
+
+def name_files_with_extension(value: object, contents: list[tuple[Path, str]]) -> object:
+    """A cooked asset's path is its file's own path: engine://decals/arrow became engine://decals/arrow.png."""
+    if isinstance(value, dict):
+        return {key: name_files_with_extension(item, contents) for key, item in value.items()}
+    if isinstance(value, list):
+        return [name_files_with_extension(item, contents) for item in value]
+    if isinstance(value, str):
+        for content, root in contents:
+            pattern, renamed = cooked_paths(content, root)
+            value = pattern.sub(lambda match, names=renamed: names[match[0]], value)
+    return value
+
+
+def contents_of(path: Path) -> list[tuple[Path, str]]:
+    """The content folders the paths in the file name: the engine's, and the game's that holds the file."""
+    found = [(ROOT / "content", "engine://")]
+    for folder in path.resolve().parents:
+        if folder.name == "content" and folder != ROOT / "content":
+            found.append((folder, "game://"))
+            break
+    return found
+
+
 STEPS = [
     check_schema_version,
     rename_fields,
@@ -90,6 +147,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     before = json.dumps(scene, sort_keys=True)
     for step in [migrate_input_bindings] if path.name == INPUT_BINDINGS_NAME else STEPS:
         step(scene)
+    scene = name_files_with_extension(scene, contents_of(path))
     if json.dumps(scene, sort_keys=True) == before:
         return False
     absolute = path.resolve()

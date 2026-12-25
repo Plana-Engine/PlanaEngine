@@ -8,7 +8,7 @@
       "components": {
         "Transform": {},
         "Mesh": {
-          "mesh_asset_path": "game://models/postcard_7/postcard_7/mesh_0"
+          "mesh_asset_path": "game://models/postcard_7/postcard_7.glb/mesh_0"
         }
       }
     }

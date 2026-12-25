@@ -33,7 +33,7 @@ namespace {
         const f32 QLengthSquared = glm::dot(RawQ, RawQ);
         const core::Quat R = (QLengthSquared > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
         const core::Vec3 S{Trs->scale[0], Trs->scale[1], Trs->scale[2]};
-        return glm::translate(core::Mat4{1.0f}, T) * glm::mat4_cast(R) * glm::scale(core::Mat4{1.0f}, S);
+        return core::ComposeTransform(T, R, S);
     }
     if (const auto* RawMatrix = std::get_if<fastgltf::math::fmat4x4>(&Node.transform)) {
         core::Mat4 Out{1.0f};
@@ -431,14 +431,9 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
         return {};
     }
 
-    // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).
-    std::string FlatPrefix = Prefix;
-    if (const usize RootEnd = FlatPrefix.find("://"); RootEnd != std::string::npos) {
-        FlatPrefix.replace(RootEnd, 3u, "_");
-    }
-    std::ranges::replace(FlatPrefix, '/', '_');
-    const std::string FileName = FlatPrefix + ".avatar.json";
     const std::string AvatarText = asset::HumanoidAvatarToJsonText(CookedAvatar);
+    // Named by its content like every cooked file, so a changed avatar changes the manifest a running engine watches.
+    const std::string FileName = core::Uuid::FromName(AvatarText).ToString() + ".avatar.json";
     if (core::Result<void> Written = WriteFileAtomic(OutputDirectory / FileName, core::TextBytes(AvatarText));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("Failed writing cooked .avatar.json"));

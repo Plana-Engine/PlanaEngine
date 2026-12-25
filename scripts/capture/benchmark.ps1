@@ -76,7 +76,7 @@ function Get-PbrScenePath {
             $Entities.Add(@{
                 name = "Colonnade_${Gx}_${Gz}"
                 components = @{
-                    Mesh = @{ mesh_asset_path = "engine://models/pbr_test_kit"; cast_shadows = $true }
+                    Mesh = @{ mesh_asset_path = "engine://models/pbr_test_kit/pbr_test_kit.gltf"; cast_shadows = $true }
                     Transform = @{ position = @([double]$Px, 0.0, [double]$Pz) }
                 }
             })

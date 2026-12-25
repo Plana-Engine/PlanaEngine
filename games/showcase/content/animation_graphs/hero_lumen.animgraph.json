@@ -2,13 +2,13 @@
   "schema_version": 1,
   "locomotion_blend_space_2d": [
     {
-      "clip": "game://models/avatar_lumen/avatar_lumen/anim_Presence",
+      "clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Presence",
       "velocity": [0.0, 0.0]
     }
   ],
   "states": {
     "Greeting": {
-      "clip": "game://models/avatar_lumen/avatar_lumen/anim_Greeting",
+      "clip": "game://models/avatar_lumen/avatar_lumen.vrm/anim_Greeting",
       "enter_half_life_sec": 0.12,
       "looping": false
     }

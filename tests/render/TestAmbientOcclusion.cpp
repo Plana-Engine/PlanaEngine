@@ -31,7 +31,7 @@ constexpr const char* DarkMaterial = "engine://test/dark";
     Box.MeshKind = render::RenderMeshKind::Box;
     Box.UseBindlessChecker = false;
     Box.WaitForAssetLoad = true;
-    Box.MaterialOverridePath = Material;
+    Box.MaterialOverridePath = core::StringId::FromText(Material);
     Box.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
     Box.Scale = Size;
     return Box;
