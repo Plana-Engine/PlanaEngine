@@ -8,9 +8,11 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "GitCheckout.h"
 #include "ViewMenu.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
 
 namespace plana::editor {
@@ -298,6 +300,21 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     State.SnapMenu = Items(ShellMenu::Snap);
 }
 
+void EditorSession::ImplState::UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec) {
+    NextGitReadInSec -= FrameDeltaSec;
+    if (NextGitReadInSec > 0.0) {
+        return;
+    }
+    NextGitReadInSec = 1.0;
+    const std::string Scenes =
+        Editor.RuntimePtr->GetVfs().ResolveMountedWritePath(std::format("{}://scenes/", GetNewFileMount()));
+    const std::optional<GitCheckout> Checkout = ReadGitCheckout(platform::Utf8ToPath(Scenes));
+    State.GitStatus = Checkout ? "editor.text" : "editor.git.not_connected";
+    State.GitCheckout = Checkout ? std::format("{} / {}", Checkout->Repository, Checkout->Branch) : std::string();
+    State.GitStatusStyle = Checkout ? "editor_body" : "editor_muted";
+    State.GitIconStyle = Checkout ? "editor_icon_play" : "editor_icon_muted";
+}
+
 void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     EditorShellResource& State = Editor.Shell.GetResource();
     MenuOpen = Editor.Shell.IsMenuOpen();
@@ -337,6 +354,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         Performance.Update(GraphWidthPixels);
     }
     UpdateViewportHint();
+    UpdateGitStatus(State, FrameDeltaSec);
     Dialog.AdvanceTime(FrameDeltaSec);
     // It waits under a dialog that renders pictures itself.
     if (ContentBrowser != nullptr && !Dialog.ShowsTiles()) {

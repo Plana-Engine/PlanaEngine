@@ -108,6 +108,7 @@ struct EditorSession::ImplState {
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
     bool HadWindowFocus = true;
+    f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
@@ -346,6 +347,7 @@ struct EditorSession::ImplState {
     void PlaceViewport();
     // The hint and frame over the 3D view: who has the input, and the play state.
     void UpdateViewportHint();
+    void UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec);
     // True when the pointer is on the 3D view and no shell menu covers it.
     [[nodiscard]] bool IsPointerOnViewport() const;
     void UpdateViewportFocus(const platform::InputFrame& Input);

@@ -62,6 +62,7 @@ struct EditorChatResource {
     bool ShowMode = false;
     std::string Status = "editor.chat.not_connected";
     std::string StatusStyle = "editor_question";
+    std::string StatusIconStyle = "editor_icon_muted";
     std::string Button = "editor.chat.connect";
     std::string ButtonTip = "editor.chat.connect_tip";
     bool ShowButton = true;
