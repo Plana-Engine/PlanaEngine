@@ -19,6 +19,7 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionMenus.cpp
     src/EditorSessionParticles.cpp
     src/EditorSessionScenes.cpp
+    src/EditorSessionSequence.cpp
     src/EditorSessionViewport.cpp
     src/EditorShell.cpp
     src/EntityRows.cpp
@@ -40,6 +41,7 @@ add_library(plana_editor_lib STATIC
     src/SceneHandoff.cpp
     src/ShapePainter.cpp
     src/Shortcuts.cpp
+    src/ThumbnailCache.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp
     src/ValueEditor.cpp

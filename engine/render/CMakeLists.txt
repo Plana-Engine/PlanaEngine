@@ -9,10 +9,10 @@ add_library(plana_render STATIC
     src/GpuAssetCacheMeshes.cpp
     src/GpuAssetCacheTextures.cpp
     src/LightClusters.cpp
+    src/LocalLightOrder.cpp
     src/LocalShadowAtlas.cpp
     src/MeshLod.cpp
     src/MotionHistory.cpp
-    src/ParticleSlots.cpp
     src/ProceduralGeometry.cpp
     src/ProbeGiPlan.cpp
     src/ReflectionProbePlan.cpp
@@ -43,6 +43,8 @@ add_library(plana_render STATIC
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp
     src/RendererShadows.cpp
+    src/RendererPanelVisibility.cpp
+    src/RendererSunVisibility.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
     src/RendererWaterRipples.cpp

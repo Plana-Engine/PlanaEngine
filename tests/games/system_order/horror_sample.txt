@@ -39,10 +39,12 @@ Gameplay horror_sample.read_memos
 Gameplay horror_sample.restart_after_catch
 Gameplay horror_sample.return_to_title
 Gameplay horror_sample.save_checkpoint
+    <- horror_sample.catch_player (reads PlayerCaughtMessage)
+    <- horror_sample.reach_exit (reads PlayerEscapedMessage)
     <- horror_sample.use_drawers (reads Drawer)
 Gameplay horror_sample.show_settings
 Gameplay horror_sample.spawn_chaser
-    <- horror_sample.pick_up_keys (reads KeyPickedUpMessage)
+    <- horror_sample.save_checkpoint (reads Checkpoint)
 Gameplay horror_sample.update_hud
     <- horror_sample.pick_up_keys (reads KeyRing)
     <- horror_sample.read_memos (reads MemoLog)

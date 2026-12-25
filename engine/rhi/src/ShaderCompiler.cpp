@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "ShaderCache.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
@@ -179,36 +180,46 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
     }
 }
 
-[[nodiscard]] core::Result<void> StoreInCache(
-    const std::filesystem::path& CachePath,
-    const shader_cache::SourceFile& MainSource,
-    slang::IModule& Module,
-    const CompiledShaderBlob& Compiled
-) {
-    shader_cache::Entry Entry{
-        .Sources = {MainSource},
-        .SpirvWords = Compiled.SpirvWords,
-        .Reflection = Compiled.Reflection
-    };
-    const std::filesystem::path MainPath = platform::Utf8ToPath(MainSource.Path).lexically_normal();
-    const SlangInt32 DependencyCount = Module.getDependencyFileCount();
-    for (SlangInt32 Index = 0; Index < DependencyCount; ++Index) {
-        const char* DependencyPath = Module.getDependencyFilePath(Index);
-        if (DependencyPath == nullptr) {
-            return {};
-        }
-        const std::filesystem::path Path = platform::Utf8ToPath(DependencyPath);
-        if (Path.lexically_normal() == MainPath) {
-            continue;
-        }
-        const std::optional<u64> Hash = shader_cache::HashFile(Path);
-        if (!Hash) {
-            return {};
-        }
-        Entry.Sources.push_back({.Path = DependencyPath, .ContentHash = *Hash});
+// Reads the files a compile imports and includes, and notes the text each one had. Asking the disk again after the
+// compile would note a newer text when the file was saved meanwhile.
+class SourceReader final : public ISlangFileSystem {
+public:
+    // The compile owns it: Slang's reference counts change nothing.
+    SLANG_NO_THROW uint32_t SLANG_MCALL addRef() override {
+        return 1;
     }
-    return shader_cache::Store(CachePath, Entry);
-}
+    SLANG_NO_THROW uint32_t SLANG_MCALL release() override {
+        return 1;
+    }
+    SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface(const SlangUUID& Id, void** OutObject) override {
+        *OutObject = castAs(Id);
+        return *OutObject != nullptr ? SLANG_OK : SLANG_E_NO_INTERFACE;
+    }
+    SLANG_NO_THROW void* SLANG_MCALL castAs(const SlangUUID& Id) override {
+        const bool Known = Id == ISlangUnknown::getTypeGuid() || Id == ISlangCastable::getTypeGuid() ||
+            Id == ISlangFileSystem::getTypeGuid();
+        return Known ? static_cast<ISlangFileSystem*>(this) : nullptr;
+    }
+    SLANG_NO_THROW SlangResult SLANG_MCALL loadFile(const char* Path, ISlangBlob** OutBlob) override {
+        const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(platform::Utf8ToPath(Path));
+        if (!Bytes) {
+            return SLANG_E_NOT_FOUND;
+        }
+        const std::string_view Text = core::AsText(*Bytes);
+        Sources.push_back({.Path = Path, .ContentHash = shader_cache::HashText(Text)});
+        // Slang makes no blob without bytes, and an empty shader file means the same as an empty line.
+        const std::string_view Content = Text.empty() ? std::string_view{"\n"} : Text;
+        *OutBlob = slang_createBlob(Content.data(), Content.size());
+        return SLANG_OK;
+    }
+
+    [[nodiscard]] const std::vector<shader_cache::SourceFile>& GetSources() const noexcept {
+        return Sources;
+    }
+
+private:
+    std::vector<shader_cache::SourceFile> Sources;
+};
 
 core::Json StructFieldsToJson(const std::vector<ReflectedStructField>& Fields) {
     core::Json FieldsJson = core::Json::MakeArray();
@@ -385,7 +396,8 @@ namespace {
 
 [[nodiscard]] Slang::ComPtr<slang::ISession> CreateSpirvSession(
     slang::IGlobalSession& GlobalSession,
-    const std::vector<std::string>& SearchPaths
+    const std::vector<std::string>& SearchPaths,
+    ISlangFileSystem& Files
 ) {
     std::vector<const char*> RawSearchPaths;
     RawSearchPaths.reserve(SearchPaths.size());
@@ -417,6 +429,7 @@ namespace {
     SessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
     SessionDesc.searchPaths = RawSearchPaths.empty() ? nullptr : RawSearchPaths.data();
     SessionDesc.searchPathCount = static_cast<SlangInt>(RawSearchPaths.size());
+    SessionDesc.fileSystem = &Files;
 
     Slang::ComPtr<slang::ISession> Session;
     if (SLANG_FAILED(GlobalSession.createSession(SessionDesc, Session.writeRef()))) {
@@ -430,25 +443,24 @@ namespace {
     const ShaderCompileRequest& Request,
     const std::string& VirtualPath,
     const std::string& SourceText,
-    slang::IModule*& OutModule,
     std::string& Diagnostics
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
-    OutModule = Session.loadModuleFromSourceString(
+    slang::IModule* const Module = Session.loadModuleFromSourceString(
         Request.ModuleName.c_str(),
         VirtualPath.c_str(),
         SourceText.c_str(),
         DiagnosticsBlob.writeRef()
     );
     AppendBlobText(DiagnosticsBlob.get(), Diagnostics);
-    if (OutModule == nullptr) {
+    if (Module == nullptr) {
         PLANA_LOG_ERROR("Slang module load failed ({}): {}", Request.ModuleName, Diagnostics);
         return nullptr;
     }
 
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IEntryPoint> EntryPoint;
-    const SlangResult EntryPointResult = OutModule->findAndCheckEntryPoint(
+    const SlangResult EntryPointResult = Module->findAndCheckEntryPoint(
         Request.EntryPoint.c_str(),
         ToSlangStage(Request.Stage),
         EntryPoint.writeRef(),
@@ -465,7 +477,7 @@ namespace {
         return nullptr;
     }
 
-    const std::array<slang::IComponentType*, 2> Components = {OutModule, EntryPoint.get()};
+    const std::array<slang::IComponentType*, 2> Components = {Module, EntryPoint.get()};
     DiagnosticsBlob = nullptr;
     Slang::ComPtr<slang::IComponentType> Composite;
     const SlangResult ComponentResult = Session.createCompositeComponentType(
@@ -630,15 +642,15 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
         }
     }
 
-    Slang::ComPtr<slang::ISession> Session = CreateSpirvSession(*Impl->GlobalSession, OwnedSearchPaths);
+    SourceReader ImportedFiles;
+    Slang::ComPtr<slang::ISession> Session = CreateSpirvSession(*Impl->GlobalSession, OwnedSearchPaths, ImportedFiles);
     if (Session == nullptr) {
         Result.Diagnostics = "Failed to create Slang compilation session";
         ++Impl->FailedCount;
         return Result;
     }
-    slang::IModule* Module = nullptr;
     Slang::ComPtr<slang::IComponentType> LinkedProgram =
-        LoadAndLinkProgram(*Session, Request, VirtualPath, SourceText, Module, Result.Diagnostics);
+        LoadAndLinkProgram(*Session, Request, VirtualPath, SourceText, Result.Diagnostics);
     if (LinkedProgram == nullptr || !ExtractSpirv(*LinkedProgram, Request, Result)) {
         ++Impl->FailedCount;
         return Result;
@@ -648,7 +660,14 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
     Result.Success = true;
     ++Impl->CompiledCount;
     if (!CachePath.empty()) {
-        if (const core::Result<void> Stored = StoreInCache(CachePath, MainSource, *Module, Result);
+        shader_cache::Entry Entry{
+            .Sources = {MainSource},
+            .SpirvWords = Result.SpirvWords,
+            .Reflection = Result.Reflection,
+        };
+        const std::vector<shader_cache::SourceFile>& Imported = ImportedFiles.GetSources();
+        Entry.Sources.insert(Entry.Sources.end(), Imported.begin(), Imported.end());
+        if (const core::Result<void> Stored = shader_cache::Store(CachePath, Entry);
             !Stored && !Impl->CacheWriteFailed) {
             Impl->CacheWriteFailed = true;
             PLANA_LOG_WARN("Could not keep a compiled shader: {}", Stored.error().Message);

@@ -43,6 +43,17 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(migrated, bindings({"sources": ["LeftStickX"], "max_value": 1.0}))
 
+    def test_gives_the_numbers_of_toon_params_their_names(self):
+        old = {"materials": [{"match": "Hair", "toon_params": [0.6, 1.0, 0.0]}, {"match": "Skin", "outline": True}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.cook.json"
+            path.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            migrated = json.loads(path.read_text(encoding="utf-8"))
+        hair = {"match": "Hair", "outline_width_scale": 0.6, "specular_scale": 0.0}
+        self.assertEqual(migrated, {"materials": [hair, {"match": "Skin", "outline": True}]})
+
     def test_refuses_old_schema_versions(self):
         crate = {"components": {"Transform": {}}}
         migrate_scenes.check_schema_version({"entities": [crate]})

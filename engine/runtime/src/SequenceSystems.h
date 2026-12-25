@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -30,6 +31,7 @@ class World;
 namespace plana::runtime {
 
 struct RuntimeConfig;
+struct SequenceInfo;
 
 struct SequenceTrackCache {
     asset::AnimationLease Clip;
@@ -89,6 +91,11 @@ public:
     }
 
     [[nodiscard]] bool LocksPlayerInput(const world::World& SourceWorld) const;
+    [[nodiscard]] std::optional<SequenceInfo> Describe(
+        world::EntityId Player,
+        const asset::AssetManager& Assets,
+        const audio::AudioEngine& Audio
+    ) const;
 
 private:
     SequenceLibrary Sequences;

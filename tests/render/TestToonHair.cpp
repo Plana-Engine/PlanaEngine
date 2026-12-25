@@ -78,8 +78,8 @@ TEST_CASE("The highlight ring of toon hair takes half of the hair color", "[rend
         Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        Scene.Toon.Shading.HairSpecularStrength = 1.0f;
-        Scene.Toon.Shading.HairSecondaryStrength = 0.0f;
+        Scene.Toon.Shading.HairShine.Strength = 1.0f;
+        Scene.Toon.Shading.HairShine.SecondaryStrength = 0.0f;
         render::RenderObject Head{};
         Head.MeshKind = render::RenderMeshKind::Sphere;
         Head.MaterialOverridePath = MaterialPath;

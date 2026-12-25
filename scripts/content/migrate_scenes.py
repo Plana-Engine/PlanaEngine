@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup.
+"""Rewrite old scene, prefab, model cook.json and input binding files to the current format, after saving a backup.
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
 scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
@@ -9,6 +9,7 @@ and no uncommitted old file is left.
 
     python scripts/content/migrate_scenes.py content/local/scenes
     python scripts/content/migrate_scenes.py path/to/file.scene.json
+    python scripts/content/migrate_scenes.py content/local/models   (then cook those models again)
 """
 
 from __future__ import annotations
@@ -24,12 +25,112 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
 from format_json import to_canonical_text  # noqa: E402
 
 INPUT_BINDINGS_NAME = "input_bindings.json"
+COOK_SIDECAR_SUFFIX = ".cook.json"
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
 # {component: {old JSON key: new key, or None when the field was removed}}
-RENAMED_FIELDS: dict[str, dict[str, str | None]] = {}
+RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "Toon": {
+        "shading_direct_light_scale": "light_direct_scale",
+        "shading_ambient_scale": "light_ambient_scale",
+        "shading_light_max_ratio": "light_max_ratio",
+        "shading_ibl_flatten_blend": "light_ibl_flatten_blend",
+        "shading_min_shadow_light_ratio": "light_min_shadow_ratio",
+        "shading_indirect_camera_pull_blend": "light_indirect_camera_pull_blend",
+        "shading_indirect_head_spherical_blend": "light_indirect_head_spherical_blend",
+        "shading_indirect_max_saturation": "light_indirect_max_saturation",
+        "shading_indirect_skin_saturation": "light_indirect_skin_saturation",
+        "shading_indirect_min_value_ratio": "light_indirect_min_value_ratio",
+        "shading_indirect_max_value_ratio": "light_indirect_max_value_ratio",
+        "shading_shadow_cool_tint": "light_shadow_cool_tint",
+        "shading_shadow_cool_blend": "light_shadow_cool_blend",
+        "shading_screen_ao_strength": "light_screen_ao_strength",
+        "shading_local_light_value_preserve_blend": "light_local_value_preserve_blend",
+        "shading_sss_tint": "skin_glow_tint",
+        "shading_sss_strength": "skin_glow_strength",
+        "shading_rim_enabled": "rim_enabled",
+        "shading_rim_color": "rim_color",
+        "shading_rim_strength": "rim_strength",
+        "shading_rim_width_pixels": "rim_width_pixels",
+        "shading_rim_depth_threshold_m": "rim_depth_threshold_m",
+        "shading_rim_shadow_side_scale": "rim_shadow_side_scale",
+        "shading_rim_light_facing_blend": "rim_light_facing_blend",
+        "shading_rim_fresnel_exponent": "rim_fresnel_exponent",
+        "shading_rim_dark_strength": "rim_dark_strength",
+        "shading_face_sdf_softness_ratio": "face_sdf_softness_ratio",
+        "shading_face_spherical_normal_blend": "face_spherical_normal_blend",
+        "shading_face_center_height_m": "face_center_height_m",
+        "shading_face_radius_m": "face_radius_m",
+        "shading_face_nose_line_strength": "face_nose_line_strength",
+        "shading_hair_shadow_enabled": "bangs_shadow_enabled",
+        "shading_hair_shadow_offset_pixels": "bangs_shadow_offset_pixels",
+        "shading_hair_shadow_strength": "bangs_shadow_strength",
+        "shading_hair_shadow_max_depth_m": "bangs_shadow_max_depth_m",
+        "shading_hair_specular_strength": "hair_shine_strength",
+        "shading_hair_specular_exponent": "hair_shine_exponent",
+        "shading_hair_specular_shift_ratio": "hair_shine_shift_ratio",
+        "shading_hair_spherical_blend": "hair_shine_spherical_blend",
+        "shading_hair_secondary_strength": "hair_shine_secondary_strength",
+        "shading_hair_secondary_exponent": "hair_shine_secondary_exponent",
+        "shading_hair_secondary_shift_ratio": "hair_shine_secondary_shift_ratio",
+        "shading_hair_view_lock_blend": "hair_shine_view_lock_blend",
+        "shading_eye_parallax_depth_uv": "eyes_parallax_depth_uv",
+        "shading_eye_highlight_strength": "eyes_highlight_strength",
+        "shading_eye_highlight_exponent": "eyes_highlight_exponent",
+        "shading_eye_always_lit_ratio": "eyes_always_lit_ratio",
+        "shading_see_through_enabled": "eyes_through_hair_enabled",
+        "shading_see_through_brow_opacity": "eyes_through_hair_brow_opacity",
+        "shading_see_through_eye_opacity": "eyes_through_hair_eye_opacity",
+        "shading_see_through_max_depth_m": "eyes_through_hair_max_depth_m",
+        "shading_see_through_horizontal_angle_deg": "eyes_through_hair_horizontal_angle_deg",
+        "shading_see_through_vertical_angle_deg": "eyes_through_hair_vertical_angle_deg",
+        "shading_specular_strength": "shine_specular_strength",
+        "shading_mat_cap_strength": "shine_mat_cap_strength",
+        "shading_mat_cap_shadow_scale": "shine_mat_cap_shadow_scale",
+        "shading_fabric_sheen_strength": "shine_fabric_sheen_strength",
+        "shading_fabric_rim_darkening_strength": "shine_fabric_rim_darkening_strength",
+        "shading_outline_enabled": "outline_enabled",
+        "shading_outline_width_pixels": "outline_width_pixels",
+        "shading_outline_max_width_m": "outline_max_width_m",
+        "shading_outline_fade_start_m": "outline_fade_start_m",
+        "shading_outline_fade_length_m": "outline_fade_length_m",
+        "shading_outline_depth_bias_ndc": "outline_depth_bias_ndc",
+        "shading_outline_flatten_view_zblend": "outline_flatten_view_zblend",
+        "shading_outline_dark_tint": "outline_tint",
+        "ramp_default_shadow_threshold_ratio": "other_first_shade_amount_ratio",
+        "ramp_default_shadow_softness_ratio": "other_first_shade_softness_ratio",
+        "ramp_default_deep_shadow_threshold_ratio": "other_second_shade_amount_ratio",
+        "ramp_default_deep_shadow_softness_ratio": "other_second_shade_softness_ratio",
+        "ramp_default_shadow_tint": "other_first_shade_tint",
+        "ramp_default_deep_shadow_tint": "other_second_shade_tint",
+        "ramp_skin_shadow_threshold_ratio": "skin_first_shade_amount_ratio",
+        "ramp_skin_shadow_softness_ratio": "skin_first_shade_softness_ratio",
+        "ramp_skin_deep_shadow_threshold_ratio": "skin_second_shade_amount_ratio",
+        "ramp_skin_deep_shadow_softness_ratio": "skin_second_shade_softness_ratio",
+        "ramp_skin_shadow_tint": "skin_first_shade_tint",
+        "ramp_skin_deep_shadow_tint": "skin_second_shade_tint",
+        "ramp_hair_shadow_threshold_ratio": "hair_first_shade_amount_ratio",
+        "ramp_hair_shadow_softness_ratio": "hair_first_shade_softness_ratio",
+        "ramp_hair_deep_shadow_threshold_ratio": "hair_second_shade_amount_ratio",
+        "ramp_hair_deep_shadow_softness_ratio": "hair_second_shade_softness_ratio",
+        "ramp_hair_shadow_tint": "hair_first_shade_tint",
+        "ramp_hair_deep_shadow_tint": "hair_second_shade_tint",
+        "ramp_cloth_shadow_threshold_ratio": "cloth_first_shade_amount_ratio",
+        "ramp_cloth_shadow_softness_ratio": "cloth_first_shade_softness_ratio",
+        "ramp_cloth_deep_shadow_threshold_ratio": "cloth_second_shade_amount_ratio",
+        "ramp_cloth_deep_shadow_softness_ratio": "cloth_second_shade_softness_ratio",
+        "ramp_cloth_shadow_tint": "cloth_first_shade_tint",
+        "ramp_cloth_deep_shadow_tint": "cloth_second_shade_tint",
+        "ramp_metal_shadow_threshold_ratio": "metal_first_shade_amount_ratio",
+        "ramp_metal_shadow_softness_ratio": "metal_first_shade_softness_ratio",
+        "ramp_metal_deep_shadow_threshold_ratio": "metal_second_shade_amount_ratio",
+        "ramp_metal_deep_shadow_softness_ratio": "metal_second_shade_softness_ratio",
+        "ramp_metal_shadow_tint": "metal_first_shade_tint",
+        "ramp_metal_deep_shadow_tint": "metal_second_shade_tint",
+    },
+}
 
 # {component: {JSON key: {old enum value: new value}}}
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}
@@ -77,6 +178,15 @@ def migrate_input_bindings(bindings: dict) -> None:
                     axis.setdefault("sources", []).append(name.title().replace("_", ""))
 
 
+def migrate_cook_sidecar(sidecar: dict) -> None:
+    """The four numbers of 'toon_params' became fields of their own."""
+    names = ("outline_width_scale", "rim_scale", "specular_scale", "shadow_scale")
+    for rule in sidecar.get("materials", []):
+        for name, value in zip(names, rule.pop("toon_params", []), strict=False):
+            if value != 1.0:
+                rule.setdefault(name, value)
+
+
 STEPS = [
     check_schema_version,
     rename_fields,
@@ -88,7 +198,12 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    for step in [migrate_input_bindings] if path.name == INPUT_BINDINGS_NAME else STEPS:
+    steps = STEPS
+    if path.name == INPUT_BINDINGS_NAME:
+        steps = [migrate_input_bindings]
+    elif path.name.endswith(COOK_SIDECAR_SUFFIX):
+        steps = [migrate_cook_sidecar]
+    for step in steps:
         step(scene)
     if json.dumps(scene, sort_keys=True) == before:
         return False
@@ -109,7 +224,7 @@ def main(argv: list[str]) -> int:
     changed = 0
     for arg in argv:
         root = Path(arg)
-        patterns = ("*.scene.json", "*.prefab.json", INPUT_BINDINGS_NAME)
+        patterns = ("*.scene.json", "*.prefab.json", f"*{COOK_SIDECAR_SUFFIX}", INPUT_BINDINGS_NAME)
         files = sorted(path for pattern in patterns for path in root.rglob(pattern)) if root.is_dir() else [root]
         for path in files:
             try:

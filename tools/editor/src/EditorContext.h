@@ -3,14 +3,17 @@
 // What the parts of the Editor share: the engine, the shell, the selection, and the edits a person makes. A panel keeps
 // everything only it uses in its own class.
 
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "EditorPreferences.h"
 #include "EditorShell.h"
 #include "EntitySelection.h"
+#include "Shortcuts.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -34,6 +37,14 @@ struct EditorContext {
     EditorWindow OpenWindow = EditorWindow::None;
     std::string StatusBanner;
     std::unordered_set<std::string> DirtyTuningDomains;
+
+    // The text of a string key in the shown language, with its {arguments} filled in.
+    [[nodiscard]] std::string Translate(
+        std::string_view Key,
+        std::initializer_list<std::pair<std::string_view, core::Json>> Args = {}
+    ) const;
+    // The key that runs Command, for a sentence.
+    [[nodiscard]] std::string DescribeKey(ShortcutCommand Command) const;
 
     // Runs a command of the registry as the person, the same one agents call; the status bar says why it failed.
     [[nodiscard]] core::Result<core::Json> InvokeAsPerson(

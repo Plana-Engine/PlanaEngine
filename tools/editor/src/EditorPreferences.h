@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 #include "EditorKeymap.h"
 #include "plana/core/Result.h"
@@ -11,6 +12,8 @@ namespace plana::editor {
 // change nothing in a game.
 struct EditorPreferences {
     EditorKeymap Keys;
+    // The language code the Editor is shown in; empty = the system's.
+    std::string Language;
 };
 
 // The preferences File holds; the starting ones when there is no such file yet.

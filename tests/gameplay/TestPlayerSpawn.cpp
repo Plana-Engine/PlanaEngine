@@ -180,9 +180,8 @@ TEST_CASE(
     JoinCountingModule Module;
     runtime::RuntimeConfig Config =
         test::InTestGame(test::MakeHeadlessConfig("plana-player-join", "game://scenes/humanoid_showcase.scene.json"));
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     world::World& World = Engine.GetWorld();
 
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
@@ -208,6 +207,21 @@ TEST_CASE(
     CHECK(World.FindEntityByName("PlayerSlot0").IsValid());
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.size() == 2u);
+}
+
+TEST_CASE("A new scene joins this machine's player at its first Play", "[gameplay][player][runtime]") {
+    const test::ScopedConsoleSilence Silence;
+    ControlledOnJoin.clear();
+    JoinCountingModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-player-join-new-scene");
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, &Module));
+    Engine.ClearWorldScene("blank");
+    CHECK(Engine.GetWorld().GetAliveEntityCount() == 0u);
+
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK(Engine.GetWorld().FindEntityByName("PlayerSlot0").IsValid());
+    CHECK(ControlledOnJoin.size() == 1u);
 }
 
 TEST_CASE(

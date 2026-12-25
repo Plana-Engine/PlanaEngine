@@ -41,6 +41,7 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorMenuItem::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
+                                                       .Field("Icon", &EditorMenuItem::Icon)
                                                        .Field("Label", &EditorMenuItem::Label)
                                                        .Field("Text", &EditorMenuItem::Text)
                                                        .Field("Keys", &EditorMenuItem::Keys)
@@ -54,7 +55,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("What the Editor shell screen shows")
             .Field("FileMenu", &EditorShellResource::FileMenu)
-            .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
             .Field("EditMenu", &EditorShellResource::EditMenu)
             .Field("CreateMenu", &EditorShellResource::CreateMenu)
             .Field("ViewMenu", &EditorShellResource::ViewMenu)
@@ -140,7 +140,6 @@ std::span<const ShellPanel> GetPanels() {
 std::vector<core::StringId> ListActions() {
     std::vector<core::StringId> Names = {
         "editor.file_menu"_id,
-        "editor.load_scene"_id,
         "editor.edit_menu"_id,
         "editor.create_menu"_id,
         "editor.view_menu"_id,
@@ -249,7 +248,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
                 .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
             };
         },
-        .DefaultLanguage = std::string(ui::EngineContentLanguage),
+        .DefaultLanguage = std::string(Languages.front().first),
     });
     ui::UiWorld& Ui = *Self->Ui;
     if (core::Result<void> Registered = ui::RegisterUi(Ui); !Registered) {
@@ -260,7 +259,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
         return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
     }
-    if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
+    if (core::Result<void> Language = Ui.SetLanguage(Languages.front().first); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
     const core::Result<core::Json> Screen = ReadShellScreen(Engine.GetVfs());
@@ -434,6 +433,11 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
     }
 }
 
+f32 EditorShell::GetScrollPixels(std::string_view Name) const {
+    const auto Found = Self->Ui != nullptr ? FindScroll(Self->Ui->GetWorld(), Name) : std::nullopt;
+    return Found.has_value() ? Found->second : 0.0f;
+}
+
 void EditorShell::MoveNode(std::string_view Name, std::string_view Parent) {
     if (Self->Ui == nullptr) {
         return;
@@ -451,18 +455,31 @@ void EditorShell::ScrollToStart(std::string_view Name) {
     ScrollIntoView(Name, 0.0f, 0.0f);
 }
 
+core::Result<void> EditorShell::SetLanguage(std::string_view Language) {
+    return Self->Ui != nullptr ? Self->Ui->SetLanguage(Language) : core::Result<void>{};
+}
+
+std::string_view EditorShell::GetLanguage() const {
+    const auto* const Locale = Self->Ui != nullptr ? Self->Ui->GetWorld().TryGetResource<ui::UiLocale>() : nullptr;
+    return Locale != nullptr ? std::string_view(Locale->Language) : Languages.front().first;
+}
+
+std::string EditorShell::Translate(
+    std::string_view Key,
+    std::initializer_list<std::pair<std::string_view, core::Json>> Args
+) const {
+    if (Self->Ui == nullptr) {
+        return std::string(Key);
+    }
+    ui::UiTextArgs Named;
+    for (const auto& [Name, Value] : Args) {
+        Named.Set(Name, Value);
+    }
+    return Self->Ui->GetText(core::StringId::FromText(Key), Named);
+}
+
 std::string EditorShell::DescribeMenuItem(const EditorMenuItem& Item) const {
-    const auto* const Table = Self->Ui != nullptr ? Self->Ui->GetWorld().TryGetResource<ui::UiStringTable>() : nullptr;
-    if (Table == nullptr) {
-        return Item.Text;
-    }
-    const auto Found = Table->Strings.find(core::StringId::FromText(Item.Label));
-    std::string Label = Found != Table->Strings.end() ? Found->second : Item.Label;
-    constexpr std::string_view TextArgument = "{text}";
-    if (const usize At = Label.find(TextArgument); At != std::string::npos) {
-        Label.replace(At, TextArgument.size(), Item.Text);
-    }
-    return Label;
+    return Translate(Item.Label, {{"text", Item.Text}});
 }
 
 std::optional<core::Vec2> EditorShell::GetPointer() const noexcept {

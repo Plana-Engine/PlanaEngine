@@ -201,6 +201,11 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     Chunk("끝");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
 
+    Session.AddNote(AiChatEntryKind::Status, "a note while the AI is still writing");
+    Chunk("까지");
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[1].Text == "끝까지");
+
     const std::size_t Count = Session.GetEntries().size();
     Session.ApplyOutputLine("not json at all");  // agent log noise on stdout is not a chat entry
     CHECK(Session.GetEntries().size() == Count);
@@ -1127,7 +1132,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
 
     CHECK(plana::agent::IsRebuildFile("engine/core/src/Log.cpp"));
     CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
-    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/render.json"));
+    CHECK_FALSE(plana::agent::IsRebuildFile("content/tuning/render.json"));
 
     const std::filesystem::path NotRepository = Root / "plain";
     std::filesystem::create_directories(NotRepository);

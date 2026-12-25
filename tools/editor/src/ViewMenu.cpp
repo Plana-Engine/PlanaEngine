@@ -36,7 +36,7 @@ struct VisualizationMenuEntry {
     bool StartsGroup = false;
 };
 
-constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
+constexpr std::array<VisualizationMenuEntry, 23> MenuEntries = {{
     {.Mode = VisualizationMode::Lit, .Shortcut = ShortcutCommand::ViewLit},
     {.Mode = VisualizationMode::Unlit, .Shortcut = ShortcutCommand::ViewUnlit},
     {.Mode = VisualizationMode::DetailLighting, .Shortcut = ShortcutCommand::ViewDetailLighting},
@@ -55,7 +55,8 @@ constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::SceneDepth},
     {.Mode = VisualizationMode::MotionVectors},
     {.Mode = VisualizationMode::LightComplexity, .Shortcut = ShortcutCommand::ViewLightComplexity, .StartsGroup = true},
-    {.Mode = VisualizationMode::ToonRamp, .StartsGroup = true},
+    {.Mode = VisualizationMode::ToonTones, .StartsGroup = true},
+    {.Mode = VisualizationMode::ToonRamp},
     {.Mode = VisualizationMode::ToonShadow},
     {.Mode = VisualizationMode::ToonFaceSdf},
     {.Mode = VisualizationMode::PartRole},
@@ -162,12 +163,7 @@ ShellMenuRow ShowFlagRow(
     bool world::DebugDrawParams::* Flag
 ) {
     return ShellMenuRow{
-        .Item =
-            EditorMenuItem{
-                .Label = "editor.text",
-                .Text = Label,
-                .Checked = ShownDebugDraw(Commands.GetRuntime()).*Flag
-            },
+        .Item = EditorMenuItem{.Label = Label, .Checked = ShownDebugDraw(Commands.GetRuntime()).*Flag},
         .Run = [&Commands, Flag] {
             world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
             Shown.*Flag = !(Shown.*Flag);
@@ -207,14 +203,14 @@ std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Co
 std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
     using Params = world::DebugDrawParams;
     return {
-        ShowFlagRow(Commands, "Physics Colliders", &Params::PhysicsColliders),
-        ShowFlagRow(Commands, "Physics Contacts", &Params::PhysicsContacts),
-        ShowFlagRow(Commands, "Physics Velocities", &Params::PhysicsVelocities),
-        ShowFlagRow(Commands, "Humanoid Skeleton", &Params::HumanoidSkeleton),
-        ShowFlagRow(Commands, "Locomotion Debug", &Params::Locomotion),
-        ShowFlagRow(Commands, "Player Starts", &Params::PlayerStarts),
-        ShowFlagRow(Commands, "Cameras", &Params::Cameras),
-        ShowFlagRow(Commands, "World Origin Axes", &Params::WorldOriginAxes),
+        ShowFlagRow(Commands, "editor.show.colliders", &Params::PhysicsColliders),
+        ShowFlagRow(Commands, "editor.show.contacts", &Params::PhysicsContacts),
+        ShowFlagRow(Commands, "editor.show.velocities", &Params::PhysicsVelocities),
+        ShowFlagRow(Commands, "editor.show.skeleton", &Params::HumanoidSkeleton),
+        ShowFlagRow(Commands, "editor.show.locomotion", &Params::Locomotion),
+        ShowFlagRow(Commands, "editor.show.player_starts", &Params::PlayerStarts),
+        ShowFlagRow(Commands, "editor.show.cameras", &Params::Cameras),
+        ShowFlagRow(Commands, "editor.show.origin_axes", &Params::WorldOriginAxes),
     };
 }
 

@@ -12,18 +12,16 @@
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
 
-namespace plana::agent {
-class EditorCommandRegistry;
-}
-
 namespace plana::editor {
+
+struct EditorContext;
 
 struct EditorChangesResource {
     static constexpr std::string_view ResourceName = "EditorChanges";
 
     // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
     // changed, Third who did). None greys out Save All and Discard All.
-    std::string Tab = "Changes";
+    std::string Tab;
     std::vector<EditorReportItem> Rows;
     std::string Note;
     bool None = true;
@@ -35,17 +33,15 @@ struct EditorChangesResource {
 // saved (scene_save with uuids) or discarded (scene_discard) on its own, run as the person.
 class ChangesPanel {
 public:
+    explicit ChangesPanel(EditorContext& InEditor)
+        : Editor(InEditor) {}
+
     [[nodiscard]] static ShellPanel DescribePanel();
 
     // Rewrites the tab's count, and the rows while the page is shown, when the unsaved changes changed.
-    void Update(agent::EditorCommandRegistry& Commands, EditorChangesResource& State, bool Shown);
-    // editor.changes_save, editor.changes_discard and editor.changes_discard_all; false for any other action. Status:
-    // what happened, for the status bar.
-    [[nodiscard]] bool RunAction(
-        const ui::UiRequestedAction& Action,
-        agent::EditorCommandRegistry& Commands,
-        std::string& Status
-    );
+    void Update(bool Shown);
+    // editor.changes_save, editor.changes_discard and editor.changes_discard_all; false for any other action.
+    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
     // The entity of a row; nothing for a row that is gone.
     [[nodiscard]] std::optional<core::Uuid> FindEntity(const ui::UiRequestedAction& Action) const;
 
@@ -56,6 +52,7 @@ private:
         u64 FileRevision = 0;
         usize Entities = 0;
         usize UndoSteps = 0;
+        std::string Language;
         bool operator==(const Snapshot&) const = default;
     };
 
@@ -64,6 +61,7 @@ private:
         std::string Name;
     };
 
+    EditorContext& Editor;
     std::vector<Row> Rows;
     std::optional<Snapshot> ShownFor;
 };

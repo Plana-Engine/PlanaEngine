@@ -4,6 +4,7 @@
 // one struct per group of GPU resources.
 
 #include "FrameRingBuffer.h"
+#include "GpuArena.h"
 #include "RendererPassHelpers.h"
 #include "SampledTexture.h"
 
@@ -27,7 +28,7 @@ inline constexpr u32 ScreenReflectionTargetCount = 6;
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;
 inline constexpr u32 ToonRampAtlasWidth = 256;
-inline constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 2u;
+inline constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 3u;
 inline constexpr u32 ToonMatCapDimension = 128;
 inline constexpr usize InitialMaxInstances = 4096;
 inline constexpr u32 IrradianceCubeDimension = 32;
@@ -71,6 +72,9 @@ struct ReflectionProbeSlot {
     GraphTexture Prefiltered;
     u64 CapturedKey = 0;
     u64 CapturedEntityId = 0;
+    // The number of its last capture, counted over all slots.
+    u32 CapturedAt = 0;
+    f32 CapturedEv100 = 0.0f;
 };
 
 struct ReflectionProbeCapturePlan {
@@ -97,6 +101,7 @@ struct ReflectionProbeState {
     u64 ContentRevision = 1;
     u64 ContentSignature = 0;
     u32 QuietFrames = 0;
+    u32 GiSettleStep = 0;
     u32 FramesSinceCapture = 0;
     u32 CapturesDone = 0;
     ReflectionProbeCapturePlan Capture{};
@@ -120,11 +125,11 @@ struct LocalShadowView {
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
+    bool SkipLightSources = false;
 };
 
 struct ParticleSlotRange {
-    u32 Offset = 0;
-    u32 Capacity = 0;
+    ArenaRange Slots;
     u32 NextParticle = 0;
     u32 EmitterIndex = 0;
     core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
@@ -133,6 +138,8 @@ struct ParticleSlotRange {
 };
 
 struct ParticleMeshInstanceRange {
+    // The place of its first particle among the instances of the ray scene, which start with all mesh particles.
+    u32 FirstRayInstance = 0;
     u32 First = 0;
     u32 PerParticle = 0;
     u32 Particles = 0;
@@ -147,9 +154,16 @@ struct ParticleGpuStep {
 
 struct ParticleGpuState {
     std::map<u64, ParticleSlotRange> Ranges;
-    ParticleSlotAllocator Slots;
-    std::vector<std::array<u32, 2>> PendingClears;
-    GraphBuffer StateBuffer;
+    // The state of every living particle, so growing must keep it.
+    GpuArena StateArena{ArenaDescription{
+        .InitialCapacity = 16384,
+        .ElementBytes = sizeof(GpuParticleState),
+        .Usage =
+            rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination | rhi::BufferUsage::ShaderDeviceAddress,
+        .LimitToStorageRange = true,
+        .DebugName = "ParticleState",
+    }};
+    std::vector<ArenaRange> PendingClears;
     GraphBuffer DrawBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;
@@ -212,10 +226,17 @@ struct RenderTargetState {
     bool TaaHistoryValid = false;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
+    GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
     GraphTexture ToonLidDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
+    GraphTexture TracedSunVisibility;
+    GraphTexture SunVisibility;
+    // What surfaces scatter and what they reflect, in this order.
+    std::array<GraphTexture, 2> TracedPanelVisibility{};
+    std::array<GraphTexture, 2> PanelVisibility{};
+    GraphTexture GiLookup;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
@@ -231,6 +252,7 @@ struct LookTextureState {
     SampledTexture ToonMatCap;
     SampledTexture ColorLut;
     SampledTexture TonyLut;
+    SampledTexture AreaLightTable;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
     core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
     f32 BakedToonCoolBlend = 0.0f;
@@ -396,6 +418,8 @@ struct ProbeGiState {
     FrameRingBuffer VolumeRing{"GiVolumes"};
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
+    std::vector<GiVolumeKey> UnlitVolumes;
+    f32 AtlasExposure = 1.0f;
     bool ResetProbes = false;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};
@@ -507,6 +531,9 @@ struct FrameState {
     bool RunLidDepth{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
+    bool RunSunVisibility{false};
+    bool RunPanelVisibility{false};
+    bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
     RenderToonSettings ToonConfig{};
@@ -527,13 +554,34 @@ struct FrameState {
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
+    GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
+
+    // Whether the depth prepass also writes the normal and the roughness of each surface.
+    [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup;
+    }
 };
+
+// What ScreenSpace.slang needs from the push constants of a pass to turn the depth image into positions.
+template <typename PushType>
+void SetViewShape(PushType& Push, const FrameState& F) {
+    const ViewShape View = F.Camera.ComputeViewShape();
+    Push.DepthInverseResolution = F.InverseViewSize;
+    Push.JitterNdc = F.ScreenJitterNdc;
+    Push.NearPlane = F.Camera.NearPlane;
+    Push.FarPlane = F.Camera.FarPlane;
+    Push.HalfSlopeX = View.HalfSlope.x;
+    Push.HalfSlopeY = View.HalfSlope.y;
+    Push.HalfOffsetX = View.HalfOffset.x;
+    Push.HalfOffsetY = View.HalfOffset.y;
+    Push.Orthographic = F.Camera.Orthographic ? 1u : 0u;
+}
 
 struct ActiveMorphRange {
     u32 Offset = 0u;

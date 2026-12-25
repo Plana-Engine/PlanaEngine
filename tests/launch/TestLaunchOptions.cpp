@@ -116,7 +116,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Parsed.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
     CHECK(Parsed.Options.ShaderCookDirectory == "scratch/cooked_shaders");
 
-    const plana::runtime::RuntimeConfig Config = plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr);
+    const plana::runtime::RuntimeConfig Config = plana::launch::BuildRuntimeConfig(Parsed.Options);
     CHECK(Config.MaxFrames == 12u);
     CHECK(Config.TimingWarmupFrames == 2u);
     CHECK(Config.RandomSeed == 0xABCDu);
@@ -138,12 +138,9 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         const ParseOutcome Editor = Parse({"--editor"});
         REQUIRE(Editor.Ok);
         CHECK(Editor.Options.LaunchEditor);
+        CHECK(plana::launch::BuildRuntimeConfig(Editor.Options).GameQuit == plana::runtime::GameQuitMode::StopPlay);
         CHECK(
-            plana::launch::BuildRuntimeConfig(Editor.Options, nullptr).GameQuit ==
-            plana::runtime::GameQuitMode::StopPlay
-        );
-        CHECK(
-            plana::launch::BuildRuntimeConfig(Parse({"--window"}).Options, nullptr).GameQuit ==
+            plana::launch::BuildRuntimeConfig(Parse({"--window"}).Options).GameQuit ==
             plana::runtime::GameQuitMode::EndProgram
         );
         CHECK(Editor.Options.Mode == plana::runtime::RuntimeMode::Window);
@@ -153,10 +150,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--editor", "--ai-chat-dir", "chat_2"}).Options.AiChatDirectory == "chat_2");
         CHECK_FALSE(Editor.Options.CrashedProcess.has_value());
         CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcess == std::optional<plana::u32>{4711});
-        CHECK(
-            plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options, nullptr).SaveDirectory ==
-            "saves_a"
-        );
+        CHECK(plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options).SaveDirectory == "saves_a");
     }
     SECTION("image outputs render") {
         CHECK(Parse({"--capture", "a.png"}).Options.Render);
@@ -167,7 +161,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         const ParseOutcome Agent = Parse({"--agent-port", "0"});
         REQUIRE(Agent.Ok);
         CHECK(Agent.Options.AgentPort == std::optional<plana::u16>{0});
-        CHECK(plana::launch::BuildRuntimeConfig(Agent.Options, nullptr).EnableAgentIpc);
+        CHECK(plana::launch::BuildRuntimeConfig(Agent.Options).EnableAgentIpc);
         CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
         CHECK_FALSE(Parse({"--connect-port", "19777"}).Ok);
         CHECK_FALSE(Parse({"--connect-running", "--mcp"}).Ok);
@@ -196,39 +190,32 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
     CHECK(Default.Options.Render);
-    CHECK(
-        plana::launch::GetMovieFrames(Default.Options, plana::launch::BuildRuntimeConfig(Default.Options, nullptr)) ==
-        900u
-    );
-    CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).EnableFrameReadback);
+    CHECK(plana::launch::GetMovieFrames(Default.Options, plana::launch::BuildRuntimeConfig(Default.Options)) == 900u);
+    CHECK(plana::launch::BuildRuntimeConfig(Default.Options).EnableFrameReadback);
     const ParseOutcome Short = Parse({"--write-movie", "clip", "--frames", "120"});
-    CHECK(
-        plana::launch::GetMovieFrames(Short.Options, plana::launch::BuildRuntimeConfig(Short.Options, nullptr)) == 120u
-    );
+    CHECK(plana::launch::GetMovieFrames(Short.Options, plana::launch::BuildRuntimeConfig(Short.Options)) == 120u);
     CHECK_FALSE(Parse({"--window", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--mcp", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frames", "0"}).Ok);
-    CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).DeterministicFrameDeltaSec == 0.0);
+    CHECK(plana::launch::BuildRuntimeConfig(Default.Options).DeterministicFrameDeltaSec == 0.0);
 
     const ParseOutcome HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
     REQUIRE(HighRate.Ok);
     CHECK(HighRate.Options.FrameRateHz == 144u);
-    const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options, nullptr);
+    const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options);
     CHECK(plana::launch::GetMovieFrames(HighRate.Options, HighRateConfig) == 2160u);
     CHECK(HighRateConfig.DeterministicFrameDeltaSec == 1.0 / 144.0);
     CHECK(HighRateConfig.GetDeterministicFrameSec() == 1.0 / 144.0);
     CHECK(
-        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).GetDeterministicFrameSec() ==
-        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).GetFixedTimestepSec()
+        plana::launch::BuildRuntimeConfig(Default.Options).GetDeterministicFrameSec() ==
+        plana::launch::BuildRuntimeConfig(Default.Options).GetFixedTimestepSec()
     );
     CHECK_FALSE(Parse({"--window", "--frame-rate", "144"}).Ok);
 
     const plana::runtime::GameProjectConfig SlowGame{.FixedTickHz = 30u};
     CHECK(
-        plana::launch::GetMovieFrames(
-            Default.Options,
-            plana::launch::BuildRuntimeConfig(Default.Options, nullptr, SlowGame)
-        ) == 450u
+        plana::launch::GetMovieFrames(Default.Options, plana::launch::BuildRuntimeConfig(Default.Options, SlowGame)) ==
+        450u
     );
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frame-rate", "0"}).Ok);
 }
@@ -264,10 +251,10 @@ TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][ti
     const plana::runtime::GameProjectConfig Game{.FixedTickHz = 60u};
     const ParseOutcome Plain = Parse({});
     REQUIRE(Plain.Ok);
-    CHECK(plana::launch::BuildRuntimeConfig(Plain.Options, nullptr, Game).Project.FixedTickHz == 60u);
+    CHECK(plana::launch::BuildRuntimeConfig(Plain.Options, Game).Project.FixedTickHz == 60u);
     const ParseOutcome Fast = Parse({"--tick-rate", "120"});
     REQUIRE(Fast.Ok);
-    const plana::runtime::RuntimeConfig FastConfig = plana::launch::BuildRuntimeConfig(Fast.Options, nullptr, Game);
+    const plana::runtime::RuntimeConfig FastConfig = plana::launch::BuildRuntimeConfig(Fast.Options, Game);
     CHECK(FastConfig.Project.FixedTickHz == 120u);
     CHECK(FastConfig.GetFixedTimestepSec() == 1.0 / 120.0);
     CHECK(Parse({"--tick-rate", "500"}).Code == plana::core::ErrorCode::InvalidData);
@@ -276,13 +263,13 @@ TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][ti
 TEST_CASE("A shipped game neither validates the GPU, nor records input, nor watches files", "[launch]") {
     const ParseOutcome Shipping = Parse({"--window"}, LaunchBuild::Shipping);
     REQUIRE(Shipping.Ok);
-    const plana::runtime::RuntimeConfig Shipped = plana::launch::BuildRuntimeConfig(Shipping.Options, nullptr);
+    const plana::runtime::RuntimeConfig Shipped = plana::launch::BuildRuntimeConfig(Shipping.Options);
     CHECK_FALSE(Shipped.EnableGpuValidation);
     CHECK(Shipped.InputRecording == plana::runtime::InputRecordingMode::Off);
     CHECK_FALSE(Shipped.EnableHotReload);
     const ParseOutcome Development = Parse({"--window"});
     REQUIRE(Development.Ok);
-    const plana::runtime::RuntimeConfig Developed = plana::launch::BuildRuntimeConfig(Development.Options, nullptr);
+    const plana::runtime::RuntimeConfig Developed = plana::launch::BuildRuntimeConfig(Development.Options);
     CHECK(Developed.EnableGpuValidation);
     CHECK(Developed.InputRecording == plana::runtime::InputRecordingMode::InputAndKeyframes);
     CHECK(Developed.EnableHotReload);
@@ -363,7 +350,7 @@ TEST_CASE("Only a person's play draws its random seed; runs of agents and script
     const auto SeedOf = [](std::vector<std::string_view> Args) {
         const ParseOutcome Parsed = Parse(std::move(Args));
         REQUIRE(Parsed.Ok);
-        return plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr).RandomSeed;
+        return plana::launch::BuildRuntimeConfig(Parsed.Options).RandomSeed;
     };
     CHECK(SeedOf({"--window"}) == std::nullopt);
     CHECK(SeedOf({"--editor", "--agent-port", "0"}) == std::nullopt);

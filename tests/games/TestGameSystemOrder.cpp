@@ -33,8 +33,7 @@ using namespace plana;
 [[nodiscard]] std::vector<std::string> DescribeOrder(gameplay::IGameModule* Module) {
     runtime::Runtime EngineRuntime;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("SystemOrder");
-    Config.GameModule = Module;
-    REQUIRE(EngineRuntime.Initialize(Config));
+    REQUIRE(EngineRuntime.Initialize(Config, Module));
     const core::Json Stages = EngineRuntime.GetSystemScheduler().Inspect()["stages"];
     std::vector<std::string> Lines;
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {

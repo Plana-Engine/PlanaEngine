@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -33,6 +34,7 @@ struct ViewerCameraState {
     std::string ScenePath;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
+    std::optional<core::Degrees> FovY;  // unset: the game camera's
     u32 CutSerial = 0;
 };
 
@@ -101,6 +103,8 @@ public:
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;
     std::unordered_set<std::string> ReportedUnskinnedModels;
+    std::unordered_set<u64> ReportedLightSources;
+    std::unordered_map<std::string, asset::MeshLease> LightSourceMeshes;
 
 private:
     Sources From;

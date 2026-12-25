@@ -50,7 +50,10 @@ void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First
         EditorFieldItem& Item = Rows.Items[Index];
         Item.Label += ByAgent ? " * AI" : UnsavedMark;
         Item.LabelStyle = "editor_question";
-        Item.Tip += ByAgent ? " (changed by the AI, not saved)" : " (not saved)";
+        Item.Tip = Editor.Translate(
+            ByAgent ? "editor.details.not_saved_by_ai" : "editor.details.not_saved",
+            {{"tip", Item.Tip}}
+        );
     }
 }
 

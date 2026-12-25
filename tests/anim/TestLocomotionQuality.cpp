@@ -26,6 +26,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -1350,7 +1351,8 @@ TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]"
         const world::EntityId Entity = World.Spawn("Teleported");
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
-        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath = core::SkeletonPath(SkeletonPath);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+            core::SkeletonPath(core::PathText{SkeletonPath});
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         for (i32 Tick = 0; Tick < 3; ++Tick) {
             test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
@@ -1397,7 +1399,8 @@ TEST_CASE("Getting up from a ragdoll that lay still starts without a false veloc
     const world::EntityId Entity = World.Spawn("Faller");
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
-    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath = core::SkeletonPath(SkeletonPath);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+        core::SkeletonPath(core::PathText{SkeletonPath});
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
 
     const f32 DeltaSec = 1.0f / 60.0f;

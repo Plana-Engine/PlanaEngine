@@ -94,8 +94,8 @@ void Prepare(PrepareSystemWorld& World) {
     }
     Animation.SetViewerWorldPosition(ViewerPosition);
     const AnimationTuningParams& Params = World.GetResource<AnimationTuningParams>();
-    Animation.SetLodThrottleConfig(
-        AnimationLodThrottleConfig{
+    Animation.SetLodThrottleParams(
+        AnimationLodThrottleParams{
             .Enabled = Params.EnableLodThrottling,
             .HalfRateDistanceM = Params.LodHalfRateDistanceM,
             .QuarterRateDistanceM = std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),

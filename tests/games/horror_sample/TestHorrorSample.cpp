@@ -59,7 +59,6 @@ using plana::games::horror_sample::DoorComponent;
 using plana::games::horror_sample::KeyRingComponent;
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(
-    plana::gameplay::IGameModule& Module,
     plana::u32 WorkerThreads,
     const std::filesystem::path& SaveDirectory
 ) {
@@ -71,7 +70,6 @@ using plana::games::horror_sample::KeyRingComponent;
     Config.InitialScenePath = "game://scenes/horror_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
-    Config.GameModule = &Module;
     Config.SaveDirectory = SaveDirectory.string();
     return Config;
 }
@@ -85,7 +83,7 @@ public:
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
         Initialized =
-            Engine.Initialize(MakeSampleConfig(Module, WorkerThreads, SaveDirectory.value_or(Saves.Path))).has_value();
+            Engine.Initialize(MakeSampleConfig(WorkerThreads, SaveDirectory.value_or(Saves.Path)), &Module).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Commands, "test");
@@ -1302,9 +1300,8 @@ TEST_CASE(
     runtime::RuntimeConfig Config =
         test::MakeGpuSceneConfig("plana-horror-screens", "game://scenes/horror_sample.scene.json", 640, 360);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample screen test");
     }
     test::StepJoinTick(Engine);
@@ -1437,6 +1434,62 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Horror Sample: a key taken with the chaser at hand does not load into the same catch again",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    // Within the catch distance the round ends on the tick the key is taken, just outside it soon after.
+    for (const f64 ChaserAwayM : {1.1, 1.6}) {
+        SampleSession Session;
+        REQUIRE(Session.Initialized);
+        world::World& World = Session.Engine.GetWorld();
+        const world::EntityId Chaser = BringChaser(Session);
+        const core::WorldPosition64 ChaserStart = PositionOf(World, World.FindEntityByName("ChaserStart"));
+        const world::EntityId Character = FindPlayerCharacter(World);
+        const core::WorldPosition64 Player = PositionOf(World, Character);
+        const world::EntityId Key = World.Spawn("SecondKey");
+        World.AddOrReplace<world::TransformComponent>(
+            Key,
+            world::TransformComponent{.Position = Player.Translated(core::DVec3{0.0, 1.0, 0.5})}
+        );
+        World.AddOrReplace<games::horror_sample::KeyPickupComponent>(Key).Key = "second_key"_id;
+        World.AddOrReplace<gameplay::InteractableComponent>(Key).Actions = {
+            gameplay::InteractionActionItem{.Action = games::horror_sample::TakeKeyAction, .Prompt = "take"},
+        };
+        Session.Step(1);
+        World.SendRequest(
+            physics::TeleportRequest{
+                .Target = World.MakeRef(Chaser),
+                .Position = Player.Translated(core::DVec3{0.0, 0.0, -ChaserAwayM}),
+                .Rotation = core::RotationFacing(-core::Axis::Forward),
+            }
+        );
+        World.SendRequest(
+            gameplay::InteractRequest{
+                .Interactor = World.MakeRef(Character),
+                .Target = World.MakeRef(Key),
+                .Action = games::horror_sample::TakeKeyAction,
+            }
+        );
+        Session.Step(1);
+        INFO("chaser " << ChaserAwayM << " m away");
+        REQUIRE_FALSE(World.IsAlive(Key));
+        for (i32 Tick = 0; Tick < 240 && Session.GameState()["state"] != "Caught"; ++Tick) {
+            Session.Step(1);
+        }
+        REQUIRE(Session.GameState()["state"] == "Caught");
+
+        Session.Step(150);
+        CHECK(Session.GameState()["state"] == "Playing");
+        const world::EntityId Again = World.FindEntityByName("Chaser");
+        REQUIRE(Again.IsValid());
+        CHECK(PositionOf(World, Again).DistanceTo(ChaserStart) < 3.0);
+        Session.Step(120);
+        CHECK(Session.GameState()["state"] == "Playing");
+    }
+}
+
+TEST_CASE(
     "Horror Sample: the dark lobby under the flashlight matches its golden image",
     "[horror_sample][game_project][golden]"
 ) {
@@ -1447,9 +1500,8 @@ TEST_CASE(
     runtime::RuntimeConfig Config =
         test::MakeGpuSceneConfig("plana-horror-golden", "game://scenes/horror_sample.scene.json", 320, 240);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample golden image");
     }
     test::TurnOffAntiAliasingForGolden(Engine);

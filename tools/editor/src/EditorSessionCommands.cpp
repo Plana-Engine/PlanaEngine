@@ -33,15 +33,20 @@ void EditorSession::ImplState::SetPaused(bool Paused) {
     Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
 }
 
+bool EditorSession::ImplState::CanStop() const {
+    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->GetSequencePreview().has_value();
+}
+
 void EditorSession::ImplState::StopPlay() {
     ViewportFocused = false;
-    if (CurrentPlayState() == EditorPlayState::Editing) {
+    if (!CanStop()) {
         return;
     }
+    const bool Editing = CurrentPlayState() == EditorPlayState::Editing;
     if (Editor.InvokeAsPerson("sim_stop")) {
         Editor.Selection.Clear();
         Outliner.SelectFirstEntity(false);
-        Editor.StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
+        Editor.StatusBanner = Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped");
     }
 }
 
@@ -96,7 +101,7 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
     }
     // The running engine replays the ticks over its next frames: no frame runs inside this call.
     if (const core::Result<core::Json> Started = Editor.RuntimePtr->RewindTo(std::max(TimeSec, 0.0)); !Started) {
-        Editor.StatusBanner = std::format("rewind: {}", Started.error().Message);
+        Editor.StatusBanner = Editor.Translate("editor.status.rewind_failed", {{"reason", Started.error().Message}});
     }
 }
 
@@ -151,7 +156,9 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         );
     }
     if (!Recorded.Changes.empty()) {
-        TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
+        TimelineTrack& Changes = View.Tracks.emplace_back(
+            TimelineTrack{.Name = Editor.Translate("editor.timeline.changes_track"), .Icon = "editor.icon.details"}
+        );
         for (const runtime::RecordedChange& Change : Recorded.Changes) {
             Changes.Items.push_back(
                 TimelineItem{.StartSec = Change.TimeSec, .EndSec = Change.TimeSec, .Label = Change.Label}
@@ -174,6 +181,10 @@ void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input)
 }
 
 void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+    if (const world::EntityId Sequence = FindTimelineSequence(); Sequence.IsValid()) {
+        RunSequenceRequest(Sequence, Request);
+        return;
+    }
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
     const f64 TickSec = Editor.RuntimePtr->GetConfig().GetFixedTimestepSec();
     switch (Request.Action) {
@@ -217,7 +228,7 @@ void EditorSession::ImplState::ShowWindow(EditorWindow Window) {
     ViewportFocused = false;
     if (Window == EditorWindow::Help) {
         if (const core::Result<void> Opened = HelpWindow.Open(); !Opened) {
-            Editor.StatusBanner = std::format("Engine help: {}", Opened.error().Message);
+            Editor.StatusBanner = Editor.Translate("editor.status.help_failed", {{"reason", Opened.error().Message}});
             Editor.OpenWindow = EditorWindow::None;
         }
     }
@@ -259,7 +270,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             return;
         case ShortcutCommand::ReloadAll:
             if (Editor.InvokeAsPerson("content_reload")) {
-                Editor.StatusBanner = "Reloading every watched file";
+                Editor.StatusBanner = Editor.Translate("editor.status.reloading");
             }
             return;
         case ShortcutCommand::StepOneTick:
@@ -308,10 +319,10 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             DeleteSelected();
             return;
         case ShortcutCommand::Undo:
-            TakeBackEdit("edit_undo", "Undo");
+            TakeBackEdit("edit_undo", "editor.item.undo");
             return;
         case ShortcutCommand::Redo:
-            TakeBackEdit("edit_redo", "Redo");
+            TakeBackEdit("edit_redo", "editor.item.redo");
             return;
         case ShortcutCommand::PlaySlower:
             ChangePlaySpeed(false);
@@ -341,7 +352,7 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
     if (!Done) {
         return;
     }
-    Editor.StatusBanner = std::format("{}: {}", Label, Done->StringOr("summary"));
+    Editor.StatusBanner = std::format("{}: {}", Editor.Translate(Label), Done->StringOr("summary"));
     for (const core::Json& Problem : (*Done)["problems"].Elements()) {
         Editor.StatusBanner += std::format("; {}", *Problem.AsString());
     }
@@ -380,19 +391,23 @@ void EditorSession::ImplState::DuplicateSelected() {
     for (const core::Json& Copy : Copies) {
         Editor.Selection.Add(FindEntityOf(Editor.RuntimePtr->GetWorld(), Copy));
     }
-    Editor.StatusBanner = Copies.size() == 1u ? std::format("Duplicated '{}'", Copies.front().StringOr("name"))
-                                              : std::format("Duplicated {} entities", Copies.size());
+    Editor.StatusBanner = Copies.size() == 1u
+        ? Editor.Translate("editor.status.duplicated", {{"name", Copies.front().StringOr("name")}})
+        : Editor.Translate("editor.status.duplicated_several", {{"count", Copies.size()}});
 }
 
-void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Components) {
+void EditorSession::ImplState::CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components) {
     const core::WorldPosition64 Point =
         FindViewportPoint(*Editor.RuntimePtr, 0.0f, 0.0f).value_or(core::WorldPosition64{0.0, 0.0, 0.0});
     Components["Transform"] = core::Json{{"position", {Point.X, Point.Y, Point.Z}}};
-    const core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    if (!Primitive.empty()) {
+        Params["primitive"] = Primitive;
+    }
     if (const core::Result<core::Json> Spawned = Editor.InvokeAsPerson("entity_spawn", Params)) {
         Editor.Selection.Set(FindEntityOf(Editor.RuntimePtr->GetWorld(), *Spawned));
         Outliner.SelectFirstEntity(false);
-        Editor.StatusBanner = std::format("Created '{}'", Name);
+        Editor.StatusBanner = Editor.Translate("editor.status.created", {{"name", Name}});
     }
 }
 
@@ -407,10 +422,9 @@ void EditorSession::ImplState::DeleteSelected() {
     }
     Editor.Selection.ForgetDead(Editor.RuntimePtr->GetWorld());
     Outliner.SelectFirstEntity(false);
-    Editor.StatusBanner = std::format(
-        "Deleted {} entities ({} takes it back)",
-        Count,
-        Editor.Preferences.Keys.DescribeFor(ShortcutCommand::Undo)
+    Editor.StatusBanner = Editor.Translate(
+        "editor.status.deleted",
+        {{"count", Count}, {"keys", Editor.DescribeKey(ShortcutCommand::Undo)}}
     );
 }
 
@@ -420,7 +434,7 @@ void EditorSession::ImplState::FocusSelection() {
         return;
     }
     if (!Editor.RuntimePtr->GetWorld().IsAlive(Editor.Selection.GetActive())) {
-        Editor.StatusBanner = "Focus: select an entity in the Outliner first";
+        Editor.StatusBanner = Editor.Translate("editor.status.select_first");
         return;
     }
     std::optional<runtime::EntityBounds> Bounds;
@@ -438,7 +452,7 @@ void EditorSession::ImplState::FocusSelection() {
             : *One;
     }
     if (!Bounds.has_value()) {
-        Editor.StatusBanner = "Focus: nothing selected has a position";
+        Editor.StatusBanner = Editor.Translate("editor.status.focus_no_position");
         return;
     }
     Editor.RuntimePtr->FocusViewerCamera(

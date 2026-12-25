@@ -12,7 +12,7 @@
 프라나 엔진(PlanaEngine)은 실사 PBR과 하이엔드 서브컬처(Toon) 표현을 아우르는 오픈월드 게임 엔진이고, **AI 에이전트와 사람이 같은 인터페이스로 제작·제어·검증**하도록 설계합니다.
 
 1. **Diff 친화적 데이터**: 씬, 프리팹, 재질, 튜닝의 원본은 JSON이고, 바이너리는 쿠커가 결정적으로 만드는 캐시입니다.
-   시작할 때 한 번 주입하는 옵션은 `RuntimeConfig`, 실행 중 바꾸는 게임 전체 값은 `Tuning`입니다.
+   시작할 때 정해져 그 뒤로 바뀌지 않는 값은 `Config`, 실행 중 바꾸는 게임 전체 값은 `Tuning`입니다.
 2. **Headless-First와 결정성**: 모든 코어 기능은 창 없이 돌고(전용 서버의 기반), 같은 빌드·같은 플랫폼에서 결정적이라 AI가 버그를 그대로 재현합니다.
 3. **에이전트 제어 평면**: AI는 실행 중인 엔진을 `plana::agent`로 조회·수정·캡처·플레이합니다.
    주 작업 방식은 게임을 플레이하며 Editor의 AI 채팅으로 고치는 것입니다.
@@ -143,12 +143,15 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   간접광은 굽지 않고 실시간 프로브 GI 하나로 하며, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
   반사는 GI와 같은 레이 장면을 추적하고, 광선이 닿은 곳이 지난 프레임에 보였으면 그 색을 씁니다.
   안 보인 곳만 조명을 계산합니다.
+  High 품질에서는 거친 표면도 추적하되 네 픽셀에 하나씩만 쏘고, 나머지는 이웃과 지난 프레임에서 채웁니다.
   레이 트레이싱이 없으면 화면 안의 반사와 IBL만 남습니다.
+  해 그림자는 같은 레이 장면으로 픽셀마다 광선 하나를 쏘아 구합니다.
+  레이 트레이싱이나 TAA가 없는 화면, Toon과 반투명 표면, 안개와 파티클은 캐스케이드 그림자 맵을 읽습니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
-- **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://config/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
+- **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://tuning/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
-  Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `config/`에 저장되는 튜닝입니다.
+  Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `tuning/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.
@@ -211,10 +214,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그래서 카메라의 `Transform`을 읽는 조준이나 판정은 흔들리지 않습니다.
   렌더러는 보이는 폭을 `render::ViewShape`로만 계산해 원근과 직교를 같은 코드로 그립니다.
   편집기 뷰어 카메라는 엔티티가 아니라 씬·시뮬레이션·리플레이에 나타나지 않습니다.
-- **광원 물리 단위**: 방향광 lux, 점·스포트 루멘, 하늘 cd/m², 노출은 카메라 EV100입니다.
+- **광원 물리 단위**: 방향광 lux, 점·스포트·사각형 광원 루멘, 하늘과 머티리얼 발광 cd/m²(니트), 노출은 카메라 EV100입니다.
   장면이 어둡거나 밝으면 광원 값이 아니라 카메라 노출을 고칩니다.
   자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`exposure_compensation_ev`)을 고칩니다.
   룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
+- **보이는 광원은 한 번만 셈**: 메시가 빛나는 모습과 그 메시가 비추는 빛은 `source_mesh`로 묶인 광원 하나입니다.
+  밝기는 광원의 루멘, 색은 메시의 발광이 정합니다.
+  그 메시는 자기 빛을 가리지 않고, 광원이 이미 비춘 몫은 GI, 화면 반사, 반사 프로브에 다시 더해지지 않습니다.
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
@@ -278,7 +284,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   플레이어는 `Player` 엔티티(입력 슬롯 + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
   카메라 리그는 `Target`이 비어 있으면 자기 슬롯의 캐릭터를 따라가므로 리스폰 때 다시 잇지 않습니다.
 - **상호작용** (`plana/gameplay/Interaction.h`): 엔진이 후보, 거리·가림, 점유, 지속 시간을 검증하고, 게임은 `InteractorAffordances`로 조건을 얹고 `InteractionMessage`로 결과를 받습니다.
-- **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://config/input_bindings.json`에 적습니다.
+- **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://tuning/input_bindings.json`에 적습니다.
   엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.
   Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Esc`와 `F1`~`F12`까지 모두 게임 키이고, Editor는 `Shortcuts.h`의 `WhileGameHasInput` 키만 받습니다.
   Editor 키의 처음 값은 `Shortcuts.h` 표 하나이고, 사람이 바꾼 키는 `EditorKeymap`이 들고 있어 코드와 화면은 늘 거기서 읽습니다.
@@ -351,6 +357,10 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **난수 시드**: 사람이 창이나 Editor에서 하는 플레이는 시작할 때마다(Editor는 Stop마다) 새 시드를 뽑고, 에이전트·스크립트·headless 실행은 고정 시드를 써서 고치기 전후를 비교할 수 있습니다.
   프로젝트 설정에는 두지 않습니다: 개발 중에 고정한 값이 그대로 배포되기 쉽습니다.
   시드는 로그, 캡처 메타데이터, 크래시 리포트, 리플레이에 남고 `--seed`로 다시 씁니다.
+- **컷신 미리 보기** (`sequence_preview`): 편집 중에 게임을 시작하지 않고 `.sequence.json`의 한 순간을 보여 줍니다.
+  시뮬레이션은 멈춘 채로 두고, 재생할 때도 시퀀스의 시계·소리·애니메이션만 움직입니다(`FixedTime::PreviewsSequence`).
+  컷신이 움직인 값은 따로 되돌리지 않고 Stop과 같은 길로 씬을 다시 불러와 버리므로, 저장에도 이어지는 플레이에도 남지 않습니다.
+  게임이 플레이 중에 만들어 연결하는 대상은 트랙의 `preview_prefab`이 대신 보여 줍니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 기록한 입력을 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
   리플레이는 씬 시작부터, 되감기는 플레이 중 게임 시간 몇 초마다 메모리에 남긴 키프레임 중 목표 직전 것부터 돌리고, 맞는 키프레임이 없거나 복원이 거절되면 씬 시작부터 돌립니다.
@@ -362,9 +372,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
-- **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **엔진 도움말**: 내용은 [help.md](../content/editor/ui/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
+  컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.

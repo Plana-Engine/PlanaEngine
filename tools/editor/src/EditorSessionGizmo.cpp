@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -73,10 +74,14 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
     return View;
 }
 
+std::span<const world::EntityId> EditorSession::ImplState::ListMarkedEntities() const {
+    return IsSequenceCameraUsed() ? std::span<const world::EntityId>{} : Editor.Selection.GetAll();
+}
+
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     if (Immersive || MenuOpen || Dialog.IsOpen() || CurrentPlayState() == EditorPlayState::Playing ||
-        !World.IsAlive(Editor.Selection.GetActive())) {
+        IsSequenceCameraUsed() || !World.IsAlive(Editor.Selection.GetActive())) {
         return std::nullopt;
     }
     const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Editor.Selection.GetActive());
@@ -266,9 +271,9 @@ void EditorSession::ImplState::UpdateGizmoTools(EditorShellResource& State) cons
     State.GizmoMoveOn = Handles.Mode == GizmoMode::Move;
     State.GizmoRotateOn = Handles.Mode == GizmoMode::Rotate;
     State.GizmoScaleOn = Handles.Mode == GizmoMode::Scale;
-    State.GizmoMoveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoMove);
-    State.GizmoRotateKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoRotate);
-    State.GizmoScaleKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::GizmoScale);
+    State.GizmoMoveKeys = Editor.DescribeKey(ShortcutCommand::GizmoMove);
+    State.GizmoRotateKeys = Editor.DescribeKey(ShortcutCommand::GizmoRotate);
+    State.GizmoScaleKeys = Editor.DescribeKey(ShortcutCommand::GizmoScale);
     State.GizmoAxesIcon = Handles.LocalAxes ? "editor.icon.axes_local" : "editor.icon.axes_world";
     State.GizmoAxesTip = Handles.LocalAxes ? "editor.tip.axes_local" : "editor.tip.axes_world";
     State.SnapOn = SnapOn;

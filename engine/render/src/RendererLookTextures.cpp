@@ -18,30 +18,36 @@ void WritePixel(std::vector<u8>& PixelsRgba8, u32 Width, u32 X, u32 Y, const cor
     }
 }
 
-// The upper half holds one row per ramp for the lit and shadow bands, the lower half the shadow and deep shadow bands.
+// One row per part in each third of the picture: the base color with how far it is lit in alpha, the two shades with
+// how far the first one goes in alpha, and the highlight color.
 std::vector<u8> BakeToonRampAtlas(
     const std::array<RenderToonRampRow, ToonRampRowCount>& RampRows,
     const core::Vec3& CoolTint,
     f32 CoolBlend
 ) {
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
+    const core::Vec3 Cool = glm::mix(core::Vec3{1.0f, 1.0f, 1.0f}, CoolTint, CoolBlend);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = RampRows[Row];
-        const f32 Soft = std::max(RampRow.ShadowSoftnessRatio, 1e-3f);
-        const f32 DeepSoft = std::max(RampRow.DeepShadowSoftnessRatio, 1e-3f);
-        const core::Vec3 ShadowTint = glm::mix(RampRow.ShadowTint, RampRow.ShadowTint * CoolTint, CoolBlend);
-        const core::Vec3 DeepShadowTint =
-            glm::mix(RampRow.DeepShadowTint, RampRow.DeepShadowTint * CoolTint, CoolBlend);
+        const f32 FirstSoft = std::max(RampRow.FirstShadeSoftnessRatio, 1e-3f);
+        const f32 SecondSoft = std::max(RampRow.SecondShadeSoftnessRatio, 1e-3f);
         for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
             const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
-            const f32 Lit = SmoothStep(RampRow.ShadowThresholdRatio - Soft, RampRow.ShadowThresholdRatio + Soft, U);
-            const f32 Deep =
-                SmoothStep(RampRow.DeepShadowThresholdRatio - DeepSoft, RampRow.DeepShadowThresholdRatio + DeepSoft, U);
-            const core::Vec3 PrimaryTint = glm::mix(ShadowTint, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
-            const core::Vec3 ShadowBandTint = glm::mix(DeepShadowTint, ShadowTint, Deep);
+            const f32 Lit =
+                SmoothStep(RampRow.FirstShadeAmountRatio - FirstSoft, RampRow.FirstShadeAmountRatio + FirstSoft, U);
+            const f32 First =
+                SmoothStep(RampRow.SecondShadeAmountRatio - SecondSoft, RampRow.SecondShadeAmountRatio + SecondSoft, U);
+            const core::Vec3 Shade = glm::mix(RampRow.SecondShadeTint, RampRow.FirstShadeTint, First) * Cool;
 
-            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row, core::Vec4{PrimaryTint, Lit});
-            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row + ToonRampRowCount, core::Vec4{ShadowBandTint, Deep});
+            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row, core::Vec4{RampRow.BaseTint, Lit});
+            WritePixel(Pixels, ToonRampAtlasWidth, Px, Row + ToonRampRowCount, core::Vec4{Shade, First});
+            WritePixel(
+                Pixels,
+                ToonRampAtlasWidth,
+                Px,
+                Row + ToonRampRowCount * 2u,
+                core::Vec4{RampRow.HighlightTint, 1.0f}
+            );
         }
     }
     return Pixels;
@@ -95,8 +101,8 @@ bool Renderer::ImplState::ReplaceLookTexture(
 }
 
 void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
-    const core::Vec3 CoolTint = glm::max(Toon.Shading.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
-    const f32 CoolBlend = std::clamp(Toon.Shading.ShadowCoolBlend, 0.0f, 1.0f);
+    const core::Vec3 CoolTint = glm::max(Toon.Shading.Light.ShadowCoolTint, core::Vec3{0.0f, 0.0f, 0.0f});
+    const f32 CoolBlend = std::clamp(Toon.Shading.Light.ShadowCoolBlend, 0.0f, 1.0f);
     if (LookTextures.ToonRampAtlas.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows &&
         LookTextures.BakedToonCoolTint == CoolTint && LookTextures.BakedToonCoolBlend == CoolBlend) {
         return;
@@ -157,6 +163,34 @@ core::Result<SampledTexture> Renderer::ImplState::LoadTonyLut() {
         std::as_bytes(std::span(Strip)),
         "TonyMcMapfaceLutStrip"
     );
+}
+
+bool Renderer::ImplState::EnsureAreaLightTable() {
+    if (LookTextures.AreaLightTable.IsValid()) {
+        return true;
+    }
+    constexpr u32 TableSize = 64;
+    constexpr usize HeaderBytes = 148;
+    constexpr usize TexelBytes = static_cast<usize>(TableSize) * 3u * TableSize * sizeof(u16) * 4u;
+    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile("AreaLightGgx.dds");
+    if (Bytes.size() != HeaderBytes + TexelBytes) {
+        PLANA_LOG_ERROR("AreaLightGgx.dds is missing or not the table fit_area_light_table.py writes");
+        return false;
+    }
+    const core::Result<SampledTexture> Table = CreateSampledTexture2D(
+        RhiDevice,
+        LinearClampSampler,
+        core::UVec2{TableSize * 3u, TableSize},
+        rhi::Format::RGBA16Float,
+        std::as_bytes(std::span(Bytes)).subspan(HeaderBytes),
+        "AreaLightTable"
+    );
+    if (!Table) {
+        PLANA_LOG_ERROR("The table of the area lights was not created: {}", Table.error().Message);
+        return false;
+    }
+    LookTextures.AreaLightTable = *Table;
+    return true;
 }
 
 void Renderer::ImplState::UpdateColorLut(const RenderColorGradingSettings& Grading) {

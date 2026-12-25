@@ -17,6 +17,8 @@
 
 namespace plana::editor {
 
+class EditorShell;
+
 // "W", "Left Shift", "Gamepad South".
 [[nodiscard]] std::string KeyText(platform::KeyCode Key);
 [[nodiscard]] std::string KeyListText(const platform::InputKeyList& Keys);
@@ -37,8 +39,14 @@ void AddInputBindingRows(
     FieldRows& Rows,
     const platform::InputBindingsParams& Bindings,
     const FieldSections& Sections,
-    const std::optional<std::vector<std::string>>& AddingKeyTo
+    const std::optional<std::vector<std::string>>& AddingKeyTo,
+    const EditorShell& Shell
 );
-void AddInputPromptRows(FieldRows& Rows, const platform::InputPromptParams& Prompts, const FieldSections& Sections);
+void AddInputPromptRows(
+    FieldRows& Rows,
+    const platform::InputPromptParams& Prompts,
+    const FieldSections& Sections,
+    const EditorShell& Shell
+);
 
 }  // namespace plana::editor

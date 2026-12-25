@@ -194,7 +194,10 @@ ma_node_vtable EffectsVtable{
 }  // namespace
 
 struct AudioEngine::Impl {
-    AudioEngineConfig Config{};
+    explicit Impl(AudioEngineConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const AudioEngineConfig Config;
     ma_engine Engine{};
     bool Initialized = false;
     u32 NextStreamId = 1;
@@ -303,7 +306,7 @@ struct AudioEngine::Impl {
 };
 
 AudioEngine::AudioEngine()
-    : Self(std::make_unique<Impl>()) {}
+    : Self(std::make_unique<Impl>(AudioEngineConfig{})) {}
 
 AudioEngine::~AudioEngine() {
     Shutdown();
@@ -319,27 +322,24 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
             std::format("invalid audio config: {} Hz, {} channels", Config.SampleRate, Config.Channels)
         );
     }
+    Self = std::make_unique<Impl>(AudioEngineConfig{.SampleRate = Config.SampleRate, .Channels = Config.Channels});
     ma_engine_config EngineConfig = ma_engine_config_init();
     EngineConfig.noDevice = MA_TRUE;
     EngineConfig.noAutoStart = MA_TRUE;
     EngineConfig.channels = Config.Channels;
     EngineConfig.sampleRate = Config.SampleRate;
     EngineConfig.defaultVolumeSmoothTimeInPCMFrames = MixSmoothingFrames;
-    std::optional<HeadphoneFilters> Filters;
     if (!Config.HeadphoneFilters.empty()) {
         core::Result<HeadphoneFilters> Parsed = HeadphoneFilters::Parse(Config.HeadphoneFilters, Config.SampleRate);
         if (!Parsed) {
             return core::Fail(std::move(Parsed).error());
         }
-        Filters = *std::move(Parsed);
+        Self->Filters = *std::move(Parsed);
     }
     const ma_result Result = ma_engine_init(&EngineConfig, &Self->Engine);
     if (Result != MA_SUCCESS) {
         return core::Fail(core::ErrorCode::Internal, std::format("ma_engine_init failed: {}", ResultText(Result)));
     }
-    Self->Config = {.SampleRate = Config.SampleRate, .Channels = Config.Channels};
-    Self->Filters = std::move(Filters);
-    Self->NextStreamId = 1;
     Self->Room = std::make_unique<Reverb>(Config.SampleRate, Config.Channels);
     const std::array<ma_uint32, 1> BusChannels = {Config.Channels};
     ma_node_config NodeConfig = ma_node_config_init();

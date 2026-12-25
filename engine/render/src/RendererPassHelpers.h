@@ -27,9 +27,9 @@
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
+#include "plana/render/LocalLightOrder.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
-#include "plana/render/ParticleSlots.h"
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
@@ -45,6 +45,8 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 struct ScreenReflectionTraceShape {
     u32 ResolutionDivisor = 1;
     u32 StepCount = 0;
+    // Rays also trace for surfaces above the roughness limit, at one pixel in four.
+    bool RaysTraceRoughSurfaces = false;
 };
 
 [[nodiscard]] constexpr ScreenReflectionTraceShape ScreenReflectionTraceShapeFor(ScreenReflectionQuality Quality) {
@@ -56,7 +58,7 @@ struct ScreenReflectionTraceShape {
         case ScreenReflectionQuality::Medium:
             return {.ResolutionDivisor = 2, .StepCount = 32};
         case ScreenReflectionQuality::High:
-            return {.ResolutionDivisor = 1, .StepCount = 48};
+            return {.ResolutionDivisor = 1, .StepCount = 48, .RaysTraceRoughSurfaces = true};
     }
     return {.ResolutionDivisor = 1, .StepCount = 0};
 }
@@ -120,13 +122,21 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
         ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
 }
 
+struct CustomSurfacePassPipelines {
+    rhi::ShaderHandle FragmentShader{};
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
 struct CustomSurfacePipelineSet {
-    rhi::ShaderHandle OpaqueFs{};
-    rhi::ShaderHandle TransparentFs{};
-    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
-    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
-    rhi::GraphicsPipelineHandle TransparentSingleSided{};
-    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines NormalRoughness;
+    CustomSurfacePassPipelines GlassNormalRoughness;
     bool Failed = false;
 };
 
@@ -153,6 +163,11 @@ inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
         Fraction /= static_cast<f32>(Base);
     }
     return Result;
+}
+
+// Moves the picture of any projection by the same amount everywhere.
+[[nodiscard]] inline core::Mat4 ShiftProjection(const core::Mat4& Projection, core::Vec2 ShiftNdc) noexcept {
+    return glm::translate(core::Mat4{1.0f}, core::Vec3{ShiftNdc, 0.0f}) * Projection;
 }
 
 inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noexcept {

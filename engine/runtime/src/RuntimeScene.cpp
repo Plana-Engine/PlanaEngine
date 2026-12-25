@@ -50,8 +50,10 @@
 #include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -172,6 +174,7 @@ template <typename FormatTraits>
         .Kind = FormatTraits::Name,
         .TakeNewlyReadPaths =
             [&Library] {
+                Library.ReadAppearedFiles();
                 return Library.TakeNewlyReadPaths();
             },
         .Contains =
@@ -871,7 +874,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
 }
 
 core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
-    return SwapGameModule(Self->Config.GameModule);
+    return SwapGameModule(Self->GameModule);
 }
 
 core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved) {
@@ -882,7 +885,7 @@ core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Mo
     if (core::Result<void> Registered = RegisterGameAndSystems(Trial, TrialSystems, Module); !Registered) {
         return Registered;
     }
-    if (core::Result<void> Tunings = LoadTuningConfigs(Trial, Self->Vfs); !Tunings) {
+    if (core::Result<void> Tunings = LoadTuningFiles(Trial, Self->Vfs); !Tunings) {
         return Tunings;
     }
     core::Result<gameplay::SaveGameContents> Contents =
@@ -911,7 +914,7 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     Self->Rewind.Keyframes.clear();
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
-    Self->Config.GameModule = Module;
+    Self->GameModule = Module;
     RegisterEngineComponents(Self->ActiveWorld);
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
@@ -985,8 +988,7 @@ void Runtime::SetLocalPlayers(u32 Count) {
 
 void Runtime::CheckSceneGameModuleRequirement() {
     const std::string& Required = Self->ActiveWorld.GetRequiredGameModule();
-    const std::string_view Active =
-        (Self->Config.GameModule != nullptr) ? Self->Config.GameModule->GetName() : std::string_view{};
+    const std::string_view Active = (Self->GameModule != nullptr) ? Self->GameModule->GetName() : std::string_view{};
     const bool Mismatch = !Required.empty() && Required != Active;
     if (Mismatch && !Self->SceneGameModuleMismatch) {
         PLANA_LOG_WARN(
@@ -1224,11 +1226,12 @@ core::Result<core::Json> Runtime::StopPlay() {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
-    if (!Self->PlayStart.Started) {
+    if (!Self->PlayStart.Started && !Self->Preview.has_value()) {
         return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
-    const std::string ScenePath = Self->PlayStart.ScenePath;
+    const std::string ScenePath = Self->PlayStart.Started ? Self->PlayStart.ScenePath : Self->WatchedSceneLogicalPath;
+    const u64 StartTick = Self->PlayStart.Started ? Self->PlayStart.Tick : Self->Stats.SimTicksExecuted;
     const bool SameScene = ScenePath == Self->WatchedSceneLogicalPath;
     const usize DiscardedEditedEntities = SameScene ? 0u : Self->SceneEdits.GetEntityCount();
     const core::Result<std::vector<core::Uuid>> Skipped = LoadSceneWithUnsavedEdits(ScenePath, nullptr);
@@ -1236,7 +1239,7 @@ core::Result<core::Json> Runtime::StopPlay() {
         return core::Fail(Skipped.error().WithContext("stop"));
     }
     ResetRuntimeSession();
-    Self->Stats.SimTicksExecuted = Self->PlayStart.Tick;
+    Self->Stats.SimTicksExecuted = StartTick;
     Self->ChooseRandomSeed();
     Self->Rewind = {};
     Self->PlayStart = {};
@@ -1343,9 +1346,18 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
         particles::ParticleSimulation::Clear(*Instances);
     }
     SceneEdits.Clear();
+    Preview.reset();
+    ViewerCamera.FovY.reset();
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
+    Sequences.Release(Audio);
+    // What was drawn before is no pose to blend from; the count of view cuts goes on.
+    ActiveWorld.SetResource(
+        world::DrawnCamera{
+            .ViewCutSerial = std::as_const(ActiveWorld).TryGetResource<world::DrawnCamera>()->ViewCutSerial,
+        }
+    );
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();
@@ -1626,7 +1638,7 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
             return Report(Library.Kind, Library.Reload(Path, *Root));
         }
     }
-    if (const world::TuningSlot* const Tuning = world::FindTuningByConfigPath(Self->ActiveWorld, Path)) {
+    if (const world::TuningSlot* const Tuning = world::FindTuningByFilePath(Self->ActiveWorld, Path)) {
         const bool Reloaded = Report("tuning", ReloadTuningFile(*Tuning, *Root));
         Self->Recording.HotReloadEvents += Reloaded ? 1u : 0u;
         return Reloaded;

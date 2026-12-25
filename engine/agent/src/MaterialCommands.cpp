@@ -101,12 +101,12 @@ std::vector<EditorCommand> ListMaterialCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Control, &HandleMaterialPatch>(
             "material_patch",
             "Change a material's look live (seen next frame). fields uses the <model>.cook.json / "
-            ".material.json keys: base_color [r,g,b(,a)], emissive [r,g,b], metallic, roughness, "
+            ".material.json keys: base_color [r,g,b(,a)], emissive_nits [r,g,b], metallic, roughness, "
             "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
             "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"
             "Metal), outline, see_through, eye_parallax, painted_eye_highlights (bool), custom_params "
-            "[ShadingShift, ShadingToony, ShadeLuminance], toon_params [OutlineWidthScale, RimScale, "
-            "SpecularScale, ShadowScale], shade_color [r,g,b], outline_color [r,g,b,blend], "
+            "[ShadingShift, ShadingToony, ShadeLuminance], outline_width_scale, rim_scale, specular_scale, "
+            "shadow_scale (0..1), shade_color [r,g,b], outline_color [r,g,b,blend], "
             "skin_under_fabric [r,g,b,show]; Lit PBR: ior (0 or >= 1), "
             "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
             "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live only: lasts "

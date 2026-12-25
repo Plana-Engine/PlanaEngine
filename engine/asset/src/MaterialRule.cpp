@@ -60,7 +60,7 @@ void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& 
     core::Json Whole = *Value;
     if (Whole.IsArray()) {
         const core::Json Current = Field.ReadJson(&Look, core::FieldFilter::All);
-        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive" ? 3u : 1u;
+        const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive_nits" ? 3u : 1u;
         if (Whole.Size() < MinCount || Whole.Size() > Current.Size()) {
             Reader.Fail(Field.JsonKey, std::format("must have {} to {} numbers", MinCount, Current.Size()));
             return;
@@ -93,7 +93,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.ShadingModel = Look.ShadingModel;
     Out.PartRole = Look.Role;
     Out.BaseColorFactor = ToArray4(Look.BaseColor);
-    Out.EmissiveFactor = {Look.Emissive.x, Look.Emissive.y, Look.Emissive.z};
+    Out.EmissiveNits = {Look.EmissiveNits.x, Look.EmissiveNits.y, Look.EmissiveNits.z};
     Out.MetallicFactor = Look.Metallic;
     Out.RoughnessFactor = Look.Roughness;
     Out.NormalScale = Look.NormalScale;
@@ -108,7 +108,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     SetFlag(MaterialToonFlags::FaceFeatureMap, Look.FaceFeatureMap);
     SetFlag(MaterialToonFlags::PaintedEyeHighlights, Look.PaintedEyeHighlights);
     Out.CustomParams = ToArray4(Look.CustomParams);
-    Out.ToonParams = ToArray4(Look.ToonParams);
+    Out.ToonParams = {Look.OutlineWidthScale, Look.RimScale, Look.SpecularScale, Look.ShadowScale};
     Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
     Out.OutlineColor = ToArray4(Look.OutlineColor);
     Out.SkinUnderFabric = ToArray4(Look.SkinUnderFabric);
@@ -131,8 +131,9 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("BaseColor", &MaterialLook::BaseColor)
             .LinearColor()
             .Describe("Base color rgb and alpha, multiplied with the albedo texture")
-            .Field("Emissive", &MaterialLook::Emissive)
+            .Field("EmissiveNits", &MaterialLook::EmissiveNits)
             .LinearColor()
+            .Describe("Light the surface gives off, rgb in nits: a lit window ~ 100, a neon sign ~ 1000")
             .Field("Metallic", &MaterialLook::Metallic)
             .Range(0.0, 1.0)
             .Field("Roughness", &MaterialLook::Roughness)
@@ -145,24 +146,41 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Range(0.0, 1.0)
             .Field("DoubleSided", &MaterialLook::DoubleSided)
             .Field("Outline", &MaterialLook::Outline)
+            .Describe("Toon: draws a line around this part")
+            .Field("OutlineWidthScale", &MaterialLook::OutlineWidthScale)
+            .Describe("Toon: how thick that line is, 1 as thick as the scene's Toon Shading sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
             .Field("SeeThrough", &MaterialLook::SeeThrough)
+            .Describe("Toon: an eye or brow that shows faintly through the hair in front of it")
             .Field("EyeParallax", &MaterialLook::EyeParallax)
+            .Describe("Toon: the iris seems to lie inside the eye")
             .Field("FabricSheen", &MaterialLook::FabricSheen)
+            .Describe("Toon: cloth with a soft glow on its edges")
             .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
             .Field("PaintedEyeHighlights", &MaterialLook::PaintedEyeHighlights)
-            .Describe("This eye material is painted with its highlights: they stay bright and the shader adds none")
+            .Describe("Toon: this eye is painted with its highlights: they stay bright and the shader adds none")
             .Field("CustomParams", &MaterialLook::CustomParams)
             .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
-            .Field("ToonParams", &MaterialLook::ToonParams)
-            .Describe("Toon: OutlineWidthScale, RimScale, SpecularScale, ShadowScale")
             .Field("ShadeColor", &MaterialLook::ShadeColor)
             .LinearColor()
             .Field("OutlineColor", &MaterialLook::OutlineColor)
             .LinearColor()
-            .Describe("Outline rgb tint, a = blend toward it")
+            .Describe("Toon: color the line takes on, and how much of it (a) instead of the scene's")
             .Field("SkinUnderFabric", &MaterialLook::SkinUnderFabric)
             .LinearColor()
             .Describe("Toon: skin color that a stocking lets through, a = how much of it shows from straight ahead")
+            .Field("RimScale", &MaterialLook::RimScale)
+            .Describe("Toon: how bright the edge light is on this part, 1 as the scene sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
+            .Field("SpecularScale", &MaterialLook::SpecularScale)
+            .Describe("Toon: how bright the shine is on this part, 1 as the scene sets it")
+            .AtLeast(0.0)
+            .SliderRange(0.0, 3.0)
+            .Field("ShadowScale", &MaterialLook::ShadowScale)
+            .Describe("Toon: how dark shadows cast on this part are, 0 for none")
+            .Range(0.0, 1.0)
             .Field("Ior", &MaterialLook::Ior)
             .AtLeast(0.0)
             .Describe("0 (infinite) or at least 1")
@@ -183,7 +201,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         return (Description.ToonFlags & Flag) != 0u;
     };
     const auto& Base = Description.BaseColorFactor;
-    const auto& Emissive = Description.EmissiveFactor;
+    const auto& Emissive = Description.EmissiveNits;
     const auto& Shade = Description.ShadeColorFactor;
     const auto& Specular = Description.SpecularColorFactor;
     const auto ToVec4 = [](const std::array<f32, 4>& Values) {
@@ -193,7 +211,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .ShadingModel = Description.ShadingModel,
         .Role = Description.PartRole,
         .BaseColor = ToVec4(Base),
-        .Emissive = {Emissive[0], Emissive[1], Emissive[2]},
+        .EmissiveNits = {Emissive[0], Emissive[1], Emissive[2]},
         .Metallic = Description.MetallicFactor,
         .Roughness = Description.RoughnessFactor,
         .NormalScale = Description.NormalScale,
@@ -202,16 +220,19 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .AlphaCutoff = Description.AlphaCutoff,
         .DoubleSided = Description.DoubleSided != 0u,
         .Outline = !HasFlag(MaterialToonFlags::DisableOutline),
+        .OutlineWidthScale = Description.ToonParams[0],
         .SeeThrough = !HasFlag(MaterialToonFlags::DisableSeeThrough),
         .EyeParallax = HasFlag(MaterialToonFlags::EyeParallax),
         .FabricSheen = HasFlag(MaterialToonFlags::FabricSheen),
         .FaceFeatureMap = HasFlag(MaterialToonFlags::FaceFeatureMap),
         .PaintedEyeHighlights = HasFlag(MaterialToonFlags::PaintedEyeHighlights),
         .CustomParams = ToVec4(Description.CustomParams),
-        .ToonParams = ToVec4(Description.ToonParams),
         .ShadeColor = {Shade[0], Shade[1], Shade[2]},
         .OutlineColor = ToVec4(Description.OutlineColor),
         .SkinUnderFabric = ToVec4(Description.SkinUnderFabric),
+        .RimScale = Description.ToonParams[1],
+        .SpecularScale = Description.ToonParams[2],
+        .ShadowScale = Description.ToonParams[3],
         .Ior = Description.Ior,
         .SpecularFactor = Description.SpecularFactor,
         .SpecularColor = {Specular[0], Specular[1], Specular[2]},

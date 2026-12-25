@@ -1,11 +1,14 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "RendererPipelines.h"
@@ -14,14 +17,37 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/ShaderCooking.h"
+
+namespace {
+
+[[nodiscard]] std::string MakeEmissiveSurface(plana::u32 Strength) {
+    return std::format(
+        R"(import SurfaceMaterial;
+public struct CustomSurface : ISurfaceMaterial {{
+    public __init() {{}}
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {{
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.EmissiveNits += float3({}.0, 0.0, 0.0);
+        return Out;
+    }}
+}};
+)",
+        Strength
+    );
+}
+
+}  // namespace
 
 TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", "[render][shaders][slow]") {
     const std::filesystem::path Output = plana::test::MakeUniqueTemporaryPath("plana_cooked_shaders");
     std::error_code Ec;
     std::filesystem::remove_all(Output, Ec);
 
-    const plana::core::Result<plana::u32> Cooked = plana::render::CookShaders(Output.generic_string());
+    plana::platform::VirtualFileSystem EngineFiles;
+    EngineFiles.Initialize(plana::platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    const plana::core::Result<plana::u32> Cooked = plana::render::CookShaders(Output.generic_string(), EngineFiles);
     REQUIRE(Cooked);
 
     const plana::render::PipelineRegistry Recipes;
@@ -35,8 +61,9 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
         if (Entry.path().extension() == ".slang") {
             const std::string LogicalPath =
                 "engine://shaders/" + std::filesystem::relative(Entry.path(), CustomShaders).generic_string();
-            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMain"));
-            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMainTransparent"));
+            for (const std::string_view EntryPoint : plana::render::CustomSurfaceEntryPoints) {
+                FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, EntryPoint));
+            }
         }
     }
     CHECK(*Cooked == Recipes.GetShaderRecipes().size() + FileNames.size() - RecipeFileCount);
@@ -58,6 +85,74 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
     );
 
     std::filesystem::remove_all(Output, Ec);
+}
+
+TEST_CASE("Cooking keeps every custom shader a game can name apart and finds it again", "[render][shaders][slow]") {
+    const plana::test::ScopedTemporaryDirectory Tree("plana_cooked_custom_shaders");
+    const std::filesystem::path EngineContent = Tree.Path / "engine_content";
+    const std::filesystem::path GameContent = Tree.Path / "game_content";
+    // Every shader is a different surface, so a file written over another one shows.
+    const std::vector<std::string> Packaged{
+        "engine://shaders/water.slang",
+        "game://shaders/water.slang",
+        "game://shaders/물.slang",
+        "game://shaders/불.slang",
+        "game://shaders/a/b.slang",
+        "game://shaders/a_b.slang",
+        "game://materials/beside_its_material.slang",
+    };
+    const std::vector<std::string> LeftOut{"engine://editor/preview.slang", "engine://local/mine.slang"};
+    plana::u32 Strength = 1;
+    for (const std::vector<std::string>* const Paths : {&Packaged, &LeftOut}) {
+        for (const std::string& Path : *Paths) {
+            const std::filesystem::path& Root = Path.starts_with("game://") ? GameContent : EngineContent;
+            const std::filesystem::path File = Root / plana::platform::Utf8ToPath(Path.substr(Path.find("://") + 3u));
+            std::filesystem::create_directories(File.parent_path());
+            std::ofstream(File, std::ios::binary) << MakeEmissiveSurface(Strength++);
+        }
+    }
+    plana::platform::VirtualFileSystem Files;
+    Files.Initialize(
+        plana::platform::VfsConfig{
+            .CustomContentRoot = plana::platform::PathToUtf8(EngineContent),
+            .GameContentRoot = plana::platform::PathToUtf8(GameContent)
+        }
+    );
+
+    const std::filesystem::path Output = Tree.Path / "cooked";
+    REQUIRE(plana::render::CookShaders(plana::platform::PathToUtf8(Output), Files));
+
+    plana::render::ShaderLoader Loader;
+    REQUIRE(Loader.Initialize({}, &Files));
+    for (const std::string& Path : Packaged) {
+        for (const std::string_view EntryPoint : plana::render::CustomSurfaceEntryPoints) {
+            CAPTURE(Path, EntryPoint);
+            std::string Diagnostics;
+            const std::vector<plana::u32> FromSource = Loader.LoadCustomSurface(Path, EntryPoint, Diagnostics);
+            REQUIRE_FALSE(FromSource.empty());
+            const plana::core::Result<std::vector<plana::u8>> Shipped = plana::platform::ReadFileBytes(
+                Output / plana::platform::Utf8ToPath(plana::render::CookedCustomShaderFileName(Path, EntryPoint))
+            );
+            REQUIRE(Shipped);
+            CHECK(std::ranges::equal(*Shipped, plana::core::BytesOfArray(FromSource)));
+        }
+    }
+    Loader.Shutdown();
+
+    const auto CountFiles = [](const std::filesystem::path& Folder, std::string_view Extension) {
+        return static_cast<plana::usize>(std::ranges::count_if(
+            std::filesystem::recursive_directory_iterator(Folder),
+            [Extension](const std::filesystem::directory_entry& Entry) {
+                return Entry.path().extension() == Extension;
+            }
+        ));
+    };
+    // The engine's own shaders stay in reach under the content folder given here.
+    const plana::usize EngineShaders = CountFiles(std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "shaders", ".slang");
+    CHECK(
+        CountFiles(Output / "custom", ".spv") ==
+        (Packaged.size() + EngineShaders) * plana::render::CustomSurfaceEntryPoints.size()
+    );
 }
 
 TEST_CASE("A custom surface shader that is missing or does not compile says why", "[render][shaders]") {

@@ -20,6 +20,7 @@ struct EditorTimelineItem {
     std::string Left = "0%";
     std::string Top = "0px";
     std::string Width = "0%";
+    std::string Icon = "editor.icon.timeline";
     std::string Label;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -43,6 +44,9 @@ struct EditorTimelineResource {
     // window starts, 0 to 1.
     bool ScrollShown = false;
     f32 Scroll = 0.0f;
+    // The button that looks through a cutscene's camera.
+    bool CameraShown = false;
+    bool CameraOn = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -56,8 +60,10 @@ struct TimelineItem {
     bool operator==(const TimelineItem&) const = default;
 };
 
+// Icon is a string key.
 struct TimelineTrack {
     std::string Name;
+    std::string Icon = "editor.icon.timeline";
     std::vector<TimelineItem> Items;
 
     bool operator==(const TimelineTrack&) const = default;
@@ -66,13 +72,14 @@ struct TimelineTrack {
 // What a timeline shows: how long it is, where its playhead is, and its tracks. Note is the string key of the line
 // beside the time (what the timeline is, or why it is empty). WindowSec is how much time one width of the tracks
 // shows (a longer timeline scrolls sideways), 0 for the whole length. Busy: the source is still moving to the last
-// request, so a drag's next seek waits.
+// request, so a drag's next seek waits. HasCamera: the source moves a camera the view can look through.
 struct TimelineView {
     f64 LengthSec = 0.0;
     f64 TimeSec = 0.0;
     f64 WindowSec = 0.0;
     bool Playing = false;
     bool Busy = false;
+    bool HasCamera = false;
     std::string Note;
     std::vector<TimelineTrack> Tracks;
 };
@@ -87,8 +94,8 @@ struct TimelineRequest {
 // The Timeline page of the bottom panel, after Unreal's Rewind Debugger: transport buttons, a ruler the person drags
 // to move in time, a red playhead and one track per thing that happens over time. It draws a TimelineView and hands
 // back what the person asked for as a TimelineRequest, without knowing what the time belongs to: the play a rewind
-// goes back over is one source (EditorSessionCommands.cpp), and a cutscene sequence can be another that describes
-// its tracks and takes the requests the same way.
+// goes back over is one source (EditorSessionCommands.cpp), a cutscene sequence the other
+// (EditorSessionSequence.cpp).
 class TimelinePanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
@@ -104,11 +111,16 @@ public:
     void EndDrag();
     // Mouse wheel over the page: moves the shown window sideways, a few seconds a step.
     void ScrollBy(f32 WheelSteps);
+    // Off: look around freely while a cutscene is shown.
+    [[nodiscard]] bool IsCameraFollowed() const noexcept {
+        return CameraFollowed;
+    }
 
 private:
     [[nodiscard]] f64 GetWindowSec() const;
     [[nodiscard]] f64 ClampStart(f64 StartSec) const;
 
+    bool CameraFollowed = true;
     std::optional<f64> DraggedSec;
     std::optional<f64> PendingSeekSec;
     bool Busy = false;

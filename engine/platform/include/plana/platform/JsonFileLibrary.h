@@ -36,26 +36,7 @@ public:
             return Found->second.Loaded;
         }
         Entry& Added = Entries[std::string(Path)];
-        if (Files == nullptr) {
-            Added.Error = "no file system";
-            return nullptr;
-        }
-        const core::Result<core::Json> Root = Files->ReadJson(Path);
-        if (Root || Root.error().Code != core::ErrorCode::NotFound) {
-            NewlyReadPaths.emplace_back(Path);
-        }
-        if (!Root) {
-            Added.Error = Root.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Added.Error);
-            return nullptr;
-        }
-        core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
-        if (!Parsed) {
-            Added.Error = Parsed.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Added.Error);
-            return nullptr;
-        }
-        Added.Loaded = std::make_shared<const Document>(std::move(*Parsed));
+        ReadEntry(Path, Added);
         return Added.Loaded;
     }
 
@@ -70,11 +51,21 @@ public:
         Entry& Target = Entries[std::string(Path)];
         Target.Loaded = std::make_shared<const Document>(std::move(*Parsed));
         Target.Error.clear();
+        Target.FileMissing = false;
         return {};
     }
 
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Entries.contains(Path);
+    }
+
+    // Reads the files that did not exist when they were asked for and exist now.
+    void ReadAppearedFiles() {
+        for (auto& [Path, Asked] : Entries) {
+            if (Asked.FileMissing && Files->Exists(Path)) {
+                ReadEntry(Path, Asked);
+            }
+        }
     }
 
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths() {
@@ -105,7 +96,34 @@ private:
     struct Entry {
         std::shared_ptr<const Document> Loaded;
         std::string Error;
+        bool FileMissing = false;
     };
+
+    void ReadEntry(std::string_view Path, Entry& Target) {
+        Target = {};
+        if (Files == nullptr) {
+            Target.Error = "no file system";
+            return;
+        }
+        const core::Result<core::Json> Root = Files->ReadJson(Path);
+        Target.FileMissing = !Root && Root.error().Code == core::ErrorCode::NotFound;
+        if (!Target.FileMissing) {
+            NewlyReadPaths.emplace_back(Path);
+        }
+        if (!Root) {
+            Target.Error = Root.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Target.Error);
+            return;
+        }
+        core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);
+        if (!Parsed) {
+            Target.Error = Parsed.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is invalid: {}", FormatTraits::Name, Path, Target.Error);
+            return;
+        }
+        Target.Loaded = std::make_shared<const Document>(std::move(*Parsed));
+    }
+
     std::map<std::string, Entry, std::less<>> Entries;
     std::vector<std::string> NewlyReadPaths;
     const VirtualFileSystem* Files = nullptr;

@@ -100,10 +100,11 @@ bool ApplyTickRequests(
             }
         }
         const bool DriveSent = Sent != Requests.Drives.end();
-        if (Advancing) {
+        // A paused tick keeps the last drive, so the frames drawn until the next tick show the same pose.
+        if (Advancing || DriveSent) {
             Run.ExternalDriveApplied = DriveSent;
         }
-        ExternalDrive = DriveSent || Run.ExternalDriveApplied;
+        ExternalDrive = Run.ExternalDriveApplied;
 
         if (const auto Action = Requests.Actions.find(Entity);
             Action != Requests.Actions.end() && CanPlayAction(Graph, GraphPlayer, Action->second)) {
@@ -267,7 +268,7 @@ struct AnimationEngine::ImplState {
     u64 AssetManifestRevision = 0;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
-    AnimationLodThrottleConfig ThrottleConfig{};
+    AnimationLodThrottleParams LodThrottle{};
 
     u32 StagesRun = 0;
     f32 StepDeltaSec = 0.0f;
@@ -543,10 +544,10 @@ struct AnimationEngine::ImplState {
     // The number of ticks between two evaluations of an entity this far from the viewer.
     [[nodiscard]] u32 ThrottleStride(const core::WorldPosition64& Position) const {
         const f64 DistanceM = std::sqrt(Position.DistanceSquaredTo(ViewerWorldPosition));
-        if (DistanceM >= static_cast<f64>(ThrottleConfig.QuarterRateDistanceM)) {
+        if (DistanceM >= static_cast<f64>(LodThrottle.QuarterRateDistanceM)) {
             return 4u;
         }
-        return DistanceM >= static_cast<f64>(ThrottleConfig.HalfRateDistanceM) ? 2u : 1u;
+        return DistanceM >= static_cast<f64>(LodThrottle.HalfRateDistanceM) ? 2u : 1u;
     }
 
     [[nodiscard]] bool CanThrottle(
@@ -555,7 +556,7 @@ struct AnimationEngine::ImplState {
         const AnimatorComponent* Animator,
         const AnimationGraph* Graph
     ) const {
-        if (!ThrottleConfig.Enabled || MeshRun.ModelSpaceMatrices.empty() || Run.RagdollDriven) {
+        if (!LodThrottle.Enabled || MeshRun.ModelSpaceMatrices.empty() || Run.RagdollDriven) {
             return false;
         }
         if (Animator == nullptr) {
@@ -748,6 +749,7 @@ struct AnimationEngine::ImplState {
         BindPoseSettings(TargetWorld, Item);
         if (Transform != nullptr) {
             Item.EntityWorldPosition = Transform->Position;
+            Item.PositionOnGround = Transform->Position.Translated(-Item.Input->GroundTravelM);
             Item.EntityWorldRotation = Transform->Rotation;
             Item.EntityWorldScale = Transform->Scale;
             Item.EntityTeleportSerial = Transform->TeleportSerial;
@@ -1030,8 +1032,8 @@ void AnimationEngine::SetViewerWorldPosition(const core::WorldPosition64& Viewer
     Impl->ViewerWorldPosition = ViewerPosition;
 }
 
-void AnimationEngine::SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept {
-    Impl->ThrottleConfig = Config;
+void AnimationEngine::SetLodThrottleParams(const AnimationLodThrottleParams& Params) noexcept {
+    Impl->LodThrottle = Params;
 }
 
 void AnimationEngine::RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) {

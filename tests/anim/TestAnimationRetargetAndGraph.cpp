@@ -1329,9 +1329,11 @@ TEST_CASE("A clip whose source avatar cannot be found is not played by joint ind
     const world::EntityId Entity = World.Spawn("Target");
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
-    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath = core::SkeletonPath(SkeletonPath);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+        core::SkeletonPath(core::PathText{SkeletonPath});
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = core::AnimationClipPath(ClipPath);
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
+        core::AnimationClipPath(core::PathText{ClipPath});
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
 
     const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);

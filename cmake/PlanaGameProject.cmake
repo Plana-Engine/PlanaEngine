@@ -12,7 +12,7 @@
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config fonts localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors fonts localization materials models motions music particles playtests prefabs scenes sequences shaders tuning ui videos water local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
 set(_PLANA_ENGINE_EXPORTS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/WriteEngineExports.cmake")
@@ -503,6 +503,9 @@ function(plana_add_game_project)
         endif()
         plana_add_game_library(
             ${_game_library} ${_executable} ${_module_target} "${_module_header}" "${_module_class}")
+        plana_record_build(${_executable} ${_game_library})
+    else()
+        plana_record_build(${_executable} ${_executable})
     endif()
 
     set(_content_dir "")

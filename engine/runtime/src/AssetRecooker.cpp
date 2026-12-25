@@ -22,14 +22,7 @@ constexpr std::string_view MaterialSuffix = ".material.json";
 // A file beside a model or an image, named like it, that its cook reads.
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
-struct FileStamp {
-    std::filesystem::file_time_type WriteTime{};
-    u64 SizeBytes = 0;
-
-    bool operator==(const FileStamp&) const = default;
-};
-
-using FileStamps = std::map<std::string, FileStamp, std::less<>>;
+using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 
 [[nodiscard]] FileStamps ReadFileStamps(const std::filesystem::path& Root) {
     FileStamps Stamps;
@@ -42,14 +35,8 @@ using FileStamps = std::map<std::string, FileStamp, std::less<>>;
             if (Path == "cooked" || Path == "local") {
                 Entry.disable_recursion_pending();
             }
-        } else if (Entry->is_regular_file(EntryError)) {
-            const FileStamp Stamp{
-                .WriteTime = Entry->last_write_time(EntryError),
-                .SizeBytes = Entry->file_size(EntryError),
-            };
-            if (!EntryError) {
-                Stamps.emplace(Path, Stamp);
-            }
+        } else if (const std::optional<platform::FileStamp> Stamp = platform::ReadFileStamp(*Entry)) {
+            Stamps.emplace(Path, *Stamp);
         }
         Entry.increment(Error);
     }

@@ -27,6 +27,7 @@
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -40,7 +41,7 @@
 
 namespace {
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig() {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-first-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -49,7 +50,6 @@ namespace {
     Config.InitialScenePath = "game://scenes/first_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     return Config;
 }
 
@@ -86,7 +86,7 @@ public:
     SampleSession() {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
-        Initialized = Engine.Initialize(MakeSampleConfig(Module)).has_value();
+        Initialized = Engine.Initialize(MakeSampleConfig(), &Module).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Commands, "test");
@@ -283,6 +283,50 @@ TEST_CASE(
     CHECK(World.FindEntityByName("FirstPersonGun").IsValid());
 }
 
+TEST_CASE(
+    "First Person Sample: a ball fired against a wall stays on the player's side of it",
+    "[first_person_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Player = World.FindEntityByName("FirstPersonCharacter");
+    const world::EntityId Wall = World.Spawn("Wall");
+    constexpr f64 WallFaceZ = 19.0;
+    World.AddOrReplace<world::TransformComponent>(
+        Wall,
+        world::TransformComponent{.Position = core::WorldPosition64{60.0, 10.0, WallFaceZ - 0.1}}
+    );
+    World.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtentsM = core::Vec3{3.0f, 3.0f, 0.1f};
+    const world::EntityId Floor = World.Spawn("Floor");
+    World.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{60.0, 7.0, 20.0}}
+    );
+    World.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = core::Vec3{3.0f, 0.5f, 3.0f};
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Player),
+            .Position = core::WorldPosition64{60.0, 7.55, 20.0},
+        }
+    );
+    // Walks up to the wall until it stops there.
+    const core::Json Walk = core::Json{{"keys", {"KeyW"}}, {"repeat", 60}};
+    REQUIRE(Session.Call("sim_step", {{"frames", 60}, {"inputs", core::Json::MakeArray({Walk})}}).Contains("result"));
+    REQUIRE(World.Get<world::TransformComponent>(Player).Position.Z < WallFaceZ + 0.6);
+
+    REQUIRE(Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}}).Contains("result"));
+    const world::EntityId Ball = World.FindEntityByName("Projectile1");
+    REQUIRE(Ball.IsValid());
+    f64 FarthestZ = WallFaceZ + 1.0;
+    for (i32 Tick = 0; Tick < 30 && World.IsAlive(Ball); ++Tick) {
+        FarthestZ = std::min(FarthestZ, World.Get<world::TransformComponent>(Ball).Position.Z);
+        REQUIRE(Session.Call("sim_step", {{"frames", 1}}).Contains("result"));
+    }
+    CHECK(FarthestZ > WallFaceZ);
+}
+
 TEST_CASE("First Person Sample: the gun goes away with its character", "[first_person_sample][game_project]") {
     using namespace plana;
     SampleSession Session;
@@ -420,11 +464,11 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     games::first_person_sample::FirstPersonSampleModule Module;
-    runtime::RuntimeConfig Config = MakeSampleConfig(Module);
+    runtime::RuntimeConfig Config = MakeSampleConfig();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -445,7 +489,7 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
     const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair.Get());
@@ -465,9 +509,8 @@ TEST_CASE(
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-crosshair", ScenePath, 640, 360);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the First Person Sample crosshair test");
     }
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
@@ -515,9 +558,8 @@ TEST_CASE(
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-editor-ui", ScenePath, 960, 540);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping First Person Sample Editor UI test");
     }
 

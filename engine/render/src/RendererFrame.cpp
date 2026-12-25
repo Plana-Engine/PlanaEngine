@@ -73,10 +73,14 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddWaterRipplePasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);
-    AddReflectionProbeCapturePasses(F);
     AddRayScenePass();
     AddProbeGiPasses(F);
+    AddReflectionProbeCapturePasses(F);
     AddPrepassAndOcclusionPasses(F);
+    AddCustomNormalRoughnessPass(F);
+    AddSunVisibilityPasses(F);
+    AddPanelVisibilityPasses(F);
+    AddGiLookupPass(F);
     AddScreenReflectionPasses(F);
     AddOpaquePass(F);
     AddCharacterOutlinePass(F);

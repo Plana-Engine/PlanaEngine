@@ -130,6 +130,23 @@
       }
     },
     {
+      "name": "preference_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "preferences_window"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "margin_bottom": "8px"
+        },
+        "UiList": {
+          "from": "EditorPreferences.preference_rows",
+          "template": "engine://editor/ui/field_rows/enum.ui.json"
+        }
+      }
+    },
+    {
       "name": "preferences_bar",
       "components": {
         "ChildOf": {

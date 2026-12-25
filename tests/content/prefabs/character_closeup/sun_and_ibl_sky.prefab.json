@@ -22,9 +22,9 @@
           "tag": "Environment"
         },
         "Toon": {
-          "shading_hair_shadow_offset_pixels": 9.0,
-          "shading_outline_width_pixels": 2.0,
-          "shading_rim_strength": 0.45
+          "bangs_shadow_offset_pixels": 9.0,
+          "outline_width_pixels": 2.0,
+          "rim_strength": 0.45
         }
       }
     }

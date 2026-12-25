@@ -7,6 +7,8 @@
 #include <ranges>
 #include <utility>
 
+#include "EditorShell.h"
+
 namespace plana::editor {
 
 namespace {
@@ -347,7 +349,12 @@ void ParticlePanel::AddRows(
             );
         }
         AddModuleRows("render_options", Name, Emitter["render"], Shown, Rows);
-        Rows.AddButton(FieldOwnerKind::Particle, Name, FieldButton::Add, std::format("Add to {}...", Name));
+        Rows.AddButton(
+            FieldOwnerKind::Particle,
+            Name,
+            FieldButton::Add,
+            Shell.Translate("editor.effect.add_module", {{"name", Name}})
+        );
     }
 }
 
@@ -452,7 +459,11 @@ std::vector<ParticlePanel::Addition> ParticlePanel::ListAdditions(const Json& Ef
         if (Values[Parent].Contains(Module)) {
             continue;
         }
-        std::string Detail = List == "init" ? "at birth" : List == "update" ? "over the life" : "render";
+        std::string Detail = Shell.Translate(
+            List == "init"         ? "editor.effect.at_birth"
+                : List == "update" ? "editor.effect.over_life"
+                                   : "editor.effect.render"
+        );
         for (const Value& Held : Entry.Values) {
             Detail += std::format("{}{}", &Held == &Entry.Values.front() ? ": " : ", ", Held.Field.JsonKey);
         }
@@ -481,7 +492,7 @@ ParticlePanel::Addition ParticlePanel::MakeNewEmitter(const Json& Effect) {
     Emitters[Name] = Json::MakeObject();
     Json Patch = Json::MakeObject();
     Patch["emitters"] = std::move(Emitters);
-    return Addition{.Label = "New emitter", .Detail = Name, .Patch = std::move(Patch)};
+    return Addition{.Detail = Name, .Patch = std::move(Patch)};
 }
 
 }  // namespace plana::editor

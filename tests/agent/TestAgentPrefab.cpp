@@ -345,6 +345,8 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 3.0, 0.0}}
     );
     WorldRef.AddOrReplace<world::ChildOfComponent>(Flag, world::ChildOfComponent{.Parent = WorldRef.MakeRef(Tower)});
+    const world::EntityId Watcher = WorldRef.Spawn("Watcher");
+    WorldRef.AddOrReplace<world::DepthOfFieldComponent>(Watcher).FocusTarget = WorldRef.MakeRef(Flag);
     const plana::core::Uuid TowerUuid = WorldRef.GetUuid(Tower);
     const plana::core::Uuid FlagUuid = WorldRef.GetUuid(Flag);
     WorldRef.SyncTransforms();
@@ -374,6 +376,10 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     CHECK(WorldRef.Get<world::TransformComponent>(Instance).Position.X == 5.0);
     CHECK_FALSE(WorldRef.FindEntityByUuid(FlagUuid).IsValid());
     REQUIRE(world::ListPrefabInstanceMembers(WorldRef, Instance).size() == 1u);
+    const world::EntityId Focused = WorldRef.Resolve(WorldRef.Get<world::DepthOfFieldComponent>(Watcher).FocusTarget);
+    REQUIRE(Focused.IsValid());
+    CHECK(WorldRef.Get<world::NameComponent>(Focused).Name == "Flag");
+    CHECK(Engine.GetSceneEdits().FindEntityEdits(WorldRef.GetUuid(Watcher)) != nullptr);
     CHECK(Undo.TryGetNextUndo()->Summarize(Engine).PrefabFileCount == 1u);
 
     SECTION("refusals change nothing") {
@@ -398,7 +404,8 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         const world::EntityId FlagBack = WorldRef.FindEntityByUuid(FlagUuid);
         REQUIRE(FlagBack.IsValid());
         CHECK(WorldRef.Get<world::ChildOfComponent>(FlagBack).Parent.Id == TowerUuid);
-        CHECK(WorldRef.GetAliveEntityCount() == 2u);
+        CHECK(WorldRef.Get<world::DepthOfFieldComponent>(Watcher).FocusTarget.Id == FlagUuid);
+        CHECK(WorldRef.GetAliveEntityCount() == 3u);
     }
 
     Engine.Shutdown();

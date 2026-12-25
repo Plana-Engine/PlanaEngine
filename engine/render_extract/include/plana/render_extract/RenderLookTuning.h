@@ -33,6 +33,7 @@ struct RenderTuningParams {
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
 
+    bool RayTracedShadows = true;
     i32 SunShadowMapResolution = 2048;
     f32 SunShadowCascadeSplitBlend = 0.65f;
     i32 LocalShadowMaxLights = 8;
@@ -56,41 +57,50 @@ struct RenderTuningParams {
 };
 
 struct ToonComponent {
-    render::RenderToonRampRow RampDefault{};
-    render::RenderToonRampRow RampSkin{
-        .ShadowThresholdRatio = 0.50f,
-        .ShadowSoftnessRatio = 0.035f,
-        .DeepShadowThresholdRatio = 0.14f,
-        .DeepShadowSoftnessRatio = 0.10f,
-        .ShadowTint = {0.88f, 0.66f, 0.66f},
-        .DeepShadowTint = {0.70f, 0.50f, 0.56f},
+    render::RenderToonRampRow Other{};
+    render::RenderToonRampRow Skin{
+        .FirstShadeTint = {0.88f, 0.66f, 0.66f},
+        .SecondShadeTint = {0.70f, 0.50f, 0.56f},
+        .FirstShadeAmountRatio = 0.50f,
+        .FirstShadeSoftnessRatio = 0.035f,
+        .SecondShadeAmountRatio = 0.14f,
+        .SecondShadeSoftnessRatio = 0.10f,
     };
-    render::RenderToonRampRow RampHair{
-        .ShadowThresholdRatio = 0.48f,
-        .ShadowSoftnessRatio = 0.06f,
-        .DeepShadowThresholdRatio = 0.16f,
-        .DeepShadowSoftnessRatio = 0.12f,
-        .ShadowTint = {0.62f, 0.56f, 0.70f},
-        .DeepShadowTint = {0.42f, 0.38f, 0.54f},
+    render::RenderToonRampRow Hair{
+        .FirstShadeTint = {0.62f, 0.56f, 0.70f},
+        .SecondShadeTint = {0.42f, 0.38f, 0.54f},
+        .FirstShadeAmountRatio = 0.48f,
+        .FirstShadeSoftnessRatio = 0.06f,
+        .SecondShadeAmountRatio = 0.16f,
+        .SecondShadeSoftnessRatio = 0.12f,
     };
-    render::RenderToonRampRow RampCloth{
-        .ShadowThresholdRatio = 0.50f,
-        .ShadowSoftnessRatio = 0.045f,
-        .DeepShadowThresholdRatio = 0.18f,
-        .DeepShadowSoftnessRatio = 0.10f,
-        .ShadowTint = {0.60f, 0.58f, 0.72f},
-        .DeepShadowTint = {0.40f, 0.38f, 0.55f},
+    render::RenderToonRampRow Cloth{
+        .FirstShadeTint = {0.60f, 0.58f, 0.72f},
+        .SecondShadeTint = {0.40f, 0.38f, 0.55f},
+        .FirstShadeAmountRatio = 0.50f,
+        .FirstShadeSoftnessRatio = 0.045f,
+        .SecondShadeAmountRatio = 0.18f,
+        .SecondShadeSoftnessRatio = 0.10f,
     };
-    render::RenderToonRampRow RampMetal{
-        .ShadowThresholdRatio = 0.48f,
-        .ShadowSoftnessRatio = 0.025f,
-        .DeepShadowThresholdRatio = 0.18f,
-        .DeepShadowSoftnessRatio = 0.06f,
-        .ShadowTint = {0.56f, 0.56f, 0.68f},
-        .DeepShadowTint = {0.36f, 0.36f, 0.50f},
+    render::RenderToonRampRow Metal{
+        .FirstShadeTint = {0.56f, 0.56f, 0.68f},
+        .SecondShadeTint = {0.36f, 0.36f, 0.50f},
+        .FirstShadeAmountRatio = 0.48f,
+        .FirstShadeSoftnessRatio = 0.025f,
+        .SecondShadeAmountRatio = 0.18f,
+        .SecondShadeSoftnessRatio = 0.06f,
     };
 
-    render::ToonShadingParams Shading{};
+    render::ToonLightParams Light{};
+    render::ToonSkinGlowParams SkinGlow{};
+    render::ToonRimParams Rim{};
+    render::ToonFaceParams Face{};
+    render::ToonBangsShadowParams BangsShadow{};
+    render::ToonHairShineParams HairShine{};
+    render::ToonEyesParams Eyes{};
+    render::ToonEyesThroughHairParams EyesThroughHair{};
+    render::ToonShineParams Shine{};
+    render::ToonOutlineParams Outline{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 

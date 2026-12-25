@@ -39,7 +39,7 @@ struct InputPromptImage {
 };
 
 // Which image shows each key or button in on-screen prompts, per device. Each entry names its image by full path, so a
-// game's config/input_prompts.json lists engine:// and game:// images side by side.
+// game's tuning/input_prompts.json lists engine:// and game:// images side by side.
 struct InputPromptParams {
     static constexpr std::string_view TuningName = "input_prompts";
 

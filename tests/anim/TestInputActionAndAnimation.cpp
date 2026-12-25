@@ -750,12 +750,12 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         anim::AnimationEngine Animation;
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
-        const anim::AnimationLodThrottleConfig Throttle{
+        const anim::AnimationLodThrottleParams Throttle{
             .Enabled = true,
             .HalfRateDistanceM = 28.0f,
             .QuarterRateDistanceM = 55.0f,
         };
-        Animation.SetLodThrottleConfig(Throttle);
+        Animation.SetLodThrottleParams(Throttle);
         Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");

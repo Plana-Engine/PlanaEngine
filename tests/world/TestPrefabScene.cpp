@@ -409,3 +409,22 @@ TEST_CASE("Hot reload puts back the prefab's own link when the scene file drops 
     CHECK_FALSE(Lens.FocusTarget.IsSet());
     CHECK(Lens.ApertureFStop == 9.0f);
 }
+
+TEST_CASE("Scene hot reload does not bring back what is gone from the running scene", "[world][scene][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    const plana::core::Json Second = MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0);
+    const plana::core::Json First =
+        MakeScene({MakeTargetEntry(), MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0), Second});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, First));
+    World.Despawn(World.FindEntityByUuid(ParseUuid(TargetUuid)));
+    World.Despawn(World.FindEntityByUuid(ParseUuid(FirstRootUuid)));
+
+    const plana::core::Json Edited =
+        MakeScene({MakeTargetEntry(), MakeInstanceEntry(FirstRootUuid, "TurretA", 3.0), Second});
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Edited, &First));
+    CHECK_FALSE(World.FindEntityByUuid(ParseUuid(TargetUuid)).IsValid());
+    CHECK_FALSE(World.FindEntityByUuid(ParseUuid(FirstRootUuid)).IsValid());
+    CHECK(Content.Barrel(SecondRootUuid).IsValid());
+    CHECK(World.GetAliveEntityCount() == 2u);
+}

@@ -40,6 +40,8 @@ struct EditorConfig {
     std::optional<u32> CrashedProcess;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
     std::string PreferencesFile;
+    // This person's system languages, best first; the Editor starts in the first one it has.
+    std::vector<std::string> OsLanguages;
     // The agent server's port, which a rebuild-and-restart keeps; 0 = none.
     u16 AgentPort = 0;
     std::string ProjectRegistryPath;

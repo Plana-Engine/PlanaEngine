@@ -151,7 +151,8 @@ void Renderer::ImplState::RecordViewCulling(
         CullView(
             interop::IndirectViewLocalShadow0 + Tile,
             ExtractFrustumPlanesZo(Shadows.LocalShadowViews[Tile].ViewProj),
-            interop::CullFilterShadowCasters
+            interop::CullFilterShadowCasters |
+                (Shadows.LocalShadowViews[Tile].SkipLightSources ? interop::CullFilterWithoutLightSources : 0u)
         );
     }
 
@@ -254,7 +255,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverDepth(*F.PrepassDepth);
-            if (F.RunScreenReflections) {
+            if (F.NeedsNormalRoughness()) {
                 Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             }
             return ReadDepthOnlyGeometry(F, Builder);
@@ -313,7 +314,7 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
         "DepthStencilPrepass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedDepth(*F.PrepassDepth);
-            if (F.RunScreenReflections) {
+            if (F.NeedsNormalRoughness()) {
                 Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
             }
             return ReadDepthOnlyGeometry(F, Builder);

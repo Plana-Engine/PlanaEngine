@@ -900,7 +900,7 @@ def build_cook_rule(material, built_material, role):
     has_outline = material.has_edge and role not in ("Eye", "Brow") and not is_blend
     rule = {"match": built_material["name"], "role": role, "outline": has_outline}
     if has_outline:
-        rule["toon_params"] = [round(max(0.2, min(2.0, material.edge_size * 1.6)), 3), 1.0, 1.0, 1.0]
+        rule["outline_width_scale"] = round(max(0.2, min(2.0, material.edge_size * 1.6)), 3)
         red, green, blue = material.edge_color[:3]
         if max(red, green, blue) > 0.02:
             rule["outline_color"] = [red, green, blue, 1.0]

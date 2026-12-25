@@ -67,20 +67,26 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const bool HasInstances = F.PbrInstanceCount > 0u;
     const bool HasToonHair = F.HairStencilInstanceCount > 0u;
 
-    F.RunSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty();
+    F.RunSeeThrough = Toon.EyesThroughHair.Enabled && HasToonHair && !F.SeeThroughDraws.empty();
     F.RunFaceDepth = F.RunSeeThrough && !F.FaceDepthDraws.empty();
-    F.RunLidDepth = Toon.EyeLayersBlend > 0.0f && !F.LidDepthDraws.empty();
-    F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
+    F.RunLidDepth = Toon.Eyes.LayersBlend > 0.0f && !F.LidDepthDraws.empty();
+    F.RunHairDepth = HasToonHair && (Toon.BangsShadow.Enabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
     F.RunScreenReflections = HasInstances && Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
         Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
+    F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
+    F.RunPanelVisibility = HasInstances && WantsTracedShadows() &&
+        std::ranges::any_of(ActiveScene.LocalLights, [](const RenderLocalLight& Light) {
+                               return Light.Type == RenderLocalLightType::Rect && Light.CastShadows;
+                           });
+    F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
-    const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
-    const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
+    const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.Rim.Enabled;
+    const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.BangsShadow.Enabled && !F.RunHairDepth;
     F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunScreenReflections;
+        F.RunSunVisibility || F.NeedsNormalRoughness();
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -115,14 +121,9 @@ core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
         return F.UnjitteredViewProj;
     }
     const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
-    const core::Vec2 Jitter =
-        (core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)} - 0.5f) * 2.0f / F.ViewSize;
-    core::Mat4 Projection = F.Camera.ComputeProjection();
-    const i32 ShiftColumn = F.Camera.Orthographic ? 3 : 2;
-    Projection[ShiftColumn][0] += Jitter.x;
-    Projection[ShiftColumn][1] += Jitter.y;
-    F.ScreenJitterNdc = -Jitter;
-    return Projection * F.Camera.ComputeCameraRelativeView();
+    F.ScreenJitterNdc =
+        (0.5f - core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)}) * 2.0f / F.ViewSize;
+    return ShiftProjection(F.Camera.ComputeProjection(), F.ScreenJitterNdc) * F.Camera.ComputeCameraRelativeView();
 }
 
 void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const {
@@ -143,6 +144,7 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
     Globals.CameraOrthographic = Camera.Orthographic ? 1u : 0u;
     Globals.CameraOrthographicHalfHeight = Camera.Orthographic ? 0.5f * Camera.OrthographicHeight : 0.0f;
     Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
+    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
 }
 
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
@@ -174,6 +176,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
 }
 
 void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals) {
+    Globals.CameraExposure = ActiveScene.CameraExposure;
     Globals.VertexBufferBindless = AssetCache.GetVertexBuffer().GetIndexForGpuTable();
     Globals.IndexBufferBindless = AssetCache.GetIndexBuffer().GetIndexForGpuTable();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBuffer().GetIndexForGpuTable();
@@ -185,7 +188,6 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
 // The images that other passes of this frame render and the surface shaders read. They stay invalid when the pass
 // does not run.
 void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
-    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
     if (F.RunDepthPrepass) {
         Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     }
@@ -201,9 +203,22 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     if (F.RunScreenOcclusion) {
         Globals.ScreenOcclusionBindless = Targets.ScreenOcclusion[1].GetIndexForGpuTable();
     }
+    if (F.RunSunVisibility) {
+        Globals.SunVisibilityBindless = Targets.SunVisibility.GetIndexForGpuTable();
+    }
+    if (F.RunGiLookup) {
+        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
+    }
+    if (F.RunPanelVisibility) {
+        Globals.PanelDiffuseBindless = Targets.PanelVisibility[0].GetIndexForGpuTable();
+        Globals.PanelSpecularBindless = Targets.PanelVisibility[1].GetIndexForGpuTable();
+    }
     if (F.RunScreenReflections) {
         Globals.ScreenReflectionBindless =
             Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)].GetIndexForGpuTable();
+    }
+    if (F.ReflectionDepth != nullptr) {
+        Globals.ReflectionDepthBindless = F.ReflectionDepth->GetIndexForGpuTable();
     }
     if (VolumetricFog.FogActive) {
         Globals.FogParamsBindless = VolumetricFog.FogParamsRing.GetBindlessIndex(F.RingSlot);
@@ -215,104 +230,104 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     const ToonShadingParams& Toon = F.ToonConfig.Shading;
     const f32 PixelScale = F.ViewSize.y / std::max(1.0f, F.ToonConfig.OutlineReferenceHeightPixels);
     Globals.ToonLightParams = core::Vec4{
-        Toon.DirectLightScale,
-        Toon.AmbientScale,
-        Toon.IblFlattenBlend,
-        Toon.MinShadowLightRatio,
+        Toon.Light.DirectScale,
+        Toon.Light.AmbientScale,
+        Toon.Light.IblFlattenBlend,
+        Toon.Light.MinShadowRatio,
     };
     Globals.ToonIndirectParams = core::Vec4{
-        Toon.IndirectCameraPullBlend,
-        Toon.IndirectHeadSphericalBlend,
-        Toon.IndirectMaxSaturation,
-        Toon.IndirectSkinSaturation,
+        Toon.Light.IndirectCameraPullBlend,
+        Toon.Light.IndirectHeadSphericalBlend,
+        Toon.Light.IndirectMaxSaturation,
+        Toon.Light.IndirectSkinSaturation,
     };
     Globals.ToonIndirectRangeAndOutline = core::Vec4{
-        Toon.IndirectMinValueRatio,
-        Toon.IndirectMaxValueRatio,
-        Toon.RimSkyStrength,
-        Toon.OutlineFlattenViewZBlend,
+        Toon.Light.IndirectMinValueRatio,
+        Toon.Light.IndirectMaxValueRatio,
+        0.0f,
+        Toon.Outline.FlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
-        Toon.LightMaxRatio,
-        Toon.RimLightFacingBlend,
-        Toon.RimFresnelExponent,
-        Toon.RimDarkStrength,
+        Toon.Light.MaxRatio,
+        Toon.Rim.LightFacingBlend,
+        Toon.Rim.FresnelExponent,
+        Toon.Rim.DarkStrength,
     };
     Globals.ToonSurfaceParams = core::Vec4{
-        Toon.SkinCoolLightWarmingRatio,
-        Toon.FabricRoughnessLookBlend,
-        Toon.HairFineStrandStrength,
-        Toon.EyeLayersBlend,
+        Toon.Light.SkinWarmingRatio,
+        Toon.Shine.FabricRoughnessLookBlend,
+        Toon.HairShine.FineStrandStrength,
+        Toon.Eyes.LayersBlend,
     };
     const auto CosSpan = [](f32 AngleDeg) {
         return std::max(1.0f - std::cos(glm::radians(std::clamp(AngleDeg, 5.0f, 90.0f))), 1e-3f);
     };
     Globals.ToonSeeThroughParams = core::Vec4{
-        Toon.SeeThroughMaxDepthM,
-        CosSpan(Toon.SeeThroughHorizontalAngleDeg),
-        CosSpan(Toon.SeeThroughVerticalAngleDeg),
-        Toon.LocalLightValuePreserveBlend,
+        Toon.EyesThroughHair.MaxDepthM,
+        CosSpan(Toon.EyesThroughHair.HorizontalAngleDeg),
+        CosSpan(Toon.EyesThroughHair.VerticalAngleDeg),
+        Toon.Light.LocalValuePreserveBlend,
     };
     Globals.ToonFabricParams = core::Vec4{
-        Toon.FabricSheenStrength,
-        Toon.FabricRimDarkeningStrength,
-        Toon.HairSphericalNormalBlend,
-        Toon.FabricFiberRatio,
+        Toon.Shine.FabricSheenStrength,
+        Toon.Shine.FabricRimDarkeningStrength,
+        Toon.HairShine.ShadeSphericalBlend,
+        Toon.Shine.FabricFiberRatio,
     };
-    Globals.ToonSssTintAndStrength = core::Vec4{Toon.SssTint, Toon.SssStrength};
-    Globals.ToonRimColorAndStrength = core::Vec4{Toon.RimColor, Toon.RimStrength};
+    Globals.ToonSssTintAndStrength = core::Vec4{Toon.SkinGlow.Tint, Toon.SkinGlow.Strength};
+    Globals.ToonRimColorAndStrength = core::Vec4{Toon.Rim.Color, Toon.Rim.Strength};
     Globals.ToonRimParams = core::Vec4{
-        Toon.RimWidthPixels * PixelScale,
-        Toon.RimDepthThresholdM,
-        Toon.RimShadowSideScale,
-        Toon.RimEnabled ? 1.0f : 0.0f,
+        Toon.Rim.WidthPixels * PixelScale,
+        Toon.Rim.DepthThresholdM,
+        Toon.Rim.ShadowSideScale,
+        Toon.Rim.Enabled ? 1.0f : 0.0f,
     };
     Globals.ToonFaceParams = core::Vec4{
-        Toon.FaceSdfSoftnessRatio,
-        Toon.FaceSphericalNormalBlend,
-        Toon.FaceNoseLineStrength,
-        Toon.EyeAlwaysLitRatio,
+        Toon.Face.SdfSoftnessRatio,
+        Toon.Face.SphericalNormalBlend,
+        Toon.Face.NoseLineStrength,
+        Toon.Eyes.AlwaysLitRatio,
     };
     Globals.ToonHairShadowParams = core::Vec4{
-        Toon.HairShadowOffsetPixels * PixelScale,
-        Toon.HairShadowStrength,
-        Toon.HairShadowMaxDepthM,
-        Toon.HairShadowEnabled ? 1.0f : 0.0f,
+        Toon.BangsShadow.OffsetPixels * PixelScale,
+        Toon.BangsShadow.Strength,
+        Toon.BangsShadow.MaxDepthM,
+        Toon.BangsShadow.Enabled ? 1.0f : 0.0f,
     };
     Globals.ToonHairSpecularParams = core::Vec4{
-        Toon.HairSpecularStrength,
-        Toon.HairSpecularExponent,
-        Toon.HairSpecularShiftRatio,
-        Toon.HairSphericalBlend,
+        Toon.HairShine.Strength,
+        Toon.HairShine.Exponent,
+        Toon.HairShine.ShiftRatio,
+        Toon.HairShine.SphericalBlend,
     };
     Globals.ToonHairSpecularParams2 = core::Vec4{
-        Toon.HairSecondaryStrength,
-        Toon.HairSecondaryExponent,
-        Toon.HairSecondaryShiftRatio,
-        Toon.HairViewLockBlend,
+        Toon.HairShine.SecondaryStrength,
+        Toon.HairShine.SecondaryExponent,
+        Toon.HairShine.SecondaryShiftRatio,
+        Toon.HairShine.ViewLockBlend,
     };
     Globals.ToonEyeParams = core::Vec4{
-        Toon.EyeParallaxDepthUv,
-        Toon.EyeHighlightStrength,
-        Toon.EyeHighlightExponent,
-        Toon.HairSpecularStrandSplit,
+        Toon.Eyes.ParallaxDepthUv,
+        Toon.Eyes.HighlightStrength,
+        Toon.Eyes.HighlightExponent,
+        Toon.HairShine.StrandSplit,
     };
     Globals.ToonSpecularParams = core::Vec4{
-        Toon.SpecularStrength,
-        Toon.MatCapStrength,
-        Toon.MatCapShadowScale,
-        Toon.RimBlackSurfaceScale,
+        Toon.Shine.SpecularStrength,
+        Toon.Shine.MatCapStrength,
+        Toon.Shine.MatCapShadowScale,
+        Toon.Rim.BlackSurfaceScale,
     };
     Globals.ToonOutlineParams = core::Vec4{
-        Toon.OutlineWidthPixels * PixelScale,
-        Toon.OutlineMaxWidthM,
-        Toon.OutlineFadeStartM,
-        Toon.OutlineFadeStartM + Toon.OutlineFadeLengthM,
+        Toon.Outline.WidthPixels * PixelScale,
+        Toon.Outline.MaxWidthM,
+        Toon.Outline.FadeStartM,
+        Toon.Outline.FadeStartM + Toon.Outline.FadeLengthM,
     };
-    Globals.ToonOutlineColorAndBias = core::Vec4{Toon.OutlineDarkTint, Toon.OutlineDepthBiasNdc};
+    Globals.ToonOutlineColorAndBias = core::Vec4{Toon.Outline.Tint, Toon.Outline.DepthBiasNdc};
     Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlas.BindlessIndex;
     Globals.ToonMatCapBindless = LookTextures.ToonMatCap.BindlessIndex;
-    Globals.ToonScreenAoStrength = Toon.ScreenAoStrength;
+    Globals.ToonScreenAoStrength = Toon.Light.ScreenAoStrength;
 }
 
 bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
@@ -329,6 +344,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     // The trace reads the previous frame's image.
     F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
         EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
+    if (F.RunScreenReflections && !F.TransparentDraws.empty()) {
+        F.ReflectionDepth = &Targets.ReflectionDepth;
+    }
 
     GpuSceneGlobals Globals{};
     FillCameraGlobals(F, Globals);
@@ -345,11 +363,14 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     if (!UploadInstances(F)) {
         return false;
     }
-    FillScreenTextureGlobals(F, Globals);
-    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
+    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
+    // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main
+    // view after them.
+    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
+    FillScreenTextureGlobals(F, Globals);
     F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
     const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
@@ -398,6 +419,7 @@ void Renderer::ImplState::ReadRayHitGeometry(const FrameState& F, RenderGraph::P
     Builder.ReadBuffer(AssetCache.GetVertexBuffer());
     Builder.ReadBuffer(AssetCache.GetIndexBuffer());
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
     ReadProbeGi(Builder);
 }
 

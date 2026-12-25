@@ -116,9 +116,8 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     // 1920 x 1080 shows the menu at its reference size, so its pixels are the file's.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-agent-ui", "", 1920, 1080);
     Config.ContentRootDirectory = Content.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the agent UI test");
     }
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
@@ -207,8 +206,11 @@ TEST_CASE("The agent types into the game's text field through sim_step", "[agent
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Step = [&](core::Json Inputs) {
-        const usize Frames = Inputs.Size();
-        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames + 1u}, {"inputs", std::move(Inputs)}});
+        u64 Frames = 1;
+        for (const core::Json& Input : Inputs.Elements()) {
+            Frames += Input["repeat"].AsU64().value_or(1u);
+        }
+        const core::Json Done = Call(Dispatcher, "sim_step", {{"frames", Frames}, {"inputs", std::move(Inputs)}});
         INFO(core::ToCompactJsonText(Done));
         REQUIRE(Done.Contains("result"));
     };

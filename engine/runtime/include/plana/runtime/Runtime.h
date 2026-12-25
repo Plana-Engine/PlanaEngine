@@ -24,6 +24,7 @@
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/runtime/SequenceFormat.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -170,8 +171,6 @@ struct RuntimeConfig {
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
-
-    gameplay::IGameModule* GameModule = nullptr;
 };
 
 inline constexpr i64 CaptureMetadataVersion = 2;
@@ -237,6 +236,31 @@ struct RecordedPlay {
     std::vector<RecordedChange> Changes;
 };
 
+// A cutscene shown while editing: Player's sequence at TimeSec, over a world where nothing else moves.
+struct SequencePreview {
+    core::Uuid Player;
+    f64 TimeSec = 0.0;
+    bool Playing = false;
+};
+
+struct SequenceTrackSpan {
+    f64 StartSec = 0.0;
+    f64 EndSec = 0.0;
+    std::string Label;
+};
+
+// Spans: one per shot (from cut to cut) for the camera, otherwise the clip or the sound.
+struct SequenceTrackInfo {
+    core::StringId Name;
+    SequenceTrackType Type = SequenceTrackType::Animation;
+    std::vector<SequenceTrackSpan> Spans;
+};
+
+struct SequenceInfo {
+    f64 LengthSec = 0.0;
+    std::vector<SequenceTrackInfo> Tracks;
+};
+
 struct SystemTimingInfo {
     std::string_view Name;
     world::SystemStage Stage = world::SystemStage::Input;
@@ -280,7 +304,10 @@ public:
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 
-    [[nodiscard]] core::Result<void> Initialize(const RuntimeConfig& InConfig);
+    [[nodiscard]] core::Result<void> Initialize(
+        const RuntimeConfig& Config,
+        gameplay::IGameModule* GameModule = nullptr
+    );
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -485,7 +512,19 @@ public:
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] bool HasPlayStarted() const noexcept;
+    // Ends a play or a sequence preview.
     [[nodiscard]] core::Result<core::Json> StopPlay();
+    // Only while editing. It lasts until StopPlay, a loaded scene, or the first tick of a play: the world is then
+    // loaded again without what the preview moved. Without a TimeSec it goes on or pauses where it is; a jump puts
+    // hair and cloth back to rest.
+    [[nodiscard]] core::Result<void> PreviewSequence(
+        const core::Uuid& Player,
+        std::optional<f64> TimeSec,
+        bool Playing
+    );
+    [[nodiscard]] std::optional<SequencePreview> GetSequencePreview() const;
+    // Empty when Player plays no sequence that loaded. The length grows until its clips and sounds are loaded.
+    [[nodiscard]] std::optional<SequenceInfo> DescribeSequence(world::EntityId Player) const;
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
@@ -512,7 +551,7 @@ private:
     void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
-    void WatchTuningConfigs();
+    void WatchTuningFiles();
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
@@ -572,11 +611,15 @@ private:
         render::RenderScene Shown,
         CaptureUi Ui
     );
+    [[nodiscard]] u32 GetTicksThisFrame(u32 ClockTicks) const noexcept;
     [[nodiscard]] core::Result<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
         const FrameClock& Clock,
         StageTimes& Stages
     );
+    void EndPreviewBeforePlay();
+    void StopPreviewAtEnd(f64 StepSec);
+    void FinishPreviewSeek();
     [[nodiscard]] core::Result<void> RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
     [[nodiscard]] core::Result<f64> RunFixedTick(
         FrameContext& Context,
@@ -694,6 +737,9 @@ private:
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void RepeatChange(const RepeatedChange& Change);
+    // Runs Impl::Replay, just set, from its NextTick on.
+    [[nodiscard]] core::Json StartReplayTicks();
+    void RepeatDueChanges();
     void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();

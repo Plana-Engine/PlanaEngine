@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "AssetRecooker.h"
@@ -92,8 +93,13 @@ struct HotReloadLibrary {
 };
 
 struct Runtime::Impl {
+    Impl(RuntimeConfig InConfig, gameplay::IGameModule* InGameModule)
+        : Config(std::move(InConfig))
+        , GameModule(InGameModule) {}
+
     core::LogHistory Logs;
-    RuntimeConfig Config{};
+    const RuntimeConfig Config;
+    gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
     // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
@@ -200,7 +206,10 @@ struct Runtime::Impl {
     bool InRenderSync = false;
     u64 CapturesTaken = 0;
 
-    render_extract::RenderExtractConfig ExtractConfig;
+    const render_extract::RenderExtractConfig ExtractConfig{
+        .DeterministicClock = Config.DeterministicClock && Config.Mode == RuntimeMode::Headless,
+        .FixedTimestepSec = Config.GetFixedTimestepSec(),
+    };
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
@@ -257,11 +266,12 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         f64 SimTimeSec = 0.0;
+        f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
 
         [[nodiscard]] f64 GetPlayedSec() const noexcept {
-            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount()) + LeftOutSec;
         }
     };
     InputRecordingState Recording;
@@ -283,7 +293,6 @@ struct Runtime::Impl {
         }
     };
     ReplayState Replay;
-    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
         std::shared_ptr<const PlayRecording> Recorded;
@@ -302,6 +311,14 @@ struct Runtime::Impl {
         world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
+
+    struct SequencePreviewState {
+        core::Uuid Player;
+        bool Playing = false;
+        std::optional<f64> SeekSec;  // until a tick takes it
+    };
+    std::optional<SequencePreviewState> Preview;
+    [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
@@ -325,9 +342,9 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 
-// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// Every tuning at its defaults, then as its tuning file says; the error names each wrong file, which keeps the
 // defaults.
-[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
+[[nodiscard]] core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 

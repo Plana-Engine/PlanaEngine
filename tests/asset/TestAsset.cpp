@@ -135,7 +135,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"eye_parallax", true},
             {"painted_eye_highlights", true},
             {"custom_params", {0.1, 0.9}},
-            {"toon_params", {0.5}},
+            {"outline_width_scale", 0.5},
             {"shade_color", {0.2, 0.3, 0.4}},
             {"skin_under_fabric", {0.8, 0.5, 0.4, 0.6}},
             {"ior", 1.33},
@@ -189,7 +189,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK(BadOutline.error().Message.find("outline") != std::string::npos);
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(
-            plana::core::Json{{"toon_params", plana::core::Json::MakeArray()}},
+            plana::core::Json{{"custom_params", plana::core::Json::MakeArray()}},
             Description
         )
             .has_value()
@@ -215,7 +215,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"specular_factor", -0.1}}, Description).has_value()
     );
-    CHECK(plana::asset::IsMaterialRuleField("toon_params"));
+    CHECK(plana::asset::IsMaterialRuleField("outline_width_scale"));
     CHECK(plana::asset::IsMaterialRuleField("metallic"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("detail_normal"));
