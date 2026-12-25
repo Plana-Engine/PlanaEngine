@@ -86,8 +86,8 @@ public struct SeaShore {
         );
     }
 
-    // SecondsAgo: 0 for now.
-    public ShoreWater At(float2 PositionXz, float SecondsAgo) {
+    // AgoSec: 0 for now.
+    public ShoreWater At(float2 PositionXz, float AgoSec) {
         ShoreWater Out;
         Out.DepthM = DepthAt(PositionXz);
         Out.HeightM = 0.0;
@@ -115,12 +115,12 @@ public struct SeaShore {
         const float2 Travel = DirectionFromBeach(TravelOnBeach);
         const float WetDepthM = max(Out.DepthM, 0.0);
         const float Pace = Data.PeriodSec / 6.8; // the shape below was tuned for waves this many seconds apart
-        const float SincePassedSec = Data.TimeInWaveSec - SecondsAgo - Arrival.x;
+        const float SincePassedSec = Data.TimeInWaveSec - AgoSec - Arrival.x;
         const bool SheetIsNear = Out.DepthM < SheetDepthM;
         // The run up starts when the wave gets to the shore in front of this place.
         const float2 AshoreM = PlaceM + TravelOnBeach * (WetDepthM / Slope + AshoreMarginM);
         const float SinceAshoreSec = SheetIsNear && WetDepthM > 0.0
-            ? Data.TimeInWaveSec - SecondsAgo - ArrivalAt(AshoreM).x
+            ? Data.TimeInWaveSec - AgoSec - ArrivalAt(AshoreM).x
             : SincePassedSec;
         const int Latest = int(floor(SincePassedSec / Data.PeriodSec));
         const int LatestAshore = int(floor(SinceAshoreSec / Data.PeriodSec));

@@ -69,7 +69,7 @@ asset::SeaShoreSample SampleAt(const asset::SeaShoreMap& Map, const core::Vec2& 
 TEST_CASE("Baked waves take as long to a beach as long waves in water that gets shallower", "[water][cooker]") {
     const asset::SeaShoreMap Map = Bake(MakeBeach());
     CHECK(Map.Header.LevelCount == 2u);
-    const auto SecondsToShore = [](f32 DepthM) {
+    const auto ToShoreSec = [](f32 DepthM) {
         return 2.0f * std::sqrt(DepthM / 9.81f) / BeachSlope;
     };
     // Counted from a place in the water, because the last centimeters of depth are finer than the cells.
@@ -79,7 +79,7 @@ TEST_CASE("Baked waves take as long to a beach as long waves in water that gets 
         const asset::SeaShoreSample Sample = SampleAt(Map, {30.0f, Z});
         CAPTURE(Z);
         CHECK(Sample.GroundHeightM == Catch::Approx(-BeachSlope * Z).margin(0.001));
-        const f32 ExpectedSec = SecondsToShore(BeachSlope * Z) - SecondsToShore(BeachSlope * NearShoreZ);
+        const f32 ExpectedSec = ToShoreSec(BeachSlope * Z) - ToShoreSec(BeachSlope * NearShoreZ);
         CHECK(NearShoreSec - Sample.Arrival.TimeSec == Catch::Approx(ExpectedSec).margin(0.6));
         CHECK(Sample.Arrival.TravelX == Catch::Approx(0.0).margin(0.01));
         CHECK(Sample.Arrival.TravelZ == Catch::Approx(-1.0).margin(0.01));
@@ -90,7 +90,7 @@ TEST_CASE("Baked waves take as long to a beach as long waves in water that gets 
     // With the tide half a meter higher the shore is 10 m farther up.
     const f32 LaterSec =
         SampleAt(Map, {30.0f, -9.0f}, 0.5f).Arrival.TimeSec - SampleAt(Map, {30.0f, 60.0f}, 0.5f).Arrival.TimeSec;
-    CHECK(LaterSec == Catch::Approx(SecondsToShore(3.5f) - SecondsToShore(0.05f)).margin(0.6));
+    CHECK(LaterSec == Catch::Approx(ToShoreSec(3.5f) - ToShoreSec(0.05f)).margin(0.6));
 }
 
 TEST_CASE("Waves turn around a cape and get weak behind it", "[water][cooker]") {
