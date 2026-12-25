@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <string_view>
 
 #include "plana/core/Types.h"
@@ -69,14 +71,50 @@ private:
 
 #else
 
-#define PLANA_PROFILE_FRAME() static_assert(true)
-#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) static_assert(sizeof(ZoneNameLiteral) != 0)
-#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) static_assert(sizeof(ZoneNameText) != 0)
-#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) \
-    static_assert(sizeof(ZoneNameLiteral) != 0 && sizeof(ColorHex) != 0)
-#define PLANA_PROFILE_THREAD(ThreadNameLiteral) static_assert(sizeof(ThreadNameLiteral) != 0)
-#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) \
-    static_assert(sizeof(PlotNameLiteral) != 0 && sizeof(ValueExpression) != 0)
+// Crowd benchmark only (never merged): sums the wall time of each named scope.
+class ScopeSum {
+public:
+    explicit ScopeSum(const char* InName) noexcept;
+    void Add(u64 Ns) noexcept {
+        TotalNs.fetch_add(Ns, std::memory_order_relaxed);
+    }
+    const char* Name = nullptr;
+    std::atomic<u64> TotalNs{0};
+    ScopeSum* Next = nullptr;
+    static std::atomic<ScopeSum*> Head;
+};
+class ScopeSumGuard {
+public:
+    explicit ScopeSumGuard(ScopeSum& InSum) noexcept
+        : Sum(&InSum)
+        , Start(std::chrono::steady_clock::now()) {}
+    ~ScopeSumGuard() {
+        Sum->Add(
+            static_cast<u64>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - Start).count()
+            )
+        );
+    }
+    ScopeSumGuard(const ScopeSumGuard&) = delete;
+    ScopeSumGuard& operator=(const ScopeSumGuard&) = delete;
+
+private:
+    ScopeSum* Sum;
+    std::chrono::steady_clock::time_point Start;
+};
+#define PLANA_SUM_CONCAT_INNER(A, B) A##B
+#define PLANA_SUM_CONCAT(A, B) PLANA_SUM_CONCAT_INNER(A, B)
+
+#define PLANA_PROFILE_FRAME() ((void)0)
+#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) \
+    static ::plana::core::ScopeSum PLANA_SUM_CONCAT(ScopeSumOf, __LINE__){(ZoneNameLiteral)}; \
+    const ::plana::core::ScopeSumGuard PLANA_SUM_CONCAT(ScopeSumGuardOf, __LINE__)( \
+        PLANA_SUM_CONCAT(ScopeSumOf, __LINE__) \
+    )
+#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) ((void)(ZoneNameText))
+#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) ((void)(ZoneNameLiteral), (void)(ColorHex))
+#define PLANA_PROFILE_THREAD(ThreadNameLiteral) ((void)(ThreadNameLiteral))
+#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) ((void)(PlotNameLiteral), (void)(ValueExpression))
 
 #endif
 
