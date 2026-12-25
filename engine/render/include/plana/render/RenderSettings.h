@@ -323,7 +323,7 @@ struct ToonShadingParams {
     f32 FabricRimDarkeningStrength = 0.25f;
     // Light the fibers return whatever the cloth's color, so that black cloth keeps its form.
     f32 FabricFiberRatio = 0.0f;
-    // How far cloth takes its feel from its roughness: rough wool gets a soft lit edge, smooth leather and satin reflect.
+    // How far cloth takes its feel from its roughness: rough wool gets a soft lit edge, smooth leather reflects.
     f32 FabricRoughnessLookBlend = 0.0f;
     f32 HairFineStrandStrength = 0.0f;
 

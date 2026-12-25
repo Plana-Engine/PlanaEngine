@@ -134,8 +134,8 @@ class AverageFaceShade {
 public:
     AverageFaceShade() {
         for (usize Index = 0; Index < ShadeShapes.size(); ++Index) {
-            if (ShadeShapes[Index].Cheek) {
-                CheekOutlines[Index] = OutlineOf(*ShadeShapes[Index].Cheek);
+            if (const auto& Cheek = ShadeShapes[Index].Cheek) {
+                CheekOutlines[Index] = OutlineOf(*Cheek);
             }
         }
     }
@@ -190,7 +190,7 @@ public:
                 HalfWidthM = std::max(HalfWidthM, std::abs(PositionM.x));
             }
             if (std::abs(PositionM.y - Landmarks.NoseTipHeightM) < EyeToNose * 0.25f) {
-                NoseForwardM = std::max(NoseForwardM, -PositionM.z);
+                NoseForwardM = std::max(NoseForwardM, glm::dot(PositionM, core::Axis::Forward));
             }
         }
     }
@@ -205,8 +205,8 @@ public:
 
     [[nodiscard]] core::Vec2 ToAverageFace(core::Vec3 PositionM) const {
         const f32 Scale = AverageHalfWidth / HalfWidthM;
-        const f32 TowardLight = -PositionM.x * Scale;
-        const f32 BehindNose = (NoseForwardM + PositionM.z) * Scale;
+        const f32 TowardLight = -glm::dot(PositionM, core::Axis::Right) * Scale;
+        const f32 BehindNose = (NoseForwardM - glm::dot(PositionM, core::Axis::Forward)) * Scale;
         // The side of the head goes on past what the front view shows.
         constexpr f32 CheekBehindNose = 37.0f;
         const f32 AroundSide = std::max(BehindNose - CheekBehindNose, 0.0f) *

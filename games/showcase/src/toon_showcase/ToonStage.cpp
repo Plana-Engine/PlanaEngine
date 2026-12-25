@@ -39,6 +39,7 @@ template <typename ChoiceType>
     u32 Current
 ) {
     std::vector<ToonChoiceItem> Items;
+    Items.reserve(Choices.size());
     for (const ChoiceType& Choice : Choices) {
         Items.push_back(
             ToonChoiceItem{
