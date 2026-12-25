@@ -560,6 +560,26 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK(Test.Node("page_outliner").SizePixels.y == Height + 80.0f);
 }
 
+TEST_CASE("plana::editor status bar follows the branch the game's content is on", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Game("plana_editor_git");
+    const std::filesystem::path Content = Game.Path / "content";
+    std::filesystem::create_directories(Content);
+    ShellTestEditor Test(Content.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const f32 NotConnectedWidth = Test.Node("status_git").SizePixels.x;
+
+    std::filesystem::create_directories(Game.Path / ".git");
+    std::ofstream(Game.Path / ".git" / "HEAD") << "ref: refs/heads/a/branch/with/a/long/name/to/measure";
+    REQUIRE(Test.Engine.StepFrames(80) == 80);
+    CHECK(Test.Node("status_git").SizePixels.x > NotConnectedWidth * 2.0f);
+    CHECK(Test.Session.FindShellNode("status_git_icon").has_value());
+    CHECK(Test.Session.FindShellNode("status_ai_icon").has_value());
+}
+
 TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it back", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
