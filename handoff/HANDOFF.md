@@ -616,3 +616,8 @@ Fix in the structure, as a commit of its own after the merge: in `RendererScene.
 `PrepareReflectionProbes`, set the GI lookup there too, move `ExposureBufferBindless` (and the fog, if captures want it) out of it, and drop
 the lines in `UploadReflectionProbeFaceGlobals` that only undo it. Test: the capture of a probe in a room with a panel light and a
 blocker is the same from two main cameras.
+
+## CI findings of A (fixed locally, not pushed)
+- ff6afcbb6: clang-tidy unchecked optional in TestScreenReflections.cpp ("Thin rough bars"). It does not know Catch's REQUIRE: use
+  `test::ValueOf(...)`, also for tests of B and D. The other tests of A are fine by reading.
+- The probe capture fix goes in with the merge of #1141 (`res1141.py` makes it; test in `probe_test.txt`, not run).
