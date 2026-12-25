@@ -3,6 +3,8 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Types.h"
+
 namespace plana::core {
 
 [[nodiscard]] constexpr bool IsAsciiDigit(char Character) noexcept {
@@ -27,7 +29,7 @@ namespace plana::core {
 
 [[nodiscard]] constexpr std::string_view TrimAscii(std::string_view Text) noexcept {
     constexpr std::string_view Spaces = " \t\r\n";
-    const auto Start = Text.find_first_not_of(Spaces);
+    const usize Start = Text.find_first_not_of(Spaces);
     return Start == std::string_view::npos ? std::string_view{}
                                            : Text.substr(Start, Text.find_last_not_of(Spaces) + 1u - Start);
 }
