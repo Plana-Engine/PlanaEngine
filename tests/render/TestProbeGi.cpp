@@ -372,7 +372,7 @@ TEST_CASE("Probe GI lights toon surfaces with the light of their own room", "[re
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render][gi]") {
+TEST_CASE("Probe GI bounces light off metal and off the reflection of other surfaces", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;
     if (!Rooms.Initialize()) {
@@ -400,12 +400,17 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     RegisterMaterial("engine://test/plain", 0.0f, "");
     RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
     RegisterMaterial("engine://test/metal", 1.0f, "");
-    asset::MaterialAssetData Black{};
-    Black.Description.MetallicFactor = 0.0f;
-    for (u32 Channel = 0; Channel < 3u; ++Channel) {
-        Black.Description.BaseColorFactor[Channel] = 0.0f;
-    }
-    Rooms.RegisterMaterial("engine://test/black", std::move(Black));
+    const auto RegisterBlack = [&](const char* Key, f32 SpecularFactor) {
+        asset::MaterialAssetData Black{};
+        Black.Description.MetallicFactor = 0.0f;
+        Black.Description.SpecularFactor = SpecularFactor;
+        for (u32 Channel = 0; Channel < 3u; ++Channel) {
+            Black.Description.BaseColorFactor[Channel] = 0.0f;
+        }
+        Rooms.RegisterMaterial(Key, std::move(Black));
+    };
+    RegisterBlack("engine://test/black", 1.0f);
+    RegisterBlack("engine://test/black_without_reflection", 0.0f);
 
     // The ceiling stays plain, so only the light the other surfaces bounce at it can differ.
     const auto CeilingLuma = [&](const char* MaterialPath) {
@@ -420,12 +425,14 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     const double TexturedLuma = CeilingLuma("engine://test/textured");
     const double MetalLuma = CeilingLuma("engine://test/metal");
     const double BlackLuma = CeilingLuma("engine://test/black");
+    const double AbsorbingLuma = CeilingLuma("engine://test/black_without_reflection");
     INFO(
         "ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma
-                              << " black=" << BlackLuma
+                              << " black=" << BlackLuma << " black without reflection=" << AbsorbingLuma
     );
     CHECK(PlainLuma > MetalLuma + 0.05);
     CHECK(MetalLuma > BlackLuma + 0.05);
+    CHECK(BlackLuma > AbsorbingLuma + 0.01);
     CHECK(std::abs(TexturedLuma - PlainLuma) < 0.01);
     Rooms.ShutdownCleanly();
 }
