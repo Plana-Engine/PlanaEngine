@@ -100,6 +100,11 @@ struct EditorShellResource {
     std::string PlayStateStyle = "editor_muted";
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
     std::string Status;
+    // The Git checkout the game's content is in ("PlanaEngine / main").
+    std::string GitStatus = "editor.git.not_connected";
+    std::string GitCheckout;
+    std::string GitStatusStyle = "editor_muted";
+    std::string GitIconStyle = "editor_icon_muted";
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";

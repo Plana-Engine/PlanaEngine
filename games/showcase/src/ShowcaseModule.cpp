@@ -1,7 +1,7 @@
 #include "plana/games/showcase/ShowcaseModule.h"
 
 #include "plana/gameplay/GameModule.h"
-#include "plana/games/showcase/LevelMenu.h"
+#include "plana/games/showcase/QuitAction.h"
 #include "plana/games/showcase/toon_showcase/ToonStage.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
@@ -17,7 +17,7 @@
 namespace plana::games::showcase {
 
 void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
-    RegisterLevelMenuComponents(Components);
+    RegisterQuitActionComponents(Components);
     RegisterToonStageComponents(Components);
     RegisterBagComponents(Components);
     RegisterScheduleComponents(Components);
@@ -32,7 +32,7 @@ void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Comp
 }
 
 void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
-    RegisterLevelMenuSystems(Systems);
+    RegisterQuitActionSystems(Systems);
     RegisterToonStageSystems(Systems);
     RegisterBagSystems(Systems);
     RegisterScheduleSystems(Systems);

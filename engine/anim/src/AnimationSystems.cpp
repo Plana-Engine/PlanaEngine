@@ -7,6 +7,8 @@
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTuning.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/PathText.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -51,11 +53,32 @@ using PrepareSystemWorld = world::SystemWorld<
         SpringBoneRuntimeComponent,
         world::BoneSocketRuntimeComponent,
         AnimationEngine,
+        CharacterModelsResource,
         asset::AssetManager>,
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
+void ListCharacterModels(PrepareSystemWorld& World) {
+    const asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
+    CharacterModelsResource& Listed = World.GetResource<CharacterModelsResource>();
+    const u64 Revision = Assets.GetManifestRevision();
+    if (Listed.AssetManifestRevision == Revision) {
+        return;
+    }
+    Listed = CharacterModelsResource{.AssetManifestRevision = Revision};
+    for (const asset::CookedModelEntry& Model : Assets.ListHumanoidModels()) {
+        Listed.Models.push_back(
+            CharacterModel{
+                .Mesh = core::MeshPath(core::PathText{Model.SourceLogicalPath}),
+                .Skeleton = core::SkeletonPath(core::PathText{Model.SkeletonLogicalPath}),
+                .Avatar = core::AvatarPath(core::PathText{Model.AvatarLogicalPath}),
+            }
+        );
+    }
+}
+
 void Prepare(PrepareSystemWorld& World) {
+    ListCharacterModels(World);
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     if (!Time.IsPaused()) {
         World.Each<AnimatorRuntimeComponent>([](world::EntityId, AnimatorRuntimeComponent& Run) {

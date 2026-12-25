@@ -1,16 +1,18 @@
 # Showcase
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
-첫 화면에서 레벨을 고르면 그 씬이 열립니다.
+레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
 지금 있는 레벨은 UI와 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
 ## 레벨 넣기
 
-1. 씬을 `games/showcase/content/scenes/<레벨>.scene.json`에 만듭니다.
-2. `prefabs/level_menu.prefab.json`의 `LevelMenu.levels`에 이름과 씬을 한 줄 넣습니다.
-3. `ko.json`에 `level.<이름>`과 `level.<이름>.note`를 넣습니다.
+1. 씬을 `games/showcase/content/scenes/<이름>.scene.json`에 만듭니다.
+   이름은 `ui`처럼 짧게 짓습니다.
+   이 폴더의 씬은 모두 런처에 레벨로 나오므로 레벨이 아닌 씬은 두지 않습니다.
+2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
+3. 레벨을 끝내는 버튼이나 `cancel_action`에는 UI 동작 `showcase.quit`을 씁니다.
 4. 게임 코드가 필요하면 `src/<레벨>/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
 5. 런처는 레벨마다 따로 보여 줍니다.
    그 레벨의 그림 `showcase_<이름>.webp`(1920x1080)와 아이콘 `showcase_<이름>_icon.webp`(104x104)를 `tools/launcher/ui/`에 두고 `launcher.js`의 `PICTURED`에 이름을 넣습니다.
@@ -21,10 +23,12 @@
 `감정`은 동공의 크기와 눈에 비친 빛으로 평온, 놀람, 울컥, 빛을 잃은 눈을 보여 줍니다.
 `빛 돌리기`는 빛을 캐릭터 둘레로 돌려 얼굴 그림자가 넘어가는 모습을 보여 줍니다.
 
+- 왼쪽 목록에는 쿠킹한 휴머노이드 모델이 모두 나옵니다. 누르면 그 캐릭터가 같은 자세로 서고, 시점은 키에 맞춰집니다.
+  새 모델은 `games/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다. 엔진 콘텐츠로 쿠킹한 모델도 나옵니다.
 - 빛, 시점, 감정은 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
   한 줄을 더하고 `ko.json`에 `toon_light.<이름>`, `toon_view.<이름>`, `toon_mood.<이름>`을 넣으면 단추가 생깁니다.
-- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `toon_2a7.cook.json`에 있습니다.
-- 캐릭터는 NEFCO의 [2A-7/2ERO](https://booth.pm/ja/items/1197108)(CC BY 4.0)입니다. 모양과 색 텍스처는 원본 그대로 쓰고, 음영용 맵만 더했습니다.
+- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `.cook.json`에 있습니다.
+- 캐릭터는 NEFCO의 [2A-7/2ERO](https://booth.pm/ja/items/1197108)(CC BY 4.0)입니다. 같은 묶음의 의상 셋(코트, 차이나 드레스, 2ERO 전투복)을 넣었습니다. 모양과 색 텍스처는 원본 그대로 쓰고, 음영용 맵만 더했습니다.
   이 레벨을 배포할 때 제작자 표기를 함께 넣습니다.
 
 ## UI Showcase
@@ -51,7 +55,7 @@
 | 입력 | 동작 |
 | --- | --- |
 | 마우스, 또는 방향키와 `Enter` | 고르기와 누르기 |
-| `Esc` (또는 패드 Start) | 화면 목록; 목록에서는 레벨 고르기로 돌아가기 |
+| `Esc` (또는 패드 Start) | 화면 목록; 목록에서는 끝내기 |
 | 왼쪽 아래 `이전` / `다음` / `목록` | 화면 넘기기 |
 | `Q` / `E` (또는 패드 L1 / R1) | 스캔 HUD와 작업대에서 화면 넘기기 |
 | `A` / `D` (또는 좌스틱) | 스캔 HUD에서 둘러보기 |
@@ -76,7 +80,7 @@
 
 ## 구성
 
-- `LevelMenu`가 첫 화면과 레벨 이동을 맡습니다.
+- `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
 - `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.

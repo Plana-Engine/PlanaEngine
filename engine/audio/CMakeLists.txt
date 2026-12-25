@@ -30,6 +30,8 @@ add_library(plana_audio STATIC
     src/PaudioSource.cpp
     src/Reverb.cpp
     src/SoundCue.cpp
+    src/SoundFile.cpp
+    src/SoundSummary.cpp
     src/SpatialMix.cpp
     src/SpatialPanner.cpp
 )

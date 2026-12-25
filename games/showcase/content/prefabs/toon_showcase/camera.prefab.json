@@ -25,7 +25,9 @@
           "near_plane_m": 0.05
         },
         "ToonStage": {
+          "character": "game://prefabs/toon_showcase/character.prefab.json",
           "screen": "game://ui/toon_showcase/toon_showcase.ui.json",
+          "views_eye_height_m": 1.4107,
           "lights": [
             {
               "name": "day",

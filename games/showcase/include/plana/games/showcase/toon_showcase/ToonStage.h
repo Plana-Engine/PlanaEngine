@@ -1,7 +1,7 @@
 #pragma once
 
 // ToonStage: one character under a choice of lights and camera views. The light turns around the character with a
-// slider, which moves the shadow over the face.
+// slider, which moves the shadow over the face. Every cooked humanoid model can take the character's place.
 
 #include <string>
 #include <string_view>
@@ -13,6 +13,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -58,8 +59,12 @@ struct ToonStageComponent {
     std::vector<ToonLight> Lights;
     std::vector<ToonView> Views;
     std::vector<ToonMood> Moods;
+    core::PrefabPath Character;
+    f32 ViewsEyeHeightM = 1.4f;
     f32 FollowPerSec = 4.0f;
     bool Placed = false;
+    world::EntityRef Filmed{};
+    f32 ViewScale = 1.0f;
     core::Vec3 Eye{0.0f, 0.0f, 0.0f};
     core::Vec3 LookAt{0.0f, 0.0f, 0.0f};
     core::Degrees FovY{30.0f};
@@ -69,6 +74,13 @@ struct ToonStageComponent {
 
 struct ToonChoiceItem {
     std::string NameKey;
+    bool Current = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ToonCharacterItem {
+    std::string Name;
     bool Current = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -85,6 +97,7 @@ struct ToonStageResource {
     std::vector<ToonChoiceItem> Lights;
     std::vector<ToonChoiceItem> Views;
     std::vector<ToonChoiceItem> Moods;
+    std::vector<ToonCharacterItem> Characters;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

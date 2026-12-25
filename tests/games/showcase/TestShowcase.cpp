@@ -13,7 +13,6 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
-#include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/toon_showcase/ToonStage.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
@@ -25,6 +24,7 @@
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -35,7 +35,7 @@ using namespace plana::games::showcase;
 
 namespace {
 
-constexpr const char* UiLevel = "game://scenes/ui_showcase.scene.json";
+constexpr const char* UiLevel = "game://scenes/ui.scene.json";
 
 struct ShowcaseGame {
     const test::ScopedConsoleSilence Silence;
@@ -76,24 +76,17 @@ struct ShowcaseGame {
 
 }  // namespace
 
-TEST_CASE("Showcase: the first screen opens the UI level and the level's menu leads back", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/main.scene.json");
-    REQUIRE(Game.Shown<LevelMenuResource>().Levels.size() == 2u);
-    CHECK(Game.Shown<LevelMenuResource>().Levels[0].TitleKey == "level.ui");
-    CHECK(Game.Shown<LevelMenuResource>().Levels[1].TitleKey == "level.toon");
-
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 7u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    Game.Send({.Action = "showcase.open_level"_id, .Item = 0u});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "ui_showcase");
+TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
     CHECK(Game.Shown<UiPagesResource>().MenuOpen);
-    Game.Send({.Action = "showcase.open_level_menu"_id});
-    CHECK(Game.Engine.GetWorld().GetSceneName() == "main");
-    CHECK(Game.Shown<LevelMenuResource>().Opened);
+    CHECK_FALSE(Game.Engine.GetPlatform().ShouldQuit());
+    Game.Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "showcase.quit"_id});
+    REQUIRE(Game.Engine.StepFrame());
+    CHECK(Game.Engine.GetPlatform().ShouldQuit());
 }
 
 TEST_CASE("Showcase: the toon level lights and films the character as chosen", "[showcase][game_project]") {
-    ShowcaseGame Game("game://scenes/toon_showcase.scene.json");
+    ShowcaseGame Game("game://scenes/toon.scene.json");
     const world::World& World = Game.Engine.GetWorld();
     const world::EntityId Camera = World.Find<ToonStageComponent>();
     const world::EntityId Sun = World.Find<world::DirectionalLightComponent>();
@@ -130,6 +123,32 @@ TEST_CASE("Showcase: the toon level lights and films the character as chosen", "
         CHECK(Face->EyeLook.PupilScale == Catch::Approx(Stage.Moods[Mood].PupilScale).margin(0.01f));
         CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlight).margin(0.01f));
         CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTremble).margin(0.01f));
+    }
+}
+
+TEST_CASE("Showcase: every cooked character can stand in the toon level", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/toon.scene.json");
+    const world::World& World = Game.Engine.GetWorld();
+    REQUIRE(Game.Engine.StepFrames(2) == 2u);
+    const std::vector<ToonCharacterItem> Characters = Game.Shown<ToonStageResource>().Characters;
+    const auto Shown = [&] {
+        const world::EntityId Entity = World.Find<anim::SkinnedMeshComponent, world::MeshComponent>();
+        REQUIRE(Entity.IsValid());
+        return World.Get<world::MeshComponent>(Entity).MeshAssetPath.GetPath();
+    };
+    CHECK(Shown().ends_with("/toon_2a7"));
+    for (const char* Name : {"avatar_flora", "toon_2a7"}) {
+        const auto Item = std::ranges::find(Characters, Name, &ToonCharacterItem::Name);
+        REQUIRE(Item != Characters.end());
+        const auto Index = static_cast<u32>(Item - Characters.begin());
+        Game.Send({.Action = "toon_showcase.choose_character"_id, .Item = Index});
+        REQUIRE(Game.Engine.StepFrames(5) == 5u);
+        CHECK(Shown().ends_with(Name));
+        CHECK(Game.Shown<ToonStageResource>().Characters[Index].Current);
+        const world::EntityId Camera = World.Find<ToonStageComponent>();
+        const f32 Scale = World.Get<ToonStageComponent>(Camera).ViewScale;
+        INFO(Name << " " << Scale);
+        CHECK((std::string_view(Name) == "toon_2a7" ? std::abs(Scale - 1.0f) < 0.02f : Scale > 1.03f));
     }
 }
 

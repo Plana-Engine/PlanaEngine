@@ -1,4 +1,4 @@
-Everything in this folder is CC0 1.0 (public domain) or was made for Plana Engine, except toon_2a7 (CC BY 4.0, below).
+Everything in this folder is CC0 1.0 (public domain) or was made for Plana Engine, except the toon_2a7 folders (CC BY 4.0, below).
 
 From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh, set on the ground and exported as a .glb.
   seadogs_compass, Lantern_01, vintage_binocular, vintage_pocket_watch, vintage_lighter, signal_flashlight,
@@ -20,3 +20,4 @@ Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
   toon_2a7: the everyday outfit of the tall version. Its shape and its color textures are the original ones. Modified: put
     into the VRM format with only the parts the outfit shows, the boots' part of the armor texture cut out, and shading
     maps added (normal, metal, control and face shadow). Its idle clip was made for Plana Engine; the wave comes from avatar_flora (CC0 1.0).
+  toon_2a7_china, toon_2a7_2ero: the China dress and the 2ERO battle outfit from the same package, handled the same way.

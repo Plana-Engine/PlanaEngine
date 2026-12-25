@@ -50,6 +50,7 @@ struct GlobalTransformComponent;
 struct TransformComponent;
 struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
+struct TuningSlot;
 }  // namespace plana::world
 
 namespace plana::physics {
@@ -522,6 +523,8 @@ private:
     );
     [[nodiscard]] core::Json InspectSelf() const;
     [[nodiscard]] core::Result<void> PrepareWorld();
+    // Takes over what a tuning's file now holds and keeps the values that were not saved to it.
+    [[nodiscard]] core::Result<void> ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson);
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
     [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
@@ -639,6 +642,7 @@ private:
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     [[nodiscard]] core::Json BuildTickStatsJson() const;
     [[nodiscard]] core::Json BuildGpuTimingsJson() const;
+    [[nodiscard]] core::Json BuildMemoryJson() const;
     [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
     [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
@@ -701,6 +705,7 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
+void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input);
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 // ToWindow scales the UI's pixels to the window's points.
 [[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);

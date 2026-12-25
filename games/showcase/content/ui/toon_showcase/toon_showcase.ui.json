@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "cancel_action": "showcase.open_level_menu",
+  "cancel_action": "showcase.quit",
   "input_mode": "menu",
   "screen": "toon_showcase",
   "entities": [
@@ -243,6 +243,65 @@
       }
     },
     {
+      "name": "characters_panel",
+      "components": {
+        "ChildOf": {
+          "parent": "toon_showcase"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "40px",
+          "padding_bottom": "18px",
+          "padding_left": "18px",
+          "padding_right": "18px",
+          "padding_top": "18px",
+          "position_type": "Absolute",
+          "row_gap": "10px",
+          "top": "40px"
+        },
+        "Panel": {
+          "style": "toon_bar"
+        }
+      }
+    },
+    {
+      "name": "character_head",
+      "components": {
+        "ChildOf": {
+          "parent": "characters_panel"
+        },
+        "Node": {
+          "margin_left": "22px"
+        },
+        "Text": {
+          "key": "toon_showcase.character_head",
+          "style": "toon_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "characters",
+      "components": {
+        "ScrollPosition": {},
+        "ChildOf": {
+          "parent": "characters_panel"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "max_height": "620px",
+          "overflow_y": "Scroll",
+          "row_gap": "2px"
+        },
+        "UiList": {
+          "from": "ToonStage.characters",
+          "template": "game://ui/toon_showcase/character_tab.ui.json"
+        }
+      }
+    },
+    {
       "name": "leave",
       "components": {
         "Button": {
@@ -264,7 +323,7 @@
           "style": "toon_bar"
         },
         "UiAction": {
-          "name": "showcase.open_level_menu"
+          "name": "showcase.quit"
         },
         "UiTransition": {
           "duration_sec": 0.12

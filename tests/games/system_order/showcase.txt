@@ -3,7 +3,9 @@ Gameplay gameplay.camera_rig
 Gameplay showcase.act_hero
     <- showcase.film_bench (After in showcase.act_hero)
     <- showcase.update_roster (After in showcase.act_hero)
-Gameplay showcase.choose_level
+Gameplay showcase.cast_toon_stage
+    <- showcase.choose_toon_stage (After in showcase.cast_toon_stage)
+    <- showcase.film_hero (reads Transform)
 Gameplay showcase.choose_toon_stage
 Gameplay showcase.express_toon_stage
     <- showcase.film_toon_stage (After in showcase.express_toon_stage)
@@ -19,8 +21,8 @@ Gameplay showcase.greet_hero
 Gameplay showcase.light_bench
     <- showcase.update_workbench (reads Workbench)
 Gameplay showcase.light_toon_stage
-    <- showcase.choose_toon_stage (After in showcase.light_toon_stage)
-    <- showcase.film_hero (After in showcase.light_toon_stage)
+    <- showcase.cast_toon_stage (After in showcase.light_toon_stage)
+Gameplay showcase.quit
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
     <- showcase.film_toon_stage (reads Transform)

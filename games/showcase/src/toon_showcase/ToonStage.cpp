@@ -4,6 +4,7 @@
 #include <format>
 
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
@@ -17,12 +18,22 @@ namespace {
 constexpr core::StringId ChooseLightAction = "toon_showcase.choose_light"_id;
 constexpr core::StringId ChooseViewAction = "toon_showcase.choose_view"_id;
 constexpr core::StringId ChooseMoodAction = "toon_showcase.choose_mood"_id;
+constexpr core::StringId ChooseCharacterAction = "toon_showcase.choose_character"_id;
 constexpr core::StringId TurnLightAction = "toon_showcase.turn_light"_id;
 
 using ChooseToonStageWorld = gameplay::GameWorld<
     world::Reads<gameplay::UiActionMessage>,
     world::Writes<ToonStageResource, ToonStageComponent>,
     world::Sends<gameplay::OpenScreenRequest>>;
+using CastToonStageWorld = gameplay::GameWorld<
+    world::Reads<
+        gameplay::UiActionMessage,
+        ToonStageComponent,
+        anim::CharacterModelsResource,
+        anim::SkinnedMeshComponent,
+        world::TransformComponent>,
+    world::Writes<ToonStageResource, world::MeshComponent>,
+    world::Sends<>>;
 using LightToonStageWorld = gameplay::GameWorld<
     world::Reads<ToonStageResource, ToonStageComponent>,
     world::Writes<
@@ -31,7 +42,7 @@ using LightToonStageWorld = gameplay::GameWorld<
         world::EnvironmentComponent,
         world::ExposureComponent>>;
 using FilmToonStageWorld = gameplay::GameWorld<
-    world::Reads<ToonStageResource, world::FixedTime>,
+    world::Reads<ToonStageResource, world::FixedTime, anim::ExpressionComponent, anim::SkinnedMeshRuntimeComponent>,
     world::Writes<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>>;
 using ExpressToonStageWorld = gameplay::GameWorld<
     world::Reads<ToonStageResource, ToonStageComponent, world::FixedTime>,
@@ -83,6 +94,49 @@ void ChooseToonStage(ChooseToonStageWorld& World) {
     Shown.Moods = DescribeChoices(Stage.Moods, "toon_mood", Shown.Mood);
 }
 
+// "game://models/toon_2a7/toon_2a7" is shown as "toon_2a7".
+[[nodiscard]] std::string ModelName(const core::MeshPath& Mesh) {
+    const std::string& Path = Mesh.GetPath();
+    return Path.substr(Path.rfind('/') + 1);
+}
+
+void CastToonStage(CastToonStageWorld& World) {
+    const world::EntityId Camera = World.Find<ToonStageComponent>();
+    const world::EntityId Shown =
+        World.Find<anim::SkinnedMeshComponent, world::MeshComponent, world::TransformComponent>();
+    if (!Camera.IsValid() || !Shown.IsValid()) {
+        return;
+    }
+    const std::vector<anim::CharacterModel>& Models = World.GetResource<anim::CharacterModelsResource>().Models;
+    core::MeshPath Mesh = World.Get<world::MeshComponent>(Shown).MeshAssetPath;
+    for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
+        const u32 Item = Message.Item.value_or(static_cast<u32>(Models.size()));
+        if (Message.Action != ChooseCharacterAction || Item >= Models.size()) {
+            continue;
+        }
+        const anim::CharacterModel& Chosen = Models[Item];
+        if (Chosen.Mesh == Mesh) {
+            continue;
+        }
+        const world::TransformComponent& Place = World.Get<world::TransformComponent>(Shown);
+        World.GetCommands().Despawn(Shown);
+        World.GetCommands().SpawnPrefab(
+            World.Get<ToonStageComponent>(Camera).Character,
+            world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
+                .SetRootField(&world::MeshComponent::MeshAssetPath, Chosen.Mesh)
+                .SetRootField(&anim::SkinnedMeshComponent::SkeletonAssetPath, Chosen.Skeleton)
+                .SetRootField(&anim::SkinnedMeshComponent::AvatarAssetPath, Chosen.Avatar)
+        );
+        Mesh = Chosen.Mesh;
+        break;
+    }
+    std::vector<ToonCharacterItem>& Items = World.GetResource<ToonStageResource>().Characters;
+    Items.clear();
+    for (const anim::CharacterModel& Model : Models) {
+        Items.push_back(ToonCharacterItem{.Name = ModelName(Model.Mesh), .Current = Model.Mesh == Mesh});
+    }
+}
+
 void LightToonStage(LightToonStageWorld& World) {
     const world::EntityId Camera = World.Find<ToonStageComponent, world::ExposureComponent>();
     const world::EntityId Sun =
@@ -107,6 +161,27 @@ void LightToonStage(LightToonStageWorld& World) {
     World.Get<world::ExposureComponent>(Camera).Ev100 = Light.Ev100;
 }
 
+// Measured once per character, so that breathing does not move the camera.
+void MeasureCharacter(FilmToonStageWorld& World, ToonStageComponent& Stage) {
+    const world::EntityId Character = World.Find<anim::ExpressionComponent, anim::SkinnedMeshRuntimeComponent>();
+    if (!Character.IsValid() || World.Resolve(Stage.Filmed) == Character) {
+        return;
+    }
+    const auto& Pose = World.Get<anim::SkinnedMeshRuntimeComponent>(Character);
+    if (Pose.Avatar == nullptr || Pose.ModelSpaceMatrices.empty()) {
+        return;
+    }
+    constexpr f32 HeadJointToEyesM = 0.06f;
+    const i32 Eye = Pose.Avatar->FindJointIndex(asset::HumanoidBoneId::LeftEye);
+    const i32 Joint = Eye >= 0 ? Eye : Pose.Avatar->FindJointIndex(asset::HumanoidBoneId::Head);
+    if (Joint < 0) {
+        return;
+    }
+    const f32 HeightM = Pose.ModelSpaceMatrices[static_cast<usize>(Joint)][3].y + (Eye >= 0 ? 0.0f : HeadJointToEyesM);
+    Stage.ViewScale = HeightM > 0.0f ? HeightM / Stage.ViewsEyeHeightM : 1.0f;
+    Stage.Filmed = World.MakeRef(Character);
+}
+
 void FilmToonStage(FilmToonStageWorld& World) {
     const world::EntityId Camera =
         World.Find<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>();
@@ -115,12 +190,13 @@ void FilmToonStage(FilmToonStageWorld& World) {
         return;
     }
     ToonStageComponent& Stage = World.Get<ToonStageComponent>(Camera);
+    MeasureCharacter(World, Stage);
     const ToonView& View = Stage.Views[ViewIndex];
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     const f32 Ratio = Stage.Placed ? 1.0f - std::exp(-Stage.FollowPerSec * DeltaSec) : 1.0f;
     Stage.Placed = true;
-    Stage.Eye += (View.Eye - Stage.Eye) * Ratio;
-    Stage.LookAt += (View.LookAt - Stage.LookAt) * Ratio;
+    Stage.Eye += ((View.Eye * Stage.ViewScale) - Stage.Eye) * Ratio;
+    Stage.LookAt += ((View.LookAt * Stage.ViewScale) - Stage.LookAt) * Ratio;
     Stage.FovY = Stage.FovY + (View.FovY - Stage.FovY) * Ratio;
     world::TransformComponent Place = World.Get<world::TransformComponent>(Camera);
     Place.Position = core::WorldPosition64{}.Translated(Stage.Eye);
@@ -198,8 +274,16 @@ const core::TypeDescriptor& ToonStageComponent::DescribeType() {
             .Field("Lights", &ToonStageComponent::Lights)
             .Field("Views", &ToonStageComponent::Views)
             .Field("Moods", &ToonStageComponent::Moods)
+            .Field("Character", &ToonStageComponent::Character)
+            .Describe("Spawned with the mesh, skeleton and avatar of the chosen model")
+            .Field("ViewsEyeHeightM", &ToonStageComponent::ViewsEyeHeightM)
+            .Describe("Eye height of the character the views are made for; they scale to a taller or smaller one")
             .Field("FollowPerSec", &ToonStageComponent::FollowPerSec)
             .Field("Placed", &ToonStageComponent::Placed)
+            .Transient()
+            .Field("Filmed", &ToonStageComponent::Filmed)
+            .Transient()
+            .Field("ViewScale", &ToonStageComponent::ViewScale)
             .Transient()
             .Field("Eye", &ToonStageComponent::Eye)
             .Transient()
@@ -216,6 +300,15 @@ const core::TypeDescriptor& ToonChoiceItem::DescribeType() {
         core::TypeBuilder<ToonChoiceItem>("Toon showcase: a light, a view or a mood to pick")
             .Field("NameKey", &ToonChoiceItem::NameKey)
             .Field("Current", &ToonChoiceItem::Current)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& ToonCharacterItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ToonCharacterItem>("Toon showcase: a character to pick")
+            .Field("Name", &ToonCharacterItem::Name)
+            .Field("Current", &ToonCharacterItem::Current)
             .Build();
     return Descriptor;
 }
@@ -238,6 +331,8 @@ const core::TypeDescriptor& ToonStageResource::DescribeType() {
             .ReadOnlyNotSaved()
             .Field("Moods", &ToonStageResource::Moods)
             .ReadOnlyNotSaved()
+            .Field("Characters", &ToonStageResource::Characters)
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -248,15 +343,22 @@ void RegisterToonStageComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterUiAction(ChooseLightAction.GetText());
     Components.RegisterUiAction(ChooseViewAction.GetText());
     Components.RegisterUiAction(ChooseMoodAction.GetText());
+    Components.RegisterUiAction(ChooseCharacterAction.GetText());
     Components.RegisterUiAction(TurnLightAction.GetText());
 }
 
 void RegisterToonStageSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.Add({.Name = "showcase.choose_toon_stage", .Stage = world::SystemStage::Gameplay}, ChooseToonStage);
     Systems.Add(
+        {.Name = "showcase.cast_toon_stage",
+         .Stage = world::SystemStage::Gameplay,
+         .After = {"showcase.choose_toon_stage"}},
+        CastToonStage
+    );
+    Systems.Add(
         {.Name = "showcase.light_toon_stage",
          .Stage = world::SystemStage::Gameplay,
-         .After = {"showcase.choose_toon_stage", "showcase.film_hero"}},
+         .After = {"showcase.cast_toon_stage", "showcase.film_hero"}},
         LightToonStage
     );
     Systems.Add(

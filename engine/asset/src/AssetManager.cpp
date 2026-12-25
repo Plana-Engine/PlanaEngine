@@ -567,6 +567,24 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
     return Found != Impl->CookedModels.end() ? Found->second.get() : nullptr;
 }
 
+std::vector<CookedModelEntry> AssetManager::ListHumanoidModels() const {
+    std::vector<CookedModelEntry> Humanoids;
+    if (!IsInitialized()) {
+        return Humanoids;
+    }
+    std::shared_lock Lock(Impl->TableMutex);
+    for (const auto& [Key, Model] : Impl->CookedModels) {
+        const bool HasMesh = std::ranges::any_of(Model->Nodes, [](const CookedModelNodeDescription& Node) {
+            return !Node.MeshLogicalPath.empty();
+        });
+        if (HasMesh && !Model->AvatarLogicalPath.empty() && !Model->SkeletonLogicalPath.empty()) {
+            Humanoids.push_back(*Model);
+        }
+    }
+    std::ranges::sort(Humanoids, {}, &CookedModelEntry::SourceLogicalPath);
+    return Humanoids;
+}
+
 HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey) {
     if (!IsInitialized() || AvatarOrSkeletonKey.empty()) {
         return nullptr;

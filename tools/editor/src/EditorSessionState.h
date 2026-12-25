@@ -108,6 +108,7 @@ struct EditorSession::ImplState {
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
     bool HadWindowFocus = true;
+    f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
@@ -118,6 +119,8 @@ struct EditorSession::ImplState {
     std::vector<GameProjectScene> OtherProjectScenes;
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
+    // The prefab the Make Prefab Variant dialog is about.
+    std::string VariantBase;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     // The shell's menus; each frame's rows answer the next frame's clicks.
     enum class ShellMenu : u8 {
@@ -264,6 +267,10 @@ struct EditorSession::ImplState {
     // Opens a dialog about the active selected entity, or says to select one.
     void OpenForSelected(EditorDialog Kind);
     void MakePrefabOfSelected();
+    // The prefab of the selected instance, else the prefab open by itself, else empty.
+    [[nodiscard]] std::string FindVariantBase() const;
+    void OpenVariantDialog();
+    void MakePrefabVariant();
     // Runs Then now when nothing is unsaved, or after the person chose to save or not to. LeavesEditor also counts
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
@@ -343,6 +350,7 @@ struct EditorSession::ImplState {
     void PlaceViewport();
     // The hint and frame over the 3D view: who has the input, and the play state.
     void UpdateViewportHint();
+    void UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec);
     // True when the pointer is on the 3D view and no shell menu covers it.
     [[nodiscard]] bool IsPointerOnViewport() const;
     void UpdateViewportFocus(const platform::InputFrame& Input);

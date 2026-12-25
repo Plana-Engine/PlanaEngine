@@ -110,6 +110,8 @@ public:
 
     [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
+    // Models cooked with a mesh and a humanoid avatar, in order of their keys.
+    [[nodiscard]] std::vector<CookedModelEntry> ListHumanoidModels() const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);

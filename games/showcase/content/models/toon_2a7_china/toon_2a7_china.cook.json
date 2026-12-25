@@ -1,0 +1,77 @@
+{
+  "outline_normals": true,
+  "materials": [
+    {
+      "match": "*",
+      "shading_model": "Toon"
+    },
+    {
+      "match": "Face_SKIN",
+      "role": "Face",
+      "face_shade": {
+        "chin_height_m": 1.355,
+        "eye_height_m": 1.435,
+        "mouth_height_m": 1.385,
+        "nose_tip_height_m": 1.407
+      }
+    },
+    {
+      "match": "Ear_SKIN",
+      "role": "Skin"
+    },
+    {
+      "match": "Body_SKIN",
+      "role": "Skin"
+    },
+    {
+      "match": "Hair",
+      "role": "Hair"
+    },
+    {
+      "match": "Brow",
+      "role": "Brow"
+    },
+    {
+      "eye_parallax": true,
+      "match": "EyeIris",
+      "role": "Eye"
+    },
+    {
+      "match": "EyeHighlight",
+      "painted_eye_highlights": true,
+      "role": "Eye"
+    },
+    {
+      "match": "EyeWhite",
+      "role": "Eye"
+    },
+    {
+      "fabric_sheen": true,
+      "match": "Boots_CLOTH",
+      "role": "Cloth",
+      "toon_control": "boots_control.png"
+    },
+    {
+      "fabric_sheen": true,
+      "match": "Coat_CLOTH",
+      "role": "Cloth",
+      "toon_control": "etc_control.png"
+    },
+    {
+      "fabric_sheen": true,
+      "match": "Dress_CLOTH",
+      "role": "Cloth",
+      "toon_control": "etc_control.png"
+    },
+    {
+      "fabric_sheen": true,
+      "match": "Lace_CLOTH",
+      "role": "Cloth"
+    },
+    {
+      "match": "MachineLeg",
+      "role": "Cloth",
+      "toon_control": "leg_control.png"
+    }
+  ]
+}
