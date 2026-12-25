@@ -18,6 +18,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -271,6 +272,29 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     }));
 }
 
+TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtime][asset][cooker]") {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    const std::filesystem::path Models = Session.Game.Path / "models";
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "models" / "ual_mannequin" / "ual_mannequin.glb",
+        Models / "dummy.glb"
+    );
+    const auto LeftToes = [&] {
+        const asset::HumanoidAvatarPtr Avatar =
+            Session.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy.glb/avatar");
+        return Avatar != nullptr ? Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftToes)].JointName
+                                 : std::string();
+    };
+    REQUIRE(Session.StepUntilCooked(1u));
+    CHECK(LeftToes() == "ball_l");
+
+    std::ofstream(Models / "dummy.glb.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
+    CHECK(Session.StepUntil([&] {
+        return LeftToes() == "ball_leaf_l";
+    }));
+}
+
 TEST_CASE("A changed engine texture is cooked and swapped while the engine runs", "[runtime][asset][cooker]") {
     const runtime::EngineCookedFiles Files = test::ValueOf(runtime::ReadEngineCookedFiles());
     CHECK(Files.contains("models/campfire/campfire.gltf"));
@@ -354,10 +378,10 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     render::Renderer& Renderer = *Engine.TryGetRenderer();
     render::GpuAssetCache& Cache = Renderer.GetGpuAssetCache();
     const auto CountDrawnIndices = [&] {
-        std::vector<render::GpuSubmeshDrawSlice> Slices;
-        return Cache.ResolveCookedMesh(Assets, FloorKey, {}, render::MeshWinding::AsCooked, true, Slices)
-            ? Slices.front().IndexCount
-            : 0u;
+        const auto Slices =
+            Cache
+                .ResolveCookedMesh(Assets, core::StringId::FromText(FloorKey), {}, render::MeshWinding::AsCooked, true);
+        return !Slices.empty() ? Slices.front().IndexCount : 0u;
     };
     Session.WriteFloor(0.0f);
     Session.WritePaint(4, 200);

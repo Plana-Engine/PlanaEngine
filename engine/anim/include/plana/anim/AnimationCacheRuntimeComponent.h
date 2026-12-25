@@ -3,7 +3,6 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "plana/anim/AnimationComponents.h"
@@ -21,6 +20,7 @@
 namespace plana::anim {
 
 struct AnimationWriteKey;
+struct ResolvedGraphClips;
 
 struct RetargetPairKey {
     core::Uuid SourceSkeletonHash{};
@@ -114,12 +114,12 @@ struct AnimationCacheRuntimeComponent {
     world::EntityRef Leader{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
-    std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
+    ClipLeaseSlot UpperBodyClipLease{};
+    std::shared_ptr<ResolvedGraphClips> GraphClips;
 
     std::vector<f32> LastBlendWeights2D;
     std::vector<std::string> LastBlendClips2D;
     bool ReportedBrokenPose = false;
-    u32 MotionDatabaseFrames = 0;
 
     std::vector<ActiveMorphWeightEntry> ClipMorphs;
     std::vector<AnimationNotifyMessage> LocalNotifies;

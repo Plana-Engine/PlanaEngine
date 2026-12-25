@@ -84,6 +84,7 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
         Shadows.LocalShadowViews.push_back(
             LocalShadowView{
                 .ViewProj = ViewProj,
+                .Planes = ExtractFrustumPlanesZo(ViewProj),
                 .X = Tile.X,
                 .Y = Tile.Y,
                 .Size = Tile.Size,

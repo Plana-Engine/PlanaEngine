@@ -12,6 +12,12 @@ namespace plana::render {
 
 namespace {
 
+// The vertices of a level lie before those that only finer levels use.
+[[nodiscard]] u32 CountLodVertices(std::span<const u32> Indices, const asset::MeshLodSliceBinary& Lod) {
+    const auto Used = Indices.subspan(Lod.FirstIndex, Lod.IndexCount);
+    return Used.empty() ? 0u : std::ranges::max(Used) + 1u;
+}
+
 std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
     const asset::MeshAssetData& CpuMesh,
     const CachedGpuMesh& Entry
@@ -27,12 +33,12 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
     const f32 WholeMeshRadius =
         std::max(0.50f, CpuMesh.Header.BoundingSphere[3] * (CpuMesh.HasSkinning() ? 1.10f : 1.0f));
 
+    const bool Deformable = CpuMesh.HasSkinning() || CpuMesh.HasMorphTargets();
     for (const asset::SubmeshBinaryDescription& Sub : CpuMesh.Submeshes) {
         GpuSubmeshDrawSlice Slice{};
         Slice.FirstIndex = Entry.Indices.Offset + Sub.Lods[0].FirstIndex;
         Slice.IndexCount = Sub.Lods[0].IndexCount;
         Slice.BaseVertex = static_cast<i32>(Entry.Vertices.Offset + Sub.BaseVertex);
-        Slice.VertexCount = Sub.VertexCount;
         Slice.ExtraVertexBase = Entry.ExtraVertices.Offset + Sub.BaseVertex;
         Slice.SkinVertexBase = Entry.SkinVertices.Offset + Sub.BaseVertex;
         Slice.MorphDeltaBase = Entry.MorphDeltas.Offset + Sub.BaseVertex;
@@ -52,6 +58,7 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
                 .FirstIndex = Entry.Indices.Offset + Sub.Lods[SourceLod].FirstIndex,
                 .IndexCount = Sub.Lods[SourceLod].IndexCount,
                 .SimplifyErrorM = Sub.Lods[SourceLod].SimplifyErrorRelative * LongestSideM,
+                .DeformedVertexCount = Deformable ? CountLodVertices(CpuMesh.Indices, Sub.Lods[SourceLod]) : 0u,
             };
         }
         if (CpuMesh.HasSkinning()) {
@@ -67,8 +74,8 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
 }
 
 [[nodiscard]] const CachedGpuMesh* FindUploadedMesh(
-    const EntriesByPath<CachedGpuMesh>& Meshes,
-    std::string_view LogicalPath
+    const std::unordered_map<core::StringId, CachedGpuMesh, core::StringIdHasher>& Meshes,
+    core::StringId LogicalPath
 ) {
     const auto Found = Meshes.find(LogicalPath);
     return Found != Meshes.end() && Found->second.UploadedFrom.IsValid() ? &Found->second : nullptr;
@@ -127,12 +134,12 @@ void GpuAssetCache::ImplState::RetireMeshRanges(const CachedGpuMesh& Mesh) {
     FreeRetiredArenaRanges();
 }
 
-std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(std::string_view MeshLogicalPath) const noexcept {
+std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(core::StringId MeshLogicalPath) const noexcept {
     const CachedGpuMesh* Mesh = FindUploadedMesh(Impl->MeshesByPath, MeshLogicalPath);
     return Mesh != nullptr ? std::span<const std::string>(Mesh->MorphTargetNames) : std::span<const std::string>{};
 }
 
-std::span<const f32> GpuAssetCache::FindMeshDefaultMorphWeights(std::string_view MeshLogicalPath) const noexcept {
+std::span<const f32> GpuAssetCache::FindMeshDefaultMorphWeights(core::StringId MeshLogicalPath) const noexcept {
     const CachedGpuMesh* Mesh = FindUploadedMesh(Impl->MeshesByPath, MeshLogicalPath);
     return Mesh != nullptr ? std::span<const f32>(Mesh->DefaultMorphWeights) : std::span<const f32>{};
 }
@@ -212,25 +219,28 @@ bool GpuAssetCache::ImplState::UploadReversedIndices(
     return true;
 }
 
-bool GpuAssetCache::ResolveCookedMesh(
+std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
     asset::AssetManager& Assets,
-    std::string_view MeshLogicalPath,
-    std::string_view MaterialOverridePath,
+    core::StringId MeshLogicalPath,
+    core::StringId MaterialOverridePath,
     MeshWinding Winding,
-    bool WaitIfLoading,
-    std::vector<GpuSubmeshDrawSlice>& OutSlices
+    bool WaitIfLoading
 ) {
-    PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveCookedMesh");
-    OutSlices.clear();
-    if (!IsInitialized() || MeshLogicalPath.empty()) {
-        return false;
+    if (!IsInitialized() || MeshLogicalPath.IsEmpty()) {
+        return {};
+    }
+    CachedGpuMesh& MeshEntry = Impl->MeshesByPath[MeshLogicalPath];
+    DrawnMesh& Drawn = MeshEntry.LastDrawn;
+    if (Drawn.Frame == Impl->FrameNumber && Drawn.MaterialOverridePath == MaterialOverridePath &&
+        Drawn.Winding == Winding && (Drawn.Waited || !WaitIfLoading)) {
+        return Drawn.Slices;
     }
 
-    const std::string Key(MeshLogicalPath);
-    CachedGpuMesh& MeshEntry = Impl->MeshesByPath[Key];
+    PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveCookedMesh");
     MeshEntry.LastUseMark = Impl->UseMark;
     EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadMeshSync(Key) : Assets.LoadMeshAsync(Key);
+        return WaitIfLoading ? Assets.LoadMeshSync(MeshLogicalPath.GetText())
+                             : Assets.LoadMeshAsync(MeshLogicalPath.GetText());
     });
 
     if (!MeshEntry.UploadedFrom.IsValid() || MeshEntry.UploadedFrom != MeshEntry.CpuLease.Get()) {
@@ -239,23 +249,29 @@ bool GpuAssetCache::ResolveCookedMesh(
         const bool Uploaded = CpuMesh != nullptr && !CpuMesh->Vertices.empty() && !CpuMesh->Indices.empty() &&
             Impl->UploadCookedMesh(MeshEntry, *CpuMesh, WaitIfLoading);
         if (!Uploaded && !MeshEntry.UploadedFrom.IsValid()) {
-            return false;
+            return {};
         }
     }
 
     if (Winding == MeshWinding::Reversed && MeshEntry.ReversedIndices.Count == 0u) {
         const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.UploadedFrom);
         if (CpuMesh == nullptr || !Impl->UploadReversedIndices(MeshEntry, *CpuMesh, WaitIfLoading)) {
-            return false;
+            return {};
         }
     }
 
-    OutSlices = MeshEntry.Submeshes;
-    for (GpuSubmeshDrawSlice& Slice : OutSlices) {
+    Drawn = DrawnMesh{
+        .Frame = Impl->FrameNumber,
+        .MaterialOverridePath = MaterialOverridePath,
+        .Winding = Winding,
+        .Waited = WaitIfLoading,
+        .Slices = MeshEntry.Submeshes,
+    };
+    for (GpuSubmeshDrawSlice& Slice : Drawn.Slices) {
         if (Winding == MeshWinding::Reversed) {
             MoveIndices(Slice, MeshEntry.Indices, MeshEntry.ReversedIndices);
         }
-        std::string_view TargetMaterialPath = MaterialOverridePath;
+        std::string_view TargetMaterialPath = MaterialOverridePath.GetText();
         if (TargetMaterialPath.empty() && Slice.MaterialIndex < MeshEntry.MaterialSlotPaths.size()) {
             TargetMaterialPath = MeshEntry.MaterialSlotPaths[Slice.MaterialIndex];
         }
@@ -263,7 +279,7 @@ bool GpuAssetCache::ResolveCookedMesh(
         Slice.DoubleSided = IsMaterialDoubleSided(Slice.MaterialIndex);
         Slice.AlphaBlend = IsMaterialAlphaBlend(Slice.MaterialIndex);
     }
-    return true;
+    return Drawn.Slices;
 }
 
 }  // namespace plana::render
