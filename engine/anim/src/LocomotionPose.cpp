@@ -1,3 +1,5 @@
+#include <numbers>
+
 #include "AnimationEvaluation.h"
 
 namespace plana::anim {
