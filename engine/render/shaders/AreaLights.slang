@@ -137,6 +137,17 @@ struct RectReflection {
     float3 Specular;
 };
 
+// The middle of the part of a rectangle above the surface, with the corners below it lifted onto its plane.
+float3 DirectionToRectAbove(RectCorners Corners, float3 GeomN) {
+    float3 Sum = float3(0.0, 0.0, 0.0);
+    [unroll]
+    for (uint Corner = 0u; Corner < 4u; ++Corner) {
+        const float3 ToCorner = Corners.Points[Corner];
+        Sum += ToCorner + GeomN * max(-dot(ToCorner, GeomN), 0.0);
+    }
+    return Sum * rsqrt(max(dot(Sum, Sum), 1e-8));
+}
+
 RectReflection EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, float3 P, PbrSurface Surface) {
     RectReflection Result;
     Result.Diffuse = 0.0;
@@ -148,13 +159,15 @@ RectReflection EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, flo
     if (Covered <= 0.0) {
         return Result;
     }
+    const float BumpShadowing =
+        EvaluateBumpShadowing(Surface, DirectionToRectAbove(Corners, Surface.GeomN));
     float3 F = FresnelSchlick(saturate(dot(Surface.V, normalize(Surface.V + L))), Surface.F0, Surface.F90);
-    Result.Diffuse = (1.0 - F) * Surface.DiffuseAlbedo * Covered;
+    Result.Diffuse = (1.0 - F) * Surface.DiffuseAlbedo * (Covered * BumpShadowing);
     Result.Specular = CoveredSpecular(TableBindless, Corners, Frame, Surface.NdotV, Surface.Roughness, Surface.F0,
                                       Surface.F90) *
-                      (Surface.EnergyCompensation * Surface.HighlightShare);
+                      (Surface.EnergyCompensation * (Surface.HighlightShare * BumpShadowing));
     if (Surface.ClearcoatFactor > 0.0) {
-        float3 Coat = CoveredSpecular(TableBindless, Corners, MakeViewFrame(Surface.ClearcoatN, Surface.V),
+        float3 Coat = CoveredSpecular(TableBindless, Corners, MakeViewFrame(Surface.GeomN, Surface.V),
                                       Surface.ClearcoatNdotV, Surface.ClearcoatRoughness, float3(0.04, 0.04, 0.04),
                                       1.0);
         const float Through = 1.0 - ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor);

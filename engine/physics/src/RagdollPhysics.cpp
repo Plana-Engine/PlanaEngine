@@ -395,7 +395,7 @@ void DestroyAllTrackedRagdolls(JoltSimulationState& Sim) {
     while (!Sim.RagdollsByEntity.empty()) {
         DestroyTrackedRagdoll(Sim, Sim.RagdollsByEntity.begin()->first);
     }
-    Sim.NextRagdollGroupId = 1u;
+    Sim.Carried.NextRagdollGroupId = 1u;
 }
 
 namespace {
@@ -708,7 +708,7 @@ bool PhysicsWorld::ActivateRagdoll(
 
     auto Record = std::make_unique<TrackedRagdollRecord>();
     Record->Entity = Entity;
-    Record->GroupId = Sim.NextRagdollGroupId++;
+    Record->GroupId = Sim.Carried.NextRagdollGroupId++;
     Record->ActiveTuning = Tuning;
     if (Avatar != nullptr && Avatar->FindJointIndex(asset::HumanoidBoneId::Hips) >= 0) {
         Record->HipsTPoseModelRotation =

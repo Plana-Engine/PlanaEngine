@@ -716,9 +716,15 @@ void CommandList::BeginGpuTimestampScope(std::string_view ScopeName) {
     }
     DeviceImplState& State = *OwnerDevice->Impl;
     FrameSyncSlot& Frame = State.CurrentFrame();
+    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries || Frame.OpenTimestampScope.has_value()) {
+        return;
+    }
     // A scope takes two queries.
-    if (!State.FrameActive || !State.Properties.SupportsTimestampQueries || Frame.OpenTimestampScope.has_value() ||
-        Frame.NextTimestampQuery + 2 > FrameSyncSlot::MaxTimestampQueries) {
+    if (Frame.NextTimestampQuery + 2 > FrameSyncSlot::MaxTimestampQueries) {
+        if (!State.ReportedMissingTimestamps) {
+            PLANA_LOG_ERROR("GPU pass times are incomplete: '{}' and later passes have no queries left", ScopeName);
+            State.ReportedMissingTimestamps = true;
+        }
         return;
     }
     const TimestampScopeRecord& Scope = Frame.OpenTimestampScope.emplace(

@@ -391,7 +391,7 @@ void PhysicsWorld::DestroyAllBodies() {
     }
     Sim.BodiesByEntity.clear();
     Sim.ContactCollector.ClearPending();
-    Sim.LastContacts.clear();
+    Sim.Carried.LastContacts.clear();
 }
 
 void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs) {
@@ -477,7 +477,7 @@ core::Json PhysicsWorld::Inspect(const world::World& TargetWorld) const {
         {"gravity", {Impl->Config.Gravity.x, Impl->Config.Gravity.y, Impl->Config.Gravity.z}},
         {"max_bodies", Impl->Config.MaxBodies},
         {"max_contacts", Impl->Config.MaxContactConstraints},
-        {"steps_executed", Sim.StepsExecuted},
+        {"steps_executed", Sim.Carried.StepsExecuted},
         {"last_step_ms", Sim.LastStepDurationMs},
         {"total_bodies", GetTotalBodyCount()},
         {"active_bodies", GetActiveBodyCount()},
@@ -486,7 +486,7 @@ core::Json PhysicsWorld::Inspect(const world::World& TargetWorld) const {
         {"tracked_ragdolls", Sim.RagdollsByEntity.size()},
         {"characters", InspectCharacters(Sim, TargetWorld)},
         {"ragdolls", InspectRagdolls(Sim, TargetWorld)},
-        {"last_step_contacts", Sim.LastContacts.size()},
+        {"last_step_contacts", Sim.Carried.LastContacts.size()},
         {"surface_revision", Impl->SurfacesRevision},
     };
 }

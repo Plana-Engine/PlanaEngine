@@ -43,6 +43,7 @@ struct DebugLineCommand {
 class DebugDrawBuffer {
 public:
     static constexpr std::string_view ServiceName = "DebugDraw";
+    static constexpr bool OutsideSimulation = true;
 
     void AddLine(
         const core::WorldPosition64& Start,
