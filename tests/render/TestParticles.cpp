@@ -2541,6 +2541,36 @@ TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[
     CHECK(ShiftedOffset > AlignedOffset + 3.0f);
 }
 
+TEST_CASE("Particles: a flying spark leaves no line behind it", "[render][particles][antialiasing][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_spark");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+    // About 5 pixels a frame across the view. Temporal anti-aliasing remembers a thin line for 16 frames.
+    const core::Json Spark = OneEmitterEffect(
+        {{"burst_count", 1}, {"burst_interval_sec", 100.0}},
+        core::Json::MakeArray({
+            {{"type", "Lifetime"}, {"sec", 100.0}},
+            {{"type", "Size"}, {"m", 0.005}},
+            {{"type", "ConeVelocity"}, {"angle_deg", 90.0}, {"inner_angle_deg", 90.0}, {"speed_mps", 3.0}},
+        }),
+        core::Json::MakeArray(),
+        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}, {"velocity_stretch_sec", 0.03}}
+    );
+    render::ImageRgba8 Image{};
+    if (!RenderMaterialEffect(GameRoot.Path, Spark, Image)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping flying spark test");
+    }
+    test::SaveTestImage("particles_flying_spark", Image);
+    const u32 Bright = BrightPixelCount(Image, 120u, 0u);
+    CAPTURE(Bright);
+    // The spark alone covers about 25 pixels, and 66 with the line that remembering it draws.
+    CHECK(Bright >= 10u);
+    CHECK(Bright <= 40u);
+}
+
 TEST_CASE(
     "Particles: dissolve eats a sprite with a glowing edge; UV scroll moves its texture",
     "[render][particles][gpu]"
