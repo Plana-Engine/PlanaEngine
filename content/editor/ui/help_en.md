@@ -45,6 +45,11 @@ Open a closed panel again from the Window menu.
 
 - Hold the right mouse button in the viewport and move the mouse to look around.
 - Hold the right mouse button and fly with W, A, S and D.
+  The mouse wheel changes the fly speed meanwhile.
+- The mouse wheel moves the camera forward and back.
+- Hold the middle mouse button and move the mouse to slide the camera without turning it.
+- Hold Alt and the left mouse button and move the mouse to turn around the selected entity.
+  With nothing selected, the camera turns around what the middle of the view shows.
 - {keys:focus_selection} moves the camera to the selected entity.
 - {keys:immersive} shows only the game view, full screen.
   Press it again to come back to the Editor.

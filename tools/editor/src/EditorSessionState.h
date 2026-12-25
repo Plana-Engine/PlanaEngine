@@ -51,6 +51,7 @@
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Process.h"
 #include "plana/rhi/RhiTypes.h"
+#include "plana/runtime/EntityBounds.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -79,6 +80,9 @@ struct EditorSession::ImplState {
     TransformGizmo Gizmo;
     GizmoSettings Handles;
     std::optional<GizmoHandle> HoveredHandle;
+    // Set while a drag that began on the 3D view moves the viewer camera.
+    std::optional<core::WorldPosition64> OrbitPivot;
+    bool PanningCamera = false;
     bool SnapOn = false;
     GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
     struct DraggedEntity {
@@ -233,6 +237,7 @@ struct EditorSession::ImplState {
     // The mouse wheel over the Timeline page moves its window sideways.
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
+    [[nodiscard]] std::optional<runtime::EntityBounds> MeasureSelectedBounds() const;
     void FocusSelection();
     // Opens the prefab the selected entity is an instance of in its own Editor window.
     void OpenSelectedPrefab();
@@ -372,6 +377,8 @@ struct EditorSession::ImplState {
 
     // Selecting and moving entities in the 3D view (EditorSessionGizmo.cpp).
     // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
+    void UpdateViewportCamera(const platform::InputFrame& Input);
+    [[nodiscard]] std::optional<core::WorldPosition64> FindOrbitPivot() const;
     void UpdateViewportPointer(const platform::InputFrame& Input);
     [[nodiscard]] std::optional<ViewportView> FindViewportView() const;
     // The selected entities; none through a cutscene's camera, which shows the picture alone.
