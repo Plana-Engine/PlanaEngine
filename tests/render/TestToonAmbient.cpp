@@ -55,9 +55,9 @@ TEST_CASE("Toon clothes show where ambient light comes from, and toon hair takes
         Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        Scene.Toon.Shading.RimEnabled = false;
-        Scene.Toon.Shading.HairSpecularStrength = 0.0f;
-        Scene.Toon.Shading.HairSecondaryStrength = 0.0f;
+        Scene.Toon.Shading.Rim.Enabled = false;
+        Scene.Toon.Shading.HairShine.Strength = 0.0f;
+        Scene.Toon.Shading.HairShine.SecondaryStrength = 0.0f;
         render::RenderObject Ball{};
         Ball.MeshKind = render::RenderMeshKind::Sphere;
         Ball.MaterialOverridePath = MaterialPath;

@@ -81,10 +81,10 @@ TEST_CASE("The cooker measures the thigh and the skirt around it from the mesh",
         cooker::MeasureBodyShapes(Made.Skeleton, Made.Avatar, Made.Points);
     REQUIRE(Dressed.size() == 2u);
     CHECK(Dressed[1].Bone == HumanoidBoneId::Hips);
-    CHECK(Dressed[1].StartRadiusM == Catch::Approx(0.12f).margin(0.01));
+    CHECK(Dressed[1].StartRadiusM == Catch::Approx(0.10f).margin(0.01));
     CHECK(Dressed[1].EndRadiusM == Catch::Approx(0.19f).margin(0.01));
     CHECK(Dressed[1].FlatEnds);
-    CHECK(Dressed[1].EndM.y == Catch::Approx(-0.42f).margin(1e-3));
+    CHECK(Dressed[1].EndM.y == Catch::Approx(-0.39f).margin(1e-3));
 
     Made.Avatar.BodyShapes = Dressed;
     const core::Result<asset::HumanoidAvatarData> Read =

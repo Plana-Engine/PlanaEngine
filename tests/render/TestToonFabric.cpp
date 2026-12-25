@@ -61,8 +61,8 @@ struct FabricStage {
         Scene.PostProcess.AutoExposureEnabled = false;
         Scene.SunDirection = glm::normalize(SunDirection);
         Scene.Environment.SunIntensity = 20.0f;
-        Scene.Toon.Shading.RimStrength = 0.0f;
-        Scene.Toon.Shading.FabricRoughnessLookBlend = 1.0f;
+        Scene.Toon.Shading.Rim.Strength = 0.0f;
+        Scene.Toon.Shading.Shine.FabricRoughnessLookBlend = 1.0f;
         render::RenderObject Ball{};
         Ball.MeshKind = render::RenderMeshKind::Sphere;
         Ball.MaterialOverridePath = Key;

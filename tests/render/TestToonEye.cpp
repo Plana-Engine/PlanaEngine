@@ -89,7 +89,7 @@ TEST_CASE("Toon eye layers shade under a lid only and keep painted black and hig
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
         Scene.SunDirection = core::Vec3{0.0f, 0.0f, 1.0f};
-        Scene.Toon.Shading.EyeLayersBlend = 1.0f;
+        Scene.Toon.Shading.Eyes.LayersBlend = 1.0f;
         Scene.Objects = std::move(Parts);
         TargetRenderer.SetRenderScene(Scene);
         for (u32 Frame = 0; Frame < 3u; ++Frame) {
