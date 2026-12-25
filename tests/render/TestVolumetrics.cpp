@@ -818,3 +818,56 @@ TEST_CASE("The glow of a lamp in fog does not flicker", "[render][volumetrics]")
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     TargetRenderer.Shutdown();
 }
+
+TEST_CASE("Evenly lit fog has no bright spots", "[render][volumetrics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 960;
+    Config.Height = 540;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping fog spot test");
+    }
+    render::RenderScene Scene{};
+    Scene.Camera.AspectRatio = 960.0f / 540.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.5f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
+    Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
+    Scene.Environment.GroundColor = core::Vec3{0.0f};
+    Scene.Volumetrics.Enabled = true;
+    Scene.Volumetrics.DensityPerM = 0.02f;
+    // The more froxels, the closer to the camera the nearest of their samples comes.
+    Scene.Volumetrics.FroxelTileSizePixels = 4;
+
+    render::ImageRgba8 Previous{};
+    i32 LargestStep = 0;
+    // The fog moves its samples in a circle of 16 frames.
+    for (u32 Frame = 0; Frame < 33u; ++Frame) {
+        TargetRenderer.SetRenderScene(render::RenderScene{Scene});
+        REQUIRE(TargetRenderer.RenderFrame(true));
+        if (Frame < 16u) {
+            continue;
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        for (usize Index = 0; Index < Previous.Pixels.size(); ++Index) {
+            LargestStep = std::max(LargestStep, std::abs(Image.Pixels[Index] - Previous.Pixels[Index]));
+        }
+        Previous = std::move(Image);
+    }
+    const double Brightness = plana::test::MeanLuma(Previous, 0, 0, 960, 540);
+    INFO("brightness " << Brightness << ", largest change of a pixel from one frame to the next " << LargestStep);
+    CHECK(Brightness > 0.05);
+    CHECK(LargestStep <= 8);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+    TargetRenderer.Shutdown();
+}

@@ -103,9 +103,11 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float3 Jitter = FroxelJitter(Fog, Id);
     float2 PixelPosition = FroxelPixel(Fog, Globals, Id.xy, Jitter.xy);
     float Depth = SliceToDepth(Fog, float(Id.z) + Jitter.z);
-    float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
-    float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
-    float3 RayDirection = normalize(P);
+    // Not from the place of the sample, which can lie at the camera itself.
+    float3 RayDirection;
+    float Distance;
+    PixelRay(Globals, Fog, PixelPosition, Depth, RayDirection, Distance);
+    float3 P = RayDirection * Distance;
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
