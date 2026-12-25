@@ -5,12 +5,14 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/render/CameraData.h"
 #include "plana/render/RenderSettings.h"
@@ -46,8 +48,8 @@ struct RenderMorphWeight {
 struct RenderObject {
     u64 EntityId = 0;
     RenderMeshKind MeshKind = RenderMeshKind::Box;
-    std::string CookedMeshPath;
-    std::string MaterialOverridePath;
+    core::StringId CookedMeshPath;
+    core::StringId MaterialOverridePath;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
@@ -68,7 +70,8 @@ struct RenderObject {
     bool HasLocalMatrix = false;
     bool HasSkinning = false;
     u32 BonePaletteOffset = 0;
-    u32 PreviousBonePaletteOffset = 0;
+    // None when the last frame did not draw this pose.
+    std::optional<u32> PreviousBonePaletteOffset;
     u32 BoneCount = 0;
     u32 MorphChannelOffset = 0;
     u32 MorphChannelCount = 0;
@@ -103,6 +106,20 @@ struct RenderObject {
         const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, PreviousRotation, PreviousScale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
+};
+
+struct BonePaletteSlice {
+    u64 PoseKey = 0;
+    u32 Offset = 0;
+    u32 Count = 0;
+};
+
+struct BonePaletteList {
+    std::vector<BonePaletteSlice> Slices;  // sorted by PoseKey
+    std::vector<core::Mat4> Matrices;
+
+    // Null when the pose is not in the list.
+    [[nodiscard]] const BonePaletteSlice* Find(u64 PoseKey) const noexcept;
 };
 
 struct DebugLineSegment {
@@ -300,8 +317,9 @@ struct RenderScene {
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<RenderGiVolume> GiVolumes;
-    std::vector<core::Mat4> BoneMatrices;
-    std::vector<core::Mat4> PreviousBoneMatrices;
+    // Shared with the frame after this one, whose previous palettes these are. Null when no pose is drawn.
+    std::shared_ptr<const BonePaletteList> BonePalettes;
+    std::shared_ptr<const BonePaletteList> PreviousBonePalettes;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     std::vector<RenderParticleEmitter> ParticleEmitters;
@@ -309,6 +327,14 @@ struct RenderScene {
     u64 ParticleFrame = 0;
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
+
+    [[nodiscard]] std::span<const core::Mat4> GetBoneMatrices() const noexcept {
+        return BonePalettes != nullptr ? std::span(BonePalettes->Matrices) : std::span<const core::Mat4>{};
+    }
+    [[nodiscard]] std::span<const core::Mat4> GetPreviousBoneMatrices() const noexcept {
+        return PreviousBonePalettes != nullptr ? std::span(PreviousBonePalettes->Matrices)
+                                               : std::span<const core::Mat4>{};
+    }
 };
 
 }  // namespace plana::render

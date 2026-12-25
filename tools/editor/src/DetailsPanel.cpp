@@ -178,6 +178,7 @@ void DetailsPanel::Update() {
         MarkUnsavedFields(Editor, Shown, First);
     }
     AddMaterialRows(Shown);
+    BoneRows.AddRows(Shown, Sections);
     ShowRows(std::move(Shown));
 }
 

@@ -36,10 +36,11 @@ float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, flo
 static const float VisibleHitDepthShare = 0.02;
 
 // The colour of a hit that the camera sees too, with an alpha of 0 for one it does not see.
+// Nor does it see a hit behind glass: that pixel shows the glass, which may be the bright pane of a lamp.
 float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirection) {
     const float2 Uv = UvFromViewPosition(HitView);
     if (HitView.z <= Push.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
-        abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare) {
+        abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare || IsGlassAt(Uv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     return SampleLastFrame(Globals, HitView, Uv, RayDirection);

@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -636,4 +637,64 @@ TEST_CASE(
 
     EngineA.Shutdown();
     EngineB.Shutdown();
+}
+
+TEST_CASE("One limb that tips over late does not keep a lying ragdoll from settling", "[physics][ragdoll]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-ragdoll-settling";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+
+    runtime::Runtime Engine;
+    REQUIRE(plana::test::StartPlayerInputGame(Engine, Config));
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    world::World& W = Engine.GetWorld();
+    const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    auto& Ragdoll = W.Get<physics::RagdollComponent>(Hero);
+    Ragdoll.AutoRecoverWhenSettled = false;
+    const core::Quat Rotation = W.Get<world::TransformComponent>(Hero).Rotation;
+
+    for (i32 Shove = 0; Shove < 12; ++Shove) {
+        CAPTURE(Shove);
+        const core::Vec3 Direction = core::YawForward(static_cast<f32>(Shove) * std::numbers::pi_v<f32> / 6.0f);
+        W.SendRequest(
+            physics::TeleportRequest{
+                .Target = W.MakeRef(Hero),
+                .Position = core::WorldPosition64{0.0, 0.02, -12.0},
+                .Rotation = Rotation,
+            }
+        );
+        REQUIRE(Engine.StepFrame());
+        W.SendRequest(
+            physics::RagdollActivateRequest{
+                .Target = W.MakeRef(Hero),
+                .ImpulseNs = Direction * 600.0f + core::Axis::Up * 200.0f,
+            }
+        );
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        i32 SlowTicks = 0;
+        for (i32 Tick = 0; Tick < 180; ++Tick) {
+            REQUIRE(Engine.StepFrame());
+            // At this speed every limb moves less than 2 mm in a tick, however fast a forearm turns.
+            if (RagdollRunOf(W, Hero).MaxLimbLinearSpeedMps < 0.1f) {
+                ++SlowTicks;
+                CHECK(RagdollRunOf(W, Hero).SettledTimerSec > 0.0f);
+            }
+        }
+        CHECK(SlowTicks > 30);
+
+        Ragdoll.Enabled = false;
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        Ragdoll.Enabled = true;
+    }
+    Engine.Shutdown();
 }
