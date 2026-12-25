@@ -31,6 +31,12 @@ class Device;
 
 namespace plana::render {
 
+enum class FrameDraw : u8 {
+    Drawn,
+    // The window had no picture to draw into (minimized or changing size), so there is no new image to capture.
+    Skipped,
+};
+
 struct RenderFrameStats {
     u32 DrawCalls = 0;
     u32 InstancesSubmitted = 0;
@@ -147,13 +153,19 @@ public:
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
 
-    [[nodiscard]] bool RenderFrame(bool CaptureFrame = false, CaptureSource Source = CaptureSource::Window);
+    [[nodiscard]] core::Result<FrameDraw> RenderFrame(
+        bool CaptureFrame = false,
+        CaptureSource Source = CaptureSource::Window
+    );
 
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;
     [[nodiscard]] u32 GetTargetHeight() const noexcept;
     [[nodiscard]] const RenderFrameStats& GetLastFrameStats() const noexcept;
+    // Frames after which the image of an unchanging scene no longer shows what was drawn before. Known once one frame
+    // of the scene is drawn.
+    [[nodiscard]] u32 CountSettleFrames() const noexcept;
 
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;

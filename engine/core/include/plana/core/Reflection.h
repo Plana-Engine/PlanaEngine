@@ -310,6 +310,7 @@ struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind Kind = FieldKind::Array;
     static constexpr FieldKind ElementKind = FieldCodec<ElementType>::Kind;
     static_assert(ElementKind != FieldKind::Array, "a list field holds single values, not lists");
+    using ListElementType = ElementType;
 
     [[nodiscard]] static usize Size(const std::vector<ElementType>& Value) noexcept {
         return Value.size();
@@ -464,6 +465,8 @@ struct FieldDescriptor {
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
     FieldKind ElementKind = FieldKind::Int32;
+    // The type of each element of an array of reflected values, null for any other field.
+    const TypeDescriptor& (*DescribeElementType)() = nullptr;
     FieldFlags Flags = FieldFlags::None;
     std::vector<EnumEntry> EnumOptions;
     std::vector<std::string> AllowedStrings;
@@ -761,6 +764,9 @@ private:
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
+        }
+        if constexpr (requires { requires ReflectedType<typename FieldCodec<MemberType>::ListElementType>; }) {
+            NewField.DescribeElementType = &FieldCodec<MemberType>::ListElementType::DescribeType;
         }
         if constexpr (std::is_enum_v<MemberType>) {
             for (const MemberType Value : EnumValues<MemberType>) {

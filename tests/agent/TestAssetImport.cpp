@@ -169,6 +169,33 @@ TEST_CASE("asset_import refuses a name another image or material is cooked under
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.png"));
 }
 
+TEST_CASE("asset_import passes on what the cooker left out", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    // One textured triangle whose texture is tiled with KHR_texture_transform, which the cooker does not apply.
+    const std::filesystem::path Gltf = Fixture.Write("tiled.gltf", R"({
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "extensionsUsed": ["KHR_texture_transform"],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"name": "Tiled", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0,
+            "extensions": {"KHR_texture_transform": {"scale": [4, 4]}}}}}],
+        "textures": [{"source": 0}],
+        "images": [{"uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],
+        "buffers": [{"byteLength": 42,
+            "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}]})");
+
+    const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf);
+    REQUIRE(Imported);
+    REQUIRE(plana::test::ValueOf((*Imported)["cooked"]["meshes_cooked"].AsU64()) == 1u);
+    const plana::core::Json& Warnings = std::as_const(*Imported)["cooked"]["warnings"];
+    REQUIRE(Warnings.Size() == 1u);
+    CHECK(Warnings[0].AsString()->contains("KHR_texture_transform"));
+}
+
 TEST_CASE("An import that fails after cooking leaves the cooked manifest as it was", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);

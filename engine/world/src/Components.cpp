@@ -254,6 +254,17 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& CameraRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<CameraRuntimeComponent>(
+            "Whether a sequence shows this camera, and the IsActive it gets back afterwards (runtime only)"
+        )
+            .Field("TakenBySequence", &CameraRuntimeComponent::TakenBySequence)
+            .Field("WasActiveBeforeSequence", &CameraRuntimeComponent::WasActiveBeforeSequence)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& ProjectionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ProjectionComponent>("Perspective or orthographic projection of a camera")
@@ -715,6 +726,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
             .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
+            .Field("ClipsLoading", &SequencePlayerRuntimeComponent::ClipsLoading)
             .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
     return Description;

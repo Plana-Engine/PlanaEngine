@@ -111,30 +111,46 @@ struct Runtime::FixedTicksResult {
     f64 GameDeltaSec = 0.0;
 };
 
-bool Runtime::StepFrame() {
+core::Result<FrameEnd> Runtime::StepFrame() {
     PLANA_PROFILE_SCOPE("Runtime::StepFrame");
-    if (!Self->Initialized || Self->PlatformLayer.ShouldQuit() || !RunBoundaryHooks()) {
-        return false;
+    core::Result<FrameEnd> Ended = RunFrame();
+    if (!Ended) {
+        PLANA_LOG_ERROR(
+            "Frame {} (tick {}) failed: {}",
+            Self->Stats.FramesExecuted,
+            Self->Stats.SimTicksExecuted,
+            Ended.error().Message
+        );
+    }
+    return Ended;
+}
+
+core::Result<FrameEnd> Runtime::RunFrame() {
+    if (!Self->Initialized) {
+        return core::Fail(core::ErrorCode::Internal, "the runtime is not initialized");
+    }
+    if (Self->PlatformLayer.ShouldQuit() || !RunBoundaryHooks()) {
+        return FrameEnd::Quit;
     }
     const core::Timer StepWallTimer;
     const FrameClock Clock = AdvanceFrameClock();
     StageTimes Stages;
     std::optional<FrameContext> Context = BeginFrame(Clock, Stages);
     if (!Context.has_value()) {
-        return false;
+        return FrameEnd::Quit;
     }
-    const std::optional<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
-    if (!Ticks.has_value()) {
-        return false;
+    core::Result<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
+    if (!Ticks) {
+        return core::Fail(std::move(Ticks).error());
     }
     SetRenderInterpolation(*Context, Clock, *Ticks);
-    if (!RunFrameStages(*Context, Stages)) {
-        return false;
+    if (core::Result<void> Ran = RunFrameStages(*Context, Stages); !Ran) {
+        return core::Fail(std::move(Ran).error());
     }
     RecordFrameStats(StepWallTimer.ElapsedMs(), Clock, Stages);
     ApplyPendingGameQuit();
     PLANA_PROFILE_FRAME();
-    return !Self->PlatformLayer.ShouldQuit();
+    return Self->PlatformLayer.ShouldQuit() ? FrameEnd::Quit : FrameEnd::Continue;
 }
 
 bool Runtime::RunBoundaryHooks() {
@@ -336,7 +352,7 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     }
 }
 
-std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
+core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     FrameContext& Context,
     const FrameClock& Clock,
     StageTimes& Stages
@@ -362,12 +378,14 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
         if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
             break;
         }
-        if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec)) {
-            return std::nullopt;
+        if (CatchingUp && TicksRun > 0) {
+            if (core::Result<void> Updated = RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec); !Updated) {
+                return core::Fail(std::move(Updated).error());
+            }
         }
-        const std::optional<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
-        if (!TickDeltaSec.has_value()) {
-            return std::nullopt;
+        core::Result<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
+        if (!TickDeltaSec) {
+            return core::Fail(std::move(TickDeltaSec).error());
         }
         TickGameTimeSec += *TickDeltaSec;
         LastTickSec = *TickDeltaSec;
@@ -379,8 +397,10 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TicksRun == 0 && !RerunAnimationStage(Clock.Deterministic)) {
-        return std::nullopt;
+    if (TicksRun == 0) {
+        if (core::Result<void> Animated = RerunAnimationStage(Clock.Deterministic); !Animated) {
+            return core::Fail(std::move(Animated).error());
+        }
     }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
@@ -391,7 +411,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 }
 
 // A replay that catches up draws one frame for many ticks. What moves per frame (particles) still takes every tick.
-bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
+core::Result<void> Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
     Self->ActiveWorld.SetResource(
         world::FrameTime{
             .Frame = FrameIndex,
@@ -405,7 +425,7 @@ bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
     return RunSystemStage(world::SystemStage::FrameUpdate, SystemContext);
 }
 
-std::optional<f64> Runtime::RunFixedTick(
+core::Result<f64> Runtime::RunFixedTick(
     FrameContext& Context,
     const FrameClock& Clock,
     const TickPace& Pace,
@@ -435,8 +455,8 @@ std::optional<f64> Runtime::RunFixedTick(
     }
 #endif
     PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInputs));
-    if (!RunFixedTickStages(Stages)) {
-        return std::nullopt;
+    if (core::Result<void> Ran = RunFixedTickStages(Stages); !Ran) {
+        return core::Fail(std::move(Ran).error());
     }
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
@@ -548,7 +568,7 @@ void Runtime::PublishTickResources(
     );
 }
 
-bool Runtime::RerunAnimationStage(bool WaitForAssets) {
+core::Result<void> Runtime::RerunAnimationStage(bool WaitForAssets) {
     const world::FixedTime LatestTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
     world::FixedTime Still = LatestTick;
     Still.DeltaSec = 0.0f;
@@ -557,38 +577,33 @@ bool Runtime::RerunAnimationStage(bool WaitForAssets) {
     Still.Deterministic = WaitForAssets;
     Self->ActiveWorld.SetResource(Still);
     world::SystemContext Context{.TargetWorld = &Self->ActiveWorld};
-    const bool Ran = RunSystemStage(world::SystemStage::Animation, Context);
+    core::Result<void> Ran = RunSystemStage(world::SystemStage::Animation, Context);
     Self->ActiveWorld.SetResource(LatestTick);
     return Ran;
 }
 
-bool Runtime::RunFixedTickStages(StageTimes& Stages) {
+core::Result<void> Runtime::RunFixedTickStages(StageTimes& Stages) {
     world::SystemContext SystemContext{.TargetWorld = &Self->ActiveWorld};
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         if (!world::IsFixedTickStage(Stage)) {
             continue;
         }
-        if (!RunSystemStage(Stage, SystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(Stage, SystemContext); !Ran) {
+            return Ran;
         }
         Stages.Lap(Stage);
     }
-    return true;
+    return {};
 }
 
-bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
-    const core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
-    if (Ran) {
-        return true;
+core::Result<void> Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
+    core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
+    if (!Ran) {
+        return core::Fail(
+            std::move(Ran).error().WithContext(std::format("stage {} did not run", core::EnumName(Stage)))
+        );
     }
-    PLANA_LOG_ERROR(
-        "Stage {} did not run on frame {} (tick {}), so the frame stops: {}",
-        core::EnumName(Stage),
-        Self->Stats.FramesExecuted,
-        Self->Stats.SimTicksExecuted,
-        Ran.error().Message
-    );
-    return false;
+    return {};
 }
 
 void Runtime::DropUntakenRequests(u64 Tick) {
@@ -644,21 +659,21 @@ bool Runtime::FreeFlyMovesPerFrame() const noexcept {
     return Self->FreeCameraEnabled && !Self->ExtractConfig.DeterministicClock;
 }
 
-bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
+core::Result<void> Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
     Stages.Restart();
     {
         PLANA_PROFILE_SCOPE("Stage::FrameUpdate");
         world::SystemContext FrameSystemContext{.TargetWorld = &Self->ActiveWorld};
-        if (!RunSystemStage(world::SystemStage::FrameUpdate, FrameSystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(world::SystemStage::FrameUpdate, FrameSystemContext); !Ran) {
+            return Ran;
         }
     }
     Stages.Lap(world::SystemStage::FrameUpdate);
     {
         PLANA_PROFILE_SCOPE("Stage::Extract");
         world::SystemContext ExtractSystemContext{.TargetWorld = &Self->ActiveWorld};
-        if (!RunSystemStage(world::SystemStage::Extract, ExtractSystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(world::SystemStage::Extract, ExtractSystemContext); !Ran) {
+            return Ran;
         }
         RunFrameHooks(FrameHookPoint::BeforeRender, Context);
         RunUiFrame(Context.FrameDeltaSec);
@@ -674,11 +689,12 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 Cache.MarkAllUnused();
             }
             const bool Recorded = Self->FrameRecording.has_value();
-            if (!Self->RendererLayer->RenderFrame(Recorded, render::CaptureSource::Viewport)) {
-                PLANA_LOG_ERROR("Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
-                return false;
+            core::Result<render::FrameDraw> Frame =
+                Self->RendererLayer->RenderFrame(Recorded, render::CaptureSource::Viewport);
+            if (!Frame) {
+                return core::Fail(std::move(Frame).error().WithContext("the frame was not drawn"));
             }
-            if (Recorded) {
+            if (Recorded && *Frame == render::FrameDraw::Drawn) {
                 render::ImageRgba8 Image;
                 if (Self->RendererLayer->ReadLastFrameImage(Image)) {
                     // A copy, because the hook may stop the recording that holds it.
@@ -702,7 +718,7 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
         }
     }
     Stages.Lap(world::SystemStage::Render);
-    return true;
+    return {};
 }
 
 void Runtime::RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages) {

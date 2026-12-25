@@ -42,6 +42,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<CameraRuntimeComponent>();
     RegisterComponent<ProjectionComponent>();
     RegisterComponent<ExposureComponent>();
     RegisterComponent<DepthOfFieldComponent>();

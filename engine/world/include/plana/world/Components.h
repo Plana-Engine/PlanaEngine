@@ -266,6 +266,16 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CameraRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = CameraComponent;
+
+    bool TakenBySequence = false;
+    bool WasActiveBeforeSequence = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 enum class ProjectionKind : u8 {
     Perspective = 0,
     Orthographic = 1,

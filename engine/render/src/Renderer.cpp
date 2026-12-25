@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "RendererState.h"
+#include "plana/render/ProbeGiPlan.h"
 
 namespace plana::render {
 
@@ -216,11 +217,12 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     Impl->SelectedEntityIds = std::move(EntityIds);
 }
 
-bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
+core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "the renderer is not initialized");
     }
+    Impl->LastFrameCaptured = false;
 
     FrameState F{};
     F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
@@ -235,12 +237,16 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     F.ToonConfig = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the GPU buffers of the scene were not created");
     }
 
     rhi::CommandList Command;
-    if (!Impl->RhiDevice.BeginFrame(Command)) {
-        return !F.DoCapture && Impl->Config.EnableSwapchain;
+    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command);
+    if (!Start) {
+        return core::Fail(std::move(Start).error());
+    }
+    if (*Start == rhi::FrameStart::Skipped) {
+        return FrameDraw::Skipped;
     }
     // BeginFrame can recreate the swapchain in a new size.
     Impl->ResizeSwapchainTargetsIfNeeded();
@@ -253,19 +259,19 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
     if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
         Impl->RhiDevice.CancelFrame();
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "the frame's data was not uploaded to the GPU");
     }
 
     Impl->BeginFrameGraph(F);
     Impl->AddFramePasses(F);
     if (!Impl->Graph.Compile()) {
         Impl->RhiDevice.CancelFrame();
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "the render graph did not compile");
     }
     Impl->Graph.Execute(Command, Impl->RhiDevice);
 
-    if (!Impl->RhiDevice.EndFrame(Command)) {
-        return false;
+    if (core::Result<void> Ended = Impl->RhiDevice.EndFrame(Command); !Ended) {
+        return core::Fail(std::move(Ended).error());
     }
 
     if (F.DoCapture) {
@@ -275,7 +281,7 @@ bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     Impl->CapturedWidth = F.CaptureViewport ? Impl->ViewportWidth : Impl->TargetWidth;
     Impl->CapturedHeight = F.CaptureViewport ? Impl->ViewportHeight : Impl->TargetHeight;
     ++Impl->RenderedFrames;
-    return true;
+    return FrameDraw::Drawn;
 }
 
 bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
@@ -285,7 +291,7 @@ bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     }
 
     if (!Impl->LastFrameCaptured) {
-        if (!RenderFrame(true)) {
+        if (const core::Result<FrameDraw> Frame = RenderFrame(true); !Frame || *Frame == FrameDraw::Skipped) {
             return false;
         }
     }
@@ -313,6 +319,18 @@ u32 Renderer::GetTargetHeight() const noexcept {
 
 const RenderFrameStats& Renderer::GetLastFrameStats() const noexcept {
     return Impl->LastStats;
+}
+
+u32 Renderer::CountSettleFrames() const noexcept {
+    constexpr u32 AntiAliasingJitterFrames = 8;
+    if (!Impl->ProbeGi.Active) {
+        return AntiAliasingJitterFrames;
+    }
+    const RenderGiSettings& Gi = Impl->ActiveScene.PostProcess.Gi;
+    return std::max(
+        AntiAliasingJitterFrames,
+        CountGiSettleFrames(Impl->ProbeGi.TotalProbes, Gi.ProbesPerFrame, Gi.HistoryWeight)
+    );
 }
 
 rhi::Device& Renderer::GetDevice() noexcept {
