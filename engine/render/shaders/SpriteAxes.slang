@@ -12,6 +12,16 @@ SpriteAxes MakeSpriteAxes(GpuParticle Particle, float3 CameraRight, float3 Camer
     SpriteAxes Axes;
     Axes.Center = Particle.PositionAndSize.xyz;
     Axes.HalfLength = Radius;
+    if ((Particle.Sprite.w & ParticleFlagFacesEffect) != 0u) {
+        float3 Tangent;
+        float3 Bitangent;
+        AcrossAxis(Stretch, Tangent, Bitangent);
+        float CosFlat = cos(Particle.StretchAndRotation.w);
+        float SinFlat = sin(Particle.StretchAndRotation.w);
+        Axes.X = Tangent * CosFlat + Bitangent * SinFlat;
+        Axes.Y = Bitangent * CosFlat - Tangent * SinFlat;
+        return Axes;
+    }
     float3 ViewDirection = normalize(Axes.Center);
     if ((Particle.Sprite.w & ParticleFlagStanding) != 0u) {
         float Height = length(Stretch);

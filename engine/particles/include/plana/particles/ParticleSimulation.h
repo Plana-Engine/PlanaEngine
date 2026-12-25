@@ -28,6 +28,7 @@ struct ParticleEmitterState {
     f32 SpawnCarry = 0.0f;
     f32 NextBurstInSec = 0.0f;
     f32 SinceSpawnSec = 0.0f;
+    std::vector<f32> DelayedBurstsSec;
     u64 SpawnedTotal = 0;
     u32 FrameSpawnCount = 0;
     u32 LiveParticles = 0;

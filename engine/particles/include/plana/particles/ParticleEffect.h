@@ -37,6 +37,11 @@ enum class ParticleRendererType : u8 {
     Light = 3,
 };
 
+enum class ParticleFacing : u8 {
+    Camera = 0,
+    Effect = 1,
+};
+
 enum class ParticleLighting : u8 {
     Unlit = 0,
     Lit = 1,
@@ -76,6 +81,7 @@ struct ParticleGradient {
 
 // The values below are laid out like an effect file: one struct for each of its objects, with the file's names.
 struct ParticleSpawnSettings {
+    f32 DelaySec = 0.0f;
     f32 RatePerSec = 0.0f;
     u32 BurstCount = 0;
     f32 BurstIntervalSec = 0.0f;
@@ -92,6 +98,11 @@ struct ParticleLifetime {
 
 struct ParticleSpawnSphere {
     f32 RadiusM = 0.0f;
+};
+
+struct ParticleSpawnRing {
+    f32 RadiusM = 0.0f;
+    f32 WidthM = 0.0f;
 };
 
 struct ParticleConeVelocity {
@@ -126,6 +137,12 @@ struct ParticleTurbulence {
     f32 ScaleM = 0.5f;
 };
 
+struct ParticleVortex {
+    f32 PullMps2 = 0.0f;
+    f32 SwirlMps2 = 0.0f;
+    f32 EndRadiusM = 0.0f;
+};
+
 struct ParticleSizeOverLife {
     ParticleCurve Scale{};
 };
@@ -149,6 +166,7 @@ struct ParticleDissolve {
     f32 EdgeWidth = 0.0f;
     core::Vec3 EdgeColor{1.0f, 1.0f, 1.0f};
     f32 EdgeNits = 0.0f;
+    bool Aligned = false;
 };
 
 struct ParticleFlipbook {
@@ -186,6 +204,7 @@ struct ParticleRender {
     ParticleSixWayLight SixWayLight{};
     ParticleFlipbook Flipbook{};
     ParticleStanding Standing{};
+    ParticleFacing Facing = ParticleFacing::Camera;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScroll{0.0f, 0.0f};
     core::TexturePath AlphaMask;
@@ -204,10 +223,12 @@ struct ParticleRender {
 struct ParticleEmitterDescription {
     std::string Name;
     u32 MaxParticles = 256;
+    bool MovesWithEffect = false;
     ParticleSpawnSettings Spawn{};
 
     ParticleLifetime Lifetime{};
     ParticleSpawnSphere SpawnSphere{};
+    ParticleSpawnRing SpawnRing{};
     ParticleConeVelocity ConeVelocity{};
     ParticleSize Size{};
     ParticleColor Color{};
@@ -216,6 +237,7 @@ struct ParticleEmitterDescription {
     ParticleAcceleration Acceleration{};
     ParticleDrag Drag{};
     ParticleTurbulence Turbulence{};
+    ParticleVortex Vortex{};
     ParticleSizeOverLife SizeOverLife{};
     ParticleColorOverLife ColorOverLife{};
     ParticleDepthCollision DepthCollision{};

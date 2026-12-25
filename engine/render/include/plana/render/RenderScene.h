@@ -173,9 +173,14 @@ struct RenderParticleEmitter {
     u64 EffectKey = 0;
     u32 MaxParticles = 256;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
+    core::Vec3 Axis = core::Axis::Forward;
+    bool MovesWithEffect = false;
+    bool SpawnsContinuously = false;
     f32 ConeHalfAngleRadians = 0.0f;
     f32 ConeInnerHalfAngleRadians = 0.0f;
     f32 SpawnSphereRadiusM = 0.0f;
+    f32 SpawnRingRadiusM = 0.0f;
+    f32 SpawnRingWidthM = 0.0f;
     core::Vec2 SpeedMps{0.0f, 0.0f};
     core::Vec2 LifetimeSec{1.0f, 1.0f};
     core::Vec2 SizeM{0.1f, 0.1f};
@@ -185,6 +190,9 @@ struct RenderParticleEmitter {
     f32 DragPerSec = 0.0f;
     f32 TurbulenceStrengthMps2 = 0.0f;
     f32 TurbulenceScaleM = 0.5f;
+    f32 VortexPullMps2 = 0.0f;
+    f32 VortexSwirlMps2 = 0.0f;
+    f32 VortexEndRadiusM = 0.0f;
     u32 SizeKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> SizeKeys{};
     u32 ColorKeyCount = 0;
@@ -211,6 +219,7 @@ struct RenderParticleEmitter {
     bool FlipbookRandomStartFrame = false;
     u32 FlipbookSkipFrames = 0;
     f32 StandingHeightRatio = 0.0f;
+    bool FacesEffect = false;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
     std::string AlphaMaskPath;
@@ -222,6 +231,7 @@ struct RenderParticleEmitter {
     u32 DissolveKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> DissolveKeys{};
     f32 DissolveEdgeWidth = 0.0f;
+    bool DissolveAligned = false;
     core::Vec3 DissolveEdgeRadiance{0.0f, 0.0f, 0.0f};
     bool Ribbon = false;
     i32 SortPriority = 0;

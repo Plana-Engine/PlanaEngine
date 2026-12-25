@@ -42,6 +42,9 @@ static const u32 ParticleFlagMaterial = 16u;
 static const u32 ParticleFlagRefraction = 32u;
 static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleFlagSixWayLight = 128u;
+static const u32 ParticleFlagFacesEffect = 256u;
+static const u32 ParticleFlagSpawnsAlongPath = 512u;
+static const u32 ParticleFlagAlignedMask = 1024u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
@@ -603,6 +606,9 @@ struct GpuParticleEmitter {
     f32 ConeInnerHalfAngleRadians = 0.0f;
     u32 FirstEffectEmitter = 0u;
     u32 EffectEmitterCount = 0u;
+    Vec4 SourceAndPull = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 SourceAxisAndSwirl = {0.0f, 0.0f, -1.0f, 0.0f};
+    Vec4 SpawnRingAndEndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuParticleSpawn {
