@@ -334,7 +334,14 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         AddOcclusionCullLatePasses(F);
     }
     AddToonHairDepthPass(F);
-    AddToonFaceDepthPass(F);
+    // The face and eyes without the hair, so the see-through pass can tell what the face itself hides.
+    if (F.RunFaceDepth) {
+        AddToonFaceDepthPass(F, "ToonFaceDepthPass", Targets.ToonFaceDepth, F.FaceDepthDraws);
+    }
+    // The same without the eyes: only the lids and lashes shade an eye, never its own iris.
+    if (F.RunLidDepth) {
+        AddToonFaceDepthPass(F, "ToonLidDepthPass", Targets.ToonLidDepth, F.LidDepthDraws);
+    }
 
     AddScreenOcclusionPasses(F);
 }
@@ -424,21 +431,22 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
     );
 }
 
-// The face and eyes without the hair, so the see-through pass can tell what the face itself hides.
-void Renderer::ImplState::AddToonFaceDepthPass(FrameState& F) {
-    if (!F.RunFaceDepth) {
-        return;
-    }
+void Renderer::ImplState::AddToonFaceDepthPass(
+    FrameState& F,
+    const char* Name,
+    GraphTexture& Target,
+    const std::vector<ExplicitDraw>& Draws
+) {
     Graph.AddPass(
-        "ToonFaceDepthPass",
+        Name,
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteClearedDepth(Targets.ToonFaceDepth);
+            Builder.WriteClearedDepth(Target);
             return ReadDepthOnlyGeometry(F, Builder);
         },
-        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+        [this, &F, &Draws](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             BindMeshBuffers(PassCommand);
-            for (const ExplicitDraw& Draw : F.FaceDepthDraws) {
+            for (const ExplicitDraw& Draw : Draws) {
                 DrawExplicitInstance(PassCommand, F, Pipelines.HairDepthOnlyPipeline, Push, Draw.InstanceIndex);
             }
         }

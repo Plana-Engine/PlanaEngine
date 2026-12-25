@@ -149,7 +149,7 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("FabricSheen", &MaterialLook::FabricSheen)
             .Field("FaceFeatureMap", &MaterialLook::FaceFeatureMap)
             .Field("PaintedEyeHighlights", &MaterialLook::PaintedEyeHighlights)
-            .Describe("The eye is painted with its highlights, so the shader adds none")
+            .Describe("This eye material is painted with its highlights: they stay bright and the shader adds none")
             .Field("CustomParams", &MaterialLook::CustomParams)
             .Describe("Toon: ShadingShift, ShadingToony, ShadeColor luminance, (reserved)")
             .Field("ToonParams", &MaterialLook::ToonParams)

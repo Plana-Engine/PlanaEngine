@@ -156,13 +156,13 @@ bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float M
     const float HalfHeight = Globals.CameraParams.z * (Globals.CameraOrthographic != 0u ? 1.0 : -View.z);
     const float2 Uv = 0.5 + 0.5 * float2(View.x / Aspect, -View.y) / HalfHeight;
     const float LidDeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.ToonFaceDepthBindless)].SampleLevel(saturate(Uv), 0.0).r;
+        BindlessTextures[NonUniformResourceIndex(Globals.ToonLidDepthBindless)].SampleLevel(saturate(Uv), 0.0).r;
     const float Gap = -View.z - LinearizeSceneDepth(Globals, LidDeviceDepth);
     return Gap > 0.0015 * ModelScale && Gap < 0.022 * ModelScale;
 }
 
 // How much the lid and lashes shade the eye below them, from the depth of the face without its
-// hair, so it follows a blink.
+// hair and eyes, so it follows a blink.
 float EvaluateLidShade(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 ToLid, float ModelScale) {
     const int Steps = 6;
     for (int Step = 1; Step <= Steps; ++Step) {
@@ -266,7 +266,10 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
     const float3 FaceRight = normalize(Instance.FaceRight.xyz);
     const float LightSide = dot(S.L, FaceRight);
     float LidShade = 0.0;
-    if (Globals.ToonFaceDepthBindless != 0xFFFFFFFFu) {
+    if (HasPaintedHighlights && !IsIris) {
+        return S.BaseColor;
+    }
+    if (Globals.ToonLidDepthBindless != 0xFFFFFFFFu) {
         const float3 ToLid = cross(FaceRight, FaceForward) + FaceRight * clamp(LightSide, -0.6, 0.6);
         LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), ModelScale);
     }
@@ -287,7 +290,7 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
                               lerp(0.75, 1.25, StrandNoise(Angle * 23.0 + 90.0));
         const float Peak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
         const float3 Pure = pow(S.BaseColor / max(Peak, 1e-3), float3(1.8, 1.8, 1.8));
-        Glow = (Pure + 0.12) * (1.0 * exp(-dot(FromGather, FromGather)) * Inside *
+        Glow = (Pure + 0.12) * (smoothstep(0.01, 0.25, Peak) * exp(-dot(FromGather, FromGather)) * Inside *
                        lerp(1.0, Threads, smoothstep(0.15, 0.55, length(Deep))));
 
         const float Time = Globals.PatternOriginAndTime.w;

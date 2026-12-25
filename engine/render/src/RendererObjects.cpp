@@ -160,7 +160,8 @@ f32 PackEyeLook(const RenderEyeLook& Look) {
     const auto ToByte = [](f32 Value) {
         return std::round(std::clamp(Value, 0.0f, 1.0f) * 255.0f);
     };
-    return ToByte(Look.PupilScale * (128.0f / 255.0f)) + ToByte(Look.Catchlight) * 256.0f + ToByte(Look.Tremble) * 65536.0f;
+    return ToByte(Look.PupilScale * (128.0f / 255.0f)) + ToByte(Look.Catchlight) * 256.0f +
+        ToByte(Look.Tremble) * 65536.0f;
 }
 
 void SetToonFaceFrame(
@@ -471,13 +472,15 @@ void Renderer::ImplState::AppendSliceInstance(
 
     const auto InstanceIndex = static_cast<u32>(F.CpuInstances.size());
     F.CpuInstances.push_back(Instance);
+    const bool IsFacePart = Shading.IsToon && !Slice.AlphaBlend &&
+        (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow());
     AppendCpuDraws(
         F,
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
             .DoubleSided = Slice.DoubleSided,
-            .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
-                (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
+            .OpaqueFacePart = IsFacePart,
+            .CoversEyes = IsFacePart && Shading.PartRole != asset::MaterialPartRole::Eye,
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
@@ -510,6 +513,9 @@ void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw
     }
     if (Draw.OpaqueFacePart) {
         F.FaceDepthDraws.push_back(Draw);
+    }
+    if (Draw.CoversEyes) {
+        F.LidDepthDraws.push_back(Draw);
     }
     if (Draw.SeeThroughOpacity > 0.0f) {
         F.SeeThroughDraws.push_back(Draw);

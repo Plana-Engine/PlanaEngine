@@ -69,6 +69,7 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
 
     F.RunSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty();
     F.RunFaceDepth = F.RunSeeThrough && !F.FaceDepthDraws.empty();
+    F.RunLidDepth = Toon.EyeLayersBlend > 0.0f && !F.LidDepthDraws.empty();
     F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
@@ -190,6 +191,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     }
     if (F.RunFaceDepth) {
         Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
+    }
+    if (F.RunLidDepth) {
+        Globals.ToonLidDepthBindless = Targets.ToonLidDepth.GetIndexForGpuTable();
     }
     if (F.RunHairDepth) {
         Globals.ToonHairDepthBindless = Targets.ToonHairDepth.GetIndexForGpuTable();

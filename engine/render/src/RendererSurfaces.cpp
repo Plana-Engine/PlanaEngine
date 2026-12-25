@@ -186,8 +186,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
-            if (F.RunFaceDepth) {
-                Builder.ReadTexture(Targets.ToonFaceDepth);
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
@@ -288,6 +288,9 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
             Builder.WriteOverDepth(*F.PrepassDepth);
             if (F.RunFaceDepth) {
                 Builder.ReadTexture(Targets.ToonFaceDepth);
+            }
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
@@ -398,8 +401,8 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
-            if (F.RunFaceDepth) {
-                Builder.ReadTexture(Targets.ToonFaceDepth);
+            if (F.RunLidDepth) {
+                Builder.ReadTexture(Targets.ToonLidDepth);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);

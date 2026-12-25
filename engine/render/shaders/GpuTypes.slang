@@ -196,6 +196,7 @@ struct GpuSceneGlobals {
     u32 ScreenReflectionBindless = InvalidBindlessIndex;
     u32 ToonHairDepthBindless = InvalidBindlessIndex;
     u32 ToonFaceDepthBindless = InvalidBindlessIndex;
+    u32 ToonLidDepthBindless = InvalidBindlessIndex;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = InvalidBindlessIndex;

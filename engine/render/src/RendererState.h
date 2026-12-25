@@ -305,7 +305,12 @@ struct Renderer::ImplState {
 
     void AddOcclusionCullLatePasses(FrameState& F);
     void AddToonHairDepthPass(FrameState& F);
-    void AddToonFaceDepthPass(FrameState& F);
+    void AddToonFaceDepthPass(
+        FrameState& F,
+        const char* Name,
+        GraphTexture& Target,
+        const std::vector<ExplicitDraw>& Draws
+    );
     [[nodiscard]] PbrPushConstants ReadDepthOnlyGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
     void DrawPrepassViews(
         rhi::CommandList& PassCommand,

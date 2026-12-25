@@ -38,6 +38,7 @@
     },
     {
       "match": "EyeHighlight",
+      "painted_eye_highlights": true,
       "role": "Eye"
     },
     {

@@ -214,6 +214,7 @@ struct RenderTargetState {
     GraphTexture PrepassNormalRoughness;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
+    GraphTexture ToonLidDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
@@ -491,6 +492,7 @@ struct FrameState {
     std::vector<TransparentRun> TransparentRuns{};
     std::vector<ExplicitDraw> SeeThroughDraws{};
     std::vector<ExplicitDraw> FaceDepthDraws{};
+    std::vector<ExplicitDraw> LidDepthDraws{};
     std::vector<SelectedOutlineDrawItem> SelectedDraws{};
     u32 ToonInstanceCount{0};
     u32 ShadowCharacterCount{0};
@@ -502,6 +504,7 @@ struct FrameState {
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};
     bool RunFaceDepth{false};
+    bool RunLidDepth{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
