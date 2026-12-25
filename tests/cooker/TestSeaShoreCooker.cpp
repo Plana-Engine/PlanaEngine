@@ -14,6 +14,7 @@
 #include "plana/core/Math.h"
 #include "plana/water/SeaWaves.h"
 #include "plana/water/ShoreWaves.h"
+#include "plana/water/WaterComponents.h"
 
 using namespace plana;
 
