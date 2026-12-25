@@ -255,7 +255,10 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
 }  // namespace
 
 struct NavigationMesh::Impl {
-    NavigationMeshConfig Config;
+    explicit Impl(const NavigationMeshConfig& InConfig)
+        : Config(InConfig) {}
+
+    const NavigationMeshConfig Config;
     DetourMeshPointer Mesh;
     DetourQueryPointer Query;
     dtQueryFilter Filter;
@@ -719,8 +722,7 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     if (!Baked) {
         return core::Fail(Baked.error());
     }
-    auto Self = std::make_unique<Impl>();
-    Self->Config = Config;
+    auto Self = std::make_unique<Impl>(Config);
     Self->Grid = std::move(*Grid);
     Self->RebuiltTileCount = *Baked;
     if (auto Opened = Self->Open(); !Opened) {
@@ -738,8 +740,7 @@ bool NavigationMesh::HasObstacles(std::span<const NavigationObstacle> Boxes) con
 }
 
 core::Result<NavigationMesh> NavigationMesh::WithObstacles(std::vector<NavigationObstacle> Boxes) const {
-    auto Next = std::make_unique<Impl>();
-    Next->Config = Self->Config;
+    auto Next = std::make_unique<Impl>(Self->Config);
     Next->Grid = Self->Grid;
     Next->Obstacles = std::move(Boxes);
     for (const auto& [Key, Entry] : Next->Grid) {

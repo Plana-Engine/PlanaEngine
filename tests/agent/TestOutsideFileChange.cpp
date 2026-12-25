@@ -48,19 +48,19 @@ TEST_CASE("Save As writes the whole scene when its own file can no longer be rea
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
 }
 
-TEST_CASE("A config file changed outside keeps the unsaved values of its tuning", "[agent][outside_change]") {
+TEST_CASE("A tuning file changed outside keeps the unsaved values of its tuning", "[agent][outside_change]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    const test::ScopedTemporaryDirectory Content("plana_config_change");
-    const std::filesystem::path File = Content.Path / "config" / "animation.json";
+    const test::ScopedTemporaryDirectory Content("plana_tuning_change");
+    const std::filesystem::path File = Content.Path / "tuning" / "animation.json";
     std::filesystem::create_directories(File.parent_path());
-    const auto WriteConfig = [&File](f64 QuarterRateDistance) {
+    const auto WriteTuningFile = [&File](f64 QuarterRateDistance) {
         std::ofstream(File) << core::ToCanonicalJsonText({
             {"schema_version", 1},
             {"values", {{"lod_quarter_rate_distance_m", QuarterRateDistance}}},
         });
     };
-    WriteConfig(100.0);
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-config-change");
+    WriteTuningFile(100.0);
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-tuning-change");
     Config.ContentRootDirectory = Content.Path.string();
     Config.EnableHotReload = true;
     runtime::Runtime Engine;
@@ -69,7 +69,7 @@ TEST_CASE("A config file changed outside keeps the unsaved values of its tuning"
     const core::Json Patch{{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
     REQUIRE(Commands.Invoke("tuning_patch", Patch, agent::EditSource::Human()));
 
-    WriteConfig(120.0);
+    WriteTuningFile(120.0);
     Engine.PollHotReload();
     const core::Json Live = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
     CHECK(test::ValueOf(Live["lod_half_rate_distance_m"].AsF64()) == 77.0);

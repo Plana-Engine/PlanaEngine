@@ -79,11 +79,11 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         plana::platform::VirtualFileSystem Vfs;
         Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 55.0}}));
-        REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://config/animation.json"));
-        const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://config/animation.json"));
+        REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
+        const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://tuning/animation.json"));
         CHECK(plana::test::ValueOf(Json::Parse(SavedText))["values"] == Json{{"lod_half_rate_distance_m", 55.0}});
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
-        REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://config/animation.json"));
+        REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://tuning/animation.json"));
         CHECK(Distance() == Approx(55.0f));
         const plana::core::Result<void> Unmounted = plana::world::SaveTuningFile(Target, Name, Vfs, "animation.json");
         REQUIRE_FALSE(Unmounted);

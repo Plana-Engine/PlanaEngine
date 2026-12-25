@@ -118,9 +118,8 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     const test::ScopedConsoleSilence ConsoleSilence;
     KeyGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-resources");
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const std::string HashBefore = Engine.ComputeSimulationStateHash();
     REQUIRE(Engine.StepFrames(5) == 5);
@@ -199,22 +198,21 @@ public:
 TEST_CASE("A game's tuning resource loads from game://config and its systems read it", "[gameplay][runtime][tuning]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameContent("plana_game_tuning");
-    std::filesystem::create_directories(GameContent.Path / "config");
+    std::filesystem::create_directories(GameContent.Path / "tuning");
     {
-        std::ofstream File(GameContent.Path / "config" / "key_balance.json");
+        std::ofstream File(GameContent.Path / "tuning" / "key_balance.json");
         File << R"({"schema_version": 1, "values": {"keys_to_win": 5}})";
     }
 
     KeyBalanceGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-tuning");
     Config.GameContentRootDirectory = GameContent.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("key_balance");
     REQUIRE(Domain != nullptr);
-    CHECK(world::TuningConfigPath(*Domain) == "game://config/key_balance.json");
+    CHECK(world::TuningFilePath(*Domain) == "game://tuning/key_balance.json");
     CHECK(Engine.GetWorld().GetTuning<KeyBalanceParams>().KeysToWin == 5u);
     REQUIRE(Engine.StepFrames(2) == 2);
     const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeyBalanceSeenResource>();
@@ -231,22 +229,21 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
 TEST_CASE("Each game has its own render tuning file", "[gameplay][runtime][tuning]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameContent("plana_game_render_tuning");
-    std::filesystem::create_directories(GameContent.Path / "config");
+    std::filesystem::create_directories(GameContent.Path / "tuning");
     {
-        std::ofstream File(GameContent.Path / "config" / "render.json");
+        std::ofstream File(GameContent.Path / "tuning" / "render.json");
         File << R"({"schema_version": 1, "values": {"max_decals": 7}})";
     }
 
     KeyBalanceGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-render-tuning");
     Config.GameContentRootDirectory = GameContent.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const world::TuningSlot* const Domain = Engine.GetWorld().FindTuning("render");
     REQUIRE(Domain != nullptr);
-    CHECK(world::TuningConfigPath(*Domain) == "game://config/render.json");
+    CHECK(world::TuningFilePath(*Domain) == "game://tuning/render.json");
     CHECK(Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().MaxDecals == 7);
     Engine.Shutdown();
 }
@@ -255,22 +252,21 @@ TEST_CASE("A game's input_bindings.json adds its own context and keeps the engin
     using plana::operator""_id;
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameContent("plana_game_input_bindings");
-    std::filesystem::create_directories(GameContent.Path / "config");
+    std::filesystem::create_directories(GameContent.Path / "tuning");
     {
-        std::ofstream File(GameContent.Path / "config" / "input_bindings.json");
+        std::ofstream File(GameContent.Path / "tuning" / "input_bindings.json");
         File << R"({"schema_version": 1, "values": {"contexts": {"Default": {"actions": {"rotate": ["KeyX"]}}}}})";
     }
 
     KeyBalanceGameModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-input-bindings");
     Config.GameContentRootDirectory = GameContent.Path.generic_string();
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
 
     const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("input_bindings");
     REQUIRE(Domain != nullptr);
-    CHECK(world::TuningConfigPath(*Domain) == "game://config/input_bindings.json");
+    CHECK(world::TuningFilePath(*Domain) == "game://tuning/input_bindings.json");
     const auto& Bindings = Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
     const platform::InputContextBindings* Default = Bindings.FindContext(platform::DefaultInputContext);
     REQUIRE(Default != nullptr);

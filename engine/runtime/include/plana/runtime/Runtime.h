@@ -171,8 +171,6 @@ struct RuntimeConfig {
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
-
-    gameplay::IGameModule* GameModule = nullptr;
 };
 
 inline constexpr i64 CaptureMetadataVersion = 2;
@@ -306,7 +304,10 @@ public:
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 
-    [[nodiscard]] core::Result<void> Initialize(const RuntimeConfig& InConfig);
+    [[nodiscard]] core::Result<void> Initialize(
+        const RuntimeConfig& Config,
+        gameplay::IGameModule* GameModule = nullptr
+    );
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -550,7 +551,7 @@ private:
     void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
-    void WatchTuningConfigs();
+    void WatchTuningFiles();
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();

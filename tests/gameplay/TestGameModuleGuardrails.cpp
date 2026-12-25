@@ -106,10 +106,9 @@ TEST_CASE(
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
-    Config.GameModule = &Module;
 
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
     const core::Json DialoguePatch{{"contexts", std::move(Contexts)}};
@@ -162,9 +161,8 @@ TEST_CASE(
 
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-player-character-control", "game://scenes/humanoid_showcase.scene.json");
-    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(test::StartPlayerInputGame(Engine, Config));
     world::World& World = Engine.GetWorld();
 
     const world::EntityId Player = World.FindEntityByName("VrmHeroine");
@@ -232,9 +230,8 @@ TEST_CASE(
 
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-two-players", "game://scenes/humanoid_showcase.scene.json");
-    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(test::StartPlayerInputGame(Engine, Config));
     world::World& World = Engine.GetWorld();
 
     const world::EntityId CharacterA = World.FindEntityByName("VrmHeroine");
@@ -380,9 +377,8 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
 
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-walk-only-game", "game://scenes/humanoid_showcase.scene.json");
-    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(test::StartPlayerInputGame(Engine, Config));
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
     Contexts["Default"] = core::Json{{"move", {{"forward", {"KeyW"}}}}};
     const core::Json WalkOnlyPatch{{"contexts", std::move(Contexts)}};
