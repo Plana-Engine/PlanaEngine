@@ -44,6 +44,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
         (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
         (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u);
+    Gpu.SelfShadow = std::max(Emitter.SelfShadow, 0.0f);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -62,7 +63,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Flipbook = core::Vec4{
         std::max(Emitter.FlipbookFramesPerSec, 0.0f),
         Emitter.FlipbookRandomStartFrame ? 1.0f : 0.0f,
-        0.0f,
+        static_cast<f32>(Emitter.FlipbookSkipFrames),
         0.0f
     };
     Gpu.TextureBindless = TextureBindless;
@@ -152,7 +153,9 @@ bool Renderer::ImplState::EnsureParticleFrameBuffers() {
              State.RibbonBuffer,
              SlotCapacity * sizeof(GpuParticleRibbonSegment),
              "ParticleRibbonSegments"
-         ));
+         )) &&
+        (!State.FrameHasSixWayLight ||
+         EnsureStorageBuffer(State.PuffBuffer, SlotCapacity * sizeof(GpuParticlePuff), "ParticlePuffs"));
 }
 
 bool Renderer::ImplState::LayOutParticleSlots() {
@@ -211,6 +214,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
     State.FrameSlotCount = 0;
     State.FrameHasRibbons = false;
     State.FrameHasRefraction = false;
+    State.FrameHasSixWayLight = false;
     State.FrameHasMeshes = false;
     std::ranges::fill(State.RunSlotCounts, 0u);
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
@@ -232,6 +236,12 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
                 .Alpha = ResolveParticleTexture(Emitter.AlphaMaskPath),
             }
         );
+        Gpu.FlipbookMotionBindless = ResolveParticleTexture(Emitter.FlipbookMotionPath);
+        Gpu.SixWayNegativeBindless = ResolveParticleTexture(Emitter.SixWayNegativePath);
+        if (Gpu.SixWayNegativeBindless != InvalidBindlessIndex && Gpu.TextureBindless != InvalidBindlessIndex) {
+            Gpu.Flags |= ParticleFlagSixWayLight;
+            State.FrameHasSixWayLight = true;
+        }
         const u32 Run = State.EmitterRuns[Index];
         Gpu.DrawRun = Run;
         State.FrameHasRibbons = State.FrameHasRibbons || Emitter.Ribbon;
@@ -547,15 +557,23 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             if (State.FrameHasRibbons) {
                 Push.RibbonBufferBindless = Builder.WriteBuffer(State.RibbonBuffer);
             }
+            if (State.FrameHasSixWayLight) {
+                Push.PuffBufferBindless = Builder.WriteBuffer(State.PuffBuffer);
+            }
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {
             RecordParticleSteps(PassCommand, Push, Pipelines.ParticleUpdatePipeline);
             const rhi::BufferHandle StatsBuffer = Particles.Stats[F.RingSlot].GetHandle();
             WaitForStorageWrites(PassCommand, StatsBuffer);
+            const core::UVec3 Groups{ParticleGroups(Particles.FrameMaxCapacity), Push.EmitterCount, 1u};
+            if (Push.PuffBufferBindless != rhi::Device::InvalidBindlessIndex) {
+                WaitForStorageWrites(PassCommand, Particles.DrawBuffer.GetHandle());
+                WaitForStorageWrites(PassCommand, Particles.PuffBuffer.GetHandle());
+                DispatchCompute(PassCommand, Pipelines.ParticleSixWayLightPipeline, Groups, Push);
+            }
             if (Push.RibbonBufferBindless != rhi::Device::InvalidBindlessIndex) {
                 WaitForStorageWrites(PassCommand, Particles.StateArena.GetBuffer().GetHandle());
-                const core::UVec3 Groups{ParticleGroups(Particles.FrameMaxCapacity), Push.EmitterCount, 1u};
                 DispatchCompute(PassCommand, Pipelines.ParticleRibbonPipeline, Groups, Push);
                 WaitForStorageWrites(PassCommand, StatsBuffer);
             }

@@ -165,12 +165,15 @@ void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
 }
 
 void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) {
-    const bool HasTexture = Emitter.Render.Texture.IsSet();
+    const bool HasTexture = Emitter.Render.Texture.IsSet() || Emitter.Render.SixWayLight.PositiveTexture.IsSet();
     if (Render.Has("flipbook") && !HasTexture) {
         Render.Fail("flipbook", R"(needs a "texture")");
     }
-    if (Render.Has("uv_scroll") &&
-        (!HasTexture || Emitter.Render.Flipbook.Columns * Emitter.Render.Flipbook.Rows > 1u)) {
+    const ParticleFlipbook& Flipbook = Emitter.Render.Flipbook;
+    if (Flipbook.SkipFrames > 0u && Flipbook.SkipFrames >= Flipbook.Columns * Flipbook.Rows) {
+        Render.Fail("flipbook", R"("skip_frames" leaves no frame to play)");
+    }
+    if (Render.Has("uv_scroll") && (!HasTexture || Flipbook.Columns * Flipbook.Rows > 1u)) {
         Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
     }
     if (Render.Has("uv_distortion") && !HasTexture) {
