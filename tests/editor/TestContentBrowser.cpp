@@ -63,7 +63,7 @@ TEST_CASE("plana::editor Content Browser shows added, changed and deleted files 
         const auto WaitFor = [&](const auto& Reached) {
             const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
             while (!Reached() && std::chrono::steady_clock::now() < Deadline) {
-                Browser.Update(true, 0.1);
+                REQUIRE(Browser.Update(true, 0.1));
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
             return Reached();

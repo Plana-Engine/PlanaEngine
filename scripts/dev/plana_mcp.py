@@ -7,12 +7,15 @@ speaks HTTP with the engine. It holds no engine file open, so builds can relink 
 Tool calls go to the newest engine or game running in a window on this machine that was built in this
 checkout and that no other agent session holds; a session holds its engine until it ends, also through an Editor
 rebuild-and-restart. When every running engine is held or built elsewhere, the session starts its own: the same
-executable from this checkout's build folder, without a window (--mcp), saving to a temporary folder, ended with the
-session (at most PLANA_MCP_MAX_OWN_ENGINES of them at once, default 3). Running engines announce themselves with a
-`<port>.token` file in the agent token directory (the rules of GetDefaultAgentTokenDirectory in
-engine/agent/src/AgentAuth.cpp); the relay sends that token in `agent.auth` first. While no engine runs,
-initialize and tools/list are answered from the catalog the newest started engine wrote there (mcp_catalog.json),
-and a tool call says how to start one.
+executable from this checkout's build folder, without a window (--mcp), saving to a temporary folder (at most
+PLANA_MCP_MAX_OWN_ENGINES of them at once, default 3). It ends with the session, and earlier once no tool call has used
+it for the time set in Editor Preferences, because MCP never says that an agent has finished its work; the next call
+then gets an engine again, with a notice that the earlier one's scene and unsaved changes are gone.
+
+Running engines announce themselves with a `<port>.token` file in the agent token directory (the rules of
+GetDefaultAgentTokenDirectory in engine/agent/src/AgentAuth.cpp); the relay sends that token in `agent.auth` first.
+While no engine runs, initialize and tools/list are answered from the catalog the newest started engine wrote there
+(mcp_catalog.json), and a tool call says how to start one.
 
     python -B scripts/dev/plana_mcp.py  # agents start it, people do not
 """
@@ -21,12 +24,14 @@ import argparse
 import glob
 import json
 import os
+import queue
 import select
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 DEFAULT_PROTOCOL_VERSION = "2024-11-05"
@@ -36,6 +41,10 @@ CATALOG_METHODS = ("initialize", "tools/list", "ping")
 ENGINE_HELD_CODE = -32002  # agent.auth with "claim": another agent session holds the engine
 DEFAULT_MAX_OWN_ENGINES = 3
 OWN_ENGINE_EXIT_WAIT_SEC = 10.0
+IDLE_CHECK_SEC = 30.0
+# EditorPreferences::IdleEngineExitMinutes, which the Editor writes only when it is not the default.
+IDLE_EXIT_KEY = "idle_engine_exit_minutes"
+DEFAULT_IDLE_EXIT_MINUTES = 15
 # While the engine a session holds is gone for less than this (an Editor rebuild-and-restart), the session does not
 # start its own.
 HELD_ENGINE_RESTART_SEC = 15 * 60
@@ -66,6 +75,33 @@ def agent_token_directory(environment=None):
         if environment.get("HOME"):
             return os.path.join(environment["HOME"], ".local", "state", "plana", "agent")
     return os.path.join(tempfile.gettempdir(), "plana_agent")
+
+
+def editor_preferences_file(environment=None):
+    """The file the Editor keeps a person's settings in, as GetDefaultPreferencesFile finds it."""
+    environment = os.environ if environment is None else environment
+    if os.name == "nt":
+        base = environment.get("LOCALAPPDATA", "")
+    else:
+        home = environment.get("HOME")
+        base = environment.get("XDG_DATA_HOME") or (os.path.join(home, ".local", "share") if home else "")
+    return os.path.join(base, "plana", "editor_preferences.json") if base else ""
+
+
+def read_idle_exit_minutes(preferences_file):
+    """After how many unused minutes an engine a session started ends; None for never (null in the file). The default
+    when the file is missing or broken or does not say."""
+    try:
+        with open(preferences_file, encoding="utf-8") as handle:
+            preferences = json.load(handle)
+    except (OSError, ValueError):
+        return DEFAULT_IDLE_EXIT_MINUTES
+    if not isinstance(preferences, dict):
+        return DEFAULT_IDLE_EXIT_MINUTES
+    minutes = preferences.get(IDLE_EXIT_KEY, DEFAULT_IDLE_EXIT_MINUTES)
+    if minutes is None or (type(minutes) is int and minutes > 0):
+        return minutes
+    return DEFAULT_IDLE_EXIT_MINUTES
 
 
 def announced_ports(directory):
@@ -264,6 +300,7 @@ class OwnEngine:
         self.saves = tempfile.mkdtemp(prefix="plana_mcp_saves_")
         self.log = open(os.path.join(self.saves, "engine.log"), "wb")
         self.closed = False
+        self.last_use_sec = time.monotonic()  # when the last tool call ended
         self.process = subprocess.Popen(
             command + ["--save-dir", self.saves],
             stdin=subprocess.PIPE,
@@ -362,29 +399,40 @@ class EngineConnection:
 
 
 def add_notice(answer, notice):
-    """A tool call's answer with notice as one more text item, so the agent learns where its calls go."""
+    """A tool call's answer with notice as one more text item, so the agent learns where its calls go; None when the
+    answer has no place for it."""
     try:
         parsed = json.loads(answer)
     except ValueError:
-        return answer
+        return None
     content = (parsed.get("result") or {}).get("content") if isinstance(parsed, dict) else None
     if not isinstance(content, list):
-        return answer
+        return None
     content.append({"type": "text", "text": notice})
     return json.dumps(parsed, separators=(",", ":"))
 
 
 class Relay:
-    def __init__(self, directory, repo_root=REPO_ROOT, max_own_engines=DEFAULT_MAX_OWN_ENGINES):
+    def __init__(
+        self,
+        directory,
+        repo_root=REPO_ROOT,
+        max_own_engines=DEFAULT_MAX_OWN_ENGINES,
+        preferences_file="",
+    ):
         self.directory = directory
         self.repo_root = repo_root
         self.max_own_engines = max_own_engines
+        self.preferences_file = preferences_file
         self.held_port = None  # the window engine this session holds, found again on that port after a restart
         self.held_lost_sec = None  # when the held engine stopped answering
         self.connection = None
         self.own_engine = None
         self.own_engine_slot = None
+        self.own_executable = ""  # what this session last started; it may start one again although no window is open
+        # What the next answered tool call tells the agent.
         self.own_engine_notice = ""
+        self.lost_engine_notice = ""
         self.engine_error = ""
 
     def connect(self):
@@ -392,11 +440,6 @@ class Relay:
         if self.connection is not None:
             return True
         self.engine_error = ""
-        if self.own_engine is not None:
-            executable = self.own_engine.executable
-            self.own_engine.close()
-            self.own_engine = None
-            return self.start_own_engine(executable, "the engine this session started had ended")
         if self.held_port and self.connect_to_held_engine():
             return True
         connected, running_executable, why_not_free = self.connect_to_free_engine()
@@ -411,6 +454,8 @@ class Relay:
                 return False
             self.held_port = None
             self.held_lost_sec = None
+        if not why_not_free and self.own_executable:
+            running_executable, why_not_free = self.own_executable, "no engine runs in a window"
         return bool(why_not_free) and self.start_own_engine(running_executable, why_not_free)
 
     def connect_to_held_engine(self):
@@ -517,9 +562,10 @@ class Relay:
             self.release_own_engine_slot()
             return False
         self.connection = self.own_engine
+        self.own_executable = executable
         self.own_engine_notice = (
             f"{reason}, so this session started its own engine ({os.path.basename(executable)}, no window, saves in "
-            "a temporary folder, ends with this session)"
+            "a temporary folder, ends with this session or when unused for long)"
         )
         return True
 
@@ -527,15 +573,35 @@ class Relay:
         """No window: --mcp serves MCP on stdio; --render keeps captures working."""
         return [executable, "--mcp", "--render"]
 
+    def end_own_engine(self, reason):
+        """Ends the engine this session started; the first answer of the next one says so."""
+        self.own_engine.close()
+        self.own_engine = None
+        self.connection = None
+        self.release_own_engine_slot()
+        self.own_engine_notice = ""
+        self.lost_engine_notice = (
+            f"this is a new connection to an engine: the one this session started earlier has ended ({reason}). The "
+            "scene it had open and every change not saved to a file are gone, so open the scene again and redo what "
+            "you still need"
+        )
+
+    def end_idle_engine(self):
+        """Ends the engine this session started once it is unused for the time in Editor Preferences, read each time so
+        that a change there counts at once."""
+        if self.own_engine is None:
+            return
+        minutes = read_idle_exit_minutes(self.preferences_file)
+        if minutes is not None and time.monotonic() - self.own_engine.last_use_sec >= minutes * 60:
+            self.end_own_engine(f"unused for {minutes} min")
+
     def close(self):
         """Ends what this session holds: the connection, and the engine it started."""
-        if self.connection is not None and self.connection is not self.own_engine:
-            self.connection.close()
-        self.connection = None
         if self.own_engine is not None:
-            self.own_engine.close()
-            self.own_engine = None
-        self.release_own_engine_slot()
+            self.end_own_engine("the session ended")
+        elif self.connection is not None:
+            self.connection.close()
+            self.connection = None
 
     def release_own_engine_slot(self):
         if self.own_engine_slot is not None:
@@ -559,8 +625,12 @@ class Relay:
             return None
 
     def drop_connection(self):
-        self.connection.close()
-        self.connection = None
+        """Lets go of an engine that has ended."""
+        if self.own_engine is not None:
+            self.end_own_engine("it closed or crashed")
+        else:
+            self.connection.close()
+            self.connection = None
 
     def answer_without_engine(self, message):
         """What the relay answers itself while no engine runs; None for a notification."""
@@ -607,26 +677,59 @@ class Relay:
         answer = self.forward(line, expects_answer)
         if answer is None:
             return self.answer_without_engine(message)
-        if answer and self.own_engine_notice and method == "tools/call":
-            answer = add_notice(answer, self.own_engine_notice)
-            self.own_engine_notice = ""
+        if method == "tools/call":
+            if self.own_engine is not None:
+                self.own_engine.last_use_sec = time.monotonic()
+            answer = self.tell_notices(answer)
         return answer or None
+
+    def tell_notices(self, answer):
+        """answer with the notices not told yet; they wait for the next one when it has no place for them."""
+        notices = [notice for notice in (self.lost_engine_notice, self.own_engine_notice) if notice]
+        told = add_notice(answer, "\n".join(notices)) if notices else None
+        if told is None:
+            return answer
+        self.lost_engine_notice = ""
+        self.own_engine_notice = ""
+        return told
+
+
+def queue_lines(stream, lines):
+    """Puts every line of stream into lines, then None."""
+    try:
+        for line in stream:
+            lines.put(line)
+    finally:
+        lines.put(None)
+
+
+def serve(relay, client_input, client_output):
+    """Answers the MCP client until its input ends. Only reading is on another thread: an engine is never found idle
+    during a call."""
+    lines = queue.Queue()
+    threading.Thread(target=queue_lines, args=(client_input, lines), daemon=True).start()
+    while True:
+        try:
+            raw = lines.get(timeout=IDLE_CHECK_SEC if relay.own_engine is not None else None)
+        except queue.Empty:
+            relay.end_idle_engine()
+            continue
+        if raw is None:
+            return
+        line = raw.decode("utf-8").strip()
+        answer = relay.handle(line) if line else None
+        if answer:
+            client_output.write(answer.encode("utf-8") + b"\n")
+            client_output.flush()
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.parse_args(argv)
     maximum = int(os.environ.get("PLANA_MCP_MAX_OWN_ENGINES") or DEFAULT_MAX_OWN_ENGINES)
-    relay = Relay(agent_token_directory(), max_own_engines=maximum)
+    relay = Relay(agent_token_directory(), max_own_engines=maximum, preferences_file=editor_preferences_file())
     try:
-        for raw in sys.stdin.buffer:
-            line = raw.decode("utf-8").strip()
-            if not line:
-                continue
-            answer = relay.handle(line)
-            if answer:
-                sys.stdout.buffer.write(answer.encode("utf-8") + b"\n")
-                sys.stdout.buffer.flush()
+        serve(relay, sys.stdin.buffer, sys.stdout.buffer)
     finally:
         relay.close()
     return 0

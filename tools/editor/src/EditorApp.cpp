@@ -215,6 +215,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     FrameKeys.KeysDown = Frame.Input.KeysDown;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
+    UpdateViewportCamera(Frame.Input);
     UpdateViewportPointer(Frame.Input);
     // A chord the Editor takes over the game or the free camera must not also reach them (Ctrl+S flies back, Shift+F1
     // is the game's F1).
@@ -240,7 +241,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
 }
 
 EditorSession::EditorSession()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(EditorConfig{})) {}
 
 EditorSession::~EditorSession() {
     Shutdown();
@@ -256,6 +257,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         return false;
     }
 
+    Impl = std::make_unique<ImplState>(Config);
     if (const core::Result<void> ShellUp = Impl->Editor.Shell.Initialize(TargetRuntime); !ShellUp) {
         PLANA_LOG_ERROR("Editor shell: {}", ShellUp.error().Message);
         Impl->Editor.Shell.Shutdown();
@@ -264,16 +266,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Editor.Commands = &Commands;
     Impl->Editor.RuntimePtr = &TargetRuntime;
     TargetRuntime.GetPlatform().SetCloseAsks(true);
-    Impl->Config = Config;
     Impl->PauseIfEditorStart();
     ShowDefaultEditorGuides(TargetRuntime);
-    Impl->BuiltFrames = 0;
-    Impl->MenuOpen = false;
-    Impl->SavedOperationsCount = 0;
-    Impl->FrameKeys = {};
-    Impl->ShortcutRepeats = {};
-    Impl->Editor.OpenWindow = EditorWindow::None;
-    Impl->ProjectSettings.StopWaitingForKey();
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
 
     ClaimedAiChatDirectory StateDirectory = ClaimAiChatStateDirectory(
@@ -329,7 +323,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
-    Impl->Immersive = false;
     TargetRuntime.GetPlatform().SetFullScreenKeyEnabled(false);
     Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(
         runtime::FrameHookPoint::BeforeTicks,

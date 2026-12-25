@@ -51,6 +51,8 @@ TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[plat
     const plana::core::Result<std::vector<plana::u8>> Empty = plana::platform::ReadFileBytes(Temporary.Path / "empty");
     REQUIRE(Empty);
     CHECK(Empty->empty());
+    REQUIRE(plana::platform::ReadFileText(Temporary.Path / "bytes"));
+    CHECK(*plana::platform::ReadFileText(Temporary.Path / "bytes") == std::string(Bytes.begin(), Bytes.end()));
 
     CHECK(
         plana::test::FailureMessage(plana::platform::ReadFileBytes(Temporary.Path / "missing"))

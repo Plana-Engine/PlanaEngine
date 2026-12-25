@@ -35,7 +35,7 @@ endif()
 option(PLANA_BUILD_LAUNCHER "Build the installer and launcher program" ${_plana_build_launcher_default})
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
-# ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py); elsewhere
+# ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/object_shard.py); elsewhere
 # scripts/check/pre_pr_check.ps1 and scripts/check/check.sh run clang-tidy on the changed files.
 option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" OFF)
 # PC builds only (scripts/dev/build.ps1): gameplay and game libraries precompile World.h, which nearly halves the rebuild

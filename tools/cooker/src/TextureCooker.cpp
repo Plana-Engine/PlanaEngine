@@ -18,31 +18,12 @@
 #include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
+#include "plana/core/SrgbTransfer.h"
 #include "plana/core/Thread.h"
 
 namespace plana::cooker {
 
 namespace {
-
-f32 SrgbByteToLinear(u8 Value) noexcept {
-    static const std::array<f32, 256> LinearValues = [] {
-        std::array<f32, 256> Values{};
-        for (usize Byte = 0; Byte < Values.size(); ++Byte) {
-            const f32 Normalized = static_cast<f32>(Byte) / 255.0f;
-            Values[Byte] =
-                Normalized <= 0.04045f ? Normalized / 12.92f : std::pow((Normalized + 0.055f) / 1.055f, 2.4f);
-        }
-        return Values;
-    }();
-    return LinearValues[Value];
-}
-
-u8 LinearToSrgbByte(f32 Value) noexcept {
-    const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
-    const f32 Encoded =
-        (Clamped <= 0.0031308f) ? (Clamped * 12.92f) : (1.055f * std::pow(Clamped, 1.0f / 2.4f) - 0.055f);
-    return static_cast<u8>(std::lround(std::clamp(Encoded, 0.0f, 1.0f) * 255.0f));
-}
 
 u8 LinearToUnormByte(f32 Value) noexcept {
     const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
@@ -198,14 +179,14 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
         [&](usize Texel) {
             const auto ReadColor = [&](usize Component) {
                 const u8 Value = SourcePixels[Texel + Component];
-                return IsSrgb ? SrgbByteToLinear(Value) : static_cast<f32>(Value) / 255.0f;
+                return IsSrgb ? core::SrgbByteToLinear(Value) : static_cast<f32>(Value) / 255.0f;
             };
             const f32 Alpha = static_cast<f32>(SourcePixels[Texel + 3]) / 255.0f;
             return core::Vec4{ReadColor(0), ReadColor(1), ReadColor(2), Alpha};
         },
         [&](usize Texel, const core::Vec4& Average) {
             const core::Vec4 Value = IsNormalMap ? RenormalizePackedNormal(Average) : Average;
-            const auto ToColorByte = IsSrgb ? LinearToSrgbByte : LinearToUnormByte;
+            const auto ToColorByte = IsSrgb ? core::LinearToSrgbByte : LinearToUnormByte;
             Pixels[Texel + 0] = ToColorByte(Value.x);
             Pixels[Texel + 1] = ToColorByte(Value.y);
             Pixels[Texel + 2] = ToColorByte(Value.z);
@@ -412,7 +393,7 @@ struct EncodedMip {
         return Image.PixelsRgba32F;
     }
     std::vector<f32> Pixels(Image.PixelsRgba8.size());
-    std::ranges::transform(Image.PixelsRgba8, Pixels.begin(), SrgbByteToLinear);
+    std::ranges::transform(Image.PixelsRgba8, Pixels.begin(), core::SrgbByteToLinear);
     return Pixels;
 }
 
@@ -532,9 +513,11 @@ namespace {
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return TextureSemantic::BaseColorSrgb;
     }
-    std::ifstream File(SidecarPath, std::ios::binary);
-    const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    const core::Result<ImageCookSidecar> Sidecar = ParseImageCookSidecar(Text);
+    const core::Result<std::string> Text = platform::ReadFileText(SidecarPath);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    const core::Result<ImageCookSidecar> Sidecar = ParseImageCookSidecar(*Text);
     if (!Sidecar) {
         return core::Fail(Sidecar.error().WithContext(PathToUtf8(SidecarPath)));
     }
@@ -585,20 +568,16 @@ core::Result<ImageCookSummary> CookImageFile(
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(LogicalKey));
     }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
-    std::vector<u8> Source;
-    {
-        std::ifstream In(InPath, std::ios::binary);
-        if (!In.is_open()) {
-            return core::Fail(core::ErrorCode::IoFailed, "cannot open image: " + PathToUtf8(InPath));
-        }
-        Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
+    const core::Result<std::vector<u8>> Source = platform::ReadFileBytes(InPath);
+    if (!Source) {
+        return core::Fail(Source.error().WithContext("cannot open image"));
     }
     const core::Result<TextureSemantic> Semantic = ReadImageSemantic(InPath);
     if (!Semantic) {
         return core::Fail(Semantic.error());
     }
     const core::Result<CookedTexture> Cooked =
-        CookImageSource(Source, PathToUtf8(InPath.extension()), *Semantic, GenerateMipmaps, CompressBlocks);
+        CookImageSource(*Source, PathToUtf8(InPath.extension()), *Semantic, GenerateMipmaps, CompressBlocks);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

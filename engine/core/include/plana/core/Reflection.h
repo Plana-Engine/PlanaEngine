@@ -478,6 +478,8 @@ struct FieldDescriptor {
     // The values people usually pick, which the Editor's slider spans; Minimum and Maximum still decide what is valid.
     std::optional<f64> SliderMinimum;
     std::optional<f64> SliderMaximum;
+    // Only an optional field has this: the value it starts from when a person sets it in the Editor.
+    std::optional<Json> ValueWhenSet;
     std::function<Json()> ValueSchema;
     std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
@@ -534,6 +536,11 @@ template <typename MemberType>
     Target = *std::move(Parsed);
     return {};
 }
+
+template <typename MemberType>
+inline constexpr bool IsOptionalField = false;
+template <typename ValueType>
+inline constexpr bool IsOptionalField<std::optional<ValueType>> = true;
 
 template <typename ClassType>
 class TypeBuilder {
@@ -793,6 +800,10 @@ private:
                     EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
                 );
             }
+        }
+        if constexpr (IsOptionalField<MemberType>) {
+            using ValueType = typename MemberType::value_type;
+            NewField.ValueWhenSet = FieldValueToJson(ValueType{}, FieldFilter::Saved);
         }
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;

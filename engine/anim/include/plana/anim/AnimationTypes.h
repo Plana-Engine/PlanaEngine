@@ -34,8 +34,7 @@ struct JointLocalTransform {
     core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
     [[nodiscard]] core::Mat4 ToMatrix() const noexcept {
-        return glm::translate(core::Mat4{1.0f}, Translation) * glm::mat4_cast(Rotation) *
-            glm::scale(core::Mat4{1.0f}, Scale);
+        return core::ComposeTransform(Translation, Rotation, Scale);
     }
 };
 

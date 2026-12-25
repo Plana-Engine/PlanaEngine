@@ -118,6 +118,7 @@ struct AnimationCacheRuntimeComponent {
 
     std::vector<f32> LastBlendWeights2D;
     std::vector<std::string> LastBlendClips2D;
+    bool ReportedBrokenPose = false;
     u32 MotionDatabaseFrames = 0;
 
     std::vector<ActiveMorphWeightEntry> ClipMorphs;

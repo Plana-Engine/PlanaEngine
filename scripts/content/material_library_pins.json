@@ -53,6 +53,12 @@
     "height": ["granite_tile_03_disp_2k.jpg", "ea38503d9ee64af1ed4ef561afe650a521bd73fa8070b558a97d6fcce078d1bc"],
     "normal": ["granite_tile_03_nor_gl_2k.jpg", "dcc19d681cbf97a1cd4c16eeef0e6a82198d89183860abadb94049ade1216c94"]
   },
+  "granular_concrete": {
+    "arm": ["granular_concrete_arm_2k.jpg", "5b28835f860e7532195ed03c05c55b9538bc572e1e095dc8500d95439162f247"],
+    "color": ["granular_concrete_diff_2k.jpg", "37b70522207aff7a3ca7c70118b80ecc2d07a9fee983c2d544c5838e5fe8c8f5"],
+    "height": ["granular_concrete_disp_2k.jpg", "908782d5741fdae4bde6bc31d246efdcf91f8549269a2acbecf0280160a1159e"],
+    "normal": ["granular_concrete_nor_gl_2k.jpg", "56308c513a2aaebf532a01afcc7e9c0a5a0760b76a45ca2b6706215616a1ebd4"]
+  },
   "interior_tiles": {
     "arm": ["interior_tiles_arm_2k.jpg", "a0c9e96712f5184f569537b3efaf7179d15d4a6398c1fa69ededefc8227e30e1"],
     "color": ["interior_tiles_diff_2k.jpg", "57d3ce95255500e7b0fa677b99b258427a1b1676bd452e90f710eb4ac41f531f"],

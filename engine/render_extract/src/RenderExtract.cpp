@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -550,6 +552,37 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     );
 }
 
+void ExtractParticleLight(
+    render::RenderScene& Scene,
+    const particles::ParticleEffectInstance& Instance,
+    usize EmitterIndex,
+    f32 Exposure
+) {
+    const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[EmitterIndex];
+    const particles::ParticleEmitterState& State = Instance.States[EmitterIndex];
+    const f32 LifeFraction = State.SinceSpawnSec / std::max(Emitter.Lifetime.Sec.Max, 0.01f);
+    if (State.SpawnedTotal == 0u || LifeFraction >= 1.0f) {
+        return;
+    }
+    const core::Vec4 Color = Emitter.Color.Color.Max * Emitter.ColorOverLife.Color.Evaluate(LifeFraction);
+    const f32 IntensityLm = Emitter.Render.IntensityLm * Color.a;
+    if (!(IntensityLm > 0.0f)) {
+        return;
+    }
+    Scene.LocalLights.push_back(
+        render::RenderLocalLight{
+            .Type = render::RenderLocalLightType::Point,
+            .WorldPosition = Instance.Origin.Translated(Instance.Axis * Emitter.Render.ForwardOffsetM),
+            .Direction = Instance.Axis,
+            .Color = core::Vec3{Color},
+            .Intensity = world::light_units::CandelaFromLumens(IntensityLm) *
+                world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight),
+            .RangeM = Emitter.Render.RangeM,
+            .CastShadows = Emitter.Render.CastShadows,
+        }
+    );
+}
+
 void ExtractInstanceParticles(
     render::RenderScene& Scene,
     const particles::ParticleEffectInstance& Instance,
@@ -557,12 +590,24 @@ void ExtractInstanceParticles(
 ) {
     for (usize Index = 0; Index < Instance.States.size(); ++Index) {
         const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
+        if (Emitter.Render.Type == particles::ParticleRendererType::Light) {
+            ExtractParticleLight(Scene, Instance, Index, Exposure);
+            continue;
+        }
+        const f32 GlowExposure = world::light_units::WeightedExposure(Exposure, Emitter.Render.ExposureWeight);
         render::RenderParticleEmitter Out{
             .Key = Instance.States[Index].RenderKey,
+            .EffectKey = Instance.States.front().RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .Origin = Instance.Origin,
+            .Axis = Instance.Axis,
+            .MovesWithEffect = Emitter.MovesWithEffect,
+            .SpawnsContinuously = Emitter.Spawn.RatePerSec > 0.0f,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
+            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
+            .SpawnRingRadiusM = Emitter.SpawnRing.RadiusM,
+            .SpawnRingWidthM = Emitter.SpawnRing.WidthM,
             .SpeedMps = core::Vec2{Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max},
             .LifetimeSec = core::Vec2{Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max},
             .SizeM = core::Vec2{Emitter.Size.M.Min, Emitter.Size.M.Max},
@@ -572,6 +617,9 @@ void ExtractInstanceParticles(
             .DragPerSec = std::max(Emitter.Drag.PerSec, 0.0f),
             .TurbulenceStrengthMps2 = std::max(Emitter.Turbulence.StrengthMps2, 0.0f),
             .TurbulenceScaleM = Emitter.Turbulence.ScaleM,
+            .VortexPullMps2 = Emitter.Vortex.PullMps2,
+            .VortexSwirlMps2 = Emitter.Vortex.SwirlMps2,
+            .VortexEndRadiusM = Emitter.Vortex.EndRadiusM,
             .DepthCollision = Emitter.DepthCollision.Enabled,
             .CollisionBounce = Emitter.DepthCollision.Bounce,
             .CollisionFriction = Emitter.DepthCollision.Friction,
@@ -587,25 +635,36 @@ void ExtractInstanceParticles(
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Min}).Value,
                     core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Max}).Value,
                 },
-            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * Exposure,
+            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * GlowExposure,
             .Lit = Emitter.Render.Lighting == particles::ParticleLighting::Lit,
             .Additive = Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive,
             .RefractionStrength = Emitter.Render.RefractionStrength,
-            .TexturePath = Emitter.Render.Texture.GetPath(),
+            .TexturePath = Emitter.Render.SixWayLight.PositiveTexture.IsSet()
+                ? Emitter.Render.SixWayLight.PositiveTexture.GetPath()
+                : Emitter.Render.Texture.GetPath(),
+            .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
+            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
+            .ShadesEffect = Emitter.Render.SixWayLight.ShadesEffect,
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
+            .FlipbookMotionPath = Emitter.Render.Flipbook.MotionTexture.GetPath(),
             .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
             .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
+            .FlipbookSkipFrames = Emitter.Render.Flipbook.SkipFrames,
             .StandingHeightRatio = std::max(Emitter.Render.Standing.HeightRatio, 0.0f),
+            .FacesEffect = Emitter.Render.Facing == particles::ParticleFacing::Effect,
             .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
             .UvScrollPerSec = Emitter.Render.UvScroll,
             .AlphaMaskPath = Emitter.Render.AlphaMask.GetPath(),
+            .EmissionTexturePath = Emitter.Render.EmissionTexture.GetPath(),
             .DistortionTexturePath = Emitter.Render.UvDistortion.Texture.GetPath(),
             .DistortionStrength = Emitter.Render.UvDistortion.Strength,
             .DistortionScrollPerSec = Emitter.Render.UvDistortion.Scroll,
             .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.Texture.GetPath() : std::string{},
             .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
-            .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
+            .DissolveAligned = Emitter.Dissolve.Aligned,
+            .DissolveEdgeRadiance =
+                Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * GlowExposure),
             .Ribbon = Emitter.Render.Type == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.Render.SortPriority,
             .MeshPath = Emitter.Render.Type == particles::ParticleRendererType::Mesh ? Emitter.Render.Mesh.GetPath()
@@ -1277,6 +1336,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1307,6 +1396,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
@@ -1458,10 +1548,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .LightSourceMeshes = Extractor.LightSourceMeshes,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     Scene.CameraExposure = Exposure;
@@ -1472,9 +1563,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Look.ApplyTo(Scene.PostProcess);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
