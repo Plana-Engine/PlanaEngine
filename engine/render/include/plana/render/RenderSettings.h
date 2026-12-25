@@ -117,7 +117,7 @@ struct RenderAmbientOcclusionSettings {
     f32 RadiusM = 0.75f;
     f32 FalloffRangeFraction = 0.6f;
     f32 PowerExponent = 1.6f;
-    u32 SliceCount = 2;
+    u32 SliceCount = 4;
     u32 StepsPerSlice = 4;
 };
 

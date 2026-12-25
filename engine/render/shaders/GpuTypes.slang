@@ -736,7 +736,7 @@ struct ScreenOcclusionPushConstants {
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
-    u32 AoSliceCount = 2;
+    u32 AoSliceCount = 4;
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
