@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 #include <span>
+#include <utility>
 
 #include "plana/core/Random.h"
 #include "plana/water/ShoreWaves.h"
@@ -33,8 +34,8 @@ struct WindSea {
     f32 PeakSpeed = 0.0f;
     f32 Energy = 0.0f;
 
-    explicit WindSea(const SeaComponent& InSea)
-        : Sea(InSea) {
+    explicit WindSea(SeaComponent InSea)
+        : Sea(std::move(InSea)) {
         const f32 FetchM = Sea.FetchKm * 1000.0f;
         const f32 Wind = Sea.WindSpeedMps;
         PeakSpeed = 22.0f * std::cbrt(GravityMps2 * GravityMps2 / (Wind * FetchM));
@@ -141,13 +142,13 @@ void CombineRows(
 // Sums the waves along z, then swaps x and z.
 void TransformColumns(FieldPair& Field, FieldPair& Scratch, const TransformTables& Tables) {
     for (u32 Z = 0; Z < Cells; ++Z) {
-        const auto From = static_cast<std::ptrdiff_t>(Tables.Reversed[Z] * Cells);
-        const auto To = static_cast<std::ptrdiff_t>(Z * Cells);
+        const std::ptrdiff_t From = static_cast<std::ptrdiff_t>(Tables.Reversed[Z]) * Cells;
+        const std::ptrdiff_t To = static_cast<std::ptrdiff_t>(Z) * Cells;
         std::copy_n(Field.First.begin() + From, Cells, Scratch.First.begin() + To);
         std::copy_n(Field.Second.begin() + From, Cells, Scratch.Second.begin() + To);
     }
     const auto RowOf = [](std::vector<f32>& Values, u32 Z) {
-        return std::span(Values).subspan(Z * Cells, Cells);
+        return std::span(Values).subspan(static_cast<usize>(Z) * Cells, Cells);
     };
     for (u32 Span = 2u; Span <= Cells; Span *= 2u) {
         for (u32 Start = 0; Start < Cells; Start += Span) {
@@ -159,7 +160,7 @@ void TransformColumns(FieldPair& Field, FieldPair& Scratch, const TransformTable
                     RowOf(Scratch.Second, A),
                     RowOf(Scratch.First, B),
                     RowOf(Scratch.Second, B),
-                    Tables.Roots[Offset * (Cells / Span)]
+                    Tables.Roots[static_cast<usize>(Offset) * (Cells / Span)]
                 );
             }
         }

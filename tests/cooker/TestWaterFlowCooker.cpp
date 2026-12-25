@@ -272,7 +272,10 @@ TEST_CASE("The banks of a river are wet a little above the water and less the fa
     Map.Cells[6] = {.SurfaceHeightM = 1.0f, .DepthM = 1.0f};
     Map.Cells[8] = {.SurfaceHeightM = 3.0f, .DepthM = 0.5f};
     const std::optional<asset::RiverBanks> Banks = asset::FindRiverBanks(Map);
-    REQUIRE(Banks);
+    if (!Banks) {
+        FAIL("a map with water has no banks");
+        return;
+    }
     CHECK(Banks->MinM == core::Vec3{-4.0f, 0.0f, 0.0f});
     CHECK(Banks->MaxM.x == 6.0f);
     CHECK(Banks->MaxM.y > 3.0f);

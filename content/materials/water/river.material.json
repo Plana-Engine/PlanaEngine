@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "custom_shader": "engine://shaders/RiverWater.slang",
   "albedo_texture": "engine://materials/water/foam_pattern.png",
-  "custom_texture": "engine://materials/water/ripple_slopes.png",
-  "base_color": [0.010, 0.034, 0.027, 1.0],
+  "alpha_mode": "Blend",
+  "base_color": [0.01, 0.034, 0.027, 1.0],
   "custom_params": [1.0, 2.0, 1.0, 0.0],
-  "alpha_mode": "Blend"
+  "custom_shader": "engine://shaders/RiverWater.slang",
+  "custom_texture": "engine://materials/water/ripple_slopes.png"
 }

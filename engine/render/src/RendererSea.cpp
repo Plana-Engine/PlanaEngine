@@ -89,18 +89,18 @@ GpuSubmeshDrawSlice Renderer::ImplState::MakeSeaSlice(const RenderObject& Object
     return Slice;
 }
 
-bool Renderer::ImplState::UploadSeaWaves(u32 RingSlot) {
+bool Renderer::ImplState::UploadSeaWaves(const RenderSea& Drawn, u32 RingSlot) {
     PLANA_PROFILE_SCOPE("Renderer::UploadSeaWaves");
     std::vector<GpuSeaPoint> Points;
     Points.reserve(static_cast<usize>(SeaPatchCount) * SeaPatchCells * SeaPatchCells);
     for (u32 Patch = 0; Patch < SeaPatchCount; ++Patch) {
-        for (const RenderSeaPoint& Point : ActiveScene.Sea->Patches[Patch].Points) {
+        for (const RenderSeaPoint& Point : Drawn.Patches[Patch].Points) {
             Points.push_back({.OffsetM = Point.OffsetM, .VelocityMps = Point.VelocityMps});
         }
 
         std::array<std::vector<u64>, SeaWaveMips> Packed;
         std::array<rhi::TextureUploadSlice, SeaWaveMips> Slices;
-        SeaWaveMip Mip = MakeFirstMip(ActiveScene.Sea->Patches[Patch]);
+        SeaWaveMip Mip = MakeFirstMip(Drawn.Patches[Patch]);
         for (u32 Level = 0; Level < SeaWaveMips; ++Level) {
             if (Level > 0u) {
                 Mip = HalveMip(Mip);
@@ -136,9 +136,8 @@ bool Renderer::ImplState::UploadSeaWaves(u32 RingSlot) {
     return Sea.Points.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Points)));
 }
 
-bool Renderer::ImplState::UploadSeaShore() {
-    const std::shared_ptr<const asset::SeaShoreMap> Map =
-        ActiveScene.Sea->Shore ? ActiveScene.Sea->Shore->Map : nullptr;
+bool Renderer::ImplState::UploadSeaShore(const RenderSea& Drawn) {
+    const std::shared_ptr<const asset::SeaShoreMap> Map = Drawn.Shore ? Drawn.Shore->Map : nullptr;
     if (Map == Sea.Shore) {
         return true;
     }
@@ -181,12 +180,12 @@ bool Renderer::ImplState::UploadSeaShore() {
     return true;
 }
 
-GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderObject& Water) const {
-    if (Sea.Shore == nullptr) {
+GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const {
+    if (Sea.Shore == nullptr || !Drawn.Shore) {
         return {};
     }
     const asset::SeaShoreHeaderBinaryDescription& Header = Sea.Shore->Header;
-    const RenderSeaShore& Shore = *ActiveScene.Sea->Shore;
+    const RenderSeaShore& Shore = *Drawn.Shore;
     const core::Quat ToSea = glm::inverse(Water.Rotation);
     const core::Vec3 Origin = ToSea * core::Vec3{Shore.WorldPosition.OffsetFrom(Water.WorldPosition)};
     const core::Vec3 AxisX = ToSea * Shore.Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
@@ -195,7 +194,7 @@ GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderObject& Water) const {
         std::clamp((LevelM - Header.LowestLevelM) / Header.LevelStepM, 0.0f, static_cast<f32>(Header.LevelCount - 1u));
     const u32 LowerLevel = static_cast<u32>(LevelAt);
     const f64 PeriodSec = static_cast<f64>(Shore.WavePeriodSec);
-    const f64 WavesBefore = std::floor(ActiveScene.Sea->TimeSec / PeriodSec);
+    const f64 WavesBefore = std::floor(Drawn.TimeSec / PeriodSec);
     return {
         .GroundBindless = Sea.ShoreTextures.front().BindlessIndex,
         .LowerLevelBindless = Sea.ShoreTextures[1u + LowerLevel].BindlessIndex,
@@ -210,7 +209,7 @@ GpuSeaShore Renderer::ImplState::MakeSeaShore(const RenderObject& Water) const {
         .WaveHeightM = Shore.WaveHeightM,
         .PeriodSec = Shore.WavePeriodSec,
         .WaveNumber = static_cast<i32>(WavesBefore),
-        .TimeInWaveSec = static_cast<f32>(ActiveScene.Sea->TimeSec - (WavesBefore * PeriodSec)),
+        .TimeInWaveSec = static_cast<f32>(Drawn.TimeSec - (WavesBefore * PeriodSec)),
     };
 }
 
@@ -219,21 +218,21 @@ bool Renderer::ImplState::PrepareSea(const FrameState& F, GpuSceneGlobals& Globa
     if (!ActiveScene.Sea || Object == ActiveScene.Objects.end()) {
         return true;
     }
-    if (!UploadSeaWaves(F.RingSlot)) {
+    const RenderSea& Drawn = *ActiveScene.Sea;
+    if (!UploadSeaWaves(Drawn, F.RingSlot)) {
         PLANA_LOG_ERROR("The waves of the sea could not be uploaded");
         return false;
     }
-    if (!UploadSeaShore()) {
+    if (!UploadSeaShore(Drawn)) {
         PLANA_LOG_ERROR("The shore of the sea could not be uploaded");
         return false;
     }
-    const RenderSea& Drawn = *ActiveScene.Sea;
     const core::Vec3 AxisX = Object->Rotation * core::Vec3{1.0f, 0.0f, 0.0f};
     Globals.SeaAxisX = glm::normalize(core::Vec2{AxisX.x, AxisX.z});
     const core::Vec3 Origin = Object->WorldPosition.ToCameraRelative(F.Camera.WorldOrigin);
     Globals.SeaLevelY = Origin.y;
     Globals.SeaOrigin = {Origin.x, Origin.z};
-    Globals.SeaShore = MakeSeaShore(*Object);
+    Globals.SeaShore = MakeSeaShore(Drawn, *Object);
     for (u32 Patch = 0; Patch < SeaPatchCount; ++Patch) {
         Globals.SeaWavesBindless[Patch] = Sea.Waves[F.RingSlot][Patch].BindlessIndex;
         Globals.SeaPatchSizesM[static_cast<i32>(Patch)] = Drawn.Patches[Patch].SizeM;

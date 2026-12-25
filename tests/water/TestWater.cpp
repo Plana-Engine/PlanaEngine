@@ -3,12 +3,17 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
+#include <vector>
 
 #include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "TestTerrainModel.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -186,4 +191,47 @@ TEST_CASE("The tide is the height of the sea entity", "[water][runtime]") {
     const water::WaterInfo High = Found(Game.Find({5.0, 0.0, 5.0}));
     CHECK(High.Surface.Y - Low.Surface.Y == Approx(2.0).margin(0.05));
     CHECK_FALSE(Game.Find({3000.0, 0.0, 0.0}));
+}
+
+TEST_CASE("A box on the sea and the foam around it are the same after a rewind", "[water][runtime][rewind]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Game("plana_sea_rewind");
+    std::filesystem::create_directories(Game.Path / "scenes");
+    test::WriteBytes(
+        Game.Path / "scenes/sea.scene.json",
+        R"({"schema_version": 5, "scene_name": "sea", "entities": [
+            {"name": "Sea", "components": {"Transform": {}, "Sea": {"wind_speed_mps": 14}}},
+            {"name": "Box", "components": {"Transform": {"position": [0, 1, 0]}, "Collider": {},
+                "RigidBody": {"mass_kg": 500}}}]})"
+    );
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sea-rewind", "game://scenes/sea.scene.json");
+    Config.GameContentRootDirectory = Game.Path.string();
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    const auto FoamNow = [&Engine] {
+        const world::World& World = Engine.GetWorld();
+        const auto* const Moving = World.TryGet<water::SeaRuntimeComponent>(World.FindEntityByName("Sea"));
+        REQUIRE(Moving != nullptr);
+        REQUIRE(Moving->Surface != nullptr);
+        std::vector<f32> Foam;
+        for (const water::SeaPoint& Point : Moving->Surface->Patches[0].Points) {
+            Foam.push_back(Point.Foam);
+        }
+        return Foam;
+    };
+
+    constexpr u32 TicksBefore = 300;
+    Engine.StepFrames(TicksBefore);
+    const std::vector<f32> Foam = FoamNow();
+    CHECK(std::ranges::max(Foam) > 0.0f);
+    const std::string Hash = Engine.ComputeSimulationStateHash();
+    Engine.StepFrames(200);
+    REQUIRE(Engine.RewindTo(static_cast<f64>(TicksBefore) * Engine.GetConfig().GetFixedTimestepSec()));
+    for (u32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+        Engine.StepFrames(1);
+    }
+    REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+    CHECK(Engine.ComputeSimulationStateHash() == Hash);
+    CHECK(FoamNow() == Foam);
 }

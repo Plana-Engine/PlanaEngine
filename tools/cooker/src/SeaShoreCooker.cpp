@@ -81,14 +81,14 @@ private:
         const core::IVec2 At{static_cast<i32>(Cell % CountX), static_cast<i32>(Cell / CountX)};
         for (u32 Side = 0; Side < Sides; ++Side) {
             const core::IVec2 Next = At + Steps[Side];
-            if (Next.x >= 0 && Next.y >= 0 && Next.x < static_cast<i32>(CountX) && Next.y < static_cast<i32>(CountZ)) {
+            if (Next.x >= 0 && Next.y >= 0 && std::cmp_less(Next.x, CountX) && std::cmp_less(Next.y, CountZ)) {
                 Visit((static_cast<u32>(Next.y) * CountX) + static_cast<u32>(Next.x), Side);
             }
         }
     }
 
     [[nodiscard]] core::Vec2 FromMiddleM(u32 Cell) const {
-        const core::Vec2 At{static_cast<f32>(Cell % CountX), static_cast<f32>(Cell / CountX)};
+        const core::Vec2 At{core::UVec2{Cell % CountX, Cell / CountX}};
         const core::Vec2 Middle = 0.5f * core::Vec2{static_cast<f32>(CountX - 1u), static_cast<f32>(CountZ - 1u)};
         return (At - Middle) * CellSizeM;
     }

@@ -170,7 +170,10 @@ public struct CustomSurface : ISurfaceMaterial {
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         const auto Water = water::FindWater(water::WaterWorld(World), CameraTransform.Position);
-        REQUIRE(Water);
+        if (!Water) {
+            FAIL("no water under the camera");
+            return;
+        }
         HeightAndBrightness.emplace_back(Water->Surface.Y, CenterBrightness(Image));
     }
     std::ranges::sort(HeightAndBrightness);

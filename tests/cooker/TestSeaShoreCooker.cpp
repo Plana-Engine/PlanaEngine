@@ -60,8 +60,8 @@ asset::SeaShoreMap Bake(const std::vector<core::Vec3>& Triangles) {
 
 asset::SeaShoreSample SampleAt(const asset::SeaShoreMap& Map, const core::Vec2& PlaceM, f32 SeaLevelM = 0.0f) {
     const std::optional<asset::SeaShoreSample> Sample = asset::SampleSeaShore(Map, PlaceM, SeaLevelM);
-    REQUIRE(Sample);
-    return *Sample;
+    REQUIRE(Sample.has_value());
+    return Sample.value_or(asset::SeaShoreSample{});
 }
 
 }  // namespace

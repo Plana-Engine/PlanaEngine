@@ -73,7 +73,8 @@ TEST_CASE("Slope and velocity of the sea belong to the surface that moves", "[wa
     };
     constexpr f64 ReachM = 0.7;
     f64 LargestError = 0.0;
-    for (f64 X = 0.0; X < 100.0; X += 9.0) {
+    for (u32 Place = 0; Place < 12u; ++Place) {
+        const f64 X = 9.0 * static_cast<f64>(Place);
         const f32 Left = Surface.FindAt({X - ReachM, 40.0}).OffsetM.y;
         const f32 Right = Surface.FindAt({X + ReachM, 40.0}).OffsetM.y;
         const f64 Climb = static_cast<f64>(Right - Left) / (2.0 * ReachM);
