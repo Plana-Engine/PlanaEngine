@@ -22,11 +22,10 @@ constexpr usize MaxKeyframes = 32;
 
 }  // namespace
 
-void Runtime::CaptureKeyframeIfDue() {
-    Impl::InputRecordingState& Recording = Self->Recording;
+void Runtime::Impl::CaptureKeyframeIfDue() {
     // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
-    if (Self->Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
-        Self->Replay.Phase == ReplayPhase::Rewinding || !Recording.Recorded.UnrepeatedChanges.empty()) {
+    if (Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
+        Replay.Phase == ReplayPhase::Rewinding || !Recording.Recorded.UnrepeatedChanges.empty()) {
         return;
     }
     const f64 LastSec = Recording.Keyframes.empty() ? 0.0 : Recording.Keyframes.back()->SimTimeSec;
@@ -34,7 +33,7 @@ void Runtime::CaptureKeyframeIfDue() {
         return;
     }
     bool SequenceRunning = false;
-    std::as_const(Self->ActiveWorld)
+    std::as_const(ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {
             SequenceRunning = SequenceRunning || Run.IsRunning();
@@ -42,26 +41,26 @@ void Runtime::CaptureKeyframeIfDue() {
     if (SequenceRunning) {
         return;
     }
-    core::Result<world::World::Snapshot> World = Self->ActiveWorld.CaptureSnapshot();
+    core::Result<world::World::Snapshot> World = ActiveWorld.CaptureSnapshot();
     if (!World) {
         return;
     }
-    const auto* const Particles = std::as_const(Self->ActiveWorld).TryGetResource<particles::ParticleInstances>();
-    const f64 ParticleLifetimeSec = Particles != nullptr ? static_cast<f64>(Particles->GetLongestLifetimeSec()) : 0.0;
+    const auto* const Effects = std::as_const(ActiveWorld).TryGetResource<particles::ParticleInstances>();
+    const f64 ParticleLifetimeSec = Effects != nullptr ? static_cast<f64>(Effects->GetLongestLifetimeSec()) : 0.0;
     Recording.Keyframes.push_back(
-        std::make_shared<const Impl::Keyframe>(Impl::Keyframe{
+        std::make_shared<const Keyframe>(Keyframe{
             .Tick = Recording.Recorded.Ticks.GetTickCount(),
             .SimTimeSec = Recording.SimTimeSec,
-            .SimTicksExecuted = Self->Stats.SimTicksExecuted,
-            .LocalPlayers = Self->LocalPlayers,
+            .SimTicksExecuted = Stats.SimTicksExecuted,
+            .LocalPlayers = LocalPlayers,
             .RepeatedChanges = Recording.Recorded.RepeatedChanges.size(),
             .World = *std::move(World),
-            .UiScreens = Self->Ui->GetOpenScreens(),
+            .UiScreens = Ui->GetOpenScreens(),
             .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
         })
     );
     if (Recording.Keyframes.size() > MaxKeyframes) {
-        Impl::KeyframeList Kept;
+        KeyframeList Kept;
         for (usize Index = 1; Index < Recording.Keyframes.size(); Index += 2) {
             Kept.push_back(std::move(Recording.Keyframes[Index]));
         }
@@ -70,36 +69,35 @@ void Runtime::CaptureKeyframeIfDue() {
     }
 }
 
-core::Result<void> Runtime::RestoreKeyframe(usize Index) {
-    const Impl::Keyframe& Saved = *Self->Rewind.Keyframes[Index];
-    if (core::Result<void> Restored = Self->ActiveWorld.RestoreSnapshot(Saved.World); !Restored) {
+core::Result<void> Runtime::Impl::RestoreKeyframe(usize Index) {
+    const Keyframe& Saved = *Rewind.Keyframes[Index];
+    if (core::Result<void> Restored = ActiveWorld.RestoreSnapshot(Saved.World); !Restored) {
         return Restored;
     }
-    Self->Sounds.ReleaseScene(Self->Audio);
-    Self->Sequences.Release(Self->Audio);
+    Sounds.ReleaseScene(Audio);
+    Sequences.Release(Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
         return Restored;
     }
-    Self->UiScreenChanges = {};
-    Self->Extractor.MotionHistory.Clear();
-    Self->Latch.Reset();
-    Self->Stepper.Reset();
-    Self->Pacer.Reset();
-    Self->Stats.SimTicksExecuted = Saved.SimTicksExecuted;
+    UiScreenChanges = {};
+    Extractor.MotionHistory.Clear();
+    Latch.Reset();
+    Stepper.Reset();
+    Pacer.Reset();
+    Stats.SimTicksExecuted = Saved.SimTicksExecuted;
     SetLocalPlayers(Saved.LocalPlayers);
-    if (auto* const Particles = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
-        Self->Particles.DropDrawnParticles(*Particles);
+    if (auto* const Effects = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+        Particles.DropDrawnParticles(*Effects);
     }
     // The keyframe was taken before its tick's FrameUpdate stage ran.
-    const world::FixedTime& SavedTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
-    if (!RunUndrawnFrameUpdate(Self->Stats.FramesExecuted, static_cast<f64>(SavedTick.DeltaSec))) {
+    const world::FixedTime& SavedTick = *std::as_const(ActiveWorld).TryGetResource<world::FixedTime>();
+    if (!RunUndrawnFrameUpdate(Stats.FramesExecuted, static_cast<f64>(SavedTick.DeltaSec))) {
         return core::Fail(core::ErrorCode::Internal, "the FrameUpdate stage did not run");
     }
     return {};
 }
 
-std::optional<usize> Runtime::RestoreKeyframeBefore(u64 EndTick) {
-    const Impl::RewindState& Rewind = Self->Rewind;
+std::optional<usize> Runtime::Impl::RestoreKeyframeBefore(u64 EndTick) {
     const f64 EndSec = Rewind.Recorded->Ticks.GetSimTimeSec(EndTick);
     std::optional<usize> Found;
     for (usize Index = 0; Index < Rewind.Keyframes.size() && Rewind.Keyframes[Index]->Tick <= EndTick; ++Index) {
@@ -114,22 +112,22 @@ std::optional<usize> Runtime::RestoreKeyframeBefore(u64 EndTick) {
         PLANA_LOG_WARN("Rewind replays from the scene start: a keyframe did not restore: {}", Restored.error().Message);
         return std::nullopt;
     }
-    const Impl::Keyframe& From = *Rewind.Keyframes[*Found];
+    const Keyframe& From = *Rewind.Keyframes[*Found];
     PlayRecording UntilKeyframe = *Rewind.Recorded;
     UntilKeyframe.Ticks.KeepFirst(From.Tick);
     UntilKeyframe.OtherPlayerTicks.KeepFirst(From.Tick);
     UntilKeyframe.RepeatedChanges.resize(From.RepeatedChanges);
     UntilKeyframe.UnrepeatedChanges.clear();
-    Self->Recording = Impl::InputRecordingState{
+    Recording = InputRecordingState{
         .StartPending = false,
         .Recorded = std::move(UntilKeyframe),
-        .SceneEditRecordCount = Self->SceneEdits.GetRecordCount(),
-        .HotReloadEvents = Self->Stats.HotReloadEventsApplied,
+        .SceneEditRecordCount = SceneEdits.GetRecordCount(),
+        .HotReloadEvents = Stats.HotReloadEventsApplied,
         .SimTimeSec = From.SimTimeSec,
         .Keyframes = Rewind.Keyframes,
         .KeyframeEverySec = Rewind.KeyframeEverySec,
     };
-    Self->Recording.Keyframes.resize(*Found + 1);
+    Recording.Keyframes.resize(*Found + 1);
     return Found;
 }
 
