@@ -41,7 +41,7 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
 [[nodiscard]] InputPromptImage EngineImage(KeyCode Key, std::string_view Folder, std::string_view Prefix) {
     // The file stems that scripts/content/generate_input_prompt_icons.py writes.
     const std::string Stem = WithoutPrefix(core::JsonKeyFromCppName(core::EnumName(Key)), Prefix);
-    const std::string Path = std::string(core::InputPromptImageFolder) + std::string(Folder) + "/" + Stem;
+    const std::string Path = std::string(core::InputPromptImageFolder) + std::string(Folder) + "/" + Stem + ".png";
     return InputPromptImage{
         .Key = Key,
         .Image = core::TexturePath(core::PathText{Path}),

@@ -23,7 +23,7 @@
           "parent": "material_storage"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/chest"
+          "image": "game://ui/ui_showcase/chest.jpg"
         },
         "Node": {
           "height": "1080px",
@@ -80,7 +80,7 @@
           "parent": "tag"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/items/compass"
+          "image": "game://ui/ui_showcase/items/compass.png"
         },
         "Node": {
           "height": "280px",

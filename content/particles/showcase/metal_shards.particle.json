@@ -50,7 +50,7 @@
       "render": {
         "type": "Sprite",
         "lighting": "Lit",
-        "texture": "engine://particles/textures/metal_shard"
+        "texture": "engine://particles/textures/metal_shard.png"
       },
       "spawn": {
         "burst_count": 28,
@@ -134,7 +134,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "emissive_nits": 2500.0,
-        "texture": "engine://particles/textures/sparkle_star"
+        "texture": "engine://particles/textures/sparkle_star.png"
       },
       "spawn": {
         "burst_count": 14,

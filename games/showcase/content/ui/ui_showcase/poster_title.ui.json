@@ -182,7 +182,7 @@
           "parent": "lantern_place"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/items/lantern"
+          "image": "game://ui/ui_showcase/items/lantern.png"
         },
         "Node": {
           "height": "1000px",

@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -351,7 +352,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         CookedDirectory.string(),
-        "engine://particles/textures/sparkle_star",
+        "engine://particles/textures/sparkle_star.png",
         true,
         false
     );
@@ -363,7 +364,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     const plana::core::Result<plana::cooker::ImageCookSummary> Again =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "", true, false);
     REQUIRE(Again);
-    CHECK(Again->LogicalKey == "engine://textures/sparkle_star");
+    CHECK(Again->LogicalKey == "engine://textures/sparkle_star.png");
     CHECK(Again->SkippedUpToDate);
     const plana::core::Result<plana::cooker::ImageCookSummary> NoRoot =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "textures/sparkle_star", true, false);
@@ -379,7 +380,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
@@ -403,7 +404,7 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
         plana::cooker::CookImageFile(
             (Textures / "leaf.png").string(),
             (EngineRoot / "cooked").string(),
-            "engine://particles/textures/leaf",
+            "engine://particles/textures/leaf.png",
             false,
             false
         )
@@ -430,14 +431,50 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
 
     CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
-    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf").starts_with("cooked/"));
-    for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf"}) {
+    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf.png").starts_with("cooked/"));
+    for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf.png"}) {
         const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
         CHECK(Assets.GetTexture(Texture.Get()) != nullptr);
     }
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Files that differ only in their extension cook side by side, each with its own sidecar", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    const plana::test::ScopedTemporaryDirectory Temporary("plana_same_name_test");
+    const std::filesystem::path Content = plana::test::GetContentDirectory();
+    std::filesystem::copy_file(Content / "particles/textures/leaf.png", Temporary.Path / "hero.png");
+    std::filesystem::copy_file(Content / "models/ual_mannequin/ual_mannequin.glb", Temporary.Path / "hero.glb");
+    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"unrelated_channels": true})";
+
+    const std::string Cooked = (Temporary.Path / "cooked").string();
+    REQUIRE(
+        plana::cooker::CookImageFile(
+            (Temporary.Path / "hero.png").string(),
+            Cooked,
+            "engine://hero.png",
+            true,
+            false,
+            false
+        )
+    );
+    // A model refuses the image's sidecar, so this fails if it reads that file.
+    REQUIRE(
+        plana::cooker::CookGltfFile(
+            (Temporary.Path / "hero.glb").string(),
+            Cooked,
+            {.GenerateLods = false, .GenerateMipmaps = false, .LogicalPrefix = "engine://hero.glb"}
+        )
+    );
+    const plana::core::Json Manifest = plana::test::ReadJsonFile(Temporary.Path / "cooked" / "asset_manifest.json");
+    CHECK(Manifest["assets"]["engine://hero.png"]["kind"] == "Texture");
+    CHECK(Manifest["assets"]["engine://hero.glb"]["kind"] == "Mesh");
+    CHECK(Manifest["models"].Contains("engine://hero.glb"));
 #else
     SKIP("Built without the cooker");
 #endif
@@ -451,7 +488,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
         plana::test::GetContentDirectory() / "particles" / "textures" / "sparkle_star.png",
         Source
     );
-    const std::filesystem::path Sidecar = Temporary.Path / "noise.cook.json";
+    const std::filesystem::path Sidecar = Temporary.Path / "noise.png.cook.json";
     const auto Cook = [&] {
         return plana::cooker::CookImageFile(
             Source.string(),
@@ -466,7 +503,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     const plana::core::Result<plana::cooker::ImageCookSummary> Misspelled = Cook();
     REQUIRE_FALSE(Misspelled);
     CHECK(Misspelled.error().Message.contains("unrelated_channel"));
-    CHECK(Misspelled.error().Message.contains("noise.cook.json"));
+    CHECK(Misspelled.error().Message.contains("noise.png.cook.json"));
 
     std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
     REQUIRE(Cook());
@@ -497,7 +534,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         (Temporary.Path / "cooked").string(),
-        "engine://particles/textures/sparkle_star",
+        "engine://particles/textures/sparkle_star.png",
         true,
         false,
         true
@@ -513,7 +550,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
@@ -659,7 +696,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         (Temporary.Path / "cooked").string(),
-        "engine://lights/ies/downlight",
+        "engine://lights/ies/downlight.ies",
         true,
         false
     );
@@ -677,7 +714,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
-    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight");
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight.ies");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);

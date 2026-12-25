@@ -93,14 +93,14 @@ std::vector<EditorCommand> ListMaterialCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Query, &HandleMaterialInspect>(
             "material_inspect",
-            "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
+            "Material look values in the <model file>.cook.json rule vocabulary. target = a cooked model name "
             "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
             "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
             "values, and for overridden materials the cooked values plus cook_json_rule"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleMaterialPatch>(
             "material_patch",
-            "Change a material's look live (seen next frame). fields uses the <model>.cook.json / "
+            "Change a material's look live (seen next frame). fields uses the <model file>.cook.json / "
             ".material.json keys: base_color [r,g,b(,a)], emissive_nits [r,g,b], metallic, roughness, "
             "normal_scale, occlusion_strength, alpha_mode (Opaque/Mask/Blend), alpha_cutoff, "
             "double_sided; shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/"

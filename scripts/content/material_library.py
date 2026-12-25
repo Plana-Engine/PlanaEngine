@@ -213,14 +213,14 @@ def material_of(base, variant, library_key):
             "custom_shader": "engine://shaders/CeramicTile.slang",
             "custom_params": [variant.wet, variant.dirt, variant.wear, 0.0],
         }
-    maps = f"{library_key}/{base.name}/maps"
+    maps = f"{library_key}/{base.name}/maps.glb"
     return material | {
         "custom_shader": "engine://shaders/LayeredSurface.slang",
         "metallic": 1.0,
         "albedo_texture": f"{maps}/tex_0_albedo",
         "normal_texture": f"{maps}/tex_1_normal",
         "orm_texture": f"{maps}/orm_mat_0",
-        "custom_texture": f"{library_key}/layer_noise",
+        "custom_texture": f"{library_key}/layer_noise.png",
     }
 
 
@@ -246,15 +246,15 @@ def write_library(chosen, directory, library_key):
 def cook_library(bases, cooker, compression):
     noise = LIBRARY / "layer_noise.png"
     if noise.is_file():
-        cook(cooker, noise, f"{LIBRARY_KEY}/layer_noise", *compression)
+        cook(cooker, noise, f"{LIBRARY_KEY}/layer_noise.png", *compression)
     cook(cooker, pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
     for base in bases:
         print(f"[material_library] cooking {base.name}")
         if base.scan is not None:
-            cook(cooker, LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps", *compression)
+            cook(cooker, LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps.glb", *compression)
         for variant in base.variants:
             source = LIBRARY / base.name / f"{variant.name}.material.json"
-            cook(cooker, source, f"{LIBRARY_KEY}/{base.name}/{variant.name}")
+            cook(cooker, source, f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json")
 
 
 def pick_variants(text):
@@ -288,7 +288,7 @@ def entity(name, **components):
 
 def sample(base, variant, x):
     """A wall panel, a floor slab and a shader ball, all at the scan's real size. Seen from -Z."""
-    key = f"{LIBRARY_KEY}/{base.name}/{variant.name}"
+    key = f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json"
     width, height = PANEL_M
 
     def material(u_m, v_m):
@@ -333,7 +333,8 @@ def day_lights():
         "SunAndSky",
         DirectionalLight={"color": [1.0, 0.96, 0.9], "contact_shadow_length_m": 0.15, "illuminance_lux": 94000.0,
                           "shadow_max_distance_m": 30.0, "shadow_normal_bias_m": 0.012},
-        Environment={"sky_luminance_nits": 15000.0, "sky_texture_path": "engine://skies/rural_asphalt_road_1k",
+        Environment={"sky_luminance_nits": 15000.0,
+                     "sky_texture_path": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
                      "sky_yaw_deg": 79.5},
         Transform={"rotation": [-45.44, -136.52, 0.0]},
     )]  # fmt: skip
@@ -420,7 +421,8 @@ def main():
         write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}")
         for base, variants in chosen:
             for variant in variants:
-                print(f"game://{GAME_LIBRARY}/{base.name}/{variant.name}  (uv_scale = meters / {base.tile_m})")
+                key = f"game://{GAME_LIBRARY}/{base.name}/{variant.name}.material.json"
+                print(f"{key}  (uv_scale = meters / {base.tile_m})")
         return
 
     cooker = args.cooker or default_cooker()

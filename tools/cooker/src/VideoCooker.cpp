@@ -356,7 +356,7 @@ core::Result<VideoCookSummary> CookVideoFile(
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     VideoCookSummary Summary{
         .LogicalKey =
-            Options.LogicalKey.empty() ? ("engine://videos/" + PathToUtf8(InPath.stem())) : Options.LogicalKey,
+            Options.LogicalKey.empty() ? ("engine://videos/" + PathToUtf8(InPath.filename())) : Options.LogicalKey,
     };
     if (!HasContentRoot(Summary.LogicalKey)) {
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Summary.LogicalKey));

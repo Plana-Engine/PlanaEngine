@@ -11,7 +11,7 @@ namespace plana::cooker {
 struct MaterialCookOptions {
     bool ForceRecook = false;
     // Logical asset key written to asset_manifest.json (must start with engine:// or game://).
-    // Empty defaults to "engine://materials/<stem>".
+    // Empty defaults to "engine://materials/<file name>".
     std::string LogicalKey;
 };
 

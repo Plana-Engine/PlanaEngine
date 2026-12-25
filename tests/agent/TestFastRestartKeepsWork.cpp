@@ -20,7 +20,7 @@ using Yard = test::PrefabYard;
 }  // namespace
 
 TEST_CASE("A Fast Restart keeps the unsaved material looks", "[agent][unsaved_edits][material]") {
-    constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
+    constexpr std::string_view Cloth = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     Yard Game;
     REQUIRE(Game.Open());
     Game.Do("material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});

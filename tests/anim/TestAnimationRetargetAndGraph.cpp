@@ -56,9 +56,10 @@ struct TwoRigs {
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
-        Mpfb = SpawnCharacter("MpfbRef", "engine://models/mpfb2_human");
-        Vroid = SpawnCharacter("VroidHeroineRetargeted", "engine://models/vroid_sample_a");
-        World.Get<world::MeshComponent>(Vroid).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
+        Mpfb = SpawnCharacter("MpfbRef", "engine://models/mpfb2_human/mpfb2_human.glb");
+        Vroid = SpawnCharacter("VroidHeroineRetargeted", "engine://models/vroid_sample_a/vroid_sample_a.vrm");
+        World.Get<world::MeshComponent>(Vroid).MeshAssetPath =
+            core::MeshPath("engine://models/vroid_sample_a/vroid_sample_a.vrm");
         Tick(1.0f / 60.0f);
         REQUIRE_FALSE(anim::FindModelSpaceMatrices(World, Mpfb).empty());
         REQUIRE_FALSE(anim::FindModelSpaceMatrices(World, Vroid).empty());

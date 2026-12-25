@@ -106,7 +106,7 @@
           "parent": "hero_stat"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair"
+          "image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
           "height": "4px",

@@ -16,7 +16,7 @@
           "weight_kg": 0.2
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/vintage_pocket_watch/vintage_pocket_watch/mesh_0"
+          "mesh_asset_path": "game://models/vintage_pocket_watch/vintage_pocket_watch.glb/mesh_0"
         },
         "ScanTarget": {
           "height_m": 0.023,

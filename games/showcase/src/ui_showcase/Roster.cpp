@@ -52,8 +52,8 @@ Carried CollectSorted(UpdateRosterWorld& World) {
     return Found;
 }
 
-[[nodiscard]] std::string PictureOf(std::string_view Folder, core::StringId Name) {
-    return std::format("game://ui/ui_showcase/{}/{}", Folder, Name.GetText());
+[[nodiscard]] std::string PictureOf(std::string_view Folder, core::StringId Name, std::string_view Extension) {
+    return std::format("game://ui/ui_showcase/{}/{}{}", Folder, Name.GetText(), Extension);
 }
 
 [[nodiscard]] std::string Percent(f32 Ratio) {
@@ -210,7 +210,7 @@ void DescribeLists(const Carried& Found, const RosterComponent& Roster, RosterRe
     for (const HeroComponent* Hero : Found.Heroes) {
         Shown.Heroes.push_back(
             RosterHeroItem{
-                .Portrait = PictureOf("heroes", Hero->Name),
+                .Portrait = PictureOf("heroes", Hero->Name, ".png"),
                 .NameKey = std::format("hero.{}", Hero->Name.GetText()),
                 .Current = Shown.Heroes.size() == Shown.Hero,
                 .Other = Shown.Heroes.size() != Shown.Hero,
@@ -246,7 +246,7 @@ void DescribeHero(
     Shown.QuoteKey = std::format("hero.{}.quote", Hero.Name.GetText());
     Shown.PathKey = std::format("path.{}", Hero.Path.GetText());
     Shown.ElementKey = std::format("element.{}", Hero.Element.GetText());
-    Shown.ElementSeal = PictureOf("seals", Hero.Element);
+    Shown.ElementSeal = PictureOf("seals", Hero.Element, ".png");
     Shown.Stars = StarItems(Hero.Stars);
     Shown.MaxLevel = Hero.MaxLevel;
     Shown.ExperienceFill = Percent(Shown.ExperienceShown);
@@ -280,8 +280,8 @@ void DescribeGear(const Carried& Found, const HeroComponent& Hero, RosterResourc
         Shown.Gears.push_back(
             RosterGearItem{
                 .NameKey = std::format("hero_gear.{}", Gear.Kind.GetText()),
-                .Picture = PictureOf("cards", Gear.Kind),
-                .Holder = Holder != nullptr ? PictureOf("heroes", Holder->Name) : std::string{},
+                .Picture = PictureOf("cards", Gear.Kind, ".jpg"),
+                .Holder = Holder != nullptr ? PictureOf("heroes", Holder->Name, ".png") : std::string{},
                 .Held = Holder != nullptr,
                 .Current = Shown.Gears.size() == Shown.Gear,
             }
@@ -291,7 +291,7 @@ void DescribeGear(const Carried& Found, const HeroComponent& Hero, RosterResourc
     const HeroComponent* Holder = TryHolderOf(Found, Chosen.Kind);
     Shown.GearNameKey = std::format("hero_gear.{}", Chosen.Kind.GetText());
     Shown.GearNoteKey = std::format("hero_gear.{}.note", Chosen.Kind.GetText());
-    Shown.GearPicture = PictureOf("cards", Chosen.Kind);
+    Shown.GearPicture = PictureOf("cards", Chosen.Kind, ".jpg");
     Shown.GearStatKey = std::format("stat.{}", Chosen.Stat.GetText());
     Shown.GearStat = "+" + ValueText(Chosen.Amount, Chosen.Percent);
     Shown.GearStars = StarItems(Chosen.Stars);
@@ -320,7 +320,7 @@ void DescribeSkills(const HeroComponent& Hero, RosterResource& Shown) {
             RosterSkillItem{
                 .Left = std::format("{:.1f}px", Skill.Place.x),
                 .Top = std::format("{:.1f}px", Skill.Place.y),
-                .Icon = PictureOf("icons", Skill.Icon),
+                .Icon = PictureOf("icons", Skill.Icon, ".png"),
                 .Level = std::format("{}/{}", Skill.Level, Skill.MaxLevel),
                 .Known = Skill.Level > 0,
                 .Open = IsOpen(Hero, Skill),
@@ -334,7 +334,7 @@ void DescribeSkills(const HeroComponent& Hero, RosterResource& Shown) {
     const HeroSkill& Chosen = Hero.Skills[Shown.Skill];
     Shown.SkillNameKey = std::format("skill.{}", Chosen.Name.GetText());
     Shown.SkillNoteKey = std::format("skill.{}.note", Chosen.Name.GetText());
-    Shown.SkillIcon = PictureOf("icons", Chosen.Icon);
+    Shown.SkillIcon = PictureOf("icons", Chosen.Icon, ".png");
     Shown.SkillLevel = std::format("{} / {}", Chosen.Level, Chosen.MaxLevel);
     Shown.SkillPoints = Hero.SkillPoints;
     Shown.LearnRefused = !CanLearn(Hero, Chosen);

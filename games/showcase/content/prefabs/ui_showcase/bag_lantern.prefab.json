@@ -16,7 +16,7 @@
           "weight_kg": 1.2
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/Lantern_01/Lantern_01/mesh_0"
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01.glb/mesh_0"
         },
         "ScanTarget": {
           "height_m": 0.144,
