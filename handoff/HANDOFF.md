@@ -671,3 +671,13 @@ Real branch later: new `claude/graphics-quality` from main once #1141 and #1164 
 Order there: B (44 commits), clang-tidy fixes, 20e404591, the ten commits of C, a8401a0de, 8ed99b376.
 Occlusion: four directions stay. Half resolution is as good on a still picture and cheaper, but worse while walking, with and without the
 contact shadows (whole picture 3.88 to 3.57, character 4.80 to 3.45). Depth mips can save 0.05 ms at most. Tools: `aowalk.py`, `aotime.py`.
+
+## After #1176: sun shadow maps and TAA rules (2026-12-26 02:20 KST; nothing committed yet)
+#1176 = `claude/graphics-quality` 511af1537, in the merge queue. #1168 is in main.
+TAA pass at night 0.182 ms: no wire rule 0.185, no thin highlight 0.166, no thin surface 0.173, no line memory 0.112, none 0.098.
+What each buys in motion is not compared; delete nothing before that.
+Sun prototype (`sunproto.py`, temporary shader edit): one cascade, glass traces its own sun ray in PbrLit. Day -0.25 ms, night -0.22 ms.
+One cascade without the ray: 0.90% of pixels change by day, nearly all window glass (`casc.py`). With the ray 0.25%.
+Toon rays: no clear extra gain, and the ray hits the character's own body, so toon characters have to keep reading the maps.
+A real version needs a second transparent shader for ray query devices, also for custom surfaces and cooked shaders, and four maps elsewhere.
+Main checkout: 2651 cooked files of schema 1; main reads 2 since #1148, #1176 makes it 3. Cook only after pull and build (release, debug).
