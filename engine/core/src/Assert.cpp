@@ -54,28 +54,20 @@ AssertionAction ReportAssertionFailure(
         return CustomHandler(Info);
     }
 
-    if (Message.empty()) {
-        LogFormatted(
-            LogLevel::Fatal,
-            LogCategory::Core,
-            Location,
-            "Assertion failed: ({}) at {}:{}",
-            Expression,
-            Location.file_name(),
-            Location.line()
-        );
-    } else {
-        LogFormatted(
-            LogLevel::Fatal,
-            LogCategory::Core,
-            Location,
-            "Assertion failed: ({}) - {} at {}:{}",
-            Expression,
-            Message,
-            Location.file_name(),
-            Location.line()
-        );
-    }
+    const std::string_view System = GetLogContext().SystemName;
+    LogFormatted(
+        LogLevel::Fatal,
+        LogCategory::Core,
+        Location,
+        "Assertion failed{}{}: ({}){}{} at {}:{}",
+        System.empty() ? "" : " in system ",
+        System,
+        Expression,
+        Message.empty() ? "" : " - ",
+        Message,
+        Location.file_name(),
+        Location.line()
+    );
     return AssertionAction::Abort;
 }
 
