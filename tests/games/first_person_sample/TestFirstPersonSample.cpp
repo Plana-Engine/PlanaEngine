@@ -41,7 +41,7 @@
 
 namespace {
 
-[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(plana::gameplay::IGameModule& Module) {
+[[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig() {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-first-person-sample";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -50,7 +50,6 @@ namespace {
     Config.InitialScenePath = "game://scenes/first_person_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     return Config;
 }
 
@@ -87,7 +86,7 @@ public:
     SampleSession() {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
-        Initialized = Engine.Initialize(MakeSampleConfig(Module)).has_value();
+        Initialized = Engine.Initialize(MakeSampleConfig(), &Module).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Commands, "test");
@@ -465,11 +464,11 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     games::first_person_sample::FirstPersonSampleModule Module;
-    runtime::RuntimeConfig Config = MakeSampleConfig(Module);
+    runtime::RuntimeConfig Config = MakeSampleConfig();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
     const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -490,7 +489,7 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
     const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair.Get());
@@ -510,9 +509,8 @@ TEST_CASE(
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-crosshair", ScenePath, 640, 360);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the First Person Sample crosshair test");
     }
     const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
@@ -560,9 +558,8 @@ TEST_CASE(
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-editor-ui", ScenePath, 960, 540);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping First Person Sample Editor UI test");
     }
 

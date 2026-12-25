@@ -139,9 +139,8 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
     SECTION("the providing game module satisfies the requirement") {
         games::third_person_sample::ThirdPersonSampleModule Module;
         runtime::RuntimeConfig Config = test::InTestGame(MakeHeadlessSceneConfig("plana-game-module-match", ScenePath));
-        Config.GameModule = &Module;
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, &Module));
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
         CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
         CHECK(Engine.BuildCaptureMetadata()["game_module"] == "third_person_sample");

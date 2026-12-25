@@ -29,12 +29,12 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
     plana::physics::PhysicsWorld::RegisterComponents(Saved);
     REQUIRE(Saved.FindTuning("surface_materials") != nullptr);
     REQUIRE(Saved.PatchTuning("surface_materials", Json{{"ice_friction", 0.07}}));
-    REQUIRE(plana::world::SaveTuningFile(Saved, "surface_materials", Vfs, "engine://config/surfaces.json"));
+    REQUIRE(plana::world::SaveTuningFile(Saved, "surface_materials", Vfs, "engine://tuning/surfaces.json"));
 
     plana::world::World Loaded;
     plana::physics::PhysicsWorld::RegisterComponents(Loaded);
     REQUIRE(Loaded.FindTuning("surface_materials") != nullptr);
-    REQUIRE(plana::world::LoadTuningFile(Loaded, "surface_materials", Vfs, "engine://config/surfaces.json"));
+    REQUIRE(plana::world::LoadTuningFile(Loaded, "surface_materials", Vfs, "engine://tuning/surfaces.json"));
     const auto& Surfaces = Loaded.GetTuning<SurfaceMaterialsTuningParams>();
     CHECK(Surfaces.Get(SurfaceType::Ice).Friction == Catch::Approx(0.07f));
     CHECK(

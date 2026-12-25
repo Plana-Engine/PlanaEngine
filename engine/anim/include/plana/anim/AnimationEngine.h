@@ -39,7 +39,7 @@ void BlendLocalPoses(
     std::vector<JointLocalTransform>& OutBlended
 );
 
-struct AnimationLodThrottleConfig {
+struct AnimationLodThrottleParams {
     bool Enabled = false;
     f32 HalfRateDistanceM = 28.0f;
     f32 QuarterRateDistanceM = 55.0f;
@@ -200,7 +200,7 @@ public:
     [[nodiscard]] const AnimationGraphLibrary& GetAnimationGraphs() const noexcept;
 
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
-    void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
+    void SetLodThrottleParams(const AnimationLodThrottleParams& Params) noexcept;
 
     void Prepare(
         AnimationPrepareWorld TargetWorld,

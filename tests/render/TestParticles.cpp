@@ -1037,10 +1037,9 @@ public:
         Config.InitialScenePath = ScenePath;
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
-        Config.GameModule = &Module;
         Config.Window.Width = 640;
         Config.Window.Height = 360;
-        Initialized = Engine.Initialize(Config).has_value();
+        Initialized = Engine.Initialize(Config, &Module).has_value();
         if (Initialized) {
             Dispatcher.emplace(Commands, "test");
         }

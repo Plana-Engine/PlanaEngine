@@ -356,10 +356,9 @@ TEST_CASE("Rewind to the first tick keeps the state the scene was loaded with", 
     RoundModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-rewind-first-tick", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     const world::World& World = Engine.GetWorld();
     const core::StringId Second = gameplay::GameStateName(RoundState::Second);
     REQUIRE(Engine.StepFrames(5) == 5u);
