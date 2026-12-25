@@ -170,6 +170,15 @@ private:
     std::array<std::vector<core::Vec2>, 12> CheekOutlines;
 };
 
+// The small wet highlights an artist draws: a dot on the tip of the nose and a dash on the lower lip.
+[[nodiscard]] f32 FindShine(core::Vec2 Point) {
+    const auto InEllipse = [Point](core::Vec2 Middle, core::Vec2 Radius) {
+        const f32 Reach = glm::length((Point - Middle) / Radius);
+        return std::clamp((1.0f - Reach) * std::min(Radius.x, Radius.y) + 0.5f, 0.0f, 1.0f);
+    };
+    return std::max(InEllipse({0.0f, 2.0f}, {1.9f, 2.8f}), InEllipse({0.0f, AverageMouthHeight - 4.5f}, {4.5f, 1.0f}));
+}
+
 // Moves a point of the model's face to the same feature of the average face.
 class FaceFit {
 public:
@@ -265,18 +274,24 @@ core::Result<DecodedImageRgba> DrawFaceShade(const FaceShadeLandmarks& Landmarks
 
     const AverageFaceShade Shade;
     std::vector<f32> Values(Texels.Used.size(), 0.5f);
+    std::vector<f32> Shines(Texels.Used.size(), 0.0f);
     for (usize Texel = 0; Texel < Values.size(); ++Texel) {
         if (Texels.Used[Texel] != 0) {
-            const core::Degrees Limit{Shade.FindLimitDegrees(Fit.ToAverageFace(Texels.PositionsM[Texel]))};
+            const core::Vec2 Point = Fit.ToAverageFace(Texels.PositionsM[Texel]);
+            const core::Degrees Limit{Shade.FindLimitDegrees(Point)};
             Values[Texel] = 0.5f - 0.5f * std::cos(core::ToRadians(Limit).Value);
+            Shines[Texel] = FindShine(Point);
         }
     }
     PadIslands(Values, Texels.Used, MapSize);
 
     DecodedImageRgba Image{.Width = MapSize, .Height = MapSize};
     Image.PixelsRgba8.reserve(Values.size() * 4u);
-    for (const f32 Value : Values) {
-        Image.PixelsRgba8.insert(Image.PixelsRgba8.end(), {static_cast<u8>(std::lround(Value * 255.0f)), 0, 0, 255});
+    const auto ToByte = [](f32 Value) {
+        return static_cast<u8>(std::lround(Value * 255.0f));
+    };
+    for (usize Texel = 0; Texel < Values.size(); ++Texel) {
+        Image.PixelsRgba8.insert(Image.PixelsRgba8.end(), {ToByte(Values[Texel]), 0, 0, ToByte(1.0f - Shines[Texel])});
     }
     return Image;
 }

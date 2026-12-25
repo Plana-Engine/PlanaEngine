@@ -352,6 +352,7 @@ struct ToonShineParams {
     f32 FabricRimDarkeningStrength = 0.25f;
     f32 FabricFiberRatio = 0.0f;
     f32 FabricRoughnessLookBlend = 0.0f;
+    f32 SkinStrength = 0.0f;
 };
 
 struct ToonOutlineParams {

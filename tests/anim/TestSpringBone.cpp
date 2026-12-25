@@ -761,6 +761,20 @@ TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[a
         CHECK(Sheltered.MaxDeviationFromRest() < 1e-6f);
     }
 
+    SECTION("A headwind blows a chain to the back of the character whichever way it faces") {
+        asset::SpringBoneSetDescription Description{};
+        Description.Springs.push_back(MakeHairSpring(0.3f, 0.0f, 0.4f));
+        SolverHarness Harness(Description);
+        Harness.Input.Headwind = 1.0f;
+        Harness.Input.EntityWorldRotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+        for (i32 Tick = 0; Tick < 240; ++Tick) {
+            Harness.Tick();
+        }
+        const core::Vec3 Moved = Harness.JointPosition(HairDJoint) - Harness.RestPosition(HairDJoint);
+        CHECK(glm::dot(Moved, core::Axis::Forward) < -0.03f);
+        CHECK(std::abs(Moved.x) < 1e-4f);
+    }
+
     SECTION("Wind field is a pure function of simulation time and position") {
         anim::SpringBoneWindParams Wind{};
         Wind.Direction = core::Vec3{2.0f, 0.0f, 0.0f};

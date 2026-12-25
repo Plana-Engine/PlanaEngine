@@ -43,6 +43,12 @@ constexpr plana::cooker::FaceShadeLandmarks Landmarks{
     return std::acos(1.0f - 2.0f * Value) * 180.0f / std::numbers::pi_v<f32>;
 }
 
+[[nodiscard]] f32 ReadShine(const plana::cooker::DecodedImageRgba& Map, f32 X, f32 Y) {
+    const auto Column = static_cast<usize>((X / HalfWidthM * 0.5f + 0.5f) * static_cast<f32>(Map.Width));
+    const auto Row = static_cast<usize>((HighM - Y) / (HighM - LowM) * static_cast<f32>(Map.Height));
+    return 1.0f - static_cast<f32>(Map.PixelsRgba8[(Row * Map.Width + Column) * 4u + 3u]) / 255.0f;
+}
+
 }  // namespace
 
 TEST_CASE("The drawn face shade closes over the face as the light goes round to its left", "[cooker]") {
@@ -62,6 +68,17 @@ TEST_CASE("The drawn face shade closes over the face as the light goes round to 
     const f32 BesideNose = ReadLimitDegrees(*Map, 0.012f, 1.085f);
     CHECK(UnderFarEye > 85.0f);
     CHECK(BesideNose < 75.0f);
+}
+
+TEST_CASE("The face shade marks the shine on the tip of the nose and on the lower lip", "[cooker]") {
+    const plana::core::Result<plana::cooker::DecodedImageRgba> Map =
+        plana::cooker::DrawFaceShade(Landmarks, MakeFace());
+    REQUIRE(Map);
+
+    CHECK(ReadShine(*Map, 0.0f, Landmarks.NoseTipHeightM + 0.003f) > 0.9f);
+    CHECK(ReadShine(*Map, 0.0f, Landmarks.MouthHeightM - 0.0045f) > 0.9f);
+    CHECK(ReadShine(*Map, 0.0f, Landmarks.MouthHeightM) == 0.0f);
+    CHECK(ReadShine(*Map, 0.03f, Landmarks.NoseTipHeightM) == 0.0f);
 }
 
 TEST_CASE("The face shade names what is wrong with a face it cannot draw on", "[cooker]") {

@@ -47,7 +47,7 @@ using FilmToonStageWorld = gameplay::GameWorld<
     world::Writes<ToonStageComponent, world::TransformComponent, world::ProjectionComponent>>;
 using ExpressToonStageWorld = gameplay::GameWorld<
     world::Reads<ToonStageResource, ToonStageComponent, world::FixedTime>,
-    world::Writes<anim::ExpressionComponent, anim::AnimationGraphPlayerComponent>>;
+    world::Writes<anim::ExpressionComponent, anim::AnimationGraphPlayerComponent, anim::SpringBoneComponent>>;
 
 template <typename ChoiceType>
 [[nodiscard]] std::vector<ToonChoiceItem> DescribeChoices(
@@ -220,9 +220,13 @@ void ExpressToonStage(ExpressToonStageWorld& World) {
     if (Shown.Mood >= Stage.Moods.size() || Shown.Pose >= Stage.Poses.size()) {
         return;
     }
-    World.Get<anim::AnimationGraphPlayerComponent>(Character).CustomStateName = Stage.Poses[Shown.Pose].Name;
+    const ToonPose& Pose = Stage.Poses[Shown.Pose];
+    World.Get<anim::AnimationGraphPlayerComponent>(Character).CustomStateName = Pose.Name;
     const ToonMood& Mood = Stage.Moods[Shown.Mood];
     const f32 Ratio = 1.0f - std::exp(-Stage.FollowPerSec * World.GetResource<world::FixedTime>().DeltaSec);
+    if (anim::SpringBoneComponent* Spring = World.TryGet<anim::SpringBoneComponent>(Character)) {
+        Spring->Headwind += (Pose.Headwind - Spring->Headwind) * Ratio;
+    }
     anim::ExpressionComponent& Expression = World.Get<anim::ExpressionComponent>(Character);
     Expression.PupilScale += (Mood.PupilScale - Expression.PupilScale) * Ratio;
     Expression.EyeCatchlightStrength += (Mood.EyeCatchlightStrength - Expression.EyeCatchlightStrength) * Ratio;
@@ -279,6 +283,8 @@ const core::TypeDescriptor& ToonPose::DescribeType() {
         core::TypeBuilder<ToonPose>("Toon showcase: how the character stands or moves")
             .Field("Name", &ToonPose::Name)
             .Describe("The state of the character's animation graph; its text is the key toon_pose.<Name>")
+            .Field("Headwind", &ToonPose::Headwind)
+            .Describe("The air the character runs into, as in SpringBone")
             .Build();
     return Descriptor;
 }

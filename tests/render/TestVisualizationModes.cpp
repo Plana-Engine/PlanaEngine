@@ -56,7 +56,7 @@ template <typename PickType>
 TEST_CASE("Every visualization mode name maps to its own value", "[render][world][visualization]") {
     const core::FieldDescriptor& Field = VisualizationField();
     CHECK(Field.JsonKey == "visualization_mode");
-    REQUIRE(Field.EnumOptions.size() == 22u);
+    REQUIRE(Field.EnumOptions.size() == 23u);
     i64 ExpectedValue = 0;
     for (const core::EnumEntry& Option : Field.EnumOptions) {
         CHECK(Option.Value == ExpectedValue);

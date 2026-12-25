@@ -485,6 +485,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float NoseLineMask = 0.0;
     float CheekBlushMask = 0.0;
+    float FaceShineMask = 0.0;
     if (Role == PartRoleFace && HasFaceFrame && Material.FaceSdfBindlessIndex != 0xFFFFFFFFu) {
         float3 FaceUp = normalize(cross(FaceRight, FaceForward));
         float3 Lh = S.L - FaceUp * dot(S.L, FaceUp);
@@ -509,11 +510,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
         }
+        const float4 FaceFeatures =
+            BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
+                .SampleLevel(S.Uv0, 0.0);
+        const float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
+        FaceShineMask = (1.0 - FaceFeatures.a) * NoseViewGate;
         if ((Material.ToonFlags & ToonFlagFaceFeatureMap) != 0u) {
-            float4 FaceFeatures =
-                BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
-                    .SampleLevel(S.Uv0, 0.0);
-            float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
             NoseLineMask = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.GetFaceNoseLineStrength());
             CheekBlushMask = saturate(FaceFeatures.b);
         }
@@ -659,7 +661,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                         .rgb,
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
-            Diffuse += Reflected * Reflected * Fresnel * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
+            const float DrawnShine =
+                0.12 * smoothstep(0.42, 0.52, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
+            Diffuse += (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
         }
     }
 
@@ -683,7 +687,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Specular = float3(1.0, 1.0, 1.0) *
                        (Catchlight * Globals.ToonEyeParams.y * (1.0 - Globals.GetEyeLayersBlend()));
         }
-    } else if (Role != PartRoleFace && Role != PartRoleSkin && Role != PartRoleBrow) {
+    } else if (Role == PartRoleFace || Role == PartRoleSkin) {
+        const float BodyShine = Role == PartRoleSkin ? smoothstep(0.3, 0.75, pow(saturate(dot(N, H)), 40.0)) * 0.6 : 0.0;
+        const float Shine = Globals.ToonSkinShineStrength * max(BodyShine, FaceShineMask) * lerp(0.3, 1.0, RampLit);
+        Specular = float3(Shine, Shine, Shine);
+    } else if (Role != PartRoleBrow) {
         float NdotV = max(dot(N, S.V), 1e-4);
         float ClampedNdotL = saturate(NdotL);
         float NdotH = saturate(dot(N, H));
@@ -730,7 +738,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float ViewNLength = length(ViewN.xy);
         if (ViewNLength > 1e-3) {
             float2 Direction = float2(ViewN.x, -ViewN.y) / ViewNLength;
-            float RimWidthScale = Control.SpecularAndRimMask;
+            const float BackLit = saturate(dot(S.L, -S.V));
+            const float BackLitSquared = BackLit * BackLit;
+            float RimWidthScale = Control.SpecularAndRimMask * (1.0 + BackLitSquared);
             float2 Offset =
                 Direction * (Globals.ToonRimParams.x * RimWidthScale) * DistanceScale * InverseViewport;
             float SceneDepth = SampleToonSceneViewDepth(Globals, ScreenUv + Offset);
@@ -744,15 +754,16 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float3 ViewL = mul(Globals.CameraRelativeView, float4(S.L, 0.0)).xyz;
             float2 ScreenL = float2(ViewL.x, -ViewL.y);
             float ScreenLLength = length(ScreenL);
-            float BackLit = saturate(dot(S.L, -S.V));
             float Facing =
                 smoothstep(-0.1 - 0.7 * BackLit, 0.5, dot(Direction, ScreenL / max(ScreenLLength, 1e-4)));
             float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.ToonLightLimitParams.y);
-            Rim = Globals.ToonRimColorAndStrength.rgb *
-                  lerp(S.BaseColor, ToonHighlightTint(S.BaseColor), 0.5) *
-                  (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
+            // At a grazing angle a surface mirrors the light instead of taking its own color, so with the light behind,
+            // black cloth gets as bright an edge as pale skin.
             const float SurfacePeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
-            Rim *= lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
+            const float3 SurfaceTint = lerp(S.BaseColor, ToonHighlightTint(S.BaseColor), 0.5) *
+                lerp(Globals.GetRimBlackSurfaceScale(), 1.0, smoothstep(0.02, 0.25, SurfacePeak));
+            Rim = Globals.ToonRimColorAndStrength.rgb * lerp(SurfaceTint, float3(1.0, 1.0, 1.0), BackLitSquared) *
+                  ((1.0 + BackLitSquared) * Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
 
             float DarkRim =
                 saturate(RimMask * (1.0 - RampLit) * (1.0 - Facing * 0.7) * Globals.ToonLightLimitParams.w *

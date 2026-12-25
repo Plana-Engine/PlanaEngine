@@ -155,6 +155,7 @@ struct SpringBoneStepInput {
     f32 EntityUniformScale = 1.0f;
 
     f32 WindScale = 1.0f;
+    f32 Headwind = 0.0f;
     f32 StiffnessScale = 1.0f;
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;

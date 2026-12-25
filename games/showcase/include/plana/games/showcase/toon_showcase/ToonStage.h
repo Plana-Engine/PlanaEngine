@@ -56,6 +56,7 @@ struct ToonMood {
 
 struct ToonPose {
     core::StringId Name;
+    f32 Headwind = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -380,6 +380,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
                     .EntityWorldRotation = Item.EntityWorldRotation,
                     .EntityUniformScale = Item.EntityWorldScale.y,
                     .WindScale = SafeScale(Spring.WindScale),
+                    .Headwind = std::isfinite(Spring.Headwind) ? Spring.Headwind : 0.0f,
                     .StiffnessScale = std::max(0.0f, SafeScale(Spring.StiffnessScale)),
                     .GravityScale = SafeScale(Spring.GravityScale),
                     .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),

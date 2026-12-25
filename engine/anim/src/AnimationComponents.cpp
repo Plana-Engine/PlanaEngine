@@ -292,6 +292,8 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
             .Describe("Simulate the cooked avatar spring bone chains for this entity")
             .Field("WindScale", &SpringBoneComponent::WindScale)
             .Describe("Multiplier on the global springbone wind field force")
+            .Field("Headwind", &SpringBoneComponent::Headwind)
+            .Describe("Push of the air on the front of the character, for one that runs on the spot; 0.4 is a run")
             .Field("StiffnessScale", &SpringBoneComponent::StiffnessScale)
             .Describe("Multiplier on per-joint stiffness toward the animated rest direction")
             .Field("GravityScale", &SpringBoneComponent::GravityScale)

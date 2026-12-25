@@ -32,10 +32,10 @@
             {
               "name": "day",
               "color": [1, 0.96, 0.9],
-              "ev100": 14.7,
-              "height": 42,
+              "ev100": 14.9,
+              "height": 34,
               "illuminance_lux": 90000,
-              "side": -32,
+              "side": -62,
               "sky_luminance_nits": 26000,
               "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day",
               "sky_yaw": 0
@@ -44,9 +44,9 @@
               "name": "sunset",
               "color": [1, 0.72, 0.5],
               "ev100": 11.4,
-              "height": 16,
+              "height": 26,
               "illuminance_lux": 9000,
-              "side": 72,
+              "side": 60,
               "sky_luminance_nits": 2200,
               "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset",
               "sky_yaw": 130
@@ -95,16 +95,20 @@
           ],
           "poses": [
             {
-              "name": "hand_on_hip"
+              "name": "hand_on_hip",
+              "headwind": 0.05
             },
             {
-              "name": "relaxed"
+              "name": "relaxed",
+              "headwind": 0.05
             },
             {
-              "name": "walk"
+              "name": "walk",
+              "headwind": 0.1
             },
             {
-              "name": "run"
+              "name": "run",
+              "headwind": 0.42
             }
           ],
           "views": [

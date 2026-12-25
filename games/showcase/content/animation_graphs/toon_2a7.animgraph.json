@@ -23,12 +23,12 @@
       "looping": true
     },
     "run": {
-      "clip": "engine://models/mpfb2_human/anim_RunFwd",
+      "clip": "game://models/toon_2a7/toon_2a7/anim_Run",
       "enter_half_life_sec": 0.12,
       "looping": true
     },
     "walk": {
-      "clip": "engine://models/mpfb2_human/anim_WalkFwd",
+      "clip": "game://models/toon_2a7/toon_2a7/anim_Walk",
       "enter_half_life_sec": 0.12,
       "looping": true
     }
