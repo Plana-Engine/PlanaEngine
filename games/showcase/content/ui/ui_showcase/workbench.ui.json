@@ -21,7 +21,7 @@
           "parent": "workbench"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/scrim_left"
+          "image": "game://ui/ui_showcase/scrim_left.png"
         },
         "Node": {
           "height": "100%",
@@ -252,7 +252,7 @@
           "parent": "scrap"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap"
+          "image": "game://ui/ui_showcase/icons/scrap.png"
         },
         "Node": {
           "height": "42px",
@@ -446,7 +446,7 @@
           "parent": "ring"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/disc_dark"
+          "image": "game://ui/ui_showcase/disc_dark.png"
         },
         "Node": {
           "height": "92px",
@@ -464,7 +464,7 @@
           "parent": "ring"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring"
+          "image": "game://ui/ui_showcase/ring.png"
         },
         "Node": {
           "height": "84px",
@@ -485,7 +485,7 @@
           "parent": "ring"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/ring"
+          "image": "game://ui/ui_showcase/ring.png"
         },
         "Node": {
           "height": "84px",
@@ -586,7 +586,7 @@
           "parent": "hold_cost"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/scrap"
+          "image": "game://ui/ui_showcase/icons/scrap.png"
         },
         "Node": {
           "height": "28px",
@@ -650,7 +650,7 @@
           "parent": "done"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/check"
+          "image": "game://ui/ui_showcase/icons/check.png"
         },
         "Node": {
           "height": "36px",

@@ -465,7 +465,7 @@ TEST_CASE("A glTF cook fails when a texture its sidecar names is missing", "[coo
         R"("materials": [{"name": "Face"}],)"
     );
     WriteFile(
-        Temporary.Path / "triangle.cook.json",
+        Temporary.Path / "triangle.gltf.cook.json",
         R"({"materials": [{"match": "Face", "face_sdf": "face_sfd.png"}]})"
     );
     const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
@@ -496,15 +496,15 @@ TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it c
     CHECK(Cooked->AnimationsCooked == 0u);
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 0}])");
-    WriteFile(Temporary.Path / "triangle.cook.json", "{}");
+    WriteFile(Temporary.Path / "triangle.gltf.cook.json", "{}");
     const core::Result<cooker::GltfCookSummary> NothingToDraw = cooker::CookGltfFile(Source, Out, Options);
     REQUIRE(NothingToDraw);
     CHECK(NothingToDraw->MeshesCooked == 0u);
 
     WriteTriangleGltf(Temporary.Path);
-    WriteFile(Temporary.Path / "triangle.cook.json", "{ not json");
+    WriteFile(Temporary.Path / "triangle.gltf.cook.json", "{ not json");
     CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "Invalid cook sidecar");
-    std::filesystem::remove(Temporary.Path / "triangle.cook.json");
+    std::filesystem::remove(Temporary.Path / "triangle.gltf.cook.json");
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1}])", "", 7u);
     CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");

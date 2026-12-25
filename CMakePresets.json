@@ -218,7 +218,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "timeout": 1200
+        "timeout": 600
       }
     },
     {
@@ -228,7 +228,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "timeout": 1200
+        "timeout": 600
       }
     },
     {
@@ -284,7 +284,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "timeout": 1200
+        "timeout": 600
       }
     },
     {
@@ -294,7 +294,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "timeout": 1200
+        "timeout": 600
       }
     }
   ],

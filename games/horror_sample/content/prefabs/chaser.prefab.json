@@ -25,15 +25,15 @@
           "reach_m": 2.5
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "Perception": {
           "eye_height_m": 1.6,
           "hearing_threshold_fraction": 0.1
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         }
       }
     }

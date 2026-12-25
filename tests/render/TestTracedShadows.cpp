@@ -36,7 +36,7 @@ constexpr const char* GlossyMaterial = "engine://test/glossy";
     Plate.MeshKind = render::RenderMeshKind::Box;
     Plate.UseBindlessChecker = false;
     Plate.WaitForAssetLoad = true;
-    Plate.MaterialOverridePath = Material;
+    Plate.MaterialOverridePath = core::StringId::FromText(Material);
     Plate.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
     Plate.Scale = Size;
     return Plate;
@@ -373,7 +373,7 @@ TEST_CASE("A blocked panel leaves neither its colour nor its highlight", "[rende
     // The red panel is mirrored into the camera and has a plate in its way; the blue one lights the floor from the
     // side.
     render::RenderScene Blocked = MakePanelScene();
-    Blocked.Objects.front().MaterialOverridePath = Floor;
+    Blocked.Objects.front().MaterialOverridePath = core::StringId::FromText(Floor);
     Blocked.LocalLights = {
         MakePanel({6.0f, 4.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 0.0f, 12.0f}),
         MakePanel({0.0f, 4.0f, 0.0f}, {0.3f, 0.3f}, {12.0f, 0.0f, 0.0f}),

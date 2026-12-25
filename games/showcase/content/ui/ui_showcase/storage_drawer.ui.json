@@ -156,7 +156,7 @@
     "count": 3,
     "filled": true,
     "payload": "0",
-    "picture": "game://ui/ui_showcase/items/compass",
+    "picture": "game://ui/ui_showcase/items/compass.png",
     "selected": true,
     "several": true
   }

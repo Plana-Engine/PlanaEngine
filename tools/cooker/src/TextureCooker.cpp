@@ -19,6 +19,7 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
 #include "plana/core/SrgbTransfer.h"
+#include "plana/core/Thread.h"
 
 namespace plana::cooker {
 
@@ -145,11 +146,11 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
     std::vector<std::jthread> Bands;
     for (u32 First = RowsPerBand; First < Next.Height; First += RowsPerBand) {
         const u32 End = std::min(First + RowsPerBand, Next.Height);
-        Bands.emplace_back([&AverageRow, First, End] {
+        Bands.push_back(core::StartThread([&AverageRow, First, End] {
             for (u32 Y = First; Y < End; ++Y) {
                 AverageRow(Y);
             }
-        });
+        }));
     }
     for (u32 Y = 0; Y < std::min(RowsPerBand, Next.Height); ++Y) {
         AverageRow(Y);
@@ -506,8 +507,8 @@ core::Result<CookedTexture> CookTextureFromBytes(
 
 namespace {
 
-[[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(std::filesystem::path ImagePath) {
-    const std::filesystem::path SidecarPath = ImagePath.replace_extension(".cook.json");
+[[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(const std::filesystem::path& ImagePath) {
+    const std::filesystem::path SidecarPath = SidecarPathOf(ImagePath);
     std::error_code Ec;
     if (!std::filesystem::exists(SidecarPath, Ec)) {
         return TextureSemantic::BaseColorSrgb;
@@ -581,7 +582,7 @@ core::Result<ImageCookSummary> CookImageFile(
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }
     Summary.LogicalKey =
-        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
+        LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.filename())) : std::string(LogicalKey);
     Summary.Width = Cooked->Header.Width;
     Summary.Height = Cooked->Header.Height;
     const core::Result<CookedFile> Written = WriteCookedAsset(

@@ -52,7 +52,7 @@ jobs:
       actions: write # cancels the run of a draft pull request
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      review_movies: ${{ steps.filter.outputs.review_movies }}
+      motion_changed: ${{ steps.filter.outputs.motion_changed }}
       windows: ${{ steps.jobs.outputs.windows }}
       linux: ${{ steps.jobs.outputs.linux }}
       windows_compiles: ${{ steps.jobs.outputs.windows_compiles }}
@@ -99,12 +99,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           code=true
-          # Review movies (tests tagged [review_movie], ARCHITECTURE 3.7 Offline Movie Output) take minutes on
-          # Lavapipe: the merge queue renders them for pull requests that touch animation or the movie output, and
-          # manual runs always do.
-          review_movies=false
+          # The motion quality of every setup and the review frames take minutes on Lavapipe: the merge queue runs
+          # them for pull requests that touch animation or the movie output, and manual runs always do.
+          motion_changed=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            review_movies=true
+            motion_changed=true
           fi
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
             if changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
@@ -117,16 +116,16 @@ jobs:
               motion_paths='^engine/anim/|^games/third_person_sample/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/content/(author_|retarget_|generate_ual_|generate_mpfb2_)|^scripts/capture/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               # Only this entry's own changes, not those of the entries ahead of it.
               if [ "$EVENT_NAME" = "merge_group" ] && git diff --name-only HEAD^1 HEAD | grep -E "$motion_paths" > /dev/null; then
-                review_movies=true
+                motion_changed=true
               fi
             else
               echo "::warning::git diff failed; running the full build."
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "review_movies=$review_movies" >> "$GITHUB_OUTPUT"
+          echo "motion_changed=$motion_changed" >> "$GITHUB_OUTPUT"
           echo "Run C++ build and tests: $code"
-          echo "Render review movies: $review_movies"
+          echo "Measure every motion setup and draw the review frames: $motion_changed"
 
   # Formatting, the repository checks (cmake/Check*.cmake, which read the documents too) and the copy-paste report.
   lint:
@@ -188,8 +187,8 @@ jobs:
     needs: [changes, windows-compile]
     if: ${{ !cancelled() && !failure() && needs.changes.outputs.code != 'false' && needs.changes.outputs.windows != '' }}
     runs-on: windows-latest
-    # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
-    # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
+    # A hung test fails at its CTest timeout (CMakePresets.json); this catches anything else that hangs, well above a
+    # cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
     timeout-minutes: 180
     permissions:
       contents: read
@@ -377,7 +376,7 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS") } else { @() }
+          $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS", '--timeout', '1200') } else { @() }
           ctest --preset $env:PRESET @part
           exit $LASTEXITCODE
 
@@ -744,14 +743,17 @@ jobs:
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
 
-      # What the test shards need to run this build: everything but the objects and libraries that went into it.
+      # What the test shards need to run this build: everything but the objects and libraries that went into it, and but
+      # the build's copies of the games' cooked content, which the shards make again.
       - name: Pack the build
         if: matrix.name == 'build'
         env:
           PRESET: ${{ matrix.preset }}
         run: |
           mapfile -t cooked < <(find content games tests -type d -name cooked)
-          tar --exclude='*.o' --exclude='*.a' --use-compress-program='zstd -T0 -3' \
+          # --long finds what the game executables, 700 MB each, have in common.
+          tar --exclude='*.o' --exclude='*.a' --exclude="build/$PRESET/bin/games/*/content/cooked" \
+            --use-compress-program='zstd -T0 -3 --long=30' \
             -cf "$RUNNER_TEMP/$PRESET.tar.zst" "build/$PRESET" "${cooked[@]}"
           ls -lh "$RUNNER_TEMP/$PRESET.tar.zst"
 
@@ -810,6 +812,41 @@ jobs:
           path: scratch/playtests/
           if-no-files-found: ignore
           retention-days: 30
+
+      # Films of a character's motion for people to look at (tests tagged [review_movie]), up to 10 minutes each, so they
+      # get a longer limit than CMakePresets.json gives. The MP4s are side by side (left = blend space "default",
+      # right = "motion_matching") at normal and half speed. The log also carries each as base64 lines (REVIEW_MOVIE64
+      # <name> <chunk>) for machines that cannot download artifacts.
+      - name: Render the review movies
+        if: matrix.name == 'shipping games'
+        env:
+          PLANA_REQUIRE_GPU: '1'
+          PLANA_REVIEW_MOVIE_DIR: ${{ github.workspace }}/scratch/review-movies
+        run: |
+          ctest --preset "${{ matrix.preset }}" --no-tests=error -L '^review_movie$' -j 3 --timeout 1200
+          movies="$PLANA_REVIEW_MOVIE_DIR/motion"
+          out=scratch/review-movies-mp4
+          mkdir -p "$out"
+          encode() { python3 -B scripts/capture/encode_movie.py "$movies/default" "$movies/$1" --crf 23 "${@:3}" --output "$out/$2.mp4"; }
+          encode motion_matching motion_compare
+          encode motion_matching motion_compare_half_speed --speed 0.5
+          encode hybrid_o3de motion_hybrid_compare
+          for movie in "$out"/*.mp4; do
+            name=$(basename "$movie")
+            echo "::group::base64 $name"
+            base64 -w 60000 "$movie" | sed "s/^/REVIEW_MOVIE64 $name /"
+            echo "::endgroup::"
+          done
+
+      - name: Upload review movies
+        if: matrix.name == 'shipping games'
+        uses: actions/upload-artifact@v7
+        with:
+          name: review-movies
+          overwrite: true # a re-run of the job replaces its first attempt's upload
+          path: scratch/review-movies-mp4/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build this shard's objects
         if: env.OBJECT_SHARD != ''
@@ -918,8 +955,7 @@ jobs:
 
   # The headless-debug tests, dealt to the shards by CTest number: `tests 1/6` runs tests 1, 7, 13, ..., `tests 2/6` runs
   # 2, 8, 14, .... Lavapipe draws on the runner's 4 CPU cores, so one runner took half an hour for all of them. Tests
-  # tagged [slow] are dealt in turn, so that no shard gets several of them, and those tagged [review_movie] all run in
-  # `tests 1/6`, which encodes their frames.
+  # tagged [slow] are dealt in turn, so that no shard gets several of them.
   linux-debug-tests:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: [changes, linux-debug-build]
@@ -939,14 +975,13 @@ jobs:
       PLANA_REQUIRE_GPU: '1'
       # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-debug' && format('{0}/scratch/test-images', github.workspace) || '' }}
-      # Review movies (tests tagged [review_movie]) and review frames are rendered here when `changes` asks for them;
-      # encoded and uploaded below.
-      PLANA_REVIEW_MOVIE_DIR: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.review_movies == 'true' && format('{0}/scratch/review-movies', github.workspace) || '' }}
+      # Pictures for people to look at (tests/support/TestGpu.h IsReviewRequested), uploaded with the test images.
+      PLANA_REVIEW_FRAMES: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.motion_changed == 'true' && '1' || '' }}
       # Motion quality of the motion matching setups (tests/games/third_person_sample/TestMotionQuality.cpp) takes
-      # minutes: measured on the same pull requests as the review movies (animation, character tuning, motion capture),
+      # minutes: measured on the same pull requests as the review frames (animation, character tuning, motion capture),
       # in the Linux debug tests. The sanitizer builds run it 7 to 9 times slower (12 to 17 more minutes on
       # the longest job) and find nothing the blend space setup, run there every time, does not.
-      PLANA_MOTION_MATCHING_QUALITY: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.review_movies == 'true' && '1' || '' }}
+      PLANA_MOTION_MATCHING_QUALITY: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.motion_changed == 'true' && '1' || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt). A test that draws takes 4 to 7.5 GB with
       # ThreadSanitizer: four at once used up the runner's 16 GB, which shut the runner down.
       CTEST_PARALLEL_LEVEL: ${{ matrix.preset == 'headless-sanitize-thread' && '2' || '4' }}
@@ -971,14 +1006,14 @@ jobs:
           TEST_SHARD: ${{ matrix.test_shard }}
           SHARDS: ${{ matrix.shards }}
         run: |
-          tar -xf "$RUNNER_TEMP/$PRESET.tar.zst"
+          tar --use-compress-program='zstd -d --long=30' -xf "$RUNNER_TEMP/$PRESET.tar.zst"
+          for cooked in games/*/content/cooked; do
+            cp -al "$cooked" "build/$PRESET/bin/$cooked"
+          done
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
-            numbers -LE '^(slow|review_movie)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
-            numbers -L '^slow$' -LE '^review_movie$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
-            if [ "$TEST_SHARD" = 1 ]; then
-              numbers -L '^review_movie$'
-            fi
+            numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+            numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
           } | paste -sd, -)
           if [ -z "$mine" ]; then
             echo "::error::The downloaded build lists no tests for this shard."
@@ -1027,43 +1062,6 @@ jobs:
             echo "::endgroup::"
           done
 
-      # MP4s of the review movies: side by side (left = blend space "default", right = "motion_matching") at normal
-      # and half speed. The log also carries each MP4 as base64 lines (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
-      - name: Encode review movies
-        id: review-movies
-        if: ${{ !cancelled() && matrix.test_shard == 1 && env.PLANA_REVIEW_MOVIE_DIR != '' }}
-        run: |
-          root="$PLANA_REVIEW_MOVIE_DIR"
-          if [ ! -d "$root" ]; then
-            echo "No review movies were rendered."
-            exit 0
-          fi
-          out="$GITHUB_WORKSPACE/scratch/review-movies-mp4"
-          mkdir -p "$out"
-          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/motion_matching/movie.json" ]; then
-            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --output "$out/motion_compare.mp4"
-            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/motion_matching" --crf 23 --speed 0.5 --output "$out/motion_compare_half_speed.mp4"
-          fi
-          if [ -f "$root/motion/default/movie.json" ] && [ -f "$root/motion/hybrid_o3de/movie.json" ]; then
-            python3 -B scripts/capture/encode_movie.py "$root/motion/default" "$root/motion/hybrid_o3de" --crf 23 --output "$out/motion_hybrid_compare.mp4"
-          fi
-          ls -la "$out"
-          for movie in "$out"/*.mp4; do
-            name=$(basename "$movie")
-            echo "::group::base64 $name"
-            base64 -w 60000 "$movie" | sed "s/^/REVIEW_MOVIE64 $name /"
-            echo "::endgroup::"
-          done
-
-      - name: Upload review movies
-        if: ${{ !cancelled() && steps.review-movies.conclusion == 'success' && matrix.test_shard == 1 && env.PLANA_REVIEW_MOVIE_DIR != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: review-movies
-          path: scratch/review-movies-mp4/
-          if-no-files-found: ignore
-          retention-days: 7
-
       - *stop-queue-run
 
   # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a pull
@@ -1076,6 +1074,9 @@ jobs:
     if: ${{ !cancelled() && needs.linux-debug-tests.result == 'success' && (github.event_name == 'merge_group' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # slow_tests.py reads the test logs
     steps:
       # HEAD^1, the base the check compares against, is the queue entry ahead or main.
       - *linux-checkout
@@ -1100,6 +1101,14 @@ jobs:
             exit 1
           fi
           bash scripts/ci/coverage.sh report scratch/coverage/report "$BASE" "${counts[@]}"
+
+      # Warns, and never fails, when a test this change adds takes over 30 s.
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event_name == 'merge_group' && '--base=HEAD^1' || '' }}
+        run: python3 -B scripts/ci/slow_tests.py "$GITHUB_RUN_ID" ${BASE:+"$BASE"}
 
       - name: Upload engine coverage numbers
         if: ${{ !cancelled() && github.event_name == 'schedule' }}

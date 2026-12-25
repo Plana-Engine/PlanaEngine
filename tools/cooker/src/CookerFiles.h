@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -22,14 +23,19 @@ using platform::PathToUtf8;
 using platform::Utf8ToPath;
 using platform::WriteFileAtomic;
 
+inline constexpr std::array<std::string_view, 4> ModelExtensions{".gltf", ".glb", ".vrm", ".fbx"};
+
 [[nodiscard]] bool HasContentRoot(std::string_view Key) noexcept;
 
 [[nodiscard]] std::string MissingContentRootError(std::string_view Key);
 
-// Logical key prefix of a cooked model: Requested with trailing '/' removed, or "engine://models/<file stem>" when
+// Logical key prefix of a cooked model: Requested with trailing '/' removed, or "engine://models/<file name>" when
 // Requested is empty. The glTF cooker names the model's assets with it and the VMD cooker
 // finds the model's meshes with it, so both must resolve it the same way.
 [[nodiscard]] std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath);
+
+// <file>.cook.json beside a model or an image: what its cook needs that the file does not say.
+[[nodiscard]] std::filesystem::path SidecarPathOf(std::filesystem::path Source);
 
 [[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
 

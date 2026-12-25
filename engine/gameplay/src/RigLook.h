@@ -45,25 +45,25 @@ template <typename WorldView>
                                                                                  : FindFollowedEntity(World, Rig);
 }
 
-struct SpringArm {
-    f32 LengthM = 0.0f;
-    bool HitsWall = false;
-};
+[[nodiscard]] inline core::Vec3 ShoulderOffsetM(const ThirdPersonCameraComponent& Rig, const RigLook& Look) noexcept {
+    return (Look.HorizontalRight() * Rig.ShoulderOffsetM.x) + (core::Axis::Up * Rig.ShoulderOffsetM.y);
+}
 
-// The arm from the pivot back to the camera, shortened where a wall is in the way.
-[[nodiscard]] inline SpringArm FitArmToWalls(
+// How much of MoveM the camera can go from From before a wall stops it: 1 = all of it.
+[[nodiscard]] inline f32 FreeFraction(
     const physics::PhysicsWorld& Physics,
     const ThirdPersonCameraComponent& Rig,
-    const core::WorldPosition64& Pivot,
-    const core::Vec3& LookForward,
+    const core::WorldPosition64& From,
+    const core::Vec3& MoveM,
     std::array<world::EntityId, 2> Ignored
 ) {
-    if (!Physics.IsInitialized()) {
-        return SpringArm{.LengthM = Rig.ArmLengthM};
+    const f32 DistanceM = glm::length(MoveM);
+    if (!Physics.IsInitialized() || DistanceM <= 0.0f) {
+        return 1.0f;
     }
     const physics::SweepHit Wall = Physics.SweepSphereClosest({
-        .Start = Pivot,
-        .End = Pivot.Translated(-LookForward * Rig.ArmLengthM),
+        .Start = From,
+        .End = From.Translated(MoveM),
         .Radius = Rig.ProbeSphereRadiusM,
         .Filter = {
             .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
@@ -72,11 +72,36 @@ struct SpringArm {
         },
     });
     if (!Wall.Hit) {
-        return SpringArm{.LengthM = Rig.ArmLengthM};
+        return 1.0f;
     }
     constexpr f32 WallMarginM = 0.04f;
-    const f32 FreeM = (static_cast<f32>(Wall.Fraction) * Rig.ArmLengthM) - WallMarginM;
-    return SpringArm{.LengthM = std::max(Rig.MinWallClearanceDistanceM, FreeM), .HitsWall = true};
+    return std::max(0.0f, static_cast<f32>(Wall.Fraction) - (WallMarginM / DistanceM));
+}
+
+[[nodiscard]] inline f32 FreeArmLengthM(
+    const physics::PhysicsWorld& Physics,
+    const ThirdPersonCameraComponent& Rig,
+    const core::WorldPosition64& Pivot,
+    const RigLook& Look,
+    std::array<world::EntityId, 2> Ignored
+) {
+    return Rig.ArmLengthM * FreeFraction(Physics, Rig, Pivot, -Look.Forward() * Rig.ArmLengthM, Ignored);
+}
+
+// How far out to the shoulder the camera can be before a wall beside the character stops it. The shoulder also gives
+// way by the share of the arm it would cost, so that a slight turn beside a wall does not pull the camera in.
+[[nodiscard]] inline f32 FreeShoulderFraction(
+    const physics::PhysicsWorld& Physics,
+    const ThirdPersonCameraComponent& Rig,
+    const core::WorldPosition64& Center,
+    const RigLook& Look,
+    std::array<world::EntityId, 2> Ignored
+) {
+    const core::Vec3 Shoulder = ShoulderOffsetM(Rig, Look);
+    const f32 Free = FreeFraction(Physics, Rig, Center, Shoulder, Ignored);
+    const f32 CenterArmM = FreeArmLengthM(Physics, Rig, Center, Look, Ignored);
+    const f32 ShoulderArmM = FreeArmLengthM(Physics, Rig, Center.Translated(Shoulder * Free), Look, Ignored);
+    return Free * (1.0f - (std::max(0.0f, CenterArmM - ShoulderArmM) / Rig.ArmLengthM));
 }
 
 }  // namespace plana::gameplay

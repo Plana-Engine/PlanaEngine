@@ -42,8 +42,8 @@ void DescribeSelected(BagResource& Bag, const CarriedThing& Thing) {
     Bag.NoteKey = std::format("item.{}.note", Kind);
     Bag.SortKey = std::format("sort.{}", Thing.Item.Sort.GetText());
     Bag.ItemWeight = std::format("{:.1f}", Thing.Item.WeightKg);
-    Bag.Picture = std::format("game://ui/ui_showcase/items/{}", Kind);
-    Bag.Photo = std::format("game://ui/ui_showcase/paper/photo_{}", Kind);
+    Bag.Picture = std::format("game://ui/ui_showcase/items/{}.png", Kind);
+    Bag.Photo = std::format("game://ui/ui_showcase/paper/photo_{}.png", Kind);
     Bag.Position = Thing.Position;
 }
 

@@ -15,6 +15,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Thread.h"
 #include "plana/platform/Archive.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
@@ -608,9 +609,9 @@ void AiAgentInstaller::Start(std::string AgentId, std::string DisplayName) {
     if (Impl->Running.exchange(true)) {
         return;
     }
-    Impl->Worker = std::jthread([State = Impl.get(),
-                                 AgentId = std::move(AgentId),
-                                 DisplayName = std::move(DisplayName)](const std::stop_token& Stop) {
+    Impl->Worker = core::StartThread([State = Impl.get(),
+                                      AgentId = std::move(AgentId),
+                                      DisplayName = std::move(DisplayName)](const std::stop_token& Stop) {
         core::Result<void> Installed = State->Install(AgentId, DisplayName, Stop);
         if (!Installed && Stop.stop_requested()) {
             Installed = core::Fail(core::ErrorCode::Cancelled, "the download was stopped");

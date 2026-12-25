@@ -417,7 +417,8 @@ TEST_CASE("Probe GI bounces light off metal and off the reflection of other surf
         render::RenderScene Scene = MakeTwoRooms(0.0, true);
         for (usize Index = 0; Index < Scene.Objects.size(); ++Index) {
             constexpr usize CeilingIndex = 1;
-            Scene.Objects[Index].MaterialOverridePath = Index == CeilingIndex ? "engine://test/plain" : MaterialPath;
+            Scene.Objects[Index].MaterialOverridePath =
+                core::StringId::FromText(Index == CeilingIndex ? "engine://test/plain" : MaterialPath);
         }
         return Rooms.CeilingLuma(std::move(Scene));
     };
@@ -458,7 +459,7 @@ TEST_CASE("A rough or smooth surface in a dark closed room does not reflect the 
             render::RenderScene Scene = MakeTwoRooms(6.2, GiEnabled);
             Scene.Environment.IblIntensity = 1.0f;
             for (render::RenderObject& Object : Scene.Objects) {
-                Object.MaterialOverridePath = MaterialPath;
+                Object.MaterialOverridePath = core::StringId::FromText(MaterialPath);
             }
             return Rooms.CeilingLuma(std::move(Scene));
         };
@@ -556,7 +557,7 @@ TEST_CASE("Probe GI passes through the cut-out parts of a surface", "[render][gi
         render::RenderScene Scene = MakeTwoRooms(0.0, true);
         if (SheetMaterialPath != nullptr) {
             render::RenderObject Sheet = MakeBox({0.0f, 2.0f, 0.0f}, {6.0f, 0.02f, 6.0f});
-            Sheet.MaterialOverridePath = SheetMaterialPath;
+            Sheet.MaterialOverridePath = core::StringId::FromText(SheetMaterialPath);
             Scene.Objects.push_back(Sheet);
         }
         // Below the sheet, or a solid one would stop the light before it reaches the floor.
@@ -638,7 +639,7 @@ TEST_CASE("Probe GI does not flash when a rare ray hits a tiny bright mesh", "[r
         render::RenderScene Scene = MakeTwoRooms(0.0, true);
         Scene.LocalLights.clear();
         render::RenderObject Glow = MakeBox({0.4f, 0.5f, 0.3f}, {SizeM, SizeM, SizeM});
-        Glow.MaterialOverridePath = MaterialPath;
+        Glow.MaterialOverridePath = core::StringId::FromText(MaterialPath);
         Scene.Objects.push_back(Glow);
         for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
             Volume.EntityId = Rooms.NextVolumeId++;
@@ -869,8 +870,8 @@ TEST_CASE("Probe GI sees the vertex colours and the vertex alpha of a mesh", "[r
         if (Sheet != nullptr) {
             render::RenderObject Object = MakeBox({0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
             Object.WorldPosition.Y = SheetY;
-            Object.CookedMeshPath = Sheet;
-            Object.MaterialOverridePath = Material;
+            Object.CookedMeshPath = core::StringId::FromText(Sheet);
+            Object.MaterialOverridePath = core::StringId::FromText(Material);
             Scene.Objects.push_back(Object);
         }
         return Rooms.CeilingLuma(std::move(Scene));

@@ -129,6 +129,7 @@ struct OcclusionCullState {
 
 struct LocalShadowView {
     core::Mat4 ViewProj{1.0f};
+    std::array<core::Vec4, 6> Planes{};
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
@@ -528,6 +529,17 @@ struct CameraHistoryState {
     u64 CameraCuts = 0;
 };
 
+// The bones of one character that is drawn this frame, and where they go in the bone buffer.
+struct DrawnBonePalette {
+    std::span<const core::Mat4> Current;
+    std::span<const core::Mat4> Previous;  // empty when the last frame did not draw this pose
+    u32 Offset = 0;
+
+    [[nodiscard]] u32 PreviousOffset() const noexcept {
+        return Previous.empty() ? Offset : Offset + static_cast<u32>(Current.size());
+    }
+};
+
 struct FrameState {
     bool DoCapture{false};
     bool CaptureViewport{false};
@@ -543,6 +555,9 @@ struct FrameState {
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<DeformPushConstants> DeformJobs{};
     u32 DeformedVertexCount = 0;
+    bool RaysHitCharacters = false;
+    std::vector<DrawnBonePalette> BonePalettes{};
+    u32 BoneMatrixCount = 0;
     std::vector<ExplicitDraw> TransparentDraws{};
     std::vector<ExplicitDraw> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};

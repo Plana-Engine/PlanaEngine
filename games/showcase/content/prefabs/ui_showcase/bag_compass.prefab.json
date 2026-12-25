@@ -16,7 +16,7 @@
           "weight_kg": 0.3
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/seadogs_compass/seadogs_compass/mesh_0"
+          "mesh_asset_path": "game://models/seadogs_compass/seadogs_compass.glb/mesh_0"
         },
         "ScanTarget": {
           "height_m": 0.032,

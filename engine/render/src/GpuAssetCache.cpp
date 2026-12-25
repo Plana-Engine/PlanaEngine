@@ -287,6 +287,7 @@ bool GpuAssetCache::IsInitialized() const noexcept {
 void GpuAssetCache::BeginFrameUploads() {
     Impl->LastFrameUploadedBytes = Impl->FrameUploadedBytes;
     Impl->FrameUploadedBytes = 0;
+    ++Impl->FrameNumber;
     Impl->FreeRetiredArenaRanges();
 }
 
@@ -331,7 +332,7 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
     u32 Released = 0;
     std::erase_if(Impl->MeshesByPath, [&](const auto& Entry) {
         const CachedGpuMesh& Mesh = Entry.second;
-        if (IsKept(Entry.first, Mesh.LastUseMark)) {
+        if (IsKept(Entry.first.GetText(), Mesh.LastUseMark)) {
             for (const std::string& Path : Mesh.MaterialSlotPaths) {
                 Keep(Impl->MaterialsByPath, Path);
             }

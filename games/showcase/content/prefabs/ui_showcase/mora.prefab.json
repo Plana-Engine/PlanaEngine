@@ -144,11 +144,11 @@
           "state_name": "Greeting"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/avatar_mora/avatar_mora"
+          "mesh_asset_path": "game://models/avatar_mora/avatar_mora.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/avatar_mora/avatar_mora/avatar",
-          "skeleton_asset_path": "game://models/avatar_mora/avatar_mora/skeleton"
+          "avatar_asset_path": "game://models/avatar_mora/avatar_mora.vrm/avatar",
+          "skeleton_asset_path": "game://models/avatar_mora/avatar_mora.vrm/skeleton"
         },
         "SpringBone": {
           "wind_scale": 0.8

@@ -9,6 +9,9 @@
 
 #include "CookerFiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/TextureCooker.h"
+#include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EngineAssets.h"
@@ -150,14 +153,21 @@ struct GameFile {
     return Read;
 }
 
+// Files that games load only as cooked assets: one that no cook lists is missing at run time, though its file is there.
+[[nodiscard]] bool IsLoadedOnlyCooked(std::string_view Name) {
+    const std::string Extension = ToLowerAscii(PathToUtf8(Utf8ToPath(Name).extension()));
+    return IsImageSourceExtension(Extension) || std::ranges::contains(ModelExtensions, Extension) ||
+        IsMaterialInstanceFileName(Name) || IsWaterFlowFileName(Name);
+}
+
 [[nodiscard]] bool IsAsset(const EngineContent& Engine, std::string_view Name) {
     if (Name.starts_with(core::EditorContentPrefix)) {
         return false;
     }
     // Local-only content is on some computers only; packaging refuses it.
-    return Engine.Assets().Contains(Name) || Engine.HasFile(Name) || asset::IsBuiltinPrimitiveMeshPath(Name) ||
-        std::ranges::contains(asset::BuiltinMaterialPaths, Name) || Name.starts_with(EngineLocalRoot) ||
-        Engine.Models().Contains(Name);
+    return Engine.Assets().Contains(Name) || (Engine.HasFile(Name) && !IsLoadedOnlyCooked(Name)) ||
+        asset::IsBuiltinPrimitiveMeshPath(Name) || std::ranges::contains(asset::BuiltinMaterialPaths, Name) ||
+        Name.starts_with(EngineLocalRoot) || Engine.Models().Contains(Name);
 }
 
 [[nodiscard]] core::Result<void> CheckNames(const EngineContent& Engine, std::span<const GameFile> Files) {
@@ -231,9 +241,7 @@ private:
             CookedPaths.insert(CookedPathOf(*Asset));
             AddSkeletonAndAvatar(Name);
             // A cooked mesh names its materials and a material its textures, in the metadata of the cooked file.
-            if (core::Result<void> Read = AddNamesInFile(Engine.Folder / Utf8ToPath(CookedPathOf(*Asset))); !Read) {
-                return Read;
-            }
+            return AddNamesInFile(Engine.Folder / Utf8ToPath(CookedPathOf(*Asset)));
         }
         if (const core::Json* Model = Engine.Models().Find(Name); Model != nullptr) {
             AddNames(core::ToCompactJsonText(*Model));

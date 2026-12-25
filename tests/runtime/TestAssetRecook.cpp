@@ -34,20 +34,28 @@
 
 using namespace plana;
 
-TEST_CASE("A game's source files get the keys its build gives them", "[runtime][asset]") {
-    using runtime::FindGameCookKey;
-    CHECK(FindGameCookKey("models/rock.glb") == "game://models/rock");
-    CHECK(FindGameCookKey("models/rock/rock.gltf") == "game://models/rock/rock");
-    CHECK(FindGameCookKey("ui/Icon.PNG") == "game://ui/Icon");
-    CHECK(FindGameCookKey("skies/evening.hdr") == "game://skies/evening");
-    CHECK(FindGameCookKey("materials/wet.stone.material.json") == "game://materials/wet.stone");
-    CHECK(FindGameCookKey("water/stream.water.json") == "game://water/stream");
-    CHECK(FindGameCookKey("audio/step.wav") == "game://audio/step.wav");
-    CHECK(FindGameCookKey("videos/intro.mp4") == "game://videos/intro");
+TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][asset]") {
+    using runtime::IsCookedGameFile;
+    for (const std::string_view Cooked :
+         {"models/rock.glb",
+          "models/rock/rock.gltf",
+          "ui/Icon.PNG",
+          "materials/wet.stone.material.json",
+          "water/stream.water.json",
+          "audio/step.wav",
+          "videos/intro.mp4"}) {
+        INFO(Cooked);
+        CHECK(IsCookedGameFile(Cooked));
+    }
     for (const std::string_view NotCooked :
-         {"scenes/a.scene.json", "models/rock.cook.json", "models/rock.bin", "local/a.png", "cooked/a.png", "README"}) {
+         {"scenes/a.scene.json",
+          "models/rock.glb.cook.json",
+          "models/rock.bin",
+          "local/a.png",
+          "cooked/a.png",
+          "README"}) {
         INFO(NotCooked);
-        CHECK_FALSE(FindGameCookKey(NotCooked).has_value());
+        CHECK_FALSE(IsCookedGameFile(NotCooked));
     }
 }
 
@@ -66,8 +74,8 @@ TEST_CASE("A .gltf lists the files it reads", "[runtime][asset]") {
 
 namespace {
 
-constexpr std::string_view FloorKey = "game://models/floor/floor";
-constexpr std::string_view PaintKey = "game://materials/paint";
+constexpr std::string_view FloorKey = "game://models/floor/floor.gltf";
+constexpr std::string_view PaintKey = "game://materials/paint.tga";
 
 class RecookSession {
 public:
@@ -256,7 +264,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     }));
 
     // The file beside the image that says what it holds is part of its cook.
-    std::ofstream(Session.Game.Path / "materials" / "paint.cook.json") << R"({"unrelated_channels": true})";
+    std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"unrelated_channels": true})";
     REQUIRE(Session.StepUntil([&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
         const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
@@ -274,25 +282,25 @@ TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtim
     );
     const auto LeftToes = [&] {
         const asset::HumanoidAvatarPtr Avatar =
-            Session.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy/avatar");
+            Session.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy.glb/avatar");
         return Avatar != nullptr ? Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftToes)].JointName
                                  : std::string();
     };
     REQUIRE(Session.StepUntilCooked(1u));
     CHECK(LeftToes() == "ball_l");
 
-    std::ofstream(Models / "dummy.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
+    std::ofstream(Models / "dummy.glb.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
     CHECK(Session.StepUntil([&] {
         return LeftToes() == "ball_leaf_l";
     }));
 }
 
 TEST_CASE("A changed engine texture is cooked and swapped while the engine runs", "[runtime][asset][cooker]") {
-    const runtime::EngineCookKeys Keys = test::ValueOf(runtime::ReadEngineCookKeys());
-    CHECK(Keys.at("models/campfire/campfire.gltf") == "engine://models/campfire");
+    const runtime::EngineCookedFiles Files = test::ValueOf(runtime::ReadEngineCookedFiles());
+    CHECK(Files.contains("models/campfire/campfire.gltf"));
     const std::string Source = "decals/painted_arrow.png";
-    const std::string& Key = Keys.at(Source);
-    REQUIRE(Key == "engine://decals/painted_arrow");
+    REQUIRE(Files.contains(Source));
+    const std::string Key = "engine://" + Source;
 
     // An engine content folder of its own, so the checkout's stays as it is.
     const test::ScopedTemporaryDirectory Content("plana_engine_recook");
@@ -370,10 +378,10 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     render::Renderer& Renderer = *Engine.TryGetRenderer();
     render::GpuAssetCache& Cache = Renderer.GetGpuAssetCache();
     const auto CountDrawnIndices = [&] {
-        std::vector<render::GpuSubmeshDrawSlice> Slices;
-        return Cache.ResolveCookedMesh(Assets, FloorKey, {}, render::MeshWinding::AsCooked, true, Slices)
-            ? Slices.front().IndexCount
-            : 0u;
+        const auto Slices =
+            Cache
+                .ResolveCookedMesh(Assets, core::StringId::FromText(FloorKey), {}, render::MeshWinding::AsCooked, true);
+        return !Slices.empty() ? Slices.front().IndexCount : 0u;
     };
     Session.WriteFloor(0.0f);
     Session.WritePaint(4, 200);

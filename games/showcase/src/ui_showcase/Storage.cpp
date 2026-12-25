@@ -95,7 +95,7 @@ void UpdateStorage(UpdateStorageWorld& World) {
             return;
         }
         DrawerItem& Drawer = Shown.Drawers[Item.Drawer];
-        Drawer.Picture = std::format("game://ui/ui_showcase/items/{}", Item.Kind.GetText());
+        Drawer.Picture = std::format("game://ui/ui_showcase/items/{}.png", Item.Kind.GetText());
         Drawer.Count = Item.Count;
         Drawer.Filled = true;
         Drawer.Several = Item.Count > 1;
