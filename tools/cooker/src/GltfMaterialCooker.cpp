@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -423,22 +424,22 @@ core::Result<void> GltfCookJob::ApplySidecarMaterialOverrides(
                 return Cooked;
             }
         }
-        if (Rule.FaceShade) {
+        if (const std::optional<FaceShadeLandmarks>& Landmarks = Rule.FaceShade) {
             const MaterialTextureSlot Slot{
                 .LogicalPath = MaterialData.FaceSdfTexturePath,
                 .Hash = Description.FaceSdfTextureHash,
             };
-            const auto Map = DrawFaceShade(*Rule.FaceShade, ReadTriangles(MaterialIndex));
+            const auto Map = DrawFaceShade(*Landmarks, ReadTriangles(MaterialIndex));
             if (core::Result<void> Cooked = CookDrawnMap(Map, "face_shade", MaterialIndex, Slot); !Cooked) {
                 return Cooked;
             }
         }
-        if (Rule.HairShadeLocks) {
+        if (const std::optional<u32>& Locks = Rule.HairShadeLocks) {
             const MaterialTextureSlot Slot{
                 .LogicalPath = MaterialData.ToonControlTexturePath,
                 .Hash = Description.ToonControlTextureHash,
             };
-            const auto Map = DrawHairShade(*Rule.HairShadeLocks, ReadTriangles(MaterialIndex));
+            const auto Map = DrawHairShade(*Locks, ReadTriangles(MaterialIndex));
             if (core::Result<void> Cooked = CookDrawnMap(Map, "hair_shade", MaterialIndex, Slot); !Cooked) {
                 return Cooked;
             }

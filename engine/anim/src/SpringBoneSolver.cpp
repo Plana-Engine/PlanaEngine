@@ -210,8 +210,8 @@ namespace {
         Sim.ModelColliders.size() == Rig.Colliders.size() &&
         Sim.PreviousModelColliders.size() == Rig.Colliders.size() &&
         Sim.PreviousAnchorPositions.size() == Rig.AnchorJoints.size() &&
-        Sim.PreviousAnchorRotations.size() == Rig.AnchorJoints.size() && Sim.BodyFollowShifts.size() == JointCount &&
-        Sim.BodyFollowTurns.size() == JointCount;
+        Sim.PreviousAnchorRotations.size() == Rig.AnchorJoints.size() && Sim.OwnBodyShifts.size() == JointCount &&
+        Sim.BodyFollowShifts.size() == JointCount && Sim.BodyFollowTurns.size() == JointCount;
 }
 
 }  // namespace
@@ -230,6 +230,7 @@ void PrepareSpringBoneSimulation(const SpringBoneRig& Rig, SpringBoneSimState& S
     Sim.PreviousModelColliders.assign(Rig.Colliders.size(), SpringBoneModelCollider{});
     Sim.PreviousAnchorPositions.assign(Rig.AnchorJoints.size(), core::Vec3{0.0f, 0.0f, 0.0f});
     Sim.PreviousAnchorRotations.assign(Rig.AnchorJoints.size(), core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    Sim.OwnBodyShifts.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
     Sim.BodyFollowShifts.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
     Sim.BodyFollowTurns.assign(JointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 }
@@ -502,7 +503,7 @@ public:
             Previous = RestTail;
         }
         if (StepCount > 0u) {
-            SimulateSubsteps(SimIndex, Rest, Current, Previous);
+            SimulateSubsteps(Joint, Rest, Current, Previous);
         } else {
             const f32 HeldLength = glm::length(Current - JointPosition);
             if (!(std::abs(HeldLength - Length) <= Length * 1.0e-4f)) {
@@ -522,6 +523,15 @@ public:
         return SwingJointMatrix(RestMatrix, Rest, Current);
     }
 
+    // Measures how far the body pushes every strand from its animated place. Reads the animated matrices of all
+    // strands, so call it before the first joint is solved.
+    void MeasureBodyShifts() noexcept {
+        for (usize SimIndex = 0; SimIndex < Rig.SimJoints.size(); ++SimIndex) {
+            const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+            Sim.OwnBodyShifts[SimIndex] = BodyShift(Joint, AnimatedTail(Joint));
+        }
+    }
+
     // RestMatrix turned so that the strand's rest pose moves along with the body parts beside it. Reads the joint's
     // animated matrix, so call it before that is overwritten.
     [[nodiscard]] core::Mat4 FollowBody(usize SimIndex, const core::Mat4& RestMatrix) noexcept {
@@ -533,10 +543,8 @@ public:
             ParentTurn = Sim.BodyFollowTurns[static_cast<usize>(Joint.ParentSimIndex)];
         }
         const core::Mat4& Animated = ModelSpaceMatrices[Joint.JointIndex];
-        const usize TailJoint =
-            Joint.TailPathCount > 0u ? Rig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u] : Joint.JointIndex;
-        const core::Vec3 Tail = TransformPoint(ModelSpaceMatrices[TailJoint], Joint.VirtualTailLocal);
-        const core::Vec3 Shift = BodyShift(Joint, Tail);
+        const core::Vec3 Tail = AnimatedTail(Joint);
+        const core::Vec3 Shift = SharedBodyShift(SimIndex);
         const core::Vec3 Bone = Tail - core::Vec3{Animated[3]};
         const core::Vec3 MovedBone = Bone + Shift - ParentShift;
         const f32 Lengths = glm::length(Bone) * glm::length(MovedBone);
@@ -566,6 +574,23 @@ public:
     }
 
 private:
+    [[nodiscard]] core::Vec3 AnimatedTail(const SpringBoneSimJoint& Joint) const noexcept {
+        const usize TailJoint =
+            Joint.TailPathCount > 0u ? Rig.TailPaths[Joint.TailPathBegin + Joint.TailPathCount - 1u] : Joint.JointIndex;
+        return TransformPoint(ModelSpaceMatrices[TailJoint], Joint.VirtualTailLocal);
+    }
+
+    // The mean with the linked neighbors, so a strand that a body part pushes takes the cloth beside it along. It comes
+    // from the animated pose alone, so it adds no momentum.
+    [[nodiscard]] core::Vec3 SharedBodyShift(usize SimIndex) const noexcept {
+        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
+        core::Vec3 Sum = Sim.OwnBodyShifts[SimIndex];
+        for (u32 Side = 0; Side < Joint.SideCount; ++Side) {
+            Sum += Sim.OwnBodyShifts[Rig.SideJoints[Joint.SideBegin + Side]];
+        }
+        return Sum / static_cast<f32>(Joint.SideCount + 1u);
+    }
+
     // How far the body parts beside the tail push it outward from its animated place.
     [[nodiscard]] core::Vec3 BodyShift(const SpringBoneSimJoint& Joint, const core::Vec3& Tail) const noexcept {
         core::Vec3 Shift{0.0f};
@@ -585,13 +610,12 @@ private:
     }
 
     void SimulateSubsteps(
-        usize SimIndex,
+        const SpringBoneSimJoint& Joint,
         const SpringJointRest& Rest,
         core::Vec3& Current,
         core::Vec3& Previous
     ) noexcept {
-        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
-        const SpringJointStepParams Params = MakeJointStepParams(SimIndex, Rest.Head);
+        const SpringJointStepParams Params = MakeJointStepParams(Joint, Rest.Head);
         const AnchorCarryPath Carry = FindAnchorCarryPath(Joint);
         for (u32 Step = 0; Step < StepCount; ++Step) {
             const SpringSubstep Substep = MakeSubstep(Rest, Step, Params.InverseStepCount);
@@ -621,10 +645,9 @@ private:
     }
 
     [[nodiscard]] SpringJointStepParams MakeJointStepParams(
-        usize SimIndex,
+        const SpringBoneSimJoint& Joint,
         const core::Vec3& JointPosition
     ) const noexcept {
-        const SpringBoneSimJoint& Joint = Rig.SimJoints[SimIndex];
         const f32 GravityMultiplier = Tuning.GravityScale * Input.GravityScale;
         core::Vec3 Force = InverseEntityRotation * (Joint.GravityDirection * (Joint.GravityPower * GravityMultiplier));
         const f32 WindMultiplier = Input.WindScale;
@@ -659,9 +682,7 @@ private:
         if (Params.Linked && WasInitialized) {
             for (u32 Side = 0; Side < Joint.SideCount; ++Side) {
                 const usize SideIndex = Rig.SideJoints[Joint.SideBegin + Side];
-                // Counted from the animated pose, so strands that follow the body by different amounts stay together.
-                Params.SideSwing += Sim.CurrentTails[SideIndex] - Sim.PreviousRestTails[SideIndex] +
-                    Sim.BodyFollowShifts[SideIndex] - Sim.BodyFollowShifts[SimIndex];
+                Params.SideSwing += Sim.CurrentTails[SideIndex] - Sim.PreviousRestTails[SideIndex];
             }
             Params.SideSwing /= static_cast<f32>(Joint.SideCount);
         }
@@ -913,6 +934,7 @@ void StepSpringBones(
     }
 
     SpringBoneStepper Stepper(Rig, Sim, Tuning, Input, Timing, ModelSpaceMatrices);
+    Stepper.MeasureBodyShifts();
     for (const SpringBoneRigNode& Node : Rig.Nodes) {
         const usize JIndex = Node.JointIndex;
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;

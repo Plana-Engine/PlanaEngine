@@ -131,6 +131,7 @@ struct SpringBoneSimState {
     std::vector<SpringBoneModelCollider> PreviousModelColliders;
     std::vector<core::Vec3> PreviousAnchorPositions;
     std::vector<core::Quat> PreviousAnchorRotations;
+    std::vector<core::Vec3> OwnBodyShifts;
     std::vector<core::Vec3> BodyFollowShifts;
     std::vector<core::Quat> BodyFollowTurns;
     std::vector<SpringBoneModelCollider> ModelColliders;
