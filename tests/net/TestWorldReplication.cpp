@@ -66,7 +66,6 @@ struct ScoreResource {
 };
 
 constexpr f64 TickSec = 1.0 / 60.0;
-const core::PrefabPath CratePrefab("game://prefabs/crate.prefab.json");
 
 struct GameFiles {
     test::ScopedTemporaryDirectory Folder{"plana_replication"};
@@ -121,7 +120,8 @@ struct Machine {
     }
 
     [[nodiscard]] world::EntityRef SpawnCrate(world::PrefabSpawnOptions Options = {}) {
-        const world::EntityRef Crate = World.GetCommands().SpawnPrefab(CratePrefab, std::move(Options));
+        const world::EntityRef Crate =
+            World.GetCommands().SpawnPrefab(core::PrefabPath::InGame("prefabs/crate.prefab.json"), std::move(Options));
         World.ApplyCommands();
         return Crate;
     }
@@ -156,7 +156,7 @@ struct Session {
         , Host(Content, Network, world::HostPeer) {}
 
     Machine& Join() {
-        const auto Peer = static_cast<u32>(Clients.size()) + 1u;
+        const u32 Peer = static_cast<u32>(Clients.size()) + 1u;
         Machine& Client = *Clients.emplace_back(std::make_unique<Machine>(Content, Network, Peer));
         Client.PeerOf.emplace(Client.Connections.Connect(Host.Transport->GetAddress()), world::HostPeer);
         return Client;
@@ -374,7 +374,7 @@ TEST_CASE("Machines agree in the end however bad the line is", "[net][replicatio
                     Game.Host.Life(Crate).Points = std::floor(Random.NextFloatInRange(0.0f, 100.0f));
                 }
             }
-            const auto Last = static_cast<i32>(Crates.size()) - 1;
+            const i32 Last = static_cast<i32>(Crates.size()) - 1;
             const core::Uuid& Victim = Crates[static_cast<usize>(Random.NextIntInRange(0, Last))];
             if (Game.Host.Has(Victim) && Random.NextFloat01() < 0.2f) {
                 Game.Host.World.Despawn(Game.Host.World.FindEntityByUuid(Victim));
