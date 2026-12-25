@@ -682,7 +682,7 @@ TEST_CASE("Sphere collider lines are three circles of 32 sides at its radius", "
     );
 
     const auto Lines = Harness.World.GetDebugDraw().GetLines();
-    CHECK(Lines.size() == 3u * 32u);
+    CHECK(Lines.size() == usize{3} * 32u);
     CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
         return std::abs(Line.Start.DistanceSquaredTo(Center) - 1.0) < 1.0e-4 &&
             std::abs(Line.End.DistanceSquaredTo(Center) - 1.0) < 1.0e-4;
