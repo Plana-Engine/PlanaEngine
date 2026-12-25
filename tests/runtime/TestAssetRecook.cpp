@@ -18,6 +18,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -260,6 +261,29 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
         const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
         return Texture != nullptr && Texture->Header.IsSrgb == 0u;
+    }));
+}
+
+TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtime][asset][cooker]") {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    const std::filesystem::path Models = Session.Game.Path / "models";
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "models" / "ual_mannequin" / "ual_mannequin.glb",
+        Models / "dummy.glb"
+    );
+    const auto LeftToes = [&] {
+        const asset::HumanoidAvatarPtr Avatar =
+            Session.Engine.GetAssetManager().FindOrLoadAvatar("game://models/dummy/avatar");
+        return Avatar != nullptr ? Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::LeftToes)].JointName
+                                 : std::string();
+    };
+    REQUIRE(Session.StepUntilCooked(1u));
+    CHECK(LeftToes() == "ball_l");
+
+    std::ofstream(Models / "dummy.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
+    CHECK(Session.StepUntil([&] {
+        return LeftToes() == "ball_leaf_l";
     }));
 }
 
