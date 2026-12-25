@@ -427,6 +427,7 @@ TEST_CASE("Local lights are stored by kind and meshes keep the light they are th
     render::SortLocalLightsByKind(Scene);
 
     std::vector<u64> Order;
+    Order.reserve(Scene.LocalLights.size());
     for (const render::RenderLocalLight& Light : Scene.LocalLights) {
         Order.push_back(Light.EntityId);
     }

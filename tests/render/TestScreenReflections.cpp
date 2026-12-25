@@ -13,6 +13,7 @@
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
@@ -508,15 +509,14 @@ TEST_CASE("Glass reflects as much light as an opaque surface", "[render][reflect
     if (!Opaque) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping glass reflection test");
     }
-    const std::optional<MirrorFloorResult> Glass =
-        RenderMirrorFloor({.FloorRoughness = 0.2f, .FloorOpacity = 0.35f, .Quality = "High"});
-    REQUIRE(Glass.has_value());
-    test::SaveTestImage("screen_reflections_glass", Glass->Image);
-    CHECK(Glass->ScreenReflectionsRendered);
-    CHECK(Glass->ValidationErrorCount == 0u);
+    const MirrorFloorResult Glass =
+        test::ValueOf(RenderMirrorFloor({.FloorRoughness = 0.2f, .FloorOpacity = 0.35f, .Quality = "High"}));
+    test::SaveTestImage("screen_reflections_glass", Glass.Image);
+    CHECK(Glass.ScreenReflectionsRendered);
+    CHECK(Glass.ValidationErrorCount == 0u);
 
     const RedRange OpaqueRed = FloorRed(Opaque->Image);
-    const RedRange GlassRed = FloorRed(Glass->Image);
+    const RedRange GlassRed = FloorRed(Glass.Image);
     INFO("opaque " << OpaqueRed.Darkest << " to " << OpaqueRed.Brightest);
     INFO("glass " << GlassRed.Darkest << " to " << GlassRed.Brightest);
     CHECK(OpaqueRed.Darkest > 100);

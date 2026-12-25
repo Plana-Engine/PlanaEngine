@@ -140,6 +140,7 @@ struct ShadowStage {
     [[nodiscard]] std::vector<double> DrawColumns(const render::RenderScene& Scene) {
         const render::ImageRgba8 Image = Draw(Scene);
         std::vector<double> Columns;
+        Columns.reserve(ViewWidth);
         for (u32 X = 0; X < ViewWidth; ++X) {
             Columns.push_back(std::pow(test::MeanLuma(Image, X, 0u, X + 1u, ViewHeight), 2.2));
         }
