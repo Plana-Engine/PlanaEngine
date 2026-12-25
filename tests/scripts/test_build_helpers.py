@@ -124,9 +124,11 @@ class StartedProcessTest(unittest.TestCase):
             program = os.path.join(temporary, "print arguments.py")
             with open(program, "w", encoding="utf-8") as handle:
                 handle.write("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+            # Start-Process -Wait fails when the process ends before PowerShell opens it; WaitForExit does not.
             printed = run_helper(
                 f"$Arguments = ConvertTo-QuotedArguments @('{program}', '--content-root', '{temporary}', '--editor')\n"
-                f"Start-Process -FilePath '{sys.executable}' -ArgumentList $Arguments -NoNewWindow -Wait"
+                f"$Started = Start-Process -FilePath '{sys.executable}' -ArgumentList $Arguments -NoNewWindow -PassThru\n"
+                "$Started.WaitForExit()"
             )
             self.assertEqual(json.loads(printed), ["--content-root", temporary, "--editor"])
 
