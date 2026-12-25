@@ -648,3 +648,11 @@ All of B on the trial merge of A, #1141 and main 5f333b82d. Four conflicts, reso
 - No conflict, but wrong: 1242637ed must set `AssetSchemaVersion = 3u` (it says 2, as main does now).
 - Last two commits: `b_ortho.patch`, `b_ao4.patch`.
 #1141 left the merge queue at 10:14 UTC: its new sim_step rule refuses the test #1162 added. Its thread has to change the test.
+
+## One graphics PR after #1164 (coordinator, 2026-12-25 11:16 UTC; the owner wants everything finished fast)
+B, D's engine commit and the alley go up as ONE pull request. Text: `pr/pr_one_ko.md` (replaces the three texts). Content is frozen.
+Throwaway stack: local branch `tmp-one` in lightbase on `tmp-base4` = #1164 + #1141 at 59808991 + main 342e65f3. Never push it.
+Real branch later: new `claude/graphics-quality` from main once #1141 and #1164 are in, then `git cherry-pick tmp-base4..tmp-one`.
+Order there: B (44 commits), clang-tidy fixes, 20e404591, the ten commits of C, a8401a0de, 8ed99b376.
+Occlusion: four directions stay. Half resolution is as good on a still picture and cheaper, but worse while walking, with and without the
+contact shadows (whole picture 3.88 to 3.57, character 4.80 to 3.45). Depth mips can save 0.05 ms at most. Tools: `aowalk.py`, `aotime.py`.

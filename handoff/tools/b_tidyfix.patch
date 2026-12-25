@@ -1,0 +1,146 @@
+From 241117d848461fedb81a00c89e7c955ba18d6d0c Mon Sep 17 00:00:00 2001
+From: Woogle <woojoo4050@gmail.com>
+Date: Fri, 25 Dec 2026 19:58:51 +0900
+Subject: [PATCH] Satisfy clang-tidy: a recipe list for the display passes,
+ named fields, fixed widths
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ engine/render/src/RendererPipelineRecipes.h   |  1 +
+ engine/render/src/RendererPipelines.cpp       |  1 +
+ .../src/RendererPipelinesPostProcess.cpp      |  5 ++
+ engine/render/src/RendererPipelinesScene.cpp  | 48 +++++++++++++++----
+ tests/render/TestLookDevScenes.cpp            |  4 +-
+ tests/rhi/TestRhi.cpp                         |  2 +-
+ 6 files changed, 50 insertions(+), 11 deletions(-)
+
+diff --git a/engine/render/src/RendererPipelineRecipes.h b/engine/render/src/RendererPipelineRecipes.h
+index ad08e1e8b..ddf78dbbe 100644
+--- a/engine/render/src/RendererPipelineRecipes.h
++++ b/engine/render/src/RendererPipelineRecipes.h
+@@ -59,6 +59,7 @@ using rhi::ShaderStage;
+ [[nodiscard]] std::vector<PipelineRecipe> SurfacesPipelineRecipes();
+ 
+ [[nodiscard]] std::vector<ShaderRecipe> PostProcessShaderRecipes();
++[[nodiscard]] std::vector<ShaderRecipe> DisplayShaderRecipes();
+ [[nodiscard]] std::vector<PipelineRecipe> PostProcessPipelineRecipes();
+ 
+ [[nodiscard]] std::vector<ShaderRecipe> ParticleShaderRecipes();
+diff --git a/engine/render/src/RendererPipelines.cpp b/engine/render/src/RendererPipelines.cpp
+index 574c65e18..62f5e6824 100644
+--- a/engine/render/src/RendererPipelines.cpp
++++ b/engine/render/src/RendererPipelines.cpp
+@@ -125,6 +125,7 @@ PipelineRegistry::PipelineRegistry()
+               pipeline_recipes::SceneShaderRecipes(),
+               pipeline_recipes::SurfacesShaderRecipes(),
+               pipeline_recipes::PostProcessShaderRecipes(),
++              pipeline_recipes::DisplayShaderRecipes(),
+               pipeline_recipes::ParticleShaderRecipes(),
+               pipeline_recipes::EffectsShaderRecipes(),
+               pipeline_recipes::OverlayShaderRecipes(),
+diff --git a/engine/render/src/RendererPipelinesPostProcess.cpp b/engine/render/src/RendererPipelinesPostProcess.cpp
+index 117d040c2..61d349256 100644
+--- a/engine/render/src/RendererPipelinesPostProcess.cpp
++++ b/engine/render/src/RendererPipelinesPostProcess.cpp
+@@ -192,6 +192,11 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
+         ),
+         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
+         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
++    };
++}
++
++std::vector<ShaderRecipe> DisplayShaderRecipes() {
++    return {
+         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
+         Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
+         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
+diff --git a/engine/render/src/RendererPipelinesScene.cpp b/engine/render/src/RendererPipelinesScene.cpp
+index f90f41fa9..ac7fd5e30 100644
+--- a/engine/render/src/RendererPipelinesScene.cpp
++++ b/engine/render/src/RendererPipelinesScene.cpp
+@@ -137,14 +137,46 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
+         bool DepthOnly;
+     };
+     constexpr std::array<ShadowDraw, 8> ShadowDraws{{
+-        {"CsmShadowPipeline", &Pipes::CsmShadowPipeline, true, false, false},
+-        {"CsmShadowDepthOnlyPipeline", &Pipes::CsmShadowDepthOnlyPipeline, true, false, true},
+-        {"CsmShadowWithCasterPipeline", &Pipes::CsmShadowWithCasterPipeline, true, true, false},
+-        {"CsmShadowWithCasterDepthOnlyPipeline", &Pipes::CsmShadowWithCasterDepthOnlyPipeline, true, true, true},
+-        {"LocalShadowPipeline", &Pipes::LocalShadowPipeline, false, false, false},
+-        {"LocalShadowDepthOnlyPipeline", &Pipes::LocalShadowDepthOnlyPipeline, false, false, true},
+-        {"LocalShadowWithCasterPipeline", &Pipes::LocalShadowWithCasterPipeline, false, true, false},
+-        {"LocalShadowWithCasterDepthOnlyPipeline", &Pipes::LocalShadowWithCasterDepthOnlyPipeline, false, true, true},
++        {.Name = "CsmShadowPipeline",
++         .Slot = &Pipes::CsmShadowPipeline,
++         .DepthClamp = true,
++         .CasterMap = false,
++         .DepthOnly = false},
++        {.Name = "CsmShadowDepthOnlyPipeline",
++         .Slot = &Pipes::CsmShadowDepthOnlyPipeline,
++         .DepthClamp = true,
++         .CasterMap = false,
++         .DepthOnly = true},
++        {.Name = "CsmShadowWithCasterPipeline",
++         .Slot = &Pipes::CsmShadowWithCasterPipeline,
++         .DepthClamp = true,
++         .CasterMap = true,
++         .DepthOnly = false},
++        {.Name = "CsmShadowWithCasterDepthOnlyPipeline",
++         .Slot = &Pipes::CsmShadowWithCasterDepthOnlyPipeline,
++         .DepthClamp = true,
++         .CasterMap = true,
++         .DepthOnly = true},
++        {.Name = "LocalShadowPipeline",
++         .Slot = &Pipes::LocalShadowPipeline,
++         .DepthClamp = false,
++         .CasterMap = false,
++         .DepthOnly = false},
++        {.Name = "LocalShadowDepthOnlyPipeline",
++         .Slot = &Pipes::LocalShadowDepthOnlyPipeline,
++         .DepthClamp = false,
++         .CasterMap = false,
++         .DepthOnly = true},
++        {.Name = "LocalShadowWithCasterPipeline",
++         .Slot = &Pipes::LocalShadowWithCasterPipeline,
++         .DepthClamp = false,
++         .CasterMap = true,
++         .DepthOnly = false},
++        {.Name = "LocalShadowWithCasterDepthOnlyPipeline",
++         .Slot = &Pipes::LocalShadowWithCasterDepthOnlyPipeline,
++         .DepthClamp = false,
++         .CasterMap = true,
++         .DepthOnly = true},
+     }};
+     for (const ShadowDraw& Draw : ShadowDraws) {
+         Out.push_back(Graphics(Draw.Name, Draw.Slot, [Draw](const Shaders& S) {
+diff --git a/tests/render/TestLookDevScenes.cpp b/tests/render/TestLookDevScenes.cpp
+index 9eeb0fc0d..138f6f1c0 100644
+--- a/tests/render/TestLookDevScenes.cpp
++++ b/tests/render/TestLookDevScenes.cpp
+@@ -314,8 +314,8 @@ TEST_CASE("TAA keeps the detail of a moving view and sharpens no still", "[rende
+             }
+         ));
+         render::ImageRgba8 Image{};
+-        constexpr int FrameCount = 24;
+-        for (int Frame = 0; Frame < FrameCount; ++Frame) {
++        constexpr plana::i32 FrameCount = 24;
++        for (plana::i32 Frame = 0; Frame < FrameCount; ++Frame) {
+             auto Transform = Start;
+             Transform.Position.X += MetersPerFrame * (Frame - FrameCount + 1);
+             World.Set(Camera, Transform);
+diff --git a/tests/rhi/TestRhi.cpp b/tests/rhi/TestRhi.cpp
+index deb20be9a..11dd864eb 100644
+--- a/tests/rhi/TestRhi.cpp
++++ b/tests/rhi/TestRhi.cpp
+@@ -461,7 +461,7 @@ TEST_CASE("Every pass of a frame with a hundred passes gets its GPU time", "[rhi
+     }
+     constexpr plana::usize PassCount = 100;
+     // The times of a frame are read when its slot is used again.
+-    for (int Frame = 0; Frame < 4; ++Frame) {
++    for (plana::u32 Frame = 0; Frame < 4; ++Frame) {
+         plana::rhi::CommandList Command;
+         REQUIRE(Device.BeginFrame(Command));
+         for (plana::usize Pass = 0; Pass < PassCount; ++Pass) {
+-- 
+2.54.0.windows.1
+
