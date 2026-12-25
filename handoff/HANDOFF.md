@@ -607,3 +607,12 @@ Pick in this order on a new branch from the main that holds A:
 - Record once, on the last commit: horror_lobby_flashlight, lookdev_day_medium, _fxaa, _taa, lookdev_night_face, cli_point_shadow,
   agent_scene. Any other golden that moves: stop and ask. Tolerances stay.
 - Blanks in `pr/pr_bundle_b_ko.md`: @MS@, @MS_B@, @COUNT@, @TESTS@, @GOLDENS@, @CHECKS@.
+
+## Fix for A, to go up with the merge of #1141
+Bug in A, found by reading: a reflection probe capture evaluates all lights, but its face globals keep `PanelDiffuseBindless` and
+`PanelSpecularBindless` of the main view, so a face reads the traced panel shadows of the screen at unrelated pixels (only with rays).
+After #1141 `GiLookupBindless` would leak the same way (`res1141.py` clears it).
+Fix in the structure, as a commit of its own after the merge: in `RendererScene.cpp` call `FillScreenTextureGlobals` after
+`PrepareReflectionProbes`, set the GI lookup there too, move `ExposureBufferBindless` (and the fog, if captures want it) out of it, and drop
+the lines in `UploadReflectionProbeFaceGlobals` that only undo it. Test: the capture of a probe in a room with a panel light and a
+blocker is the same from two main cameras.
