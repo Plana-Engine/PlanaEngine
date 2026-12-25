@@ -767,9 +767,6 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
         .Advanced()
-        .Field("Shading.FaceShapedShadeBlend", &Self::Shading, &render::ToonShadingParams::FaceShapedShadeBlend)
-        .Range(0.0, 1.0)
-        .Advanced()
         .Field("Shading.SkinCoolLightWarming", &Self::Shading, &render::ToonShadingParams::SkinCoolLightWarming)
         .Range(0.0, 1.0)
         .Advanced()
@@ -871,6 +868,12 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
             &Self::Shading,
             &render::ToonShadingParams::FabricRimDarkeningStrength
         )
+        .Range(0.0, 1.0)
+        .Advanced()
+        .Field("Shading.FabricRoughnessLookBlend", &Self::Shading, &render::ToonShadingParams::FabricRoughnessLookBlend)
+        .Range(0.0, 1.0)
+        .Advanced()
+        .Field("Shading.HairFineStrandStrength", &Self::Shading, &render::ToonShadingParams::HairFineStrandStrength)
         .Range(0.0, 1.0)
         .Advanced()
         .Field("Shading.ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
