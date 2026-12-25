@@ -16,7 +16,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
-#include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::anim {
 
@@ -111,7 +111,7 @@ struct AnimationCacheRuntimeComponent {
     asset::SkeletonAssetPtr Skeleton;
     asset::HumanoidAvatarPtr Avatar;
 
-    world::EntityId LeaderEntity{};
+    world::EntityRef Leader{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
     std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;

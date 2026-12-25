@@ -721,8 +721,8 @@ struct AnimationEngine::ImplState {
             SpringRun
         );
 
-        State.LeaderEntity = FindPoseLeader(TargetWorld, Assets, Entity, SkeletonMesh);
-        if (State.LeaderEntity.IsValid()) {
+        State.Leader = TargetWorld.MakeRef(FindPoseLeader(TargetWorld, Assets, Entity, SkeletonMesh));
+        if (State.Leader.IsSet()) {
             *Item.MeshRun = SkinnedMeshRuntimeComponent{.ShowsLeaderPose = true};
             return;
         }
@@ -878,10 +878,11 @@ template <typename WorldType>
     world::EntityId Entity
 ) {
     const auto* const Own = TargetWorld.template TryGet<AnimationCacheRuntimeComponent>(Entity);
-    if (Own == nullptr || !Own->LeaderEntity.IsValid()) {
+    if (Own == nullptr || !Own->Leader.IsSet()) {
         return Own;
     }
-    const auto* const Leader = TargetWorld.template TryGet<AnimationCacheRuntimeComponent>(Own->LeaderEntity);
+    const auto* const Leader =
+        TargetWorld.template TryGet<AnimationCacheRuntimeComponent>(TargetWorld.Resolve(Own->Leader));
     return Leader != nullptr ? Leader : Own;
 }
 
@@ -1465,8 +1466,8 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
     const auto* const DirectState = TargetWorld.TryGet<AnimationCacheRuntimeComponent>(Entity);
     const AnimationCacheRuntimeComponent* EffectiveState = FindShownCache(TargetWorld, Entity);
     const world::EntityId StateEntity =
-        (DirectState != nullptr && DirectState->LeaderEntity.IsValid() && EffectiveState != DirectState)
-        ? DirectState->LeaderEntity
+        (DirectState != nullptr && DirectState->Leader.IsSet() && EffectiveState != DirectState)
+        ? TargetWorld.Resolve(DirectState->Leader)
         : Entity;
     const auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(StateEntity);
     const auto* MeshRun = TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(StateEntity);
@@ -1483,9 +1484,9 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         {"has_runtime_state", EffectiveState != nullptr},
     };
 
-    if (DirectState != nullptr && DirectState->LeaderEntity.IsValid()) {
-        Out["leader_uuid"] = TargetWorld.GetUuid(DirectState->LeaderEntity).ToString();
-        Out["leader_name"] = ReadEntityName(DirectState->LeaderEntity);
+    if (DirectState != nullptr && DirectState->Leader.IsSet()) {
+        Out["leader_uuid"] = DirectState->Leader.Id.ToString();
+        Out["leader_name"] = ReadEntityName(TargetWorld.Resolve(DirectState->Leader));
     }
 
     const auto* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
