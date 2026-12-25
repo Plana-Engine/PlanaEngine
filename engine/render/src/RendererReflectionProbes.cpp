@@ -263,17 +263,9 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
-        FaceGlobals.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ToonFaceDepthBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.VisualizationMode = 0;
+        FaceGlobals.LightSourceShare = 0.0f;
         FaceGlobals.ClusterTilesX = 0;
-        FaceGlobals.ReflectionProbeBufferBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.ReflectionProbeCount = 0;
-        FaceGlobals.FogParamsBindless = rhi::Device::InvalidBindlessIndex;
-        FaceGlobals.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ShadingEyePosition = core::Vec4{Capture.Center, 0.0f};
         if (!Probes.FaceGlobals[Face].Upload(RhiDevice, RingSlot, std::as_bytes(std::span(&FaceGlobals, 1u)))) {
             return false;
