@@ -45,7 +45,7 @@ void ChooseLevel(ChooseLevelWorld& World) {
     }
     for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
         if (Message.Action == OpenLevelMenuAction) {
-            World.SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath(std::string(MenuScene))});
+            World.SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath(MenuScene)});
         } else if (Message.Action == OpenLevelAction && Entity.IsValid()) {
             const std::vector<ShowcaseLevel>& Levels = World.Get<LevelMenuComponent>(Entity).Levels;
             if (const usize Level = Message.Item.value_or(Levels.size()); Level < Levels.size()) {

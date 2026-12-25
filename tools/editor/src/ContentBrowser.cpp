@@ -13,6 +13,7 @@
 #include "EditorShell.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -81,7 +82,7 @@ constexpr f64 ScanIntervalSec = 0.5;
         return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
     }
     world::World& World = Engine.GetWorld();
-    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(Path));
+    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
     return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
 }
 
@@ -224,7 +225,7 @@ void ContentBrowserPanel::TakeReloadedPrefabs() {
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
     for (const std::string& Path : Files) {
         const std::shared_ptr<const world::PrefabTemplate> Template =
-            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(Path));
+            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(core::PathText{Path}));
         if (Template != nullptr && Thumbnails.FindContentHash(Path) != Template->ContentHash) {
             Thumbnails.SetSource(DescribeThumbnail(*RuntimePtr, Path));
         }

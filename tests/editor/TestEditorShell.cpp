@@ -37,6 +37,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputActionMap.h"
@@ -1592,7 +1593,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
     );
     World.AddOrReplace<world::MaterialOverrideComponent>(
         Piece,
-        world::MaterialOverrideComponent{.MaterialAssetPath = core::MaterialPath(Cloth)}
+        world::MaterialOverrideComponent{.MaterialAssetPath = core::MaterialPath(core::PathText{Cloth})}
     );
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     Test.Session.SelectEntity(Piece);
@@ -1626,7 +1627,7 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
 
     // The selected entity draws with another material now, so the same row edits that one.
     constexpr std::string_view Skin = "engine://models/toon_test_kit/mat_2";
-    World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(Skin);
+    World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(core::PathText{Skin});
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     Test.Click(OnSlider);
     CHECK(LiveRoughness(Skin).has_value());

@@ -153,6 +153,11 @@ core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Ki
     };
 }
 
+std::string CookedPathOf(const core::Json& ManifestAsset) {
+    const std::string* const Path = ManifestAsset.AsString();
+    return Path != nullptr ? *Path : ManifestAsset.StringOr("cooked_path");
+}
+
 core::Result<void> UpdateManifest(
     const std::filesystem::path& OutputDirectory,
     const std::function<void(core::Json& Manifest)>& Change

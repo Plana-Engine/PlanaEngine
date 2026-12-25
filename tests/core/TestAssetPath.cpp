@@ -107,3 +107,8 @@ TEST_CASE("A content file reads its paths only in the form of their kind", "[cor
     ListReader.Read("clips", Clips);
     CHECK_THAT(test::FailureMessage(ListReader.Finish()), ContainsSubstring("is not an animation clip path"));
 }
+
+TEST_CASE("A path put together at run time names the game's own content", "[core][asset_path]") {
+    const std::string Card = "ace";
+    CHECK(core::TexturePath::InGame("ui/cards/" + Card) == core::TexturePath("game://ui/cards/ace"));
+}

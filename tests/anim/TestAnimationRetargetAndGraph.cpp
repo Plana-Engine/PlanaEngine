@@ -27,6 +27,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/PathText.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -77,8 +78,8 @@ struct TwoRigs {
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(ModelFolder + "/skeleton");
-        Mesh.AvatarAssetPath = core::AvatarPath(ModelFolder + "/avatar");
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{ModelFolder + "/skeleton"});
+        Mesh.AvatarAssetPath = core::AvatarPath(core::PathText{ModelFolder + "/avatar"});
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
             core::AnimationGraphPath(test::BlendSpaceGraph);
@@ -433,11 +434,11 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
-        Mesh.AvatarAssetPath = core::AvatarPath(AvatarPath);
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{TargetSkeletonPath});
+        Mesh.AvatarAssetPath = core::AvatarPath(core::PathText{AvatarPath});
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
-            core::AnimationClipPath(ClipPath);
+            core::AnimationClipPath(core::PathText{ClipPath});
         return Entity;
     };
     const auto HipsRotation = [](const world::World& World, world::EntityId Entity) {
@@ -499,7 +500,8 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
@@ -537,8 +539,8 @@ TEST_CASE("A one-shot action whose clip did not load still ends", "[anim]") {
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-action-failed-clip");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    runtime::RuntimeConfig Config = test::InTestGame(test::MakeHeadlessConfig("plana-action-failed-clip"));
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -573,7 +575,8 @@ TEST_CASE("A state plays clips that were loaded before it; an action the graph d
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-action-requests");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -613,7 +616,8 @@ struct HumanoidShowcase {
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
         REQUIRE(Engine.Initialize(Config));
@@ -1064,7 +1068,8 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         Config.DeterministicClock = true;
         Config.WorkerThreads = 1;
         return Config;
@@ -1252,11 +1257,11 @@ TEST_CASE(
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
+        Mesh.SkeletonAssetPath = core::SkeletonPath(core::PathText{TargetSkeletonPath});
         Mesh.AvatarAssetPath = core::AvatarPath("engine://test_mmd_retarget/target_avatar");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
-            core::AnimationClipPath(ClipPath);
+            core::AnimationClipPath(core::PathText{ClipPath});
         test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
         const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(Matrices.size() == Target.Joints.size());
@@ -1286,8 +1291,8 @@ TEST_CASE("A clip whose source avatar cannot be found is not played by joint ind
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const char* SkeletonPath = "engine://test_missing_source/target_skeleton";
-    const char* ClipPath = "engine://test_missing_source/anim_Lean";
+    constexpr std::string_view SkeletonPath = "engine://test_missing_source/target_skeleton";
+    constexpr std::string_view ClipPath = "engine://test_missing_source/anim_Lean";
     asset::SkeletonAssetData Skeleton{};
     Skeleton.ContentHash = core::Uuid{9u, 9u};
     Skeleton.Joints.push_back(
@@ -1344,7 +1349,8 @@ TEST_CASE("An action asked for in the air plays there; one begun on the ground e
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-air-action");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -1381,7 +1387,8 @@ TEST_CASE("A BoneSocket whose name the parent's skeleton lacks says so once", "[
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-bone-socket-name");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));

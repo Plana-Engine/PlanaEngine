@@ -90,6 +90,7 @@ InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInpu
         .LookDelta = WithoutNegativeZero(Actions.LookDelta),
         .Context = Actions.ActiveContext,
         .UiOverlayActive = Actions.UiOverlayActive,
+        .WindowFocused = Actions.WindowFocused,
         .Down = ListTrueNames(Actions.ActionDown),
         .Pressed = ListTrueNames(Actions.ActionPressed),
         .Released = ListTrueNames(Actions.ActionReleased),
@@ -135,6 +136,7 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
     OutSimDeltaSec = Input.SimDeltaSec;
     OutActions.ActiveContext = Input.Context;
     OutActions.UiOverlayActive = Input.UiOverlayActive;
+    OutActions.WindowFocused = Input.WindowFocused;
     OutActions.MoveVector = Input.MoveVector;
     OutActions.LookDelta = Input.LookDelta;
     OutActions.ActionDown = MakeTrueNames(Input.Down);
@@ -269,6 +271,9 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         if (Input.UiOverlayActive) {
             Entry["ui_overlay"] = true;
         }
+        if (!Input.WindowFocused) {
+            Entry["window_focused"] = false;
+        }
         if (Input.MoveVector != core::Vec2{0.0f, 0.0f}) {
             Entry["move"] = core::Json::MakeArray({Input.MoveVector.x, Input.MoveVector.y});
         }
@@ -309,6 +314,7 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
         Entry.Read("sim_delta_sec", SimDeltaSec);
         Entry.Read("context", Actions.ActiveContext);
         Entry.Read("ui_overlay", Actions.UiOverlayActive);
+        Entry.Read("window_focused", Actions.WindowFocused);
         Entry.Read("move", Actions.MoveVector);
         Entry.Read("look", Actions.LookDelta);
         ReadActionNames(Entry, "down", Actions.ActionDown);

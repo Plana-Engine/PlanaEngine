@@ -25,6 +25,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/particles/ParticleEffect.h"
@@ -91,7 +92,7 @@ world::EntityId AddEffectEntity(
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
     world::ParticleEffectComponent Component{};
-    Component.EffectPath = core::ParticleEffectPath(Path);
+    Component.EffectPath = core::ParticleEffectPath(core::PathText{Path});
     Component.Playback = Playback;
     SimWorld.AddOrReplace<world::ParticleEffectComponent>(Entity, Component);
     return Entity;
@@ -961,7 +962,6 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
     for (const char* Relative : {
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/benchmark_fountain.particle.json",
              "content/particles/showcase/campfire.particle.json",
              "content/particles/showcase/welding_sparks.particle.json",
              "content/particles/showcase/magic_aura.particle.json",

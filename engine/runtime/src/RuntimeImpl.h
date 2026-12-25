@@ -96,6 +96,9 @@ struct Runtime::Impl {
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
+    // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
+    // spawns what the scene file does not hold (the player's character).
+    bool LoadedSceneAwaitsTick = false;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;

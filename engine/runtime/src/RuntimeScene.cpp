@@ -31,6 +31,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
@@ -100,7 +101,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path)) {
         return {};
     }
-    if (const auto Read = world::ReadPrefabJson(Source, Files, core::PrefabPath(Path), Root); !Read) {
+    if (const auto Read = world::ReadPrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), Root); !Read) {
         return core::Fail(Read.error().WithContext(std::format("prefab '{}'", Path)));
     }
     return {};
@@ -118,7 +119,8 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!Root || !world::IsPrefabVariantFile(*Root)) {
         return Text;
     }
-    core::Result<core::Json> Whole = world::ReadWholePrefabJson(Source, Files, core::PrefabPath(Path), *Root);
+    core::Result<core::Json> Whole =
+        world::ReadWholePrefabJson(Source, Files, core::PrefabPath(core::PathText{Path}), *Root);
     if (!Whole) {
         return core::Fail(std::move(Whole).error().WithContext(std::format("prefab '{}'", Path)));
     }
@@ -142,7 +144,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path) || !Target.GetPrefabs().Contains(Path)) {
         return {};
     }
-    return Target.GetPrefabs().Reload(Target, core::PrefabPath(Path), Root);
+    return Target.GetPrefabs().Reload(Target, core::PrefabPath(core::PathText{Path}), Root);
 }
 
 [[nodiscard]] world::EntityId FindAuthoredRoot(const world::World& Source) {
@@ -196,7 +198,7 @@ template <typename FormatTraits>
             },
         .Reload =
             [&TargetWorld](std::string_view Path, const core::Json& Root) {
-                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(Path), Root);
+                return TargetWorld.GetPrefabs().Reload(TargetWorld, core::PrefabPath(core::PathText{Path}), Root);
             },
     };
 }
@@ -1147,9 +1149,15 @@ core::Result<void> Runtime::SaveScene(
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     const bool SavedToLoadedFile = IsLoadedSceneFile(LogicalOrPhysicalPath);
     if (IsPrefabFile(LogicalOrPhysicalPath) && IsPrefabFile(LoadedPath)) {
-        const core::PrefabPath Prefab(SavedToLoadedFile ? std::string_view(LoadedPath) : LogicalOrPhysicalPath);
-        core::Result<core::Json> File =
-            world::MakePrefabFileJson(Self->ActiveWorld, Self->Vfs, core::PrefabPath(LoadedPath), std::move(Root));
+        const core::PrefabPath Prefab(
+            core::PathText{SavedToLoadedFile ? std::string_view(LoadedPath) : LogicalOrPhysicalPath}
+        );
+        core::Result<core::Json> File = world::MakePrefabFileJson(
+            Self->ActiveWorld,
+            Self->Vfs,
+            core::PrefabPath(core::PathText{LoadedPath}),
+            std::move(Root)
+        );
         if (!File) {
             return core::Fail(std::move(File).error().WithContext(std::format("prefab '{}'", LoadedPath)));
         }
@@ -1326,6 +1334,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     Recording.StartPending = true;
     SceneStarted = false;
     ReleaseAssetsAfterNextFrame = true;
+    LoadedSceneAwaitsTick = false;
 }
 
 void Runtime::WatchShaderSources() {
@@ -1518,7 +1527,7 @@ core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Pat
 
 std::vector<core::PrefabPath> Runtime::Impl::ListBasesOfOpenPrefab() const {
     return IsPrefabFile(WatchedSceneLogicalPath)
-        ? world::ListBasePrefabs(Vfs, core::PrefabPath(WatchedSceneLogicalPath))
+        ? world::ListBasePrefabs(Vfs, core::PrefabPath(core::PathText{WatchedSceneLogicalPath}))
         : std::vector<core::PrefabPath>{};
 }
 

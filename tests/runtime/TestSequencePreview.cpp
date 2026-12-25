@@ -8,6 +8,7 @@
 
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
+#include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -64,6 +65,8 @@ struct CutsceneEditor {
         Write("scenes/cutscene.scene.json", SceneText);
         Write("sequences/cutscene.sequence.json", Sequence);
         Write("prefabs/actor.prefab.json", ActorText);
+        std::filesystem::create_directories(GameRoot.Path / "audio");
+        std::filesystem::copy(test::GetTestGameContentDirectory() / "audio" / "test_tone.wav", GameRoot.Path / "audio");
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sequence-preview-test", ScenePath);
         Config.GameContentRootDirectory = GameRoot.Path.generic_string();
         REQUIRE(Engine.Initialize(Config));
@@ -111,7 +114,7 @@ struct CutsceneEditor {
 constexpr const char* CameraOnlyText = R"({"schema_version": 1, "tracks": [
     {"name": "Camera", "type": "Camera", "keys": [
         {"time_sec": 0.0, "position": [0, 1, 0]}, {"time_sec": 1.0, "position": [2, 1, 0]}]},
-    {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": 39.5}]})";
+    {"type": "Audio", "sound": "game://audio/test_tone.wav", "offset_sec": 39.5}]})";
 
 }  // namespace
 

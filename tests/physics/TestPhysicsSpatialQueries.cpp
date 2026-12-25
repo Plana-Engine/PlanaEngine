@@ -13,6 +13,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/PathText.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -719,7 +720,7 @@ TEST_CASE("Collider lines run between the corners of the shape that collides", "
         Collider.Shape = Drawn.Shape;
         Collider.LocalOffsetM = {0.25f, 0.5f, 0.0f};
         if (Drawn.Shape == plana::physics::ColliderShapeKind::ConvexHull) {
-            Collider.MeshAssetPath = plana::core::MeshPath{Drawn.MeshAssetPath};
+            Collider.MeshAssetPath = plana::core::MeshPath{plana::core::PathText{Drawn.MeshAssetPath}};
         }
         Harness.StepTicks();
         Harness.Physics.EmitDebugDraw(

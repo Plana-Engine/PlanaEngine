@@ -104,7 +104,8 @@ TEST_CASE(
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.GameModule = &Module;
 
     runtime::Runtime Engine;
@@ -159,10 +160,8 @@ TEST_CASE(
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     core::Logger::SetConsoleEnabled(false);
 
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig(
-        "plana-player-character-control",
-        PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"
-    );
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-player-character-control", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -232,7 +231,7 @@ TEST_CASE(
     core::Logger::SetConsoleEnabled(false);
 
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-two-players", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        test::MakeHeadlessConfig("plana-two-players", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -380,7 +379,7 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
     const test::ScopedConsoleSilence Silence;
 
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-walk-only-game", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        test::MakeHeadlessConfig("plana-walk-only-game", "game://scenes/humanoid_showcase.scene.json");
     test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));

@@ -205,3 +205,72 @@ TEST_CASE("Bodies made after a physics snapshot restore move as they did the fir
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE("Characters made or gone after a physics snapshot come back as they were", "[physics][snapshot]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    Physics.Initialize(Jobs);
+
+    SpawnFloor(SimWorld);
+    const auto SpawnWalker = [&SimWorld](const core::WorldPosition64& Position, const core::Vec2& Move) {
+        const world::EntityId Walker = SimWorld.Spawn("Walker");
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker, world::TransformComponent{.Position = Position});
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveInput = Move;
+        return Walker;
+    };
+    const std::vector<world::EntityId> Walkers{
+        SpawnWalker({-1.5, 0.95, 0.0}, {1.0f, 0.0f}),
+        SpawnWalker({1.5, 0.95, 0.1}, {-1.0f, 0.0f}),
+        SpawnWalker({0.0, 0.95, 1.5}, {0.0f, 1.0f}),
+    };
+    SpawnBox(SimWorld, core::WorldPosition64{0.0, 0.5, -1.5});
+    const auto Tick = [&] {
+        test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        test::StepPhysics(Physics, SimWorld, DeltaSec);
+        test::SyncPhysicsToWorld(Physics, SimWorld);
+    };
+    for (i32 Index = 0; Index < 30; ++Index) {
+        Tick();
+    }
+    core::Result<world::World::Snapshot> SavedWorld = SimWorld.CaptureSnapshot();
+    REQUIRE(SavedWorld);
+    core::Result<physics::PhysicsSnapshot> SavedPhysics = Physics.CaptureSnapshot();
+    REQUIRE(SavedPhysics);
+
+    const auto PlayOn = [&] {
+        Trace Out;
+        for (i32 Index = 0; Index < 120; ++Index) {
+            if (Index == 40) {
+                REQUIRE(SimWorld.IsAlive(Walkers[0]));
+                SimWorld.Despawn(Walkers[0]);
+                SpawnBox(SimWorld, core::WorldPosition64{0.5, 2.0, 0.0});
+            }
+            if (Index == 60) {
+                SpawnWalker({-2.0, 0.95, 0.0}, {1.0f, 0.0f});
+            }
+            Tick();
+            Record(SimWorld, Out);
+        }
+        return Out;
+    };
+    const Trace FirstTime = PlayOn();
+    for (i32 Round = 0; Round < 2; ++Round) {
+        REQUIRE(SimWorld.RestoreSnapshot(*SavedWorld));
+        REQUIRE(Physics.RestoreSnapshot(*SavedPhysics));
+        CHECK(PlayOn() == FirstTime);
+    }
+
+    // Physics that starts empty, as after the scene loaded again.
+    Physics.ResetSimulationState();
+    REQUIRE(SimWorld.RestoreSnapshot(*SavedWorld));
+    REQUIRE(Physics.RestoreSnapshot(*SavedPhysics));
+    CHECK(PlayOn() == FirstTime);
+
+    Physics.Shutdown();
+}

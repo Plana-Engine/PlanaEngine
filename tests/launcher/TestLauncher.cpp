@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -161,13 +162,43 @@ struct InstalledEngine {
         Source.AddPack(Source.Latest, "content", {{"content/a.json", "a 1"}, {"content/b.json", "b 1"}});
     }
 
-    void Update() {
-        Session.Update();
+    void Update(std::string NewProduct = {}) {
+        Session.Update(std::move(NewProduct));
         Session.WaitUntilIdle();
+    }
+
+    void RemoveProduct(std::string Name) {
+        Session.RemoveProduct(std::move(Name));
+        Session.WaitUntilIdle();
+    }
+
+    // Two levels of one game: they share its program.
+    void AddLevels() {
+        for (const std::string Name : {"ui", "toon"}) {
+            Source.Latest.Products.push_back(
+                {.Name = Name,
+                 .DisplayName = Name,
+                 .Executable = "game.exe",
+                 .DefaultScene = "game://a.scene.json",
+                 .IsGame = true,
+                 .Packs = {"game_program", Name}}
+            );
+            Source.AddPack(Source.Latest, Name, {{"games/" + Name + ".json", Name}});
+        }
+        Source.AddPack(Source.Latest, "game_program", {{"game.exe", "game"}});
+    }
+
+    [[nodiscard]] bool HasEngineFile(std::string_view Path) const {
+        return fs::exists(Session.GetInstallation().GetEngineFolder() / Path);
     }
 
     [[nodiscard]] std::string ReadEngineFile(std::string_view Path) const {
         return ReadText(Session.GetInstallation().GetEngineFolder() / Path);
+    }
+
+    [[nodiscard]] std::optional<u64> FindPackSize(std::string_view Name) const {
+        const ReleasePack* Pack = launcher::FindPack(Source.Latest, Name);
+        return Pack == nullptr ? std::nullopt : std::optional(Pack->Archive.Size);
     }
 
     [[nodiscard]] std::vector<std::string> ReadKeptChanges() const {
@@ -209,6 +240,7 @@ TEST_CASE("Only a text that our key signed counts as ours", "[launcher]") {
 TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     ReleaseManifest Manifest = MakeRelease("3");
     Manifest.Notes = {"first", "second"};
+    Manifest.Products.at(0).Packs = {"program"};
     Manifest.Packs = {
         {.Name = "program",
          .Archive =
@@ -223,6 +255,7 @@ TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     CHECK(Read.Version == "3");
     CHECK(Read.Notes == Manifest.Notes);
     CHECK(Read.Products.at(0).DefaultScene == "engine://a.scene.json");
+    CHECK(Read.Products.at(0).Packs == Manifest.Products.at(0).Packs);
     CHECK(Read.Packs.at(0).Archive.Size == 5'000'000'000U);
     CHECK(Read.Packs.at(0).Archive.ReleaseTag == "v2");
     CHECK(Read.Packs.at(0).Files.at(0).Path == "a/b.txt");
@@ -344,6 +377,70 @@ TEST_CASE("An update drops a pack the release no longer has", "[launcher]") {
     CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
     CHECK(Engine.ReadEngineFile("content/a.json") == "a 1");
     CHECK_FALSE(fs::exists(Engine.Session.GetInstallation().GetEngineFolder() / "content/b.json"));
+}
+
+TEST_CASE("A game comes when the user asks and goes when the user removes it", "[launcher]") {
+    InstalledEngine Engine("launcher_chosen_games");
+    Engine.AddLevels();
+    Engine.Update();
+    CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
+    CHECK_FALSE(Engine.HasEngineFile("game.exe"));
+    CHECK_FALSE(Engine.Session.StartProduct("ui", launcher::ProductMode::Play));
+
+    Engine.Update("ui");
+    CHECK(Engine.HasEngineFile("game.exe"));
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
+    const core::Json Page = launcher::ToPageJson(Engine.Session.GetState());
+    CHECK(Page["products"][1]["is_removable"] == core::Json(true));
+    CHECK(Page["products"][2]["is_installed"] == core::Json(false));
+    CHECK(Page["products"][2]["download_bytes"] == core::Json(test::ValueOf(Engine.FindPackSize("toon"))));
+
+    Engine.Update("toon");
+    WriteText(Engine.Session.GetInstallation().GetEngineFolder() / "games/ui.json", "my ui");
+    Engine.RemoveProduct("ui");
+    CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
+    CHECK_FALSE(Engine.HasEngineFile("games/ui.json"));
+    CHECK(Engine.ReadKeptChanges() == std::vector<std::string>{"my ui"});
+    CHECK(Engine.HasEngineFile("game.exe"));
+    Engine.RemoveProduct("toon");
+    CHECK_FALSE(Engine.HasEngineFile("game.exe"));
+    CHECK(Engine.HasEngineFile("plana.exe"));
+}
+
+TEST_CASE("An update brings the chosen games only", "[launcher]") {
+    InstalledEngine Engine("launcher_update_chosen_games");
+    Engine.AddLevels();
+    Engine.Update("ui");
+    Engine.Source.Latest = MakeRelease("2");
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 2"}});
+    Engine.AddLevels();
+    Engine.Update();
+    CHECK(Engine.Session.GetState().InstalledVersion == "2");
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
+}
+
+TEST_CASE("An engine from before games could be chosen keeps all of them", "[launcher]") {
+    InstalledEngine Engine("launcher_all_games");
+    Engine.Source.Latest = MakeRelease("1");
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 1"}, {"game.exe", "old game"}});
+    Engine.Update();
+    Engine.Source.Latest = MakeRelease("2");
+    // Before and after the pack that game.exe leaves.
+    const bool IsGameFirst = GENERATE(false, true);
+    if (IsGameFirst) {
+        Engine.AddLevels();
+    }
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 2"}});
+    if (!IsGameFirst) {
+        Engine.AddLevels();
+    }
+    Engine.Update();
+    CHECK(Engine.ReadEngineFile("game.exe") == "game");
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK(Engine.HasEngineFile("games/toon.json"));
+    CHECK(Engine.ReadKeptChanges().empty());
 }
 
 TEST_CASE("A stopped download continues where it stopped", "[launcher]") {

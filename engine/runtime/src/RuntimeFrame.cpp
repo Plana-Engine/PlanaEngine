@@ -443,6 +443,7 @@ core::Result<f64> Runtime::RunFixedTick(
         .DeltaSec = std::max(0.0, Self->Config.GetFixedTimestepSec() * Speed),
         .Speed = Speed,
     };
+    Self->LoadedSceneAwaitsTick = false;
     Context.SimTick = Self->Stats.SimTicksExecuted;
     Context.Input.Tick = Context.SimTick;
     Context.Input.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec());
@@ -462,9 +463,11 @@ core::Result<f64> Runtime::RunFixedTick(
     FinishPreviewSeek();
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
+    const u64 SceneOfTick = Self->SceneGeneration;
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
+    Self->LoadedSceneAwaitsTick = Self->SceneGeneration != SceneOfTick;
     AnswerSaveSlotRequests();
     ApplyPendingUiScreens();
 
@@ -666,7 +669,21 @@ bool Runtime::FreeFlyMovesPerFrame() const noexcept {
     return Self->FreeCameraEnabled && !Self->ExtractConfig.DeterministicClock;
 }
 
+void Runtime::RecordFrameImage() {
+    render::ImageRgba8 Image;
+    if (IsGraphicsActive() && Self->FrameRecording.has_value() && Self->RendererLayer->ReadLastFrameImage(Image)) {
+        // A copy, because the hook may stop the recording that holds it.
+        const FrameImageHook OnImage = Self->FrameRecording->OnImage;
+        OnImage(Image);
+    }
+}
+
 core::Result<void> Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
+    if (Self->LoadedSceneAwaitsTick) {
+        RunFrameHooks(FrameHookPoint::BeforeRender, Context);
+        RecordFrameImage();
+        return {};
+    }
     Stages.Restart();
     {
         PLANA_PROFILE_SCOPE("Stage::FrameUpdate");
@@ -695,19 +712,13 @@ core::Result<void> Runtime::RunFrameStages(const FrameContext& Context, StageTim
             if (ReleaseUnusedAssets) {
                 Cache.MarkAllUnused();
             }
-            const bool Recorded = Self->FrameRecording.has_value();
             core::Result<render::FrameDraw> Frame =
-                Self->RendererLayer->RenderFrame(Recorded, render::CaptureSource::Viewport);
+                Self->RendererLayer->RenderFrame(Self->FrameRecording.has_value(), render::CaptureSource::Viewport);
             if (!Frame) {
                 return core::Fail(std::move(Frame).error().WithContext("the frame was not drawn"));
             }
-            if (Recorded && *Frame == render::FrameDraw::Drawn) {
-                render::ImageRgba8 Image;
-                if (Self->RendererLayer->ReadLastFrameImage(Image)) {
-                    // A copy, because the hook may stop the recording that holds it.
-                    const FrameImageHook OnImage = Self->FrameRecording->OnImage;
-                    OnImage(Image);
-                }
+            if (*Frame == render::FrameDraw::Drawn) {
+                RecordFrameImage();
             }
             std::vector<particles::ParticleLiveCount> Counts;
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {

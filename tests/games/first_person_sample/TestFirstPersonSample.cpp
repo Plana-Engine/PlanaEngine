@@ -421,7 +421,8 @@ TEST_CASE(
 
     games::first_person_sample::FirstPersonSampleModule Module;
     runtime::RuntimeConfig Config = MakeSampleConfig(Module);
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     test::StepJoinTick(Engine);

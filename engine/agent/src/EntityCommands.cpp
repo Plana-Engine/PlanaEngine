@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Uuid.h"
@@ -187,7 +188,7 @@ struct EntityPatchParams {
 };
 
 core::Result<core::Json> HandlePrefabSpawn(WorldEditor& Editor, const PrefabSpawnParams& Params) {
-    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
+    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(core::PathText{Params.Prefab})};
     Spawn.RootUuid =
         Params.Uuid.empty() ? core::Uuid::NewRandom() : core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
     if (!Spawn.RootUuid.IsValid()) {
@@ -255,7 +256,10 @@ core::Result<core::Json> HandlePrefabThumbnail(EditorCommandRegistry& Commands, 
         return core::Fail(std::move(ResolvedOutput).error());
     }
 
-    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
+    world::PendingPrefabSpawn Spawn{
+        .Prefab = core::PrefabPath(core::PathText{PrefabText}),
+        .RootUuid = core::Uuid::NewRandom()
+    };
     if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
         return core::Fail(std::move(Spawned).error());
     }
@@ -315,7 +319,8 @@ core::Result<core::Json> HandlePrefabCreate(WorldEditor& Editor, const PrefabCre
     if (!WorldRef.IsAlive(Root)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", RootUuid.ToString()));
     }
-    const core::Result<world::EntityId> Instance = Editor.SaveAsPrefab(Root, core::PrefabPath(Params.Path));
+    const core::Result<world::EntityId> Instance =
+        Editor.SaveAsPrefab(Root, core::PrefabPath(core::PathText{Params.Path}));
     if (!Instance) {
         return core::Fail(Instance.error());
     }
@@ -337,8 +342,10 @@ core::Result<core::Json> HandlePrefabCreateVariant(WorldEditor& Editor, const Pr
             return core::Fail(std::move(Checked).error());
         }
     }
-    if (core::Result<void> Created =
-            Editor.CreatePrefabVariant(core::PrefabPath(Params.Base), core::PrefabPath(Params.Path));
+    if (core::Result<void> Created = Editor.CreatePrefabVariant(
+            core::PrefabPath(core::PathText{Params.Base}),
+            core::PrefabPath(core::PathText{Params.Path})
+        );
         !Created) {
         return core::Fail(std::move(Created).error());
     }

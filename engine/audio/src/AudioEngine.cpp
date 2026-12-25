@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <format>
 #include <map>
 #include <memory>
@@ -63,6 +64,44 @@ ma_node_vtable PannerVtable{
     .inputBusCount = 1,
     .outputBusCount = 1,
     .flags = 0,
+};
+
+// Turns the whole mix down while many sounds together are louder than a speaker can play, instead of cutting the tops
+// off the wave. A mix that fits passes unchanged.
+class MixLimiter {
+public:
+    void Apply(std::span<f32> Samples, u32 Channels) {
+        const auto TooLoud = [](f32 Sample) {
+            return std::abs(Sample) > 1.0f;
+        };
+        if (Gain == 1.0f && std::ranges::none_of(Samples, TooLoud)) {
+            return;
+        }
+        for (usize Start = 0; Start + Channels <= Samples.size(); Start += Channels) {
+            const std::span<f32> Frame = Samples.subspan(Start, Channels);
+            f32 FramePeak = 0.0f;
+            for (const f32 Sample : Frame) {
+                FramePeak = std::max(FramePeak, std::abs(Sample));
+            }
+            Gain += (1.0f - Gain) * RecoveryPerFrame;
+            if (Gain > 1.0f - InaudibleStep) {
+                Gain = 1.0f;
+            }
+            if (FramePeak * Gain > 1.0f) {
+                Gain = 1.0f / FramePeak;
+            }
+            for (f32& Sample : Frame) {
+                Sample *= Gain;
+            }
+        }
+    }
+
+private:
+    static constexpr f32 RecoverySec = 0.1f;
+    static constexpr f32 RecoveryPerFrame = 1.0f / (RecoverySec * static_cast<f32>(core::AudioSampleRateHz));
+    static constexpr f32 InaudibleStep = 1.0e-3f;
+
+    f32 Gain = 1.0f;
 };
 
 struct StreamState {
@@ -162,6 +201,7 @@ struct AudioEngine::Impl {
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::array<f32, core::EnumValues<SoundCategory>.size()> CategoryGains = OpenCategoryGains;
     std::vector<f32> DiscardBuffer;
+    MixLimiter Limiter;
     std::unique_ptr<Reverb> Room;
     EffectsNode Effects{};
     bool EffectsReady = false;
@@ -612,6 +652,7 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
     }
+    Self->Limiter.Apply(std::span<f32>(Target, Samples), Self->Config.Channels);
     for (auto& [Id, Entry] : Self->Streams) {
         if (Entry->Sound.seekTarget == ~ma_uint64{0}) {
             Entry->PendingSeek.reset();
