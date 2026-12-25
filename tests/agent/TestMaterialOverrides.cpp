@@ -340,12 +340,16 @@ TEST_CASE(
         );
     }
     SECTION("a key changed in the file since the last save stays") {
-        const std::filesystem::path Instance = KitFolder / "mat_5.material.json";
+        constexpr std::string_view Paint = "engine://models/toon_test_kit/paint.material.json";
+        const std::filesystem::path Instance = KitFolder / "paint.material.json";
         std::ofstream(Instance) << R"({"metallic": 0.5})";
-        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        const asset::MaterialLease Lease =
+            Engine.GetAssetManager().RegisterMemoryMaterial(Paint, asset::MaterialAssetData{});
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"role", "Hair"}, {"roughness", 0.25}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
         std::ofstream(Instance) << R"({"metallic": 1.0, "role": "Hair", "roughness": 0.75})";
-        REQUIRE(agent::PatchMaterial(Engine, Cloth, {{"role", "Cloth"}}).has_value());
-        REQUIRE(agent::SaveMaterial(Engine, Cloth).has_value());
+        REQUIRE(agent::PatchMaterial(Engine, Paint, {{"role", "Cloth"}}).has_value());
+        REQUIRE(agent::SaveMaterial(Engine, Paint).has_value());
         std::ifstream File(Instance);
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
         CHECK(
