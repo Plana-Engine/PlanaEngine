@@ -692,3 +692,13 @@ Reflection rules: none costs more than 0.01 ms; shared rays save 0.32 night, 0.2
 Films take reflections High only from an engine built with it as the default; `content/config/render.json` did not switch them on.
 `render_capture` is a camera cut: dots on the road seen there at night do not show in films without reflections. Check with reflections on.
 State: lightbase has `RenderSettings.h` changed to High and `plana.exe` built from it; `plana_keep.exe` beside it is the right engine.
+
+## Round 42: bright dots flashing on the night road (2026-12-26 04:20 KST)
+Branch `claude/next-reflection-dots` (local, on top of `claude/graphics-quality`), one commit, not pushed as a branch of its own.
+Cause: rays pass through glass and hit the lamp housing behind it; `SampleVisibleHit` then took the last frame's colour, which is the bright pane.
+Fix: `|| IsGlassAt(Uv)` in `ScreenReflectionRays.slang`. No GPU time, brightness 1.0003, test "A wall behind a glowing pane...".
+Not the cause: missing history, the linked light sources (`nolamp`), the light of ray hits (`capothers`), pixels marked as light source.
+Dropped: weighting by brightness (dims the lamp in the puddle, day road -2.6 %), a limit on the ray's brightness (rough floors lose real light of small bright lamps).
+Films with reflections on: `film.py <day|night> <name>`, sets them with `--rpc tuning_patch`, no engine change needed. 100 s, two at once are fine once the first has read its shaders.
+The default in `RenderSettings.h` is back to Off and lightbase's `plana.exe` is rebuilt from it.
+Next: test the four history pixels one by one instead of `FindSurfaceInHistory` (Olejnik, SIGGRAPH 2026).
