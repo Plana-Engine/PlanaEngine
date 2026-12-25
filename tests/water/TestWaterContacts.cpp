@@ -125,9 +125,8 @@ TEST_CASE("The limbs of a ragdoll make waves, and it splashes once", "[water][ph
     const test::ScopedConsoleSilence Quiet;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-water-contacts-ragdoll", "game://scenes/humanoid_showcase.scene.json");
-    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(test::StartPlayerInputGame(Engine, Config));
     world::World& World = Engine.GetWorld();
     Engine.StepFrames(8u);
 

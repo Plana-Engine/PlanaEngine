@@ -59,7 +59,6 @@ using plana::games::horror_sample::DoorComponent;
 using plana::games::horror_sample::KeyRingComponent;
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeSampleConfig(
-    plana::gameplay::IGameModule& Module,
     plana::u32 WorkerThreads,
     const std::filesystem::path& SaveDirectory
 ) {
@@ -71,7 +70,6 @@ using plana::games::horror_sample::KeyRingComponent;
     Config.InitialScenePath = "game://scenes/horror_sample.scene.json";
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
-    Config.GameModule = &Module;
     Config.SaveDirectory = SaveDirectory.string();
     return Config;
 }
@@ -85,7 +83,7 @@ public:
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
         Initialized =
-            Engine.Initialize(MakeSampleConfig(Module, WorkerThreads, SaveDirectory.value_or(Saves.Path))).has_value();
+            Engine.Initialize(MakeSampleConfig(WorkerThreads, SaveDirectory.value_or(Saves.Path)), &Module).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Commands, "test");
@@ -1302,9 +1300,8 @@ TEST_CASE(
     runtime::RuntimeConfig Config =
         test::MakeGpuSceneConfig("plana-horror-screens", "game://scenes/horror_sample.scene.json", 640, 360);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample screen test");
     }
     test::StepJoinTick(Engine);
@@ -1503,9 +1500,8 @@ TEST_CASE(
     runtime::RuntimeConfig Config =
         test::MakeGpuSceneConfig("plana-horror-golden", "game://scenes/horror_sample.scene.json", 320, 240);
     Config.WorkerThreads = 2;
-    Config.GameModule = &Module;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(Config, &Module)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample golden image");
     }
     test::TurnOffAntiAliasingForGolden(Engine);

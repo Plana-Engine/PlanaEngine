@@ -255,7 +255,7 @@ struct TickWork {
     f32 DeltaSec = 0.0f;
     AnimationWorldState State;
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-    AnimationLodThrottleConfig Throttle{};
+    AnimationLodThrottleParams Throttle{};
     SpringBoneTuningParams SpringTuning{};
     u64 SpringTuningRevision = 0;
     std::vector<EvaluationWorkItem> Items;

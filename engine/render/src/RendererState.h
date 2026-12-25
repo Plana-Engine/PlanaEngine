@@ -1,12 +1,17 @@
 #pragma once
 
+#include <utility>
+
 #include "RendererStateTypes.h"
 
 namespace plana::render {
 
 struct Renderer::ImplState {
-    RendererConfig Config{};
-    asset::AssetManager* Assets = nullptr;
+    explicit ImplState(RendererConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const RendererConfig Config;
+    asset::AssetManager* const Assets = Config.Assets;
     rhi::Device RhiDevice;
     ShaderLoader ShaderFiles;
     PipelineRegistry PipelineRecipes;

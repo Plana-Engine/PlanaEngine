@@ -12,6 +12,7 @@
 #include <set>
 #include <shared_mutex>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 
 #include "plana/core/Json.h"
@@ -148,8 +149,11 @@ using ParsedPath = std::variant<MountedPath, PhysicalPath, RefusedPath>;
 }  // namespace
 
 struct VirtualFileSystem::ImplState {
+    explicit ImplState(VfsConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const VfsConfig Config;
     mutable std::shared_mutex MountMutex;
-    VfsConfig Config{};
     std::filesystem::path ExecutableDirectory;
     std::vector<MountEntry> Mounts;
     mutable std::atomic<u64> ReadCount{0};
@@ -405,7 +409,7 @@ struct VirtualFileSystem::ImplState {
 };
 
 VirtualFileSystem::VirtualFileSystem()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(VfsConfig{})) {}
 
 VirtualFileSystem::~VirtualFileSystem() {
     Shutdown();
@@ -432,14 +436,8 @@ std::string VirtualFileSystem::GetExecutableDirectory() {
 }
 
 void VirtualFileSystem::Initialize(const VfsConfig& Config) {
+    Impl = std::make_unique<ImplState>(Config);
     std::unique_lock Lock(Impl->MountMutex);
-    Impl->Mounts.clear();
-    Impl->Config = Config;
-    Impl->ReadCount.store(0, std::memory_order_relaxed);
-    Impl->RangeReadCount.store(0, std::memory_order_relaxed);
-    Impl->RangeBytesRead.store(0, std::memory_order_relaxed);
-    Impl->WriteCount.store(0, std::memory_order_relaxed);
-
     Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
 
     Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, MountPriority::BesideExecutable);

@@ -438,7 +438,10 @@ struct JoltSimulationState {
 };
 
 struct PhysicsWorld::ImplState {
-    PhysicsWorldConfig Config{};
+    explicit ImplState(const PhysicsWorldConfig& InConfig)
+        : Config(InConfig) {}
+
+    const PhysicsWorldConfig Config;
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
     PhysicsLayersTuningParams LayerTuning{};

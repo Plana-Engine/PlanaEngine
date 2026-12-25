@@ -53,7 +53,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
 }
 
 Runtime::Runtime()
-    : Self(std::make_unique<Impl>()) {
+    : Self(std::make_unique<Impl>(RuntimeConfig{}, nullptr)) {
     RegisterEngineComponents(Self->ActiveWorld);
 }
 
@@ -235,7 +235,7 @@ const world::World& Runtime::GetWorld() const noexcept {
 }
 
 gameplay::IGameModule* Runtime::TryGetGameModule() const noexcept {
-    return Self->Config.GameModule;
+    return Self->GameModule;
 }
 
 bool Runtime::IsSceneGameModuleMismatched() const noexcept {

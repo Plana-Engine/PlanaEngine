@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "AssetRecooker.h"
@@ -92,8 +93,13 @@ struct HotReloadLibrary {
 };
 
 struct Runtime::Impl {
+    Impl(RuntimeConfig InConfig, gameplay::IGameModule* InGameModule)
+        : Config(std::move(InConfig))
+        , GameModule(InGameModule) {}
+
     core::LogHistory Logs;
-    RuntimeConfig Config{};
+    const RuntimeConfig Config;
+    gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
     // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
@@ -200,7 +206,10 @@ struct Runtime::Impl {
     bool InRenderSync = false;
     u64 CapturesTaken = 0;
 
-    render_extract::RenderExtractConfig ExtractConfig;
+    const render_extract::RenderExtractConfig ExtractConfig{
+        .DeterministicClock = Config.DeterministicClock && Config.Mode == RuntimeMode::Headless,
+        .FixedTimestepSec = Config.GetFixedTimestepSec(),
+    };
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
@@ -306,8 +315,6 @@ struct Runtime::Impl {
     [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
-    // What a play carries from tick to tick outside its entities.
-    void ResetCarriedState();
     void ResetAfterWorldReplacement();
     void SetRandomSeed(u64 Seed);
     void ChooseRandomSeed();
@@ -329,9 +336,9 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 
-// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// Every tuning at its defaults, then as its tuning file says; the error names each wrong file, which keeps the
 // defaults.
-[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
+[[nodiscard]] core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 

@@ -131,7 +131,7 @@ void NavigationState::Build(
         PLANA_LOG_WARN("No navigation mesh: the scene has no static colliders");
         return;
     }
-    core::Result<NavigationMesh> BuildResult = NavigationMesh::Build(Triangles, Config, Jobs, nullptr, Cooked);
+    core::Result<NavigationMesh> BuildResult = NavigationMesh::Build(Triangles, {}, Jobs, nullptr, Cooked);
     if (!BuildResult) {
         PLANA_LOG_WARN("No navigation mesh: {}", BuildResult.error().Message);
         return;
@@ -148,8 +148,8 @@ void NavigationState::BeginRebuild(
     Pending->Origin = InOrigin;
     const std::shared_ptr<const NavigationMesh> MeshAtSameOrigin = InOrigin == Origin ? Mesh : nullptr;
     Pending->Work =
-        Jobs.Dispatch([Output = Pending, MeshAtSameOrigin, Input = std::move(Triangles), Settings = Config, &Jobs] {
-            Output->Result.emplace(NavigationMesh::Build(Input, Settings, &Jobs, MeshAtSameOrigin.get()));
+        Jobs.Dispatch([Output = Pending, MeshAtSameOrigin, Input = std::move(Triangles), &Jobs] {
+            Output->Result.emplace(NavigationMesh::Build(Input, {}, &Jobs, MeshAtSameOrigin.get()));
         });
 }
 

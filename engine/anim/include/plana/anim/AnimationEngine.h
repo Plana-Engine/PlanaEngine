@@ -41,7 +41,7 @@ void BlendLocalPoses(
     std::vector<JointLocalTransform>& OutBlended
 );
 
-struct AnimationLodThrottleConfig {
+struct AnimationLodThrottleParams {
     bool Enabled = false;
     f32 HalfRateDistanceM = 28.0f;
     f32 QuarterRateDistanceM = 55.0f;
@@ -50,7 +50,7 @@ struct AnimationLodThrottleConfig {
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-    AnimationLodThrottleConfig Throttle{};
+    AnimationLodThrottleParams Throttle{};
     bool WaitForAssets = false;
 };
 

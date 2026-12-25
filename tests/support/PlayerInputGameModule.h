@@ -43,10 +43,10 @@ private:
     }
 };
 
-inline void UsePlayerInputGame(runtime::RuntimeConfig& Config) {
+[[nodiscard]] inline core::Result<void> StartPlayerInputGame(runtime::Runtime& Engine, runtime::RuntimeConfig Config) {
     static PlayerInputGameModule Module;
-    Config.GameModule = &Module;
     Config.GameContentRootDirectory = GetTestGameContentDirectory().string();
+    return Engine.Initialize(Config, &Module);
 }
 
 }  // namespace plana::test

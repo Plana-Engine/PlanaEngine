@@ -8,7 +8,7 @@
 namespace plana::render {
 
 Renderer::Renderer()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(RendererConfig{})) {}
 
 Renderer::~Renderer() {
     Shutdown();
@@ -19,8 +19,7 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return {};
     }
 
-    Impl->Config = Config;
-    Impl->Assets = Config.Assets;
+    Impl = std::make_unique<ImplState>(Config);
 
     rhi::DeviceConfig DeviceConfig{};
     DeviceConfig.ApplicationName = "PlanaEngine";
@@ -73,32 +72,9 @@ void Renderer::Shutdown() {
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
-    // The device frees every GPU object that is left, so the handles below only have to be forgotten.
+    // The device frees every GPU object that is left, so the handles only have to be forgotten.
     Impl->RhiDevice.Shutdown();
-    Impl->Shaders = {};
-    Impl->Pipelines = {};
-    Impl->MaterialSamplers = {};
-    Impl->Targets = {};
-    Impl->LookTextures = {};
-    Impl->Ibl = {};
-    Impl->Shadows = {};
-    Impl->FrameBuffers = {};
-    Impl->LightClusters = {};
-    Impl->Decals = {};
-    Impl->VolumetricFog = {};
-    Impl->Probes = {};
-    Impl->Occlusion = {};
-    Impl->Particles = {};
-    Impl->ProbeGi = {};
-    Impl->RayScene = {};
-    Impl->Deform = {};
-    Impl->AutoExposure = {};
-    Impl->Overlay = {};
-    Impl->CameraHistory = {};
-    Impl->LastStats = {};
-    Impl->RenderedFrames = 0;
-    Impl->LastFrameCaptured = false;
-    Impl->Initialized = false;
+    Impl = std::make_unique<ImplState>(RendererConfig{});
 }
 
 bool Renderer::IsInitialized() const noexcept {

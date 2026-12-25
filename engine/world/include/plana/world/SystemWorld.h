@@ -93,7 +93,7 @@ private:
     static_assert(
         !(TuningResource<WriteTypes> || ...),
         "a tuning resource is only read (Reads<>): its values change only through its tuning domain (tuning_patch, "
-        "its config file), never in a system (plana/world/TuningResource.h)"
+        "its tuning file), never in a system (plana/world/TuningResource.h)"
     );
 
 public:

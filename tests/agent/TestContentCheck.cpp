@@ -70,12 +70,12 @@ constexpr std::array WrongFiles = {
     WrongFile{.Path = "ui/styles.json", .Text = R"({"txt": {}})", .Problem = "txt"},
     WrongFile{.Path = "localization/en.json", .Text = R"({"menu.play": 3})", .Problem = "menu.play"},
     WrongFile{
-        .Path = "config/input_bindngs.json",
+        .Path = "tuning/input_bindngs.json",
         .Text = R"({"schema_version": 1, "values": {}})",
-        .Problem = "game://config/input_bindings.json"
+        .Problem = "game://tuning/input_bindings.json"
     },
     WrongFile{
-        .Path = "config/render.json",
+        .Path = "tuning/render.json",
         .Text = R"({"schema_version": 1, "values": {"no_such": 1}})",
         .Problem = "no_such"
     },
@@ -99,11 +99,10 @@ TEST_CASE("content_check names every wrong JSON file with its field, and keeps t
     }
     games::template_3d::Template3dModule Module;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-content-check");
-    Config.GameModule = &Module;
     Config.GameContentRootDirectory = Game.Path.string();
     Config.EnableHotReload = true;  // so that the wrong config does not stop the start
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.Initialize(Config, &Module));
     agent::EditorCommandRegistry Commands(Engine);
 
     const runtime::ContentCheck Check = Commands.CheckContent();
@@ -132,9 +131,8 @@ TEST_CASE("Every JSON file of the engine and of every game passes content_check"
     const test::ScopedConsoleSilence Silence;
     for (const std::unique_ptr<gameplay::IGameModule>& Module : games::CreateAllGameModules()) {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-content");
-        Config.GameModule = Module.get();
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.Initialize(Config, Module.get()));
         agent::EditorCommandRegistry Commands(Engine);
         for (const runtime::ContentProblem& Problem : Commands.CheckContent().Problems) {
             FAIL_CHECK(Module->GetName() << ": " << Problem.Path << ": " << Problem.Message);

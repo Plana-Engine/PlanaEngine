@@ -259,7 +259,7 @@ u32 PhysicsWorld::ImplState::ResolveLayerBit(core::StringId Layer) const {
 }
 
 PhysicsWorld::PhysicsWorld()
-    : Impl(std::make_unique<ImplState>()) {}
+    : Impl(std::make_unique<ImplState>(PhysicsWorldConfig{})) {}
 
 PhysicsWorld::~PhysicsWorld() {
     Shutdown();
@@ -343,7 +343,7 @@ void PhysicsWorld::Initialize(
 
     AcquireJoltGlobalTypes();
 
-    Impl->Config = InConfig;
+    Impl = std::make_unique<ImplState>(InConfig);
     CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
 }

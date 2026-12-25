@@ -108,7 +108,6 @@ public:
 
 private:
     std::vector<u8> CookedTiles;
-    NavigationMeshConfig Config{};
     struct PendingBuild;
     std::shared_ptr<PendingBuild> Pending;
     std::shared_ptr<const NavigationMesh> Mesh;
