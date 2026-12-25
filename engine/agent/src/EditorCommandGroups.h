@@ -79,6 +79,7 @@ template <EditorCommandKind Kind, auto Handler>
 [[nodiscard]] std::vector<EditorCommand> ListTuningCommands(const world::World& SourceWorld);
 [[nodiscard]] std::vector<EditorCommand> ListEngineCommands(const world::World& SourceWorld);
 [[nodiscard]] std::vector<EditorCommand> ListMaterialCommands(const world::World& SourceWorld);
+[[nodiscard]] std::vector<EditorCommand> ListHumanoidCommands(const world::World& SourceWorld);
 [[nodiscard]] std::vector<EditorCommand> ListParticleCommands(const world::World& SourceWorld);
 [[nodiscard]] std::vector<EditorCommand> ListReplayCommands(const world::World& SourceWorld);
 [[nodiscard]] std::vector<EditorCommand> ListPlaytestCommands(const world::World& SourceWorld);

@@ -19,6 +19,7 @@ add_library(plana_agent STATIC
     src/EngineCommands.cpp
     src/EntityCommands.cpp
     src/EntityLinkNames.cpp
+    src/HumanoidCommands.cpp
     src/ImageSheet.cpp
     src/JsonRpcFraming.cpp
     src/MaterialCommands.cpp
@@ -26,6 +27,7 @@ add_library(plana_agent STATIC
     src/McpHttp.cpp
     src/McpServerBridge.cpp
     src/Mp4Metadata.cpp
+    src/ModelSourceFiles.cpp
     src/ParticleCommands.cpp
     src/PlaytestCommand.cpp
     src/RecordingMetadata.cpp

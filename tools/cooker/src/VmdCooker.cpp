@@ -7,7 +7,6 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -1109,32 +1108,24 @@ core::Result<VmdCookSummary> CookVmdFile(
     }
     const std::filesystem::path VmdPath = Utf8ToPath(VmdPhysicalPath);
     const std::filesystem::path ModelPath = Utf8ToPath(ModelGltfPhysicalPath);
-    const auto ReadAll = [](const std::filesystem::path& Path, std::string& Out) {
-        std::ifstream In(Path, std::ios::binary);
-        if (!In.is_open()) {
-            return false;
-        }
-        Out.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
-        return true;
-    };
-    std::string VmdText;
-    std::string ModelText;
-    if (!ReadAll(VmdPath, VmdText)) {
-        return core::Fail(core::ErrorCode::IoFailed, "cannot open motion: " + PathToUtf8(VmdPath));
+    const core::Result<std::string> VmdText = platform::ReadFileText(VmdPath);
+    if (!VmdText) {
+        return core::Fail(VmdText.error().WithContext("cannot open motion"));
     }
-    if (!ReadAll(ModelPath, ModelText)) {
-        return core::Fail(core::ErrorCode::IoFailed, "cannot open model: " + PathToUtf8(ModelPath));
+    const core::Result<std::string> ModelText = platform::ReadFileText(ModelPath);
+    if (!ModelText) {
+        return core::Fail(ModelText.error().WithContext("cannot open model"));
     }
     VmdCookOptions Resolved = Options;
     Resolved.ModelPrefix = ResolveModelPrefix(Options.ModelPrefix, ModelPath);
-    core::Result<BakedVmdMotion> Baked = BakeVmdMotion(core::TextBytes(VmdText), ModelText, Resolved);
+    core::Result<BakedVmdMotion> Baked = BakeVmdMotion(core::TextBytes(*VmdText), *ModelText, Resolved);
     if (!Baked) {
         return core::Fail(std::move(Baked).error().WithContext(PathToUtf8(VmdPath)));
     }
     Baked->Clip.ClipName = PathToUtf8(VmdPath.stem());
 
-    std::string HashInput = VmdText;
-    HashInput += ModelText;
+    std::string HashInput = *VmdText;
+    HashInput += *ModelText;
     HashInput += Resolved.ModelPrefix;
     HashInput += std::to_string(Resolved.SampleRateHz);
     const core::Uuid SourceHash = asset::ComputeContentHash128(core::TextBytes(HashInput));

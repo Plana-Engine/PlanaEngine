@@ -191,18 +191,24 @@ struct SavedChat {
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
-    if (!Root.IsObject()) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text.str());
+    if (!Root) {
+        PLANA_LOG_WARN("The last AI chat cannot be continued, session.json is damaged: {}", Root.error().Message);
         return {};
     }
-    return SavedChat{.AgentId = Root.StringOr("agent"), .SessionId = Root.StringOr("session_id")};
+    return SavedChat{.AgentId = Root->StringOr("agent"), .SessionId = Root->StringOr("session_id")};
 }
 
 void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat& Chat) {
     std::error_code Error;
     std::filesystem::create_directories(StateDirectory, Error);
-    std::ofstream Stream(StateDirectory / "session.json", std::ios::binary | std::ios::trunc);
-    Stream << core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+    const std::string Text =
+        core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+    if (const core::Result<void> Done =
+            platform::WriteFileAtomic(StateDirectory / "session.json", std::vector<u8>(Text.begin(), Text.end()));
+        !Done) {
+        PLANA_LOG_WARN("The AI chat cannot be continued after a restart: {}", Done.error().Message);
+    }
 }
 
 [[nodiscard]] std::string_view TrimSpaces(std::string_view Text) {

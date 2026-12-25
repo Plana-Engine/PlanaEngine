@@ -12,6 +12,11 @@ constexpr u32 ParticleSortBlock = 1024u;
 constexpr u32 ParticleSimulateGroupSize = 64u;
 constexpr u32 ParticleSortStepGroupSize = 256u;
 
+[[nodiscard]] core::Vec3 NormalizedAxis(const core::Vec3& Axis) {
+    const f32 LengthSquared = glm::dot(Axis, Axis);
+    return LengthSquared > 1e-8f ? Axis / std::sqrt(LengthSquared) : core::Axis::Forward;
+}
+
 [[nodiscard]] GpuParticleEmitter MakeGpuParticleEmitter(
     const RenderParticleEmitter& Emitter,
     const core::WorldPosition64& Anchor,
@@ -20,8 +25,13 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
 ) {
     GpuParticleEmitter Gpu{};
     Gpu.AnchorAndDrag = core::Vec4{Anchor.ToCameraRelative(CameraOrigin), std::max(Emitter.DragPerSec, 0.0f)};
+    Gpu.SourceAndPull = core::Vec4{Emitter.Origin.ToCameraRelative(Anchor), Emitter.VortexPullMps2};
+    Gpu.SourceAxisAndSwirl = core::Vec4{NormalizedAxis(Emitter.Axis), Emitter.VortexSwirlMps2};
+    Gpu.SpawnRingAndEndRadius =
+        core::Vec4{Emitter.SpawnRingRadiusM, Emitter.SpawnRingWidthM, std::max(Emitter.VortexEndRadiusM, 0.0f), 0.0f};
     Gpu.SpawnRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f);
     Gpu.ConeHalfAngleRadians = Emitter.ConeHalfAngleRadians;
+    Gpu.ConeInnerHalfAngleRadians = Emitter.ConeInnerHalfAngleRadians;
     Gpu.SpeedAndLifetime =
         core::Vec4{Emitter.SpeedMps.x, Emitter.SpeedMps.y, Emitter.LifetimeSec.x, Emitter.LifetimeSec.y};
     Gpu.SizeAndEmissive = core::Vec4{
@@ -43,7 +53,12 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Flags = (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
         (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
         (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
-        (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u);
+        (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u) |
+        (Emitter.FacesEffect ? ParticleFlagFacesEffect : 0u) |
+        (Emitter.DissolveAligned ? ParticleFlagAlignedMask : 0u) |
+        (Emitter.ShadesEffect ? ParticleFlagShadesEffect : 0u) |
+        (Emitter.Ribbon || Emitter.SpawnsContinuously ? ParticleFlagSpawnsAlongPath : 0u);
+    Gpu.SelfShadow = std::max(Emitter.SelfShadow, 0.0f);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -62,7 +77,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Flipbook = core::Vec4{
         std::max(Emitter.FlipbookFramesPerSec, 0.0f),
         Emitter.FlipbookRandomStartFrame ? 1.0f : 0.0f,
-        0.0f,
+        static_cast<f32>(Emitter.FlipbookSkipFrames),
         0.0f
     };
     Gpu.TextureBindless = TextureBindless;
@@ -83,6 +98,7 @@ struct ParticleMaskTextures {
     u32 Dissolve = InvalidBindlessIndex;
     u32 Distortion = InvalidBindlessIndex;
     u32 Alpha = InvalidBindlessIndex;
+    u32 Emission = InvalidBindlessIndex;
 };
 
 void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& Emitter, ParticleMaskTextures Masks) {
@@ -93,6 +109,7 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     Gpu.DistortionMaskBindless = Masks.Distortion;
     Gpu.DissolveKeyCount = DissolveKeyCount;
     Gpu.AlphaMaskBindless = Masks.Alpha;
+    Gpu.EmissionBindless = Masks.Emission;
     for (u32 Key = 0; Key < DissolveKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.DissolveKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.DissolveKeys[Key].x;
@@ -108,7 +125,7 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     };
     const bool HasMaterial = Gpu.DissolveMaskBindless != InvalidBindlessIndex ||
         Gpu.DistortionMaskBindless != InvalidBindlessIndex || Gpu.AlphaMaskBindless != InvalidBindlessIndex ||
-        Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
+        Gpu.EmissionBindless != InvalidBindlessIndex || Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
     if (HasMaterial) {
         Gpu.Flags |= ParticleFlagMaterial;
     }
@@ -152,7 +169,9 @@ bool Renderer::ImplState::EnsureParticleFrameBuffers() {
              State.RibbonBuffer,
              SlotCapacity * sizeof(GpuParticleRibbonSegment),
              "ParticleRibbonSegments"
-         ));
+         )) &&
+        (!State.FrameHasSixWayLight ||
+         EnsureStorageBuffer(State.PuffBuffer, SlotCapacity * sizeof(GpuParticlePuff), "ParticlePuffs"));
 }
 
 bool Renderer::ImplState::LayOutParticleSlots() {
@@ -211,12 +230,17 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
     State.FrameSlotCount = 0;
     State.FrameHasRibbons = false;
     State.FrameHasRefraction = false;
+    State.FrameHasSixWayLight = false;
     State.FrameHasMeshes = false;
     std::ranges::fill(State.RunSlotCounts, 0u);
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
         const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         ParticleSlotRange& Range = State.Ranges.at(Emitter.Key);
         Range.EmitterIndex = static_cast<u32>(Index);
+        if (Emitter.MovesWithEffect) {
+            Range.LastSpawnOrigin = Emitter.Origin;
+            Range.Anchor = Emitter.Origin;
+        }
         GpuParticleEmitter Gpu = MakeGpuParticleEmitter(
             Emitter,
             Range.Anchor,
@@ -230,8 +254,15 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
                 .Dissolve = ResolveParticleTexture(Emitter.DissolveTexturePath),
                 .Distortion = ResolveParticleTexture(Emitter.DistortionTexturePath),
                 .Alpha = ResolveParticleTexture(Emitter.AlphaMaskPath),
+                .Emission = ResolveParticleTexture(Emitter.EmissionTexturePath),
             }
         );
+        Gpu.FlipbookMotionBindless = ResolveParticleTexture(Emitter.FlipbookMotionPath);
+        Gpu.SixWayNegativeBindless = ResolveParticleTexture(Emitter.SixWayNegativePath);
+        if (Gpu.SixWayNegativeBindless != InvalidBindlessIndex && Gpu.TextureBindless != InvalidBindlessIndex) {
+            Gpu.Flags |= ParticleFlagSixWayLight;
+            State.FrameHasSixWayLight = true;
+        }
         const u32 Run = State.EmitterRuns[Index];
         Gpu.DrawRun = Run;
         State.FrameHasRibbons = State.FrameHasRibbons || Emitter.Ribbon;
@@ -248,10 +279,16 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
         }
         Gpu.SlotOffset = Range.Slots.Offset;
         Gpu.Capacity = Range.Slots.Count;
+        const bool SameEffect = Index > 0u && ActiveScene.ParticleEmitters[Index - 1u].EffectKey == Emitter.EffectKey;
+        Gpu.FirstEffectEmitter = SameEffect ? State.CpuEmitters.back().FirstEffectEmitter : static_cast<u32>(Index);
         State.CpuEmitters.push_back(Gpu);
+        ++State.CpuEmitters[Gpu.FirstEffectEmitter].EffectEmitterCount;
         Keys.push_back(Emitter.Key);
         State.FrameMaxCapacity = std::max(State.FrameMaxCapacity, Range.Slots.Count);
         State.FrameSlotCount += Range.Slots.Count;
+    }
+    for (GpuParticleEmitter& Gpu : State.CpuEmitters) {
+        Gpu.EffectEmitterCount = State.CpuEmitters[Gpu.FirstEffectEmitter].EffectEmitterCount;
     }
 }
 
@@ -276,15 +313,12 @@ void Renderer::ImplState::BuildParticleSteps(bool Simulate) {
             }
             ParticleSlotRange& Range = Found->second;
             const u32 Count = std::min(Spawn.Count, Range.Slots.Count);
-            const f32 AxisLengthSquared = glm::dot(Spawn.Axis, Spawn.Axis);
-            const core::Vec3 Axis =
-                (AxisLengthSquared > 1e-8f) ? Spawn.Axis / std::sqrt(AxisLengthSquared) : core::Axis::Forward;
             const core::WorldPosition64 PreviousOrigin = Range.HasSpawned ? Range.LastSpawnOrigin : Spawn.Origin;
             State.CpuSpawns.push_back(
                 GpuParticleSpawn{
                     .Offset = core::Vec4{Spawn.Origin.ToCameraRelative(Range.Anchor), 0.0f},
                     .PreviousOffset = core::Vec4{PreviousOrigin.ToCameraRelative(Range.Anchor), 0.0f},
-                    .Axis = core::Vec4{Axis, 0.0f},
+                    .Axis = core::Vec4{NormalizedAxis(Spawn.Axis), 0.0f},
                     .EmitterIndex = Range.EmitterIndex,
                     .FirstParticle = Range.NextParticle,
                     .Count = Count,
@@ -548,15 +582,23 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             if (State.FrameHasRibbons) {
                 Push.RibbonBufferBindless = Builder.WriteBuffer(State.RibbonBuffer);
             }
+            if (State.FrameHasSixWayLight) {
+                Push.PuffBufferBindless = Builder.WriteBuffer(State.PuffBuffer);
+            }
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {
             RecordParticleSteps(PassCommand, Push, Pipelines.ParticleUpdatePipeline);
             const rhi::BufferHandle StatsBuffer = Particles.Stats[F.RingSlot].GetHandle();
             WaitForStorageWrites(PassCommand, StatsBuffer);
+            const core::UVec3 Groups{ParticleGroups(Particles.FrameMaxCapacity), Push.EmitterCount, 1u};
+            if (Push.PuffBufferBindless != rhi::Device::InvalidBindlessIndex) {
+                WaitForStorageWrites(PassCommand, Particles.DrawBuffer.GetHandle());
+                WaitForStorageWrites(PassCommand, Particles.PuffBuffer.GetHandle());
+                DispatchCompute(PassCommand, Pipelines.ParticleSixWayLightPipeline, Groups, Push);
+            }
             if (Push.RibbonBufferBindless != rhi::Device::InvalidBindlessIndex) {
                 WaitForStorageWrites(PassCommand, Particles.StateArena.GetBuffer().GetHandle());
-                const core::UVec3 Groups{ParticleGroups(Particles.FrameMaxCapacity), Push.EmitterCount, 1u};
                 DispatchCompute(PassCommand, Pipelines.ParticleRibbonPipeline, Groups, Push);
                 WaitForStorageWrites(PassCommand, StatsBuffer);
             }

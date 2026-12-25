@@ -92,6 +92,7 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleSortLocalCs{};
     rhi::ShaderHandle ParticleSortStepCs{};
     rhi::ShaderHandle ParticleSortMergeCs{};
+    rhi::ShaderHandle ParticleSixWayLightCs{};
     rhi::ShaderHandle ParticleRunRangesCs{};
     rhi::ShaderHandle ParticleVs{};
     rhi::ShaderHandle ParticleFs{};
@@ -188,6 +189,7 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle ParticleSortLocalPipeline{};
     rhi::ComputePipelineHandle ParticleSortStepPipeline{};
     rhi::ComputePipelineHandle ParticleSortMergePipeline{};
+    rhi::ComputePipelineHandle ParticleSixWayLightPipeline{};
     rhi::ComputePipelineHandle ParticleRunRangesPipeline{};
     rhi::ComputePipelineHandle GiTracePipeline{};
     rhi::ComputePipelineHandle GiIrradianceBlendPipeline{};

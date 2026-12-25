@@ -251,7 +251,6 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
         Toon.RimFresnelExponent,
         Toon.RimDarkStrength,
     };
-    Globals.ToonCoolTintAndBlend = core::Vec4{Toon.ShadowCoolTint, Toon.ShadowCoolBlend};
     const auto CosSpan = [](f32 AngleDeg) {
         return std::max(1.0f - std::cos(glm::radians(std::clamp(AngleDeg, 5.0f, 90.0f))), 1e-3f);
     };

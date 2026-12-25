@@ -264,7 +264,7 @@ struct TickWork {
     StepStats Step;
 
     [[nodiscard]] bool IsAdvancing() const noexcept {
-        return std::isfinite(DeltaSec) && DeltaSec > 0.0f;
+        return DeltaSec > 0.0f;
     }
 };
 
@@ -1172,8 +1172,7 @@ std::vector<std::optional<core::Mat4>> LimbModelMatrices(
         const core::Vec3 FromEntity{Limb.WorldPosition.OffsetFrom(Transform.Position)};
         const core::Vec3 Position = (ToModelRotation * FromEntity) * ToModelScale;
         const core::Quat Rotation = glm::normalize(ToModelRotation * Limb.WorldRotation);
-        Matrices[Joint] = glm::translate(core::Mat4{1.0f}, Position) * glm::mat4_cast(Rotation) *
-            glm::scale(core::Mat4{1.0f}, Skeleton.Joints[Joint].BindScale);
+        Matrices[Joint] = core::ComposeTransform(Position, Rotation, Skeleton.Joints[Joint].BindScale);
     }
     return Matrices;
 }

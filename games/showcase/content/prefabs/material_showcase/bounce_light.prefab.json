@@ -1,0 +1,17 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bounce_light",
+  "entities": [
+    {
+      "name": "BounceLight",
+      "components": {
+        "Transform": {},
+        "GiVolume": {
+          "half_extents_m": [12.0, 4.5, 5.0],
+          "probe_spacing_m": 1.0
+        }
+      }
+    }
+  ]
+}

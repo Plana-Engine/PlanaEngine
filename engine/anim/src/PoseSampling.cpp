@@ -26,23 +26,11 @@ namespace {
         Values[BaseFloatIndex + 1u],
         Values[BaseFloatIndex + 2u],
     };
-    if (!std::isfinite(Raw.w) || !std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    const f32 LengthSquared = glm::dot(Raw, Raw);
-    return (LengthSquared > 1e-8f) ? (Raw / std::sqrt(LengthSquared)) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    return core::NormalizeOrIdentity(Raw);
 }
 
 [[nodiscard]] core::Vec3 ReadVec3At(std::span<const f32> Values, u32 BaseFloatIndex) noexcept {
-    const core::Vec3 Raw{
-        Values[BaseFloatIndex + 0u],
-        Values[BaseFloatIndex + 1u],
-        Values[BaseFloatIndex + 2u],
-    };
-    if (!std::isfinite(Raw.x) || !std::isfinite(Raw.y) || !std::isfinite(Raw.z)) {
-        return core::Vec3{0.0f, 0.0f, 0.0f};
-    }
-    return Raw;
+    return core::Vec3{Values[BaseFloatIndex + 0u], Values[BaseFloatIndex + 1u], Values[BaseFloatIndex + 2u]};
 }
 
 }  // namespace
@@ -76,7 +64,7 @@ void AccumulateMorphWeight(
     i32 MorphIndex,
     f32 Weight
 ) {
-    if (!std::isfinite(Weight) || std::abs(Weight) <= 1e-4f) {
+    if (std::abs(Weight) <= 1e-4f) {
         return;
     }
     for (ActiveMorphWeightEntry& Existing : List) {
@@ -178,7 +166,7 @@ template <typename ReadKeyFunction>
     const core::Vec4 From = NextTo(Keys.From, core::Vec4{0.0f});
     const core::Vec4 To = NextTo(Keys.To, From);
     const core::Vec4 Shown = CurveThrough(Keys, NextTo(Keys.Before, From), From, To, NextTo(Keys.After, To));
-    return core::SafeNormalizeQuat(core::Quat{Shown.w, Shown.x, Shown.y, Shown.z});
+    return core::NormalizeOrIdentity(core::Quat{Shown.w, Shown.x, Shown.y, Shown.z});
 }
 
 }  // namespace

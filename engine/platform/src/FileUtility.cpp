@@ -102,7 +102,10 @@ std::optional<FileStamp> ReadFileStamp(const std::filesystem::path& Path) {
     return Ec ? std::nullopt : ReadFileStamp(Entry);
 }
 
-core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path) {
+namespace {
+
+template <typename ContentType>
+core::Result<ContentType> ReadWholeFile(const std::filesystem::path& Path) {
     // On Linux a folder opens like a file and reports a huge size.
     std::error_code Ec;
     std::ifstream Stream;
@@ -113,12 +116,22 @@ core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path) {
     if (Length < 0) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' cannot be opened", PathToUtf8(Path)));
     }
-    std::vector<u8> Bytes(static_cast<usize>(Length));
+    ContentType Bytes(static_cast<usize>(Length), typename ContentType::value_type{});
     Stream.seekg(0, std::ios::beg);
     if (!Bytes.empty() && !Stream.read(reinterpret_cast<char*>(Bytes.data()), Length)) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", PathToUtf8(Path)));
     }
     return Bytes;
+}
+
+}  // namespace
+
+core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path) {
+    return ReadWholeFile<std::vector<u8>>(Path);
+}
+
+core::Result<std::string> ReadFileText(const std::filesystem::path& Path) {
+    return ReadWholeFile<std::string>(Path);
 }
 
 core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {

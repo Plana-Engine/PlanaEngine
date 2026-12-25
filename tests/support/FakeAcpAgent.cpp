@@ -5,6 +5,7 @@
 //   --account-file <path>  opens a session without an account, but says "unauthenticated" until the file exists; its
 //                    sign-in is this same command with --sign-in added, which writes the file
 //   --no-load        does not offer session/load
+//   --fail-load      session/load fails, as when the network is down
 //   --no-http-mcp    takes no MCP server over HTTP
 //   --system-prompt  takes the client's instructions as a system prompt
 // session/load replays one earlier exchange. session/prompt answers by the prompt text:
@@ -32,6 +33,7 @@ struct FakeAgentState {
     bool RequireLogin = false;
     bool LoggedIn = false;
     bool OfferLoad = true;
+    bool FailLoad = false;
     bool TakeSystemPrompt = false;
     bool TakeHttpMcp = true;
     std::string AccountFile;
@@ -191,6 +193,8 @@ void HandleRequest(
                  {"params", {{"state", HasAccount ? "authenticated" : "unauthenticated"}}}}
             );
         }
+    } else if (Method == "session/load" && State.FailLoad) {
+        Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32603}, {"message", "No network"}}}});
     } else if (Method == "session/load") {
         State.SessionSetup = Params;
         Update(
@@ -226,6 +230,7 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";
+        State.FailLoad = State.FailLoad || Argument == "--fail-load";
         State.TakeSystemPrompt = State.TakeSystemPrompt || Argument == "--system-prompt";
         State.TakeHttpMcp = State.TakeHttpMcp && Argument != "--no-http-mcp";
         SignIn = SignIn || Argument == "--sign-in";
