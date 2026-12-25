@@ -5,7 +5,6 @@
 #include <cstring>
 #include <map>
 #include <memory>
-#include <optional>
 #include <set>
 #include <span>
 #include <sstream>
@@ -16,6 +15,7 @@
 #include <vector>
 
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -102,10 +102,12 @@ public:
                 }
                 Last.Bytes.assign(Bytes.begin(), Bytes.end());
                 auto Fields = std::make_shared<const core::Json>(
-                    Pool->SerializeEntityJson(Entity, core::FieldFilter::All).value()
+                    test::ValueOf(Pool->SerializeEntityJson(Entity, core::FieldFilter::All))
                 );
                 if (WasThere && *Fields != *Last.Fields) {
-                    Changes.push_back(FieldChange{Pool, Entity.Pack64(), Last.Fields, Fields});
+                    Changes.push_back(
+                        FieldChange{.Pool = Pool, .Entity = Entity.Pack64(), .Before = Last.Fields, .After = Fields}
+                    );
                 }
                 Last.Fields = std::move(Fields);
             }
