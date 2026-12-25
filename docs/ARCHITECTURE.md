@@ -243,7 +243,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
 - **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`HumanoidBoneId`)입니다.
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
-  쿠커가 이름으로 찾지 못한 뼈는 `<모델>.cook.json`의 `humanoid_bones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
+  쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `humanoid_bones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
   리타깃은 관절 각도를 그대로 옮기므로, 옷이나 골반이 어깨보다 넓어 손이 몸을 뚫는 모델은 같은 파일의 `arm_spread_deg`로 팔을 벌립니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacleComponent`로 따로 둡니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
@@ -407,6 +407,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
   빌드는 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
+  쿠킹한 에셋의 경로는 확장자까지 원본 파일의 경로와 같고(`game://ui/hero.png`), 모델 안의 메시나 클립은 그 뒤에 이어 적습니다(`game://models/hero.glb/mesh_0`).
+  그래서 확장자만 다른 두 파일이 겹치지 않습니다.
   Editor만 쓰는 콘텐츠는 `content/editor/`에 두고, 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
 - **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도·거품을 저장합니다.
@@ -476,9 +478,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
 | 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
-| 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
-| 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
-| 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>` |
+| 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
+| 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 

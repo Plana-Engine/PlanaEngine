@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "custom_shader": "engine://shaders/SeaWater.slang",
-  "albedo_texture": "engine://textures/water/foam_pattern",
+  "albedo_texture": "engine://materials/water/foam_pattern.png",
   "base_color": [0.006, 0.028, 0.036, 1.0],
   "roughness": 0.1,
   "alpha_mode": "Blend"

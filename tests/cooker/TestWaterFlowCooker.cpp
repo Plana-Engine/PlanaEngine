@@ -131,10 +131,10 @@ constexpr std::string_view DriftScene = R"({"schema_version": 5, "scene_name": "
         "Collider": {}, "RigidBody": {"mass_kg": 8}}},
     {"name": "Person", "components": {"Transform": {"position": [-2.8, 0.6, -2.2]},
         "Ragdoll": {"auto_recover_when_settled": false}, "Animator": {},
-        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
+        "Mesh": {"mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"},
         "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"},
-        "SkinnedMesh": {"avatar_asset_path": "engine://models/ual_mannequin/avatar",
-            "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"}}}]})";
+        "SkinnedMesh": {"avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+            "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"}}}]})";
 
 constexpr u64 FallTick = 300;
 

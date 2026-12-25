@@ -19,7 +19,7 @@ constexpr const char* Popup = R"({
   "entities": [
     {"name": "clip", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "640px", "height": "360px"},
-      "VideoNode": {"video": "game://videos/tutorial", "loop": true, "finished_action": "tutorial.done"}}}
+      "VideoNode": {"video": "game://videos/tutorial.mp4", "loop": true, "finished_action": "tutorial.done"}}}
   ]
 })";
 
@@ -60,7 +60,7 @@ TEST_CASE("A VideoNode draws the player's picture over its box every frame it is
     VideoNodeWorld Test;
     Test.Update();
     REQUIRE(Test.Shows.size() == 1u);
-    CHECK(Test.Shows[0].Video == "game://videos/tutorial");
+    CHECK(Test.Shows[0].Video == "game://videos/tutorial.mp4");
     CHECK(Test.Shows[0].Loop);
     CHECK(Test.Shows[0].FinishedAction == "tutorial.done"_id);
     CHECK(Test.Ui.GetDrawList().Commands.empty());

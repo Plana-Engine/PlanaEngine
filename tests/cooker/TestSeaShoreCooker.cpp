@@ -48,7 +48,7 @@ asset::SeaShoreMap Bake(const std::vector<core::Vec3>& Triangles) {
     core::JobSystem Jobs;
     Jobs.Initialize();
     const cooker::SeaShoreDescription Description{
-        .Terrain = "game://models/beach",
+        .Terrain = "game://models/beach.gltf",
         .CellSizeM = 0.5f,
         .HighestLevelM = 0.5f
     };
@@ -113,10 +113,10 @@ TEST_CASE("Waves turn around a cape and get weak behind it", "[water][cooker]") 
 TEST_CASE("A terrain no wave gets to is refused", "[water][cooker]") {
     core::JobSystem Jobs;
     Jobs.Initialize();
-    cooker::SeaShoreDescription Description{.Terrain = "game://models/beach", .CellSizeM = 0.5f};
+    cooker::SeaShoreDescription Description{.Terrain = "game://models/beach.gltf", .CellSizeM = 0.5f};
     Description.WaveDirectionXz = {0.0f, 1.0f};
     CHECK_FALSE(cooker::BakeSeaShore(Description, MakeBeach(), Jobs));
-    CHECK_FALSE(cooker::ParseSeaShoreDescription(R"({"terrain": "game://models/beach", "cell_size_m": 0.5})"));
+    CHECK_FALSE(cooker::ParseSeaShoreDescription(R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5})"));
 }
 
 TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]") {

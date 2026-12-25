@@ -56,12 +56,13 @@ void CookBeach(const std::filesystem::path& GameContentRoot) {
     plana::test::WriteTerrainModel(GameContentRoot, "beach", Corners);
     WriteTextFile(
         GameContentRoot / "beach.shore.json",
-        R"({"terrain": "game://models/beach", "cell_size_m": 0.5, "wave_direction_xz": [0.2, -1.0],
+        R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0.2, -1.0],
             "lowest_level_m": -1.0, "highest_level_m": 1.0})"
     );
     const std::string Cooked = platform::PathToUtf8(GameContentRoot / "cooked");
     for (const auto& [File, Key] :
-         {std::pair{"beach.gltf", "game://models/beach"}, std::pair{"beach.shore.json", "game://water/beach"}}) {
+         {std::pair{"beach.gltf", "game://models/beach.gltf"},
+          std::pair{"beach.shore.json", "game://water/beach.shore.json"}}) {
         const std::string Input = platform::PathToUtf8(GameContentRoot / File);
         const std::array<std::string_view, 6> Arguments{"--input", Input, "--output", Cooked, "--prefix", Key};
         REQUIRE(cooker::RunCookerCli(Arguments) == 0);
@@ -109,7 +110,7 @@ public struct CustomSurface : ISurfaceMaterial {
         cooker::CookMaterialFile(
             platform::PathToUtf8(MaterialFile),
             platform::PathToUtf8(GameContentRoot / "cooked"),
-            cooker::MaterialCookOptions{.LogicalKey = "game://materials/height"}
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/height.material.json"}
         )
     );
     if (OnBeach) {
@@ -151,12 +152,15 @@ public struct CustomSurface : ISurfaceMaterial {
         );
         World.AddOrReplace<water::SeaShoreComponent>(
             Beach,
-            water::SeaShoreComponent{.Shore = core::SeaShorePath("game://water/beach")}
+            water::SeaShoreComponent{.Shore = core::SeaShorePath("game://water/beach.shore.json")}
         );
     }
     World.AddOrReplace<water::SeaComponent>(
         Sea,
-        water::SeaComponent{.WindSpeedMps = 12.0f, .Material = core::MaterialPath("game://materials/height")}
+        water::SeaComponent{
+            .WindSpeedMps = 12.0f,
+            .Material = core::MaterialPath("game://materials/height.material.json")
+        }
     );
 
     std::vector<std::pair<f64, u32>> HeightAndBrightness;

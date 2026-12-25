@@ -19,7 +19,7 @@ namespace {
 
 constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
-// A file beside a model or an image, named like it, that its cook reads.
+// Added to the name of a model or an image, it names the file beside it that its cook reads.
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
 using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
@@ -68,20 +68,18 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 
 // Every source whose cook reads Changed, itself included.
 void AddSourcesReading(
-    const AssetRecooker::FindCookKeyFunction& FindCookKey,
+    const AssetRecooker::IsCookedFunction& IsCooked,
     const std::filesystem::path& Root,
     const FileStamps& Files,
     const std::string& Changed,
     std::set<std::string>& OutSources
 ) {
-    if (FindCookKey(Changed).has_value()) {
+    if (IsCooked(Changed)) {
         OutSources.insert(Changed);
     }
     for (const auto& [File, Stamp] : Files) {
-        if (!File.ends_with(MaterialSuffix) && FindCookKey(File).has_value()) {
-            const std::string Stem = File.substr(0, File.rfind('.'));
-            const bool Sidecar = Changed.size() == Stem.size() + SidecarSuffix.size() && Changed.starts_with(Stem) &&
-                Changed.ends_with(SidecarSuffix);
+        if (!File.ends_with(MaterialSuffix) && IsCooked(File)) {
+            const bool Sidecar = Changed == File + std::string(SidecarSuffix);
             const bool Companion =
                 (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed)) ||
                 (core::ToLowerAscii(File).ends_with(".fbx") && FbxMayRead(File, Changed));
@@ -101,7 +99,7 @@ void AddSourcesReading(
 
 struct AssetRecooker::SourceScan {
     std::filesystem::path Root;
-    FindCookKeyFunction FindCookKey;
+    IsCookedFunction IsCooked;
     FileStamps Cooked;
     FileStamps LastSeen;
     std::set<std::string> ChangedSources;
@@ -120,7 +118,7 @@ struct AssetRecooker::SourceScan {
                 continue;
             }
             Cooked[File] = Stamp;
-            AddSourcesReading(FindCookKey, Root, Now, File, ChangedSources);
+            AddSourcesReading(IsCooked, Root, Now, File, ChangedSources);
         }
         LastSeen = std::move(Now);
     }
@@ -128,15 +126,17 @@ struct AssetRecooker::SourceScan {
 
 AssetRecooker::AssetRecooker(
     std::filesystem::path InContentDirectory,
-    FindCookKeyFunction InFindCookKey,
+    std::string_view InContentRoot,
+    IsCookedFunction InIsCooked,
     core::JobSystem& InJobs
 )
     : ContentDirectory(std::move(InContentDirectory))
-    , FindCookKey(std::move(InFindCookKey))
+    , ContentRoot(InContentRoot)
+    , IsCooked(std::move(InIsCooked))
     , Jobs(InJobs)
     , Scan(std::make_shared<SourceScan>()) {
     Scan->Root = ContentDirectory;
-    Scan->FindCookKey = FindCookKey;
+    Scan->IsCooked = IsCooked;
     Scan->Cooked = ReadFileStamps(ContentDirectory);
 }
 
@@ -175,12 +175,12 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
     }
     CookingSource = std::move(Waiting.extract(Waiting.begin()).value());
     const std::filesystem::path Source = ContentDirectory / platform::Utf8ToPath(CookingSource);
-    const std::optional<std::string> Key = FindCookKey(CookingSource);
     std::error_code Error;
-    if (!Key.has_value() || !std::filesystem::is_regular_file(Source, Error)) {
+    if (!IsCooked(CookingSource) || !std::filesystem::is_regular_file(Source, Error)) {
         return std::nullopt;
     }
-    core::Result<CookProcess> Started = CookProcess::Start(Source, ContentDirectory / "cooked", *Key);
+    core::Result<CookProcess> Started =
+        CookProcess::Start(Source, ContentDirectory / "cooked", ContentRoot + CookingSource);
     if (!Started) {
         return Outcome{.Source = CookingSource, .Cooked = core::Fail(std::move(Started).error())};
     }

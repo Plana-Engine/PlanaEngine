@@ -25,7 +25,7 @@ const core::TypeDescriptor& RiverComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RiverComponent>("Running water baked over a terrain model; place it where the terrain is")
             .Field("Flow", &RiverComponent::Flow)
-            .Describe("Key of the cooked .water.json, such as game://water/stream")
+            .Describe("Key of the cooked .water.json, such as game://water/stream.water.json")
             .Build();
     return Descriptor;
 }
@@ -34,7 +34,7 @@ const core::TypeDescriptor& SeaShoreComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SeaShoreComponent>("A beach the waves of the sea run up; place it where its terrain is")
             .Field("Shore", &SeaShoreComponent::Shore)
-            .Describe("Key of the cooked .shore.json, such as game://water/beach")
+            .Describe("Key of the cooked .shore.json, such as game://water/beach.shore.json")
             .Build();
     return Descriptor;
 }

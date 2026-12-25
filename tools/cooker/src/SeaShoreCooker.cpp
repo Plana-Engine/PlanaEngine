@@ -384,9 +384,7 @@ core::Result<SeaShoreCookSummary> CookSeaShoreFile(
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     const std::string FileName = PathToUtf8(InPath.filename());
     SeaShoreCookSummary Summary{
-        .LogicalKey = Options.LogicalKey.empty()
-            ? "engine://water/" + FileName.substr(0, FileName.size() - core::SeaShoreFileSuffix.size())
-            : Options.LogicalKey,
+        .LogicalKey = Options.LogicalKey.empty() ? "engine://water/" + FileName : Options.LogicalKey,
     };
     if (!HasContentRoot(Summary.LogicalKey)) {
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Summary.LogicalKey));
