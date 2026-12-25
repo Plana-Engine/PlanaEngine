@@ -12,7 +12,7 @@
 set(PLANA_GAME_PROJECT_SCHEMA_VERSION 1)
 
 set(PLANA_GAME_PROJECT_ENTRIES plana_project.json CMakeLists.txt README.md include src content)
-set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
+set(PLANA_GAME_CONTENT_FOLDERS animation_graphs audio behaviors config fonts localization materials models motions music particles playtests prefabs scenes sequences shaders ui videos water local cooked)
 set(_PLANA_GAME_MAIN_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameMain.cpp.in")
 set(_PLANA_GAME_LIBRARY_TEMPLATE "${CMAKE_CURRENT_LIST_DIR}/templates/GameLibraryMain.cpp.in")
 set(_PLANA_ENGINE_EXPORTS_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/WriteEngineExports.cmake")
@@ -353,6 +353,14 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             DEPENDS ${_before_rivers}
         )
     endforeach()
+    # A stamp without a source is from a removed or renamed one. Its assets are still in the manifest, which does not say
+    # what they were cooked from, so cook everything into a new one.
+    file(GLOB _old_stamps "${_stamp_dir}/*.stamp")
+    list(REMOVE_ITEM _old_stamps ${_stamps})
+    if(_old_stamps)
+        file(REMOVE_RECURSE "${_stamp_dir}")
+        file(REMOVE "${_cooked_dir}/asset_manifest.json")
+    endif()
     set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
     add_custom_command(
         OUTPUT "${_staged_stamp}"

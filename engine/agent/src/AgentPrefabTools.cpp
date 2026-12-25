@@ -168,14 +168,14 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     WorldRef.SyncTransforms();
 
     render::ImageRgba8 Image{};
-    const bool Captured = TargetRuntime.RenderAndCaptureSettled(Image);
+    core::Result<void> Captured = TargetRuntime.RenderAndCaptureSettled(Image);
 
     WorldRef.Set(Camera, SavedCamera);
     WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
 
     if (!Captured) {
-        return core::Fail(core::ErrorCode::DeviceLost, "offscreen capture failed");
+        return core::Fail(std::move(Captured).error());
     }
     if (core::Result<void> Saved = render::SavePng(*ResolvedOutput, Image); !Saved) {
         return core::Fail(std::move(Saved).error());

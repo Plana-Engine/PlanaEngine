@@ -115,8 +115,7 @@
           "parent": "continue"
         },
         "Text": {
-          "key": "minimal_title.continue_text",
-          "style": "min_menu"
+          "key": "minimal_title.continue_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -155,8 +154,7 @@
           "parent": "new"
         },
         "Text": {
-          "key": "minimal_title.new_text",
-          "style": "min_menu"
+          "key": "minimal_title.new_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -195,8 +193,7 @@
           "parent": "quit"
         },
         "Text": {
-          "key": "minimal_title.quit_text",
-          "style": "min_menu"
+          "key": "minimal_title.quit_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

@@ -46,9 +46,9 @@ i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runt
         EngineRuntime.Shutdown();
         return ExitCode;
     }
-    EngineRuntime.Run();
+    const core::Result<runtime::RuntimeStats> Played = EngineRuntime.Run();
     EngineRuntime.Shutdown();
-    return 0;
+    return Played ? 0 : 1;
 }
 
 }  // namespace plana::launch

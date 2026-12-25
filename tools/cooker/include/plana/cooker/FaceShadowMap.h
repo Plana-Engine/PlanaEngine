@@ -10,8 +10,8 @@
 
 namespace plana::cooker {
 
-// The shadow on a face while the light stands at one angle, painted in the face's texture layout: white is lit, black is
-// in shadow.
+// The shadow on a face while the light stands at one angle, painted in the face's texture layout: white is lit, black
+// is in shadow.
 struct FaceShadowImage {
     // 0 lights the face from the front, 90 from the character's left, 180 from behind. The right side is mirrored.
     f32 LightAngleDeg = 0.0f;

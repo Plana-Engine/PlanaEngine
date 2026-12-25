@@ -220,8 +220,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -284,8 +283,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -326,8 +324,7 @@
           "parent": "add"
         },
         "Text": {
-          "key": "editor.icon.add",
-          "style": "editor_icon"
+          "key": "editor.icon.add"
         }
       }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/content/draft_face_shadows.py (CTest `plana_draft_face_shadows_test`): the images of a round face
-have a shadow that only grows as the light turns, from the character's right, and painted images are not replaced. Needs numpy and
-Pillow (CI's Linux jobs install them)."""
+have a shadow that only grows as the light turns, from the character's right, and painted images are not replaced.
+Needs numpy and Pillow (CI's Linux jobs install them)."""
 
 import contextlib
 import io

@@ -255,7 +255,14 @@ public float DistributionGgx(float NdotH, float Roughness) {
     float A = Roughness * Roughness;
     float A2 = A * A;
     float Denom = (NdotH * NdotH) * (A2 - 1.0) + 1.0;
-    return A2 / max(Pi * Denom * Denom, 1e-6);
+    return A2 / (Pi * Denom * Denom);
+}
+
+// The scene is drawn into 16-bit floats, where a brighter color becomes infinite and TAA draws it black. The highlight
+// of a lamp on a mirror is that bright.
+public float3 LimitToSceneColorRange(float3 Hdr) {
+    const float Limit = 65504.0;
+    return Hdr * (Limit / max(Limit, max(Hdr.r, max(Hdr.g, Hdr.b))));
 }
 
 public float VisibilitySmithGgxCorrelated(float NdotV, float NdotL, float Roughness) {

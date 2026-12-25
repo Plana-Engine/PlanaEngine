@@ -25,7 +25,7 @@ void TransformLine(std::vector<f32>& Line, std::vector<usize>& Sites, std::vecto
     for (usize Index = 1; Index < Line.size(); ++Index) {
         const auto CrossingWith = [&](usize Site) {
             return ((Line[Index] + Square(Index)) - (Line[Site] + Square(Site))) /
-                   (2.0f * static_cast<f32>(Index - Site));
+                (2.0f * static_cast<f32>(Index - Site));
         };
         f32 Crossing = CrossingWith(Sites[Last]);
         while (Last > 0u && Crossing <= Bounds[Last]) {
@@ -47,7 +47,8 @@ void TransformLine(std::vector<f32>& Line, std::vector<usize>& Sites, std::vecto
     Line.swap(Out);
 }
 
-// Distance in texels from the middle of every texel to the edge of the nearest one whose Mask is Target. Without any it is longer than the image.
+// Distance in texels from the middle of every texel to the edge of the nearest one whose Mask is Target. Without any it
+// is longer than the image.
 std::vector<f32> DistanceTo(const std::vector<u8>& Mask, u8 Target, usize Width, usize Height) {
     const f32 Far = static_cast<f32>((Width * Width) + (Height * Height));
     std::vector<f32> Distances(Mask.size());

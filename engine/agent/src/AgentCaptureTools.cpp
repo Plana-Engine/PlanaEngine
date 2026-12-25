@@ -178,19 +178,47 @@ void RestoreTunings(runtime::Runtime& TargetRuntime, const core::Json& Tunings, 
 }
 
 // Returns how many frames it took.
-[[nodiscard]] u32 StepUntilClipsReady(runtime::Runtime& TargetRuntime, std::span<const world::EntityId> Players) {
-    const auto IsReady = [&TargetRuntime](world::EntityId Player) {
+[[nodiscard]] core::Result<u32> StepUntilClipsLoaded(
+    runtime::Runtime& TargetRuntime,
+    std::span<const world::EntityId> Players
+) {
+    const auto IsLoading = [&TargetRuntime](world::EntityId Player) {
         const auto* const Run = TargetRuntime.GetWorld().TryGet<world::SequencePlayerRuntimeComponent>(Player);
-        return Run == nullptr || Run->ClipsReady;
+        return Run != nullptr && Run->ClipsLoading;
     };
     u32 Frames = 0;
-    while (!Players.empty() && Frames < MaxClipWaitFrames && TargetRuntime.StepFrame()) {
+    while (!Players.empty() && Frames < MaxClipWaitFrames) {
+        core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+        if (!Ended) {
+            return core::Fail(std::move(Ended).error().WithContext("waiting for the sequence clips"));
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
+            break;
+        }
         ++Frames;
-        if (std::ranges::all_of(Players, IsReady)) {
+        if (std::ranges::none_of(Players, IsLoading)) {
             break;
         }
     }
     return Frames;
+}
+
+void WarnOfMissingClips(
+    const world::World& TargetWorld,
+    std::span<const world::EntityId> Players,
+    std::vector<std::string>& Warnings
+) {
+    for (const world::EntityId Player : Players) {
+        const auto* const Run = TargetWorld.TryGet<world::SequencePlayerRuntimeComponent>(Player);
+        if (Run != nullptr && !Run->ClipsReady) {
+            Warnings.push_back(
+                std::format(
+                    "sequence player {} plays without a clip that did not load",
+                    TargetWorld.GetUuid(Player).ToString()
+                )
+            );
+        }
+    }
 }
 
 // Returns the camera that now looks as the captured one did, or an entity that is not valid.
@@ -255,7 +283,11 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
     RestoreTunings(TargetRuntime, Metadata["tuning"], Warnings);
     const std::vector<world::EntityId> Players =
         SeekSequences(TargetRuntime.GetWorld(), Metadata["sequences"], Warnings);
-    const u32 FramesStepped = StepUntilClipsReady(TargetRuntime, Players);
+    const core::Result<u32> FramesStepped = StepUntilClipsLoaded(TargetRuntime, Players);
+    if (!FramesStepped) {
+        return core::Fail(FramesStepped.error());
+    }
+    WarnOfMissingClips(TargetRuntime.GetWorld(), Players, Warnings);
     world::EntityId Camera{};
     if (const core::Json& Captured = Metadata["camera"]; Captured.IsObject()) {
         const core::Result<world::EntityId> Restored = RestoreCamera(TargetRuntime, Captured, Warnings);
@@ -269,7 +301,7 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
         {"camera_restored", Camera.IsValid()},
         {"camera_uuid", Camera.IsValid() ? TargetRuntime.GetWorld().GetUuid(Camera).ToString() : std::string{}},
         {"sequences_seeked", Players.size()},
-        {"frames_stepped", FramesStepped},
+        {"frames_stepped", *FramesStepped},
         {"warnings", std::move(Warnings)},
     };
     if (const core::Json& Drawn = Metadata["drawn_camera"]; Drawn.IsObject()) {
@@ -301,20 +333,14 @@ void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string
     const std::optional<CaptureViewParams>& View,
     render::ImageRgba8& OutImage
 ) {
-    bool Rendered = false;
-    if (View.has_value()) {
-        const core::Result<world::TransformComponent> Pose = MakeViewPose(*View);
-        if (!Pose) {
-            return core::Fail(Pose.error());
-        }
-        Rendered = TargetRuntime.RenderAndCaptureFromView(OutImage, *Pose);
-    } else {
-        Rendered = TargetRuntime.RenderAndCaptureSettled(OutImage);
+    if (!View.has_value()) {
+        return TargetRuntime.RenderAndCaptureSettled(OutImage);
     }
-    if (!Rendered || !OutImage.IsValid()) {
-        return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
+    const core::Result<world::TransformComponent> Pose = MakeViewPose(*View);
+    if (!Pose) {
+        return core::Fail(Pose.error());
     }
-    return {};
+    return TargetRuntime.RenderAndCaptureFromView(OutImage, *Pose);
 }
 
 struct PixelSummary {
@@ -652,8 +678,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
         const TurnaroundView& View = TurnaroundViews[Index];
         const world::TransformComponent Pose = runtime::FrameBounds(*Bounds, core::DVec3{Heading * View.Side}, FovY);
         render::ImageRgba8 Image{};
-        if (!TargetRuntime.RenderAndCaptureFromView(Image, Pose) || !Image.IsValid()) {
-            return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back a turnaround view");
+        if (core::Result<void> Captured = TargetRuntime.RenderAndCaptureFromView(Image, Pose); !Captured) {
+            return core::Fail(std::move(Captured).error().WithContext("turnaround view"));
         }
         if (Index == 0u) {
             CellPixels = std::min({Image.Width, Image.Height, MaxTurnaroundCellPixels});
@@ -728,8 +754,16 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderR
         return core::Fail(std::move(Started).error());
     }
     while (Recorder->GetPhase() == SceneRecorderPhase::Recording) {
-        if (!TargetRuntime.StepFrame()) {
+        core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+        if (!Ended) {
             Recorder->Cancel();
+            return core::Fail(std::move(Ended).error().WithContext("recording"));
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
+            Recorder->Cancel();
+        } else if (TargetRuntime.GetPlatform().GetWindowWidth() == 0u) {
+            Recorder->Cancel();
+            return core::Fail(core::ErrorCode::Cancelled, "the window was minimized, so there is nothing to record");
         }
     }
     while (!Recorder->Poll()) {

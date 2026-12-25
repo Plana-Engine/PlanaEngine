@@ -41,9 +41,37 @@ struct PacedRun {
     return Run;
 }
 
+struct DrawnSteps {
+    f64 MinStepSec = 1.0e9;
+    f64 MaxStepSec = 0.0;
+    f64 MeasuredSec = 0.0;
+    f64 AdvancedSec = 0.0;
+};
+
+[[nodiscard]] DrawnSteps DrawPattern(const std::vector<f64>& Pattern, u32 FrameCount, u32 WarmupFrames) {
+    core::FramePacer Pacer(Tick);
+    core::FixedTimestepStepper Stepper(Tick);
+    DrawnSteps Run{};
+    f64 PreviousDrawnSec = 0.0;
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        const f64 Measured = Pattern[Frame % Pattern.size()];
+        const f64 Advanced = Pacer.Advance(Measured);
+        const core::FixedStepResult Step = Stepper.Advance(Advanced);
+        const f64 DrawnSec = (static_cast<f64>(Stepper.GetTotalTicks()) + Step.Alpha) * Tick;
+        Run.MeasuredSec += Measured;
+        Run.AdvancedSec += Advanced;
+        if (Frame >= WarmupFrames) {
+            Run.MinStepSec = std::min(Run.MinStepSec, DrawnSec - PreviousDrawnSec);
+            Run.MaxStepSec = std::max(Run.MaxStepSec, DrawnSec - PreviousDrawnSec);
+        }
+        PreviousDrawnSec = DrawnSec;
+    }
+    return Run;
+}
+
 }  // namespace
 
-TEST_CASE("Frame pacer runs one tick per frame when vsync blocks in bursts", "[core][timer]") {
+TEST_CASE("Frame pacer keeps an even pace when vsync blocks in bursts", "[core][timer]") {
     SECTION("every second frame") {
         const std::vector<f64> Pattern{0.0062, 0.02713};
         const PacedRun Run = RunPattern(Pattern, 1200, 60);
@@ -52,10 +80,9 @@ TEST_CASE("Frame pacer runs one tick per frame when vsync blocks in bursts", "[c
         CHECK(std::abs(Run.AdvancedSec - Run.MeasuredSec) < Tick * 2.0);
     }
     SECTION("every third frame") {
-        const std::vector<f64> Pattern{0.001, 0.001, 0.048};
-        const PacedRun Run = RunPattern(Pattern, 1200, 120);
-        CHECK(Run.MinTicks == 1u);
-        CHECK(Run.MaxTicks == 1u);
+        const DrawnSteps Run = DrawPattern({0.001, 0.001, 0.048}, 1200, 120);
+        CHECK(Run.MinStepSec > Tick * 0.9);
+        CHECK(Run.MaxStepSec < Tick * 1.1);
     }
 }
 
@@ -87,4 +114,21 @@ TEST_CASE("Frame pacer catches up at once after a hitch", "[core][timer]") {
     }
     CHECK(Pacer.Advance(0.25) > 0.25 - Tick);
     CHECK(std::abs(Pacer.Advance(Tick) - Tick) < 1e-9);
+}
+
+TEST_CASE("Frame pacer draws even steps at a steady rate near the tick rate", "[core][timer]") {
+    for (const f64 RateHz : {56.0, 60.0, 62.0, 65.0, 66.0, 72.0, 144.0}) {
+        const f64 FrameSec = 1.0 / RateHz;
+        const DrawnSteps Run = DrawPattern({FrameSec}, 3000, 200);
+        INFO(RateHz << " Hz: drawn step " << Run.MinStepSec / FrameSec << " to " << Run.MaxStepSec / FrameSec);
+        CHECK(Run.MinStepSec > FrameSec * 0.9);
+        CHECK(Run.MaxStepSec < FrameSec * 1.1);
+        CHECK(std::abs(Run.AdvancedSec - Run.MeasuredSec) < Tick * 2.0);
+    }
+}
+
+TEST_CASE("Frame pacer draws even steps when vsync blocks in bursts", "[core][timer]") {
+    const DrawnSteps Run = DrawPattern({0.0062, 0.02713}, 3000, 200);
+    CHECK(Run.MinStepSec > Tick * 0.9);
+    CHECK(Run.MaxStepSec < Tick * 1.1);
 }

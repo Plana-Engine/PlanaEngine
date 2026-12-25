@@ -31,6 +31,12 @@ struct AssetManager::MovedKeysInUse {
     std::vector<std::string> Animations;
 };
 
+// What a manifest named when it was last read: a key it stops naming goes away with the next read.
+struct AssetManager::ManifestKeys {
+    std::vector<std::string> Assets;
+    std::vector<std::string> Models;
+};
+
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
     core::JobSystem* Jobs = nullptr;
@@ -42,6 +48,7 @@ struct AssetManager::ImplState {
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
     std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> CookedModels;
+    std::unordered_map<std::string, ManifestKeys> KeysByManifest;
     std::vector<std::unique_ptr<const CookedModelEntry>> RetiredCookedModels;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsAwaitingSkeleton;
@@ -375,6 +382,7 @@ void AssetManager::Shutdown() {
         std::unique_lock Lock(Impl->TableMutex);
         Impl->LogicalToCookedPath.clear();
         Impl->CookedModels.clear();
+        Impl->KeysByManifest.clear();
         Impl->RetiredCookedModels.clear();
         Impl->AvatarsByKey.clear();
         Impl->AvatarsAwaitingSkeleton.clear();
@@ -413,7 +421,26 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
     MovedKeysInUse InUse;
     {
         std::unique_lock Lock(Impl->TableMutex);
+        ManifestKeys& Keys = Impl->KeysByManifest[std::string(ManifestLogicalPath)];
+        for (const std::string& Key : Keys.Assets) {
+            if (Manifest->CookedPathByKey.contains(Key)) {
+                continue;
+            }
+            if (auto Route = Impl->LogicalToCookedPath.extract(Key)) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route.mapped())});
+            }
+        }
+        for (const std::string& Key : Keys.Models) {
+            if (Manifest->ModelsByKey.contains(Key)) {
+                continue;
+            }
+            if (auto Model = Impl->CookedModels.extract(Key)) {
+                Impl->RetiredCookedModels.push_back(std::move(Model.mapped()));
+            }
+        }
+        Keys = {};
         for (auto& [Key, Cooked] : Manifest->CookedPathByKey) {
+            Keys.Assets.push_back(Key);
             std::string& Route = Impl->LogicalToCookedPath[Key];
             if (!Route.empty() && Route != Cooked) {
                 Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route)});
@@ -422,6 +449,7 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         }
         std::ranges::sort(Moved, {}, &MovedAssetRoute::Key);
         for (auto& [Key, Model] : Manifest->ModelsByKey) {
+            Keys.Models.push_back(Key);
             std::unique_ptr<const CookedModelEntry>& Slot = Impl->CookedModels[Key];
             if (Slot != nullptr) {
                 Impl->RetiredCookedModels.push_back(std::move(Slot));

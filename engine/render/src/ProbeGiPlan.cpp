@@ -67,4 +67,16 @@ GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u
     };
 }
 
+u32 CountGiSettleFrames(u32 TotalProbes, u32 ProbesPerFrame, f32 HistoryWeight) noexcept {
+    if (TotalProbes == 0u || ProbesPerFrame == 0u) {
+        return 0u;
+    }
+    // Old light also comes back from the walls: a probe gathers what surfaces reflect of the other probes' light.
+    constexpr f32 MidGreyReflectance = 0.5f;
+    const f32 Kept = 1.0f - ((1.0f - std::clamp(HistoryWeight, 0.0f, 0.99f)) * (1.0f - MidGreyReflectance));
+    const f32 UpdatesPerProbe = std::ceil(std::log(0.01f) / std::log(Kept));
+    const u32 FramesPerUpdate = (TotalProbes + ProbesPerFrame - 1u) / ProbesPerFrame;
+    return static_cast<u32>(UpdatesPerProbe) * FramesPerUpdate;
+}
+
 }  // namespace plana::render

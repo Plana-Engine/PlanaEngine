@@ -34,8 +34,7 @@
           "flex_grow_factor": 1.0
         },
         "Text": {
-          "key": "line.hello",
-          "style": "hero_label"
+          "key": "line.hello"
         },
         "TextLayout": {
           "line_break": "NoWrap"

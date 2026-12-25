@@ -692,13 +692,15 @@ void SetBindlessCapacities(DeviceImplState& State, const AdapterLimits& Limits) 
     if (core::Result<void> Created = CreateBindlessDescriptors(State); !Created) {
         return Created;
     }
-    if (Config.EnableSwapchain &&
-        !CreateOrRecreateSwapchain(
+    if (Config.EnableSwapchain) {
+        core::Result<SwapchainBuild> Built = CreateOrRecreateSwapchain(
             State,
             Config.TargetPlatform->GetWindowWidth(),
             Config.TargetPlatform->GetWindowHeight()
-        )) {
-        return core::Fail(core::ErrorCode::DeviceLost, "CreateOrRecreateSwapchain failed");
+        );
+        if (!Built) {
+            return core::Fail(std::move(Built).error());
+        }
     }
     return {};
 }

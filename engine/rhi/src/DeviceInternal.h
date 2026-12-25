@@ -35,10 +35,12 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 #include "HandleTable.h"
+#include "plana/core/Result.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::rhi {
@@ -308,7 +310,19 @@ void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle 
 [[nodiscard]] VkSemaphore CreateBinarySemaphore(const DeviceImplState& State);
 
 void DestroySwapchain(DeviceImplState& State);
-[[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
+// The one place that gives the device up: after it the device submits no more work.
+core::Error LoseDevice(DeviceImplState& State, std::string_view FailedCall, VkResult Reason);
+
+enum class SwapchainBuild : u8 {
+    Ready,
+    // The window has no area now, or changed size while the swapchain was made. Another try can work.
+    TryAgain,
+};
+[[nodiscard]] core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
+    DeviceImplState& State,
+    u32 RequestedWidth,
+    u32 RequestedHeight
+);
 
 inline constexpr VkImageSubresourceRange FirstColorSubresource{
     .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
