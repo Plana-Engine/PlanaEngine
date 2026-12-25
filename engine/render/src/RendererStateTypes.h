@@ -3,6 +3,8 @@
 // The Renderer's resource and per-frame state types and sizes: the parts of Renderer::ImplState (RendererState.h),
 // one struct per group of GPU resources.
 
+#include <bit>
+
 #include "FrameRingBuffer.h"
 #include "GpuArena.h"
 #include "RendererPassHelpers.h"
@@ -34,10 +36,15 @@ inline constexpr usize InitialMaxInstances = 4096;
 inline constexpr u32 IrradianceCubeDimension = 32;
 inline constexpr u32 PrefilterCubeMips = 5;
 inline constexpr u32 BrdfLutDimension = 128;
-inline constexpr u32 ProbeSourceMips = 4;
 inline constexpr u32 ProbeQuietFramesBeforeCapture = 3;
 inline constexpr u32 ProbeMaxFramesBetweenCaptures = 30;
 inline constexpr u32 MaxDepthPyramidLevels = 16;
+
+// Mips of a cube that light is gathered from, down to the 8 texels per face that IntegrateIrradiance (IblBake.slang)
+// sums.
+constexpr u32 LightSourceCubeMips(u32 Dimension) {
+    return static_cast<u32>(std::bit_width(Dimension / 8u));
+}
 
 struct SkyCubeSizes {
     u32 SkyDimension = 0;
@@ -217,7 +224,7 @@ struct RenderTargetState {
     GraphTexture ViewportDepth;
     GraphTexture HdrSceneColor;
     GraphTexture Velocity;
-    GraphTexture LdrPostTemporary;
+    GraphTexture ToneMappedColor;
     GraphTexture SelectionMask;
     GraphTexture ParticleReactive;
     GraphTexture ParticleRefractionShift;
@@ -364,7 +371,7 @@ struct LightClusterState {
 struct DecalState {
     LightClusterResult ClusterScratch{};
     std::vector<GpuDecal> CpuDecals;
-    std::vector<LightClusterSphere> CpuSpheres;
+    std::vector<LightClusterBox> CpuBoxes;
     FrameRingBuffer DecalRing{"Decals"};
     ClusterRings Clusters{"DecalClusterGrid", "DecalClusterIndices"};
 };
@@ -521,7 +528,6 @@ struct FrameState {
     std::unordered_map<u64, u32> ShadowCharacterIds;
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
-    bool RunDepthPrepass{false};
     bool RunHairDepth{false};
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};
@@ -550,7 +556,6 @@ struct FrameState {
     GraphTexture* ViewportDepth = nullptr;
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
-    GraphTexture* PrepassDepth = nullptr;
     GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
@@ -561,7 +566,8 @@ struct FrameState {
 
     // Whether the depth prepass also writes the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
-        return RunScreenReflections || RunPanelVisibility || RunGiLookup;
+        // Custom surfaces enter the prepass with the shader that writes it.
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
     }
 };
 

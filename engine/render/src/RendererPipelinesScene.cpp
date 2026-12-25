@@ -129,46 +129,83 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .DebugName = "DepthPyramidBuildPipeline",
         };
     }));
-    const auto ShadowDepthDescription = [](const Shaders& S, bool DepthClamp, const char* DebugName) {
-        return rhi::GraphicsPipelineDescription{
-            .VertexShader = S.ShadowVs,
-            .FragmentShader = S.ShadowFs,
-            .VertexAttributes = ShadowVertexAttributes(),
-            .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
-            .ColorAttachmentFormats = {},
-            .DepthAttachmentFormat = rhi::Format::D32Float,
-            .DepthTestEnable = true,
-            .DepthWriteEnable = true,
-            .DepthCompare = rhi::CompareOp::LessOrEqual,
-            .Cull = CullMode::None,
-            .DepthClampEnable = DepthClamp,
-            .DepthBiasEnable = true,
-            .DepthBiasConstantFactor = 1.25f,
-            .DepthBiasSlopeFactor = 1.75f,
-            .PushConstantBytes = sizeof(ShadowPushConstants),
-            .DebugName = DebugName,
-        };
+    struct ShadowDraw {
+        std::string_view Name;
+        rhi::GraphicsPipelineHandle Pipes::* Slot;
+        bool DepthClamp;
+        bool CasterMap;
+        bool DepthOnly;
     };
-    Out.push_back(Graphics("CsmShadowDepthPipeline", &Pipes::CsmShadowPipeline, [=](const Shaders& S) {
-        return ShadowDepthDescription(S, true, "CsmShadowDepthPipeline");
-    }));
-    Out.push_back(Graphics("LocalShadowDepthPipeline", &Pipes::LocalShadowPipeline, [=](const Shaders& S) {
-        return ShadowDepthDescription(S, false, "LocalShadowDepthPipeline");
-    }));
-    const auto WithCaster = [](const Shaders& S, rhi::GraphicsPipelineDescription Description) {
-        Description.VertexShader = S.ShadowWithCasterVs;
-        Description.FragmentShader = S.ShadowWithCasterFs;
-        Description.ColorAttachmentFormats = {CasterMapFormat};
-        return Description;
-    };
-    Out.push_back(Graphics("CsmShadowWithCasterPipeline", &Pipes::CsmShadowWithCasterPipeline, [=](const Shaders& S) {
-        return WithCaster(S, ShadowDepthDescription(S, true, "CsmShadowWithCasterPipeline"));
-    }));
-    Out.push_back(
-        Graphics("LocalShadowWithCasterPipeline", &Pipes::LocalShadowWithCasterPipeline, [=](const Shaders& S) {
-            return WithCaster(S, ShadowDepthDescription(S, false, "LocalShadowWithCasterPipeline"));
-        })
-    );
+    constexpr std::array<ShadowDraw, 8> ShadowDraws{{
+        {.Name = "CsmShadowPipeline",
+         .Slot = &Pipes::CsmShadowPipeline,
+         .DepthClamp = true,
+         .CasterMap = false,
+         .DepthOnly = false},
+        {.Name = "CsmShadowDepthOnlyPipeline",
+         .Slot = &Pipes::CsmShadowDepthOnlyPipeline,
+         .DepthClamp = true,
+         .CasterMap = false,
+         .DepthOnly = true},
+        {.Name = "CsmShadowWithCasterPipeline",
+         .Slot = &Pipes::CsmShadowWithCasterPipeline,
+         .DepthClamp = true,
+         .CasterMap = true,
+         .DepthOnly = false},
+        {.Name = "CsmShadowWithCasterDepthOnlyPipeline",
+         .Slot = &Pipes::CsmShadowWithCasterDepthOnlyPipeline,
+         .DepthClamp = true,
+         .CasterMap = true,
+         .DepthOnly = true},
+        {.Name = "LocalShadowPipeline",
+         .Slot = &Pipes::LocalShadowPipeline,
+         .DepthClamp = false,
+         .CasterMap = false,
+         .DepthOnly = false},
+        {.Name = "LocalShadowDepthOnlyPipeline",
+         .Slot = &Pipes::LocalShadowDepthOnlyPipeline,
+         .DepthClamp = false,
+         .CasterMap = false,
+         .DepthOnly = true},
+        {.Name = "LocalShadowWithCasterPipeline",
+         .Slot = &Pipes::LocalShadowWithCasterPipeline,
+         .DepthClamp = false,
+         .CasterMap = true,
+         .DepthOnly = false},
+        {.Name = "LocalShadowWithCasterDepthOnlyPipeline",
+         .Slot = &Pipes::LocalShadowWithCasterDepthOnlyPipeline,
+         .DepthClamp = false,
+         .CasterMap = true,
+         .DepthOnly = true},
+    }};
+    for (const ShadowDraw& Draw : ShadowDraws) {
+        Out.push_back(Graphics(Draw.Name, Draw.Slot, [Draw](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description{
+                .VertexShader = S.ShadowVs,
+                .VertexAttributes = ShadowVertexAttributes(),
+                .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+                .DepthAttachmentFormat = rhi::Format::D32Float,
+                .DepthTestEnable = true,
+                .DepthWriteEnable = true,
+                .DepthCompare = rhi::CompareOp::LessOrEqual,
+                .Cull = CullMode::None,
+                .DepthClampEnable = Draw.DepthClamp,
+                .DepthBiasEnable = true,
+                .DepthBiasConstantFactor = 1.25f,
+                .DepthBiasSlopeFactor = 1.75f,
+                .PushConstantBytes = sizeof(ShadowPushConstants),
+                .DebugName = std::string(Draw.Name),
+            };
+            if (Draw.CasterMap) {
+                Description.ColorAttachmentFormats = {CasterMapFormat};
+            }
+            if (!Draw.DepthOnly) {
+                Description.VertexShader = Draw.CasterMap ? S.ShadowWithCasterVs : S.ShadowVs;
+                Description.FragmentShader = Draw.CasterMap ? S.ShadowWithCasterFs : S.ShadowFs;
+            }
+            return Description;
+        }));
+    }
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.IblBakeVs,

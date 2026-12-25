@@ -155,7 +155,7 @@ struct TimestampScopeRecord {
 };
 
 struct FrameSyncSlot {
-    static constexpr u32 MaxTimestampQueries = 128;
+    static constexpr u32 MaxTimestampQueries = 1024;
 
     VkCommandPool CommandPool = VK_NULL_HANDLE;
     VkCommandBuffer CommandBuffer = VK_NULL_HANDLE;
@@ -241,6 +241,7 @@ struct DeviceImplState {
 
     f64 LastGpuFrameTimeMs = 0.0;
     std::vector<GpuPassTiming> LastGpuPassTimings;
+    bool ReportedMissingTimestamps = false;
 
     HandleTable<BufferHandle, BufferObject> Buffers;
     HandleTable<TextureHandle, TextureObject> Textures;

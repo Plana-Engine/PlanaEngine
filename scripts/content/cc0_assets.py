@@ -103,7 +103,7 @@ def download(downloads, name, url, sha256):
 
 
 def download_all(sources, downloads):
-    files = [file for source in sources for file in source.downloads()]
+    files = list(dict.fromkeys(file for source in sources for file in source.downloads()))  # Sources may share files.
     with ThreadPoolExecutor(max_workers=8) as pool:
         for _ in pool.map(lambda file: download(downloads, *file), files):
             pass

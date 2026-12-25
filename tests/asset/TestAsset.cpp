@@ -198,6 +198,24 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description).has_value()
     );
 
+    const plana::core::Result<MaterialBinaryDescription> Relief = plana::asset::ApplyMaterialRuleFields(
+        plana::core::Json{{"relief_depth_m", 0.012}},
+        MaterialBinaryDescription{}
+    );
+    REQUIRE(Relief.has_value());
+    CHECK(Relief->ReliefDepthM == 0.012f);
+    CHECK(plana::asset::DescribeMaterialRuleFields(*Relief).Contains("relief_depth_m"));
+    // The alpha of the albedo cannot be coverage and height at once, also when a later rule changes only the other
+    // field.
+    for (const plana::core::Json& Rule : {
+             plana::core::Json{{"alpha_mode", "Mask"}},
+             plana::core::Json{{"alpha_mode", "Blend"}},
+             plana::core::Json{{"shading_model", "Toon"}},
+             plana::core::Json{{"relief_depth_m", -0.01}},
+         }) {
+        CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(Rule, *Relief).has_value());
+    }
+
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"base_color", {1.0, 0.5}}}, Description).has_value()
     );

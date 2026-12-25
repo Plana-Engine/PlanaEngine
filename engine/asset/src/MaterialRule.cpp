@@ -81,6 +81,13 @@ void CheckLook(core::JsonObjectReader& Reader, const MaterialLook& Look) {
     if (Reader.Has("detail_uv_scale") && !(Look.DetailUvScale > 0.0f)) {
         Reader.Fail("detail_uv_scale", "must be greater than 0");
     }
+    if (Look.ReliefDepthM > 0.0f &&
+        (Look.AlphaMode != MaterialAlphaMode::Opaque || Look.ShadingModel != ShadingModelId::LitPbr)) {
+        Reader.Fail(
+            "relief_depth_m",
+            "needs shading_model LitPbr and alpha_mode Opaque, because the albedo's alpha is the height"
+        );
+    }
 }
 
 void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out) {
@@ -117,6 +124,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.ClearcoatRoughnessFactor = Look.Clearcoat.y;
     Out.DetailUvScale = Look.DetailUvScale;
     Out.DetailNormalScale = Look.DetailNormalScale;
+    Out.ReliefDepthM = Look.ReliefDepthM;
 }
 
 }  // namespace
@@ -168,6 +176,12 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Describe("Clearcoat factor, roughness")
             .Field("DetailUvScale", &MaterialLook::DetailUvScale)
             .Field("DetailNormalScale", &MaterialLook::DetailNormalScale)
+            .Field("ReliefDepthM", &MaterialLook::ReliefDepthM)
+            .AtLeast(0.0)
+            .Describe(
+                "How far the surface sinks where the albedo's alpha is 0; alpha 1 lies on the mesh. Brick ~ 0.01, 0 = "
+                "flat"
+            )
             .Build();
     return Descriptor;
 }
@@ -210,6 +224,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .Clearcoat = {Description.ClearcoatFactor, Description.ClearcoatRoughnessFactor},
         .DetailUvScale = Description.DetailUvScale,
         .DetailNormalScale = Description.DetailNormalScale,
+        .ReliefDepthM = Description.ReliefDepthM,
     };
 }
 

@@ -366,6 +366,45 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     Engine.Shutdown();
 }
 
+TEST_CASE("The default fog slices look like five times as many slices", "[render][volumetrics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping fog slice test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    const auto SettledPixels = [&](u32 Slices) {
+        SetFogProfile(Engine, "stage_haze");
+        Engine.GetWorld().Each<render_extract::FogComponent>([&](world::EntityId, render_extract::FogComponent& Fog) {
+            Fog.Fog.FroxelSlices = Slices;
+        });
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        std::vector<double> Mean;
+        for (u32 Frame = 0; Frame < 16u; ++Frame) {
+            render::ImageRgba8 Image{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+            Mean.resize(Image.Pixels.size());
+            for (usize Index = 0; Index < Mean.size(); ++Index) {
+                Mean[Index] += static_cast<double>(Image.Pixels[Index]) / 16.0;
+            }
+        }
+        return Mean;
+    };
+    const std::vector<double> Fine = SettledPixels(240u);
+    const std::vector<double> Default = SettledPixels(render::RenderVolumetricSettings{}.FroxelSlices);
+    REQUIRE(Fine.size() == Default.size());
+    double SquaredError = 0.0;
+    for (usize Index = 0; Index < Fine.size(); ++Index) {
+        SquaredError += (Default[Index] - Fine[Index]) * (Default[Index] - Fine[Index]);
+    }
+    const double Rmse = std::sqrt(SquaredError / static_cast<double>(Fine.size()));
+    INFO("rmse against 240 slices, of 255: " << Rmse);
+    CHECK(Rmse < 2.0);
+
+    Engine.Shutdown();
+}
+
 TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
