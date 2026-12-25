@@ -246,7 +246,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 3,
-        "emissive_nits": 62,
+        "emissive_nits": 46,
         "texture": "engine://particles/textures/arcane_glow"
       },
       "update": [

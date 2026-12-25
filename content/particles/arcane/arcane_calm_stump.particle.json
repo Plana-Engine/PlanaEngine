@@ -25,11 +25,11 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 20,
+          "angle_deg": 24,
           "speed_mps": {
             "random": [
-              0.6,
-              1.7
+              0.9,
+              2.4
             ]
           }
         },
@@ -37,8 +37,8 @@
           "type": "Size",
           "m": {
             "random": [
-              1.0,
-              2.0
+              1.1,
+              2.3
             ]
           }
         },
@@ -50,13 +50,13 @@
                 0.4,
                 0.41,
                 0.46,
-                0.16
+                0.3
               ],
               [
-                0.62,
-                0.63,
-                0.67,
-                0.34
+                0.64,
+                0.64,
+                0.68,
+                0.52
               ]
             ]
           }
@@ -162,8 +162,8 @@
       "name": "crawl",
       "max_particles": 34,
       "spawn": {
-        "rate_per_sec": 22,
-        "duration_sec": 2.6,
+        "rate_per_sec": 15,
+        "duration_sec": 5.6,
         "delay_sec": 0.3
       },
       "init": [
@@ -178,14 +178,14 @@
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 0.75
+          "radius_m": 1.3
         },
         {
           "type": "Size",
           "m": {
             "random": [
-              0.7,
-              1.7
+              0.6,
+              2.0
             ]
           }
         },

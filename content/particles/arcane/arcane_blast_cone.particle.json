@@ -763,7 +763,7 @@
       "name": "inner",
       "max_particles": 52,
       "spawn": {
-        "burst_count": 28,
+        "burst_count": 14,
         "delay_sec": 0.24000000000000002
       },
       "init": [
@@ -794,8 +794,8 @@
           "type": "Size",
           "m": {
             "random": [
-              2.2,
-              4.2
+              1.0,
+              2.2
             ]
           }
         },
@@ -819,7 +819,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 0,
-        "emissive_nits": 20,
+        "emissive_nits": 36,
         "texture": "engine://particles/textures/arcane_dust_8x8",
         "flipbook": {
           "columns": 8,
@@ -965,15 +965,15 @@
           "color": {
             "random": [
               [
-                0.34,
-                0.35,
-                0.39,
+                0.26,
+                0.27,
+                0.3,
                 0.55
               ],
               [
-                0.56,
-                0.57,
-                0.6,
+                0.46,
+                0.47,
+                0.5,
                 0.85
               ]
             ]
@@ -1363,8 +1363,8 @@
         },
         {
           "type": "Turbulence",
-          "strength_mps2": 2.5,
-          "scale_m": 2.4
+          "strength_mps2": 4.5,
+          "scale_m": 1.8
         },
         {
           "type": "SizeOverLife",
@@ -2661,8 +2661,8 @@
         {
           "type": "Acceleration",
           "mps2": [
-            0,
-            -1.5,
+            1.2,
+            -2.2,
             0
           ]
         },
@@ -2672,8 +2672,8 @@
         },
         {
           "type": "Turbulence",
-          "strength_mps2": 3.5,
-          "scale_m": 1.3
+          "strength_mps2": 5.5,
+          "scale_m": 1.6
         },
         {
           "type": "SizeOverLife",
