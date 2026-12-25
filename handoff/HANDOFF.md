@@ -639,3 +639,12 @@ recording; tolerances unchanged. Goes in after e9a0466b4. PR B's text has it as 
 Patches to apply last, in this order: `b_ortho.patch`, `b_ao4.patch` (git am).
 Small commit with a test: `CameraOrthographic = 0` in `UploadReflectionProbeFaceGlobals` (captures under an orthographic camera).
 Test: capture under a perspective camera, switch to an orthographic one, picture; recapture, picture; both the same.
+
+## Trial port of B (2026-12-25 19:30 KST, local branch `tmp-trial-b`, worktree lightbase, NEVER push: it holds #1141)
+All of B on the trial merge of A, #1141 and main 5f333b82d. Four conflicts, resolutions kept by git rerere:
+- `OcclusionCulling.slang` at ea3c17825: keep `InstanceFlagsDrawnOneByOne`. `TestCustomSurfaceShader.cpp`: both tests.
+- `RendererScene.cpp` at 0133f3c6b: only the unconditional `PrepassDepthBindless` line; the exposure buffer is set in FillCameraGlobals.
+- `RenderLookTuning.cpp` at 229e22752: both parts. `TestProbeGi.cpp` at 459df0ff2: keep `<utility>`.
+- No conflict, but wrong: 1242637ed must set `AssetSchemaVersion = 3u` (it says 2, as main does now).
+- Last two commits: `b_ortho.patch`, `b_ao4.patch`.
+#1141 left the merge queue at 10:14 UTC: its new sim_step rule refuses the test #1162 added. Its thread has to change the test.
