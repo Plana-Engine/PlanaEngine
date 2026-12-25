@@ -154,11 +154,11 @@ FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
     return Out;
 }
 
-float4 SampleFlipbook(uint TextureIndex, FlipbookSample At) {
+float4 SampleFlipbook(uint TextureIndex, FlipbookSample At, float MipBias = 0.0) {
     Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(TextureIndex)];
-    float4 Sample = Texture.Sample(At.FirstUv);
+    float4 Sample = Texture.SampleBias(At.FirstUv, MipBias);
     if (At.Blend > 0.0) {
-        Sample = lerp(Sample, Texture.Sample(At.SecondUv), At.Blend);
+        Sample = lerp(Sample, Texture.SampleBias(At.SecondUv, MipBias), At.Blend);
     }
     return Sample;
 }
@@ -214,12 +214,14 @@ float EatThinSmoke(ParticleVertexOutput Input, float2 Uv, float Opacity) {
 
 SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
     FlipbookSample At = LocateFlipbook(Input, Uv);
-    float4 Positive = SampleFlipbook(Input.Sprite.x, At);
-    float3 Negative = SampleFlipbook(SpriteEmitter(Input).SixWayNegativeBindless, At).rgb;
-    Positive.a = EatThinSmoke(Input, Uv, Positive.a);
+    // Far away, crisp shading on every small curl looks like wool. Close up, the finest mip is read anyway.
+    static const float ShadingMipBias = 2.5;
+    float3 Positive = SampleFlipbook(Input.Sprite.x, At, ShadingMipBias).rgb;
+    float3 Negative = SampleFlipbook(SpriteEmitter(Input).SixWayNegativeBindless, At, ShadingMipBias).rgb;
+    float Thickness = EatThinSmoke(Input, Uv, SampleFlipbook(Input.Sprite.x, At).a);
     SpriteSurface Out;
     // The particle's alpha thins the smoke itself, so a fading puff loses its edges before its middle.
-    Out.Opacity = 1.0 - pow(1.0 - min(Positive.a, 0.996), Input.RadianceAndOpacity.a);
+    Out.Opacity = 1.0 - pow(1.0 - min(Thickness, 0.996), Input.RadianceAndOpacity.a);
     float3 Scattered = float3(0.0, 0.0, 0.0);
     for (uint Side = 0u; Side < 3u; ++Side) {
         Scattered += UnpackSharedExponent(Input.LightFromRightUpFront[Side]) * Positive[Side] +

@@ -57,14 +57,16 @@ VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
 FRESH_SMOKE_BLUR_PIXELS = 0.5
 OLD_SMOKE_BLUR_PIXELS = 0.8
 STRAY_SMOKE_FADE = (2.1, 2.9)
-# Curls smaller than this many pixels stand out more; 0 strength leaves them as simulated.
+# Depth stands out more in curls below CURL_PIXELS, light in whole billows. 0 strength leaves them as simulated.
 CURL_PIXELS = 6.0
 CURL_STRENGTH = 0.55
+BILLOW_PIXELS = 22.0
+BILLOW_STRENGTH = 0.75
 # Smoke below about this optical depth is thinned, or the rim of a puff shows as a film with a sharp outline.
-THIN_SMOKE_DEPTH = 0.55
+THIN_SMOKE_DEPTH = 0.75
 # Contrast and gain of the light from every side but behind, and how much of the light from behind is kept.
-SHADING_CONTRAST = 1.7
-SHADING_GAIN = 3.2
+SHADING_CONTRAST = 1.5
+SHADING_GAIN = 2.25
 BEHIND_LIGHT_SHARE = 0.6
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
@@ -326,18 +328,18 @@ def soften_with_age(image, age):
 
 
 def bring_out_curls(image):
-    """Raises depth and light against their local mean, because overlapping puffs average small curls away."""
+    """Raises depth and light against their local mean, because overlapping puffs average the shapes away."""
 
-    def blur(field):
-        return gaussian_filter(field, (CURL_PIXELS, CURL_PIXELS, 0))
+    def blur(field, pixels):
+        return gaussian_filter(field, (pixels, pixels, 0))
 
     depth = -np.log(1 - np.clip(image[..., 6:7], 0.0, 0.996))
-    curls = np.clip((depth + 0.02) / (blur(depth) + 0.02), 0.25, 4.0) ** CURL_STRENGTH
+    curls = np.clip((depth + 0.02) / (blur(depth, CURL_PIXELS) + 0.02), 0.25, 4.0) ** CURL_STRENGTH
     opacity = 1 - np.exp(-depth * curls)
     weight = opacity + 1e-3
-    mean_light = blur(image[..., :6] * weight) / blur(weight)
-    folds = np.clip((image[..., :6] + 0.01) / (mean_light + 0.01), 0.4, 2.5) ** CURL_STRENGTH
-    return np.concatenate([image[..., :6] * folds, opacity, image[..., 7:]], -1)
+    mean_light = blur(image[..., :6] * weight, BILLOW_PIXELS) / blur(weight, BILLOW_PIXELS)
+    billows = np.clip((image[..., :6] + 0.01) / (mean_light + 0.01), 0.4, 2.5) ** BILLOW_STRENGTH
+    return np.concatenate([image[..., :6] * billows, opacity, image[..., 7:]], -1)
 
 
 def thin_the_rim(image):

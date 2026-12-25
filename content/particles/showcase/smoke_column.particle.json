@@ -58,7 +58,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 4.8
+          "self_shadow": 6.24
         }
       },
       "spawn": {
@@ -101,7 +101,7 @@
               ],
               [
                 0.25,
-                [1, 1, 1, 0.262]
+                [1, 1, 1, 0.284]
               ],
               [
                 1,
@@ -169,7 +169,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 5.6
+          "self_shadow": 7.28
         }
       },
       "spawn": {
@@ -210,31 +210,31 @@
             "gradient": [
               [
                 0,
-                [0.6, 0.6, 0.6, 0.16]
+                [0.6, 0.6, 0.6, 0.174]
               ],
               [
                 0.04,
-                [0.77, 0.77, 0.77, 0.342]
+                [0.77, 0.77, 0.77, 0.368]
               ],
               [
                 0.094,
-                [1, 1, 1, 0.367]
+                [1, 1, 1, 0.395]
               ],
               [
                 0.12,
-                [1, 1, 1, 0.371]
+                [1, 1, 1, 0.399]
               ],
               [
                 0.27,
-                [1, 1, 1, 0.583]
+                [1, 1, 1, 0.617]
               ],
               [
                 0.45,
-                [1, 1, 1, 0.457]
+                [1, 1, 1, 0.489]
               ],
               [
                 0.65,
-                [1, 1, 1, 0.244]
+                [1, 1, 1, 0.264]
               ],
               [
                 1,
@@ -316,7 +316,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive",
-          "self_shadow": 5.6
+          "self_shadow": 7.28
         }
       },
       "spawn": {
@@ -356,19 +356,19 @@
             "gradient": [
               [
                 0,
-                [0.6, 0.6, 0.6, 0.125]
+                [0.6, 0.6, 0.6, 0.136]
               ],
               [
                 0.125,
-                [0.77, 0.77, 0.77, 0.285]
+                [0.77, 0.77, 0.77, 0.308]
               ],
               [
                 0.294,
-                [1, 1, 1, 0.24]
+                [1, 1, 1, 0.26]
               ],
               [
                 0.5,
-                [1, 1, 1, 0.227]
+                [1, 1, 1, 0.246]
               ],
               [
                 1,
