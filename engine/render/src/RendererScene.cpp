@@ -155,6 +155,10 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.IrradianceCubeBindless = Ibl.IrradianceCube.BindlessIndex;
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCube.BindlessIndex;
     Globals.BrdfLutBindless = Ibl.BrdfLut.BindlessIndex;
+    if (Ibl.BakedFrom && Ibl.BakedFrom->SkyAtmosphere) {
+        Globals.SkyTableBindless = Ibl.SkyTable.BindlessIndex;
+        Globals.CameraRadiusKm = Ibl.BakedFrom->CameraRadiusKm;
+    }
 
     Globals.CascadeViewProj = F.CascadeMatrices;
     Globals.CascadeEndDistances = F.CascadeSplits;

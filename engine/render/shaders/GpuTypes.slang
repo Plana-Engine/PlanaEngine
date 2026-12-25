@@ -37,6 +37,20 @@ static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 // Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
 static const f32 PointShadowGuardTexels = 5.0f;
 
+// The air of the Earth (S. Hillaire, EGSR 2020), in kilometers.
+static const f32 GroundRadiusKm = 6360.0f;
+static const f32 AtmosphereRadiusKm = 6460.0f;
+static const Vec3 RayleighScatteringPerKm = {0.005802f, 0.013558f, 0.0331f};
+static const f32 RayleighHeightKm = 8.0f;
+static const f32 MieScatteringPerKm = 0.003996f;
+static const f32 MieExtinctionPerKm = 0.00444f;
+static const f32 MieHeightKm = 1.2f;
+static const Vec3 OzoneAbsorptionPerKm = {0.00065f, 0.001881f, 0.000085f};
+static const f32 OzoneCenterKm = 25.0f;
+static const f32 OzoneHalfWidthKm = 15.0f;
+static const u32 SkyTableWidth = 200u;
+static const u32 SkyTableHeight = 100u;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
@@ -260,6 +274,9 @@ struct GpuSceneGlobals {
     // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
     u32 GiLookupBindless = InvalidBindlessIndex;
     u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    // The light of the whole sky from the camera, or none without an atmosphere.
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    f32 CameraRadiusKm = GroundRadiusKm;
     u32 PanelSpecularBindless = InvalidBindlessIndex;
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
@@ -440,11 +457,22 @@ struct IblBakePushConstants {
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
     u32 SunLit = 0;
+    u32 SkyTableBindless = InvalidBindlessIndex;
+    f32 CameraRadiusKm = GroundRadiusKm;
+};
+
+struct SkyAtmospherePushConstants {
+    Vec4 LightDirection = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
+    f32 HazeScale = 1.0f;
+    f32 CameraRadiusKm = GroundRadiusKm;
+    u32 TransmittanceBindless = InvalidBindlessIndex;
+    u32 MultiScatteringBindless = InvalidBindlessIndex;
 };
 
 struct SkyboxPushConstants {
     u32 GlobalsBufferBindless = 0;
-    u32 Reserved0 = 0;
+    u32 ShowsSunDisc = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
 };

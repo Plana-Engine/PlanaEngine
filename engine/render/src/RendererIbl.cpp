@@ -1,4 +1,5 @@
 #include "RendererState.h"
+#include "plana/render/SkyAtmosphere.h"
 
 namespace plana::render {
 
@@ -30,6 +31,9 @@ SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
     };
 }
 
+// The sky looks the same from places this close in height.
+constexpr f32 SkyHeightToleranceKm = 0.02f;
+
 bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
     const auto Close = [](const core::Vec3& Left, const core::Vec3& Right) {
         return glm::length(Left - Right) <= 0.005f;
@@ -37,7 +41,18 @@ bool GiveTheSameSky(const IblBakeInputs& A, const IblBakeInputs& B) {
     return Close(A.SunDirection, B.SunDirection) && A.SunLit == B.SunLit && Close(A.SkyZenithColor, B.SkyZenithColor) &&
         Close(A.SkyHorizonColor, B.SkyHorizonColor) && Close(A.GroundColor, B.GroundColor) &&
         A.SkyTextureBindless == B.SkyTextureBindless && A.SkyYawRadians == B.SkyYawRadians &&
+        A.SkyAtmosphere == B.SkyAtmosphere && std::abs(A.CameraRadiusKm - B.CameraRadiusKm) <= SkyHeightToleranceKm &&
         A.SampleCount == B.SampleCount && A.CubeSizes == B.CubeSizes;
+}
+
+rhi::TextureDescription SkyTableDescription(u32 Width, u32 Height, const char* DebugName) {
+    return rhi::TextureDescription{
+        .Width = Width,
+        .Height = Height,
+        .PixelFormat = rhi::Format::RGBA16Float,
+        .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+        .DebugName = DebugName,
+    };
 }
 
 rhi::TextureDescription BakedCubeDescription(u32 Dimension, u32 MipLevels, const char* DebugName) {
@@ -117,7 +132,10 @@ bool Renderer::ImplState::CreateIblTextures() {
                    .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
                    .DebugName = "IblBrdfLut",
                }
-        );
+        ) &&
+        RecreateBakedTexture(Ibl.SkyTransmittance, SkyTableDescription(256, 64, "SkyTransmittance")) &&
+        RecreateBakedTexture(Ibl.SkyMultiScattering, SkyTableDescription(32, 32, "SkyMultiScattering")) &&
+        RecreateBakedTexture(Ibl.SkyTable, SkyTableDescription(SkyTableWidth, SkyTableHeight, "SkyTable"));
 }
 
 IblBakeInputs Renderer::ImplState::GatherIblBakeInputs(const core::Vec3& SafeSunDirection) {
@@ -132,7 +150,10 @@ IblBakeInputs Renderer::ImplState::GatherIblBakeInputs(const core::Vec3& SafeSun
         .SkyYawRadians = Environment.SkyYawRadians,
         .SampleCount = Advanced.SkyLightSampleCount,
     };
-    if (!Environment.SkyTexturePath.empty() && Assets != nullptr) {
+    if (Environment.SkyAtmosphere) {
+        Inputs.SkyAtmosphere = Environment.SkyAtmosphere;
+        Inputs.CameraRadiusKm = RadiusKmAt(*Environment.SkyAtmosphere, ActiveScene.Camera.WorldOrigin.Y);
+    } else if (!Environment.SkyTexturePath.empty() && Assets != nullptr) {
         Inputs.SkyTextureBindless = AssetCache.ResolveTexture(*Assets, Environment.SkyTexturePath, true);
     }
     Inputs.CubeSizes = Inputs.HasSkyTexture() ? PanoramaSkyCubes(Advanced.SkyPanoramaCubeResolution)
@@ -163,6 +184,9 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDi
         Ibl.CubeSizes = Sizes;
     }
     const bool Baked = RhiDevice.RecordBeforeFrame([&](rhi::CommandList& Command) {
+        if (Inputs.SkyAtmosphere) {
+            BakeSkyTables(Command, Inputs);
+        }
         BakeSkyCube(Command, Inputs);
         BakeSkyLighting(Command, Inputs);
         if (!Ibl.BrdfLutBaked) {
@@ -173,6 +197,32 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDi
         Ibl.BrdfLutBaked = true;
         Ibl.BakedFrom = Inputs;
     }
+}
+
+void Renderer::ImplState::BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs) {
+    const SkyAtmospherePushConstants Push{
+        .LightDirection = core::Vec4{Inputs.SunDirection, 0.0f},
+        .GroundColor = core::Vec4{Inputs.GroundColor, 1.0f},
+        .HazeScale = Inputs.SkyAtmosphere->HazeScale,
+        .CameraRadiusKm = Inputs.CameraRadiusKm,
+        .TransmittanceBindless = Ibl.SkyTransmittance.BindlessIndex,
+        .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
+    };
+    const auto Draw = [&](const SampledTexture& Table, rhi::GraphicsPipelineHandle Pipeline, u32 Width, u32 Height) {
+        Command.TextureTransition(Table.Texture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
+        rhi::RenderingInfo Info{};
+        Info.RenderAreaWidth = Width;
+        Info.RenderAreaHeight = Height;
+        Info.ColorAttachments.push_back(rhi::RenderAttachment{.Texture = Table.Texture, .LoadClear = false});
+        Command.BeginRendering(Info);
+        DrawFullscreen(Command, Pipeline, Width, Height, Push);
+        Command.EndRendering();
+        Command.TextureTransition(Table.Texture, rhi::ResourceState::ColorAttachment, rhi::ResourceState::ShaderRead);
+    };
+    // Each table reads the ones before it.
+    Draw(Ibl.SkyTransmittance, Pipelines.SkyTransmittancePipeline, 256, 64);
+    Draw(Ibl.SkyMultiScattering, Pipelines.SkyMultiScatteringPipeline, 32, 32);
+    Draw(Ibl.SkyTable, Pipelines.SkyTablePipeline, SkyTableWidth, SkyTableHeight);
 }
 
 void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs) {
@@ -187,6 +237,10 @@ void Renderer::ImplState::BakeSkyCube(rhi::CommandList& Command, const IblBakeIn
     Push.SampleCount = 1;
     Push.SkyTextureBindless = Inputs.SkyTextureBindless;
     Push.SkyYawRadians = Inputs.SkyYawRadians;
+    if (Inputs.SkyAtmosphere) {
+        Push.SkyTableBindless = Ibl.SkyTable.BindlessIndex;
+        Push.CameraRadiusKm = Inputs.CameraRadiusKm;
+    }
 
     const rhi::TextureHandle Cube = Ibl.SkyCube.Texture;
     Command.TextureTransition(Cube, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);

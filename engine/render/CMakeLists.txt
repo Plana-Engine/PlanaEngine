@@ -24,6 +24,7 @@ add_library(plana_render STATIC
     src/RendererDebugOverlay.cpp
     src/RendererFrame.cpp
     src/RendererIbl.cpp
+    src/SkyAtmosphere.cpp
     src/RendererInitialize.cpp
     src/RendererLocalLights.cpp
     src/RendererLookTextures.cpp

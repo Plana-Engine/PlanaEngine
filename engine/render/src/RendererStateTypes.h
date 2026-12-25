@@ -279,6 +279,8 @@ struct IblBakeInputs {
     u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
     f32 SkyYawRadians = 0.0f;
     u32 SampleCount = 0;
+    std::optional<RenderSkyAtmosphereSettings> SkyAtmosphere;
+    f32 CameraRadiusKm = 0.0f;
     SkyCubeSizes CubeSizes{};
 
     [[nodiscard]] bool HasSkyTexture() const noexcept {
@@ -291,6 +293,9 @@ struct IblState {
     SampledTexture IrradianceCube;
     SampledTexture PrefilteredCube;
     SampledTexture BrdfLut;
+    SampledTexture SkyTransmittance;
+    SampledTexture SkyMultiScattering;
+    SampledTexture SkyTable;
     // What SkyCube and PrefilteredCube were created with.
     SkyCubeSizes CubeSizes{};
     bool BrdfLutBaked = false;

@@ -24,6 +24,10 @@ struct RendererShaders {
     rhi::ShaderHandle ShadowWithCasterFs{};
     rhi::ShaderHandle IblBakeVs{};
     rhi::ShaderHandle IblBakeFs{};
+    rhi::ShaderHandle SkyTablesVs{};
+    rhi::ShaderHandle SkyTransmittanceFs{};
+    rhi::ShaderHandle SkyMultiScatteringFs{};
+    rhi::ShaderHandle SkyTableFs{};
     rhi::ShaderHandle PbrVs{};
     rhi::ShaderHandle PbrFs{};
     rhi::ShaderHandle PbrWithoutToonFs{};
@@ -127,6 +131,9 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle LocalShadowWithCasterPipeline{};
     rhi::GraphicsPipelineHandle LocalShadowWithCasterDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
+    rhi::GraphicsPipelineHandle SkyTransmittancePipeline{};
+    rhi::GraphicsPipelineHandle SkyMultiScatteringPipeline{};
+    rhi::GraphicsPipelineHandle SkyTablePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};

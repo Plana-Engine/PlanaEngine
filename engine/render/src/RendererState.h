@@ -205,6 +205,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool RecreateBakedTexture(SampledTexture& Texture, const rhi::TextureDescription& Description);
     [[nodiscard]] IblBakeInputs GatherIblBakeInputs(const core::Vec3& SafeSunDirection);
     void BakeIblEnvironmentIfNeeded(const core::Vec3& SafeSunDirection);
+    void BakeSkyTables(rhi::CommandList& Command, const IblBakeInputs& Inputs);
     void BakeSkyCube(rhi::CommandList& Command, const IblBakeInputs& Inputs);
     void BakeSkyLighting(rhi::CommandList& Command, const IblBakeInputs& Inputs);
     void BakeBrdfLut(rhi::CommandList& Command);

@@ -77,6 +77,38 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
         Stage("IblBake", "IblBake.slang", "VertexMain", ShaderStage::Vertex, "IblBakeVS", &Shaders::IblBakeVs),
         Stage("IblBake", "IblBake.slang", "FragmentMain", ShaderStage::Fragment, "IblBakeFS", &Shaders::IblBakeFs),
         Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "SkyTablesVS",
+            &Shaders::SkyTablesVs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "TransmittanceMain",
+            ShaderStage::Fragment,
+            "SkyTransmittanceFS",
+            &Shaders::SkyTransmittanceFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "MultiScatteringMain",
+            ShaderStage::Fragment,
+            "SkyMultiScatteringFS",
+            &Shaders::SkyMultiScatteringFs
+        ),
+        Stage(
+            "SkyAtmosphereTables",
+            "SkyAtmosphereTables.slang",
+            "SkyTableMain",
+            ShaderStage::Fragment,
+            "SkyTableFS",
+            &Shaders::SkyTableFs
+        ),
+        Stage(
             "ReflectionProbeCapture",
             "ReflectionProbeCapture.slang",
             "VertexMain",
@@ -213,6 +245,33 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             rhi::Format::RGBA16Float,
             sizeof(IblBakePushConstants),
             "IblCubeBakePipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyTransmittancePipeline", &Pipes::SkyTransmittancePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyTransmittanceFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyTransmittancePipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyMultiScatteringPipeline", &Pipes::SkyMultiScatteringPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyMultiScatteringFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyMultiScatteringPipeline"
+        );
+    }));
+    Out.push_back(Graphics("SkyTablePipeline", &Pipes::SkyTablePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SkyTablesVs,
+            S.SkyTableFs,
+            rhi::Format::RGBA16Float,
+            sizeof(SkyAtmospherePushConstants),
+            "SkyTablePipeline"
         );
     }));
     Out.push_back(Graphics("IblBrdfLutPipeline", &Pipes::IblBrdfLutPipeline, [](const Shaders& S) {

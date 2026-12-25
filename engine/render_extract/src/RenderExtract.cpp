@@ -25,6 +25,7 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
+#include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
 #include "plana/world/LightUnits.h"
@@ -1341,6 +1342,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
+    TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1454,6 +1456,17 @@ namespace {
     Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
+    if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const render::RenderSkyAtmosphereSettings Air{
+            .HazeScale = Atmosphere->HazeScale,
+            .GroundHeightM = Atmosphere->GroundHeightM,
+        };
+        Drawn.SkyAtmosphere = Air;
+        // The sky is lit by the same sun as the ground, but from above the air.
+        Drawn.IblIntensity = Drawn.SunIntensity;
+        Drawn.SunColor *=
+            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
+    }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
     return Fog != nullptr ? *Fog : FogComponent{};
 }

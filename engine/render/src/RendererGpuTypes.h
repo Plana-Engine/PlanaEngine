@@ -48,7 +48,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1344, "GpuSceneGlobals must be 1344 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1352, "GpuSceneGlobals must be 1352 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
 static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
@@ -67,7 +67,8 @@ static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams mus
 static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
 static_assert(sizeof(DepthPyramidBuildPushConstants) == 48, "DepthPyramidBuildPushConstants must be 48 bytes");
 static_assert(sizeof(ShadowPushConstants) == 80, "ShadowPushConstants must be 80 bytes");
-static_assert(sizeof(IblBakePushConstants) == 96, "IblBakePushConstants must be 96 bytes");
+static_assert(sizeof(IblBakePushConstants) == 104, "IblBakePushConstants must be 104 bytes");
+static_assert(sizeof(SkyAtmospherePushConstants) == 48, "SkyAtmospherePushConstants must be 48 bytes");
 static_assert(sizeof(PbrPushConstants) == 32, "PbrPushConstants must be 32 bytes");
 static_assert(sizeof(GpuFogParams) == 512, "GpuFogParams must be 512 bytes");
 static_assert(sizeof(GpuParticle) == 80, "GpuParticle must be 80 bytes");

@@ -1,9 +1,28 @@
 import PbrCommon;
 
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 
 [[vk::push_constant]] ConstantBuffer<SkyboxPushConstants> Push;
+
+#include "SkyAtmosphere.slang"
+
+static const float SunDiscRadius = 0.00465;
+static const float SunDiscSolidAngle = Pi * SunDiscRadius * SunDiscRadius;
+static const float LargestDiscLight = 60000.0;
+
+// The sun itself, as bright as its light spread over the disc.
+float3 SunDisc(GpuSceneGlobals Globals, float3 Direction) {
+    if (Direction.y < cos(HorizonZenithAngle(Globals.CameraRadiusKm))) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    const float Distance = length(Direction - normalize(Globals.SunDirectionAndIntensity.xyz));
+    const float PixelWidth = 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
+    const float Share = saturate((SunDiscRadius - Distance) / PixelWidth + 0.5);
+    const float3 Light = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    return Share * min(Light / SunDiscSolidAngle, LargestDiscLight);
+}
 
 struct SkyboxVertexOutput {
     float4 Position : SV_Position;
@@ -33,7 +52,10 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     float3 RayDirection = normalize(FarWorld.xyz / max(abs(FarWorld.w), 1e-6));
 
     float3 SkyColor;
-    if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
+    if (Globals.SkyTableBindless != 0xFFFFFFFFu) {
+        SkyColor = SampleSkyTable(Globals.SkyTableBindless, Globals.CameraRadiusKm, RayDirection,
+                                  normalize(Globals.SunDirectionAndIntensity.xyz));
+    } else if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
         SkyColor =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(RayDirection, 0.0).rgb;
     } else {
@@ -56,6 +78,9 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
 
     SkyboxFragmentOutput Out;
     Out.Color = float4(SkyColor * Globals.SunColorAndIblIntensity.w, 1.0);
+    if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
+        Out.Color.rgb += SunDisc(Globals, RayDirection);
+    }
     if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);
     }

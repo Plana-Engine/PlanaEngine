@@ -5,6 +5,8 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<IblBakePushConstants> Push;
 
+#include "SkyAtmosphere.slang"
+
 struct FullscreenOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Uv : TEXCOORD0;
@@ -158,7 +160,13 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         for (uint Tap = 0u; Tap < TapsPerAxis * TapsPerAxis; ++Tap) {
             float2 Offset = (float2(Tap % TapsPerAxis, Tap / TapsPerAxis) + 0.5) / float(TapsPerAxis) - 0.5;
             float2 TapUv = Input.Uv + Offset / float(Push.PanoramaCubeDimension);
-            Sky += EvaluateAnalyticalSky(CubeFaceUvToDirection(Push.FaceIndex, TapUv),
+            const float3 TapDirection = CubeFaceUvToDirection(Push.FaceIndex, TapUv);
+            if (Push.SkyTableBindless != 0xFFFFFFFFu) {
+                Sky += SampleSkyTable(Push.SkyTableBindless, Push.CameraRadiusKm, TapDirection,
+                                      Push.SunDirectionAndRoughness.xyz);
+                continue;
+            }
+            Sky += EvaluateAnalyticalSky(TapDirection,
                                          Push.SunDirectionAndRoughness.xyz, Push.SunLit != 0u, Push.ZenithColor.rgb,
                                          Push.HorizonColor.rgb, Push.GroundColor.rgb);
         }
