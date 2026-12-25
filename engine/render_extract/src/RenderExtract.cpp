@@ -1358,8 +1358,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     Look.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
