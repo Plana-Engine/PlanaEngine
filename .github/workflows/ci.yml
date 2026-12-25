@@ -882,8 +882,9 @@ jobs:
       # in the Linux debug tests. The sanitizer builds run it 7 to 9 times slower (12 to 17 more minutes on
       # the longest job) and find nothing the blend space setup, run there every time, does not.
       PLANA_MOTION_MATCHING_QUALITY: ${{ matrix.preset == 'headless-debug' && needs.changes.outputs.review_movies == 'true' && '1' || '' }}
-      # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
-      CTEST_PARALLEL_LEVEL: '4'
+      # Tests tagged [perf] still run alone (tests/CMakeLists.txt). A test that draws takes 4 to 7.5 GB with
+      # ThreadSanitizer: four at once used up the runner's 16 GB, which shut the runner down.
+      CTEST_PARALLEL_LEVEL: ${{ matrix.preset == 'headless-sanitize-thread' && '2' || '4' }}
     steps: &linux-test-steps
       - *linux-checkout
       - *linux-runner-image
