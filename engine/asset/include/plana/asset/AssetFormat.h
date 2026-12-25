@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 4u;
+inline constexpr u32 AssetSchemaVersion = 5u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -256,6 +256,22 @@ struct TextureHeaderBinaryDescription {
 };
 static_assert(sizeof(TextureHeaderBinaryDescription) == 32, "TextureHeaderBinaryDescription must be 32 bytes");
 
+enum class MaterialTextureSlot : u8 {
+    Albedo,
+    Normal,
+    Orm,
+    Emissive,
+    Custom,
+    Ramp,
+    FaceSdf,
+    MatCap,
+    DetailNormal,
+    ToonControl,
+};
+
+// The slot's key in a cooked material and in a model's cook sidecar; a material file writes "<name>_texture".
+[[nodiscard]] std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept;
+
 struct MaterialBinaryDescription {
     std::array<f32, 4> BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     std::array<f32, 3> EmissiveNits{0.0f, 0.0f, 0.0f};
@@ -270,32 +286,19 @@ struct MaterialBinaryDescription {
     MaterialPartRole PartRole = MaterialPartRole::None;
     std::array<f32, 4> CustomParams{0.0f, 0.0f, 0.0f, 0.0f};
     u32 ToonFlags = MaterialToonFlags::None;
-    std::array<u64, 2> AlbedoTextureHash{0, 0};
-    std::array<u64, 2> NormalTextureHash{0, 0};
-    std::array<u64, 2> OrmTextureHash{0, 0};
-    std::array<u64, 2> EmissiveTextureHash{0, 0};
-    std::array<u64, 2> CustomTextureHash{0, 0};
     std::array<f32, 4> ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     std::array<f32, 4> ShadeColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     std::array<f32, 4> OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u64, 2> RampTextureHash{0, 0};
-    std::array<u64, 2> FaceSdfTextureHash{0, 0};
-    std::array<u64, 2> MatCapTextureHash{0, 0};
     f32 Ior = 1.5f;
     f32 SpecularFactor = 1.0f;
     std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
     f32 ReliefDepthM = 0.0f;
-    std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
-    std::array<u64, 2> ToonControlTextureHash{0, 0};
 };
-static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
-
-inline constexpr u32 MaterialBinaryDescriptionFirstLayoutBytes = 248u;
-static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionFirstLayoutBytes);
+static_assert(sizeof(MaterialBinaryDescription) == 160, "MaterialBinaryDescription must be 160 bytes");
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
@@ -444,11 +447,6 @@ struct SerializedAssetContainer {
     const core::Uuid& SourceHash,
     std::span<const AssetChunkWriteInput> Chunks
 );
-
-[[nodiscard]] bool DecodeMaterialBinaryDescription(
-    std::span<const u8> Payload,
-    MaterialBinaryDescription& OutDescription
-) noexcept;
 
 struct AssetContainerDirectory {
     AssetContainerHeader Header;

@@ -2,11 +2,14 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -156,12 +159,49 @@ TEST_CASE(
     CHECK(Loaded->Description.RoughnessFactor == Catch::Approx(0.35f));
     CHECK(Loaded->Description.DoubleSided == 1u);
     CHECK(Loaded->Description.ShadingModel == asset::ShadingModelId::LitPbr);
-    CHECK(Loaded->AlbedoTexturePath == "game://textures/crystal");
+    CHECK(Loaded->TexturePaths[asset::MaterialTextureSlot::Albedo] == "game://textures/crystal");
     CHECK(Loaded->CustomShaderPath == "game://shaders/NeonBlock.slang");
 
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+}
+
+TEST_CASE("Every texture slot of a material file reaches the loaded material", "[cooker][asset]") {
+    using namespace plana;
+    using asset::MaterialTextureSlot;
+
+    test::ScopedTemporaryDirectory Temporary("material_texture_slots");
+    const auto PathOf = [](MaterialTextureSlot Slot) {
+        return std::format("game://textures/{}.png", asset::GetMaterialTextureSlotName(Slot));
+    };
+    core::Json Material = core::Json::MakeObject();
+    for (const MaterialTextureSlot Slot : core::EnumValues<MaterialTextureSlot>) {
+        Material[std::format("{}_texture", asset::GetMaterialTextureSlotName(Slot))] = PathOf(Slot);
+    }
+    const std::filesystem::path File = Temporary.Path / "all_slots.material.json";
+    WriteTextFile(File, core::ToCompactJsonText(Material));
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(File),
+            platform::PathToUtf8(Temporary.Path / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "engine://materials/all_slots"}
+        )
+    );
+
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize({.CustomContentRoot = platform::PathToUtf8(Temporary.Path)});
+    core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/all_slots");
+    const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
+    REQUIRE(Loaded != nullptr);
+    for (const MaterialTextureSlot Slot : core::EnumValues<MaterialTextureSlot>) {
+        CHECK(Loaded->TexturePaths[Slot] == PathOf(Slot));
+    }
+    Assets.Shutdown();
 }
 
 TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent chains", "[cooker]") {
