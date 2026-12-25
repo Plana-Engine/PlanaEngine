@@ -759,3 +759,62 @@ TEST_CASE("Fog in front of an object does not depend on where the camera looks",
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     TargetRenderer.Shutdown();
 }
+
+TEST_CASE("The glow of a lamp in fog does not flicker", "[render][volumetrics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 960;
+    Config.Height = 540;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping fog flicker test");
+    }
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
+    Scene.Camera.AspectRatio = 320.0f / 180.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyZenithColor = core::Vec3{0.0f};
+    Scene.Environment.SkyHorizonColor = core::Vec3{0.0f};
+    Scene.Environment.GroundColor = core::Vec3{0.0f};
+    render::RenderLocalLight Lamp{};
+    Lamp.WorldPosition = core::WorldPosition64{0.0, 0.0, -12.0};
+    Lamp.Intensity = 2.0f;
+    Lamp.RangeM = 16.0f;
+    Scene.LocalLights.push_back(Lamp);
+    Scene.Volumetrics.Enabled = true;
+    Scene.Volumetrics.DensityPerM = 0.02f;
+    // As fine as eight pixels at 1080p: the lamp then shines in far fewer froxels.
+    Scene.Volumetrics.FroxelTileSizePixels = 4;
+
+    double Least = std::numeric_limits<double>::max();
+    double Most = 0.0;
+    // The fog moves its samples in a circle of 16 frames.
+    for (u32 Frame = 0; Frame < 48u; ++Frame) {
+        TargetRenderer.SetRenderScene(render::RenderScene{Scene});
+        REQUIRE(TargetRenderer.RenderFrame(true));
+        if (Frame < 32u) {
+            continue;
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        const double Glow = plana::test::MeanLuma(Image, 472, 272, 488, 288);
+        Least = std::min(Least, Glow);
+        Most = std::max(Most, Glow);
+    }
+    INFO("glow from " << Least << " to " << Most);
+    CHECK(Least > 0.05);
+    CHECK(Most < 0.95);
+    CHECK(Most < Least * 1.15);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+    TargetRenderer.Shutdown();
+}

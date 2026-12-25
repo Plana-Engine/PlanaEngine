@@ -63,12 +63,16 @@ float HaltonValue(uint Index, uint Base) {
     return Result;
 }
 
-float2 FroxelJitterXy(GpuFogParams Fog) {
+// The place inside the froxel where this frame samples it, from 0 to 1. Every froxel starts at another depth: a lamp is
+// thinner than a slice, and if all froxels hit or missed it in the same frame, its glow would flicker and the
+// neighborhood that limits the history would not hold the other frames.
+float3 FroxelJitter(GpuFogParams Fog, uint3 Froxel) {
     if ((Fog.Flags & FogFlagXyJitter) == 0u) {
-        return float2(0.5, 0.5);
+        return float3(0.5, 0.5, Fog.AmbientAndJitter.w);
     }
     uint Index = Fog.FrameIndex % 16u + 1u;
-    return float2(HaltonValue(Index, 3u), HaltonValue(Index, 5u));
+    float Start = InterleavedGradientNoise(float2(Froxel.xy), Froxel.z);
+    return float3(HaltonValue(Index, 3u), HaltonValue(Index, 5u), frac(Start + Fog.AmbientAndJitter.w));
 }
 
 bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out float3 PreviousCoordinate) {
@@ -96,8 +100,9 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
     GpuSceneGlobals Globals = LoadGlobals();
 
-    float2 PixelPosition = FroxelPixel(Fog, Globals, Id.xy, FroxelJitterXy(Fog));
-    float Depth = SliceToDepth(Fog, float(Id.z) + Fog.AmbientAndJitter.w);
+    float3 Jitter = FroxelJitter(Fog, Id);
+    float2 PixelPosition = FroxelPixel(Fog, Globals, Id.xy, Jitter.xy);
+    float Depth = SliceToDepth(Fog, float(Id.z) + Jitter.z);
     float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
     float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
     float3 RayDirection = normalize(P);
