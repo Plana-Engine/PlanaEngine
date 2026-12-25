@@ -328,10 +328,8 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     return Linked;
 }
 
-void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
+void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
-    const RenderTuningParams& RenderParams = Context.RenderParams;
-
     bool FoundSun = false;
     EachVisible<world::DirectionalLightComponent>(
         Context,
@@ -355,7 +353,50 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             FoundSun = true;
         }
     );
+}
 
+void ExtractRectLights(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderScene& Scene = Context.Scene;
+    EachVisible<world::RectLightComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const world::RectLightComponent& Light) {
+            const core::Vec2 HalfSizeM = Light.SizeM * glm::abs(core::Vec2(TickTransform.Scale)) * 0.5f;
+            const f32 LitAreaM2 = 4.0f * HalfSizeM.x * HalfSizeM.y * (Light.TwoSided ? 2.0f : 1.0f);
+            if (!(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f) || !(LitAreaM2 > 0.0f)) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
+            const f32 IntensityLm = Light.IntensityLm * Flicker.Scale;
+            const LightSourceMesh Source = LinkSourceMesh(Context, Entity, Light.SourceMesh, Light.Color, IntensityLm);
+            Scene.LocalLights.push_back(
+                render::RenderLocalLight{
+                    .Type = render::RenderLocalLightType::Rect,
+                    .WorldPosition = Transform.Position.Translated(Flicker.Offset),
+                    .Direction = Transform.GetForward(),
+                    .Right = Transform.GetRight(),
+                    .Color = Light.Color * Source.Color,
+                    .Intensity = world::light_units::NitsFromLumens(IntensityLm, LitAreaM2) * Exposure,
+                    .RectHalfSizeM = HalfSizeM,
+                    .RectTwoSided = Light.TwoSided,
+                    .RangeM = Light.RangeM,
+                    .CastShadows = Light.CastShadows,
+                    .VolumetricScale = Light.VolumetricScale,
+                    .SourceAreaM2 = Source.AreaM2,
+                    .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
+}
+
+void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderScene& Scene = Context.Scene;
+    const RenderTuningParams& RenderParams = Context.RenderParams;
+
+    ExtractSun(Context, Exposure);
     Scene.Environment.ShadowMapResolution =
         static_cast<u32>(std::clamp(RenderParams.SunShadowMapResolution, 512, 8192));
     Scene.Environment.ShadowCascadeSplitBlend = RenderParams.SunShadowCascadeSplitBlend;
@@ -430,39 +471,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    EachVisible<world::RectLightComponent>(
-        Context,
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& TickTransform,
-            const world::RectLightComponent& Light) {
-            const core::Vec2 HalfSizeM = Light.SizeM * glm::abs(core::Vec2(TickTransform.Scale)) * 0.5f;
-            const f32 LitAreaM2 = 4.0f * HalfSizeM.x * HalfSizeM.y * (Light.TwoSided ? 2.0f : 1.0f);
-            if (!(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f) || !(LitAreaM2 > 0.0f)) {
-                return;
-            }
-            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
-            const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
-            const f32 IntensityLm = Light.IntensityLm * Flicker.Scale;
-            const LightSourceMesh Source = LinkSourceMesh(Context, Entity, Light.SourceMesh, Light.Color, IntensityLm);
-            Scene.LocalLights.push_back(
-                render::RenderLocalLight{
-                    .Type = render::RenderLocalLightType::Rect,
-                    .WorldPosition = Transform.Position.Translated(Flicker.Offset),
-                    .Direction = Transform.GetForward(),
-                    .Right = Transform.GetRight(),
-                    .Color = Light.Color * Source.Color,
-                    .Intensity = world::light_units::NitsFromLumens(IntensityLm, LitAreaM2) * Exposure,
-                    .RectHalfSizeM = HalfSizeM,
-                    .RectTwoSided = Light.TwoSided,
-                    .RangeM = Light.RangeM,
-                    .CastShadows = Light.CastShadows,
-                    .VolumetricScale = Light.VolumetricScale,
-                    .SourceAreaM2 = Source.AreaM2,
-                    .EntityId = Entity.Pack64(),
-                }
-            );
-        }
-    );
+    ExtractRectLights(Context, Exposure);
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
     EachVisible<world::DecalComponent>(
         Context,

@@ -199,75 +199,7 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
     };
 }
 
-std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
-    std::vector<PipelineRecipe> Out;
-
-    Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.HistogramBuildCs,
-            .PushConstantBytes = sizeof(ExposurePushConstants),
-            .DebugName = "LuminanceHistogramPipeline",
-        };
-    }));
-    Out.push_back(Compute("ExposureAdaptPipeline", &Pipes::ExposureAdaptPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.ExposureAdaptCs,
-            .PushConstantBytes = sizeof(ExposurePushConstants),
-            .DebugName = "ExposureAdaptPipeline",
-        };
-    }));
-    Out.push_back(Compute("LocalExposureBuildPipeline", &Pipes::LocalExposureBuildPipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.LocalExposureBuildCs,
-            .PushConstantBytes = sizeof(LocalExposurePushConstants),
-            .DebugName = "LocalExposureBuildPipeline",
-        };
-    }));
-    Out.push_back(Compute("LocalExposureResolvePipeline", &Pipes::LocalExposureResolvePipeline, [](const Shaders& S) {
-        return rhi::ComputePipelineDescription{
-            .ComputeShader = S.LocalExposureResolveCs,
-            .PushConstantBytes = sizeof(LocalExposurePushConstants),
-            .DebugName = "LocalExposureResolvePipeline",
-        };
-    }));
-    Out.push_back(Graphics("BokehDepthOfFieldPipeline", &Pipes::DofPipeline, [](const Shaders& S) {
-        return FullscreenDescription(
-            S.DofVs,
-            S.DofFs,
-            rhi::Format::RGBA16Float,
-            sizeof(DofPushConstants),
-            "BokehDepthOfFieldPipeline"
-        );
-    }));
-    Out.push_back(Graphics("MotionBlurPipeline", &Pipes::MotionBlurPipeline, [](const Shaders& S) {
-        return FullscreenDescription(
-            S.MotionBlurVs,
-            S.MotionBlurFs,
-            rhi::Format::RGBA16Float,
-            sizeof(MotionBlurPushConstants),
-            "MotionBlurPipeline"
-        );
-    }));
-    Out.push_back(Graphics("ScreenOcclusionPipeline", &Pipes::ScreenOcclusionPipeline, [](const Shaders& S) {
-        return FullscreenDescription(
-            S.ScreenOcclusionVs,
-            S.ScreenOcclusionFs,
-            rhi::Format::RG16Float,
-            sizeof(ScreenOcclusionPushConstants),
-            "ScreenOcclusionPipeline"
-        );
-    }));
-    Out.push_back(
-        Graphics("ScreenOcclusionDenoisePipeline", &Pipes::ScreenOcclusionDenoisePipeline, [](const Shaders& S) {
-            return FullscreenDescription(
-                S.ScreenOcclusionVs,
-                S.ScreenOcclusionDenoiseFs,
-                rhi::Format::RG16Float,
-                sizeof(ScreenOcclusionPushConstants),
-                "ScreenOcclusionDenoisePipeline"
-            );
-        })
-    );
+static void AppendScreenReflectionRecipes(std::vector<PipelineRecipe>& Out) {
     Out.push_back(
         Graphics("ScreenReflectionTracePipeline", &Pipes::ScreenReflectionTracePipeline, [](const Shaders& S) {
             rhi::GraphicsPipelineDescription Description = FullscreenDescription(
@@ -340,6 +272,10 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return Description;
         }
     ));
+}
+
+// Screen passes that trace the scene for the shadows of the sun and of the largest area lights.
+static void AppendRayVisibilityRecipes(std::vector<PipelineRecipe>& Out) {
     Out.push_back(Graphics("SunVisibilityTracePipeline", &Pipes::SunVisibilityTracePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.SunVisibilityVs,
@@ -386,6 +322,79 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         })
     );
     Out.back().Needs = DeviceNeed::RayQuery;
+}
+
+std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
+    std::vector<PipelineRecipe> Out;
+
+    Out.push_back(Compute("LuminanceHistogramPipeline", &Pipes::HistogramBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.HistogramBuildCs,
+            .PushConstantBytes = sizeof(ExposurePushConstants),
+            .DebugName = "LuminanceHistogramPipeline",
+        };
+    }));
+    Out.push_back(Compute("ExposureAdaptPipeline", &Pipes::ExposureAdaptPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ExposureAdaptCs,
+            .PushConstantBytes = sizeof(ExposurePushConstants),
+            .DebugName = "ExposureAdaptPipeline",
+        };
+    }));
+    Out.push_back(Compute("LocalExposureBuildPipeline", &Pipes::LocalExposureBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.LocalExposureBuildCs,
+            .PushConstantBytes = sizeof(LocalExposurePushConstants),
+            .DebugName = "LocalExposureBuildPipeline",
+        };
+    }));
+    Out.push_back(Compute("LocalExposureResolvePipeline", &Pipes::LocalExposureResolvePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.LocalExposureResolveCs,
+            .PushConstantBytes = sizeof(LocalExposurePushConstants),
+            .DebugName = "LocalExposureResolvePipeline",
+        };
+    }));
+    Out.push_back(Graphics("BokehDepthOfFieldPipeline", &Pipes::DofPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.DofVs,
+            S.DofFs,
+            rhi::Format::RGBA16Float,
+            sizeof(DofPushConstants),
+            "BokehDepthOfFieldPipeline"
+        );
+    }));
+    Out.push_back(Graphics("MotionBlurPipeline", &Pipes::MotionBlurPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.MotionBlurVs,
+            S.MotionBlurFs,
+            rhi::Format::RGBA16Float,
+            sizeof(MotionBlurPushConstants),
+            "MotionBlurPipeline"
+        );
+    }));
+    Out.push_back(Graphics("ScreenOcclusionPipeline", &Pipes::ScreenOcclusionPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.ScreenOcclusionVs,
+            S.ScreenOcclusionFs,
+            rhi::Format::RG16Float,
+            sizeof(ScreenOcclusionPushConstants),
+            "ScreenOcclusionPipeline"
+        );
+    }));
+    Out.push_back(
+        Graphics("ScreenOcclusionDenoisePipeline", &Pipes::ScreenOcclusionDenoisePipeline, [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenOcclusionVs,
+                S.ScreenOcclusionDenoiseFs,
+                rhi::Format::RG16Float,
+                sizeof(ScreenOcclusionPushConstants),
+                "ScreenOcclusionDenoisePipeline"
+            );
+        })
+    );
+    AppendScreenReflectionRecipes(Out);
+    AppendRayVisibilityRecipes(Out);
     Out.push_back(Graphics("GiLookupPipeline", &Pipes::GiLookupPipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.GiLookupVs,

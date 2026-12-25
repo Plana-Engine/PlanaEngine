@@ -19,7 +19,7 @@ void SortLocalLightsByKind(RenderScene& Scene) {
         return;
     }
     std::vector<u32> OldIndices(Lights.size());
-    std::iota(OldIndices.begin(), OldIndices.end(), 0u);
+    std::ranges::iota(OldIndices, 0u);
     std::ranges::stable_sort(OldIndices, {}, [&](u32 Index) {
         return LocalLightKindOf(Lights[Index]);
     });
