@@ -374,6 +374,50 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
     CHECK_FALSE(std::filesystem::exists(File));
 }
 
+TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected instance's prefab", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_variant");
+    CommandTestEditor Test(GameRoot.Path);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    // The new variant would open in a window of its own; without an Editor to start, only that fails.
+    const editor::EditorConfig Config{.StartPaused = true, .EditorExecutablePath = "no_such_editor"};
+    REQUIRE(Test.Session.Initialize(Test.Commands, Config));
+    const world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = Test.SpawnCamera("My Probe");
+    const core::Uuid ProbeId = World.GetUuid(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const auto RunMakeVariant = [&Test] {
+        Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput("make prefab variant");
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        const ui::UiNodeRect Run = Test.Node("dialog_confirm");
+        Test.Click(Run.MinPixels + (Run.SizePixels * 0.5f));
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+    };
+    // The camera is no prefab instance yet, so there is nothing to make a variant of.
+    RunMakeVariant();
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};
+    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Human()).has_value());
+    Test.Session.SelectEntity(World.FindEntityByUuid(ProbeId));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    RunMakeVariant();
+    const ui::UiNodeRect Make = Test.Node("dialog_confirm");
+    Test.Click(Make.MinPixels + (Make.SizePixels * 0.5f));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    const core::Json Variant =
+        test::ValueOf(Test.Engine.GetVfs().ReadJson("game://prefabs/my_probe_variant.prefab.json"));
+    CHECK(Variant.StringOr("base_prefab") == "game://prefabs/my_probe.prefab.json");
+    CHECK(Variant["entities"].Size() == 0u);
+}
+
 namespace {
 
 constexpr const char* YardPostUuid = "018f3a10-0000-4000-8000-0000000000e1";

@@ -107,6 +107,7 @@
   "editor.item.import": "Import...",
   "editor.item.load_from_path": "Load From Path...",
   "editor.item.make_prefab": "Make Prefab...",
+  "editor.item.make_prefab_variant": "Make Prefab Variant...",
   "editor.item.new_ai_chat": "New AI Chat",
   "editor.item.new_scene": "New Empty Scene",
   "editor.item.no_scenes": "(No .scene.json files under engine://scenes/)",
