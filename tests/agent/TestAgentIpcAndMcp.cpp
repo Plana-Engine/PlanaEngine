@@ -1788,7 +1788,7 @@ TEST_CASE("navigation_bake saves the static scene for the next load", "[agent][n
     REQUIRE(Fixture.Engine.StepFrames(1) == 1u);
     REQUIRE(Bake());
     REQUIRE(Result.Contains("path"));
-    const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationService>();
+    const auto* Service = Fixture.Engine.GetWorld().TryGetResource<plana::navigation::NavigationState>();
     REQUIRE(Service);
     REQUIRE(Service->TryGetMesh());
     CHECK(Service->TryGetMesh()->GetRebuiltTileCount() > 0u);

@@ -23,6 +23,8 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
+#include "plana/world/Sound.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -313,6 +315,41 @@ TEST_CASE(
         RewindAfterPlay(runtime::InputRecordingMode::InputOnly) ==
         RewindAfterPlay(runtime::InputRecordingMode::InputAndKeyframes)
     );
+}
+
+TEST_CASE("Rewind puts back when an ambient sound plays next", "[runtime][rewind][snapshot][audio]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-rewind-ambient");
+    Config.InputRecording = runtime::InputRecordingMode::InputAndKeyframes;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Pipe = World.Spawn("Pipe");
+    World.AddOrReplace<world::TransformComponent>(Pipe);
+    World.AddOrReplace<world::AmbientSoundComponent>(Pipe) = world::AmbientSoundComponent{
+        .Cue = core::SoundCuePath("engine://audio/blip.soundcue.json"),
+        .Looping = false,
+        .MinIntervalSec = 0.3f,
+        .MaxIntervalSec = 1.5f,
+    };
+    const auto WaitSec = [&] {
+        return test::ValueOf(std::as_const(World).Get<world::AmbientSoundRuntimeComponent>(Pipe).WaitSec);
+    };
+    REQUIRE(Engine.StepFrames(200) == 200u);
+    const f32 WaitAt200 = WaitSec();
+    REQUIRE(Engine.StepFrames(100) == 100u);
+    const f32 WaitAt300 = WaitSec();
+
+    const core::Result<core::Json> Started = Engine.RewindTo(200.0 * Engine.GetConfig().GetFixedTimestepSec());
+    REQUIRE(Started);
+    REQUIRE(Started->Contains("from_keyframe_sec"));
+    for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+        REQUIRE(Engine.StepFrames(1) == 1u);
+    }
+    CHECK(WaitSec() == WaitAt200);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(100) == 100u);
+    CHECK(WaitSec() == WaitAt300);
 }
 
 TEST_CASE("Rewind past the limit of the recording names the part that was recorded", "[runtime][rewind][slow]") {

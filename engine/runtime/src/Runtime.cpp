@@ -34,7 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
-    RegisterSoundSettingsTypes(TargetWorld);
+    RegisterSoundTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);

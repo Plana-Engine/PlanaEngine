@@ -327,7 +327,7 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     while (!Sim.CharactersByEntity.empty()) {
         DestroyTrackedCharacter(Sim, Sim.CharactersByEntity.begin()->first);
     }
-    Sim.NextCharacterId = 1u;
+    Sim.Carried.NextCharacterId = 1u;
 }
 
 namespace {
@@ -473,7 +473,7 @@ void StartTrackingCharacter(
     Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
     Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
     Record->Character =
-        MakeJoltCharacter(Sim, *Record, JPH::CharacterID(Sim.NextCharacterId++), JPH::BodyID{}, Collides);
+        MakeJoltCharacter(Sim, *Record, JPH::CharacterID(Sim.Carried.NextCharacterId++), JPH::BodyID{}, Collides);
     if (Collides) {
         Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
     }

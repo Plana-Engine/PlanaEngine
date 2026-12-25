@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "AnimationEvaluation.h"
+#include "AnimationWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestJsonText.h"
@@ -179,7 +180,8 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     CHECK_FALSE(World.SerializeEntity(Heroine, core::FieldFilter::Saved)["components"].Contains("SpringBoneRuntime"));
 
     const u32 ResetsBefore = SpringRun->Simulation.ResetCount;
-    Animation.ResetCaches();
+    Animation.DropSharedCaches();
+    anim::AnimationEngine::ForgetEntityCaches(anim::AnimationCacheWorld(World, anim::AnimationWrite));
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     REQUIRE(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) != nullptr);
     CHECK(World.Get<anim::SpringBoneRuntimeComponent>(Heroine).Simulation.ResetCount == ResetsBefore);

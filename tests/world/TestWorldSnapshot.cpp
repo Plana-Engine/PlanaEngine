@@ -28,6 +28,37 @@ struct ScoreResource {
     }
 };
 
+// Stands for a third-party library that keeps its own state.
+struct LibraryService {
+    static constexpr std::string_view ServiceName = "Library";
+    u32 Steps = 0;
+    bool Refuses = false;
+
+    [[nodiscard]] core::Result<u32> CaptureSnapshot() const {
+        if (Refuses) {
+            return core::Fail(core::ErrorCode::Refused, "test");
+        }
+        return Steps;
+    }
+    [[nodiscard]] core::Result<void> RestoreSnapshot(const u32& Saved) {
+        Steps = Saved;
+        return {};
+    }
+};
+
+struct CachingService {
+    static constexpr std::string_view ServiceName = "Caching";
+};
+
+struct PictureService {
+    static constexpr std::string_view ServiceName = "Picture";
+    static constexpr bool OutsideSimulation = true;
+};
+
+static_assert(world::WritableService<LibraryService>);
+static_assert(world::WritableService<PictureService>);
+static_assert(!world::WritableService<CachingService>);
+
 struct LaterResource {
     u32 Value = 0;
 };
@@ -101,6 +132,22 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
 
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(DescribeWorld(World) == Before);
+}
+
+TEST_CASE("A World snapshot includes a service that keeps a library's state", "[world][snapshot]") {
+    LibraryService Library{.Steps = 3u};
+    world::World World;
+    World.SetService(Library);
+    const core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
+    REQUIRE(Saved);
+    Library.Steps = 9u;
+    REQUIRE(World.RestoreSnapshot(*Saved));
+    CHECK(Library.Steps == 3u);
+
+    Library.Refuses = true;
+    CHECK_FALSE(World.CaptureSnapshot());
+    World.RemoveResource<LibraryService>();
+    CHECK(World.CaptureSnapshot());
 }
 
 TEST_CASE("A World snapshot is refused across a component registration or with commands waiting", "[world][snapshot]") {
