@@ -53,8 +53,8 @@
             },
             {
               "name": "night",
-              "color": [0.8, 0.86, 1],
-              "ev100": 4.7,
+              "color": [0.5, 0.64, 1],
+              "ev100": 4.95,
               "height": 38,
               "illuminance_lux": 60,
               "side": -48,
@@ -114,9 +114,9 @@
           "views": [
             {
               "name": "full",
-              "eye": [0, 1.15, 4.2],
+              "eye": [0, 1.12, 4.45],
               "fov_y": 27,
-              "look_at": [0, 0.74, 0]
+              "look_at": [0, 0.8, 0]
             },
             {
               "name": "bust",

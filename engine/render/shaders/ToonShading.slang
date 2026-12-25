@@ -662,7 +662,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
             const float DrawnShine =
-                0.12 * smoothstep(0.42, 0.52, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
+                0.1 * smoothstep(0.38, 0.8, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
             Diffuse += (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
         }
     }
