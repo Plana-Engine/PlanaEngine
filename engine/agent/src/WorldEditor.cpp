@@ -13,6 +13,7 @@
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -77,10 +78,23 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
             return Current;
         }
     }
-    for (const auto& [Component, Fields] : Components.Members()) {
+    return TargetWorld.FindRootOnlyComponent(Components);
+}
+
+[[nodiscard]] core::Result<void> CheckEditable(const world::World& TargetWorld, const EntityChanges& Changes) {
+    std::vector<std::string> Changed = KeysOf(Changes.Components);
+    Changed.insert(Changed.end(), Changes.RemoveComponents.begin(), Changes.RemoveComponents.end());
+    for (const std::string& Component : Changed) {
         const world::IComponentPool* const Pool = TargetWorld.FindPoolByName(Component);
-        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
-            return Component;
+        if (Pool != nullptr && Pool->GetTypeDescriptor().SetWhenMade) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "{} is set when the entity is made and stays: place another prefab with prefab_spawn, and delete "
+                    "the entity to take it away",
+                    Component
+                )
+            );
         }
     }
     return {};
@@ -274,6 +288,9 @@ core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, c
 
 core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const {
     const world::World& SourceWorld = GetWorld();
+    if (core::Result<void> Editable = CheckEditable(SourceWorld, Changes); !Editable) {
+        return Editable;
+    }
     if (!Changes.Components.IsNull()) {
         if (core::Result<void> Valid =
                 SourceWorld.ValidateEntityComponentsJson(Entity, Changes.Components, core::FieldFilter::Editable);
@@ -297,6 +314,13 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             ValidateTransformParenting(SourceWorld, Entity, Changes.Components, Changes.LookAt.has_value());
         !Parenting) {
         return Parenting;
+    }
+    // What an instance's root gets, the prefab file gets, and with it every other instance.
+    if (const auto* const Instance = SourceWorld.TryGet<world::PrefabComponent>(Entity)) {
+        if (core::Result<void> Fits = world::CheckInstancesCanHold(SourceWorld, Instance->Path, Changes.Components);
+            !Fits) {
+            return Fits;
+        }
     }
     if (std::string RuleErrors =
             SourceWorld.FindComponentRuleErrors(Entity, Changes.Components, Changes.RemoveComponents);
@@ -809,20 +833,21 @@ core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
-    const core::Json Before = DescribeMaterialLook(TargetRuntime, Path);
+    const core::Json Before = runtime::DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
-        RecordStep().AfterMaterialChange(Path, Before, DescribeMaterialLook(TargetRuntime, Path));
+        RecordStep().AfterMaterialChange(Path, Before, runtime::DescribeMaterialLook(TargetRuntime, Path));
     }
     return Patched;
 }
 
 u32 WorldEditor::ResetMaterials(std::string_view Path) {
-    const core::Json Before = CaptureMaterialOverrides(TargetRuntime);
-    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Path);
+    const core::Json Before = runtime::CaptureMaterialOverrides(TargetRuntime);
+    const u32 ResetCount = runtime::ResetMaterialOverrides(TargetRuntime, Path);
     for (const auto& [Overridden, Look] : Before.Members()) {
         if (Path.empty() || Path == Overridden) {
-            RecordStep().AfterMaterialChange(Overridden, Look, DescribeMaterialLook(TargetRuntime, Overridden));
+            RecordStep()
+                .AfterMaterialChange(Overridden, Look, runtime::DescribeMaterialLook(TargetRuntime, Overridden));
         }
     }
     return ResetCount;

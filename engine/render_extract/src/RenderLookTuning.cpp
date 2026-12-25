@@ -554,6 +554,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Describe("Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)")
             .Range(0.0, 0.99)
             .Field("VisualizationMode", &Self::VisualizationMode)
+            .ViewOption()
             .Describe(
                 "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
                 "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal "

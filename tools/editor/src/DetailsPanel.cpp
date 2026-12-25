@@ -62,7 +62,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
 // with entity_inspect.
 bool IsEditedByPeople(const world::IComponentPool& Pool) {
     const std::vector<core::FieldDescriptor>& Fields = Pool.GetTypeDescriptor().Fields;
-    return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
+    return Pool.IsEditable() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
 // The cooked materials the entity and the entities under it draw with, in the order found.

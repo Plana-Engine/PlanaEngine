@@ -77,15 +77,11 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     AskAboutLeftoverEdits();
     UpdateImports();
     if (Editor.RuntimePtr->GetPlatform().TakeCloseRequest()) {
-        AskAboutUnsaved(true, [this] {
+        AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
             Editor.RuntimePtr->GetPlatform().RequestQuit();
         });
     }
-    for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
-        if (!Editor.Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
-            RunShellAction(Action);
-        }
-    }
+    RunActions(std::exchange(PendingShellActions, {}));
     if (!PointerDown) {
         EndPointerDrag();
         Timeline.EndDrag();
@@ -279,17 +275,11 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->Editor.OpenWindow = EditorWindow::None;
     Impl->ProjectSettings.StopWaitingForKey();
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
-    Impl->Editor.DirtyTuningDomains.clear();
 
     ClaimedAiChatDirectory StateDirectory = ClaimAiChatStateDirectory(
         Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
                                             : platform::Utf8ToPath(Config.AiChatStateDirectory)
     );
-    if (Config.KeepUnsavedEdits) {
-        Commands.GetUnsavedEditsFile().Open(
-            GetUnsavedEditsPath(StateDirectory.Directory, Impl->GetActiveGameName(), Commands.GetRuntime())
-        );
-    }
     if (Config.RelaunchAfterCrash) {
         Impl->Relaunch.Start(
             platform::PathToUtf8(StateDirectory.Directory),
@@ -299,6 +289,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         );
     }
     Impl->ReturnsFromCrash = Config.CrashedProcess.has_value();
+    const std::filesystem::path ChatDirectory = StateDirectory.Directory;
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
         std::move(StateDirectory),
@@ -309,6 +300,15 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.CrashedProcess,
         Impl->Editor.Shell
     );
+    // After the chat, which goes on in the scene the Editor restarted in.
+    if (Config.KeepUnsavedEdits) {
+        agent::UnsavedEditsFile& UnsavedEdits = Commands.GetUnsavedEditsFile();
+        UnsavedEdits.Open(GetUnsavedEditsPath(ChatDirectory, Impl->GetActiveGameName(), TargetRuntime));
+        if (Impl->ChatPanel->WentOnAfterRestart()) {
+            UnsavedEdits.TakeLeftoverAsLive();
+        }
+    }
+    Commands.SetPersonPresent(true);
     TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
 
     rhi::Device& Device = TargetRuntime.TryGetRenderer()->GetDevice();
@@ -361,6 +361,7 @@ void EditorSession::Shutdown() {
 
     Impl->Relaunch.Stop();
     Impl->EndPointerDrag();
+    Impl->Editor.Commands->SetPersonPresent(false);
     Impl->Editor.Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();

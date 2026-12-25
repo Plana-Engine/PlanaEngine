@@ -13,9 +13,13 @@
 #include <utility>
 #include <vector>
 
+#include "PrefabYard.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
+#include "plana/agent/EditSource.h"
+#include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
@@ -141,4 +145,42 @@ TEST_CASE("Undo gives back the file from before the reply after a later commit",
     CHECK(Undone.Problems.empty());
     CHECK(Undone.Restored == std::vector<std::string>{"level.txt"});
     CHECK(ReadText(Repo.Directory / "level.txt") == "before the reply");
+}
+
+TEST_CASE("Undo of a reply keeps what the person saved meanwhile", "[agent][ai_chat][undo]") {
+    const Repository Repo;
+    agent::AiChatCodeCheckpoint Reply = Repo.BeginReply();
+    const auto PersonSaves = [&](const char* Name, std::string_view Text) {
+        WriteText(Repo.Directory / Name, Text);
+        REQUIRE(agent::KeepPersonsFile(Reply, (Repo.Directory / Name).string()));
+    };
+    WriteText(Repo.Directory / "made_by_the_reply.txt", "new");
+    PersonSaves("level.txt", "saved by the person");
+    PersonSaves("yard.txt", "new, by the person");
+    SECTION("and the reply did not change after") {}
+    SECTION("and the reply changed again") {
+        WriteText(Repo.Directory / "level.txt", "changed by the reply");
+        WriteText(Repo.Directory / "yard.txt", "changed by the reply");
+    }
+    REQUIRE(agent::FinishAiChatCodeCheckpoint(Reply));
+
+    CHECK(agent::UndoAiChatCodeCheckpoint(Reply).Problems.empty());
+    CHECK(ReadText(Repo.Directory / "level.txt") == "saved by the person");
+    CHECK(ReadText(Repo.Directory / "yard.txt") == "new, by the person");
+    CHECK_FALSE(std::filesystem::exists(Repo.Directory / "made_by_the_reply.txt"));
+}
+
+TEST_CASE("Only what a person's command wrote counts as the person's file", "[agent][ai_chat][undo]") {
+    using Yard = test::PrefabYard;
+    Yard Game;
+    REQUIRE(Game.Open());
+    agent::EditorCommandRegistry& Commands = Game.GetCommands();
+    const core::Json Move{{"uuid", Yard::PostUuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+    Game.Do("entity_patch", Move);
+    REQUIRE(Commands.TakeFilesWrittenByPerson().empty());
+    REQUIRE(Commands.Invoke("scene_save", core::Json::MakeObject(), agent::EditSource::Agent("chat")));
+    CHECK(Commands.TakeFilesWrittenByPerson().empty());
+    Game.Do("scene_save");
+    CHECK(Commands.TakeFilesWrittenByPerson().size() == 1u);
+    CHECK(Commands.TakeFilesWrittenByPerson().empty());
 }

@@ -162,6 +162,15 @@ std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides
     return Self->MaterialOverrides;
 }
 
+void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
+    Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {
+    const auto Found = Self->SavedMaterialLooks.find(MaterialPath);
+    return Found != Self->SavedMaterialLooks.end() ? Found->second : core::Json{};
+}
+
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {
     if (!Self->SimulationPaused || Ticks == 0) {
         return;

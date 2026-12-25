@@ -75,6 +75,10 @@ public:
     [[nodiscard]] virtual const void* GetRaw(EntityId Entity) const noexcept = 0;
     [[nodiscard]] virtual std::span<const EntityId> GetDenseEntities() const noexcept = 0;
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
+    // Whether a person or an agent may add, change and remove it on an entity.
+    [[nodiscard]] bool IsEditable() const noexcept {
+        return !HasWriteOwner() && !GetTypeDescriptor().SetWhenMade;
+    }
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 

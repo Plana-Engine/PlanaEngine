@@ -73,7 +73,8 @@ enum class EditorDialog : u8 {
     AddComponent,
     PickEntity,
     SearchCommands,
-    Unsaved
+    Unsaved,
+    UndoReply
 };
 
 // What a choice shows in the tile dialog; its label is the file's path.
@@ -145,6 +146,8 @@ public:
     std::string Text;
     // Why the confirmed step failed; the dialog stays open to fix the path or cancel.
     std::string Error;
+    // The existing file the person was asked about replacing; confirming the same path again replaces it.
+    std::string ReplaceAskedFor;
 
 private:
     // Where a match's tile lies: its row among the shown ones, headings included, and pixels from the list's top.

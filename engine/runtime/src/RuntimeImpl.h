@@ -141,6 +141,7 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
@@ -339,6 +340,12 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
+    // Returns the scene's own entities that hang under another part now; that is an edit of the scene.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReloadPrefab(
+        const core::PrefabPath& Path,
+        const core::Json& Root
+    );
+    [[nodiscard]] core::Result<void> RefreshCachedPrefab(std::string_view Path, const core::Json& Root);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 

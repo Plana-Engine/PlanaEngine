@@ -302,8 +302,14 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     return {};
 }
 
+// A Fast Restart also carries a new scene that has no file yet.
+[[nodiscard]] bool MayLackScene(SaveScope Scope, std::string_view Scene) {
+    return Scope == SaveScope::FastRestart && Scene.empty();
+}
+
 [[nodiscard]] core::Result<core::Json> WriteSave(const world::World& Source, std::string_view Scene, SaveScope Scope) {
-    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Scene, Scene); !Checked) {
+    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Scene, Scene);
+        !Checked && !MayLackScene(Scope, Scene)) {
         return core::Fail(std::move(Checked).error().WithContext(std::format("save: scene '{}'", Scene)));
     }
     const core::FieldFilter Filter = GetSaveFieldFilter(Scope);
@@ -468,12 +474,14 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
         (*Root)["random_seed"] = Run.RandomSeed;
         (*Root)["paused"] = Run.Paused;
         (*Root)["played"] = Run.Played;
+        (*Root)["new_scene_name"] = Run.NewSceneName;
         (*Root)["scene_edits"] = Run.SceneEdits;
         (*Root)["play_start_scene"] = Run.PlayStartScene;
         (*Root)["play_start_tick"] = Run.PlayStartTick;
         (*Root)["play_start_scene_edits"] = Run.PlayStartSceneEdits;
         (*Root)["unsaved_tuning"] = Run.UnsavedTuning;
         (*Root)["unsaved_particle_effects"] = Run.UnsavedParticleEffects;
+        (*Root)["unsaved_materials"] = Run.UnsavedMaterials;
     }
     return Root;
 }
@@ -520,18 +528,21 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Contents.Run.PlayStartSceneEdits = core::Json::MakeObject();
         Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Contents.Run.UnsavedParticleEffects = core::Json::MakeObject();
+        Contents.Run.UnsavedMaterials = core::Json::MakeObject();
         Reader.Read("scope", ScopeText);
         Reader.Read("game_pause", PauseName);
         Reader.Read("tick", Contents.Run.Tick);
         Reader.Read("random_seed", Contents.Run.RandomSeed);
         Reader.Read("paused", Contents.Run.Paused);
         Reader.Read("played", Contents.Run.Played);
+        Reader.Read("new_scene_name", Contents.Run.NewSceneName);
         Reader.Read("scene_edits", Contents.Run.SceneEdits);
         Reader.Read("play_start_scene", Contents.Run.PlayStartScene);
         Reader.Read("play_start_tick", Contents.Run.PlayStartTick);
         Reader.Read("play_start_scene_edits", Contents.Run.PlayStartSceneEdits);
         Reader.Read("unsaved_tuning", Contents.Run.UnsavedTuning);
         Reader.Read("unsaved_particle_effects", Contents.Run.UnsavedParticleEffects);
+        Reader.Read("unsaved_materials", Contents.Run.UnsavedMaterials);
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -541,7 +552,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         return core::Fail(core::ErrorCode::InvalidData, "save.entities and save.players: expected arrays");
     }
     core::Result<core::ScenePath> ScenePath = core::FieldCodec<core::ScenePath>::FromJson(core::Json(Scene));
-    if (!ScenePath || !ScenePath->IsSet()) {
+    if (!ScenePath || (!ScenePath->IsSet() && !MayLackScene(Scope, Scene))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("save.scene '{}': {}", Scene, ScenePath ? "is empty" : ScenePath.error().Message)

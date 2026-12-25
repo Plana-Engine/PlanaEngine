@@ -160,6 +160,9 @@ core::Result<core::Json> HandleSceneLoad(EditorCommandRegistry& Commands, const 
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
     }
+    if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
@@ -359,6 +362,9 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
             "no scene file is loaded (scene_clear leaves none); use scene_load with a path"
         );
     }
+    if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     const usize DiscardedEdits = TargetRuntime.GetSceneEdits().GetEntityCount();
     if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
@@ -374,6 +380,9 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
 }
 
 core::Result<core::Json> HandleSceneClear(EditorCommandRegistry& Commands, const SceneClearParams& Params) {
+    if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
+        return core::Fail(std::move(Kept).error());
+    }
     const std::string& NewName = Params.SceneName;
     Commands.GetRuntime().ClearWorldScene(NewName);
     return core::Json{

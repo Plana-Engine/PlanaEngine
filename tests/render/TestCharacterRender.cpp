@@ -23,6 +23,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/RhiTypes.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -165,7 +166,7 @@ TEST_CASE(
             INFO("purple share with the hair patched to Cloth " << PurpleAfter);
             CHECK(PurpleAfter < Purple * 0.5);
 
-            CHECK(agent::ResetMaterialOverrides(Engine, {}) == static_cast<u32>(HairPaths.size()));
+            CHECK(runtime::ResetMaterialOverrides(Engine, {}) == static_cast<u32>(HairPaths.size()));
             REQUIRE(Engine.StepFrames(3) == 3ULL);
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
             CHECK(PixelShare(Captured, IsPurple) > Purple * 0.9);
@@ -802,7 +803,7 @@ TEST_CASE(
     REQUIRE(Engine.RenderAndCaptureOffscreen(WithClothOccluder, true));
     CHECK(CountBangsPixels(WithClothOccluder) == 0u);
 
-    REQUIRE(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_2") == 1u);
+    REQUIRE(runtime::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_2") == 1u);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "ToonRamp"}}));
     render::ImageRgba8 RampWithBangs{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(RampWithBangs, true));

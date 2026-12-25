@@ -1099,6 +1099,16 @@ std::string World::FindRootOnlyComponent(EntityId Entity) const {
     return {};
 }
 
+std::string World::FindRootOnlyComponent(const core::Json& Components) const {
+    for (const auto& [ComponentName, Fields] : Components.Members()) {
+        const IComponentPool* const Pool = FindPoolByName(ComponentName);
+        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+            return ComponentName;
+        }
+    }
+    return {};
+}
+
 std::set<std::string> World::GetComponentNames(EntityId Entity) const {
     std::set<std::string> Held;
     if (Entity.IsValid()) {

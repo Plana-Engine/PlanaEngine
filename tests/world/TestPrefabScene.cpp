@@ -186,14 +186,6 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
         CHECK_THAT(Loaded.error().Message, ContainsSubstring("holds only reference fields"));
         CHECK_THAT(Loaded.error().Message, ContainsSubstring("Mesh.cast_shadows"));
     }
-    SECTION("a missing prefab") {
-        plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
-        Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
-        const plana::core::Result<void> Loaded = plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}));
-        REQUIRE_FALSE(Loaded);
-        CHECK(Loaded.error().Code == plana::core::ErrorCode::NotFound);
-        CHECK_THAT(Loaded.error().Message, ContainsSubstring("missing.prefab.json"));
-    }
     CHECK(World.GetAliveEntityCount() == 1u);
     CHECK(World.FindEntityByName("Keeper").IsValid());
 }
@@ -223,6 +215,18 @@ TEST_CASE("Prefab scenes: a scene keeps the link list of an instance root, and o
     REQUIRE(Loaded != nullptr);
     REQUIRE(Loaded->Guards.size() == 1u);
     CHECK(Loaded->Guards.front().Id == ParseUuid(TargetUuid));
+}
+
+TEST_CASE("Prefab scenes: a scene with a missing prefab loads and keeps the instance's place", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 6.0);
+    Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene({Entry})));
+    CHECK(World.GetAliveEntityCount() == 1u);
+    const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
+    CHECK(Saved["entities"][0]["components"]["Prefab"] == Entry["components"]["Prefab"]);
+    CHECK(World.Get<plana::world::TransformComponent>(World.FindEntityByName("TurretA")).Position.X == 6.0);
 }
 
 TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[world][prefab]") {
