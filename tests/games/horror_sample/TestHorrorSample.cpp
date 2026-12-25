@@ -123,6 +123,11 @@ public:
         Step(1);
     }
 
+    [[nodiscard]] plana::core::Json GameStateName() {
+        return Call("engine_state", {{"subsystem", "game"}})["game_state"];
+    }
+
+    // Everything the tests compare about a round. Too slow for every frame.
     [[nodiscard]] plana::core::Json GameState() {
         using plana::core::Json;
         const auto Entities = [this](const char* Component) {
@@ -157,7 +162,7 @@ public:
             Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
         }
         return Json{
-            {"state", Call("engine_state", {{"subsystem", "game"}})["game_state"]},
+            {"state", GameStateName()},
             {"chasers", std::move(Chasers)},
             {"key_rings", std::move(Rings)},
             {"doors", std::move(Doors)},
@@ -677,10 +682,10 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
-    CHECK(Session.GameState()["state"] == "Title");
+    CHECK(Session.GameStateName() == "Title");
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
     Session.StartRound();
-    CHECK(Session.GameState()["state"] == "Playing");
+    CHECK(Session.GameStateName() == "Playing");
     CHECK(World.IsAlive(KeyItem));
     CHECK(Session.GameState()["chasers"].IsEmpty());
 
@@ -713,7 +718,7 @@ TEST_CASE(
         physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {InFront.X, 0.0, InFront.Z}}
     );
     Session.Step(2);
-    CHECK(Session.GameState()["state"] == "Caught");
+    CHECK(Session.GameStateName() == "Caught");
     CHECK(
         World.Get<navigation::NavigationAgentRuntimeComponent>(Chaser).Status == navigation::NavigationAgentStatus::Idle
     );
@@ -821,7 +826,7 @@ TEST_CASE(
     Session.Step(14 * 60);
     CHECK(ChaserStateName(World, Chaser) == "search"_id);
     REQUIRE(StepUntilState(Session, Chaser, "patrol"_id, 90));
-    CHECK(Session.GameState()["state"] == "Playing");
+    CHECK(Session.GameStateName() == "Playing");
 }
 
 TEST_CASE(
@@ -850,7 +855,7 @@ TEST_CASE(
         const auto* Door = World.TryGet<games::horror_sample::DoorComponent>(LaundryDoor);
         REQUIRE(Door != nullptr);
         DoorOpened = DoorOpened || Door->Open;
-        Chased = ChaserStateName(World, Chaser) == "chase"_id || Session.GameState()["state"] == "Caught";
+        Chased = ChaserStateName(World, Chaser) == "chase"_id || Session.GameStateName() == "Caught";
     }
     CHECK(DoorOpened);
     CHECK(Chased);
@@ -943,7 +948,7 @@ TEST_CASE(
     for (i32 Frame = 0; Frame < 20 * 60 && !Caught; ++Frame) {
         Session.Step(1);
         Reopened = Reopened || IsDoorOpen(World, Door);
-        Caught = Session.GameState()["state"] == "Caught";
+        Caught = Session.GameStateName() == "Caught";
         CaughtBeforeReopened = CaughtBeforeReopened || (Caught && !Reopened);
     }
     INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
@@ -978,7 +983,7 @@ TEST_CASE(
         const core::WorldPosition64 At = PositionOf(World, Chaser);
         NearestM = std::min(NearestM, std::hypot(At.X - WardrobeX, At.Z - WardrobeInsideZ));
         REQUIRE_FALSE(IsDoorOpen(World, Door));
-        REQUIRE(Session.GameState()["state"] == "Playing");
+        REQUIRE(Session.GameStateName() == "Playing");
     }
     CHECK(NearestM < 2.0);
     CHECK(ChaserStateName(World, Chaser) == "patrol"_id);
@@ -1046,7 +1051,7 @@ TEST_CASE(
     // The ending video's end (or Esc) sends horror.ending_done; a headless run has no screens to send it.
     World.SendRequest(gameplay::UiActionRequest{.Action = "horror.ending_done"_id});
     Session.Step(4);
-    CHECK(Session.GameState()["state"] == "Title");
+    CHECK(Session.GameStateName() == "Title");
 }
 
 TEST_CASE(
@@ -1118,14 +1123,14 @@ TEST_CASE(
     REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeFrontZ));
     REQUIRE(RunTo(Session, LinenWardrobeX, LinenWardrobeInsideZ));
     REQUIRE(Shut(WardrobeDoor));
-    REQUIRE(Session.GameState()["state"] == "Playing");
+    REQUIRE(Session.GameStateName() == "Playing");
 
     bool CameIn = false;
     bool Searched = false;
     bool Patrolling = false;
     for (i32 Frame = 0; Frame < 40 * 60 && !Patrolling; ++Frame) {
         Session.Step(1);
-        REQUIRE(Session.GameState()["state"] == "Playing");
+        REQUIRE(Session.GameStateName() == "Playing");
         REQUIRE_FALSE(IsDoorOpen(World, WardrobeDoor));
         CameIn = CameIn || PositionOf(World, Chaser).Z < InRoomZ;
         const core::StringId State = ChaserStateName(World, Chaser);
@@ -1143,7 +1148,7 @@ TEST_CASE(
         LeftRoom = PositionOf(World, Chaser).Z > CorridorZ - 0.5;
     }
     CHECK(LeftRoom);
-    CHECK(Session.GameState()["state"] == "Playing");
+    CHECK(Session.GameStateName() == "Playing");
 }
 
 namespace {
@@ -1411,7 +1416,7 @@ TEST_CASE(
     SampleSession Session(2, Saves.Path);
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
-    CHECK(Session.GameState()["state"] == "Title");
+    CHECK(Session.GameStateName() == "Title");
     World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
     Session.Step(60);
     const core::Json Loaded = Session.GameState();
@@ -1474,18 +1479,18 @@ TEST_CASE(
         Session.Step(1);
         INFO("chaser " << ChaserAwayM << " m away");
         REQUIRE_FALSE(World.IsAlive(Key));
-        for (i32 Tick = 0; Tick < 240 && Session.GameState()["state"] != "Caught"; ++Tick) {
+        for (i32 Tick = 0; Tick < 240 && Session.GameStateName() != "Caught"; ++Tick) {
             Session.Step(1);
         }
-        REQUIRE(Session.GameState()["state"] == "Caught");
+        REQUIRE(Session.GameStateName() == "Caught");
 
         Session.Step(150);
-        CHECK(Session.GameState()["state"] == "Playing");
+        CHECK(Session.GameStateName() == "Playing");
         const world::EntityId Again = World.FindEntityByName("Chaser");
         REQUIRE(Again.IsValid());
         CHECK(PositionOf(World, Again).DistanceTo(ChaserStart) < 3.0);
         Session.Step(120);
-        CHECK(Session.GameState()["state"] == "Playing");
+        CHECK(Session.GameStateName() == "Playing");
     }
 }
 
@@ -1592,7 +1597,7 @@ TEST_CASE(
 
     World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});
     Session.Step(30);
-    REQUIRE(Session.GameState()["state"] == "Playing");
+    REQUIRE(Session.GameStateName() == "Playing");
     const auto* Loaded = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByName("ChaserStart"));
     CHECK((Loaded == nullptr || !Loaded->IsRunning()));
 }

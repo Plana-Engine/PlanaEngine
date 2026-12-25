@@ -105,6 +105,18 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     CHECK(std::abs(glm::dot(core::ExtractRotation(glm::mat4_cast(Turn)), Turn)) == Approx(1.0f));
 }
 
+TEST_CASE("A composed transform is exactly the product of its translation, rotation and scale", "[core][math]") {
+    for (i32 Step = 0; Step < 200; ++Step) {
+        const f32 Angle = static_cast<f32>(Step) * 0.37f;
+        const core::Vec3 Translation{std::sin(Angle) * 120.0f, Angle, -3.0f * Angle};
+        const core::Quat Rotation = glm::angleAxis(Angle, glm::normalize(core::Vec3{std::cos(Angle), 0.3f, 0.7f}));
+        const core::Vec3 Scale{0.5f + Angle, -1.0f, static_cast<f32>(Step % 3)};
+        const core::Mat4 Product = glm::translate(core::Mat4{1.0f}, Translation) * glm::mat4_cast(Rotation) *
+            glm::scale(core::Mat4{1.0f}, Scale);
+        REQUIRE(core::ComposeTransform(Translation, Rotation, Scale) == Product);
+    }
+}
+
 TEST_CASE("Smoothing covers the same way in one long step as in two short ones", "[core][math]") {
     const f32 HalfStep = core::SmoothingBlend(4.0f, 0.1f);
     const f32 WholeStep = core::SmoothingBlend(4.0f, 0.2f);

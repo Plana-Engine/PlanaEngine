@@ -201,6 +201,16 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return glm::normalize(glm::quat_cast(Mat3{Right, Up, Back}));
 }
 
+// The matrix that scales, then rotates, then moves. Equal to translate * rotate * scale without the two products.
+[[nodiscard]] inline Mat4 ComposeTransform(const Vec3& Translation, const Quat& Rotation, const Vec3& Scale) noexcept {
+    Mat4 Matrix = glm::mat4_cast(Rotation);
+    Matrix[0] *= Scale.x;
+    Matrix[1] *= Scale.y;
+    Matrix[2] *= Scale.z;
+    Matrix[3] = Vec4{Translation, 1.0f};
+    return Matrix;
+}
+
 [[nodiscard]] inline Quat ExtractRotation(const Mat4& Matrix) noexcept {
     const Vec3 Column0{Matrix[0]};
     const Vec3 Column1{Matrix[1]};
