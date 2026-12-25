@@ -86,6 +86,7 @@ struct GpuMaterialData {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     u32 ToonControlBindlessIndex = InvalidBindlessIndex;
+    Vec4 SkinUnderFabric = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct LinePushConstants {

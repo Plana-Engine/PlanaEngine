@@ -137,6 +137,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
             {"custom_params", {0.1, 0.9}},
             {"toon_params", {0.5}},
             {"shade_color", {0.2, 0.3, 0.4}},
+            {"skin_under_fabric", {0.8, 0.5, 0.4, 0.6}},
             {"ior", 1.33},
             {"specular_color", {1.0, 0.5}},
             {"clearcoat", {0.8, 0.1}},
@@ -167,6 +168,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::EyeParallax) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::PaintedEyeHighlights) != 0u);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::HasShadeColor) != 0u);
+    CHECK(Description.SkinUnderFabric == std::array<plana::f32, 4>{0.8f, 0.5f, 0.4f, 0.6f});
     CHECK(Description.CustomParams == std::array<plana::f32, 4>{0.1f, 0.9f, 0.0f, 0.0f});
     CHECK(Description.ToonParams == std::array<plana::f32, 4>{0.5f, 1.0f, 1.0f, 1.0f});
 

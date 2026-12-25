@@ -93,6 +93,7 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.ToonFlags = Description.ToonFlags;
     Gpu.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);
     Gpu.OutlineColor = ToVec4(Description.OutlineColor);
+    Gpu.SkinUnderFabric = ToVec4(Description.SkinUnderFabric);
     Gpu.DetailUvScale = Description.DetailUvScale;
     Gpu.DetailNormalScale = Description.DetailNormalScale;
     return Gpu;

@@ -34,6 +34,7 @@ struct MaterialLook {
     core::Vec4 ToonParams{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec3 ShadeColor{1.0f, 1.0f, 1.0f};
     core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 SkinUnderFabric{0.0f, 0.0f, 0.0f, 0.0f};
     f32 Ior = 1.5f;
     f32 SpecularFactor = 1.0f;
     core::Vec3 SpecularColor{1.0f, 1.0f, 1.0f};

@@ -282,8 +282,9 @@ struct MaterialBinaryDescription {
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
     std::array<u64, 2> ToonControlTextureHash{0, 0};
+    std::array<f32, 4> SkinUnderFabric{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 336, "MaterialBinaryDescription must be 336 bytes");
 
 inline constexpr u32 MaterialBinaryDescriptionFirstLayoutBytes = 248u;
 static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionFirstLayoutBytes);

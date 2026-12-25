@@ -111,6 +111,7 @@ void WriteMaterialLook(const MaterialLook& Look, MaterialBinaryDescription& Out)
     Out.ToonParams = ToArray4(Look.ToonParams);
     Out.ShadeColorFactor = {Look.ShadeColor.x, Look.ShadeColor.y, Look.ShadeColor.z, Out.ShadeColorFactor[3]};
     Out.OutlineColor = ToArray4(Look.OutlineColor);
+    Out.SkinUnderFabric = ToArray4(Look.SkinUnderFabric);
     Out.Ior = Look.Ior;
     Out.SpecularFactor = Look.SpecularFactor;
     Out.SpecularColorFactor = {Look.SpecularColor.x, Look.SpecularColor.y, Look.SpecularColor.z};
@@ -159,6 +160,9 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("OutlineColor", &MaterialLook::OutlineColor)
             .LinearColor()
             .Describe("Outline rgb tint, a = blend toward it")
+            .Field("SkinUnderFabric", &MaterialLook::SkinUnderFabric)
+            .LinearColor()
+            .Describe("Toon: skin color that a stocking lets through, a = how much of it shows from straight ahead")
             .Field("Ior", &MaterialLook::Ior)
             .AtLeast(0.0)
             .Describe("0 (infinite) or at least 1")
@@ -207,6 +211,7 @@ MaterialLook ReadMaterialLook(const MaterialBinaryDescription& Description) {
         .ToonParams = ToVec4(Description.ToonParams),
         .ShadeColor = {Shade[0], Shade[1], Shade[2]},
         .OutlineColor = ToVec4(Description.OutlineColor),
+        .SkinUnderFabric = ToVec4(Description.SkinUnderFabric),
         .Ior = Description.Ior,
         .SpecularFactor = Description.SpecularFactor,
         .SpecularColor = {Specular[0], Specular[1], Specular[2]},

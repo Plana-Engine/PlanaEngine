@@ -415,6 +415,12 @@ float3 WarmCoolLight(float3 Light, float Share) {
     return Light + max(Light.b - Light.rgb, 0.0) * float3(1.0, 0.6, 0.0) * Share;
 }
 
+// A stocking seen at a slant puts more thread in the way, so the skin shows in the middle of a leg and goes at its sides.
+float3 SeeSkinThroughFabric(GpuMaterialData Material, float3 FabricColor, float NdotV) {
+    const float Showing = pow(saturate(Material.SkinUnderFabric.a), 1.0 / max(NdotV, 0.1));
+    return lerp(FabricColor, Material.SkinUnderFabric.rgb, Showing);
+}
+
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
                            ToonSurface S, float CastShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
@@ -428,6 +434,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 SunRadiance = S.KeyRadiance;
 
     float3 N = S.N;
+    if (Material.SkinUnderFabric.a > 0.0) {
+        const float NdotV = saturate(dot(N, S.V));
+        S.BaseColor = SeeSkinThroughFabric(Material, S.BaseColor, NdotV);
+        S.ShadeTextureColor = SeeSkinThroughFabric(Material, S.ShadeTextureColor, NdotV);
+    }
     float3 FaceForward = float3(0.0, 0.0, -1.0);
     float3 FaceRight = float3(1.0, 0.0, 0.0);
     if (HasFaceFrame) {
@@ -535,6 +546,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }
 
+    const bool IsFabric = (Material.ToonFlags & ToonFlagFabricSheen) != 0u && !IsFaceLike;
+    const float FabricSmoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
+    const float RoughFabric = IsFabric ? Globals.GetFabricRoughnessLookBlend() * (1.0 - FabricSmoothness) : 0.0;
+
     float RampLit = smoothstep(0.45, 0.55, PrimaryRampU);
     float DeepLit = smoothstep(0.10, 0.26, SecondaryRampU);
     float3 FallbackShadow = lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), DeepLit);
@@ -549,7 +564,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float4 SecondaryBand =
             BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
                 .SampleLevel(float2(SecondaryRampU, SecondaryRowV), 0.0);
-        RampLit = PrimaryBand.a;
+        // A hard shade edge reads as gloss, so rough cloth gets a wide one.
+        RampLit = lerp(PrimaryBand.a, smoothstep(0.15, 0.85, PrimaryRampU), RoughFabric);
         RampTint = lerp(SecondaryBand.rgb, float3(1.0, 1.0, 1.0), RampLit);
     }
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
@@ -590,13 +606,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float FineStrand = 0.0;
-    if ((Material.ToonFlags & ToonFlagFabricSheen) != 0u && !IsFaceLike) {
+    if (IsFabric) {
         float NdotV = saturate(dot(N, S.V));
         float SheenMask = Control.SpecularAndRimMask * Control.SubResponseMask;
         float CenterSheen = pow(NdotV, 3.0) * Globals.GetFabricSheenStrength() * SheenMask;
         const float LookBlend = Globals.GetFabricRoughnessLookBlend();
-        const float Smoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
-        const float RoughOnly = lerp(1.0, 1.0 - Smoothness, LookBlend);
+        const float RoughOnly = lerp(1.0, 1.0 - FabricSmoothness, LookBlend);
         float EdgeDarken = 1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.GetFabricRimDarkening() *
                                           Control.SubResponseMask);
         const float FiberAngle = lerp(pow(NdotV, 3.0), 0.35 + 1.4 * pow(1.0 - NdotV, 2.0), LookBlend);
@@ -604,7 +619,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit)) +
                    Fiber * smoothstep(-0.4, 1.0, NdotL)) * EdgeDarken;
         SurfaceColor += Fiber;
-        if (LookBlend * Smoothness > 0.0 && Globals.ToonMatCapBindless != 0xFFFFFFFFu) {
+        if (LookBlend * FabricSmoothness > 0.0 && Globals.ToonMatCapBindless != 0xFFFFFFFFu) {
             const float3 Mirror = mul(Globals.CameraRelativeView, float4(reflect(-S.V, N), 0.0)).xyz;
             const float2 MatCapUv = float2(Mirror.x * 0.35 + 0.5, 0.5 - Mirror.y * 0.35);
             const float Reflected =
@@ -613,7 +628,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                         .rgb,
                     float3(0.2126, 0.7152, 0.0722));
             const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
-            Diffuse += Reflected * Reflected * Fresnel * Smoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
+            Diffuse += Reflected * Reflected * Fresnel * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
         }
     }
 
