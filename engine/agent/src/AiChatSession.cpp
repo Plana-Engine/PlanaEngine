@@ -622,11 +622,15 @@ struct AiChatSession::ImplState {
                 if (Failed && ErrorCode == AuthRequiredErrorCode) {
                     AskToSignIn();
                 } else if (Failed) {
-                    Push(
-                        AiChatEntryKind::Status,
-                        std::format("Could not continue the conversation ({}); starting a new one", ErrorText)
+                    if (!ResumesShownConversation) {
+                        SessionId.clear();
+                    }
+                    FailOpening(
+                        std::format(
+                            "Could not continue the conversation: {}. Send a message to try again, or start a new chat",
+                            ErrorText
+                        )
                     );
-                    StartNewSession();
                 } else {
                     ApplyModes(Result);
                     Push(AiChatEntryKind::Status, "Continuing the conversation");

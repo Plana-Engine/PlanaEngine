@@ -4,7 +4,6 @@
 #include <array>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <ranges>
 #include <set>
@@ -56,15 +55,11 @@ inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
 }
 
 [[nodiscard]] core::Result<core::Json> ParseJsonFile(const std::filesystem::path& FilePath) {
-    std::ifstream Input(FilePath, std::ios::binary);
-    if (!Input.is_open()) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format("Cannot open material file '{}'", PathToUtf8(FilePath))
-        );
+    const core::Result<std::string> Text = platform::ReadFileText(FilePath);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("Cannot open material file"));
     }
-    std::string Text((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
-    core::Result<core::Json> Parsed = core::Json::Parse(Text);
+    core::Result<core::Json> Parsed = core::Json::Parse(*Text);
     if (!Parsed) {
         return core::Fail(
             std::move(Parsed).error().WithContext(std::format("Invalid JSON in '{}'", PathToUtf8(FilePath)))

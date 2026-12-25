@@ -33,6 +33,7 @@ constexpr std::array CommandGroups = {
     &ListTuningCommands,
     &ListEngineCommands,
     &ListMaterialCommands,
+    &ListHumanoidCommands,
     &ListParticleCommands,
     &ListReplayCommands,
     &ListPlaytestCommands,

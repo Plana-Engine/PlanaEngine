@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AiChatPanel.h"
@@ -61,8 +62,11 @@
 namespace plana::editor {
 
 struct EditorSession::ImplState {
+    explicit ImplState(EditorConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const EditorConfig Config;
     EditorContext Editor;
-    EditorConfig Config{};
     bool Initialized = false;
     u64 InputCallbackId = 0;
     u64 BeforeRenderCallbackId = 0;

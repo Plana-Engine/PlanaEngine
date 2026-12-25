@@ -240,8 +240,8 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     CHECK(ParseError(Limits) == "cull_distance_m: expected > 0");
     CHECK(
         ParseError(WithStartModule({{"type", "Spin"}})) ==
-        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
-        "Color, Rotation)"
+        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, SpawnRing, "
+        "ConeVelocity, Size, Color, Rotation)"
     );
     CHECK(
         ParseError(OneEmitterEffect(
@@ -250,7 +250,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
         "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
-        "SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
+        "Vortex, SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0]: unknown key 'color'"));
@@ -328,6 +328,37 @@ TEST_CASE(
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
 }
 
+TEST_CASE("Particles: a ring, a vortex, a delay and a sprite facing the effect read", "[render][particles][world]") {
+    const auto WithRender = [](const core::Json& Render) {
+        core::Json Effect = OneEmitterEffect(
+            {{"burst_count", 4}, {"delay_sec", 0.75}},
+            core::Json::MakeArray({{{"type", "SpawnRing"}, {"radius_m", 1.5}, {"width_m", 0.2}}}),
+            core::Json::MakeArray(
+                {{{"type", "Vortex"}, {"pull_mps2", 9.0}, {"swirl_mps2", 7.0}, {"end_radius_m", 0.05}}}
+            ),
+            Render
+        );
+        Effect["emitters"][0]["moves_with_effect"] = true;
+        return Effect;
+    };
+    const core::Json Flat = {{"type", "Sprite"}, {"facing", "Effect"}};
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithRender(Flat));
+    const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters[0];
+    CHECK(Emitter.MovesWithEffect);
+    CHECK(Emitter.Spawn.DelaySec == Catch::Approx(0.75f));
+    CHECK(Emitter.SpawnRing.RadiusM == Catch::Approx(1.5f));
+    CHECK(Emitter.SpawnRing.WidthM == Catch::Approx(0.2f));
+    CHECK(Emitter.Vortex.PullMps2 == Catch::Approx(9.0f));
+    CHECK(Emitter.Vortex.SwirlMps2 == Catch::Approx(7.0f));
+    CHECK(Emitter.Vortex.EndRadiusM == Catch::Approx(0.05f));
+    CHECK(Emitter.Render.Facing == particles::ParticleFacing::Effect);
+    CHECK(particles::ParticleEmitterDescription{}.Render.Facing == particles::ParticleFacing::Camera);
+
+    core::Json Stretched = Flat;
+    Stretched["velocity_stretch_sec"] = 0.1;
+    CHECK(ParseError(WithRender(Stretched)).starts_with("emitters[0].render.velocity_stretch_sec: does not go with"));
+}
+
 TEST_CASE("Particles: turbulence and a standing sprite read their values", "[render][particles][world]") {
     const auto WithUpdateAndRender = [](const core::Json& Module, const core::Json& Render) {
         return OneEmitterEffect(
@@ -372,7 +403,8 @@ TEST_CASE(
         core::Json::MakeArray(),
         {{"type", "Sprite"},
          {"texture", "engine://particles/textures/smoke_puff_4x4.png"},
-         {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
+         {"flipbook",
+          {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}, {"skip_frames", 5}}},
          {"velocity_stretch_sec", 0.02}}
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
@@ -384,6 +416,7 @@ TEST_CASE(
     CHECK(Emitter.Render.Flipbook.Rows == 4u);
     CHECK(Emitter.Render.Flipbook.FramesPerSec == Catch::Approx(12.0f));
     CHECK(Emitter.Render.Flipbook.RandomStartFrame);
+    CHECK(Emitter.Render.Flipbook.SkipFrames == 5u);
     CHECK(Emitter.Render.VelocityStretchSec == Catch::Approx(0.02f));
 
     const particles::ParticleEmitterDescription Plain = particles::ParticleEmitterDescription{};
@@ -400,6 +433,13 @@ TEST_CASE(
     CHECK(ParseError(
               WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 0}, {"rows", 2}}}})
     ).starts_with("emitters[0].render.flipbook.columns"));
+    CHECK(ParseError(
+              WithRender(
+                  {{"type", "Sprite"},
+                   {"texture", "engine://t"},
+                   {"flipbook", {{"columns", 2}, {"rows", 2}, {"skip_frames", 4}}}}
+              )
+    ).starts_with("emitters[0].render.flipbook: \"skip_frames\" leaves no frame"));
     CHECK(
         ParseError(
             WithRender({{"type", "Sprite"}, {"texture", "engine://t"}, {"flipbook", {{"columns", 2}}}})
@@ -416,6 +456,28 @@ TEST_CASE(
             )
         ).find(".speed_deg_per_sec: is required") != std::string::npos
     );
+}
+
+TEST_CASE("Particles: six-way light brings its own textures", "[render][particles][world]") {
+    const auto WithRender = [](core::Json Render) {
+        Render["type"] = "Sprite";
+        return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
+    };
+    const core::Json Smoke = {
+        {"flipbook", {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://motion"}}},
+        {"six_way_light",
+         {{"positive_texture", "engine://positive"}, {"negative_texture", "engine://negative"}, {"self_shadow", 0.5}}},
+    };
+    const auto Render = ParseValid(WithRender(Smoke)).Emitters.at(0).Render;
+    CHECK(Render.SixWayLight.PositiveTexture.GetPath() == "engine://positive");
+    CHECK(Render.SixWayLight.NegativeTexture.GetPath() == "engine://negative");
+    CHECK(Render.SixWayLight.SelfShadow == Catch::Approx(0.5f));
+    CHECK(Render.Flipbook.MotionTexture.GetPath() == "engine://motion");
+    CHECK_FALSE(particles::ParticleEmitterDescription{}.Render.SixWayLight.PositiveTexture.IsSet());
+
+    core::Json OneSided = Smoke;
+    OneSided["six_way_light"] = {{"positive_texture", "engine://positive"}};
+    CHECK(ParseError(WithRender(OneSided)).find(".negative_texture: is required") != std::string::npos);
 }
 
 TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
@@ -675,6 +737,44 @@ TEST_CASE("Particles: a Once effect emits continuously for its duration", "[rend
     CHECK(Spawned <= 31u);
     StepFrames(Simulation, SimWorld, 20);  // past 0.5 s + 0.25 s
     CHECK(Instances(SimWorld).EntityInstances.empty());
+}
+
+TEST_CASE("Particles: a delayed emitter starts later and keeps its Once effect playing", "[render][particles][world]") {
+    world::World SimWorld;
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    const core::Json Life = core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}});
+    core::Json Effect = OneEmitterEffect({{"burst_count", 3}}, Life);
+    Effect["emitters"].PushBack(
+        core::Json{
+            {"name", "late_burst"},
+            {"spawn", {{"burst_count", 5}, {"delay_sec", 0.5}}},
+            {"init", Life},
+            {"render", {{"type", "Sprite"}}},
+        }
+    );
+    Effect["emitters"].PushBack(
+        core::Json{
+            {"name", "late_stream"},
+            {"spawn", {{"rate_per_sec", 60.0}, {"duration_sec", 0.25}, {"delay_sec", 0.5}}},
+            {"init", Life},
+            {"render", {{"type", "Sprite"}}},
+        }
+    );
+    LoadEffect(Simulation, Effect);
+    const world::EntityId Once = AddOnceEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 28);
+    CHECK(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 3u);
+    CHECK(OnlyInstance(SimWorld).States[1].SpawnedTotal == 0u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal == 0u);
+    StepFrames(Simulation, SimWorld, 6);
+    CHECK(OnlyInstance(SimWorld).States[1].SpawnedTotal == 5u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal >= 2u);
+    StepFrames(Simulation, SimWorld, 18);
+    CHECK_FALSE(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal >= 14u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal <= 16u);
 }
 
 TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[render][particles][world]") {
@@ -995,6 +1095,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
              "content/particles/showcase/falling_leaves.particle.json",
              "content/particles/showcase/earth_rubble.particle.json",
              "content/particles/showcase/smoke_plume.particle.json",
+             "content/particles/smoke_column.particle.json",
              "content/particles/showcase/explosion.particle.json",
              "content/particles/showcase/blood_splatter.particle.json",
              "content/particles/showcase/light_ribbons.particle.json",
@@ -1006,14 +1107,21 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         REQUIRE(Root.IsObject());
         const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            const std::string& TexturePath = Emitter.Render.Texture.GetPath();
-            if (TexturePath.empty()) {
-                continue;
+            for (const core::TexturePath& Texture : {
+                     Emitter.Render.Texture,
+                     Emitter.Render.Flipbook.MotionTexture,
+                     Emitter.Render.SixWayLight.PositiveTexture,
+                     Emitter.Render.SixWayLight.NegativeTexture,
+                 }) {
+                const std::string& TexturePath = Texture.GetPath();
+                if (TexturePath.empty()) {
+                    continue;
+                }
+                INFO(TexturePath);
+                constexpr std::string_view EngineRoot = "engine://";
+                REQUIRE(TexturePath.starts_with(EngineRoot));
+                CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
             }
-            INFO(TexturePath);
-            constexpr std::string_view EngineRoot = "engine://";
-            REQUIRE(TexturePath.starts_with(EngineRoot));
-            CHECK(std::filesystem::exists(test::GetContentDirectory() / TexturePath.substr(EngineRoot.size())));
         }
     }
 }
@@ -1483,6 +1591,73 @@ TEST_CASE("Particles: a standing sprite rises from its position", "[render][part
     CHECK(Centered.Bottom > Middle);
     CHECK(Standing.Bottom <= Middle);
     CHECK(Standing.Bottom - Standing.Top > (Centered.Bottom - Centered.Top) * 3u / 2u);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: a ring leaves its middle empty, a vortex gathers it there, and a sprite can face the effect",
+    "[render][particles][gpu]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle ring test");
+    }
+    const auto LitShare = [](const render::ImageRgba8& Image, u32 Left, u32 Right) {
+        u32 Lit = 0;
+        for (u32 Y = 0; Y < Image.Height; ++Y) {
+            for (u32 X = Left; X < Right; ++X) {
+                Lit += Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 60u ? 1u : 0u;
+            }
+        }
+        return static_cast<double>(Lit) / static_cast<double>(Image.Height * (Right - Left));
+    };
+
+    // Bursts leave along Up, so the ring lies flat and the camera sees it from the side.
+    render::RenderParticleEmitter Ring = TestSprite(60u);
+    Ring.Axis = core::Axis::Up;
+    Ring.MaxParticles = 48u;
+    Ring.Lit = false;
+    Ring.EmissiveScale = 8.0f;
+    Ring.SizeM = core::Vec2{0.06f, 0.06f};
+    Ring.SpawnRingRadiusM = 0.8f;
+    const LitRows Flat = FindLitRows(RenderBurst(TargetRenderer, Ring, 2u, false));
+    CHECK(Flat.Bottom - Flat.Top < 30u);
+    Ring.Key = 61u;
+    Ring.VortexPullMps2 = 12.0f;
+    Ring.VortexSwirlMps2 = 4.0f;
+    Ring.VortexEndRadiusM = 0.05f;
+    Ring.DragPerSec = 2.0f;
+    const render::ImageRgba8 Start = RenderBurst(TargetRenderer, Ring, 2u, false);
+    Ring.Key = 62u;
+    const render::ImageRgba8 Gathered = RenderBurst(TargetRenderer, Ring, 20u, false);
+    Ring.Key = 63u;
+    const render::ImageRgba8 CaughtUp = RenderBurst(TargetRenderer, Ring, 20u, true);
+    test::SaveTestImage("particles_ring", Start);
+    test::SaveTestImage("particles_vortex", Gathered);
+    CHECK(LitShare(Start, 0u, 100u) > LitShare(Gathered, 0u, 100u) * 2.0);
+    CHECK(test::MeanAbsoluteDifference(Gathered, CaughtUp) < 0.0004);
+
+    render::RenderParticleEmitter Disc = TestSprite(64u);
+    Disc.Axis = core::Axis::Up;
+    Disc.Lit = false;
+    Disc.EmissiveScale = 8.0f;
+    Disc.SizeM = core::Vec2{0.8f, 0.8f};
+    const LitRows Turned = FindLitRows(RenderBurst(TargetRenderer, Disc, 2u, false));
+    Disc.Key = 65u;
+    Disc.FacesEffect = true;
+    Disc.Origin.Y -= 0.4;
+    const render::ImageRgba8 Laid = RenderBurst(TargetRenderer, Disc, 2u, false);
+    test::SaveTestImage("particles_facing_effect", Laid);
+    const LitRows Lying = FindLitRows(Laid);
+    CHECK(Lying.Bottom > Lying.Top);
+    CHECK(Lying.Bottom - Lying.Top < (Turned.Bottom - Turned.Top) / 2u);
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
@@ -2061,6 +2236,7 @@ TEST_CASE(
     CHECK(Emitter.Render.UvDistortion.Scroll == core::Vec2{0.1f, 0.0f});
     CHECK(Emitter.Render.AlphaMask.GetPath() == "engine://particles/textures/soft_circle.png");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
+    CHECK_FALSE(Emitter.Dissolve.Aligned);
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
         return OneEmitterEffect(
@@ -2193,7 +2369,106 @@ namespace {
     return Count;
 }
 
+[[nodiscard]] core::Vec2 BrightCenter(const render::ImageRgba8& Image) {
+    core::Vec2 Sum{0.0f, 0.0f};
+    f32 Count = 0.0f;
+    for (u32 Y = 0; Y < Image.Height; ++Y) {
+        for (u32 X = 0; X < Image.Width; ++X) {
+            if (Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 120u) {
+                Sum += core::Vec2{static_cast<f32>(X), static_cast<f32>(Y)};
+                Count += 1.0f;
+            }
+        }
+    }
+    return Sum / std::max(Count, 1.0f);
+}
+
 }  // namespace
+
+TEST_CASE("Particles: dissolve tears smoke with six-way light and takes all of it at 1", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke_dissolve");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageSceneWithBackdrop());
+
+    const auto Smoke = [](f64 Dissolved, f64 Opacity) {
+        core::Json Update = core::Json::MakeArray({
+            {{"type", "Dissolve"}, {"texture", "engine://particles/textures/noise_perlin.png"}, {"amount", Dissolved}},
+            {{"type", "ColorOverLife"},
+             {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, Opacity}}, {1.0, {1.0, 1.0, 1.0, Opacity}}}}}}},
+        });
+        return MaterialSprite(
+            std::move(Update),
+            {{"blend_mode", "AlphaBlend"},
+             {"flipbook", {{"columns", 8}, {"rows", 8}}},
+             {"six_way_light",
+              {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
+               {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative.png"}}}}
+        );
+    };
+    render::ImageRgba8 Empty{};
+    if (!RenderMaterialEffect(GameRoot.Path, Smoke(0.0, 0.0), Empty)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping smoke dissolve test");
+    }
+    render::ImageRgba8 Whole{};
+    render::ImageRgba8 Torn{};
+    render::ImageRgba8 Gone{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(0.0, 1.0), Whole));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(0.5, 1.0), Torn));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(1.0, 1.0), Gone));
+    test::SaveTestImage("particles_smoke_dissolve_without", Whole);
+    test::SaveTestImage("particles_smoke_dissolve_half", Torn);
+    const f64 WholeSmoke = test::MeanAbsoluteDifference(Whole, Empty);
+    const f64 TornSmoke = test::MeanAbsoluteDifference(Torn, Empty);
+    const f64 GoneSmoke = test::MeanAbsoluteDifference(Gone, Empty);
+    UNSCOPED_INFO("smoke seen whole " << WholeSmoke << ", torn " << TornSmoke << ", gone " << GoneSmoke);
+    CHECK(TornSmoke < WholeSmoke * 0.9);
+    CHECK(TornSmoke > WholeSmoke * 0.1);
+    CHECK(GoneSmoke < WholeSmoke * 0.02);
+}
+
+TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_aligned_mask");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+    // So bright that no part of what the mask leaves is near BrightCenter's threshold, where the stage's brighter upper
+    // half would decide which pixels count.
+    const core::Json Soft = {
+        {"texture", "engine://particles/textures/soft_circle.png"},
+        {"blend_mode", "Additive"},
+        {"emissive_nits", 2000.0},
+    };
+    const auto SmallMask = [](bool Aligned) {
+        return core::Json::MakeArray({{
+            {"type", "Dissolve"},
+            {"texture", "engine://lights/cookies/flashlight.png"},
+            {"amount", 0.4},
+            {"aligned", Aligned},
+        }});
+    };
+    render::ImageRgba8 Whole{};
+    if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Soft), Whole)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping aligned dissolve test");
+    }
+    render::ImageRgba8 Aligned{};
+    render::ImageRgba8 Shifted{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(SmallMask(true), Soft), Aligned));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(SmallMask(false), Soft), Shifted));
+    test::SaveTestImage("particles_dissolve_aligned", Aligned);
+    test::SaveTestImage("particles_dissolve_shifted", Shifted);
+    const f32 AlignedOffset = glm::length(BrightCenter(Aligned) - BrightCenter(Whole));
+    const f32 ShiftedOffset = glm::length(BrightCenter(Shifted) - BrightCenter(Whole));
+    UNSCOPED_INFO("center moved by " << AlignedOffset << " px aligned, " << ShiftedOffset << " px shifted");
+    CHECK(BrightPixelCount(Aligned, 120u, 0u) > 500u);
+    CHECK(BrightPixelCount(Aligned, 120u, 0u) < BrightPixelCount(Whole, 120u, 0u));
+    CHECK(AlignedOffset < 2.0f);
+    CHECK(ShiftedOffset > AlignedOffset + 3.0f);
+}
 
 TEST_CASE(
     "Particles: dissolve eats a sprite with a glowing edge; UV scroll moves its texture",
@@ -2293,6 +2568,176 @@ TEST_CASE(
               )
     )
               .starts_with("emitters[0].render.lighting: a Distortion sprite bends the view behind it"));
+}
+
+namespace {
+
+[[nodiscard]] core::Json SmokeSceneLitFromTheRight() {
+    return {
+        {"schema_version", 5},
+        {"scene_name", "particle_material"},
+        {"entities",
+         core::Json::MakeArray({
+             {{"name", "PreviewCamera"},
+              {"components",
+               {{"Camera", core::Json::MakeObject()},
+                {"Exposure", {{"ev100", 5.5}}},
+                {"Projection", {{"fov_y_deg", 24.0}}},
+                {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
+             {{"name", "Sun"},
+              {"components",
+               {{"DirectionalLight", {{"illuminance_lux", 400.0}}},
+                {"Environment", {{"sky_luminance_nits", 1.0}}},
+                {"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}}}},
+             {{"name", "Effect"},
+              {"components",
+               {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
+                {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
+         })},
+    };
+}
+
+[[nodiscard]] core::Json SmokeSceneWithLampOnTheRightHalf() {
+    core::Json Scene = SmokeSceneLitFromTheRight();
+    Scene["entities"][1] = {
+        {"name", "Lamp"},
+        {"components",
+         {{"Environment",
+           {{"ground_color", {0.0, 0.0, 0.0}},
+            {"sky_horizon_color", {0.0, 0.0, 0.0}},
+            {"sky_zenith_color", {0.0, 0.0, 0.0}}}},
+          {"SpotLight",
+           {{"inner_cone_deg", 17.5}, {"intensity_lm", 20000.0}, {"outer_cone_deg", 18.4}, {"range_m", 8.0}}},
+          {"Transform", {{"position", {1.0, 1.0, 3.0}}}}}}
+    };
+    return Scene;
+}
+
+[[nodiscard]] core::Json SmokePuffs(f64 Alpha, f64 SelfShadow) {
+    return OneEmitterEffect(
+        {{"rate_per_sec", 40.0}},
+        core::Json::MakeArray({
+            {{"type", "Lifetime"}, {"sec", 1.5}},
+            {{"type", "Size"}, {"m", 1.5}},
+            {{"type", "SpawnSphere"}, {"radius_m", 0.4}},
+            {{"type", "Color"}, {"color", {0.8, 0.8, 0.8, Alpha}}},
+        }),
+        core::Json::MakeArray(),
+        {{"type", "Sprite"},
+         {"flipbook",
+          {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://particles/textures/smoke_billow_8x8_motion.png"}}},
+         {"six_way_light",
+          {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
+           {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative.png"},
+           {"self_shadow", SelfShadow}}}}
+    );
+}
+
+[[nodiscard]] f64 MeanGreen(const render::ImageRgba8& Image, u32 FirstColumn, u32 EndColumn) {
+    f64 Sum = 0.0;
+    for (u32 Row = 0; Row < Image.Height; ++Row) {
+        for (u32 Column = FirstColumn; Column < EndColumn; ++Column) {
+            Sum += Image.Pixels[(((static_cast<usize>(Row) * Image.Width) + Column) * 4u) + 1u];
+        }
+    }
+    return Sum / (static_cast<f64>(EndColumn - FirstColumn) * Image.Height);
+}
+
+}  // namespace
+
+TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades itself", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(SmokeSceneLitFromTheRight());
+
+    render::ImageRgba8 Shaded{};
+    if (!RenderMaterialEffect(GameRoot.Path, SmokePuffs(1.0, 1.0), Shaded)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light test");
+    }
+    render::ImageRgba8 Unshaded{};
+    render::ImageRgba8 Thin{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(1.0, 0.0), Unshaded));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(0.05, 0.0), Thin));
+    test::SaveTestImage("particles_smoke_self_shadow_with", Shaded);
+    test::SaveTestImage("particles_smoke_self_shadow_without", Unshaded);
+    test::SaveTestImage("particles_smoke_thin", Thin);
+    const u32 Middle = Shaded.Width / 2u;
+    const f64 Left = MeanGreen(Shaded, 0u, Middle);
+    const f64 Right = MeanGreen(Shaded, Middle, Shaded.Width);
+    UNSCOPED_INFO("shaded left " << Left << ", right " << Right);
+    CHECK(Right > Left * 1.3);
+    const f64 ShadedMean = MeanGreen(Shaded, 0u, Shaded.Width);
+    const f64 UnshadedMean = MeanGreen(Unshaded, 0u, Shaded.Width);
+    const f64 ThinMean = MeanGreen(Thin, 0u, Shaded.Width);
+    UNSCOPED_INFO("shaded " << ShadedMean << ", unshaded " << UnshadedMean << ", thin " << ThinMean);
+    CHECK(ShadedMean < UnshadedMean * 0.9);
+    CHECK(ThinMean < UnshadedMean * 0.8);
+
+    core::Json CrossFaded = SmokePuffs(1.0, 1.0);
+    CrossFaded["emitters"][0]["render"]["flipbook"] = {{"columns", 8}, {"rows", 8}};
+    render::ImageRgba8 Faded{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, CrossFaded, Faded));
+    UNSCOPED_INFO("motion difference " << test::MeanAbsoluteDifference(Shaded, Faded));
+    CHECK(test::MeanAbsoluteDifference(Shaded, Faded) > 1e-4);
+}
+
+TEST_CASE("Particles: six-way lit smoke is shaded by the effect's other emitters", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke_emitters");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(SmokeSceneLitFromTheRight());
+
+    const auto OnePuffPerEmitter = [](bool ShadesEffect) {
+        core::Json Effect = SmokePuffs(1.0, 1.0);
+        Effect["emitters"][0]["render"]["six_way_light"]["shades_effect"] = ShadesEffect;
+        // The view is taken after 40 frames, when each emitter has made one puff.
+        Effect["emitters"][0]["spawn"]["rate_per_sec"] = 2.5;
+        const core::Json Puff = Effect["emitters"][0];
+        for (u32 Index = 1; Index < 12u; ++Index) {
+            Effect["emitters"].PushBack(Puff);
+            Effect["emitters"][Index]["name"] = "puff_" + std::to_string(Index);
+        }
+        return Effect;
+    };
+    render::ImageRgba8 Shaded{};
+    if (!RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(true), Shaded)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping smoke shade between emitters test");
+    }
+    render::ImageRgba8 Unshaded{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, OnePuffPerEmitter(false), Unshaded));
+    test::SaveTestImage("particles_smoke_emitters_shaded", Shaded);
+    test::SaveTestImage("particles_smoke_emitters_unshaded", Unshaded);
+    const f64 ShadedMean = MeanGreen(Shaded, 0u, Shaded.Width);
+    const f64 UnshadedMean = MeanGreen(Unshaded, 0u, Unshaded.Width);
+    UNSCOPED_INFO("shaded " << ShadedMean << ", unshaded " << UnshadedMean);
+    CHECK(ShadedMean < UnshadedMean * 0.9);
+}
+
+TEST_CASE("Particles: the edge of a lamp crosses a six-way lit puff", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke_edge");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(SmokeSceneWithLampOnTheRightHalf());
+
+    core::Json Puffs = SmokePuffs(0.3, 0.0);
+    Puffs["emitters"][0]["init"][2]["radius_m"] = 0.01;
+    render::ImageRgba8 Image{};
+    if (!RenderMaterialEffect(GameRoot.Path, Puffs, Image)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light edge test");
+    }
+    test::SaveTestImage("particles_smoke_lamp_edge", Image);
+    const u32 Middle = Image.Width / 2u;
+    const f64 Left = MeanGreen(Image, 0u, Middle);
+    const f64 Right = MeanGreen(Image, Middle, Image.Width);
+    UNSCOPED_INFO("lamp edge left " << Left << ", right " << Right);
+    CHECK(Right > Left * 1.5);
 }
 
 TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no light", "[render][particles][gpu]") {
@@ -2396,4 +2841,120 @@ TEST_CASE("Particles: living particles stay when new emitters need more room", "
     CHECK(LiveOf(13u) == 5u);
 
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE("Particles: a hollow cone, an emission texture and a light read their values", "[render][particles][world]") {
+    const auto WithInitializersAndRender = [](const core::Json& Module, const core::Json& Render) {
+        return OneEmitterEffect({{"burst_count", 1}}, core::Json::MakeArray({Module}), core::Json::MakeArray(), Render);
+    };
+    const core::Json Ring = {
+        {"type", "ConeVelocity"},
+        {"angle_deg", 90.0},
+        {"inner_angle_deg", 80.0},
+        {"speed_mps", 4.0},
+    };
+    const core::Json Fireball = {
+        {"type", "Sprite"},
+        {"texture", "engine://particles/textures/smoke_puff_4x4.png"},
+        {"emission_texture", "engine://particles/textures/explosion_4x4.png"},
+    };
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithInitializersAndRender(Ring, Fireball));
+    CHECK(Parsed.Emitters[0].ConeVelocity.InnerAngleDeg.Value == Catch::Approx(80.0f));
+    CHECK(Parsed.Emitters[0].Render.EmissionTexture.GetPath() == "engine://particles/textures/explosion_4x4.png");
+
+    core::Json NoTexture = Fireball;
+    NoTexture.Erase("texture");
+    CHECK(ParseError(WithInitializersAndRender(Ring, NoTexture))
+              .starts_with(R"(emitters[0].render.emission_texture: needs a "texture")"));
+
+    const core::Json Lifetime = {{"type", "Lifetime"}, {"sec", 0.5}};
+    const core::Json Light = {{"type", "Light"}, {"intensity_lm", 5000.0}, {"range_m", 12.0}};
+    const particles::ParticleEffectDescription Lit = ParseValid(WithInitializersAndRender(Lifetime, Light));
+    CHECK(Lit.Emitters[0].Render.IntensityLm == Catch::Approx(5000.0f));
+    CHECK(Lit.Emitters[0].Render.RangeM == Catch::Approx(12.0f));
+    CHECK_FALSE(Lit.Emitters[0].Render.CastShadows);
+    CHECK(ParseError(WithInitializersAndRender(Ring, Light)).starts_with("emitters[0].init[0]"));
+}
+
+TEST_CASE("Particles: a hollow cone leaves its middle empty", "[render][particles][gpu]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping hollow cone test");
+    }
+    render::RenderParticleEmitter Dust = TestSprite(60u);
+    Dust.MaxParticles = 128u;
+    Dust.Lit = false;
+    Dust.EmissiveScale = 8.0f;
+    Dust.SizeM = core::Vec2{0.05f, 0.05f};
+    Dust.SpeedMps = core::Vec2{2.0f, 2.0f};
+    Dust.ConeHalfAngleRadians = glm::radians(90.0f);
+    const LitRows Full = FindLitRows(RenderBurst(TargetRenderer, Dust, 20u, false));
+    Dust.Key = 61u;
+    Dust.ConeInnerHalfAngleRadians = glm::radians(85.0f);
+    const render::ImageRgba8 Image = RenderBurst(TargetRenderer, Dust, 20u, false);
+    test::SaveTestImage("particles_hollow_cone", Image);
+    const LitRows Ring = FindLitRows(Image);
+
+    REQUIRE(Ring.Bottom > Ring.Top);
+    CHECK(Ring.Bottom - Ring.Top < (Full.Bottom - Full.Top) / 2u);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: an emission texture lights only its own parts; a Light emitter lights what is around it",
+    "[render][particles][gpu]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_emission");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageScene());
+
+    const core::Json Glowing = {
+        {"blend_mode", "Additive"},
+        {"texture", "engine://particles/textures/soft_circle.png"},
+        {"emissive_nits", 3000.0},
+    };
+    render::ImageRgba8 AllGlows{};
+    if (!RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Glowing), AllGlows)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle emission test");
+    }
+    core::Json RingGlowing = Glowing;
+    RingGlowing["emission_texture"] = "engine://particles/textures/ring.png";
+    render::ImageRgba8 RingGlows{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), RingGlowing), RingGlows));
+    test::SaveTestImage("particles_emission_without", AllGlows);
+    test::SaveTestImage("particles_emission_with", RingGlows);
+    const u32 AllBright = BrightPixelCount(AllGlows, 200u, 0u);
+    const u32 RingBright = BrightPixelCount(RingGlows, 200u, 0u);
+    UNSCOPED_INFO("bright pixels all " << AllBright << ", ring " << RingBright);
+    CHECK(RingBright > 100u);
+    CHECK(RingBright < AllBright);
+
+    const auto Lamp = [](f64 IntensityLm) {
+        return OneEmitterEffect(
+            {{"rate_per_sec", 2.0}},
+            core::Json::MakeArray({
+                {{"type", "Lifetime"}, {"sec", 1000.0}},
+                {{"type", "Color"}, {"color", {1.0, 0.4, 0.1, 1.0}}},
+            }),
+            core::Json::MakeArray(),
+            {{"type", "Light"}, {"intensity_lm", IntensityLm}, {"range_m", 10.0}}
+        );
+    };
+    render::ImageRgba8 Dark{};
+    render::ImageRgba8 Lit{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Lamp(0.0), Dark));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Lamp(200000.0), Lit));
+    test::SaveTestImage("particles_light_without", Dark);
+    test::SaveTestImage("particles_light_with", Lit);
+    CHECK(test::MeanAbsoluteDifference(Dark, Lit) > 1e-3);
 }

@@ -25,7 +25,7 @@ ClipKeySegment FindClipKeySegment(
     Segment.Frame1 = std::clamp(static_cast<u32>(std::distance(Times.begin(), Upper)), 1u, Last);
     Segment.Frame0 = Segment.Frame1 - 1u;
     const f32 Span = Times[Segment.Frame1] - Times[Segment.Frame0];
-    if (Interpolation != asset::AnimationInterpolation::Step && std::isfinite(Span) && Span > 1e-6f) {
+    if (Interpolation != asset::AnimationInterpolation::Step && Span > 1e-6f) {
         Segment.Alpha = std::clamp((Time - Times[Segment.Frame0]) / Span, 0.0f, 1.0f);
     }
     return Segment;
@@ -46,19 +46,14 @@ std::optional<std::span<const f32>> FindChannelTimes(
 }
 
 f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept {
-    const f32 SafeTime = std::isfinite(TimeSec) ? TimeSec : 0.0f;
-    f32 EvaluationTime = 0.0f;
-    if (std::isfinite(Clip.DurationSec) && Clip.DurationSec > 1e-5f) {
-        if (Looping) {
-            EvaluationTime = std::fmod(SafeTime, Clip.DurationSec);
-            if (EvaluationTime < 0.0f) {
-                EvaluationTime += Clip.DurationSec;
-            }
-        } else {
-            EvaluationTime = std::clamp(SafeTime, 0.0f, Clip.DurationSec);
-        }
+    if (Clip.DurationSec <= 1e-5f) {
+        return 0.0f;
     }
-    return std::isfinite(EvaluationTime) ? EvaluationTime : 0.0f;
+    if (!Looping) {
+        return std::clamp(TimeSec, 0.0f, Clip.DurationSec);
+    }
+    const f32 LoopTime = std::fmod(TimeSec, Clip.DurationSec);
+    return LoopTime < 0.0f ? LoopTime + Clip.DurationSec : LoopTime;
 }
 
 std::optional<usize> FindClipChannel(
@@ -98,9 +93,7 @@ bool SampleClipChannel(
     if (!Times) {
         return false;
     }
-    const f32 Time = std::isfinite(TimeSec) ? TimeSec : 0.0f;
-
-    const ClipKeySegment Segment = FindClipKeySegment(*Times, Time, Channel.Interpolation);
+    const ClipKeySegment Segment = FindClipKeySegment(*Times, TimeSec, Channel.Interpolation);
     const usize Count = std::min<usize>(Stride, Out.size());
     const usize Base0 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame0) * Stride);
     const usize Base1 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame1) * Stride);

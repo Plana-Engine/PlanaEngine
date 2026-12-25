@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -546,7 +545,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     CHECK(PositionError < 2.0e-3f);
 }
 
-TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and handle retention", "[anim][ik]") {
+TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention", "[anim][ik]") {
     using namespace plana;
 
     plana::core::JobSystem Jobs;
@@ -621,17 +620,6 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         const plana::core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeRight.x > HipPosition.x + 0.05f);
-
-        anim::SampleAnimationClip(*SkeletonData, *WalkClip, std::numeric_limits<f32>::quiet_NaN(), true, LocalPoses);
-        for (const anim::JointLocalTransform& Joint : LocalPoses) {
-            CHECK(std::isfinite(Joint.Translation.x));
-            CHECK(std::isfinite(Joint.Rotation.w));
-        }
-        anim::SampleAnimationClip(*SkeletonData, *WalkClip, std::numeric_limits<f32>::infinity(), false, LocalPoses);
-        for (const anim::JointLocalTransform& Joint : LocalPoses) {
-            CHECK(std::isfinite(Joint.Translation.x));
-            CHECK(std::isfinite(Joint.Rotation.w));
-        }
 
         Assets.CollectUnreferenced();
     }

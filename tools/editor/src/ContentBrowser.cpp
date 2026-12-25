@@ -232,16 +232,16 @@ void ContentBrowserPanel::TakeReloadedPrefabs() {
     }
 }
 
-void ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
+core::Result<void> ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     NowSec += FrameDeltaSec;
-    Windows.ShowLoadedFile(*RuntimePtr);
+    core::Result<void> Loaded = Windows.ShowLoadedFile(*RuntimePtr);
     UpdateFiles(Shown);
     TakeReloadedPrefabs();
     // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
     Thumbnails.Update(Files);
     ShowingContents = Shown;
     if (!Shown) {
-        return;
+        return Loaded;
     }
     auto& State = Shell.GetResource<EditorContentResource>();
     State.Tiles.clear();
@@ -264,6 +264,7 @@ void ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
         Tile.Mark = std::move(Picture.Mark);
         State.Tiles.push_back(std::move(Tile));
     }
+    return Loaded;
 }
 
 void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {

@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ModelSourceFiles.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/AsciiText.h"
@@ -15,7 +16,6 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
-#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 
@@ -76,17 +76,6 @@ struct MaterialSource {
         return std::nullopt;
     }
     return MaterialSource{.File = std::string(Model)};
-}
-
-[[nodiscard]] core::Result<core::Json> ReadJsonObjectFile(platform::VirtualFileSystem& Vfs, const std::string& File) {
-    if (!Vfs.Exists(File)) {
-        return core::Json::MakeObject();
-    }
-    core::Result<core::Json> Parsed = Vfs.ReadJson(File);
-    if (Parsed && !Parsed->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
-    }
-    return Parsed;
 }
 
 // The rule to write this material's values into: its last `name` rule. None when a `match` rule comes after it, which
@@ -165,7 +154,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    const std::string File = Source->Instance ? Source->File : Source->File + ".cook.json";
+    const std::string File = Source->Instance ? Source->File : CookSidecarPath(Source->File);
     core::Result<core::Json> Document = ReadJsonObjectFile(Vfs, File);
     if (!Document) {
         return core::Fail(std::move(Document).error());

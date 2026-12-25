@@ -369,4 +369,17 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     CHECK(Test.Engine.GetPlatform().ShouldQuit());
     CHECK(Test.Engine.ListUnsavedParticleEffects().empty());
 }
+
+TEST_CASE("The Editor keeps an open effect's emitters while its file cannot be read", "[editor][particles]") {
+    FireEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle window test");
+    }
+    std::ofstream(Test.GameRoot.Path / "particles" / "fire.particle.json") << "{ broken";
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.SaveImage("editor_particle_window_unreadable");
+    // Rows are 22 px tall; an entity row in this place would select its entity.
+    Test.Click(test::ValueOf(Test.Session.FindShellNode("outliner_rows")).MinPixels + core::Vec2{60.0f, 11.0f});
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+}
 #endif

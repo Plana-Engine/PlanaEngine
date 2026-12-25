@@ -415,7 +415,8 @@ void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Coo
         if (!Names.empty()) {
             PLANA_LOG_WARN(
                 "'{}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name "
-                "its bones in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": \"<bone in the model>\"}}}}",
+                "its bones with humanoid_save, or in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": "
+                "\"<joint>\"}}}}",
                 Job.Key,
                 Names,
                 Job.Key

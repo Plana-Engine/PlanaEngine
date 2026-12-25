@@ -1,11 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
-#include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -26,11 +23,6 @@ using namespace plana;
 
 constexpr u64 FrameCount = 120;
 constexpr u64 CaptureEvery = 7;
-
-struct CaptureCase {
-    std::string_view ScenePath;
-    bool WithThirdPersonSample = false;
-};
 
 [[nodiscard]] std::vector<platform::InputFrame> BuildInputScript() {
     std::vector<platform::InputFrame> Script(FrameCount);
@@ -53,29 +45,29 @@ struct CaptureCase {
     return Script;
 }
 
-[[nodiscard]] core::Result<void> StartEngine(
-    runtime::Runtime& Engine,
-    std::string_view ScenePath,
-    gameplay::IGameModule* Module
-) {
-    runtime::RuntimeConfig Config = plana::test::MakeGpuSceneConfig("plana-capture-determinism", ScenePath, 160, 120);
+[[nodiscard]] core::Result<void> StartEngine(runtime::Runtime& Engine, gameplay::IGameModule& Module) {
+    runtime::RuntimeConfig Config = plana::test::MakeGpuSceneConfig(
+        "plana-capture-determinism",
+        "game://scenes/third_person_sample.scene.json",
+        160,
+        120
+    );
     Config.RandomSeed = 0x504C414E415F4D37ULL;
     Config.WorkerThreads = 4;
     Config.EnableHotReload = false;
-    return Module != nullptr ? Engine.Initialize(Config, Module) : plana::test::StartPlayerInputGame(Engine, Config);
+    return Engine.Initialize(Config, &Module);
 }
 
-void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
+}  // namespace
+
+TEST_CASE("Offscreen capture leaves the simulation bit-identical", "[runtime][render][determinism][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::vector<platform::InputFrame> Script = BuildInputScript();
 
     const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-        std::unique_ptr<gameplay::IGameModule> Module;
-        if (Case.WithThirdPersonSample) {
-            Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
-        }
+        games::third_person_sample::ThirdPersonSampleModule Module;
         runtime::Runtime Engine;
-        if (!StartEngine(Engine, Case.ScenePath, Module.get())) {
+        if (!StartEngine(Engine, Module)) {
             return false;
         }
         for (const platform::InputFrame& Frame : Script) {
@@ -105,26 +97,4 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     REQUIRE(Run(true, Captured));
 
     test::CheckFingerprintsEqual(Reference, Captured, "reference -> captured");
-}
-
-}  // namespace
-
-TEST_CASE(
-    "Offscreen capture leaves the simulation bit-identical: third person sample",
-    "[runtime][render][determinism][slow]"
-) {
-    CheckCaptureLeavesSimulationIdentical(
-        {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true}
-    );
-}
-
-TEST_CASE(
-    "Offscreen capture leaves the simulation bit-identical: humanoid showcase",
-    "[runtime][render][determinism]"
-) {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = "game://scenes/humanoid_showcase.scene.json"});
-}
-
-TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism]") {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
 }

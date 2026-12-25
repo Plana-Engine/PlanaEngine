@@ -311,3 +311,17 @@ TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edi
     CHECK(Restored["problems"].IsEmpty());
     CHECK(runtime::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
 }
+
+TEST_CASE("The copy of the unsaved edits is written again after a write that failed", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    YardRun Run(Yard);
+    std::filesystem::create_directories(Yard.KeptFile / "in_the_way");
+    Run.MovePost(3.0);
+    Run.Keep();
+    REQUIRE(std::filesystem::is_directory(Yard.KeptFile));
+
+    std::filesystem::remove_all(Yard.KeptFile);
+    Run.Keep();
+    REQUIRE(std::filesystem::is_regular_file(Yard.KeptFile));
+    CHECK(Yard.ReadKept()["scene_path"] == YardPath);
+}

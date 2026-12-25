@@ -304,6 +304,63 @@ TEST_CASE(
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "escape"));
 }
 
+TEST_CASE("humanoid_save corrects a character's bones for the next cook", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const auto Run = [&](const char* Name, const plana::core::Json& Params) {
+        return Commands.Invoke(Name, Params, plana::agent::EditSource::Human());
+    };
+    const auto Save = [&](const plana::core::Json& Bones) {
+        return Run("humanoid_save", {{"model", "game://models/dummy.glb"}, {"bones", Bones}});
+    };
+    REQUIRE(Import(Commands, Fixture.Copy("models/ual_mannequin/ual_mannequin.glb", "dummy.glb")));
+
+    const plana::core::Json Inspect{{"model", "game://models/dummy.glb"}, {"include_joints", true}};
+    const plana::core::Json Found = plana::test::ValueOf(Run("humanoid_inspect", Inspect));
+    CHECK(Found["bones"]["leftHand"] == "hand_l");
+    CHECK(Found["bones"]["leftToes"] == "ball_l");
+    CHECK(Found["missing_required_bones"].Size() == 0u);
+    CHECK(Found["file"] == "game://models/dummy.glb.cook.json");
+    CHECK(Found["set_in_file"].IsEmpty());
+    CHECK(Found["joints"][0] == "root");
+
+    CHECK(Save({{"tail", "ball_l"}}).error().Message.find("tail") != std::string::npos);
+    CHECK(Save({{"leftToes", "NoSuchJoint"}}).error().Message.find("NoSuchJoint") != std::string::npos);
+    CHECK(Save({{"leftToes", 3}}).error().Message.find("leftToes") != std::string::npos);
+    CHECK(Save({{"leftToes", "ball_l"}, {"leftFoot", "ball_l"}}).error().Message.find("both") != std::string::npos);
+    const std::filesystem::path Sidecar = Fixture.GameRoot.Path / "models" / "dummy.glb.cook.json";
+    CHECK_FALSE(std::filesystem::exists(Sidecar));
+
+    std::ofstream(Sidecar) << R"({"outline_normals": true})";
+    REQUIRE(Save({{"leftToes", "ball_leaf_l"}, {"rightToes", ""}, {"rightFoot", "ball_leaf_r"}}));
+    const plana::core::Json Saved = plana::test::ValueOf(Save({{"rightFoot", nullptr}}));
+    CHECK(Saved["set_in_file"] == plana::core::Json{{"leftToes", "ball_leaf_l"}, {"rightToes", ""}});
+    CHECK(
+        plana::test::ValueOf(
+            Fixture.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json")
+        )["outline_normals"] == true
+    );
+
+    REQUIRE(
+        plana::cooker::CookGltfFile(
+            (Fixture.GameRoot.Path / "models" / "dummy.glb").string(),
+            (Fixture.GameRoot.Path / "cooked").string(),
+            {.LogicalPrefix = "game://models/dummy.glb"}
+        )
+    );
+    REQUIRE(Fixture.Engine.GetAssetManager().ReloadManifest("game://cooked/asset_manifest.json"));
+    const plana::core::Json Cooked = plana::test::ValueOf(Run("humanoid_inspect", Inspect));
+    CHECK(Cooked["bones"]["leftToes"] == "ball_leaf_l");
+    CHECK_FALSE(Cooked["bones"].Contains("rightToes"));
+    CHECK(Cooked["bones"]["rightFoot"] == "foot_r");
+
+    REQUIRE(Save({{"leftToes", nullptr}, {"rightToes", nullptr}}));
+    CHECK_FALSE(
+        plana::test::ValueOf(Fixture.Engine.GetVfs().ReadJson("game://models/dummy.glb.cook.json"))
+            .Contains("humanoid_bones")
+    );
+}
+
 TEST_CASE("asset_import takes an .fbx with the image it names", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
