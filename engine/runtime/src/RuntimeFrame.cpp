@@ -406,11 +406,6 @@ core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TicksRun == 0) {
-        if (core::Result<void> Animated = RerunAnimationStage(Clock.Deterministic); !Animated) {
-            return core::Fail(std::move(Animated).error());
-        }
-    }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
         .GameDeltaSec = CatchingUp      ? LastTickSec
@@ -451,7 +446,7 @@ core::Result<f64> Runtime::RunFixedTick(
         .DeltaSec = std::max(0.0, Self->Config.GetFixedTimestepSec() * Speed),
         .Speed = Speed,
     };
-    Self->LoadedSceneAwaitsTick = false;
+    Self->SceneAwaitsTick = false;
     Context.SimTick = Self->Stats.SimTicksExecuted;
     Context.Input.Tick = Context.SimTick;
     Context.Input.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec());
@@ -471,11 +466,9 @@ core::Result<f64> Runtime::RunFixedTick(
     FinishPreviewSeek();
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
-    const u64 SceneOfTick = Self->SceneGeneration;
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
-    Self->LoadedSceneAwaitsTick = Self->SceneGeneration != SceneOfTick;
     AnswerSaveSlotRequests();
     ApplyPendingUiScreens();
 
@@ -691,7 +684,7 @@ void Runtime::RecordFrameImage() {
 }
 
 core::Result<void> Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
-    if (Self->LoadedSceneAwaitsTick) {
+    if (Self->SceneAwaitsTick) {
         RunFrameHooks(FrameHookPoint::BeforeRender, Context);
         RecordFrameImage();
         return {};

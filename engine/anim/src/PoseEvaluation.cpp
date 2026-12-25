@@ -263,11 +263,12 @@ void AdvanceClocks(EvaluationWorkItem& Item) {
     }
 }
 
-void StartInTargetState(AnimatorRuntimeComponent& Run) {
+// A state's time runs from the first step that moves time on. Paused steps before it show the start of the state.
+void StartInTargetState(AnimatorRuntimeComponent& Run, bool TimeMoves) {
     Run.ActiveState = Run.TargetState;
     Run.ActiveCustomStateName = Run.TargetCustomStateName;
     Run.StateLocalTimeSec = 0.0f;
-    Run.StateInitialized = true;
+    Run.StateInitialized = TimeMoves;
     Run.ActionRestart = false;
 }
 
@@ -311,7 +312,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AdvanceClocks(Item);
 
     if (!Run.StateInitialized) {
-        StartInTargetState(Run);
+        StartInTargetState(Run, Item.EffectiveDeltaSec > 0.0f);
     } else if (
         Run.TargetState != Run.ActiveState || Run.TargetCustomStateName != Run.ActiveCustomStateName ||
         Run.ActionRestart
