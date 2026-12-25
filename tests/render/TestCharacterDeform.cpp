@@ -450,7 +450,7 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping hidden character test");
     }
     const core::WorldPosition64 InView{1.2, 0.0, 0.0};
-    const core::WorldPosition64 BehindCamera{0.0, 0.0, 7.0};
+    const core::WorldPosition64 BehindCamera{0.0, 0.0, 11.0};
     const auto MakeSunnyScene = [](const core::Vec3& ToSun) {
         render::RenderScene Scene = ColumnStage::MakeScene();
         Scene.SunDirection = glm::normalize(ToSun);
@@ -468,8 +468,8 @@ TEST_CASE("Characters are deformed only when they or their shadows can be seen",
         return Stage.TargetRenderer.GetLastFrameStats().DeformedVertices;
     };
     constexpr u32 ColumnVertices = RingCount * 2u * 4u;
-    const core::Vec3 SunAhead{0.0f, 0.3f, -1.0f};
-    const core::Vec3 SunBehind{0.0f, 0.3f, 1.0f};
+    const core::Vec3 SunAhead{0.0f, 0.15f, -1.0f};
+    const core::Vec3 SunBehind{0.0f, 0.15f, 1.0f};
     const Pose Bent = BentPose(0.9f);
 
     render::RenderScene ShadowLeadsAway = MakeSunnyScene(SunAhead);
