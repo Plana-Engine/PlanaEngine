@@ -61,7 +61,11 @@ STRAY_SMOKE_FADE = (2.1, 2.9)
 CURL_PIXELS = 6.0
 CURL_STRENGTH = 0.55
 # Smoke below about this optical depth is thinned, or the rim of a puff shows as a film with a sharp outline.
-THIN_SMOKE_DEPTH = 0.4
+THIN_SMOKE_DEPTH = 0.55
+# Contrast and gain of the light from every side but behind, and how much of the light from behind is kept.
+SHADING_CONTRAST = 1.7
+SHADING_GAIN = 3.2
+BEHIND_LIGHT_SHARE = 0.6
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -343,6 +347,14 @@ def thin_the_rim(image):
     return thinned
 
 
+def deepen_shading(image):
+    """Darkens the folds, because overlapping puffs average their shading away. Light from behind has no folds."""
+    shaded = image.copy()
+    shaded[..., :5] = SHADING_GAIN * np.maximum(image[..., :5], 0.0) ** SHADING_CONTRAST
+    shaded[..., 5] *= BEHIND_LIGHT_SHARE
+    return shaded
+
+
 def to_srgb(linear):
     linear = np.clip(linear, 0.0, 1.0)
     return np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * np.maximum(linear, 1e-9) ** (1 / 2.4) - 0.055)
@@ -367,7 +379,8 @@ def main():
     frames = []
     for state in simulate(args.cells, args.seed):
         puff = fade_stray_smoke(bake_frame(*state))
-        frames.append(thin_the_rim(bring_out_curls(soften_with_age(puff, len(frames) / (FRAMES - 1)))))
+        puff = bring_out_curls(soften_with_age(puff, len(frames) / (FRAMES - 1)))
+        frames.append(deepen_shading(thin_the_rim(puff)))
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
     start = os.path.join(args.output, args.name)

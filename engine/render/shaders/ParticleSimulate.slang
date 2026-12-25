@@ -565,6 +565,13 @@ float BeamTransmittance(float Transmittance) {
     return lerp(DarkestCore, 1.0, smoothstep(0.1, 0.6, Transmittance));
 }
 
+// The lit side also gets the sunlight that the smoke behind it sends back, so it is brighter than under the sun alone.
+float SunTransmittance(float Transmittance) {
+    static const float DarkestCore = 0.19;
+    static const float BrightestSide = 1.5;
+    return lerp(DarkestCore, BrightestSide, smoothstep(0.1, 0.75, Transmittance));
+}
+
 struct SpriteSides {
     float3 Axis[3];
 };
@@ -665,7 +672,7 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         float4 Open;
         for (uint Corner = 0u; Corner < 4u; ++Corner) {
             Open[Corner] = SampleSunShadowAtPoint(Globals, Corners[Corner]) *
-                PuffTransmittance(Emitter, Local, Corners[Corner], SunDirection, FarAwayMeters);
+                SunTransmittance(PuffTransmittance(Emitter, Local, Corners[Corner], SunDirection, FarAwayMeters));
         }
         AddLight(Light, Sides, SunDirection, Sun * (dot(Open, float4(1.0, 1.0, 1.0, 1.0)) * 0.25));
         CornerLuminance += Luminance(Sun) * Open;
