@@ -27,6 +27,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-l` | Bundle L, on J, beside K: `c3a16ed64` no sky light in closed rooms. Pull request B. |
 | `claude/next-main2-m` | Bundle M, on L: `08b07d686` fog slices over the distance. Pull request B. |
 | `claude/next-main2-n` | Bundle N, on M: `459df0ff2` smooth reflections take the light around the reflected direction. Pull request B. Needs nothing from F to M except the shader file as L left it. |
+| `claude/next-main2-o` | Bundle O, on N: `1b0d1dc04` ray hits scatter what a dielectric reflects. Pull request B. Builds on J. |
 | `claude/next-ao-history-kept` | Dropped in round 37: keeps the ambient occlusion of the last frames. In no bundle; its test was never built. |
 | `claude/next-fog-depth-kept` | Dropped: skips fog froxels behind walls, 0.04 ms for 100 lines. In no bundle. |
 
@@ -526,3 +527,22 @@ frames only.
 Judge dots in films.
 The old `tmp_gap/q_*` scenes are stale copies of the alley without the street GI volumes: make views with `cams38.py`.
 GPU idea not taken: drawing the shadow cascades in turns saves about 0.27 ms, but moving shadows lag on glass and fog.
+
+## Round 39: colours in reflections and bounced light
+
+Started from gap 2 of round 38, glass that is black by day.
+It is right as it is: a pane reflects 4 to 8% of a wall in
+the shade, and the room behind it gets little light.
+Raising the room albedo from 0.12 to 1 changed a pane by under 1 of 255.
+
+Found on the way: with the glass turned into a mirror (`ShadesGlass` shows `ScreenReflection.rgb`), the wall in it had 0.18
+to 0.46 of the blue and 0.30 to 0.66 of the red of the wall itself.
+Ray hits dropped the specular of dielectrics.
+`ShadeHit` now adds 0.45 of the reflection colour for every surface and takes it from the diffuse part: 0.36 to 0.70 and
+0.35 to 0.78.
+The rest is dirt and blur of the panes.
+Without the second half a white room returns 101.8% of its light; "Probe GI follows light that changes for good"
+caught it (126 frames, limit 120; 114 before the round, 106 now).
+Alley 1% brighter, GPU time unchanged.
+`r39cmp.sh` compares scenes, the visualization modes skip the tone curve, so never
+compare them with a lit picture.
