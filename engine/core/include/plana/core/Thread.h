@@ -25,7 +25,7 @@ private:
 template <typename Function>
     requires std::invocable<Function&> || std::invocable<Function&, const std::stop_token&>
 [[nodiscard]] std::jthread StartThread(Function Body) {
-    return std::jthread([Body = std::move(Body)](const std::stop_token& Stop) mutable {
+    return std::jthread([Body = std::move(Body)]([[maybe_unused]] const std::stop_token& Stop) mutable {
         const ThreadCrashStack CrashStack;
         if constexpr (std::invocable<Function&, const std::stop_token&>) {
             Body(Stop);
