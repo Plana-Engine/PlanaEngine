@@ -102,9 +102,9 @@ struct Runtime::Impl {
     gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
-    // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
-    // spawns what the scene file does not hold (the player's character).
-    bool LoadedSceneAwaitsTick = false;
+    // Frames show the last picture until a new scene's first tick, which poses its characters and spawns what the scene
+    // file does not hold (the player's character).
+    bool SceneAwaitsTick = true;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
@@ -141,6 +141,7 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
@@ -227,7 +228,6 @@ struct Runtime::Impl {
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
-    navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
@@ -249,12 +249,7 @@ struct Runtime::Impl {
         u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
-        physics::PhysicsSnapshot Physics;
-        anim::AnimationSnapshot Animation;
-        navigation::NavigationSnapshot Navigation;
-        u32 SoundDraws = 0;
         std::vector<std::string> UiScreens;
-        PendingUiScreens UiScreenChanges;
         // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
         f64 ParticlesGoneAtSec = 0.0;
     };
@@ -339,6 +334,12 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
+    // Returns the scene's own entities that hang under another part now; that is an edit of the scene.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ReloadPrefab(
+        const core::PrefabPath& Path,
+        const core::Json& Root
+    );
+    [[nodiscard]] core::Result<void> RefreshCachedPrefab(std::string_view Path, const core::Json& Root);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 

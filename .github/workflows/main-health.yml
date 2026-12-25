@@ -1,0 +1,35 @@
+name: Main health
+
+# After every CI run of main. Failed: runs the failed jobs once more, and reports a second failure as the issue "main is
+# red" with the failed tests and the pull requests merged since main last passed. Passed: closes the issue and releases
+# the commit (release.yml).
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write # runs failed jobs again, starts the release
+  issues: write
+
+concurrency:
+  group: main-health
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report
+    if: github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Act on the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci/main_health.py report "${{ github.event.workflow_run.id }}"

@@ -394,7 +394,9 @@ void SetScreenEffects(ToneMapPushConstants& Push, const RenderScreenEffectSettin
 
 void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const bool RunFxaa = F.PostConfig.AntiAliasing == AntiAliasingMode::Fxaa;
-    GraphTexture& ToneMapped = RunFxaa ? Targets.LdrPostTemporary : *F.ViewportColor;
+    const f32 SharpenStrength = F.PostConfig.Advanced.TaaMotionSharpenStrength;
+    const bool RunMotionSharpen = F.PostConfig.AntiAliasing == AntiAliasingMode::Taa && !F.RawVisualizationMode;
+    const f32 DitherStep = F.RawVisualizationMode ? 0.0f : 1.0f / 255.0f;
     AddFullscreenPass(
         "ToneMapPass",
         Pipelines.ToneMapPipeline,
@@ -430,7 +432,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 SetScreenEffects(Push, F.PostConfig.ScreenEffects);
                 Push.FrameIndex = static_cast<u32>(TemporalFrame());
             }
-            Builder.WriteOverColor(ToneMapped);
+            Builder.WriteOverColor(Targets.ToneMappedColor);
             return Push;
         }
     );
@@ -438,12 +440,29 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     if (RunFxaa) {
         AddFullscreenPass("FxaaPass", Pipelines.FxaaPipeline, F.ViewW, F.ViewH, [&](RenderGraph::PassBuilder& Builder) {
             FxaaPushConstants Push{};
-            Push.SourceTextureBindless = Builder.ReadTexture(Targets.LdrPostTemporary);
-            Push.Enabled = 1u;
+            Push.SourceTextureBindless = Builder.ReadTexture(Targets.ToneMappedColor);
+            Push.DitherStep = DitherStep;
             Push.InverseResolution = F.InverseViewSize;
             Builder.WriteOverColor(*F.ViewportColor);
             return Push;
         });
+    } else {
+        AddFullscreenPass(
+            "DisplayOutputPass",
+            Pipelines.DisplayOutputPipeline,
+            F.ViewW,
+            F.ViewH,
+            [&](RenderGraph::PassBuilder& Builder) {
+                DisplayOutputPushConstants Push{};
+                Push.SourceTextureBindless = Builder.ReadTexture(Targets.ToneMappedColor);
+                Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
+                Push.InverseResolution = F.InverseViewSize;
+                Push.Sharpness = RunMotionSharpen ? std::clamp(SharpenStrength, 0.0f, 1.0f) : 0.0f;
+                Push.DitherStep = DitherStep;
+                Builder.WriteOverColor(*F.ViewportColor);
+                return Push;
+            }
+        );
     }
 }
 

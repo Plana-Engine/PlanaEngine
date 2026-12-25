@@ -142,7 +142,8 @@
         },
         "UiList": {
           "from": "EditorPreferences.preference_rows",
-          "template": "engine://editor/ui/field_rows/enum.ui.json"
+          "item_templates": ["engine://editor/ui/field_rows/enum.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json"
         }
       }
     },

@@ -15,7 +15,6 @@
 #include "TestValueOf.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/agent/MaterialOverrides.h"
 #include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -23,6 +22,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -309,5 +309,5 @@ TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edi
     const core::Json Restored = Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Restored["materials"] == 1);
     CHECK(Restored["problems"].IsEmpty());
-    CHECK(agent::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
 }

@@ -19,7 +19,6 @@
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/SystemScheduler.h"
@@ -115,7 +114,6 @@ void SyncLoadedSequence(
 void OpenTrackMusic(
     const SequenceTrack& Track,
     SequenceTrackCache& TrackCache,
-    world::SequencePlayerRuntimeComponent& Run,
     audio::AudioEngine& Audio,
     asset::AssetManager& Assets,
     const platform::VirtualFileSystem& Vfs
@@ -137,7 +135,6 @@ void OpenTrackMusic(
         TrackCache.AudioFailed = true;
         PLANA_LOG_WARN("Sequence audio '{}' failed to open: {}", Track.Sound.GetPath(), Opened.error().Message);
     }
-    Run.Anchored = false;
 }
 
 struct SequenceLength {
@@ -152,7 +149,6 @@ struct SequenceLength {
     SequenceWorld& World,
     const SequenceDescription& Sequence,
     SequencePlayerCache& Cache,
-    world::SequencePlayerRuntimeComponent& Run,
     std::vector<asset::AnimationAssetPtr>& OutClips
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
@@ -187,7 +183,7 @@ struct SequenceLength {
             Length.DurationSec = std::max(Length.DurationSec, Track.Keys.back().TimeSec);
         }
         if (Track.Type == SequenceTrackType::Audio) {
-            OpenTrackMusic(Track, TrackCache, Run, Audio, Assets, Sequences.GetVfs());
+            OpenTrackMusic(Track, TrackCache, Audio, Assets, Sequences.GetVfs());
             Length.AudioReady = Length.AudioReady && TrackCache.Stream.IsValid();
             Length.Known =
                 Length.Known && (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized());
@@ -212,20 +208,17 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
     }
 }
 
-// The time of a playing sequence is the anchor's time plus what the audio clock moved since the anchor was set.
+// The audio clock and the music move by the same time each tick, so they stay together. The clock's own value is no
+// part of a sequence's state: it counts from the start of the process.
 [[nodiscard]] SequenceTick AdvanceSequenceClock(
     world::SequencePlayerRuntimeComponent& Run,
     SequencePlayerCache& Cache,
     audio::AudioEngine& Audio,
-    const world::AudioClock& Clock,
+    const world::FixedTime& Time,
     const SequenceLength& Length,
-    const std::optional<world::SequencePlayRequest>& Play
+    const std::optional<world::SequencePlayRequest>& Play,
+    bool StartsThisTick
 ) {
-    const auto AnchorAt = [&](f32 TimeSec) {
-        Run.AnchorTimeSec = static_cast<f64>(TimeSec);
-        Run.AnchorClockFrames = Clock.Frames;
-        Run.Anchored = true;
-    };
     const bool Seeks = Play.has_value() && Play->TimeSec.has_value();
     SequenceTick Tick{.PreviousTimeSec = Run.TimeSec, .Discontinuity = Seeks};
     if (Play.has_value()) {
@@ -234,29 +227,19 @@ void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
         Run.Playing = !Play->Paused && !Run.AtEnd;
     }
     if (Seeks) {
-        AnchorAt(*Play->TimeSec);
+        Run.ExactTimeSec = static_cast<f64>(*Play->TimeSec);
         ++Run.SeekCount;
         PauseTracks(Cache, Audio);
-    } else if (!Run.Anchored || !Run.Playing) {
-        AnchorAt(Run.TimeSec);
+    } else if (Run.Playing && !StartsThisTick && !Time.PausedByGame) {
+        Run.ExactTimeSec += Time.StepSec * Time.Speed;
     }
-    f64 SinceAnchorSec = 0.0;
-    if (Run.Playing) {
-        PLANA_ASSERT(
-            Clock.Frames >= Run.AnchorClockFrames,
-            "The audio clock ({} frames) is behind the frame {} a sequence counts from",
-            Clock.Frames,
-            Run.AnchorClockFrames
-        );
-        SinceAnchorSec = static_cast<f64>(Clock.Frames - Run.AnchorClockFrames) / Clock.SampleRate;
-    }
-    Run.TimeSec = static_cast<f32>(Run.AnchorTimeSec + SinceAnchorSec);
+    Run.TimeSec = static_cast<f32>(Run.ExactTimeSec);
     Run.DurationSec = Length.DurationSec;
     if (Run.Playing && Length.Known && Run.TimeSec > Run.DurationSec) {
         Run.Playing = false;
         Run.AtEnd = true;
         Run.TimeSec = Run.DurationSec;
-        AnchorAt(Run.DurationSec);
+        Run.ExactTimeSec = static_cast<f64>(Run.DurationSec);
     }
     Tick.Playing = Run.Playing;
     Tick.TimeSec = Run.TimeSec;
@@ -268,8 +251,7 @@ void SyncTrackMusic(
     const SequenceTick& Tick,
     bool TimeRuns,
     SequenceTrackCache& Cache,
-    audio::AudioEngine& Audio,
-    u32 SampleRate
+    audio::AudioEngine& Audio
 ) {
     if (!Cache.Stream.IsValid()) {
         return;
@@ -277,8 +259,8 @@ void SyncTrackMusic(
     const bool Playing = Tick.Playing && TimeRuns;
     if (Playing && !Cache.StreamPlaying) {
         const f64 AudioTime = static_cast<f64>(Tick.TimeSec) + static_cast<f64>(Track.OffsetSec);
-        const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
-        const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
+        const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * Audio.GetSampleRate())) : 0u;
+        const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * Audio.GetSampleRate())) : 0u;
         Audio.SeekToFrame(Cache.Stream, Frame);
         Audio.Play(Cache.Stream, Delay);
         Cache.StreamPlaying = true;
@@ -389,13 +371,13 @@ void DriveLightTrack(const PlayerTick& At, const asset::AnimationAssetData& Ligh
     }
 }
 
-void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips, u32 SampleRate) {
+void DriveTracks(const PlayerTick& At, const std::vector<asset::AnimationAssetPtr>& Clips) {
     audio::AudioEngine& Audio = At.World.GetResource<audio::AudioEngine>();
     const bool TimeRuns = !At.World.GetResource<world::FixedTime>().PausedByGame;
     for (usize Index = 0; Index < At.Sequence.Tracks.size(); ++Index) {
         const SequenceTrack& Track = At.Sequence.Tracks[Index];
         if (Track.Type == SequenceTrackType::Audio) {
-            SyncTrackMusic(Track, At.Tick, TimeRuns, At.Cache.Tracks[Index], Audio, SampleRate);
+            SyncTrackMusic(Track, At.Tick, TimeRuns, At.Cache.Tracks[Index], Audio);
             continue;
         }
         if (!At.Tick.Applied) {
@@ -468,7 +450,7 @@ void StepPlayer(
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const world::AudioClock& Clock = World.GetResource<world::AudioClock>();
+    const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const auto& Player = World.Get<world::SequencePlayerComponent>(Entity);
     auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
     const std::shared_ptr<const SequenceDescription> Loaded =
@@ -479,6 +461,7 @@ void StepPlayer(
         Run.ClipsLoading = false;
         return;
     }
+    const bool WasStarted = Run.Started;
     const bool StartsByItself = !Play.has_value() && Player.PlayOnStart && !Run.Started;
     if (StartsByItself) {
         Run.Started = true;
@@ -488,11 +471,11 @@ void StepPlayer(
         WarnUnboundTracks(World, Player, *Loaded);
     }
     std::vector<asset::AnimationAssetPtr> Clips;
-    const SequenceLength Length = LoadTracks(World, *Loaded, Cache, Run, Clips);
+    const SequenceLength Length = LoadTracks(World, *Loaded, Cache, Clips);
     Run.ClipsReady = Length.ClipsReady;
     Run.ClipsLoading = Length.ClipsLoading;
     Run.AudioReady = Length.AudioReady;
-    SequenceTick Tick = AdvanceSequenceClock(Run, Cache, Audio, Clock, Length, Play);
+    SequenceTick Tick = AdvanceSequenceClock(Run, Cache, Audio, Time, Length, Play, !WasStarted);
     Tick.Applied = Run.Started && (!Run.AtEnd || Loaded->HoldAtEnd);
     const PlayerTick At{
         .World = World,
@@ -503,7 +486,7 @@ void StepPlayer(
         .Sequence = *Loaded,
         .Tick = Tick,
     };
-    DriveTracks(At, Clips, Clock.SampleRate);
+    DriveTracks(At, Clips);
 }
 
 void StepSequences(SequenceWorld& World) {

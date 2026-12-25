@@ -17,6 +17,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/render/RenderScene.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/Runtime.h"
 
 namespace {
@@ -118,8 +119,8 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     CHECK(Listed["materials"][0]["values"]["outline"] == false);
     CHECK(Listed["materials"][0]["cooked"]["role"] == "Cloth");
 
-    CHECK(agent::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
-    CHECK(agent::ResetMaterialOverrides(Engine, {}) == 0u);
+    CHECK(runtime::ResetMaterialOverrides(Engine, "engine://models/toon_test_kit/mat_5") == 1u);
+    CHECK(runtime::ResetMaterialOverrides(Engine, {}) == 0u);
     CHECK(Engine.BuildWorldRenderScene().MaterialOverrides == nullptr);
     CHECK(Scene.MaterialOverrides->contains("engine://models/toon_test_kit/mat_5"));
 
@@ -164,19 +165,19 @@ TEST_CASE(
     const agent::UndoResult Undone = Undo.Undo(Engine);
     CHECK(Undone.MaterialsRestored);
     CHECK(Undone.Problems.empty());
-    const core::Json After = agent::CaptureMaterialOverrides(Engine);
+    const core::Json After = runtime::CaptureMaterialOverrides(Engine);
     REQUIRE(After.Contains(Cloth));
     CHECK(After[Cloth]["role"] == "Hair");
     CHECK_FALSE(After.Contains(Other));
 
     const core::Result<void> Missing =
-        agent::RestoreMaterialLook(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
+        runtime::RestoreMaterialLook(Engine, "engine://models/toon_test_kit/no_such_mat", {{"role", "Hair"}});
     REQUIRE_FALSE(Missing.has_value());
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
     CHECK(Missing.error().Message.find("no_such_mat") != std::string::npos);
-    REQUIRE(agent::RestoreMaterialLook(Engine, Cloth, {{"outline", false}}).has_value());
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["outline"] == false);
+    REQUIRE(runtime::RestoreMaterialLook(Engine, Cloth, {{"outline", false}}).has_value());
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["outline"] == false);
 
     Engine.Shutdown();
 }
@@ -190,20 +191,20 @@ TEST_CASE("Taking back an older material step keeps the newer looks", "[agent][m
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const std::string Cloth = "engine://models/toon_test_kit/mat_5";
     const std::string Hair = "engine://models/toon_test_kit/mat_2";
-    const core::Json ClothBefore = agent::DescribeMaterialLook(Engine, Cloth);
+    const core::Json ClothBefore = runtime::DescribeMaterialLook(Engine, Cloth);
 
     Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
     Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"outline", false}}}});
     Invoke(Dispatcher, "material_patch", {{"path", Hair}, {"fields", {{"outline", false}}}});
     Invoke(Dispatcher, "edit_revert", {{"step", 0}});
 
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth)["role"] == ClothBefore["role"]);
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth)["outline"] == false);
-    CHECK(agent::DescribeMaterialLook(Engine, Hair)["outline"] == false);
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth)["role"] == ClothBefore["role"]);
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth)["outline"] == false);
+    CHECK(runtime::DescribeMaterialLook(Engine, Hair)["outline"] == false);
 
     Invoke(Dispatcher, "edit_revert", {{"step", 1}});
-    CHECK(agent::DescribeMaterialLook(Engine, Cloth) == ClothBefore);
-    CHECK_FALSE(agent::CaptureMaterialOverrides(Engine).Contains(Cloth));
+    CHECK(runtime::DescribeMaterialLook(Engine, Cloth) == ClothBefore);
+    CHECK_FALSE(runtime::CaptureMaterialOverrides(Engine).Contains(Cloth));
 
     Engine.Shutdown();
 }
@@ -225,7 +226,7 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
     REQUIRE(Undo.GetSteps().size() == 2u);
     CHECK(Invoke(Dispatcher, "edit_undo", core::Json::MakeObject())["summary"] == "material looks restored");
-    CHECK(agent::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
+    CHECK(runtime::CaptureMaterialOverrides(Engine)[Cloth]["role"] == "Hair");
 
     Engine.Shutdown();
 }

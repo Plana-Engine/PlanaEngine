@@ -74,6 +74,8 @@ public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
 public static const uint InstanceFlagLightSource = 524288u;
+// Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
+public static const uint InstanceFlagShadedCaster = 1048576u;
 // The prepass adds this to the roughness of a mesh that a light shines from.
 public static const float LightSourceRoughnessOffset = 2.0;
 // The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
@@ -97,8 +99,9 @@ public extension GpuMaterialData {
     public float GetSpecularScale() { return ToonParams.z; }
     public float GetShadowScale() { return ToonParams.w; }
     public float GetShadingShift() { return CustomParams.x; }
-    public float GetClearcoatFactor() { return ClearcoatParams.x; }
-    public float GetClearcoatRoughness() { return ClearcoatParams.y; }
+    public float GetClearcoatFactor() { return ClearcoatAndRelief.x; }
+    public float GetClearcoatRoughness() { return ClearcoatAndRelief.y; }
+    public float GetReliefDepthM() { return ClearcoatAndRelief.z; }
 }
 
 public extension GpuInstanceData {
@@ -106,6 +109,7 @@ public extension GpuInstanceData {
 }
 
 public extension GpuSceneGlobals {
+    public float GetFarSideShadowRatio() { return ToonIndirectRangeAndOutline.z; }
     public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
     public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
     public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
@@ -169,7 +173,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
 
 public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
     if (!IsSpotLocalLight(Light)) {
-        return 1.0 + 6.0 / max(TileTexels, 8.0);
+        return 1.0 + 2.0 * PointShadowGuardTexels / max(TileTexels, 8.0);
     }
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
     return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
@@ -228,6 +232,12 @@ public float2 SceneViewHalfExtentAt(GpuSceneGlobals Globals, float Depth) {
         return float2(HalfHeight * Globals.CameraParams.w, HalfHeight);
     }
     return float2(Globals.CameraParams.z * Globals.CameraParams.w, Globals.CameraParams.z) * Depth;
+}
+
+// White highlights turn dark colored hair gray, so a highlight takes half of the surface's hue.
+public float3 ToonHighlightTint(float3 BaseColor) {
+    const float Peak = max(BaseColor.r, max(BaseColor.g, BaseColor.b));
+    return lerp(float3(1.0, 1.0, 1.0), BaseColor / max(Peak, 1e-3), 0.5);
 }
 
 public float3 ToonRgbToHsv(float3 C) {
@@ -334,6 +344,9 @@ public float3 FresnelSchlickRoughness(float CosTheta, float3 F0, float Roughness
 
 public struct PbrSurface {
     public float3 N;
+    // Without the normal map; the clear coat lies on it.
+    public float3 GeomN;
+    public float BumpAlphaSquared;
     public float3 V;
     public float NdotV;
     public float3 DiffuseAlbedo;
@@ -343,7 +356,6 @@ public struct PbrSurface {
     public float3 EnergyCompensation;
     public float ClearcoatFactor;
     public float ClearcoatRoughness;
-    public float3 ClearcoatN;
     public float ClearcoatNdotV;
     // The part of the base and the coat highlight that reflections do not already show.
     public float HighlightShare;
@@ -353,6 +365,24 @@ public struct PbrSurface {
 public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
     float SingleScatteringEnergy = max(EnvironmentBrdf.x + EnvironmentBrdf.y, 1e-3);
     return 1.0 + F0 * (1.0 / SingleScatteringEnergy - 1.0);
+}
+
+// The squared roughness of the bumps around one that leans from GeomN to N.
+public float ComputeBumpAlphaSquared(float3 GeomN, float3 N) {
+    const float CosLean = clamp(dot(GeomN, N), 1e-3, 1.0);
+    return saturate(0.125 / (CosLean * CosLean) - 0.125);
+}
+
+// How much of a light reaches the slope of a normal map's bump past the bumps beside it. Without it a light level with
+// the surface, or behind it, lights every bump that leans toward it (Conty Estevez et al. 2019, "A Microfacet-Based
+// Shadowing Function to Solve the Bump Terminator Problem").
+public float EvaluateBumpShadowing(PbrSurface Surface, float3 L) {
+    const float CosLight = dot(Surface.GeomN, L);
+    if (CosLight <= 0.0) {
+        return 0.0;
+    }
+    const float CosSquared = CosLight * CosLight;
+    return 2.0 * CosLight / (CosLight + sqrt(CosSquared + Surface.BumpAlphaSquared * saturate(1.0 - CosSquared)));
 }
 
 public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radiance) {
@@ -368,12 +398,13 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float3 F = FresnelSchlick(VdotH, Surface.F0, Surface.F90);
     float3 Kd = 1.0 - F;
     float3 Highlight = D * Visibility * F * Surface.EnergyCompensation * Surface.HighlightShare;
-    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) * NdotL;
+    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) *
+                  (NdotL * EvaluateBumpShadowing(Surface, L));
     if (Surface.ClearcoatFactor <= 0.0) {
         return Base * Radiance;
     }
-    float CoatNdotL = saturate(dot(Surface.ClearcoatN, L));
-    float CoatNdotH = saturate(dot(Surface.ClearcoatN, H));
+    float CoatNdotL = saturate(dot(Surface.GeomN, L));
+    float CoatNdotH = saturate(dot(Surface.GeomN, H));
     float Fc = ClearcoatFresnel(VdotH, Surface.ClearcoatFactor);
     float CoatD = DistributionGgx(CoatNdotH, Surface.ClearcoatRoughness);
     float CoatVisibility =

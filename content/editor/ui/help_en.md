@@ -73,6 +73,8 @@ Open a closed panel again from the Window menu.
 - {keys:duplicate_selected} duplicates, {keys:delete_selected} deletes, {keys:rename_selected} renames.
 - Make new entities from the Create menu.
 - Add components with the + Add Component button in Details.
+- A field that links to another entity, such as Focus Target, shows its name.
+  Click the name to pick from a list, or the pipette and then the entity in the viewport.
 
 ## Colors and curves
 - Click a color in Details, Env.
@@ -133,6 +135,12 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - When the AI asks for permission, answer with the buttons in the chat.
 - Changes shows what the AI changed and has not saved, and discards it one entity at a time.
 - {keys:new_ai_chat} ends this conversation and starts a new one.
+
+## An AI that works outside the Editor
+- An AI outside the Editor, such as Claude Code, starts an engine without a window when no other one is free.
+- That engine ends by itself after 15 minutes without use, and starts again when the AI needs it.
+- Type the minutes in Edit > Editor Preferences...
+  With 0 it stays until you close the AI.
 
 # Saving and preferences
 

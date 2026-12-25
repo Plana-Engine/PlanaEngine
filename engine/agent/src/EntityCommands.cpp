@@ -493,7 +493,7 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
     core::Json ComponentProperties = core::Json::MakeObject();
     for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
         const world::IComponentPool* const Pool = SourceWorld.FindPoolByName(Description->Name);
-        if (Description->Name != "Name" && !Pool->HasWriteOwner()) {
+        if (Description->Name != "Name" && Pool->IsEditable()) {
             ComponentProperties[Description->Name] = core::Json{{"type", "object"}};
         }
     }

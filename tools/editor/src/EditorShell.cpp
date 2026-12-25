@@ -335,6 +335,18 @@ bool EditorShell::IsEditingText() const noexcept {
     return Self->TextEditing;
 }
 
+std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
+    if (Self->Ui == nullptr || !Self->TextEditing) {
+        return {};
+    }
+    Self->Ui->GetWorld().TryGetResource<ui::InputFocus>()->Focused = {};
+    const ui::UiInputUse Used =
+        Self->Ui->HandleInput({.PointerPresent = Self->PointerPresent, .PointerPixels = Self->PointerPixels});
+    Self->TextEditing = Used.TextEditing;
+    Self->Engine->GetPlatform().SetTextInput(runtime::MakeTextInputRequest(Used, core::Vec2{1.0f}));
+    return Used.Actions;
+}
+
 void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
     if (Self->Ui == nullptr) {
         return;

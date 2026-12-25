@@ -499,6 +499,11 @@ core::Result<core::Json> HandleSimRewind(EditorCommandRegistry& Commands, const 
 }
 
 core::Result<core::Json> HandleSimStop(EditorCommandRegistry& Commands, const SimStopParams&) {
+    if (Commands.GetRuntime().HasPlayLeftItsScene()) {
+        if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::LeavingOpenScene); !Kept) {
+            return core::Fail(std::move(Kept).error());
+        }
+    }
     return Commands.GetRuntime().StopPlay();
 }
 

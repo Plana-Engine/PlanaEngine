@@ -71,6 +71,8 @@ struct RendererShaders {
     rhi::ShaderHandle ToneMapFs{};
     rhi::ShaderHandle FxaaVs{};
     rhi::ShaderHandle FxaaFs{};
+    rhi::ShaderHandle DisplayOutputVs{};
+    rhi::ShaderHandle DisplayOutputFs{};
     rhi::ShaderHandle OverlayVs{};
     rhi::ShaderHandle OverlayFs{};
     rhi::ShaderHandle SelectionMaskVs{};
@@ -118,13 +120,18 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle LocalExposureBuildPipeline{};
     rhi::ComputePipelineHandle LocalExposureResolvePipeline{};
     rhi::GraphicsPipelineHandle CsmShadowPipeline{};
-    rhi::GraphicsPipelineHandle LocalShadowPipeline{};
+    rhi::GraphicsPipelineHandle CsmShadowDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle CsmShadowWithCasterPipeline{};
+    rhi::GraphicsPipelineHandle CsmShadowWithCasterDepthOnlyPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle LocalShadowWithCasterPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowWithCasterDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle ReflectionProbeFacePipeline{};
     rhi::GraphicsPipelineHandle PbrWithoutToonSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrWithoutToonDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrWireframePipeline{};
@@ -137,7 +144,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
-    rhi::GraphicsPipelineHandle ReflectionDepthCopyPipeline{};
+    rhi::GraphicsPipelineHandle DepthCopyPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};
@@ -162,6 +169,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle TaaPipeline{};
     rhi::GraphicsPipelineHandle ToneMapPipeline{};
     rhi::GraphicsPipelineHandle FxaaPipeline{};
+    rhi::GraphicsPipelineHandle DisplayOutputPipeline{};
     rhi::GraphicsPipelineHandle OverlayPipeline{};
     rhi::GraphicsPipelineHandle SelectionMaskPipeline{};
     rhi::GraphicsPipelineHandle SelectionOutlinePipeline{};

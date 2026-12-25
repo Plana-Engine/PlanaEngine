@@ -48,7 +48,14 @@ bool Renderer::ImplState::EnsureReflectionProbeTargets(u32 Resolution) {
         !Create(Probes.FaceVelocity, rhi::Format::RG16Float, Color, false, 1u, "ReflectionProbeFaceVelocity") ||
         !Create(Probes.FaceDepth, rhi::Format::D32Float, Depth, false, 1u, "ReflectionProbeFaceDepth") ||
         !Create(Probes.CaptureCube, Hdr, ColorSampled, true, 1u, "ReflectionProbeCaptureCube") ||
-        !Create(Probes.SourceCube, Hdr, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube")) {
+        !Create(
+            Probes.SourceCube,
+            Hdr,
+            ColorSampled,
+            true,
+            LightSourceCubeMips(Probes.Resolution),
+            "ReflectionProbeSourceCube"
+        )) {
         PLANA_LOG_ERROR("Failed to create the reflection probe capture targets");
         DestroyReflectionProbeTextures();
         return false;
@@ -263,7 +270,9 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.ViewportSizeAndInverse = core::Vec4{Dimension, Dimension, 1.0f / Dimension, 1.0f / Dimension};
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
+        FaceGlobals.CameraOrthographic = 0;
         FaceGlobals.VisualizationMode = 0;
+        FaceGlobals.MaterialMipBias = 0.0f;
         FaceGlobals.LightSourceShare = 0.0f;
         FaceGlobals.ClusterTilesX = 0;
         FaceGlobals.ShadingEyePosition = core::Vec4{Capture.Center, 0.0f};
@@ -299,7 +308,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             [this, &F, Face](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
                 const u32 ViewSlot = interop::IndirectViewProbeFace0 + Face;
-                DrawIndirectView(PassCommand, F, Pipelines.PbrDoubleSidedPipeline, Push, ViewSlot);
+                DrawIndirectView(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, ViewSlot);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
                 DrawFullscreen(PassCommand, Pipelines.SkyboxPipeline, Probes.Resolution, Probes.Resolution, SkyPush);
@@ -330,7 +339,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
 void Renderer::ImplState::AddReflectionProbeFilterPasses() {
     ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
 
-    for (u32 Mip = 0; Mip < ProbeSourceMips; ++Mip) {
+    for (u32 Mip = 0; Mip < LightSourceCubeMips(Probes.Resolution); ++Mip) {
         const u32 MipDimension = std::max(1u, Probes.Resolution >> Mip);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddFullscreenPass(

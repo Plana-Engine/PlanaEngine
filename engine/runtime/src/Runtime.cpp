@@ -34,7 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
-    RegisterSoundSettingsTypes(TargetWorld);
+    RegisterSoundTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
@@ -160,6 +160,15 @@ void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrid
 
 std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides() const noexcept {
     return Self->MaterialOverrides;
+}
+
+void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
+    Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {
+    const auto Found = Self->SavedMaterialLooks.find(MaterialPath);
+    return Found != Self->SavedMaterialLooks.end() ? Found->second : core::Json{};
 }
 
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {

@@ -135,12 +135,13 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
-    float FilterRadius = Globals.LocalShadowFilterScale;
+    const float FilterScale = Globals.LocalShadowFilterScale;
+    const float FilterReach = 2.0 * FilterScale + 0.5;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
     float TangentHalfFov = LocalShadowTangentHalfFov(Light, TileTexels);
     float Distance = length(Light.PositionAndRange.xyz - P);
     float TexelWorld = Distance * (2.0 * TangentHalfFov) / TileTexels;
-    float3 Biased = P + GeomN * (TexelWorld * (FilterRadius + 0.5));
+    float3 Biased = P + GeomN * (TexelWorld * FilterReach);
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
     if (Clip.w <= 1e-5) {
@@ -152,21 +153,12 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         return 1.0;
     }
     float2 AtlasUv = Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw;
-    float2 TileMin = Shadow.AtlasRect.xy + Texel * (FilterRadius + 0.5);
-    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * (FilterRadius + 0.5);
+    const float2 TileMin = Shadow.AtlasRect.xy + Texel * 0.5;
+    const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
-    float Sum = 0.0;
-    [unroll]
-    for (int Dy = -1; Dy <= 1; ++Dy) {
-        [unroll]
-        for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
-            Sum += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
-                                   RefDepth, ReceiverCharacter);
-        }
-    }
-    return Sum / 9.0;
+    return SampleShadowSmooth(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, AtlasUv, Texel,
+                              FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
 }
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
@@ -195,7 +187,7 @@ void LeaveOutTracedHighlight(GpuLocalLight Light, float3 P, float ReflectedShare
         return;
     }
     const bool CoatReflects = Surface.ClearcoatFactor > 0.0;
-    const float3 N = CoatReflects ? Surface.ClearcoatN : Surface.N;
+    const float3 N = CoatReflects ? Surface.GeomN : Surface.N;
     const float Roughness = CoatReflects ? Surface.ClearcoatRoughness : Surface.Roughness;
     const float Share = 1.0 - ReflectedShare * TracedHighlightShare(Light, P, N, reflect(-Surface.V, N), Roughness);
     if (CoatReflects) {
@@ -219,7 +211,7 @@ float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globa
         GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float3 L;
         float3 Radiance;
-        if (!EvaluatePointOrSpotLight(Light, P, L, Radiance) || dot(Surface.N, L) <= 0.0) {
+        if (!EvaluatePointOrSpotLight(Light, P, L, Radiance) || dot(Surface.N, L) <= 0.0 || dot(GeomN, L) <= 0.0) {
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
@@ -321,7 +313,7 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         float BackLight = saturate(dot(L, -V) * 0.5 + 0.5);
         float Rim = RimShape * BackLight;
         float3 Contribution = Radiance * (BaseColor * (Wrap * DiffuseScale) +
-                                          lerp(BaseColor, float3(1.0, 1.0, 1.0), 0.5) * (Rim * 0.35));
+                                          lerp(BaseColor, ToonHighlightTint(BaseColor), 0.5) * (Rim * 0.35));
         Accumulated = CombineToonLocalLight(Accumulated, Contribution, ValuePreserve);
     }
     return Accumulated;

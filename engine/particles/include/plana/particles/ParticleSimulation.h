@@ -102,6 +102,7 @@ struct ParticleSourceState {
 class ParticleSimulation {
 public:
     static constexpr std::string_view ServiceName = "ParticleSimulation";
+    static constexpr bool OutsideSimulation = true;
 
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
         return Effects;

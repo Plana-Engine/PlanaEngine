@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -15,6 +16,12 @@
 #include "plana/platform/FileUtility.h"
 
 namespace plana::editor {
+
+namespace {
+
+constexpr std::string_view IdleEngineExitKey = "idle_engine_exit_minutes";
+
+}  // namespace
 
 core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::path& File) {
     EditorPreferences Preferences;
@@ -37,6 +44,12 @@ core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::pat
         Preferences.Keys.FromJson(*Shortcuts);
     }
     Preferences.Language = Parsed->StringOr("language");
+    if (const core::Json* const Minutes = Parsed->Find(IdleEngineExitKey); Minutes != nullptr) {
+        const std::optional<u32> Read = Minutes->AsU32();
+        if (Minutes->IsNull() || (Read.has_value() && *Read > 0u)) {
+            Preferences.IdleEngineExitMinutes = Read;
+        }
+    }
     return Preferences;
 }
 
@@ -45,6 +58,11 @@ core::Result<void> WriteEditorPreferences(const std::filesystem::path& File, con
     Saved["shortcuts"] = Preferences.Keys.ToJson();
     if (!Preferences.Language.empty()) {
         Saved["language"] = Preferences.Language;
+    }
+    if (Preferences.IdleEngineExitMinutes != EditorPreferences{}.IdleEngineExitMinutes) {
+        Saved[IdleEngineExitKey] = Preferences.IdleEngineExitMinutes.has_value()
+            ? core::Json(*Preferences.IdleEngineExitMinutes)
+            : core::Json(nullptr);
     }
     const std::string Text = core::ToCanonicalJsonText(Saved);
     std::error_code Error;

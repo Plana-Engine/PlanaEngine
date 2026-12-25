@@ -720,6 +720,14 @@ const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& AmbientSoundRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<AmbientSoundRuntimeComponent>("When an ambient sound plays next (runtime only)")
+            .Field("WaitSec", &AmbientSoundRuntimeComponent::WaitSec)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReverbZoneComponent>("A room's reverb, heard while the active camera is inside its box")
@@ -768,9 +776,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)
             .Field("TimeSec", &SequencePlayerRuntimeComponent::TimeSec)
             .Field("DurationSec", &SequencePlayerRuntimeComponent::DurationSec)
-            .Field("AnchorTimeSec", &SequencePlayerRuntimeComponent::AnchorTimeSec)
-            .Field("AnchorClockFrames", &SequencePlayerRuntimeComponent::AnchorClockFrames)
-            .Field("Anchored", &SequencePlayerRuntimeComponent::Anchored)
+            .Field("ExactTimeSec", &SequencePlayerRuntimeComponent::ExactTimeSec)
             .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
             .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
