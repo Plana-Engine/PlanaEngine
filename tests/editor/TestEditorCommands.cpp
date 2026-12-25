@@ -318,7 +318,7 @@ TEST_CASE("plana::editor an optional field is edited only while its tick is on",
     // The component header, the ColorGrading group, then the field: its tick starts the label.
     const ui::UiNodeRect Rows = Test.Node("inspector_rows");
     const f32 RowY = (24.0f * 2.0f) + 12.0f;
-    const core::Vec2 Tick = Rows.MinPixels + core::Vec2{18.0f, RowY};
+    const core::Vec2 Tick = Rows.MinPixels + core::Vec2{33.0f, RowY};
     const core::Vec2 Slider = Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.5f, RowY};
     Test.Click(Slider);
     CHECK_FALSE(Saturation().has_value());
