@@ -432,6 +432,48 @@ TEST_CASE("The glTF cooker says which texture placement it does not apply", "[co
     CHECK(Warnings[1].contains("'Tiled': the emissive"));
 }
 
+TEST_CASE("A model's face shadow images become its face map, or the cook says why not", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_face_shadows");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("materials": [{"name": "Face"}],)"
+    );
+    const std::filesystem::path Kit = std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "models" / "toon_test_kit";
+    std::filesystem::copy_file(Kit / "face_sdf.png", Temporary.Path / "shadow.png");
+    const auto CountTexturesWithSecondAngle = [&](i32 AngleDeg, std::vector<std::string>& Warnings) {
+        WriteFile(
+            Temporary.Path / "triangle.cook.json",
+            std::format(
+                R"({{"materials": [{{"match": "Face", "face_shadows": [
+                    {{"light_angle_deg": 60, "image": "shadow.png"}},
+                    {{"light_angle_deg": {}, "image": "shadow.png"}}]}}]}})",
+                AngleDeg
+            )
+        );
+        const u64 Sink = core::Logger::AddSink([&](const core::LogRecord& Record) {
+            if (Record.Message.contains("Face shadows")) {
+                Warnings.emplace_back(Record.Message);
+            }
+        });
+        const core::Result<cooker::GltfCookSummary> Summary = cooker::CookGltfFile(
+            (Temporary.Path / "triangle.gltf").string(),
+            (Temporary.Path / "cooked").string(),
+            {.GenerateLods = false}
+        );
+        core::Logger::RemoveSink(Sink);
+        REQUIRE(Summary);
+        return Summary->TexturesCooked;
+    };
+    std::vector<std::string> Warnings;
+    CHECK(CountTexturesWithSecondAngle(90, Warnings) == 1u);
+    CHECK(Warnings.empty());
+    CHECK(CountTexturesWithSecondAngle(30, Warnings) == 0u);
+    REQUIRE(Warnings.size() == 1u);
+    CHECK(Warnings[0].contains("'Face' are left out"));
+    CHECK(Warnings[0].contains("angles must grow"));
+}
+
 TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it cannot use", "[cooker]") {
     test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_data");
     const std::string Source = (Temporary.Path / "triangle.gltf").string();

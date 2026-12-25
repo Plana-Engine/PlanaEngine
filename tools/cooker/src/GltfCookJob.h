@@ -122,6 +122,11 @@ private:
     // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
     // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
+    [[nodiscard]] core::Result<void> CookFaceShadows(
+        std::string_view MaterialName,
+        std::span<const CookSidecarFaceShadow> Shadows,
+        asset::MaterialAssetData& MaterialData
+    );
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 
     [[nodiscard]] core::Result<void> CookMaterials();

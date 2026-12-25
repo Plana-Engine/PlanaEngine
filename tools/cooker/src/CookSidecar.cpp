@@ -21,6 +21,17 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
         Reader.Fail("match", "cannot be used together with name");
     }
     Reader.Read("face_sdf", Rule.FaceSdf);
+    Reader.ReadArray(
+        "face_shadows",
+        Rule.FaceShadows,
+        [](core::JsonObjectReader& ShadowReader, CookSidecarFaceShadow& Shadow) {
+            ShadowReader.Read("light_angle_deg", Shadow.LightAngleDeg);
+            ShadowReader.Read("image", Shadow.Image);
+        }
+    );
+    if (!Rule.FaceSdf.empty() && !Rule.FaceShadows.empty()) {
+        Reader.Fail("face_shadows", "cannot be used together with face_sdf, the finished map");
+    }
     Reader.Read("ramp", Rule.Ramp);
     Reader.Read("matcap", Rule.MatCap);
     Reader.Read("detail_normal", Rule.DetailNormal);

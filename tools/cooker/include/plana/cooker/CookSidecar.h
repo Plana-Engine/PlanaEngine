@@ -8,13 +8,21 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
+#include "plana/core/Types.h"
 
 namespace plana::cooker {
+
+// One entry of `face_shadows`: the shadow on the face, painted for one angle of the light (FaceShadowMap.h).
+struct CookSidecarFaceShadow {
+    f32 LightAngleDeg = 0.0f;
+    std::string Image;
+};
 
 struct CookSidecarMaterialRule {
     std::optional<std::string> Name;
     std::string Match = "*";
     std::string FaceSdf;
+    std::vector<CookSidecarFaceShadow> FaceShadows;  // Instead of FaceSdf: the cooker makes the map from them.
     std::string Ramp;
     std::string MatCap;
     std::string DetailNormal;

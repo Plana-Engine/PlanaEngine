@@ -108,6 +108,12 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
             SidecarError(R"({"materials": [{"custom_params": [1, 2, 3, 4, 5]}]})").find("custom_params") !=
             std::string::npos
         );
+        CHECK(
+            SidecarError(
+                R"({"materials": [{"face_sdf": "a.png", "face_shadows": [{"light_angle_deg": 30, "image": "b.png"}]}]})"
+            )
+                .find("together with face_sdf") != std::string::npos
+        );
         CHECK(SidecarError(R"({"textures": []})").find("textures") != std::string::npos);
     }
 }

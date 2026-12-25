@@ -15,6 +15,7 @@
 #include "GltfCookJob.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/cooker/CookSidecar.h"
+#include "plana/cooker/FaceShadowMap.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/ByteIo.h"
@@ -321,6 +322,40 @@ void GltfCookJob::CookSidecarTexture(
     OutHash = {Cooked->second.second.High, Cooked->second.second.Low};
 }
 
+core::Result<void> GltfCookJob::CookFaceShadows(
+    std::string_view MaterialName,
+    std::span<const CookSidecarFaceShadow> Shadows,
+    asset::MaterialAssetData& MaterialData
+) {
+    std::vector<FaceShadowImage> Images;
+    for (const CookSidecarFaceShadow& Shadow : Shadows) {
+        core::Result<DecodedImageRgba> Image = DecodeImageFile((BaseDirectory / Shadow.Image).generic_string());
+        if (!Image) {
+            return core::Fail(std::move(Image).error().WithContext(Shadow.Image));
+        }
+        Images.push_back(
+            {.LightAngleDeg = Shadow.LightAngleDeg, .Name = Shadow.Image, .Image = std::move(Image).value()}
+        );
+    }
+    const core::Result<DecodedImageRgba> Map = BuildFaceShadowMap(Images);
+    if (!Map) {
+        return core::Fail(Map.error());
+    }
+    const std::string LogicalPath = std::format(
+        "{}/tex_face_shadow_{:08x}",
+        Prefix,
+        static_cast<u32>(core::Uuid::FromName(MaterialName).High >> 32u)
+    );
+    const core::Result<core::Uuid> Hash =
+        CookAndSaveTexture(*Map, TextureSemantic::LinearData, LogicalPath, /*GenerateMipmaps=*/false);
+    if (!Hash) {
+        return core::Fail(Hash.error());
+    }
+    MaterialData.FaceSdfTexturePath = LogicalPath;
+    MaterialData.Description.FaceSdfTextureHash = {Hash->High, Hash->Low};
+    return {};
+}
+
 void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData) {
     const std::string LowerName = ToLowerAscii(MaterialName);
     for (const CookSidecarMaterialRule& Rule : Sidecar.Materials) {
@@ -349,6 +384,11 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
                 MaterialData.FaceSdfTexturePath,
                 MaterialData.Description.FaceSdfTextureHash
             );
+        }
+        if (!Rule.FaceShadows.empty()) {
+            if (const core::Result<void> Made = CookFaceShadows(MaterialName, Rule.FaceShadows, MaterialData); !Made) {
+                PLANA_LOG_WARN("Face shadows of material '{}' are left out: {}", MaterialName, Made.error().Message);
+            }
         }
         if (!Rule.Ramp.empty()) {
             CookSidecarTexture(
