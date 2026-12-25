@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/cooker/FaceShadeCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -15,6 +16,8 @@ struct CookSidecarMaterialRule {
     std::optional<std::string> Name;
     std::string Match = "*";
     std::string FaceSdf;
+    // Draws the face shadow map instead of reading one.
+    std::optional<FaceShadeLandmarks> FaceShade;
     std::string Ramp;
     std::string MatCap;
     std::string DetailNormal;

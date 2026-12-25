@@ -21,6 +21,7 @@ add_library(plana_cooker_lib STATIC
     src/AudioCooker.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
+    src/FaceShadeCooker.cpp
     src/FbxAnimations.cpp
     src/FbxMaterials.cpp
     src/FbxMeshes.cpp

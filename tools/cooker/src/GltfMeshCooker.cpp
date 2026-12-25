@@ -184,6 +184,14 @@ struct PrimitiveAccessors {
     return PrimitiveAccessors{.Positions = &Positions, .Indices = &Indices};
 }
 
+[[nodiscard]] std::vector<u32> ReadIndices(const fastgltf::Asset& Gltf, const fastgltf::Accessor& Accessor) {
+    std::vector<u32> Indices(Accessor.count);
+    fastgltf::iterateAccessorWithIndex<u32>(Gltf, Accessor, [&](u32 Value, std::size_t Index) {
+        Indices[Index] = Value;
+    });
+    return Indices;
+}
+
 // Returns false, without a visit, when no attribute of that name holds one ValueType per vertex.
 template <typename ValueType, typename AttributesType, typename VisitType>
 bool VisitAttribute(
@@ -461,6 +469,44 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     return {};
 }
 
+std::vector<FaceShadeVertex> GltfCookJob::ReadTriangles(usize MaterialIndex) const {
+    std::vector<FaceShadeVertex> Triangles;
+    for (const fastgltf::Mesh& Mesh : Gltf.meshes) {
+        for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
+            const std::optional<PrimitiveAccessors> Accessors = FindTriangleAccessors(Gltf, Primitive);
+            if (Primitive.materialIndex != MaterialIndex || !Accessors) {
+                continue;
+            }
+            std::vector<FaceShadeVertex> Vertices(Accessors->Positions->count);
+            VisitAttribute<glm::vec3>(
+                Gltf,
+                Primitive.attributes,
+                "POSITION",
+                Vertices.size(),
+                [&](glm::vec3 Value, std::size_t Vertex) {
+                    Vertices[Vertex].PositionM =
+                        TurnedToEngineForward ? conventions::TurnToEngineForward(Value) : core::Vec3{Value};
+                }
+            );
+            VisitAttribute<glm::vec2>(
+                Gltf,
+                Primitive.attributes,
+                "TEXCOORD_0",
+                Vertices.size(),
+                [&](glm::vec2 Value, std::size_t Vertex) {
+                    Vertices[Vertex].Uv = Value;
+                }
+            );
+            for (const u32 Index : ReadIndices(Gltf, *Accessors->Indices)) {
+                if (Index < Vertices.size()) {
+                    Triangles.push_back(Vertices[Index]);
+                }
+            }
+        }
+    }
+    return Triangles;
+}
+
 core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     std::string Path;
     if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterials.size()) {
@@ -488,10 +534,7 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         return {};
     }
     const usize VertexCount = Accessors->Positions->count;
-    std::vector<u32> Indices(Accessors->Indices->count);
-    fastgltf::iterateAccessorWithIndex<u32>(Gltf, *Accessors->Indices, [&](u32 Value, std::size_t Index) {
-        Indices[Index] = Value;
-    });
+    const std::vector<u32> Indices = ReadIndices(Gltf, *Accessors->Indices);
     std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {

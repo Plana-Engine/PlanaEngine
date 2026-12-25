@@ -77,6 +77,17 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Empty->Materials.empty());
     }
 
+    SECTION("the heights of a face to draw the shade for") {
+        const core::Result<cooker::CookSidecar> ParsedFace = cooker::ParseCookSidecar(
+            R"({"materials": [{"match": "Face", "face_shade": {"eye_height_m": 1.4, "chin_height_m": 1.3}}]})"
+        );
+        REQUIRE(ParsedFace);
+        REQUIRE(ParsedFace->Materials[0].FaceShade);
+        CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).EyeHeightM == 1.4f);
+        CHECK(plana::test::ValueOf(ParsedFace->Materials[0].FaceShade).ChinHeightM == 1.3f);
+        CHECK(SidecarError(R"({"materials": [{"face_sdf": "a.png", "face_shade": {}}]})").contains("face_shade"));
+    }
+
     SECTION("humanoid bones name the model's own joints") {
         const core::Result<cooker::CookSidecar> Bones =
             cooker::ParseCookSidecar(R"({"humanoid_bones": {"leftHand": "Paw_L", "jaw": ""}})");

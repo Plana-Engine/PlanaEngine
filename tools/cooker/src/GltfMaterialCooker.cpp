@@ -321,7 +321,25 @@ void GltfCookJob::CookSidecarTexture(
     OutHash = {Cooked->second.second.High, Cooked->second.second.Low};
 }
 
-void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData) {
+void GltfCookJob::CookFaceShade(
+    const FaceShadeLandmarks& Landmarks,
+    usize MaterialIndex,
+    asset::MaterialAssetData& MaterialData
+) {
+    const std::string LogicalPath = std::format("{}/tex_face_shade_{}", Prefix, MaterialIndex);
+    const core::Result<DecodedImageRgba> Shade = DrawFaceShade(Landmarks, ReadTriangles(MaterialIndex));
+    const core::Result<core::Uuid> Hash =
+        Shade ? CookAndSaveTexture(*Shade, TextureSemantic::LinearData, LogicalPath, false) : core::Fail(Shade.error());
+    if (!Hash) {
+        PLANA_LOG_WARN("The face shade of '{}' is left out: {}", MaterialData.SourceName, Hash.error().Message);
+        return;
+    }
+    MaterialData.FaceSdfTexturePath = LogicalPath;
+    MaterialData.Description.FaceSdfTextureHash = {Hash->High, Hash->Low};
+}
+
+void GltfCookJob::ApplySidecarMaterialOverrides(usize MaterialIndex, asset::MaterialAssetData& MaterialData) {
+    const std::string_view MaterialName = MaterialData.SourceName;
     const std::string LowerName = ToLowerAscii(MaterialName);
     for (const CookSidecarMaterialRule& Rule : Sidecar.Materials) {
         if (Rule.Name.has_value()) {
@@ -349,6 +367,9 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
                 MaterialData.FaceSdfTexturePath,
                 MaterialData.Description.FaceSdfTextureHash
             );
+        }
+        if (Rule.FaceShade) {
+            CookFaceShade(*Rule.FaceShade, MaterialIndex, MaterialData);
         }
         if (!Rule.Ramp.empty()) {
             CookSidecarTexture(
@@ -601,7 +622,7 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
         SetToonPartRole(MaterialData.SourceName, MaterialData.Description);
     }
-    ApplySidecarMaterialOverrides(MaterialData.SourceName, MaterialData);
+    ApplySidecarMaterialOverrides(MaterialIndex, MaterialData);
 
     const core::Result<CookedMaterial> Cooked =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));

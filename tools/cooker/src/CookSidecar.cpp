@@ -21,6 +21,16 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
         Reader.Fail("match", "cannot be used together with name");
     }
     Reader.Read("face_sdf", Rule.FaceSdf);
+    Reader.ReadObject("face_shade", [&Rule](core::JsonObjectReader& Heights) {
+        FaceShadeLandmarks& Landmarks = Rule.FaceShade.emplace();
+        Heights.Read("eye_height_m", Landmarks.EyeHeightM);
+        Heights.Read("nose_tip_height_m", Landmarks.NoseTipHeightM);
+        Heights.Read("mouth_height_m", Landmarks.MouthHeightM);
+        Heights.Read("chin_height_m", Landmarks.ChinHeightM);
+    });
+    if (Rule.FaceShade && !Rule.FaceSdf.empty()) {
+        Reader.Fail("face_shade", "cannot be used together with face_sdf");
+    }
     Reader.Read("ramp", Rule.Ramp);
     Reader.Read("matcap", Rule.MatCap);
     Reader.Read("detail_normal", Rule.DetailNormal);
