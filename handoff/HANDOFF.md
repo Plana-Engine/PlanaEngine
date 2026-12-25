@@ -590,3 +590,20 @@ Seen, not fixed: blocky vertical streaks of ambient occlusion in the shade betwe
 - `/root/plana-checks` in WSL is shared with `wsl_checks.sh` of every worktree: touch it only under its lock. Its old `bin/content` (12-13)
   makes the two content_check tests fail on a main with #1140; remove it under the lock once the coordinator agrees.
 - Next round: dark square blocks in the shadow between the two balls of lookdev_day (guess: ambient occlusion or contact shadow).
+
+## Port of B (prepared 2026-12-25 15:55 KST, dry run in git objects on #1164)
+Order changed by the coordinator: #1141, then A (#1164, auto-merge off until then), then B.
+Pick in this order on a new branch from the main that holds A:
+```
+277e078f8 4bd4c378d ea3c17825 f10f3178f 705177d49 3257797f3 0133f3c6b 78129d211 b2147da65 08b07d686
+2a31ed5b9 f0378e72b 1a47684c0 267fa239d 3650bd6bf 5b2a62c20 00685f224 c051c1d89 75ae980c9 e42d1c33d a9b914321 34e568acf 38c63a2c7 8cf0d4802 cb4ec8912 244f72050 c5ca66ef4 a2e2e8519 17c0af31b 229e22752 403548378 c9cb994d5 c4f7d6806 4e2de8268 1adceb1fd e64c79996 1242637ed c3a16ed64 459df0ff2 1b0d1dc04 e9a0466b4
+```
+- Conflicts: `TestCustomSurfaceShader.cpp` at ea3c17825 (put the "A hole a custom surface shader cuts" test before "Waves of a body")
+  and `RenderLookTuning.cpp` at 229e22752 (keep `.Advanced()` of main, then the FarSideShadowRatio field with its range).
+- Left out: alley commits and 20e404591, a8401a0de, 8ed99b376 (D and the alley), f2aff7d7d (old goldens).
+- 34e568acf, 38c63a2c7, 8cf0d4802 are prototypes of one feature: squash them with cb4ec8912 into one commit.
+- 1242637ed: AssetSchemaVersion becomes 3 (main has 2); cook the models again.
+- Against c8cef626 (#1141) B adds two files to A's conflicts: `OcclusionCulling.slang` (one line) and `TestProbeGi.cpp`.
+- Record once, on the last commit: horror_lobby_flashlight, lookdev_day_medium, _fxaa, _taa, lookdev_night_face, cli_point_shadow,
+  agent_scene. Any other golden that moves: stop and ask. Tolerances stay.
+- Blanks in `pr/pr_bundle_b_ko.md`: @MS@, @MS_B@, @COUNT@, @TESTS@, @GOLDENS@, @CHECKS@.
