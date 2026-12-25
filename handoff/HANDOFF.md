@@ -10,7 +10,9 @@ All work sits in local commits that are not in main; the commit that holds this 
 - #1164 holds main 7b83b3d8 (head e79bc449a), auto-merge on.
 - `claude/graphics-quality` is the one combined pull request on that head: 63 commits, goldens recorded, all tests and
   clang-tidy passed. Text: `pr/pr_one_ko.md`, complete.
-- When #1164 is in main: `git rebase --onto origin/main e79bc449a`, fold the one `fixup!` commit, check that the tree is
+- 22:40: the dither fix is folded in, the seven goldens belong to it, all 1880 Windows tests pass too. #1167 and #1168
+  are in the merge queue around #1164; `tmp-trial5` tries them together.
+- When #1164 is in main: `git rebase --onto origin/main e79bc449a`, check that the tree is
   the same as before, push, open the pull request, assignee, auto-merge.
 - After it is in main: recook `content/local` (schema 3) with `scripts/content/fetch_city_alley.py`. The models alone are
   not enough: textures and sky are refused too, and the road is then drawn without its texture.
