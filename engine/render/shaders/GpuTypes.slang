@@ -267,7 +267,7 @@ struct GpuSceneGlobals {
     // Added to the mip level of every material texture on a visible surface.
     f32 MaterialMipBias = 0.0f;
     f32 SunShadowFilterScale = 1.0f;
-    u32 ReservedC = 0;
+    u32 SceneBehindColorBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
