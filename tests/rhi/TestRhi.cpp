@@ -461,7 +461,7 @@ TEST_CASE("Every pass of a frame with a hundred passes gets its GPU time", "[rhi
     }
     constexpr plana::usize PassCount = 100;
     // The times of a frame are read when its slot is used again.
-    for (int Frame = 0; Frame < 4; ++Frame) {
+    for (plana::u32 Frame = 0; Frame < 4; ++Frame) {
         plana::rhi::CommandList Command;
         REQUIRE(Device.BeginFrame(Command));
         for (plana::usize Pass = 0; Pass < PassCount; ++Pass) {
