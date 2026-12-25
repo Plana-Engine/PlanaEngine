@@ -265,44 +265,44 @@ TEST_CASE(
     Config.CustomContentRoot = TemporaryDirectory.generic_string();
     Vfs.Initialize(Config);
 
-    REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
-    REQUIRE(Vfs.Exists("engine://config/test_live.json"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"speed": 10})"));
+    REQUIRE(Vfs.Exists("engine://tuning/test_live.json"));
 
-    const plana::core::Result<std::string> LiveRead = Vfs.ReadText("engine://config/test_live.json");
+    const plana::core::Result<std::string> LiveRead = Vfs.ReadText("engine://tuning/test_live.json");
     REQUIRE(LiveRead);
     const std::string& ReadBack = *LiveRead;
     REQUIRE(ReadBack == R"({"speed": 10})");
 
-    const std::string PhysicalPath = Vfs.LooseFilePath("engine://config/test_live.json");
+    const std::string PhysicalPath = Vfs.LooseFilePath("engine://tuning/test_live.json");
     REQUIRE_FALSE(PhysicalPath.empty());
 
     plana::platform::FileWatcher Watcher;
-    REQUIRE(Watcher.WatchFile("engine://config/test_live.json", PhysicalPath));
+    REQUIRE(Watcher.WatchFile("engine://tuning/test_live.json", PhysicalPath));
     REQUIRE(Watcher.PollChanges().empty());
 
-    REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 25})"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://tuning/test_live.json", R"({"speed": 25})"));
     const auto Events = Watcher.PollChanges(true);
     REQUIRE(Events.size() == 1);
-    REQUIRE(Events[0].LogicalPath == "engine://config/test_live.json");
+    REQUIRE(Events[0].LogicalPath == "engine://tuning/test_live.json");
     REQUIRE(Events[0].Revision == 1);
     REQUIRE(Events[0].Content == R"({"speed": 25})");
 
     REQUIRE(Watcher.PollChanges().empty());
 
     const std::filesystem::path AltDirectory = TemporaryDirectory / "alt_override";
-    std::filesystem::create_directories(AltDirectory / "config", Ec);
+    std::filesystem::create_directories(AltDirectory / "tuning", Ec);
     Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true);
-    REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "config/test_live.json").generic_string(), R"({"speed": 999})"));
-    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 25})");
+    REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "tuning/test_live.json").generic_string(), R"({"speed": 999})"));
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"speed": 25})");
     Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true);
-    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 999})");
+    REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://tuning/test_live.json")) == R"({"speed": 999})");
 
     REQUIRE(Vfs.LooseFilePath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.LooseFilePath("engine://../outside.json").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://../outside.json").empty());
     // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
-    REQUIRE(Vfs.ResolveWritePath("engine://config/test_live.json:stream").empty());
+    REQUIRE(Vfs.ResolveWritePath("engine://tuning/test_live.json:stream").empty());
     REQUIRE(Vfs.ResolveWritePath("/engine/C:/Windows/win.ini").empty());
 
     // UTF-8 non-ASCII (Korean) logical paths round-trip cleanly on Windows & Linux.

@@ -12,7 +12,7 @@
 프라나 엔진(PlanaEngine)은 실사 PBR과 하이엔드 서브컬처(Toon) 표현을 아우르는 오픈월드 게임 엔진이고, **AI 에이전트와 사람이 같은 인터페이스로 제작·제어·검증**하도록 설계합니다.
 
 1. **Diff 친화적 데이터**: 씬, 프리팹, 재질, 튜닝의 원본은 JSON이고, 바이너리는 쿠커가 결정적으로 만드는 캐시입니다.
-   시작할 때 한 번 주입하는 옵션은 `RuntimeConfig`, 실행 중 바꾸는 게임 전체 값은 `Tuning`입니다.
+   시작할 때 정해져 그 뒤로 바뀌지 않는 값은 `Config`, 실행 중 바꾸는 게임 전체 값은 `Tuning`입니다.
 2. **Headless-First와 결정성**: 모든 코어 기능은 창 없이 돌고(전용 서버의 기반), 같은 빌드·같은 플랫폼에서 결정적이라 AI가 버그를 그대로 재현합니다.
 3. **에이전트 제어 평면**: AI는 실행 중인 엔진을 `plana::agent`로 조회·수정·캡처·플레이합니다.
    주 작업 방식은 게임을 플레이하며 Editor의 AI 채팅으로 고치는 것입니다.
@@ -149,9 +149,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   레이 트레이싱이나 TAA가 없는 화면, Toon과 반투명 표면, 안개와 파티클은 캐스케이드 그림자 맵을 읽습니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
-- **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://config/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
+- **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://tuning/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
-  Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `config/`에 저장되는 튜닝입니다.
+  Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `tuning/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.
@@ -284,7 +284,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   플레이어는 `Player` 엔티티(입력 슬롯 + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.
   카메라 리그는 `Target`이 비어 있으면 자기 슬롯의 캐릭터를 따라가므로 리스폰 때 다시 잇지 않습니다.
 - **상호작용** (`plana/gameplay/Interaction.h`): 엔진이 후보, 거리·가림, 점유, 지속 시간을 검증하고, 게임은 `InteractorAffordances`로 조건을 얹고 `InteractionMessage`로 결과를 받습니다.
-- **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://config/input_bindings.json`에 적습니다.
+- **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://tuning/input_bindings.json`에 적습니다.
   엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.
   Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Esc`와 `F1`~`F12`까지 모두 게임 키이고, Editor는 `Shortcuts.h`의 `WhileGameHasInput` 키만 받습니다.
   Editor 키의 처음 값은 `Shortcuts.h` 표 하나이고, 사람이 바꾼 키는 `EditorKeymap`이 들고 있어 코드와 화면은 늘 거기서 읽습니다.
