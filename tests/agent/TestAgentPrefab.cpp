@@ -201,12 +201,12 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("error"));
     CHECK(Response["error"]["message"].AsString()->find("--render") != std::string::npos);
     const plana::core::Json NoOutput =
-        CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", ""}});
+        CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", ""}});
     REQUIRE(NoOutput.Contains("error"));
     CHECK(NoOutput["error"]["message"].AsString()->find("'capture/thumbnails/") != std::string::npos);
     Engine.Shutdown();
@@ -227,7 +227,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
 
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig(
         "plana-agent-prefab-thumbnail",
-        "engine://scenes/prefab_thumbnail.scene.json",
+        "engine://editor/scenes/prefab_thumbnail.scene.json",
         128,
         128
     );
@@ -247,7 +247,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
 
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
@@ -255,7 +255,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     CHECK(test::ValueOf(Result["bounds_max"][1].AsF64()) == Catch::Approx(1.5));
 
     const plana::core::Result<plana::render::ImageRgba8> ImageLoaded =
-        plana::render::LoadPng(*Result["output_path"].AsString());
+        plana::render::LoadPng(*Result["path"].AsString());
     REQUIRE(ImageLoaded);
     const plana::render::ImageRgba8& Image = *ImageLoaded;
     CHECK(Image.Width == 128u);
@@ -274,7 +274,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a prefab without a mesh gets a 1 m box around its root") {
         const plana::core::Json Bare = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "capture/thumbnails/bare.png"}}
+            {{"prefab", "game://prefabs/bare.prefab.json"}, {"path", "capture/thumbnails/bare.png"}}
         );
         REQUIRE(Bare.Contains("result"));
         CHECK(test::ValueOf(Bare["result"]["bounds_max"][1].AsF64()) == Catch::Approx(0.5));
@@ -282,7 +282,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a mesh that cannot be read counts as a 1 m box") {
         const plana::core::Json Unread = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "capture/thumbnails/unread.png"}}
+            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"path", "capture/thumbnails/unread.png"}}
         );
         REQUIRE(Unread.Contains("result"));
         CHECK(test::ValueOf(Unread["result"]["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
@@ -291,11 +291,11 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");
         for (const plana::core::Json& Params : {
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "capture/none.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/taken.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "game://lamp.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/lamp.json"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "../lamp.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"path", "capture/none.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/taken.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "game://lamp.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/lamp.json"}},
              }) {
             INFO(plana::core::ToCompactJsonText(Params));
             CHECK(CallThumbnail(Dispatcher, Params).Contains("error"));
@@ -307,7 +307,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         WorldRef.Despawn(Camera);
         const plana::core::Json NoCamera = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
         );
         REQUIRE(NoCamera.Contains("error"));
         CHECK(NoCamera["error"]["message"].AsString()->find("camera") != std::string::npos);
@@ -345,6 +345,8 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 3.0, 0.0}}
     );
     WorldRef.AddOrReplace<world::ChildOfComponent>(Flag, world::ChildOfComponent{.Parent = WorldRef.MakeRef(Tower)});
+    const world::EntityId Watcher = WorldRef.Spawn("Watcher");
+    WorldRef.AddOrReplace<world::DepthOfFieldComponent>(Watcher).FocusTarget = WorldRef.MakeRef(Flag);
     const plana::core::Uuid TowerUuid = WorldRef.GetUuid(Tower);
     const plana::core::Uuid FlagUuid = WorldRef.GetUuid(Flag);
     WorldRef.SyncTransforms();
@@ -374,6 +376,10 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     CHECK(WorldRef.Get<world::TransformComponent>(Instance).Position.X == 5.0);
     CHECK_FALSE(WorldRef.FindEntityByUuid(FlagUuid).IsValid());
     REQUIRE(world::ListPrefabInstanceMembers(WorldRef, Instance).size() == 1u);
+    const world::EntityId Focused = WorldRef.Resolve(WorldRef.Get<world::DepthOfFieldComponent>(Watcher).FocusTarget);
+    REQUIRE(Focused.IsValid());
+    CHECK(WorldRef.Get<world::NameComponent>(Focused).Name == "Flag");
+    CHECK(Engine.GetSceneEdits().FindEntityEdits(WorldRef.GetUuid(Watcher)) != nullptr);
     CHECK(Undo.TryGetNextUndo()->Summarize(Engine).PrefabFileCount == 1u);
 
     SECTION("refusals change nothing") {
@@ -398,7 +404,8 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         const world::EntityId FlagBack = WorldRef.FindEntityByUuid(FlagUuid);
         REQUIRE(FlagBack.IsValid());
         CHECK(WorldRef.Get<world::ChildOfComponent>(FlagBack).Parent.Id == TowerUuid);
-        CHECK(WorldRef.GetAliveEntityCount() == 2u);
+        CHECK(WorldRef.Get<world::DepthOfFieldComponent>(Watcher).FocusTarget.Id == FlagUuid);
+        CHECK(WorldRef.GetAliveEntityCount() == 3u);
     }
 
     Engine.Shutdown();
@@ -651,5 +658,49 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
         CHECK(HeightOf(SecondBulb) == 3.0);
         CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     }
+    Engine.Shutdown();
+}
+
+TEST_CASE("A part deleted from a prefab instance before Play stays deleted after Stop", "[agent][play_stop]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_deleted_part");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "prefabs" / "lamp.prefab.json") << core::ToCanonicalJsonText(MakeLampPrefab());
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-deleted-part");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("deleted_part");
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Request = [&](const char* Method, const core::Json& Params) {
+        return Dispatcher.ExecuteRequest({{"jsonrpc", "2.0"}, {"id", 1}, {"method", Method}, {"params", Params}});
+    };
+
+    const core::Json Lamp = Call(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}});
+    REQUIRE(Lamp.Contains("result"));
+    const std::string Bulb = *Lamp["result"]["entity_uuids"][1].AsString();
+    const core::Uuid BulbUuid = test::ValueOf(core::Uuid::Parse(Bulb));
+    REQUIRE(Request("scene_save", {{"path", "game://scenes/lamp.scene.json"}}).Contains("result"));
+    REQUIRE(Engine.LoadScene("game://scenes/lamp.scene.json"));
+    REQUIRE(Engine.GetWorld().FindEntityByUuid(BulbUuid).IsValid());
+
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    REQUIRE(Request("entity_despawn", {{"uuid", Bulb}}).Contains("result"));
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(5) == 5u);
+    REQUIRE(Engine.HasPlayStarted());
+
+    const core::Json Stopped = Request("sim_stop", core::Json::MakeObject());
+    REQUIRE(Stopped.Contains("result"));
+    REQUIRE(Stopped["result"]["stopped"] == true);
+    CHECK(Stopped["result"]["skipped_edit_entities"].IsEmpty());
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    CHECK_FALSE(Engine.GetWorld().FindEntityByUuid(BulbUuid).IsValid());
+
     Engine.Shutdown();
 }

@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
+#include <ranges>
 
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
@@ -27,29 +30,105 @@ namespace {
     return Text;
 }
 
-[[nodiscard]] usize ParseFloats(std::string_view Line, f32* OutValues, usize MaxCount) noexcept {
-    usize Count = 0;
-    usize Cursor = 0;
-    while (Cursor < Line.size() && Count < MaxCount) {
-        while (Cursor < Line.size() && (Line[Cursor] == ' ' || Line[Cursor] == '\t')) {
-            ++Cursor;
+// The first Count numbers of Text, separated by spaces or tabs.
+template <usize Count>
+[[nodiscard]] std::optional<std::array<f32, Count>> ParseNumbers(std::string_view Text) {
+    std::array<f32, Count> Numbers{};
+    for (f32& Number : Numbers) {
+        Text = TrimAscii(Text);
+        const std::string_view Word = Text.substr(0, Text.find_first_of(" \t"));
+        const auto [ParsedEnd, Error] = std::from_chars(Word.data(), Word.data() + Word.size(), Number);
+        if (Error != std::errc{} || ParsedEnd != Word.data() + Word.size() || !std::isfinite(Number)) {
+            return std::nullopt;
         }
-        usize End = Cursor;
-        while (End < Line.size() && Line[End] != ' ' && Line[End] != '\t') {
-            ++End;
-        }
-        if (End == Cursor) {
-            break;
-        }
-        f32 Parsed = 0.0f;
-        const auto Result = std::from_chars(Line.data() + Cursor, Line.data() + End, Parsed);
-        if (Result.ec != std::errc{} || Result.ptr != Line.data() + End || !std::isfinite(Parsed)) {
-            return 0u;
-        }
-        OutValues[Count++] = Parsed;
-        Cursor = End;
+        Text.remove_prefix(Word.size());
     }
-    return Count;
+    return Numbers;
+}
+
+[[nodiscard]] core::Result<core::Vec3> ParseCubeRow(std::string_view Text, std::string_view What) {
+    const std::optional<std::array<f32, 3>> Numbers = ParseNumbers<3>(Text);
+    if (!Numbers) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".cube LUT {} needs three numbers: '{}'", What, Text)
+        );
+    }
+    return core::Vec3{(*Numbers)[0], (*Numbers)[1], (*Numbers)[2]};
+}
+
+struct CubeLut {
+    u32 Size = 0;
+    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
+    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
+    // Red runs fastest, then green, then blue.
+    std::vector<core::Vec3> Colors;
+};
+
+[[nodiscard]] core::Result<void> ReadCubeSize(std::string_view Text, CubeLut& Out) {
+    const std::optional<std::array<f32, 1>> Parsed = ParseNumbers<1>(Text);
+    const f32 Size = Parsed ? Parsed->front() : 0.0f;
+    if (Size < 2.0f || Size > 64.0f || Size != std::floor(Size)) {
+        return core::Fail(core::ErrorCode::InvalidData, "LUT_3D_SIZE must be an integer within [2, 64]");
+    }
+    Out.Size = static_cast<u32>(Size);
+    return {};
+}
+
+[[nodiscard]] core::Result<void> ReadCubeLine(std::string_view Line, CubeLut& Out) {
+    const bool IsKeyword = std::isalpha(static_cast<u8>(Line.front())) != 0;
+    if (!IsKeyword) {
+        const core::Result<core::Vec3> Color = ParseCubeRow(Line, "data row");
+        if (!Color) {
+            return core::Fail(Color.error());
+        }
+        Out.Colors.push_back(*Color);
+        return {};
+    }
+    const std::string_view Keyword = Line.substr(0, Line.find_first_of(" \t"));
+    const std::string_view Value = Line.substr(Keyword.size());
+    if (Keyword == "LUT_1D_SIZE") {
+        return core::Fail(core::ErrorCode::InvalidData, "1D .cube LUTs are not supported (LUT_3D_SIZE required)");
+    }
+    if (Keyword == "LUT_3D_SIZE") {
+        return ReadCubeSize(Value, Out);
+    }
+    if (Keyword == "DOMAIN_MIN" || Keyword == "DOMAIN_MAX") {
+        const core::Result<core::Vec3> Bound = ParseCubeRow(Value, Keyword);
+        if (!Bound) {
+            return core::Fail(Bound.error());
+        }
+        (Keyword == "DOMAIN_MIN" ? Out.DomainMin : Out.DomainMax) = *Bound;
+    }
+    return {};
+}
+
+[[nodiscard]] core::Result<CubeLut> ParseCubeLut(std::string_view CubeText) {
+    CubeLut Lut;
+    for (const auto TextLine : std::views::split(CubeText, '\n')) {
+        const std::string_view Line = TrimAscii(std::string_view(TextLine.begin(), TextLine.end()));
+        if (Line.empty() || Line.front() == '#') {
+            continue;
+        }
+        if (core::Result<void> Read = ReadCubeLine(Line, Lut); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+    }
+    if (Lut.Size == 0u) {
+        return core::Fail(core::ErrorCode::InvalidData, "missing LUT_3D_SIZE");
+    }
+    const usize Expected = static_cast<usize>(Lut.Size) * Lut.Size * Lut.Size;
+    if (Lut.Colors.size() != Expected) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".cube LUT has {} rows, expected {}", Lut.Colors.size(), Expected)
+        );
+    }
+    const core::Vec3 Range = Lut.DomainMax - Lut.DomainMin;
+    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
+        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
+    }
+    return Lut;
 }
 
 void RegisterAdvancedExposure(core::TypeBuilder<RenderTuningParams>& Builder) {
@@ -373,6 +452,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "more flicker)"
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("AutoExposureEnabled", &Self::AutoExposureEnabled)
             .Describe("Enable GPU luminance histogram auto-exposure")
             .Field("ExposureAdaptationPerSec", &Self::ExposureAdaptationPerSec)
@@ -380,11 +460,13 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .AtLeast(0.1)
             .Field("GpuCullingEnabled", &Self::GpuCullingEnabled)
             .Describe("Enable GPU compute frustum culling before indirect draw")
+            .Advanced()
             .Field("OcclusionCullingEnabled", &Self::OcclusionCullingEnabled)
             .Describe(
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
+            .Advanced()
             .Field("SunShadowMapResolution", &Self::SunShadowMapResolution)
             .Describe("Sun cascaded shadow map size in texels per cascade (512..8192)")
             .Range(512.0, 8192.0)
@@ -394,12 +476,14 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "the camera, coarser far away)"
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("LocalShadowMaxLights", &Self::LocalShadowMaxLights)
             .Describe("Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)")
             .Range(0.0, 8.0)
             .Field("LocalShadowAtlasResolution", &Self::LocalShadowAtlasResolution)
             .Describe("Square local light shadow atlas size in texels (512..8192)")
             .Range(512.0, 8192.0)
+            .Advanced()
             .Field(
                 "ScreenReflection.Quality",
                 &Self::ScreenReflection,
@@ -413,11 +497,13 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("MaxDecals", &Self::MaxDecals)
             .Describe("Decals drawn per frame, the nearest to the camera first (0..4096)")
             .Range(0.0, 4096.0)
+            .Advanced()
             .Field("MeshLodDistanceScale", &Self::MeshLodDistanceScale)
             .Describe("Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)")
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")
+            .Advanced()
             .Field("TextureMaxAnisotropy", &Self::TextureMaxAnisotropy)
             .Describe("Most samples along a material texture seen at a grazing angle (1 = trilinear only)")
             .Range(1.0, 16.0)
@@ -605,28 +691,38 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .AtLeast(0.0)
         .Field("Shading.IblFlattenBlend", &Self::Shading, &render::ToonShadingParams::IblFlattenBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.MinShadowLightRatio", &Self::Shading, &render::ToonShadingParams::MinShadowLightRatio)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.LightMaxRatio", &Self::Shading, &render::ToonShadingParams::LightMaxRatio)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.RimLightFacingBlend", &Self::Shading, &render::ToonShadingParams::RimLightFacingBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectCameraPullBlend", &Self::Shading, &render::ToonShadingParams::IndirectCameraPullBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field(
             "Shading.IndirectHeadSphericalBlend",
             &Self::Shading,
             &render::ToonShadingParams::IndirectHeadSphericalBlend
         )
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMaxSaturation", &Self::Shading, &render::ToonShadingParams::IndirectMaxSaturation)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectSkinSaturation", &Self::Shading, &render::ToonShadingParams::IndirectSkinSaturation)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMinValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMinValueRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
         .LinearColor()
         .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
@@ -644,83 +740,112 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 64.0)
         .Field("Shading.RimDepthThresholdM", &Self::Shading, &render::ToonShadingParams::RimDepthThresholdM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.RimShadowSideScale", &Self::Shading, &render::ToonShadingParams::RimShadowSideScale)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.RimFresnelExponent", &Self::Shading, &render::ToonShadingParams::RimFresnelExponent)
         .Range(0.25, 16.0)
+        .Advanced()
         .Field("Shading.RimDarkStrength", &Self::Shading, &render::ToonShadingParams::RimDarkStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field(
             "Shading.LocalLightValuePreserveBlend",
             &Self::Shading,
             &render::ToonShadingParams::LocalLightValuePreserveBlend
         )
-        .Range(0.0, 1.0);
+        .Range(0.0, 1.0)
+        .Advanced();
 }
 
 void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
     using Self = ToonComponent;
     Builder.Field("Shading.FaceSdfSoftnessRatio", &Self::Shading, &render::ToonShadingParams::FaceSdfSoftnessRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FaceCenterHeightM", &Self::Shading, &render::ToonShadingParams::FaceCenterHeightM)
+        .Advanced()
         .Field("Shading.FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.FaceNoseLineStrength", &Self::Shading, &render::ToonShadingParams::FaceNoseLineStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.HairShadowEnabled", &Self::Shading, &render::ToonShadingParams::HairShadowEnabled)
         .Field("Shading.HairShadowOffsetPixels", &Self::Shading, &render::ToonShadingParams::HairShadowOffsetPixels)
         .Range(0.0, 64.0)
+        .Advanced()
         .Field("Shading.HairShadowStrength", &Self::Shading, &render::ToonShadingParams::HairShadowStrength)
         .Range(0.0, 1.0)
         .Field("Shading.HairShadowMaxDepthM", &Self::Shading, &render::ToonShadingParams::HairShadowMaxDepthM)
         .AtLeast(0.001)
+        .Advanced()
         .Field("Shading.HairSpecularStrength", &Self::Shading, &render::ToonShadingParams::HairSpecularStrength)
         .AtLeast(0.0)
         .Field("Shading.HairSpecularExponent", &Self::Shading, &render::ToonShadingParams::HairSpecularExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.HairSpecularShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSpecularShiftRatio)
+        .Advanced()
         .Field("Shading.HairSphericalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.HairSecondaryStrength", &Self::Shading, &render::ToonShadingParams::HairSecondaryStrength)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.HairSecondaryExponent", &Self::Shading, &render::ToonShadingParams::HairSecondaryExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.HairSecondaryShiftRatio", &Self::Shading, &render::ToonShadingParams::HairSecondaryShiftRatio)
+        .Advanced()
         .Field("Shading.HairViewLockBlend", &Self::Shading, &render::ToonShadingParams::HairViewLockBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.EyeParallaxDepthUv", &Self::Shading, &render::ToonShadingParams::EyeParallaxDepthUv)
         .Range(-0.25, 0.25)
+        .Advanced()
         .Field("Shading.EyeHighlightStrength", &Self::Shading, &render::ToonShadingParams::EyeHighlightStrength)
         .AtLeast(0.0)
         .Field("Shading.EyeHighlightExponent", &Self::Shading, &render::ToonShadingParams::EyeHighlightExponent)
         .AtLeast(1.0)
+        .Advanced()
         .Field("Shading.EyeAlwaysLitRatio", &Self::Shading, &render::ToonShadingParams::EyeAlwaysLitRatio)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.SeeThroughEnabled", &Self::Shading, &render::ToonShadingParams::SeeThroughEnabled)
-        .Field("Shading.SeeThroughOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughOpacity)
+        .Field("Shading.SeeThroughBrowOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughBrowOpacity)
         .Range(0.0, 1.0)
+        .Field("Shading.SeeThroughEyeOpacity", &Self::Shading, &render::ToonShadingParams::SeeThroughEyeOpacity)
+        .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.SeeThroughMaxDepthM", &Self::Shading, &render::ToonShadingParams::SeeThroughMaxDepthM)
         .Range(0.01, 2.0)
+        .Advanced()
         .Field(
             "Shading.SeeThroughHorizontalAngleDeg",
             &Self::Shading,
             &render::ToonShadingParams::SeeThroughHorizontalAngleDeg
         )
         .Range(5.0, 90.0)
+        .Advanced()
         .Field(
             "Shading.SeeThroughVerticalAngleDeg",
             &Self::Shading,
             &render::ToonShadingParams::SeeThroughVerticalAngleDeg
         )
         .Range(5.0, 90.0)
+        .Advanced()
         .Field("Shading.SpecularStrength", &Self::Shading, &render::ToonShadingParams::SpecularStrength)
         .AtLeast(0.0)
         .Field("Shading.MatCapStrength", &Self::Shading, &render::ToonShadingParams::MatCapStrength)
         .Range(0.0, 1.0)
         .Field("Shading.MatCapShadowScale", &Self::Shading, &render::ToonShadingParams::MatCapShadowScale)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.FabricSheenStrength", &Self::Shading, &render::ToonShadingParams::FabricSheenStrength)
         .Range(0.0, 2.0)
         .Field(
@@ -729,21 +854,28 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
             &render::ToonShadingParams::FabricRimDarkeningStrength
         )
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.ScreenAoStrength", &Self::Shading, &render::ToonShadingParams::ScreenAoStrength)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.OutlineEnabled", &Self::Shading, &render::ToonShadingParams::OutlineEnabled)
         .Field("Shading.OutlineWidthPixels", &Self::Shading, &render::ToonShadingParams::OutlineWidthPixels)
         .Range(0.0, 32.0)
         .Field("Shading.OutlineMaxWidthM", &Self::Shading, &render::ToonShadingParams::OutlineMaxWidthM)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.OutlineFadeStartM", &Self::Shading, &render::ToonShadingParams::OutlineFadeStartM)
         .AtLeast(0.0)
+        .Advanced()
         .Field("Shading.OutlineFadeLengthM", &Self::Shading, &render::ToonShadingParams::OutlineFadeLengthM)
         .AtLeast(0.01)
+        .Advanced()
         .Field("Shading.OutlineDepthBiasNdc", &Self::Shading, &render::ToonShadingParams::OutlineDepthBiasNdc)
         .Range(0.0, 0.05)
+        .Advanced()
         .Field("Shading.OutlineFlattenViewZBlend", &Self::Shading, &render::ToonShadingParams::OutlineFlattenViewZBlend)
         .Range(0.0, 1.0)
+        .Advanced()
         .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
         .LinearColor();
 }
@@ -787,40 +919,50 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("AutoExposureMinCompensationEv", &Self::AutoExposureMinCompensationEv)
             .Describe("Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)")
             .Range(-16.0, 0.0)
+            .Advanced()
             .Field("AutoExposureMaxCompensationEv", &Self::AutoExposureMaxCompensationEv)
             .Describe(
                 "Highest auto-exposure adjustment in stops relative to the camera's EV100, local exposure of dark "
                 "areas included (brightest; near 0 keeps dark rooms dark)"
             )
             .Range(0.0, 16.0)
+            .Advanced()
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Range(1.0, 32.0)
+            .Advanced()
             .Field("MotionBlur.Enabled", &Self::MotionBlur, &render::RenderMotionBlurSettings::Enabled)
             .Field("MotionBlur.ShutterFraction", &Self::MotionBlur, &render::RenderMotionBlurSettings::ShutterFraction)
             .Range(0.0, 1.0)
             .Field("MotionBlur.MaxRadiusPixels", &Self::MotionBlur, &render::RenderMotionBlurSettings::MaxRadiusPixels)
             .Range(1.0, 64.0)
+            .Advanced()
             .Field("MotionBlur.SampleCount", &Self::MotionBlur, &render::RenderMotionBlurSettings::SampleCount)
             .Range(2.0, 32.0)
+            .Advanced()
             .Field("Bloom.Enabled", &Self::Bloom, &render::RenderBloomSettings::Enabled)
             .Field("Bloom.ThresholdRatio", &Self::Bloom, &render::RenderBloomSettings::ThresholdRatio)
             .AtLeast(0.0)
+            .SliderRange(0.0, 4.0)
             .Field("Bloom.SoftKneeRatio", &Self::Bloom, &render::RenderBloomSettings::SoftKneeRatio)
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("Bloom.IntensityScale", &Self::Bloom, &render::RenderBloomSettings::IntensityScale)
             .Range(0.0, 4.0)
             .Field("Bloom.ScatterFraction", &Self::Bloom, &render::RenderBloomSettings::ScatterFraction)
             .Range(0.0, 1.0)
             .Field("Bloom.MipCount", &Self::Bloom, &render::RenderBloomSettings::MipCount)
             .Range(1.0, 6.0)
+            .Advanced()
             .Field("Bloom.DiffusionStrength", &Self::Bloom, &render::RenderBloomSettings::DiffusionStrength)
             .Range(0.0, 1.0)
+            .Advanced()
             .Field(
                 "Bloom.DiffusionScatterFraction",
                 &Self::Bloom,
                 &render::RenderBloomSettings::DiffusionScatterFraction
             )
             .Range(0.0, 1.0)
+            .Advanced()
             .Field("ColorGrading.Enabled", &Self::ColorGrading, &render::RenderColorGradingSettings::Enabled)
             .Field("ColorGrading.ShadowTint", &Self::ColorGrading, &render::RenderColorGradingSettings::ShadowTint)
             .LinearColor()
@@ -838,12 +980,14 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
                 &render::RenderColorGradingSettings::ShadowMidPivot
             )
             .Range(0.001, 0.499)
+            .Advanced()
             .Field(
                 "ColorGrading.MidHighlightPivot",
                 &Self::ColorGrading,
                 &render::RenderColorGradingSettings::MidHighlightPivot
             )
             .Range(0.5, 0.999)
+            .Advanced()
             .Field("ColorGrading.Saturation", &Self::ColorGrading, &render::RenderColorGradingSettings::Saturation)
             .Range(0.0, 4.0)
             .Field("ColorGrading.Contrast", &Self::ColorGrading, &render::RenderColorGradingSettings::Contrast)
@@ -854,14 +998,18 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field("Ao.Enabled", &Self::Ao, &render::RenderAmbientOcclusionSettings::Enabled)
             .Field("Ao.RadiusM", &Self::Ao, &render::RenderAmbientOcclusionSettings::RadiusM)
             .Range(0.001, 8.0)
+            .SliderRange(0.001, 3.0)
             .Field("Ao.FalloffRangeFraction", &Self::Ao, &render::RenderAmbientOcclusionSettings::FalloffRangeFraction)
             .Range(0.001, 1.0)
+            .Advanced()
             .Field("Ao.PowerExponent", &Self::Ao, &render::RenderAmbientOcclusionSettings::PowerExponent)
             .Range(0.5, 8.0)
             .Field("Ao.SliceCount", &Self::Ao, &render::RenderAmbientOcclusionSettings::SliceCount)
             .Range(1.0, 4.0)
+            .Advanced()
             .Field("Ao.StepsPerSlice", &Self::Ao, &render::RenderAmbientOcclusionSettings::StepsPerSlice)
             .Range(1.0, 8.0)
+            .Advanced()
             .Field(
                 "ScreenEffects.VignetteStrength",
                 &Self::ScreenEffects,
@@ -907,35 +1055,50 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Field("Fog.Enabled", &Self::Fog, &render::RenderVolumetricSettings::Enabled)
             .Field("Fog.DensityPerM", &Self::Fog, &render::RenderVolumetricSettings::DensityPerM)
             .Range(0.0, 10.0)
+            .SliderRange(0.0, 0.2)
             .Field("Fog.HeightDensityPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightDensityPerM)
             .Range(0.0, 10.0)
+            .SliderRange(0.0, 0.2)
             .Field("Fog.BaseHeightM", &Self::Fog, &render::RenderVolumetricSettings::BaseHeightM)
+            .SliderRange(-50.0, 50.0)
             .Field("Fog.HeightFalloffPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloffPerM)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 2.0)
             .Field("Fog.Albedo", &Self::Fog, &render::RenderVolumetricSettings::Albedo)
             .LinearColor()
             .Field("Fog.Anisotropy", &Self::Fog, &render::RenderVolumetricSettings::Anisotropy)
             .Range(-0.95, 0.95)
+            .Advanced()
             .Field("Fog.SunScatterScale", &Self::Fog, &render::RenderVolumetricSettings::SunScatterScale)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 10.0)
             .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
+            .Advanced()
             .Field("Fog.AmbientRadianceNits", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadianceNits)
+            .Advanced()
             .Field("Fog.MaxDistanceM", &Self::Fog, &render::RenderVolumetricSettings::MaxDistanceM)
             .Range(1.0, 2000.0)
+            .SliderRange(1.0, 500.0)
             .Field("Fog.FroxelTileSizePixels", &Self::Fog, &render::RenderVolumetricSettings::FroxelTileSizePixels)
             .Range(4.0, 32.0)
+            .Advanced()
             .Field("Fog.FroxelSlices", &Self::Fog, &render::RenderVolumetricSettings::FroxelSlices)
             .Range(8.0, 256.0)
+            .Advanced()
             .Field("Fog.TemporalBlend", &Self::Fog, &render::RenderVolumetricSettings::TemporalBlend)
             .Range(0.0, 0.98)
+            .Advanced()
             .Field("Fog.SpotBeamsEnabled", &Self::Fog, &render::RenderVolumetricSettings::SpotBeamsEnabled)
             .Field("Fog.BeamMaxLights", &Self::Fog, &render::RenderVolumetricSettings::BeamMaxLights)
             .Range(0.0, 64.0)
+            .Advanced()
             .Field("Fog.BeamSteps", &Self::Fog, &render::RenderVolumetricSettings::BeamSteps)
             .Range(4.0, 128.0)
+            .Advanced()
             .Field("Fog.BeamMethod", &Self::Fog, &render::RenderVolumetricSettings::BeamMethod)
             .Describe("How beams are drawn: Analytic (default) or Raymarch (quality reference)")
+            .Advanced()
             .Build();
     return Descriptor;
 }
@@ -947,96 +1110,26 @@ render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
 }
 
 core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
-    u32 Size = 0;
-    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
-    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
-    std::vector<core::Vec3> Entries;
-
-    usize Cursor = 0;
-    while (Cursor <= CubeText.size()) {
-        usize LineEnd = CubeText.find('\n', Cursor);
-        if (LineEnd == std::string_view::npos) {
-            LineEnd = CubeText.size();
-        }
-        const std::string_view Line = TrimAscii(CubeText.substr(Cursor, LineEnd - Cursor));
-        Cursor = LineEnd + 1u;
-        if (Line.empty() || Line.front() == '#') {
-            continue;
-        }
-
-        const auto StartsWith = [&Line](std::string_view Prefix) {
-            return Line.size() > Prefix.size() && Line.starts_with(Prefix);
-        };
-        if (StartsWith("TITLE")) {
-            continue;
-        }
-        if (StartsWith("LUT_1D_SIZE")) {
-            return core::Fail(core::ErrorCode::InvalidData, "1D .cube LUTs are not supported (LUT_3D_SIZE required)");
-        }
-        if (StartsWith("LUT_3D_SIZE")) {
-            f32 Parsed = 0.0f;
-            if (ParseFloats(TrimAscii(Line.substr(11)), &Parsed, 1u) != 1u || Parsed < 2.0f || Parsed > 64.0f ||
-                Parsed != std::floor(Parsed)) {
-                return core::Fail(core::ErrorCode::InvalidData, "LUT_3D_SIZE must be an integer within [2, 64]");
-            }
-            Size = static_cast<u32>(Parsed);
-            Entries.reserve(static_cast<usize>(Size) * Size * Size);
-            continue;
-        }
-        if (StartsWith("DOMAIN_MIN") || StartsWith("DOMAIN_MAX")) {
-            std::array<f32, 3> Values{};
-            if (ParseFloats(TrimAscii(Line.substr(10)), Values.data(), 3u) != 3u) {
-                return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MIN / DOMAIN_MAX require three numbers");
-            }
-            (StartsWith("DOMAIN_MIN") ? DomainMin : DomainMax) = core::Vec3{Values[0], Values[1], Values[2]};
-            continue;
-        }
-        if ((Line.front() >= 'A' && Line.front() <= 'Z') || (Line.front() >= 'a' && Line.front() <= 'z')) {
-            continue;
-        }
-
-        std::array<f32, 3> Rgb{};
-        if (ParseFloats(Line, Rgb.data(), 3u) != 3u) {
-            return core::Fail(core::ErrorCode::InvalidData, "malformed .cube LUT data row (expected three numbers)");
-        }
-        Entries.emplace_back(Rgb[0], Rgb[1], Rgb[2]);
+    const core::Result<CubeLut> Lut = ParseCubeLut(CubeText);
+    if (!Lut) {
+        return core::Fail(Lut.error());
     }
-
-    if (Size < 2u) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing LUT_3D_SIZE");
-    }
-    const usize Expected = static_cast<usize>(Size) * Size * Size;
-    if (Entries.size() != Expected) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(".cube LUT has {} rows, expected {}", Entries.size(), Expected)
-        );
-    }
-    const core::Vec3 Range = DomainMax - DomainMin;
-    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
-        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
-    }
-
-    CubeLutStrip Lut{.Size = Size};
-    std::vector<u8>& OutStripRgba8 = Lut.StripRgba8;
-    OutStripRgba8.assign(Expected * 4ULL, 255u);
-    const auto ToByte = [](f32 Value) {
-        return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
-    };
-    for (u32 B = 0; B < Size; ++B) {
-        for (u32 G = 0; G < Size; ++G) {
-            for (u32 Rr = 0; Rr < Size; ++Rr) {
-                const core::Vec3 Normalized =
-                    (Entries[(static_cast<usize>(B) * Size + G) * Size + Rr] - DomainMin) / Range;
-                const usize Px = static_cast<usize>(B) * Size + Rr;
-                const usize Base = (static_cast<usize>(G) * Size * Size + Px) * 4ULL;
-                OutStripRgba8[Base + 0] = ToByte(Normalized.x);
-                OutStripRgba8[Base + 1] = ToByte(Normalized.y);
-                OutStripRgba8[Base + 2] = ToByte(Normalized.z);
+    // The blue slices stand side by side: each is Size x Size pixels, red to the right and green down.
+    const usize Size = Lut->Size;
+    CubeLutStrip Strip{.Size = Lut->Size};
+    Strip.StripRgba8.reserve(Size * Size * Size * 4u);
+    for (usize Green = 0; Green < Size; ++Green) {
+        for (usize Blue = 0; Blue < Size; ++Blue) {
+            for (usize Red = 0; Red < Size; ++Red) {
+                const core::Vec3& Color = Lut->Colors[((Blue * Size) + Green) * Size + Red];
+                const core::Vec3 Normalized = (Color - Lut->DomainMin) / (Lut->DomainMax - Lut->DomainMin);
+                for (const f32 Channel : {Normalized.x, Normalized.y, Normalized.z, 1.0f}) {
+                    Strip.StripRgba8.push_back(static_cast<u8>(std::lround(std::clamp(Channel, 0.0f, 1.0f) * 255.0f)));
+                }
             }
         }
     }
-    return Lut;
+    return Strip;
 }
 
 void RenderLookLutCache::Resolve(

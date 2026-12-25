@@ -125,7 +125,9 @@ class CleanBuildTest(unittest.TestCase):
             trees = os.path.join(base, "repo.worktrees")
             git(base, "init", "-q", "--bare", "-b", "main", origin)
             git(base, "clone", "-q", origin, repo)
-            write(os.path.join(repo, ".gitignore"), "build/\nscratch/\ncontent/local\n")
+            write(
+                os.path.join(repo, ".gitignore"), "build/\nscratch/\ndownloads/\ncontent/local\ngames/*/content/local\n"
+            )
             git(repo, "add", ".")
             git(repo, "commit", "-q", "-m", "base")
             git(repo, "push", "-q", "-u", "origin", "main")
@@ -161,6 +163,16 @@ class CleanBuildTest(unittest.TestCase):
             git(experiment, "commit", "-q", "-m", "idea")
             dirty = add_tree("dirty", "-b", "dirty-work")
             write(os.path.join(dirty, "unsaved.txt"))
+            local_files = {}
+            for name, file in (
+                ("local-scene", "content/local/scenes/mine.scene.json"),
+                ("game-scene", "games/pong/content/local/mine.scene.json"),
+                ("download", "downloads/walk.fbx"),
+            ):
+                local_files[name] = os.path.join(add_tree(name, "-b", name), *file.split("/"))
+                write(local_files[name])
+                git(os.path.join(trees, name), "push", "-q", "-u", "origin", name)
+            write(os.path.join(merged, "scratch", "capture.png"))
             detached = add_tree("detached", "--detach")
             write(os.path.join(repo, "scratch", "measure.py"), age_sec=OLD_SEC)
             write(os.path.join(repo, "build", "old-preset", "CMakeCache.txt"), age_sec=OLD_SEC)
@@ -193,6 +205,10 @@ class CleanBuildTest(unittest.TestCase):
             self.assertIn(f"Kept worktree {follow_up}: follow-up-work has 1 commits", output.getvalue())
             for path in (experiment, dirty, detached, fresh, follow_up):
                 self.assertTrue(os.path.isdir(path), path)
+            for name, file in local_files.items():
+                self.assertTrue(os.path.isfile(file), file)
+                kept = f"Kept worktree {os.path.join(trees, name)}: {os.path.relpath(file, os.path.join(trees, name))}"
+                self.assertIn(kept, output.getvalue())
             branches = subprocess.run(
                 ["git", "branch", "--format=%(refname:short)"], cwd=repo, capture_output=True, text=True
             ).stdout.split()

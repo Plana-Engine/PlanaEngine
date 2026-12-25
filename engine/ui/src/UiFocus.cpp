@@ -3,6 +3,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -285,8 +286,7 @@ void ScrollBy(FocusWorld& World, world::EntityId Entity, f32 Pixels) {
     if (Scroll == nullptr || Placed == nullptr) {
         return;
     }
-    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
-    const f32 Reach = std::max(Placed->ContentSizePixels.y - Visible, 0.0f) / PixelsPerUnit(World);
+    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerUnit(World);
     Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
 }
 
@@ -331,11 +331,12 @@ bool ScrollByWheel(
 }
 
 f32 PixelsToShow(const NodeRuntimeComponent& Item, const NodeRuntimeComponent& View) {
-    const f32 ViewTop = View.PositionPixels.y + View.BorderPixels.y;
-    const f32 ViewBottom = View.PositionPixels.y + View.SizePixels.y - View.BorderPixels.w;
+    const NodeArea Shown = View.InsideBorder();
+    const f32 ViewTop = Shown.MinPixels.y;
+    const f32 ViewBottom = Shown.MaxPixels().y;
     const f32 ItemTop = Item.PositionPixels.y;
     const f32 ItemBottom = ItemTop + Item.SizePixels.y;
-    if (ItemTop < ViewTop || ItemBottom - ItemTop > ViewBottom - ViewTop) {
+    if (ItemTop < ViewTop || Item.SizePixels.y > Shown.SizePixels.y) {
         return ItemTop - ViewTop;
     }
     return std::max(ItemBottom - ViewBottom, 0.0f);
@@ -476,8 +477,7 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
             const core::Vec2 Position = Placed.PositionPixels;
-            const bool Earlier =
-                Position.y < FirstPosition.y || (Position.y == FirstPosition.y && Position.x < FirstPosition.x);
+            const bool Earlier = std::tie(Position.y, Position.x) < std::tie(FirstPosition.y, FirstPosition.x);
             if (CanFocus(World, Targets, Entity) && (!First.IsValid() || Earlier)) {
                 First = Entity;
                 FirstPosition = Position;
@@ -992,6 +992,8 @@ void FocusSystem(FocusWorld& World) {
     }
     Navigate(World, Targets, Input, Focus, Use);
     WriteInteractions(World, Held, Pointed);
+    Use.PointerOverUi = Use.PointerUsed || Held.IsValid() || Pointed.IsValid() || !Targets.OpenPopupChain.empty() ||
+        Targets.Menu != nullptr;
 }
 
 using ButtonLookWorld = world::SystemWorld<
@@ -1011,7 +1013,7 @@ using ButtonLookWorld = world::SystemWorld<
         TextInputComponent,
         TextInputRuntimeComponent,
         UiListRuntimeComponent>,
-    world::Writes<PanelComponent, TextComponent>>;
+    world::Writes<PanelComponent, TextComponent, TextRuntimeComponent>>;
 
 bool LooksPressed(ButtonLookWorld& World, world::EntityId Entity) {
     if (const auto* Menu = World.TryGet<MenuRuntimeComponent>(Entity); Menu != nullptr && Menu->Open) {
@@ -1110,16 +1112,21 @@ void ButtonLookSystem(ButtonLookWorld& World) {
         }
     });
     const std::unordered_map<u64, const TextComponent*> ChosenText = FindChosenOptionTexts(World);
-    World.Each<TextComponent, world::ChildOfComponent>(
-        [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
-            const world::EntityId ParentEntity = World.Resolve(Parent.Parent);
+    World.Each<TextComponent, TextRuntimeComponent>(
+        [&](world::EntityId Entity, TextComponent& Text, TextRuntimeComponent& Shown) {
+            Shown.Style = Text.Style;
+            const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+            const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+            if (!ParentEntity.IsValid()) {
+                return;
+            }
             const auto* Button = World.TryGet<ButtonComponent>(ParentEntity);
             const UiButtonStyle* Style = Button != nullptr ? Styles.FindButton(Button->Style) : nullptr;
-            if (Style != nullptr) {
-                Text.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
+            if (Text.Style.IsEmpty() && Style != nullptr) {
+                Shown.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
             }
             if (const core::StringId Placeholder = PlaceholderStyle(World, ParentEntity); !Placeholder.IsEmpty()) {
-                Text.Style = Placeholder;
+                Shown.Style = Placeholder;
             }
             if (const auto Chosen = ChosenText.find(ParentEntity.Pack64());
                 Chosen != ChosenText.end() && (Text.Key != Chosen->second->Key || Text.Args != Chosen->second->Args)) {
@@ -1137,7 +1144,8 @@ core::Result<void> AddFocusSystems(UiScheduler& Systems) {
         world::MakeSystem<UiStage>({.Name = "ui.focus", .Stage = UiStage::Focus}, &FocusSystem, UiWrite),
         world::MakeSystem<UiStage>(
             {.Name = "ui.button_look", .Stage = UiStage::Prepare, .After = {"ui.bind"}, .Before = {"ui.text_resolve"}},
-            &ButtonLookSystem
+            &ButtonLookSystem,
+            UiWrite
         ),
     });
 }

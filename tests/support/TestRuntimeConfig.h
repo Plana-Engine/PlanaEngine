@@ -40,4 +40,10 @@ namespace plana::test {
     return Config;
 }
 
+// Config with game:// naming the tests' own content (tests/content/).
+[[nodiscard]] inline runtime::RuntimeConfig InTestGame(runtime::RuntimeConfig Config) {
+    Config.GameContentRootDirectory = GetTestGameContentDirectory().string();
+    return Config;
+}
+
 }  // namespace plana::test

@@ -1,0 +1,159 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "mora",
+  "entities": [
+    {
+      "name": "Mora",
+      "components": {
+        "Animator": {},
+        "Expression": {},
+        "Transform": {},
+        "AnimationGraphPlayer": {
+          "graph": "game://animation_graphs/hero_mora.animgraph.json"
+        },
+        "Hero": {
+          "name": "mora",
+          "element": "moon",
+          "experience": 0.42,
+          "gear": "ember_lantern",
+          "level": 63,
+          "max_level": 80,
+          "order": 0,
+          "path": "guard",
+          "skill_points": 3,
+          "stars": 5,
+          "lines": [
+            {
+              "name": "hello",
+              "read_sec": 4.0,
+              "relaxed": 0.5
+            },
+            {
+              "name": "stars",
+              "read_sec": 4.6,
+              "relaxed": 0.7,
+              "sad": 0.25
+            },
+            {
+              "name": "thanks",
+              "happy": 0.1,
+              "read_sec": 3.6,
+              "relaxed": 0.75
+            },
+            {
+              "name": "battle",
+              "read_sec": 4.0,
+              "sad": 0.1,
+              "surprised": 0.45
+            }
+          ],
+          "skills": [
+            {
+              "name": "mora_moonlight",
+              "icon": "moonlight",
+              "level": 3,
+              "max_level": 3,
+              "place": [280.0, 690.0]
+            },
+            {
+              "name": "mora_longnight",
+              "after": "mora_moonlight",
+              "icon": "shield",
+              "level": 2,
+              "max_level": 3,
+              "place": [150.0, 560.0]
+            },
+            {
+              "name": "mora_veil",
+              "after": "mora_moonlight",
+              "icon": "fog",
+              "level": 1,
+              "max_level": 3,
+              "place": [410.0, 560.0]
+            },
+            {
+              "name": "mora_vigil",
+              "after": "mora_longnight",
+              "icon": "eye",
+              "level": 1,
+              "max_level": 1,
+              "place": [80.0, 400.0]
+            },
+            {
+              "name": "mora_triple",
+              "after": "mora_moonlight",
+              "icon": "star4",
+              "max_level": 3,
+              "place": [280.0, 430.0]
+            },
+            {
+              "name": "mora_stance",
+              "after": "mora_veil",
+              "icon": "stance",
+              "max_level": 1,
+              "place": [480.0, 400.0]
+            },
+            {
+              "name": "mora_undying",
+              "after": "mora_triple",
+              "icon": "flame",
+              "max_level": 3,
+              "place": [280.0, 240.0]
+            },
+            {
+              "name": "mora_dawn",
+              "after": "mora_undying",
+              "icon": "sunrise",
+              "max_level": 1,
+              "place": [280.0, 80.0]
+            }
+          ],
+          "stats": [
+            {
+              "name": "health",
+              "base": 1240.0,
+              "per_level": 32.0
+            },
+            {
+              "name": "mastery",
+              "base": 82.0,
+              "per_level": 2.4
+            },
+            {
+              "name": "defense",
+              "base": 96.0,
+              "per_level": 2.1
+            },
+            {
+              "name": "speed",
+              "base": 101.0
+            },
+            {
+              "name": "attack",
+              "base": 540.0,
+              "per_level": 9.0
+            }
+          ]
+        },
+        "HeroFace": {
+          "smile": 0.2,
+          "yaw": 172.0
+        },
+        "HeroGreeting": {
+          "state_name": "Greeting"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/avatar_mora/avatar_mora"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "game://models/avatar_mora/avatar_mora/avatar",
+          "skeleton_asset_path": "game://models/avatar_mora/avatar_mora/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 0.8
+        }
+      }
+    }
+  ]
+}

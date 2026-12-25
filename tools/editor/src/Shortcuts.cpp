@@ -157,27 +157,31 @@ bool ChordRepeat::Fires(const platform::InputFrame& Input, KeyChord Chord, f64 D
     return Repeats(HeldSec) > Before;
 }
 
-std::string ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) {
+std::string_view ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) {
     if (!Chord.IsBound()) {
-        return Shortcut.Required ? "It always needs a key: without one there is no way back" : "";
+        return Shortcut.Required ? "editor.preferences.key_required" : "";
     }
     if (Chord == KeyChord{.Key = platform::KeyCode::Escape}) {
-        return "Escape closes windows and cancels; add Ctrl, Shift or Alt";
+        return "editor.preferences.key_escape";
     }
     if (Shortcut.InTextInput && IsPlainChord(Chord)) {
-        return "It also works while you type, so it needs Ctrl, Alt or a function key";
+        return "editor.preferences.key_typing";
     }
     if (Shortcut.WhileGameHasInput && !Chord.Ctrl && !Chord.Shift && !Chord.Alt) {
-        return "It also works while the game plays, where single keys are the game's; add Ctrl, Shift or Alt";
+        return "editor.preferences.key_in_game";
     }
     return {};
 }
 
-std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action) {
+std::string DescribeActionKeys(
+    const platform::InputBindingsParams& Inputs,
+    core::StringId ContextName,
+    core::StringId Action
+) {
     // The first key of each binding, the one a keyboard player presses; the recording calls the move vector "move",
-    // whose keys are the active context's move binding.
+    // whose keys are the context's move binding.
     if (Action == "move"_id) {
-        const platform::InputContextBindings* Active = Inputs.FindContext(Inputs.ActiveContext);
+        const platform::InputContextBindings* Active = Inputs.FindContext(ContextName);
         if (Active == nullptr || !Active->Move.has_value()) {
             return {};
         }
@@ -191,7 +195,7 @@ std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core
         }
         return Text;
     }
-    const std::vector<platform::KeyCode> Keys = Inputs.ListActionKeys(Action);
+    const std::vector<platform::KeyCode> Keys = Inputs.ListActionKeys(ContextName, Action);
     return Keys.empty() ? std::string() : std::string(core::EnumName(Keys.front()));
 }
 

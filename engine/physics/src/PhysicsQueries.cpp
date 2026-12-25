@@ -27,7 +27,7 @@ NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
     core::DVec3 Lowest{std::numeric_limits<f64>::max()};
     core::DVec3 Highest{std::numeric_limits<f64>::lowest()};
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
-        if (!IsNavigationGeometry(Record)) {
+        if (!IsNavigationGeometry(Record) || !IsBodyEntityAlive(Sim.Synced, Entity)) {
             continue;
         }
         const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
@@ -147,7 +147,7 @@ RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
     }
     const JoltSimulationState& Sim = *Impl->Sim;
     const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Query.Filter);
     JPH::RayCastResult Result{};
     if (!Sim.JoltSystem.GetNarrowPhaseQuery()
              .CastRay(*Ray, Result, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter)) {
@@ -163,7 +163,7 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) cons
     }
     const JoltSimulationState& Sim = *Impl->Sim;
     const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Query.Filter);
     JPH::RayCastSettings RaySettings{};
     RaySettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
@@ -211,7 +211,7 @@ void CastShape(
     CastSettings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
     CastSettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter);
     Sim.JoltSystem.GetNarrowPhaseQuery()
         .CastShape(Cast, CastSettings, Start, Collector, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter);
 }
@@ -298,7 +298,7 @@ void CastShape(
     const JoltSimulationState& Sim = *State.Sim;
     const JPH::RVec3 BaseOffset = ToJoltRVec3(BasePosition);
     const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter);
     Sim.JoltSystem.GetNarrowPhaseQuery().CollideShape(
         &ProbeShape,
         JPH::Vec3::sReplicate(1.0f),
@@ -465,6 +465,48 @@ std::vector<OverlapHit> PhysicsWorld::OverlapCapsule(const CapsuleOverlapQuery& 
     const JPH::RMat44 ShapeTransform =
         JPH::RMat44::sRotationTranslation(ToJoltQuat(Query.Rotation), ToJoltRVec3(Query.Center));
     return OverlapShapeAll(*Impl, ProbeShape, ShapeTransform, Query.Center, Query.Filter);
+}
+
+std::optional<core::WorldPosition64> PhysicsWorld::FindClosestPoint(
+    world::EntityId Entity,
+    const core::WorldPosition64& From
+) const {
+    if (!IsInitialized() || !IsFiniteWorldPosition(From)) {
+        return std::nullopt;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const auto Record = Sim.BodiesByEntity.find(Entity);
+    if (Record == Sim.BodiesByEntity.end()) {
+        return std::nullopt;
+    }
+    const JPH::TransformedShape Shape = Sim.JoltSystem.GetBodyInterface().GetTransformedShape(Record->second.BodyId);
+    const JPH::RVec3 Base = ToJoltRVec3(From);
+    JPH::AABox Bounds = Shape.GetWorldSpaceBounds();
+    Bounds.Translate(-Base);
+    const JPH::Vec3 ToFarthestCorner = JPH::Vec3::sMax(Bounds.mMin.Abs(), Bounds.mMax.Abs());
+
+    constexpr f32 ProbeRadiusM = 0.01f;
+    const JPH::SphereShape Probe = MakeSphereProbe(ProbeRadiusM);
+    JPH::CollideShapeSettings Settings;
+    Settings.mMaxSeparationDistance = ToFarthestCorner.Length();
+    Settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
+    JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> Closest;
+    Shape.CollideShape(
+        &Probe,
+        JPH::Vec3::sOne(),
+        JPH::RMat44::sTranslation(Base),
+        Settings,
+        Base,
+        Closest,
+        JPH::ShapeFilter{}
+    );
+    if (!Closest.HadHit()) {
+        return std::nullopt;
+    }
+    if (Closest.mHit.mPenetrationDepth >= ProbeRadiusM) {
+        return From;
+    }
+    return From.Translated(core::DVec3{FromJoltVec3(Closest.mHit.mContactPointOn2)});
 }
 
 }  // namespace plana::physics

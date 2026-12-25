@@ -447,6 +447,23 @@ TEST_CASE("Dragging a drag source onto a drop target asks for the target's actio
     CHECK(Test.Release({1251.0f, 121.0f}).Actions == Actions{{.Action = "editor.pick"_id}});
 }
 
+TEST_CASE("A dragged node follows the pointer and goes back when it is let go", "[ui][drag]") {
+    EditorScreenWorld Test;
+    const auto DrawnAt = [&Test] {
+        const world::World& World = Test.Ui.GetWorld();
+        return World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("asset")).DrawCenterPixels;
+    };
+    Test.Update();
+    const core::Vec2 Home = DrawnAt();
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1300.0f, 700.0f}, true);
+    Test.Update();
+    CHECK(DrawnAt() == Home + core::Vec2{50.0f, 580.0f});
+    CHECK(Test.Release({1300.0f, 300.0f}).Actions.empty());
+    Test.Update();
+    CHECK(DrawnAt() == Home);
+}
+
 TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitter][drag]") {
     EditorScreenWorld Test;
     const auto Loads = [&](std::string_view Old, std::string_view New) {

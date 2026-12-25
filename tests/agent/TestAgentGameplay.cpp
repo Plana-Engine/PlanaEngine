@@ -26,7 +26,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config =
-        plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        plana::test::MakeHeadlessConfig("plana-agent-tuning", "game://scenes/humanoid_showcase.scene.json");
     plana::test::UsePlayerInputGame(Config);
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);
@@ -86,7 +86,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     }
     for (const core::Json& AcceptedParams : {
              core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
-             core::Json{{"domain", "input_bindings"}, {"patch", {{"active_context", "Default"}}}},
+             core::Json{{"domain", "input_bindings"}, {"patch", {{"gamepad", {{"radial_deadzone", 0.15f}}}}}},
          }) {
         const core::Json Accepted = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},

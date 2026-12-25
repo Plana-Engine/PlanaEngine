@@ -31,13 +31,13 @@ TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json"));
     CHECK_THAT(
         plana::test::FailureMessage(
-            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/editor/shell.ui.json")
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://editor/ui/shell.ui.json")
         ),
         ContainsSubstring("Editor UI")
     );
     CHECK_THAT(
         plana::test::FailureMessage(
-            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/editor/tool.ui.json")
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://editor/ui/tool.ui.json")
         ),
         ContainsSubstring("Editor UI")
     );
@@ -106,4 +106,9 @@ TEST_CASE("A content file reads its paths only in the form of their kind", "[cor
     core::JsonObjectReader ListReader(BadList, "graph.animgraph.json");
     ListReader.Read("clips", Clips);
     CHECK_THAT(test::FailureMessage(ListReader.Finish()), ContainsSubstring("is not an animation clip path"));
+}
+
+TEST_CASE("A path put together at run time names the game's own content", "[core][asset_path]") {
+    const std::string Card = "ace";
+    CHECK(core::TexturePath::InGame("ui/cards/" + Card) == core::TexturePath("game://ui/cards/ace"));
 }

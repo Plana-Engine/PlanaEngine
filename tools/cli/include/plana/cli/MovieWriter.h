@@ -2,7 +2,6 @@
 
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -60,7 +59,7 @@ private:
     std::filesystem::path Directory;
     u64 LastFrameSeen = 0;
     u64 FramesWritten = 0;
-    u64 FramesDropped = 0;
+    u64 FramesNotRecorded = 0;
     u64 AudioFramesTaken = 0;
     u64 WrittenAudioFrames = 0;
     u64 AudioLagFrames = 0;
@@ -81,12 +80,5 @@ private:
 );
 
 [[nodiscard]] core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory);
-
-[[nodiscard]] core::Result<void> WriteWavPcm16(
-    const std::filesystem::path& FilePath,
-    std::span<const f32> InterleavedSamples,
-    u32 Channels,
-    u32 SampleRate
-);
 
 }  // namespace plana::cli

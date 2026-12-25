@@ -15,36 +15,13 @@ namespace plana::platform {
 
 namespace {
 
-struct FileMetadata {
-    std::filesystem::file_time_type WriteTime{};
-    u64 SizeBytes = 0;
-
-    [[nodiscard]] bool operator==(const FileMetadata&) const = default;
-};
-
 struct WatchedFile {
     std::string LogicalPath;
     std::filesystem::path PhysicalPath;
-    FileMetadata LastMetadata;
+    FileStamp LastStamp;
     u64 LastContentHash = 0;
     u64 Revision = 0;
 };
-
-[[nodiscard]] std::optional<FileMetadata> ReadMetadata(const std::filesystem::path& Path) {
-    std::error_code Ec;
-    if (!std::filesystem::is_regular_file(Path, Ec)) {
-        return std::nullopt;
-    }
-    const auto WriteTime = std::filesystem::last_write_time(Path, Ec);
-    if (Ec) {
-        return std::nullopt;
-    }
-    const std::uintmax_t SizeBytes = std::filesystem::file_size(Path, Ec);
-    if (Ec) {
-        return std::nullopt;
-    }
-    return FileMetadata{.WriteTime = WriteTime, .SizeBytes = SizeBytes};
-}
 
 [[nodiscard]] u64 HashContent(std::span<const u8> Content) {
     return core::HashString64(core::AsText(Content));
@@ -67,10 +44,10 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
         return core::Fail(core::ErrorCode::Internal, "a watched file needs a logical and a physical path");
     }
 
-    // The metadata is read first: a write that comes in between then still shows up as a change.
+    // The stamp is read first: a write that comes in between then still shows up as a change.
     const std::filesystem::path Target = Utf8ToPath(PhysicalPath);
-    const std::optional<FileMetadata> Metadata = ReadMetadata(Target);
-    if (!Metadata) {
+    const std::optional<FileStamp> Stamp = ReadFileStamp(Target);
+    if (!Stamp) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
     }
     const core::Result<std::vector<u8>> Content = ReadFileBytes(Target);
@@ -83,9 +60,13 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
         Watched = Impl->Files.insert(Watched, WatchedFile{.LogicalPath = std::string(LogicalPath)});
     }
     Watched->PhysicalPath = Target;
-    Watched->LastMetadata = *Metadata;
+    Watched->LastStamp = *Stamp;
     Watched->LastContentHash = HashContent(*Content);
     return {};
+}
+
+bool FileWatcher::IsWatching(std::string_view LogicalPath) const {
+    return std::ranges::contains(Impl->Files, LogicalPath, &WatchedFile::LogicalPath);
 }
 
 void FileWatcher::UnwatchFile(std::string_view LogicalPath) {
@@ -105,11 +86,11 @@ usize FileWatcher::GetWatchedCount() const noexcept {
 std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     std::vector<WatchedFileEvent> Events;
     for (WatchedFile& File : Impl->Files) {
-        const std::optional<FileMetadata> Metadata = ReadMetadata(File.PhysicalPath);
-        if (!Metadata || (*Metadata == File.LastMetadata && !ForceContentRead)) {
+        const std::optional<FileStamp> Stamp = ReadFileStamp(File.PhysicalPath);
+        if (!Stamp || (*Stamp == File.LastStamp && !ForceContentRead)) {
             continue;
         }
-        const bool WriterHasOnlyTruncatedIt = Metadata->SizeBytes == 0 && File.LastMetadata.SizeBytes > 0;
+        const bool WriterHasOnlyTruncatedIt = Stamp->SizeBytes == 0 && File.LastStamp.SizeBytes > 0;
         if (WriterHasOnlyTruncatedIt) {
             continue;
         }
@@ -120,7 +101,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
         }
 
         const u64 NewHash = HashContent(*Content);
-        File.LastMetadata = *Metadata;
+        File.LastStamp = *Stamp;
         if (NewHash == File.LastContentHash) {
             continue;
         }
@@ -134,7 +115,6 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
                 .LogicalPath = File.LogicalPath,
                 .PhysicalPath = PathToUtf8(File.PhysicalPath),
                 .Content = std::string(core::AsText(*Content)),
-                .ContentHash = NewHash,
                 .Revision = File.Revision,
             }
         );
@@ -149,7 +129,7 @@ core::Json FileWatcher::Inspect() const {
         FilesJson.PushBack({
             {"logical_path", File.LogicalPath},
             {"physical_path", PathToUtf8(File.PhysicalPath)},
-            {"size_bytes", File.LastMetadata.SizeBytes},
+            {"size_bytes", File.LastStamp.SizeBytes},
             {"content_hash", File.LastContentHash},
             {"revision", File.Revision},
         });

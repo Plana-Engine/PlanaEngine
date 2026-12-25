@@ -12,6 +12,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::runtime {
 
@@ -25,6 +26,44 @@ namespace {
     return core::Vec2{WithoutNegativeZero(Value.x), WithoutNegativeZero(Value.y)};
 }
 
+[[nodiscard]] f64 WithoutNegativeZero(f64 Value) noexcept {
+    return Value == 0.0 ? 0.0 : Value;
+}
+
+[[nodiscard]] platform::PointerState WithoutNegativeZero(const platform::PointerState& Value) noexcept {
+    return platform::PointerState{
+        .Pixels = WithoutNegativeZero(Value.Pixels),
+        .RayOrigin =
+            {WithoutNegativeZero(Value.RayOrigin.X),
+             WithoutNegativeZero(Value.RayOrigin.Y),
+             WithoutNegativeZero(Value.RayOrigin.Z)},
+        .RayDirection =
+            {WithoutNegativeZero(Value.RayDirection.x),
+             WithoutNegativeZero(Value.RayDirection.y),
+             WithoutNegativeZero(Value.RayDirection.z)},
+        .OverUi = Value.OverUi,
+    };
+}
+
+[[nodiscard]] std::vector<core::StringId> ListTrueNames(const platform::InputNameMap<bool>& Actions) {
+    std::vector<core::StringId> Names;
+    for (const auto& [Name, On] : Actions) {
+        if (On) {
+            Names.push_back(Name);
+        }
+    }
+    std::ranges::sort(Names);
+    return Names;
+}
+
+[[nodiscard]] platform::InputNameMap<bool> MakeTrueNames(const std::vector<core::StringId>& Names) {
+    platform::InputNameMap<bool> Actions;
+    for (const core::StringId Name : Names) {
+        Actions[Name] = true;
+    }
+    return Actions;
+}
+
 }  // namespace
 
 void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) noexcept {
@@ -33,12 +72,16 @@ void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) n
     for (auto& [Name, Value] : Actions.Axes) {
         Value = WithoutNegativeZero(Value);
     }
+    if (Actions.Pointer.has_value()) {
+        Actions.Pointer = WithoutNegativeZero(*Actions.Pointer);
+    }
 }
 
-void InputTickLog::Reset(u64 MaxTicks) {
+void InputTickLog::Reset(u64 MaxMovingTicks) {
     Runs.clear();
     TickCount = 0;
-    MaxTickCount = MaxTicks;
+    MovingTickCount = 0;
+    MaxMovingTickCount = MaxMovingTicks;
 }
 
 InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
@@ -48,22 +91,17 @@ InputTickLog::TickInput InputTickLog::MakeTickInput(const platform::ResolvedInpu
         .LookDelta = WithoutNegativeZero(Actions.LookDelta),
         .Context = Actions.ActiveContext,
         .UiOverlayActive = Actions.UiOverlayActive,
+        .WindowFocused = Actions.WindowFocused,
+        .Down = ListTrueNames(Actions.ActionDown),
+        .Pressed = ListTrueNames(Actions.ActionPressed),
+        .Released = ListTrueNames(Actions.ActionReleased),
     };
-    for (const auto& [Name, Down] : Actions.ActionDown) {
-        if (Down) {
-            Input.Down.push_back(Name);
-        }
-    }
-    for (const auto& [Name, Pressed] : Actions.ActionPressed) {
-        if (Pressed) {
-            Input.Pressed.push_back(Name);
-        }
+    if (Actions.Pointer.has_value()) {
+        Input.Pointer = WithoutNegativeZero(*Actions.Pointer);
     }
     for (const auto& [Name, Value] : Actions.Axes) {
         Input.Axes.emplace_back(Name, WithoutNegativeZero(Value));
     }
-    std::ranges::sort(Input.Down);
-    std::ranges::sort(Input.Pressed);
     std::ranges::sort(Input.Axes);
     return Input;
 }
@@ -78,20 +116,22 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
     }
     ++Runs.back().Count;
     ++TickCount;
+    MovingTickCount += SimDeltaSec > 0.0 ? 1u : 0u;
     return true;
 }
 
 void InputTickLog::KeepFirst(u64 Ticks) {
-    if (Ticks >= TickCount) {
-        return;
-    }
-    while (!Runs.empty() && Runs.back().FirstTick >= Ticks) {
-        Runs.pop_back();
-    }
+    TickCount = std::min(TickCount, Ticks);
+    std::erase_if(Runs, [this](const Run& Source) {
+        return Source.FirstTick >= TickCount;
+    });
     if (!Runs.empty()) {
-        Runs.back().Count = Ticks - Runs.back().FirstTick;
+        Runs.back().Count = TickCount - Runs.back().FirstTick;
     }
-    TickCount = Ticks;
+    MovingTickCount = 0;
+    for (const Run& Kept : Runs) {
+        MovingTickCount += Kept.Input.SimDeltaSec > 0.0 ? Kept.Count : 0u;
+    }
 }
 
 void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const {
@@ -102,17 +142,14 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
     OutSimDeltaSec = Input.SimDeltaSec;
     OutActions.ActiveContext = Input.Context;
     OutActions.UiOverlayActive = Input.UiOverlayActive;
+    OutActions.WindowFocused = Input.WindowFocused;
     OutActions.MoveVector = Input.MoveVector;
     OutActions.LookDelta = Input.LookDelta;
-    OutActions.ActionDown.clear();
-    OutActions.ActionPressed.clear();
+    OutActions.ActionDown = MakeTrueNames(Input.Down);
+    OutActions.ActionPressed = MakeTrueNames(Input.Pressed);
+    OutActions.ActionReleased = MakeTrueNames(Input.Released);
+    OutActions.Pointer = Input.Pointer;
     OutActions.Axes.clear();
-    for (const core::StringId Action : Input.Down) {
-        OutActions.ActionDown[Action] = true;
-    }
-    for (const core::StringId Action : Input.Pressed) {
-        OutActions.ActionPressed[Action] = true;
-    }
     for (const auto& [Axis, Value] : Input.Axes) {
         OutActions.Axes[Axis] = Value;
     }
@@ -179,6 +216,46 @@ std::vector<InputActionSpan> InputTickLog::ListActionSpans() const {
     return Spans;
 }
 
+namespace {
+
+[[nodiscard]] core::Json PointerToJson(const platform::PointerState& Pointer) {
+    core::Json Json{
+        {"pixels", core::FieldCodec<core::Vec2>::ToJson(Pointer.Pixels)},
+        {"ray_origin", core::FieldCodec<core::WorldPosition64>::ToJson(Pointer.RayOrigin)},
+        {"ray_direction", core::FieldCodec<core::Vec3>::ToJson(Pointer.RayDirection)},
+    };
+    if (Pointer.OverUi) {
+        Json["over_ui"] = true;
+    }
+    return Json;
+}
+
+void ReadActionNames(core::JsonObjectReader& Reader, std::string_view Key, platform::InputNameMap<bool>& OutActions) {
+    std::vector<std::string> Names;
+    Reader.Read(Key, Names);
+    for (const std::string& Name : Names) {
+        OutActions[core::StringId::FromText(Name)] = true;
+    }
+}
+
+[[nodiscard]] platform::PointerState ReadPointer(core::JsonObjectReader& Reader) {
+    platform::PointerState Pointer;
+    core::Json RayOrigin;
+    Reader.ReadRequired("pixels", Pointer.Pixels);
+    Reader.ReadRequired("ray_origin", RayOrigin);
+    Reader.ReadRequired("ray_direction", Pointer.RayDirection);
+    Reader.Read("over_ui", Pointer.OverUi);
+    if (const core::Result<core::WorldPosition64> Origin =
+            core::FieldCodec<core::WorldPosition64>::FromJson(RayOrigin)) {
+        Pointer.RayOrigin = *Origin;
+    } else {
+        Reader.Fail("ray_origin", Origin.error().Message);
+    }
+    return Pointer;
+}
+
+}  // namespace
+
 core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
     const auto NamesToJson = [](const std::vector<core::StringId>& Names) {
         core::Json List = core::Json::MakeArray();
@@ -200,6 +277,9 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         if (Input.UiOverlayActive) {
             Entry["ui_overlay"] = true;
         }
+        if (!Input.WindowFocused) {
+            Entry["window_focused"] = false;
+        }
         if (Input.MoveVector != core::Vec2{0.0f, 0.0f}) {
             Entry["move"] = core::Json::MakeArray({Input.MoveVector.x, Input.MoveVector.y});
         }
@@ -211,6 +291,12 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         }
         if (!Input.Pressed.empty()) {
             Entry["pressed"] = NamesToJson(Input.Pressed);
+        }
+        if (!Input.Released.empty()) {
+            Entry["released"] = NamesToJson(Input.Released);
+        }
+        if (Input.Pointer.has_value()) {
+            Entry["pointer"] = PointerToJson(*Input.Pointer);
         }
         for (const auto& [Axis, Value] : Input.Axes) {
             Entry["axes"][Axis.GetText()] = Value;
@@ -230,16 +316,19 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
         u64 Count = 0;
         f64 SimDeltaSec = DefaultSimDeltaSec;
         platform::ResolvedInputActions Actions{};
-        std::vector<std::string> Down;
-        std::vector<std::string> Pressed;
         Entry.ReadRequired("count", Count);
         Entry.Read("sim_delta_sec", SimDeltaSec);
         Entry.Read("context", Actions.ActiveContext);
         Entry.Read("ui_overlay", Actions.UiOverlayActive);
+        Entry.Read("window_focused", Actions.WindowFocused);
         Entry.Read("move", Actions.MoveVector);
         Entry.Read("look", Actions.LookDelta);
-        Entry.Read("down", Down);
-        Entry.Read("pressed", Pressed);
+        ReadActionNames(Entry, "down", Actions.ActionDown);
+        ReadActionNames(Entry, "pressed", Actions.ActionPressed);
+        ReadActionNames(Entry, "released", Actions.ActionReleased);
+        Entry.ReadObject("pointer", [&Actions](core::JsonObjectReader& Pointer) {
+            Actions.Pointer = ReadPointer(Pointer);
+        });
         Entry.ReadObject("axes", [&Actions](core::JsonObjectReader& Axes) {
             for (const std::string& Axis : Axes.Keys()) {
                 Axes.Read(Axis, Actions.Axes[core::StringId::FromText(Axis)]);
@@ -253,12 +342,6 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
         }
         if (core::Result<void> Read = Entry.Finish(); !Read) {
             return Read;
-        }
-        for (const std::string& Name : Down) {
-            Actions.ActionDown[core::StringId::FromText(Name)] = true;
-        }
-        for (const std::string& Name : Pressed) {
-            Actions.ActionPressed[core::StringId::FromText(Name)] = true;
         }
         Runs.push_back(Run{.Input = MakeTickInput(Actions, SimDeltaSec), .FirstTick = TickCount, .Count = Count});
         TickCount += Count;

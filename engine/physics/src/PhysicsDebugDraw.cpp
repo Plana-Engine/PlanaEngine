@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
@@ -13,6 +14,9 @@ namespace plana::physics {
 
 namespace {
 
+// As many sides as the built-in round meshes have, so the lines lie on them.
+constexpr u32 RoundColliderSegments = 32;
+
 void DrawWireCircle(
     world::DebugDrawBuffer& OutDebug,
     const core::WorldPosition64& Center,
@@ -22,13 +26,12 @@ void DrawWireCircle(
     const core::Vec4& Color,
     u32 Segments = 16
 ) {
-    constexpr f32 TwoPi = glm::two_pi<f32>();
+    const auto PointAt = [&](u32 Index) {
+        const f32 AngleRad = glm::two_pi<f32>() * static_cast<f32>(Index) / static_cast<f32>(Segments);
+        return Center.Translated((AxisA * std::cos(AngleRad) + AxisB * std::sin(AngleRad)) * Radius);
+    };
     for (u32 Index = 0; Index < Segments; ++Index) {
-        const f32 Angle0 = TwoPi * static_cast<f32>(Index) / static_cast<f32>(Segments);
-        const f32 Angle1 = TwoPi * static_cast<f32>(Index + 1u) / static_cast<f32>(Segments);
-        const core::Vec3 Offset0 = (AxisA * std::cos(Angle0) + AxisB * std::sin(Angle0)) * Radius;
-        const core::Vec3 Offset1 = (AxisA * std::cos(Angle1) + AxisB * std::sin(Angle1)) * Radius;
-        OutDebug.AddLine(Center.Translated(Offset0), Center.Translated(Offset1), Color, true, 1);
+        OutDebug.AddLine(PointAt(Index), PointAt(Index + 1u), Color, true, 1);
     }
 }
 
@@ -45,10 +48,13 @@ void DrawWireCylinder(
     const core::Vec3 Forward = Rotation * core::Axis::Forward;
     const core::WorldPosition64 Top = Center.Translated(Up * HalfHeight);
     const core::WorldPosition64 Bottom = Center.Translated(-Up * HalfHeight);
-    DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, 14);
-    DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, 14);
-    for (const core::Vec3& Side : {Right, -Right, Forward, -Forward}) {
-        OutDebug.AddLine(Top.Translated(Side * Radius), Bottom.Translated(Side * Radius), Color);
+    DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, RoundColliderSegments);
+    DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, RoundColliderSegments);
+    constexpr u32 SideCount = 8;
+    for (u32 Index = 0; Index < SideCount; ++Index) {
+        const f32 AngleRad = glm::two_pi<f32>() * static_cast<f32>(Index) / static_cast<f32>(SideCount);
+        const core::Vec3 Side = (Right * std::cos(AngleRad) + Forward * std::sin(AngleRad)) * Radius;
+        OutDebug.AddLine(Top.Translated(Side), Bottom.Translated(Side), Color);
     }
 }
 
@@ -85,7 +91,48 @@ struct PlacedCollider {
     return core::Vec4{0.25f, 0.90f, 0.45f, 1.0f};
 }
 
-void DrawShapeBounds(
+void DrawHullEdges(
+    world::DebugDrawBuffer& OutDebug,
+    const JPH::ConvexHullShape& Hull,
+    const JPH::TransformedShape& Placed,
+    const core::Vec4& Color
+) {
+    const core::WorldPosition64 Center = FromJoltRVec3(Placed.mShapePositionCOM);
+    const core::Quat Rotation = FromJoltQuat(Placed.mShapeRotation);
+    const auto Corner = [&](JPH::uint Index) {
+        return Center.Translated(Rotation * FromJoltVec3(Hull.GetPoint(Index)));
+    };
+    std::vector<JPH::uint> Face;
+    for (JPH::uint FaceIndex = 0; FaceIndex < Hull.GetNumFaces(); ++FaceIndex) {
+        Face.resize(Hull.GetNumVerticesInFace(FaceIndex));
+        const JPH::uint Count = Hull.GetFaceVertices(FaceIndex, static_cast<JPH::uint>(Face.size()), Face.data());
+        for (JPH::uint Index = 0; Index < Count; ++Index) {
+            const JPH::uint From = Face[Index];
+            const JPH::uint To = Face[(Index + 1u) % Count];
+            // The two faces beside an edge list it in opposite directions, so this draws it once.
+            if (From < To) {
+                OutDebug.AddLine(Corner(From), Corner(To), Color);
+            }
+        }
+    }
+}
+
+void DrawShapeBounds(world::DebugDrawBuffer& OutDebug, const JPH::TransformedShape& Placed, const core::Vec4& Color) {
+    const JPH::AABox Bounds = Placed.mShape->GetLocalBounds();
+    const core::Quat Rotation = FromJoltQuat(Placed.mShapeRotation);
+    OutDebug.AddWireBox(
+        FromJoltRVec3(Placed.mShapePositionCOM).Translated(Rotation * FromJoltVec3(Bounds.GetCenter())),
+        FromJoltVec3(Bounds.GetExtent()),
+        Rotation,
+        Color,
+        true,
+        1
+    );
+}
+
+// A collider made from a mesh, as Jolt holds it: a convex hull by its edges, a triangle mesh (too many lines) or the
+// box that stands in for a mesh that did not load by its bounds.
+void DrawMeshCollider(
     world::DebugDrawBuffer& OutDebug,
     const JoltSimulationState& Sim,
     world::EntityId Entity,
@@ -99,16 +146,16 @@ void DrawShapeBounds(
     if (Shape.mShape == nullptr) {
         return;
     }
-    const JPH::AABox Bounds = Shape.mShape->GetLocalBounds();
-    const core::Quat Rotation = FromJoltQuat(Shape.mShapeRotation);
-    OutDebug.AddWireBox(
-        FromJoltRVec3(Shape.mShapePositionCOM).Translated(Rotation * FromJoltVec3(Bounds.GetCenter())),
-        FromJoltVec3(Bounds.GetExtent()),
-        Rotation,
-        Color,
-        true,
-        1
-    );
+    // The collider's own offset and rotation wrap the shape; Jolt resolves them here.
+    JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> Leaves;
+    Shape.CollectTransformedShapes(Shape.GetWorldSpaceBounds(), Leaves);
+    for (const JPH::TransformedShape& Leaf : Leaves.mHits) {
+        if (Leaf.mShape->GetSubType() == JPH::EShapeSubType::ConvexHull) {
+            DrawHullEdges(OutDebug, static_cast<const JPH::ConvexHullShape&>(*Leaf.mShape), Leaf, Color);
+        } else {
+            DrawShapeBounds(OutDebug, Leaf, Color);
+        }
+    }
 }
 
 void DrawCollider(
@@ -128,7 +175,7 @@ void DrawCollider(
                 Placed.Center,
                 Collider.RadiusM * std::max({Scale.x, Scale.y, Scale.z}),
                 Color,
-                16,
+                RoundColliderSegments,
                 true,
                 1
             );
@@ -144,7 +191,7 @@ void DrawCollider(
             return;
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh:
-            DrawShapeBounds(OutDebug, Sim, Entity, Color);
+            DrawMeshCollider(OutDebug, Sim, Entity, Color);
             return;
     }
 }

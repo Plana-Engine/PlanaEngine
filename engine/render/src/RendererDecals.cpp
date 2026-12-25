@@ -28,13 +28,8 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
     for (const u32 Index : Order) {
         const RenderDecal& Decal = SceneDecals[Index];
         const core::Vec3 Center = Decal.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
-        u32 Texture = rhi::Device::InvalidBindlessIndex;
-        if (!Decal.BaseColorTexturePath.empty() && Assets != nullptr) {
-            Texture = AssetCache.ResolveTexture(*Assets, Decal.BaseColorTexturePath, true);
-        }
-        const f32 TextureSlot = Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
         core::Vec4 Right = ScaledAxis(Decal.Right, Decal.HalfExtentsM.x);
-        Right.w = TextureSlot;
+        Right.w = ResolveTextureSlot(Decal.BaseColorTexturePath);
         Decals.CpuDecals.push_back(
             GpuDecal{
                 .RightAndTexture = Right,
@@ -53,31 +48,14 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         );
     }
 
-    const LightClusterView ClusterView{
-        .Shape = Camera.ComputeViewShape(),
-        .NearPlane = Camera.NearPlane,
-        .FarPlane = Camera.FarPlane,
-    };
-    BuildLightClusters(LightClusters.ClusterGrid, ClusterView, Decals.CpuSpheres, Decals.ClusterScratch);
-    const usize DecalBytes = Decals.CpuDecals.size() * sizeof(GpuDecal);
-    const usize GridBytes = Decals.ClusterScratch.ClusterOffsetCount.size() * sizeof(u32);
-    const usize IndexBytes = std::max<usize>(Decals.ClusterScratch.LightIndices.size(), 1u) * sizeof(u32);
-    if (!Decals.DecalRing.Ensure(RhiDevice, DecalBytes, "DecalBuffer") ||
-        !Decals.ClusterGridRing.Ensure(RhiDevice, GridBytes, "DecalClusterGrid") ||
-        !Decals.ClusterIndexRing.Ensure(RhiDevice, IndexBytes, "DecalClusterIndices")) {
+    BuildLightClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuSpheres, Decals.ClusterScratch);
+    if (!Decals.DecalRing.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Decals.CpuDecals))) ||
+        !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterScratch)) {
         return false;
     }
-    Decals.DecalRing.Upload(RhiDevice, RingSlot, Decals.CpuDecals.data(), DecalBytes);
-    Decals.ClusterGridRing.Upload(RhiDevice, RingSlot, Decals.ClusterScratch.ClusterOffsetCount.data(), GridBytes);
-    Decals.ClusterIndexRing.Upload(
-        RhiDevice,
-        RingSlot,
-        Decals.ClusterScratch.LightIndices.data(),
-        Decals.ClusterScratch.LightIndices.size() * sizeof(u32)
-    );
-    Globals.DecalBufferBindless = Decals.DecalRing.Bindless[RingSlot];
-    Globals.DecalClusterGridBindless = Decals.ClusterGridRing.Bindless[RingSlot];
-    Globals.DecalClusterIndexBindless = Decals.ClusterIndexRing.Bindless[RingSlot];
+    Globals.DecalBufferBindless = Decals.DecalRing.GetBindlessIndex(RingSlot);
+    Globals.DecalClusterGridBindless = Decals.Clusters.Grid.GetBindlessIndex(RingSlot);
+    Globals.DecalClusterIndexBindless = Decals.Clusters.Indices.GetBindlessIndex(RingSlot);
     Globals.DecalCount = static_cast<u32>(Decals.CpuDecals.size());
     return true;
 }

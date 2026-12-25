@@ -284,6 +284,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<RagdollActivateRequest>();
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
+    TargetWorld.RegisterRequest<BodyBuoyancyRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
     TargetWorld.RegisterRequest<SetBodyVelocityRequest>();
     TargetWorld.RegisterComponent<SensorComponent>();
@@ -297,7 +298,6 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     auto NewSim = std::make_unique<JoltSimulationState>(&Impl->CompiledLayers);
     NewSim->Jobs = &InJobSystem;
     NewSim->Assets = InAssetManager;
-    NewSim->AppliedLayersRevision = Impl->LayersRevision;
 
     for (u8 SurfIndex = 0; SurfIndex < static_cast<u8>(SurfaceType::Count); ++SurfIndex) {
         NewSim->JoltMaterials[SurfIndex] = new SurfacePhysicsMaterial(static_cast<SurfaceType>(SurfIndex));
@@ -307,8 +307,9 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     PLANA_VERIFY(EmptyResult.IsValid(), "Failed to create Jolt EmptyShape");
     NewSim->EmptyCharacterShape = EmptyResult.Get();
 
-    const u32 TemporaryBytes = std::max(Impl->Config.TemporaryAllocatorBytes, 2u * 1024u * 1024u);
-    NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImpl>(TemporaryBytes);
+    // How much a step needs follows from the bodies and contacts of that step. A busy step allocates the rest.
+    constexpr u32 PreallocatedStepBytes = 16u * 1024u * 1024u;
+    NewSim->TempAllocator = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(PreallocatedStepBytes);
     NewSim->JobAdapter.Initialize(InJobSystem);
 
     NewSim->JoltSystem.Init(
@@ -419,6 +420,31 @@ core::Vec3 PhysicsWorld::GetLinearVelocity(world::EntityId Entity) const {
 bool PhysicsWorld::IsBodyActive(world::EntityId Entity) const {
     const JPH::BodyID BodyId = IsInitialized() ? Impl->Sim->FindBodyId(Entity) : JPH::BodyID{};
     return !BodyId.IsInvalid() && Impl->Sim->JoltSystem.GetBodyInterface().IsActive(BodyId);
+}
+
+void PhysicsWorld::FindBodyBounds(world::EntityId Entity, std::vector<BodyBounds>& Out) const {
+    Out.clear();
+    if (!IsInitialized()) {
+        return;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const auto Add = [&](JPH::BodyID BodyId) {
+        const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+        if (!Lock.Succeeded()) {
+            return;
+        }
+        const JPH::AABox& Bounds = Lock.GetBody().GetWorldSpaceBounds();
+        Out.push_back({
+            .Center = FromJoltRVec3(JPH::RVec3(Bounds.GetCenter())),
+            .HalfExtentsM = FromJoltVec3(Bounds.GetExtent()),
+            .LinearVelocityMps = FromJoltVec3(Lock.GetBody().GetLinearVelocity()),
+        });
+    };
+    if (const auto Ragdoll = Sim.RagdollsByEntity.find(Entity); Ragdoll != Sim.RagdollsByEntity.end()) {
+        std::ranges::for_each(Ragdoll->second->RagdollInstance->GetBodyIDs(), Add);
+    } else {
+        Add(Sim.FindBodyId(Entity));
+    }
 }
 
 u32 PhysicsWorld::GetActiveBodyCount() const noexcept {

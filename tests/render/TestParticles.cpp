@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -13,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "GpuArena.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
@@ -24,12 +26,12 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/particles/ParticleEffect.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/render/ParticleSlots.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/TransparentOrder.h"
 #include "plana/render_extract/ParticleSystems.h"
@@ -90,7 +92,7 @@ world::EntityId AddEffectEntity(
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
     world::ParticleEffectComponent Component{};
-    Component.EffectPath = core::ParticleEffectPath(Path);
+    Component.EffectPath = core::ParticleEffectPath(core::PathText{Path});
     Component.Playback = Playback;
     SimWorld.AddOrReplace<world::ParticleEffectComponent>(Entity, Component);
     return Entity;
@@ -247,8 +249,8 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray(),
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
-        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, SizeOverLife, "
-        "ColorOverLife, DepthCollision, Dissolve)"
+        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
+        "SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0]: unknown key 'color'"));
@@ -324,6 +326,36 @@ TEST_CASE(
     core::Json Missing = Collision;
     Missing.Erase("friction");
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
+}
+
+TEST_CASE("Particles: turbulence and a standing sprite read their values", "[render][particles][world]") {
+    const auto WithUpdateAndRender = [](const core::Json& Module, const core::Json& Render) {
+        return OneEmitterEffect(
+            core::Json::MakeObject(),
+            core::Json::MakeArray(),
+            core::Json::MakeArray({Module}),
+            Render
+        );
+    };
+    const core::Json Swirl = {{"type", "Turbulence"}, {"strength_mps2", 3.0}, {"scale_m", 0.4}};
+    const core::Json Flame = {{"type", "Sprite"}, {"standing", {{"height_ratio", 2.5}}}};
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithUpdateAndRender(Swirl, Flame));
+    CHECK(Parsed.Emitters[0].Turbulence.StrengthMps2 == Catch::Approx(3.0f));
+    CHECK(Parsed.Emitters[0].Turbulence.ScaleM == Catch::Approx(0.4f));
+    CHECK(Parsed.Emitters[0].Render.Standing.HeightRatio == Catch::Approx(2.5f));
+    CHECK(particles::ParticleEmitterDescription{}.Render.Standing.HeightRatio == 0.0f);
+
+    core::Json NoScale = Swirl;
+    NoScale["scale_m"] = 0.0;
+    CHECK(ParseError(WithUpdateAndRender(NoScale, Flame)).starts_with("emitters[0].update[0].scale_m"));
+    core::Json Stretched = Flame;
+    Stretched["velocity_stretch_sec"] = 0.1;
+    CHECK(ParseError(WithUpdateAndRender(Swirl, Stretched)).starts_with("emitters[0].render.standing: has a fixed"));
+    core::Json Strip = Flame;
+    Strip["type"] = "Ribbon";
+    CHECK(
+        ParseError(WithUpdateAndRender(Swirl, Strip)).starts_with("emitters[0].render.standing: applies to a Sprite")
+    );
 }
 
 TEST_CASE(
@@ -832,22 +864,44 @@ TEST_CASE("Particles: a Repeat effect plays again the same way after its last pa
     CHECK(particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u) == FirstSeed);
 }
 
+TEST_CASE("Particles: a hidden effect emits nothing, not even its burst", "[render][particles][world]") {
+    for (const core::ParticlePlayback Playback : {core::ParticlePlayback::Once, core::ParticlePlayback::Repeat}) {
+        particles::ParticleSimulation Simulation;
+        world::World SimWorld;
+        SimWorld.SetResource(particles::ParticleInstances{});
+        LoadEffect(Simulation, BurstOnlyEffect());
+        const world::EntityId Entity = AddEffectEntity(SimWorld, TestEffectPath, Playback);
+        SimWorld.AddOrReplace<world::VisibilityComponent>(
+            Entity,
+            world::VisibilityComponent{.Value = world::Visibility::Hidden}
+        );
+        StepFrames(Simulation, SimWorld, 1);
+        CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 0u);
+        StepFrames(Simulation, SimWorld, 20);
+        CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 0u);
+    }
+}
+
 TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
-    render::ParticleSlotAllocator Slots;
-    Slots.Reset(100u);
-    CHECK(Slots.Allocate(40u) == std::optional<u32>{0u});
-    CHECK(Slots.Allocate(40u) == std::optional<u32>{40u});
-    CHECK_FALSE(Slots.Allocate(40u).has_value());
-    CHECK(Slots.GetFreeSlotCount() == 20u);
-    Slots.Free(0u, 40u);
-    CHECK(Slots.Allocate(30u) == std::optional<u32>{0u});
-    Slots.Free(40u, 40u);
-    CHECK(Slots.GetFreeSlotCount() == 70u);
-    CHECK(Slots.Allocate(70u) == std::optional<u32>{30u});
-    CHECK(Slots.GetFreeSlotCount() == 0u);
-    Slots.Free(30u, 70u);
-    Slots.Free(0u, 30u);
-    CHECK(Slots.Allocate(100u) == std::optional<u32>{0u});
+    render::RangeAllocator Slots{100u};
+    const auto Allocate = [&Slots](u32 Count) {
+        return Slots.Allocate(Count).transform([](render::ArenaRange Range) {
+            return Range.Offset;
+        });
+    };
+    CHECK(Allocate(40u) == std::optional<u32>{0u});
+    CHECK(Allocate(40u) == std::optional<u32>{40u});
+    CHECK_FALSE(Allocate(40u).has_value());
+    CHECK(Slots.GetUsedEnd() == 80u);
+    Slots.Free({.Offset = 0u, .Count = 40u});
+    CHECK(Allocate(30u) == std::optional<u32>{0u});
+    Slots.Free({.Offset = 40u, .Count = 40u});
+    CHECK(Slots.GetUsedEnd() == 30u);
+    CHECK(Allocate(70u) == std::optional<u32>{30u});
+    CHECK_FALSE(Allocate(1u).has_value());
+    Slots.Free({.Offset = 30u, .Count = 70u});
+    Slots.Free({.Offset = 0u, .Count = 30u});
+    CHECK(Allocate(100u) == std::optional<u32>{0u});
 }
 
 TEST_CASE("Particles: emitters draw between transparent surfaces by priority, then distance", "[render][particles]") {
@@ -930,7 +984,6 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
     for (const char* Relative : {
              "games/first_person_sample/content/particles/muzzle_flash.particle.json",
              "games/first_person_sample/content/particles/impact_debris.particle.json",
-             "content/particles/benchmark_fountain.particle.json",
              "content/particles/showcase/campfire.particle.json",
              "content/particles/showcase/welding_sparks.particle.json",
              "content/particles/showcase/magic_aura.particle.json",
@@ -1164,7 +1217,9 @@ template <typename ModuleType>
         CHECK(Validation.ErrorCount == 0u);
         if (WithParticles) {
             CHECK(
-                test::ValueOf(Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particles"].AsU32()) > 0u
+                test::ValueOf(
+                    Session.Engine.TryGetRenderer()->Inspect()["last_frame_stats"]["particle_slots"].AsU32()
+                ) > 0u
             );
             REQUIRE(Session.Step(3).Contains("result"));
             CHECK(test::ValueOf(Session.Engine.Inspect()["particles"]["live_particles"].AsU64()) > 0u);
@@ -1268,7 +1323,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1345,6 +1400,135 @@ TEST_CASE(
 
 namespace {
 
+struct LitRows {
+    u32 Top = std::numeric_limits<u32>::max();
+    u32 Bottom = 0;
+};
+
+[[nodiscard]] LitRows FindLitRows(const render::ImageRgba8& Image) {
+    LitRows Rows;
+    for (u32 Y = 0; Y < Image.Height; ++Y) {
+        for (u32 X = 0; X < Image.Width; ++X) {
+            if (Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 100u) {
+                Rows.Top = std::min(Rows.Top, Y);
+                Rows.Bottom = std::max(Rows.Bottom, Y);
+            }
+        }
+    }
+    return Rows;
+}
+
+// Runs one emitter's burst for Ticks, drawn after each tick or, as a rewind does, all in one frame.
+[[nodiscard]] render::ImageRgba8 RenderBurst(
+    render::Renderer& TargetRenderer,
+    const render::RenderParticleEmitter& Emitter,
+    u32 Ticks,
+    bool InOneFrame
+) {
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.ParticleEmitters = {Emitter};
+    for (u32 Tick = 1; Tick <= Ticks; ++Tick) {
+        if (Tick == 1u) {
+            Scene.ParticleSteps = {StepSpawning({Emitter}, Emitter.MaxParticles, core::Axis::Up)};
+        } else if (InOneFrame) {
+            Scene.ParticleSteps.push_back(render::RenderParticleStep{.DeltaSec = TickSec});
+        } else {
+            Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = TickSec}};
+        }
+        if (InOneFrame && Tick < Ticks) {
+            continue;
+        }
+        Scene.ElapsedSec = static_cast<f32>(Tick) * TickSec;
+        Scene.ParticleFrame = Emitter.Key * 1000u + Tick;
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+    return Image;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: a standing sprite rises from its position", "[render][particles][gpu]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping standing sprite test");
+    }
+    render::RenderParticleEmitter Flame = TestSprite(40u);
+    Flame.Lit = false;
+    Flame.EmissiveScale = 8.0f;
+    Flame.SizeM = core::Vec2{0.4f, 0.4f};
+    const LitRows Centered = FindLitRows(RenderBurst(TargetRenderer, Flame, 2u, false));
+    Flame.Key = 41u;
+    Flame.StandingHeightRatio = 2.0f;
+    const render::ImageRgba8 Image = RenderBurst(TargetRenderer, Flame, 2u, false);
+    test::SaveTestImage("particles_standing", Image);
+    const LitRows Standing = FindLitRows(Image);
+
+    const u32 Middle = Image.Height / 2u;
+    CHECK(Centered.Top < Middle);
+    CHECK(Centered.Bottom > Middle);
+    CHECK(Standing.Bottom <= Middle);
+    CHECK(Standing.Bottom - Standing.Top > (Centered.Bottom - Centered.Top) * 3u / 2u);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: turbulence scatters particles, the same way when many ticks run in one frame",
+    "[render][particles][gpu]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle turbulence test");
+    }
+    constexpr u32 Ticks = 30;
+    render::RenderParticleEmitter Embers = TestSprite(50u);
+    Embers.MaxParticles = 48u;
+    Embers.Lit = false;
+    Embers.EmissiveScale = 8.0f;
+    Embers.SizeM = core::Vec2{0.06f, 0.06f};
+    Embers.SpawnSphereRadiusM = 0.3f;
+    const render::ImageRgba8 Still = RenderBurst(TargetRenderer, Embers, Ticks, false);
+    Embers.Key = 51u;
+    Embers.TurbulenceStrengthMps2 = 8.0f;
+    Embers.TurbulenceScaleM = 0.4f;
+    const render::ImageRgba8 Swirled = RenderBurst(TargetRenderer, Embers, Ticks, false);
+    Embers.Key = 52u;
+    const render::ImageRgba8 CaughtUp = RenderBurst(TargetRenderer, Embers, Ticks, true);
+    test::SaveTestImage("particles_turbulence_without", Still);
+    test::SaveTestImage("particles_turbulence_with", Swirled);
+    test::SaveTestImage("particles_turbulence_caught_up", CaughtUp);
+
+    CHECK(test::MeanAbsoluteDifference(Swirled, Still) > 0.004);
+    CHECK(test::MeanAbsoluteDifference(Swirled, CaughtUp) < 0.0004);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+namespace {
+
 [[nodiscard]] render::ImageRgba8 RenderMovingEmitter(
     render::Renderer& TargetRenderer,
     render::RenderParticleEmitter Emitter,
@@ -1373,7 +1557,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1459,7 +1643,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -1928,11 +2112,11 @@ namespace {
          core::Json::MakeArray({
              {{"name", "PreviewCamera"},
               {"components",
-               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_camera.prefab.json"}}},
+               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
                 {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
              {{"name", "Stage"},
               {"components",
-               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_stage.prefab.json"}}},
+               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
                 {"Transform", core::Json::MakeObject()}}}},
              {{"name", "Effect"},
               {"components",
@@ -2156,4 +2340,63 @@ TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no l
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Haze), OverEmpty));
     UNSCOPED_INFO("difference over a flat view " << test::MeanAbsoluteDifference(Empty, OverEmpty));
     CHECK(test::MeanAbsoluteDifference(Empty, OverEmpty) < 2e-4);
+}
+
+TEST_CASE("Particles: living particles stay when new emitters need more room", "[render][particles][gpu]") {
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 160;
+    Config.Height = 120;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle growth test");
+    }
+    render::RenderScene Scene{};
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    const auto RenderFrames = [&](const std::vector<render::RenderParticleEmitter>& Emitters, u32 SpawnedByLast) {
+        Scene.ParticleEmitters = Emitters;
+        for (u32 Frame = 0; Frame < 5u; ++Frame) {
+            Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = TickSec}};
+            if (Frame == 0u && SpawnedByLast > 0u) {
+                Scene.ParticleSteps = {StepSpawning({Emitters.back()}, SpawnedByLast)};
+            }
+            ++Scene.ParticleFrame;
+            TargetRenderer.SetRenderScene(Scene);
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+    };
+    const auto LiveOf = [&](u64 Key) {
+        const auto& Counts = TargetRenderer.GetParticleLiveCounts();
+        const auto Found = std::ranges::find(Counts, Key, &render::RenderParticleLiveCount::Key);
+        return Found != Counts.end() ? Found->Live : 0u;
+    };
+    const auto Emitter = [](u64 Key, u32 MaxParticles) {
+        render::RenderParticleEmitter Sprite = TestSprite(Key);
+        Sprite.MaxParticles = MaxParticles;
+        return Sprite;
+    };
+
+    std::vector<render::RenderParticleEmitter> Emitters;
+    for (u64 Key = 1; Key <= 4u; ++Key) {
+        Emitters.push_back(Emitter(Key, 10000u));
+        RenderFrames(Emitters, 100u);
+        for (u64 Living = 1; Living <= Key; ++Living) {
+            INFO("emitter " << Living << " of " << Key);
+            CHECK(LiveOf(Living) == 100u);
+        }
+    }
+
+    // Enough slots are free on both sides of the one that stays, but not in one piece.
+    const render::RenderParticleEmitter Left = Emitter(10u, 60000u);
+    const render::RenderParticleEmitter Middle = Emitter(11u, 64u);
+    const render::RenderParticleEmitter Right = Emitter(12u, 60000u);
+    RenderFrames({Left, Right, Middle}, 7u);
+    RenderFrames({Middle}, 0u);
+    RenderFrames({Middle, Emitter(13u, 100000u)}, 5u);
+    CHECK(LiveOf(11u) == 7u);
+    CHECK(LiveOf(13u) == 5u);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
 }

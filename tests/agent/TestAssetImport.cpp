@@ -23,6 +23,7 @@
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestFbxFile.h"
 #include "plana/cooker/GltfCooker.h"
 #endif
 
@@ -79,12 +80,13 @@ TEST_CASE("asset import kinds, refusals and default targets", "[agent]") {
     using namespace plana::agent;
     CHECK(FindAssetImportKind(".GLB") == AssetImportKind::Model);
     CHECK(FindAssetImportKind(".vrm") == AssetImportKind::Model);
+    CHECK(FindAssetImportKind(".FBX") == AssetImportKind::Model);
     CHECK(FindAssetImportKind(".Jpeg") == AssetImportKind::Image);
     CHECK(FindAssetImportKind(".flac") == AssetImportKind::Sound);
-    CHECK_FALSE(FindAssetImportKind(".fbx").has_value());
+    CHECK_FALSE(FindAssetImportKind(".blend").has_value());
     CHECK_FALSE(FindAssetImportKind(".ogg").has_value());
     CHECK_FALSE(FindAssetImportKind("").has_value());
-    CHECK(ExplainRefusedImport(".fbx").find(".glb") != std::string::npos);
+    CHECK(ExplainRefusedImport(".blend").find(".glb") != std::string::npos);
     CHECK(ExplainRefusedImport(".ogg").find("WAV") != std::string::npos);
     CHECK(MakeDefaultImportTarget("/home/me/My Rock (v2).GLB", AssetImportKind::Model) == "game://models/my_rock_v2");
     CHECK(MakeDefaultImportTarget("C:/art/Grass.png", AssetImportKind::Image) == "game://materials/grass");
@@ -98,9 +100,9 @@ TEST_CASE("asset_import refuses what it cannot take", "[agent]") {
 
     SECTION("unsupported files, bad targets and relative sources are refused without writing") {
         const std::filesystem::path Ogg = Fixture.Write("music.ogg", "OggS");
-        const std::filesystem::path Fbx = Fixture.Write("tree.fbx", "Kaydara");
+        const std::filesystem::path Blend = Fixture.Write("tree.blend", "Kaydara");
         CHECK(Import(Commands, Ogg).error().Message.find("WAV") != std::string::npos);
-        CHECK(Import(Commands, Fbx).error().Message.find(".glb") != std::string::npos);
+        CHECK(Import(Commands, Blend).error().Message.find(".glb") != std::string::npos);
         for (const std::string Target : {
                  "engine://audio/blip",
                  "game://models/blip",
@@ -167,12 +169,41 @@ TEST_CASE("asset_import refuses a name another image or material is cooked under
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.png"));
 }
 
+TEST_CASE("asset_import passes on what the cooker left out", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    // One textured triangle whose texture is tiled with KHR_texture_transform, which the cooker does not apply.
+    const std::filesystem::path Gltf = Fixture.Write("tiled.gltf", R"({
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "extensionsUsed": ["KHR_texture_transform"],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"name": "Tiled", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0,
+            "extensions": {"KHR_texture_transform": {"scale": [4, 4]}}}}}],
+        "textures": [{"source": 0}],
+        "images": [{"uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],
+        "buffers": [{"byteLength": 42,
+            "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}]})");
+
+    const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf);
+    REQUIRE(Imported);
+    REQUIRE(plana::test::ValueOf((*Imported)["cooked"]["meshes_cooked"].AsU64()) == 1u);
+    const plana::core::Json& Warnings = std::as_const(*Imported)["cooked"]["warnings"];
+    REQUIRE(Warnings.Size() == 1u);
+    CHECK(Warnings[0].AsString()->contains("KHR_texture_transform"));
+}
+
 TEST_CASE("An import that fails after cooking leaves the cooked manifest as it was", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Manifest = Fixture.GameRoot.Path / "cooked" / "asset_manifest.json";
-    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "camera.gltf");
-    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "editor_camera.bin")));
+    const std::filesystem::path Gltf = Fixture.Copy("editor/models/editor_camera/editor_camera.gltf", "camera.gltf");
+    REQUIRE(
+        std::filesystem::exists(Fixture.Copy("editor/models/editor_camera/editor_camera.bin", "editor_camera.bin"))
+    );
     std::ofstream(Fixture.GameRoot.Path / "prefabs") << "a file where the prefab folder goes";
 
     SECTION("no manifest before, none after") {
@@ -191,8 +222,11 @@ TEST_CASE("An import that fails after cooking leaves the cooked manifest as it w
 TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that spawns it", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
-    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
-    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin")));
+    const std::filesystem::path Gltf =
+        Fixture.Copy("editor/models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
+    REQUIRE(
+        std::filesystem::exists(Fixture.Copy("editor/models/editor_camera/editor_camera.bin", "cam/editor_camera.bin"))
+    );
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
@@ -266,6 +300,38 @@ TEST_CASE(
     );
     CHECK(Import(Commands, Escaping).error().Message.find(".glb") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "escape"));
+}
+
+TEST_CASE("asset_import takes an .fbx with the image it names", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const std::filesystem::path Fbx = Fixture.Write("Walk.fbx", std::string(plana::test::CharacterFbx));
+    REQUIRE(std::filesystem::exists(Fixture.Copy("particles/textures/leaf.png", "cloth.png")));
+
+    const auto Imported = Import(Commands, Fbx);
+    INFO((Imported ? std::string() : Imported.error().Message));
+    REQUIRE(Imported);
+    CHECK((*Imported)["asset"] == "game://models/walk/walk");
+    CHECK((*Imported)["prefab"] == "game://prefabs/walk.prefab.json");
+    CHECK(plana::test::ValueOf((*Imported)["cooked"]["textures_cooked"].AsU64()) == 1u);
+    const std::filesystem::path Folder = Fixture.GameRoot.Path / "models" / "walk";
+    CHECK(std::filesystem::is_regular_file(Folder / "walk.fbx"));
+    CHECK(std::filesystem::is_regular_file(Folder / "textures" / "cloth.png"));
+}
+
+TEST_CASE("asset_import makes no prefab of an .fbx of motion alone", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    std::string Motion(plana::test::CharacterFbx);
+    const std::string MeshLink = "C: \"OO\", 6, 3";
+    Motion.replace(Motion.find(MeshLink), MeshLink.size(), "");
+
+    const auto Imported = Import(Commands, Fixture.Write("bend.fbx", Motion));
+    INFO((Imported ? std::string() : Imported.error().Message));
+    REQUIRE(Imported);
+    CHECK_FALSE(Imported->Contains("prefab"));
+    CHECK(plana::test::ValueOf((*Imported)["cooked"]["animations_cooked"].AsU64()) == 1u);
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "prefabs"));
 }
 
 TEST_CASE("A model exported again changes its shape but not the scene's placement and tuning", "[agent][cooker]") {

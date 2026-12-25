@@ -4,9 +4,11 @@
 #include <optional>
 
 #include "CameraRigSystem.h"
+#include "CameraShakePose.h"
 #include "GameplayWriteKey.h"
 #include "RigLook.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
@@ -27,7 +29,7 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         world::TransformComponent,
         world::ChildOfComponent,
         world::GlobalTransformComponent,
-        world::GlobalTransformRuntimeComponent,
+        world::PreviousGlobalTransformRuntimeComponent,
         world::CameraComponent,
         world::ProjectionComponent,
         world::FreeFlyCameraComponent,
@@ -35,6 +37,8 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
         FirstPersonCameraRuntimeComponent,
+        CameraShakeComponent,
+        CameraShakeRuntimeComponent,
         PlayerComponent>,
     world::Writes<world::DrawnCamera>>;
 
@@ -169,6 +173,18 @@ void ApplyCameraBlend(world::DrawnCamera& Drawn) {
         glm::mix(Drawn.BlendFromProjection.OrthographicHeightM, Drawn.Projection.OrthographicHeightM, Eased);
 }
 
+void ApplyCameraShake(const DrawnCameraSystemWorld& World, world::DrawnCamera& Drawn) {
+    const auto* Shake = World.TryGet<CameraShakeComponent>(Drawn.Entity);
+    const auto* Run = World.TryGet<CameraShakeRuntimeComponent>(Drawn.Entity);
+    if (Shake == nullptr || Run == nullptr) {
+        return;
+    }
+    const CameraShakePose Added =
+        ResolveCameraShake(*Shake, *Run, World.GetResource<world::FrameTime>().InterpolationAlpha);
+    Drawn.Pose.Position = Drawn.Pose.Position.Translated(Drawn.Pose.Rotation * Added.OffsetM);
+    Drawn.Pose.Rotation = glm::normalize(Drawn.Pose.Rotation * Added.Turn);
+}
+
 void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     world::DrawnCamera& Drawn = World.GetResource<world::DrawnCamera>();
     const world::DrawnCamera Previous = Drawn;
@@ -188,6 +204,7 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     Drawn.Projection = Projection != nullptr ? *Projection : world::ProjectionComponent{};
     TrackCameraSwitch(Drawn, Previous, *Camera, Time);
     ApplyCameraBlend(Drawn);
+    ApplyCameraShake(World, Drawn);
     Drawn.AheadOfTicks = Drawn.Pose.Position != Blended.Position || Drawn.Pose.Rotation != Blended.Rotation;
 }
 

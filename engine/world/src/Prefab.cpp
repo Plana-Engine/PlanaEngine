@@ -11,11 +11,13 @@
 #include <utility>
 #include <vector>
 
-#include "EntityLinks.h"
+#include "PrefabVariant.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ComponentPool.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -111,7 +113,8 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     return {};
 }
 
-[[nodiscard]] core::Result<void> LinkParents(std::vector<PrefabEntity>& Entities) {
+// Returns how many levels of descendants the root has.
+[[nodiscard]] core::Result<u32> LinkParents(std::vector<PrefabEntity>& Entities) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (!IndexByUuid.emplace(Entities[Index].LocalUuid, Index).second) {
@@ -155,6 +158,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             );
         }
     }
+    u32 Height = 0;
     for (const PrefabEntity& Entity : Entities) {
         u32 Depth = 0;
         core::Uuid Current = Entity.LocalParentUuid;
@@ -171,8 +175,9 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
             }
             Current = Entities[IndexByUuid.find(Current)->second].LocalParentUuid;
         }
+        Height = std::max(Height, Depth);
     }
-    return {};
+    return Height;
 }
 
 [[nodiscard]] core::Result<void> CheckRootOnlyAndLinks(
@@ -248,17 +253,15 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
 
 }  // namespace
 
-core::Result<PrefabTemplate> ReadPrefabJson(
+core::Result<PrefabTemplate> CheckWholePrefab(
     const World& ComponentSource,
     const core::PrefabPath& Path,
-    const core::Json& FileJson
+    WholePrefab Whole
 ) {
-    core::Json RootJson = FileJson;
-    if (core::Result<void> Resolved = SceneSerializer::ResolveFileNames(ComponentSource, RootJson); !Resolved) {
-        return core::Fail(std::move(Resolved).error());
-    }
+    const core::Json& RootJson = Whole.Document;
     PrefabTemplate Parsed;
     Parsed.Path = Path;
+    Parsed.Bases = std::move(Whole.Bases);
     std::vector<PrefabEntity> Entities;
     if (core::Result<void> Read = ReadEntities(RootJson, Entities, Parsed.RequiredGameModule); !Read) {
         return core::Fail(std::move(Read).error());
@@ -268,15 +271,26 @@ core::Result<PrefabTemplate> ReadPrefabJson(
             return core::Fail(std::move(Checked).error());
         }
     }
-    if (core::Result<void> Linked = LinkParents(Entities); !Linked) {
-        return core::Fail(std::move(Linked).error());
+    core::Result<u32> Height = LinkParents(Entities);
+    if (!Height) {
+        return core::Fail(std::move(Height).error());
     }
+    Parsed.Height = *Height;
     if (core::Result<void> Checked = CheckRootOnlyAndLinks(ComponentSource, Entities); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
     Parsed.Entities = SortParentsFirst(std::move(Entities));
     Parsed.ContentHash = core::HashString64(core::ToCanonicalJsonText(RootJson));
     return Parsed;
+}
+
+core::Result<PrefabTemplate> ReadPrefabJson(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Path,
+    const core::Json& FileJson
+) {
+    return ReadTemplate(ComponentSource, MakePrefabFileReader(Files), Path, FileJson);
 }
 
 core::Result<PrefabTemplate> ReadPrefabFile(
@@ -300,7 +314,7 @@ core::Result<PrefabTemplate> ReadPrefabFile(
     if (!Root) {
         return core::Fail(Root.error().WithContext("prefab"));
     }
-    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Path, *Root);
+    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Vfs, Path, *Root);
     if (!Read) {
         return core::Fail(std::move(Read).error().WithContext(std::format("prefab '{}'", Path.GetPath())));
     }
@@ -354,6 +368,13 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
     return Description;
 }
 
+bool PrefabLibrary::Contains(std::string_view Path) const {
+    return Templates.contains(Path) ||
+        std::ranges::any_of(Templates | std::views::values, [Path](const auto& Template) {
+               return std::ranges::contains(Template->Bases, Path, &core::PrefabPath::GetPath);
+           });
+}
+
 core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::GetOrLoad(
     const World& ComponentSource,
     const core::PrefabPath& Path
@@ -374,6 +395,9 @@ core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::GetOrLoad(
     std::shared_ptr<const PrefabTemplate> Shared = std::make_shared<const PrefabTemplate>(*std::move(Loaded));
     Templates.emplace(Path.GetPath(), Shared);
     NewlyReadPaths.push_back(Path.GetPath());
+    for (const core::PrefabPath& Base : Shared->Bases) {
+        NewlyReadPaths.push_back(Base.GetPath());
+    }
     return Shared;
 }
 
@@ -447,6 +471,17 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
         return Free;
     }
     const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
+    if (const core::Result<void> Valid = Target.ValidateParentOfNewEntity(ParentUuid, Template->Height); !Valid) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "prefab '{}': parent {}: {}",
+                Template->Path.GetPath(),
+                ParentUuid.ToString(),
+                Valid.error().Message
+            )
+        );
+    }
     const std::vector<PrefabInstanceEntity> Entities = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
@@ -468,8 +503,8 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     const EntityId Root = Created.front();
     auto RootTransform = Target.GetOrAdd<TransformComponent>(Root);
     RootTransform.Position = Spawn.Options.Position;
-    RootTransform.Rotation = Spawn.Options.Rotation;
-    RootTransform.Scale = Spawn.Options.Scale;
+    RootTransform.Rotation = Spawn.Options.Rotation.value_or(RootTransform.Rotation);
+    RootTransform.Scale = Spawn.Options.Scale.value_or(RootTransform.Scale);
     Target.Set(Root, RootTransform);
     Target.AddOrReplace<PrefabComponent>(Root, PrefabComponent{.Path = Spawn.Prefab});
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
@@ -495,18 +530,6 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
                 )
             );
         }
-        if (const core::Result<void> Valid = Target.ValidateParent(Root, ParentUuid); !Valid) {
-            RollBack();
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format(
-                    "prefab '{}': parent {}: {}",
-                    Template->Path.GetPath(),
-                    ParentUuid.ToString(),
-                    Valid.error().Message
-                )
-            );
-        }
         Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
     }
     return {};
@@ -519,8 +542,7 @@ bool IsReferenceField(const World& Source, std::string_view Component, std::stri
     }
     const std::vector<core::FieldDescriptor>& Fields = Pool->GetTypeDescriptor().Fields;
     return std::ranges::any_of(Fields, [JsonKey](const core::FieldDescriptor& Field) {
-        const bool LinkMap = Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid;
-        return Field.JsonKey == JsonKey && (Field.Kind == core::FieldKind::Uuid || LinkMap);
+        return Field.JsonKey == JsonKey && HoldsEntityLinks(Field);
     });
 }
 
@@ -614,7 +636,7 @@ std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem&
     std::vector<core::PrefabPath> Paths;
     for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
         for (std::string& Path : Vfs.ListFiles(Folder, core::PrefabFileSuffix, true)) {
-            Paths.emplace_back(std::move(Path));
+            Paths.emplace_back(core::PathText{Path});
         }
     }
     return Paths;

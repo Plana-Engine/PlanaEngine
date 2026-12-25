@@ -14,7 +14,7 @@ struct PixelRect {
 
 [[nodiscard]] render::ImageRgba8 MakeBlankSheet(u32 Width, u32 Height);
 
-// One part of an image, averaged down into a cell of a sheet that shows several images side by side.
+// One part of an image, scaled to a cell of a sheet that shows several images side by side.
 void DrawSheetCell(
     const render::ImageRgba8& Source,
     const PixelRect& From,

@@ -16,6 +16,8 @@ struct RuntimeConfig;
 
 namespace plana::editor {
 
+class EditorShell;
+
 // A second Editor with only this file open: this Editor's content folders, but its own agent port and window.
 [[nodiscard]] platform::ProcessLaunchRequest BuildFileWindowLaunch(
     const runtime::RuntimeConfig& Config,
@@ -27,6 +29,9 @@ namespace plana::editor {
 // computer.
 class FileWindows {
 public:
+    explicit FileWindows(const EditorShell& InShell)
+        : Shell(InShell) {}
+
     [[nodiscard]] core::Result<void> Open(
         const runtime::Runtime& Engine,
         const std::string& Path,
@@ -37,6 +42,7 @@ public:
     void ShowLoadedFile(runtime::Runtime& Engine);
 
 private:
+    const EditorShell& Shell;
     std::string ShownPath;
     std::optional<platform::ExclusiveFileLock> LoadedMark;
     std::map<std::string, f64, std::less<>> StartedAtSec;

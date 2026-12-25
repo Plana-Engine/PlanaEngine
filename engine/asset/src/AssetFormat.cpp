@@ -73,7 +73,8 @@ u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noex
 }
 
 bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinaryDescription& OutDescription) noexcept {
-    if (Payload.size() < MaterialBinaryDescriptionMinBytes || Payload.size() > sizeof(MaterialBinaryDescription)) {
+    if (Payload.size() < MaterialBinaryDescriptionFirstLayoutBytes ||
+        Payload.size() > sizeof(MaterialBinaryDescription)) {
         return false;
     }
     auto Padded = std::bit_cast<std::array<u8, sizeof(MaterialBinaryDescription)>>(MaterialBinaryDescription{});
@@ -200,13 +201,9 @@ core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<con
     return Directory;
 }
 
-const AssetChunkEntry* FindChunkEntry(
-    std::span<const AssetChunkEntry> Chunks,
-    u32 ChunkId,
-    u32 OptionalParam0
-) noexcept {
+const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u32 ChunkId) noexcept {
     for (const AssetChunkEntry& Entry : Chunks) {
-        if (Entry.ChunkId == ChunkId && (OptionalParam0 == 0xFFFFFFFFu || Entry.Param0 == OptionalParam0)) {
+        if (Entry.ChunkId == ChunkId) {
             return &Entry;
         }
     }

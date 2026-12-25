@@ -50,19 +50,6 @@ namespace {
     return Read;
 }
 
-[[nodiscard]] bool IsSavedTuning(
-    const runtime::Runtime& SourceRuntime,
-    const world::TuningSlot& Slot,
-    const core::Json& FileJson
-) {
-    const std::string Path = world::TuningConfigPath(Slot);
-    if (!SourceRuntime.GetVfs().Exists(Path)) {
-        return FileJson["values"].IsEmpty();
-    }
-    const core::Result<core::Json> InFile = SourceRuntime.GetVfs().ReadJson(Path);
-    return InFile && *InFile == FileJson;
-}
-
 [[nodiscard]] core::Json DescribeTunings(
     const runtime::Runtime& SourceRuntime,
     const std::set<std::string, std::less<>>& Names
@@ -71,12 +58,8 @@ namespace {
     core::Json Tunings = core::Json::MakeObject();
     for (const std::string& Name : Names) {
         const world::TuningSlot* const Slot = World.FindTuning(Name);
-        if (Slot == nullptr) {
-            continue;
-        }
-        core::Json FileJson = world::TuningFileJson(World, Name);
-        if (!IsSavedTuning(SourceRuntime, *Slot, FileJson)) {
-            Tunings[Name] = std::move(FileJson);
+        if (Slot != nullptr && !world::FindUnsavedTuningFields(World, *Slot).IsEmpty()) {
+            Tunings[Name] = world::TuningFileJson(World, Name);
         }
     }
     return Tunings;
@@ -139,6 +122,17 @@ void UnsavedEditsFile::Update(
     }
     Changed = false;
     NextWrite = Now + WriteInterval;
+    WriteEdits(SourceRuntime, Undo);
+}
+
+void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
+    if (!File.empty() && !Found.has_value()) {
+        WriteEdits(SourceRuntime, Undo);
+    }
+    *this = {};
+}
+
+void UnsavedEditsFile::WriteEdits(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
     for (const UndoStep& Step : Undo.GetSteps()) {
         for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
             ChangedTunings.insert(Name);

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AiChatPanel.h"
+#include "EditorShell.h"
 #include "FieldRows.h"
 #include "ParticlePanel.h"
 #include "TestGpu.h"
@@ -73,7 +74,8 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
 
 // The rows a person sees with every section and group open.
 struct PanelRows {
-    editor::ParticlePanel Panel;
+    editor::EditorShell Shell;
+    editor::ParticlePanel Panel{Shell};
     core::Json Effect = runtime::Runtime::KeyParticleEffectByName(MakeFire());
     editor::FieldRows Rows;
 

@@ -4,15 +4,19 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestPaths.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/ui/UiStyle.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/World.h"
 
@@ -30,6 +34,14 @@ inline ui::UiFileReader MakeContentFileReader() {
         }
         return std::vector<u8>(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
     };
+}
+
+inline core::Result<ui::UiStyles> ReadUiStyles(std::span<const core::Json> Files) {
+    ui::UiStylesRead Read = ui::UiStyles::FromJson(Files, ui::UiStyles{});
+    if (!Read.Problems.empty()) {
+        return core::Fail(std::move(Read.Problems.front()));
+    }
+    return std::move(Read.Styles);
 }
 
 inline core::StringId AddPanelStyle(

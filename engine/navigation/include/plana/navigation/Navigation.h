@@ -53,6 +53,9 @@ struct NavigationAgentRuntimeComponent {
     std::vector<core::WorldPosition64> Corners;
     u32 NextCorner = 0;
     std::optional<u64> PlannedMeshVersion;
+    f32 ProgressFromM = 0.0f;  // distance to the next corner when it last came nearer
+    f32 SinceProgressSec = 0.0f;
+    bool ReplannedWhenStuck = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

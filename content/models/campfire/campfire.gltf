@@ -1,0 +1,427 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "generate_campfire_model.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1,
+        2
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "fire_pit"
+    },
+    {
+      "mesh": 1,
+      "name": "wood"
+    },
+    {
+      "mesh": 2,
+      "name": "coal"
+    }
+  ],
+  "meshes": [
+    {
+      "name": "fire_pit",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "name": "wood",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        }
+      ]
+    },
+    {
+      "name": "coal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 8,
+            "NORMAL": 9,
+            "TEXCOORD_0": 10
+          },
+          "indices": 11,
+          "material": 2
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "fire_pit",
+      "normalTexture": {
+        "index": 1
+      },
+      "occlusionTexture": {
+        "index": 0
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 2
+        },
+        "metallicRoughnessTexture": {
+          "index": 0
+        }
+      }
+    },
+    {
+      "name": "wood",
+      "normalTexture": {
+        "index": 4
+      },
+      "occlusionTexture": {
+        "index": 3
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 5
+        },
+        "metallicRoughnessTexture": {
+          "index": 3
+        }
+      },
+      "emissiveTexture": {
+        "index": 6
+      },
+      "emissiveFactor": [
+        1,
+        1,
+        1
+      ],
+      "extensions": {
+        "KHR_materials_emissive_strength": {
+          "emissiveStrength": 2.0
+        }
+      }
+    },
+    {
+      "name": "coal",
+      "normalTexture": {
+        "index": 8
+      },
+      "occlusionTexture": {
+        "index": 7
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 9
+        },
+        "metallicRoughnessTexture": {
+          "index": 7
+        }
+      },
+      "emissiveTexture": {
+        "index": 10
+      },
+      "emissiveFactor": [
+        1,
+        1,
+        1
+      ],
+      "extensions": {
+        "KHR_materials_emissive_strength": {
+          "emissiveStrength": 2.5
+        }
+      }
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/pit_orm.jpg"
+    },
+    {
+      "uri": "textures/pit_normal.jpg"
+    },
+    {
+      "uri": "textures/pit_base.jpg"
+    },
+    {
+      "uri": "textures/wood_orm.jpg"
+    },
+    {
+      "uri": "textures/wood_normal.jpg"
+    },
+    {
+      "uri": "textures/wood_base.jpg"
+    },
+    {
+      "uri": "textures/wood_emissive.jpg"
+    },
+    {
+      "uri": "textures/coal_orm.jpg"
+    },
+    {
+      "uri": "textures/coal_normal.jpg"
+    },
+    {
+      "uri": "textures/coal_base.jpg"
+    },
+    {
+      "uri": "textures/coal_emissive.jpg"
+    }
+  ],
+  "samplers": [
+    {
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    },
+    {
+      "source": 3,
+      "sampler": 0
+    },
+    {
+      "source": 4,
+      "sampler": 0
+    },
+    {
+      "source": 5,
+      "sampler": 0
+    },
+    {
+      "source": 6,
+      "sampler": 0
+    },
+    {
+      "source": 7,
+      "sampler": 0
+    },
+    {
+      "source": 8,
+      "sampler": 0
+    },
+    {
+      "source": 9,
+      "sampler": 0
+    },
+    {
+      "source": 10,
+      "sampler": 0
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 2278,
+      "type": "VEC3",
+      "min": [
+        -0.736316442489624,
+        -0.19342292845249176,
+        -0.7149089574813843
+      ],
+      "max": [
+        0.7121797800064087,
+        0.1949031502008438,
+        0.7183254957199097
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 2278,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 2278,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5125,
+      "count": 11661,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 36367,
+      "type": "VEC3",
+      "min": [
+        -0.40691107511520386,
+        -0.07412323355674744,
+        -0.45915526151657104
+      ],
+      "max": [
+        0.4312283992767334,
+        0.37719154357910156,
+        0.4413036108016968
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 36367,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 36367,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5125,
+      "count": 202896,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 52009,
+      "type": "VEC3",
+      "min": [
+        -0.48673003911972046,
+        -0.12367097288370132,
+        -0.5035539865493774
+      ],
+      "max": [
+        0.4699999988079071,
+        0.04282240569591522,
+        0.4699999988079071
+      ]
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 52009,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5126,
+      "count": 52009,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5125,
+      "count": 215496,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 27336,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 27336,
+      "byteLength": 27336,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 54672,
+      "byteLength": 18224,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 72896,
+      "byteLength": 46644,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 119540,
+      "byteLength": 436404,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 555944,
+      "byteLength": 436404,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 992348,
+      "byteLength": 290936,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1283284,
+      "byteLength": 811584,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2094868,
+      "byteLength": 624108,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2718976,
+      "byteLength": 624108,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 3343084,
+      "byteLength": 416072,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 3759156,
+      "byteLength": 861984,
+      "target": 34963
+    }
+  ],
+  "extensionsUsed": [
+    "KHR_materials_emissive_strength"
+  ],
+  "buffers": [
+    {
+      "byteLength": 4621140,
+      "uri": "campfire.bin"
+    }
+  ]
+}

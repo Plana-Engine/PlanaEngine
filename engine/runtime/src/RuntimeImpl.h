@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,7 +44,9 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/water/Water.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/PlayerSettings.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -55,8 +58,10 @@ struct PendingSceneLoad {
 };
 
 struct PendingSaveGame {
+    std::vector<core::StringId> DeleteSlots;
     std::optional<core::StringId> SaveSlot;
     std::optional<core::StringId> LoadSlot;
+    std::vector<gameplay::SaveSlotResultMessage> Results;
 };
 
 struct PendingUiScreens {
@@ -66,6 +71,7 @@ struct PendingUiScreens {
 
 struct FrameRecordingState {
     f64 FrameSec = 0.0;
+    std::chrono::steady_clock::time_point NextFrame;
     std::optional<render_extract::ViewerCameraState> ReplacedView;
     FrameImageHook OnImage;
 };
@@ -77,11 +83,22 @@ struct Runtime::SceneFileForEdits {
     std::string Text;
 };
 
+// Files of one kind that are read on first use and again when they change on disk.
+struct HotReloadLibrary {
+    std::string_view Kind;
+    std::function<std::vector<std::string>()> TakeNewlyReadPaths;
+    std::function<bool(std::string_view)> Contains;
+    std::function<core::Result<void>(std::string_view, const core::Json&)> Reload;
+};
+
 struct Runtime::Impl {
     core::LogHistory Logs;
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
+    // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
+    // spawns what the scene file does not hold (the player's character).
+    bool LoadedSceneAwaitsTick = false;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
@@ -91,11 +108,13 @@ struct Runtime::Impl {
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
-    std::unique_ptr<AssetRecooker> Recooker;
+    std::unique_ptr<AssetRecooker> GameRecooker;
+    std::unique_ptr<AssetRecooker> EngineRecooker;
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    platform::InputActionMap InputActions;
+    u32 LocalPlayers = 1;
+    std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
     anim::AnimationEngine Animation;
@@ -120,6 +139,8 @@ struct Runtime::Impl {
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
     bool UiTextEditing = false;
+    bool PointerOverUi = false;
+    std::optional<GameViewArea> ViewArea = GameViewArea{};
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     core::Json LoadedSave;
@@ -158,10 +179,14 @@ struct Runtime::Impl {
     };
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    gameplay::PlayerInputs SubmittedPlayerInputs;
+    std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
+    std::optional<platform::PointerState> Pointer;
+    // Keys whose press the UI or the mouse lock used: the game does not see them held or let go either.
+    platform::KeySet TakenKeys;
     InputLatch Latch;
     platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
+    core::StringId InputPromptContext;
     u64 InputPromptBindingsRevision = 0;
     u64 InputPromptImagesRevision = 0;
     bool RightMouseLooking = false;
@@ -179,7 +204,6 @@ struct Runtime::Impl {
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
-        .FramesExecuted = Stats.FramesExecuted,
         .SimTicksExecuted = Stats.SimTicksExecuted,
         .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,
@@ -196,9 +220,13 @@ struct Runtime::Impl {
     SoundPlayer Sounds{Vfs};
     navigation::NavigationService Navigation;
     ai::BehaviorService Behaviors;
+    water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
-    world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
+    // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
+    bool SaveSlotsAreRecorded = false;
+    bool GameQuitPending = false;
+    world::PlayerSettings SettingsInFile;
     PendingUiScreens UiScreenChanges;
 
     std::optional<FrameRecordingState> FrameRecording;
@@ -209,6 +237,7 @@ struct Runtime::Impl {
         u64 Tick = 0;
         f64 SimTimeSec = 0.0;
         u64 SimTicksExecuted = 0;
+        u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
         physics::PhysicsSnapshot Physics;
@@ -228,11 +257,12 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         f64 SimTimeSec = 0.0;
+        f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
 
         [[nodiscard]] f64 GetPlayedSec() const noexcept {
-            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount()) + LeftOutSec;
         }
     };
     InputRecordingState Recording;
@@ -245,13 +275,15 @@ struct Runtime::Impl {
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
         core::Json Result = core::Json::MakeObject();
+        // While rewinding: the tuning as people set it, by domain. The replayed ticks run with the values of their
+        // time, and these come back after them.
+        core::Json LiveTuning = core::Json::MakeObject();
 
         [[nodiscard]] bool IsRunning() const noexcept {
             return Phase == ReplayPhase::Playing || Phase == ReplayPhase::Rewinding;
         }
     };
     ReplayState Replay;
-    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
         std::shared_ptr<const PlayRecording> Recorded;
@@ -270,19 +302,40 @@ struct Runtime::Impl {
         world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
+
+    struct SequencePreviewState {
+        core::Uuid Player;
+        bool Playing = false;
+        std::optional<f64> SeekSec;  // until a tick takes it
+    };
+    std::optional<SequencePreviewState> Preview;
+    [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
+    void SetRandomSeed(u64 Seed);
+    void ChooseRandomSeed();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
+    // The open scene without its file, which may be gone or broken by now.
+    [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneAsLastRead() const;
+    [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
     void StopWatchingScene();
+    [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
+    [[nodiscard]] core::Json InspectHotReload() const;
+    [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectAudio() const;
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
+
+// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// defaults.
+[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 

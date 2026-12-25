@@ -135,7 +135,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/neon_cyan");
-    REQUIRE(Lease.IsValid());
+    REQUIRE(Lease.HoldsSlot());
     const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
 
@@ -178,6 +178,14 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
     SECTION("invalid custom_shader extension") {
         const std::filesystem::path File = Temporary.Path / "bad_shader.material.json";
         WriteTextFile(File, R"({"custom_shader": "game://shaders/Neon.glsl"})");
+        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
+        REQUIRE_FALSE(Result);
+        CHECK(Result.error().Message.find(".slang") != std::string::npos);
+    }
+
+    SECTION("custom_shader extension in capitals, which no shader lookup would find") {
+        const std::filesystem::path File = Temporary.Path / "loud_shader.material.json";
+        WriteTextFile(File, R"({"custom_shader": "game://shaders/Neon.SLANG"})");
         const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
         REQUIRE_FALSE(Result);
         CHECK(Result.error().Message.find(".slang") != std::string::npos);

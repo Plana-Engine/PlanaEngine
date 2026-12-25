@@ -1,0 +1,225 @@
+#include "RendererState.h"
+
+namespace plana::render {
+
+bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
+    if (Shadows.LocalShadowAtlas.IsValid() && Shadows.LocalShadowAtlasResolution == Resolution) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureLocalShadowAtlas");
+    const bool Created = Shadows.LocalShadowAtlas.Create(
+        RhiDevice,
+        rhi::TextureDescription{
+            .Width = Resolution,
+            .Height = Resolution,
+            .MipLevels = 1,
+            .ArrayLayers = 1,
+            .Dimension = rhi::TextureDimension::Texture2DArray,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "LocalShadowAtlas",
+        },
+        ShadowCompareSampler
+    );
+    Shadows.LocalShadowAtlasResolution = Created ? Resolution : 0u;
+    return Created;
+}
+
+bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
+    Shadows.LocalShadowViews.clear();
+    Shadows.CpuLocalShadows.clear();
+    Shadows.ShadowCandidates.clear();
+    const RenderLocalLightSettings& Settings = ActiveScene.LocalLightSettings;
+    if (Settings.MaxShadowedLights == 0u) {
+        return true;
+    }
+    const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+    for (u32 Index = 0; Index < static_cast<u32>(Lights.size()); ++Index) {
+        const RenderLocalLight& Light = Lights[Index];
+        if (!Light.CastShadows || !IsLightSphereInFrustum(Index, Camera)) {
+            continue;
+        }
+        const core::Vec3 Position = core::Vec3(LightClusters.CpuLocalLights[Index].PositionAndRange);
+        const f32 Distance = std::max(glm::length(Position), 0.5f);
+        Shadows.ShadowCandidates.push_back(
+            LocalShadowCandidate{
+                .LightIndex = Index,
+                .Priority = std::max(Light.RangeM, 0.01f) / Distance,
+                .IsPoint = Light.Type == RenderLocalLightType::Point,
+            }
+        );
+    }
+    AllocateLocalShadowTiles(
+        Shadows.ShadowCandidates,
+        Settings.MaxShadowedLights,
+        interop::LocalShadowViewCount,
+        Settings.ShadowAtlasResolution,
+        Shadows.ShadowTiles
+    );
+    if (Shadows.ShadowTiles.empty()) {
+        return true;
+    }
+    if (!EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution)) {
+        return false;
+    }
+
+    const f32 AtlasF = static_cast<f32>(Shadows.LocalShadowAtlasResolution);
+    for (const LocalShadowTile& Tile : Shadows.ShadowTiles) {
+        GpuLocalLight& Gpu = LightClusters.CpuLocalLights[Tile.LightIndex];
+        const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
+        if (Tile.Face == 0u) {
+            Gpu.SpotParams.w = static_cast<f32>(Shadows.LocalShadowViews.size());
+        }
+        Shadows.CpuLocalShadows.push_back(
+            GpuLocalShadow{
+                .CameraRelativeViewProj = ViewProj,
+                .AtlasRect = core::Vec4{
+                    static_cast<f32>(Tile.X) / AtlasF,
+                    static_cast<f32>(Tile.Y) / AtlasF,
+                    static_cast<f32>(Tile.Size) / AtlasF,
+                    static_cast<f32>(Tile.Size) / AtlasF,
+                },
+            }
+        );
+        Shadows.LocalShadowViews.push_back(
+            LocalShadowView{.ViewProj = ViewProj, .X = Tile.X, .Y = Tile.Y, .Size = Tile.Size}
+        );
+    }
+    return true;
+}
+
+core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
+    const RenderLocalLight& Light,
+    const GpuLocalLight& Gpu,
+    const LocalShadowTile& Tile
+) {
+    constexpr f32 PointShadowGuardTexels = 3.0f;
+    const core::Vec3 Position = core::Vec3(Gpu.PositionAndRange);
+    const f32 Range = Gpu.PositionAndRange.w;
+    const f32 NearPlane = std::max(0.05f, Range * 0.002f);
+    if (Light.Type == RenderLocalLightType::Point) {
+        static_assert(LocalShadowPointFaceCount == ReflectionProbeFaceCount, "both are the six cube map faces");
+        const f32 TangentHalfFov = 1.0f + (2.0f * PointShadowGuardTexels / static_cast<f32>(std::max(Tile.Size, 8u)));
+        return glm::perspectiveRH_ZO(2.0f * std::atan(TangentHalfFov), 1.0f, NearPlane, Range) *
+            BuildCubeFaceView(Tile.Face, Position);
+    }
+    const core::Vec3 Direction = core::Vec3(Gpu.DirectionAndCosOuter);
+    const core::Vec3 Up = (std::abs(Direction.y) > 0.99f) ? -core::Axis::Forward : core::Axis::Up;
+    const f32 FovY = std::min((Light.OuterConeRadians * 2.0f) + glm::radians(2.0f), glm::radians(176.0f));
+    return glm::perspectiveRH_ZO(FovY, 1.0f, NearPlane, Range) * glm::lookAtRH(Position, Position + Direction, Up);
+}
+
+bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
+    const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
+    if (Shadows.ShadowArray.IsValid() && Shadows.ShadowMapResolution == ClampedResolution) {
+        return true;
+    }
+    PLANA_PROFILE_SCOPE("Renderer::EnsureShadowMapArray::Recreate");
+
+    const bool Created = Shadows.ShadowArray.Create(
+        RhiDevice,
+        rhi::TextureDescription{
+            .Width = ClampedResolution,
+            .Height = ClampedResolution,
+            .MipLevels = 1,
+            .ArrayLayers = MaxShadowCascades,
+            .Dimension = rhi::TextureDimension::Texture2DArray,
+            .PixelFormat = rhi::Format::D32Float,
+            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "CsmShadowDepthArray",
+        },
+        ShadowCompareSampler
+    );
+    if (Created) {
+        Shadows.ShadowMapResolution = ClampedResolution;
+    }
+    return Created;
+}
+
+bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
+    if (Map.Resolution == Resolution) {
+        return true;
+    }
+    Map.Texture.Destroy(RhiDevice);
+    Map.Resolution = 0u;
+    if (Resolution == 0u) {
+        return true;
+    }
+    const bool Created = Map.Texture.Create(
+        RhiDevice,
+        rhi::TextureDescription{
+            .Width = Resolution,
+            .Height = Resolution,
+            .MipLevels = 1,
+            .PixelFormat = CasterMapFormat,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ShadowCasterMap",
+        },
+        LinearClampSampler
+    );
+    if (Created) {
+        Map.Resolution = Resolution;
+    }
+    return Created;
+}
+
+bool Renderer::ImplState::NeedsLocalCasterMap() const {
+    return Shadows.CascadeCasterMaps[0].Texture.IsValid() && !Shadows.LocalShadowViews.empty() &&
+        LightClusters.LastToonKeyLightIndex < LightClusters.CpuLocalLights.size();
+}
+
+void Renderer::ImplState::AddShadowPasses(FrameState& F) {
+    for (u32 Cascade = 0; Cascade < F.ActiveCascadeCount; ++Cascade) {
+        GraphTexture& CasterMap = Shadows.CascadeCasterMaps[Cascade].Texture;
+        const rhi::GraphicsPipelineHandle Pipeline =
+            CasterMap.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
+        Graph.AddPass(
+            "CsmShadowPass_" + std::to_string(Cascade),
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteClearedDepthSubresource(Shadows.ShadowArray, 0, Cascade);
+                if (CasterMap.IsValid()) {
+                    Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                }
+                ReadIndirectDraws(F, Builder);
+                ShadowPushConstants Push = ReadShadowGeometry(F, Builder);
+                Push.LightViewProj = F.CascadeMatrices[Cascade];
+                return Push;
+            },
+            [this, &F, Pipeline, Cascade](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
+                PassCommand.SetSceneViewport(Shadows.ShadowMapResolution, Shadows.ShadowMapResolution);
+                DrawIndirectView(PassCommand, F, Pipeline, Push, interop::IndirectViewShadowCascade0 + Cascade);
+            }
+        );
+    }
+
+    if (Shadows.LocalShadowViews.empty()) {
+        return;
+    }
+    F.LocalShadowAtlas = &Shadows.LocalShadowAtlas;
+    LastStats.LocalShadowTiles = static_cast<u32>(Shadows.LocalShadowViews.size());
+    GraphTexture& CasterMap = Shadows.LocalCasterMap.Texture;
+    const rhi::GraphicsPipelineHandle Pipeline =
+        CasterMap.IsValid() ? Pipelines.LocalShadowWithCasterPipeline : Pipelines.LocalShadowPipeline;
+    Graph.AddPass(
+        "LocalShadowAtlasPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteClearedDepthSubresource(Shadows.LocalShadowAtlas, 0, 0);
+            if (CasterMap.IsValid()) {
+                Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            }
+            ReadIndirectDraws(F, Builder);
+            return ReadShadowGeometry(F, Builder);
+        },
+        [this, &F, Pipeline](rhi::CommandList& PassCommand, ShadowPushConstants Push) {
+            for (u32 Tile = 0; Tile < Shadows.LocalShadowViews.size(); ++Tile) {
+                const LocalShadowView& View = Shadows.LocalShadowViews[Tile];
+                PassCommand
+                    .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
+                Push.LightViewProj = View.ViewProj;
+                DrawIndirectView(PassCommand, F, Pipeline, Push, interop::IndirectViewLocalShadow0 + Tile);
+            }
+        }
+    );
+}
+
+}  // namespace plana::render

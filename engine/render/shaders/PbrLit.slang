@@ -90,18 +90,12 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float4 PreviousCameraRelativePosition =
         mul(Instance.PreviousCameraRelativeModel, float4(PreviousLocalPosition, 1.0));
 
-    float3 Column0 = mul(Instance.CameraRelativeModel, float4(1.0, 0.0, 0.0, 0.0)).xyz;
-    float3 Column1 = mul(Instance.CameraRelativeModel, float4(0.0, 1.0, 0.0, 0.0)).xyz;
-    float3 Column2 = mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 1.0, 0.0)).xyz;
-    float3 Cof0 = cross(Column1, Column2);
-    float3 Cof1 = cross(Column2, Column0);
-    float3 Cof2 = cross(Column0, Column1);
-    float Determinant = dot(Column0, Cof0);
-    float3 RawN = Cof0 * Input.Normal.x + Cof1 * Input.Normal.y + Cof2 * Input.Normal.z;
+    const DirectionTransform ModelDirections = DirectionTransform(Instance.CameraRelativeModel);
+    float3 RawN = ModelDirections.TransformNormal(Input.Normal);
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
-    float3 RawT = Column0 * Input.Tangent.x + Column1 * Input.Tangent.y + Column2 * Input.Tangent.z;
+    float3 RawT = ModelDirections.TransformDirection(Input.Tangent.xyz);
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
-    float HandednessSign = (Determinant < 0.0) ? -Input.Tangent.w : Input.Tangent.w;
+    float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
 
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = Input.Uv0;
@@ -125,8 +119,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     float OutlineDepthBias = 0.0;
     if (OutlinePass) {
-        float3 RawOutlineN =
-            Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
+        float3 RawOutlineN = ModelDirections.TransformNormal(OutlineLocalN);
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
         float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndOutline.w);
@@ -330,13 +323,13 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
 
     float ViewDistance = length(CameraRelativePosition);
     uint CascadeIndex = Globals.CascadeCount - 1u;
-    if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
+    if (ViewDistance < Globals.CascadeEndDistances.x) {
         CascadeIndex = 0u;
-    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeSplitsViewZ.y) {
+    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeEndDistances.y) {
         CascadeIndex = 1u;
-    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeSplitsViewZ.z) {
+    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeEndDistances.z) {
         CascadeIndex = 2u;
-    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeSplitsViewZ.w) {
+    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeEndDistances.w) {
         CascadeIndex = 3u;
     } else {
         return 1.0;
@@ -345,8 +338,8 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
     float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDirection,
                                           ReceiverCharacter);
 
-    float SplitEnd = Globals.CascadeSplitsViewZ[CascadeIndex];
-    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeSplitsViewZ[CascadeIndex - 1u];
+    float SplitEnd = Globals.CascadeEndDistances[CascadeIndex];
+    float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeEndDistances[CascadeIndex - 1u];
     float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
     if (CascadeIndex + 1u < Globals.CascadeCount && (SplitEnd - ViewDistance) < BlendBand) {
         float NextShadow =
@@ -491,6 +484,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
+    EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
+    EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = GeomN;
@@ -714,11 +709,11 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
     } else if (Mode == VisualizationModeCsmCascades) {
         float ViewDistance = length(Input.CameraRelativePosition);
-        if (ViewDistance < Globals.CascadeSplitsViewZ.x) {
+        if (ViewDistance < Globals.CascadeEndDistances.x) {
             FinalHdr *= float3(1.2, 0.6, 0.6);
-        } else if (ViewDistance < Globals.CascadeSplitsViewZ.y) {
+        } else if (ViewDistance < Globals.CascadeEndDistances.y) {
             FinalHdr *= float3(0.6, 1.2, 0.6);
-        } else if (ViewDistance < Globals.CascadeSplitsViewZ.z) {
+        } else if (ViewDistance < Globals.CascadeEndDistances.z) {
             FinalHdr *= float3(0.6, 0.8, 1.3);
         } else {
             FinalHdr *= float3(1.2, 1.1, 0.5);
@@ -757,7 +752,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     }
 
     PbrFragmentOutput Out;
-    Out.HdrColor = float4(max(FinalHdr, float3(0.0, 0.0, 0.0)), BaseColor.a);
+    Out.HdrColor = float4(LimitToSceneColorRange(max(FinalHdr, float3(0.0, 0.0, 0.0))), BaseColor.a);
     Out.Velocity = Velocity;
     return Out;
 }

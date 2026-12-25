@@ -3,18 +3,22 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "AnimationWriteKey.h"
 #include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
+#include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/Inertialization.h"
 #include "plana/anim/LocomotionAdjustment.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
@@ -22,6 +26,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -850,16 +855,6 @@ TEST_CASE("Lean tilts the chest into the acceleration and stays within the limit
     CHECK(LeanDeg <= Settings.MaxLeanDeg.Value + 0.1f);
     CHECK(LeanDeg > Settings.MaxLeanDeg.Value * 0.8f);
     CHECK(glm::length(ModelPosition(Model, 5) - core::Vec3{-0.1f, 0.1f, 0.0f}) < 1e-4f);
-
-    core::Vec3 Velocity{0.0f};
-    core::Vec3 Acceleration{0.0f};
-    const anim::LocomotionFrameInfo Teleport{
-        .EntityWorldPosition = core::WorldPosition64{500.0, 0.0, 0.0},
-        .DeltaSec = DeltaSec
-    };
-    anim::TrackLocomotionVelocity(Teleport, State, Velocity, Acceleration);
-    CHECK(glm::length(Acceleration) == 0.0f);
-    CHECK(glm::length(Velocity) == 0.0f);
 }
 
 TEST_CASE("Body lean tilts the whole body into a turn about the floor under the hips", "[anim][lean]") {
@@ -1147,7 +1142,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
             core::WorldPosition64{0.0, 0.0, static_cast<f64>(-WalkSpeedMps * DeltaSec * static_cast<f32>(Tick))};
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -WalkSpeedMps};  // [x, z]: forward is -Z.
         Motion.LocomotionSpeedMps = WalkSpeedMps;
         if (Tick == 40) {
             Motion.Posture = anim::LocomotionAnimationState::Jumping;
@@ -1225,7 +1220,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     std::vector<core::Vec3> Feet;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -1.6f};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
             const f32 SoleM = World.Get<anim::FootPlacementComponent>(Entity).SoleHeightM;
@@ -1303,7 +1298,7 @@ TEST_CASE(
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -SpeedMps};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         return World.Get<anim::AnimatorRuntimeComponent>(Entity).BlendWeights;
@@ -1331,3 +1326,121 @@ TEST_CASE(
 }
 
 #endif
+
+TEST_CASE("A marked teleport is not motion, however short it is", "[anim][lean]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    constexpr std::string_view SkeletonPath = "engine://test_short_teleport/skeleton";
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.ContentHash = core::Uuid{8u, 8u};
+    Skeleton.Joints.push_back(asset::SkeletonJointDescription{.Name = "Hips", .ParentIndex = -1});
+    Assets.RegisterMemorySkeleton(SkeletonPath, std::move(Skeleton));
+
+    for (const f64 DistanceM : {0.5, 0.9, 500.0}) {
+        INFO("teleport of " << DistanceM << " m");
+        anim::AnimationEngine Animation;
+        world::World World;
+        anim::AnimationEngine::RegisterComponents(World);
+        const world::EntityId Entity = World.Spawn("Teleported");
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+            core::SkeletonPath(core::PathText{SkeletonPath});
+        World.AddOrReplace<anim::AnimatorComponent>(Entity);
+        for (i32 Tick = 0; Tick < 3; ++Tick) {
+            test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+        }
+
+        auto Moved = *World.TryGet<world::TransformComponent>(Entity);
+        Moved.Position = core::WorldPosition64{DistanceM, 0.0, 0.0};
+        Moved.MarkTeleported();
+        World.Set(Entity, Moved);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+        CHECK(glm::length(World.Get<anim::AnimatorRuntimeComponent>(Entity).Locomotion.PreviousVelocityMps) == 0.0f);
+    }
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("Getting up from a ragdoll that lay still starts without a false velocity", "[anim][inertialization]") {
+    using namespace plana;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    constexpr std::string_view SkeletonPath = "engine://test_ragdoll_get_up/skeleton";
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.ContentHash = core::Uuid{7u, 7u};
+    Skeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "Hips",
+            .ParentIndex = -1,
+            .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
+        }
+    );
+    Skeleton.Joints.push_back(asset::SkeletonJointDescription{.Name = "LeftThigh", .ParentIndex = 0});
+    Assets.RegisterMemorySkeleton(SkeletonPath, std::move(Skeleton));
+
+    anim::AnimationEngine Animation;
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("Faller");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
+        core::SkeletonPath(core::PathText{SkeletonPath});
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const auto TickIn = [&](anim::LocomotionAnimationState Posture) {
+        World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity).Posture = Posture;
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
+    };
+    for (i32 Tick = 0; Tick < 3; ++Tick) {
+        TickIn(anim::LocomotionAnimationState::Grounded);
+    }
+
+    // The thigh lies at 90 degrees and does not move for ten ticks.
+    const core::Quat Fallen = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{1.0f, 0.0f, 0.0f});
+    const anim::RagdollLimbWorldPose Limb{
+        .JointIndex = 1,
+        .WorldPosition = core::WorldPosition64{0.0, 0.94, 0.0},
+        .WorldRotation = Fallen,
+    };
+    for (i32 Tick = 0; Tick < 10; ++Tick) {
+        Animation.ApplyRagdollWorldPoses(
+            anim::AnimationRagdollPoseWorld(World, anim::AnimationWrite),
+            Assets,
+            Entity,
+            std::span(&Limb, 1u),
+            true
+        );
+        TickIn(anim::LocomotionAnimationState::Ragdoll);
+    }
+
+    f32 PreviousDeg = 90.0f;
+    for (i32 Tick = 0; Tick < 12; ++Tick) {
+        TickIn(anim::LocomotionAnimationState::GetUpBack);
+        const auto& Poses = World.Get<anim::SkinnedMeshRuntimeComponent>(Entity).LocalPoses;
+        REQUIRE(Poses.size() == 2u);
+        const f32 ShownDeg = glm::degrees(glm::length(anim::QuatToScaledAngleAxis(Poses[1].Rotation)));
+        INFO("get-up tick " << Tick << ": thigh " << ShownDeg << " degrees from standing");
+        CHECK(ShownDeg <= PreviousDeg + 0.5f);
+        PreviousDeg = ShownDeg;
+    }
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}

@@ -9,6 +9,7 @@
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -25,7 +26,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::ChildOfComponent,
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
-        world::GlobalTransformRuntimeComponent,
+        world::PreviousGlobalTransformRuntimeComponent,
         world::CameraComponent,
         world::ProjectionComponent,
         world::ExposureComponent,
@@ -44,6 +45,7 @@ using RenderExtractWorld = world::SystemWorld<
         ToonComponent,
         world::PointLightComponent,
         world::SpotLightComponent,
+        world::LightFlickerComponent,
         world::DecalComponent,
         world::ReflectionProbeComponent,
         world::GiVolumeComponent,
@@ -54,7 +56,8 @@ using RenderExtractWorld = world::SystemWorld<
         RenderTuningParams,
         world::GraphicsSettingsResource,
         world::DebugDrawParams,
-        particles::ParticleInstances>,
+        particles::ParticleInstances,
+        water::WaterContacts>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
 
 }  // namespace plana::render_extract

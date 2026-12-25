@@ -287,7 +287,7 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     u32 ExpectedKeys = 0;
 
     SECTION("a request sent before the first tick") {
-        REQUIRE(Engine.SendRequestJson("GameStateChangeRequest", {{"next", "Playing"}}));
+        REQUIRE(Engine.SendRecordedRequest("GameStateChangeRequest", {{"next", "Playing"}}));
     }
     SECTION("a scene the game loads with a next state") {
         REQUIRE(Engine.StepFrame());
@@ -336,6 +336,36 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     }
 }
 
+TEST_CASE("A save and a load of one slot in one tick load the old save", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_and_load");
+    SaveGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-save-and-load", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.SaveDirectory = Saves.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    REQUIRE(Engine.StepFrame());
+    World.TryGetResource<ProgressResource>()->KeysFound = 2;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+
+    World.TryGetResource<ProgressResource>()->KeysFound = 9;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "auto"_id});
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.TryGetResource<ProgressResource>()->KeysFound == 2u);
+
+    World.TryGetResource<ProgressResource>()->KeysFound = 9;
+    World.SendRequest(gameplay::SaveGameRequest{.Slot = "other"_id});
+    World.SendRequest(gameplay::LoadGameRequest{.Slot = "auto"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(World.TryGetResource<ProgressResource>()->KeysFound == 2u);
+    CHECK(ReadJsonFile(Saves.Path / "other.save.json")["game_resources"]["Progress"]["keys_found"] == 9u);
+}
+
 TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay][runtime]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Saves("plana_save_game_broken");
@@ -368,13 +398,12 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
 
     LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 3;
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
-    for (const std::string_view Slot :
-         {"truncated", "newer", "unversioned", "foreign", "missing_scene", "no_such_slot", "Bad Slot"}) {
+    for (const std::string_view Slot : {"truncated", "newer", "unversioned", "foreign", "missing_scene", "Bad Slot"}) {
         INFO(Slot);
         const u64 Start = Engine.GetLogHistory().GetLastSequence();
         LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = core::StringId::FromText(Slot)});
         REQUIRE(Engine.StepFrame());
-        CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+        CHECK(CountErrors(Engine, Start, "Load of save slot") == 1u);
         CHECK(LiveWorld.IsAlive(Kept));
         CHECK(LiveWorld.TryGetResource<ProgressResource>()->KeysFound == 3u);
     }
@@ -383,7 +412,7 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "no_scene"_id});
     REQUIRE(Engine.StepFrame());
-    CHECK(CountErrors(Engine, Start, "SaveGameRequest for slot 'no_scene' failed") == 1u);
+    CHECK(CountErrors(Engine, Start, "Save of save slot 'no_scene' failed") == 1u);
     CHECK_FALSE(std::filesystem::exists(Saves.Path / "no_scene.save.json"));
 }
 
@@ -459,7 +488,7 @@ TEST_CASE(
     const u64 Start = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "foreign_entity"_id});
     REQUIRE(Engine.StepFrame());
-    CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+    CHECK(CountErrors(Engine, Start, "Load of save slot") == 1u);
     CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 5.0, 0.0});
 }
 

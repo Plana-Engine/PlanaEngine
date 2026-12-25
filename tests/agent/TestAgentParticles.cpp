@@ -1,10 +1,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -15,10 +18,12 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
@@ -317,11 +322,14 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     if (!Game.Start(test::MakeGpuSceneConfig("plana-particle-record", SparksPath, 320, 180))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping recording test");
     }
+    const core::Json Memory = Game.Run("perf_inspect")["memory"];
+    CHECK(test::ValueOf(Memory["gpu_used_mb"].AsF64()) > 1.0);
+    CHECK(test::ValueOf(Memory["gpu_reserved_mb"].AsF64()) >= test::ValueOf(Memory["gpu_used_mb"].AsF64()));
     Game.Engine.SetSimulationPaused(true);
 
     const core::Json Recorded = Game.Run(
         "render_record",
-        {{"output_path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
+        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
@@ -333,22 +341,80 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     test::SaveTestImage("render_record", *Sheet);
     CHECK(Sheet->Width == 640u);
     CHECK(Sheet->Height == 360u);
+    CHECK(test::ValueOf(Recorded["sound"]["silent_sec"].AsF64()) == Approx(1.0));
+
+    SECTION("the game's sound is in the answer and in the video") {
+        // Half a second of a loud tone on the left only, then nothing.
+        audio::AudioEngine& Audio = Game.Engine.GetAudioEngine();
+        const u32 SampleRate = Audio.GetSampleRate();
+        std::vector<f32> Tone(static_cast<usize>(SampleRate / 2u) * 2u, 0.0f);
+        for (usize Frame = 0; Frame * 2u < Tone.size(); ++Frame) {
+            Tone[Frame * 2u] =
+                0.5f * std::sin(static_cast<f32>(Frame) * 1000.0f * 6.2831853f / static_cast<f32>(SampleRate));
+        }
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Audio.OpenStreamFromPcm(std::move(Tone), 2u, audio::SoundCategory::Effects, "tone");
+        REQUIRE(Opened);
+        Audio.Play(*Opened);
+        const bool Video = !platform::FindExecutableOnPath("ffmpeg").empty();
+        const core::Json Heard = Game.Run(
+            "render_record",
+            {{"path", Video ? "capture/tone.mp4" : "capture/tone.png"}, {"duration_sec", 1.0}, {"stills", 2}}
+        );
+        const core::Json& Sound = Heard["sound"];
+        CHECK(test::ValueOf(Sound["peak_db"].AsF64()) == Approx(-6.0).margin(0.5));
+        CHECK(test::ValueOf(Sound["balance"].AsF64()) == Approx(-1.0).margin(0.02));
+        CHECK(test::ValueOf(Sound["silent_sec"].AsF64()) == Approx(0.5).margin(0.26));
+        CHECK(test::ValueOf(Sound["middle_share"].AsF64()) > 0.5);
+        CHECK(Sound["levels"].Size() == 4u);
+        if (Video) {
+            const std::filesystem::path Captures = Game.GameRoot.Path / "captures";
+            const std::vector<u8> File = test::ValueOf(platform::ReadFileBytes(Captures / "tone.mp4"));
+            const std::string Bytes(File.begin(), File.end());
+            CHECK(Bytes.contains("mp4a"));
+            CHECK(Bytes.contains("avc1"));
+            CHECK_FALSE(std::filesystem::exists(Captures / "tone.mp4.sound.wav"));
+            CHECK_FALSE(std::filesystem::exists(Captures / "tone.mp4.picture.mp4"));
+        }
+    }
 
     SECTION("a video too when ffmpeg is there, and a clear refusal when it is not") {
-        const core::Json Params{{"output_path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
+        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
         if (platform::FindExecutableOnPath("ffmpeg").empty()) {
             CHECK(Game.Refusal("render_record", Params).contains("ffmpeg"));
         } else {
             Game.Run("render_record", Params);
             CHECK(std::filesystem::file_size(Game.GameRoot.Path / "captures" / "sparks.mp4") > 1000u);
-            CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "sparks.mp4.frames"));
+            const core::Json Read = Game.Run("capture_read", {{"path", "capture/sparks.mp4"}, {"at_sec", 0.2}});
+            CHECK(test::ValueOf(Read["metadata"]["at_sec"].AsF64()) == Approx(0.2));
+            CHECK(Read["metadata"]["drawn_camera"].IsObject());
         }
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
         REQUIRE(Game.Commands.StartRecording("capture/queued.png", {.FrameCount = 6, .StillCount = 2}));
-        CHECK(Game.Refusal("render_record", {{"output_path", "capture/other.png"}}).contains("still running"));
+        CHECK(Game.Refusal("render_record", {{"path", "capture/other.png"}}).contains("still running"));
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
+    }
+    SECTION("a recording finished early ends with the next frame and leaves out the stills it did not reach") {
+        REQUIRE(Game.Commands.StartRecording(
+            "capture/open_end.png",
+            {.FrameCount = 160, .StillCount = 16, .PlaysSimulation = false}
+        ));
+        CHECK(Game.Engine.IsSimulationPaused());
+        Game.Engine.StepFrames(12);
+        agent::SceneRecorder& Recorder = Game.Commands.GetRecorder();
+        Recorder.Finish();
+        CHECK_FALSE(Recorder.Poll());
+        Game.Engine.StepFrames(1);
+        REQUIRE(Recorder.Poll());
+        const core::Json Ended = test::ValueOf(Recorder.GetResult());
+        CHECK(test::ValueOf(Ended["frames"].AsU64()) == 13u);
+        CHECK(Ended["stills"].Size() == 2u);
+        const core::Result<render::ImageRgba8> Stills =
+            render::LoadPng(Game.GameRoot.Path / "captures" / "open_end.png");
+        REQUIRE(Stills);
+        CHECK(Stills->Height == 180u);
     }
 }

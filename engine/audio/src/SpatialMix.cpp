@@ -17,7 +17,7 @@ SpatialMix ComputeSpatialMix(const core::Vec3& ListenerRelative, const SpatialAt
         Mix.Gain = (MinDistanceM / DistanceM) * Fade;
     }
     if (DistanceM > 0.0f) {
-        Mix.Pan = std::clamp(ListenerRelative.x / DistanceM, -1.0f, 1.0f);
+        Mix.Direction = ListenerRelative / DistanceM;
     }
     return Mix;
 }

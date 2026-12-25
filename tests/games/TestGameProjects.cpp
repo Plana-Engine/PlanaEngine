@@ -12,6 +12,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -61,7 +62,7 @@ namespace {
 
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
     plana::core::Json Scene =
-        ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "humanoid_showcase.scene.json");
+        ReadJsonFile(plana::test::GetTestGameContentDirectory() / "scenes" / "humanoid_showcase.scene.json");
     Scene["required_game_module"] = "third_person_sample";
     const std::filesystem::path Path =
         plana::test::MakeUniqueTemporaryPath("plana_requires_third_person", ".scene.json");
@@ -123,7 +124,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
 
     SECTION("engine-only runner flags the third person sample scene") {
         runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-game-module-mismatch", ScenePath)));
+        REQUIRE(Engine.Initialize(test::InTestGame(MakeHeadlessSceneConfig("plana-game-module-mismatch", ScenePath))));
         CHECK(Engine.IsSceneGameModuleMismatched());
         const plana::core::Json Inspect = Engine.Inspect();
         CHECK(Inspect["game_module"]["active"] == "");
@@ -137,7 +138,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
     }
     SECTION("the providing game module satisfies the requirement") {
         games::third_person_sample::ThirdPersonSampleModule Module;
-        runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-game-module-match", ScenePath);
+        runtime::RuntimeConfig Config = test::InTestGame(MakeHeadlessSceneConfig("plana-game-module-match", ScenePath));
         Config.GameModule = &Module;
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Config));
@@ -284,7 +285,8 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         const std::vector<editor::GameProjectScene> Listed = editor::ListRegisteredGameScenes(WithContent, "");
         CHECK(std::ranges::any_of(Listed, [](const editor::GameProjectScene& Scene) {
             return Scene.Project == "third_person_sample" &&
-                Scene.ScenePath == "game://scenes/third_person_sample.scene.json";
+                Scene.ScenePath == "game://scenes/third_person_sample.scene.json" &&
+                std::filesystem::exists(Scene.FilePath);
         }));
         CHECK(editor::ListRegisteredGameScenes(WithContent, "third_person_sample").empty());
         CHECK(editor::ListRegisteredGameScenes(Registry, "").empty());

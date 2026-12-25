@@ -32,4 +32,11 @@ struct CookSidecar {
 
 [[nodiscard]] core::Result<CookSidecar> ParseCookSidecar(std::string_view Text);
 
+// `<image>.cook.json`: what a standalone image holds, when it is not a color.
+struct ImageCookSidecar {
+    bool UnrelatedChannels = false;
+};
+
+[[nodiscard]] core::Result<ImageCookSidecar> ParseImageCookSidecar(std::string_view Text);
+
 }  // namespace plana::cooker

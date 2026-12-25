@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <shared_mutex>
 #include <unordered_set>
 #include <variant>
@@ -37,7 +39,12 @@ struct MountEntry {
     i32 Priority = 0;
     bool Writable = false;
     std::shared_ptr<const PakIndex> Pak{};
+    // A build copies content beside the executable. While the folder it was copied from is mounted too, only what the
+    // cooker wrote into the copy counts: a file deleted at the source is gone, not back as the build left it.
+    bool CookedOnly = false;
 };
+
+constexpr std::string_view CookedFolder = "cooked/";
 
 struct FileLocation {
     std::filesystem::path PhysicalPath;
@@ -59,6 +66,9 @@ std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
 }
 
 std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_view Subpath) {
+    if (Entry.CookedOnly && !Subpath.starts_with(CookedFolder)) {
+        return std::nullopt;
+    }
     if (Entry.Pak == nullptr) {
         return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
     }
@@ -330,6 +340,15 @@ struct VirtualFileSystem::ImplState {
         return RepoRoot;
     }
 
+    void HideCopiesOfSourceContentUnlocked() {
+        for (MountEntry& Copy : Mounts) {
+            Copy.CookedOnly = Copy.Priority == MountPriority::BesideExecutable && Copy.Pak == nullptr &&
+                IsContentRootAlias(Copy.Alias) && std::ranges::any_of(Mounts, [&Copy](const MountEntry& Source) {
+                                  return Source.Alias == Copy.Alias && Source.Priority == MountPriority::SourceTree;
+                              });
+        }
+    }
+
     [[nodiscard]] std::filesystem::path FindCaptureFolder(const std::filesystem::path& RepoRoot) const {
         if (!Config.CaptureDirectory.empty()) {
             return Utf8ToPath(Config.CaptureDirectory);
@@ -367,6 +386,7 @@ struct VirtualFileSystem::ImplState {
             if (Existing.Alias == Alias && Existing.PhysicalRoot == NormalizedRoot) {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
+                Existing.CookedOnly = false;
                 SortMountsUnlocked();
                 return;
             }
@@ -431,6 +451,7 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     );
     Impl->MountPackagesUnlocked();
     const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
+    Impl->HideCopiesOfSourceContentUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
@@ -501,87 +522,132 @@ std::optional<u64> VirtualFileSystem::FindFileSizeBytes(std::string_view Logical
     return Location ? std::optional(Location->SizeBytes) : std::nullopt;
 }
 
+std::optional<i64> VirtualFileSystem::FindWriteTimeUnixSec(std::string_view LogicalOrPhysicalPath) const {
+    const std::optional<FileLocation> Location =
+        Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+    if (!Location) {
+        return std::nullopt;
+    }
+    std::error_code Ec;
+    const std::filesystem::file_time_type WriteTime = std::filesystem::last_write_time(Location->PhysicalPath, Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    const auto SystemTime = std::chrono::clock_cast<std::chrono::system_clock>(WriteTime);
+    return std::chrono::floor<std::chrono::seconds>(SystemTime.time_since_epoch()).count();
+}
+
+namespace {
+
+struct ListedFolder {
+    std::string Alias;
+    std::string BelowMount;  // Without slashes at either end; empty for the whole mount.
+    std::string LogicalPrefix;  // "alias://folder/"
+};
+
+std::optional<ListedFolder> ParseListedFolder(std::string_view LogicalDirectory) {
+    if (LogicalDirectory.empty()) {
+        return std::nullopt;
+    }
+    const std::string Clean = NormalizeSlashes(LogicalDirectory);
+    const usize Scheme = Clean.find("://");
+    if (Scheme == std::string::npos || Scheme == 0) {
+        PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
+        return std::nullopt;
+    }
+    std::string_view Below = std::string_view(Clean).substr(Scheme + 3);
+    Below.remove_prefix(std::min(Below.find_first_not_of('/'), Below.size()));
+    Below = Below.substr(0, Below.find_last_not_of('/') + 1);
+    if (!Below.empty() && !StaysBelowMount(Below)) {
+        return std::nullopt;
+    }
+    const std::string Alias = Clean.substr(0, Scheme);
+    return ListedFolder{
+        .Alias = Alias,
+        .BelowMount = std::string(Below),
+        .LogicalPrefix = std::format("{}://{}{}", Alias, Below, Below.empty() ? "" : "/"),
+    };
+}
+
+void ListPakFiles(
+    const PakIndex& Pak,
+    const std::string& LogicalPrefix,
+    bool Recursive,
+    std::set<std::string>& OutLogicalPaths
+) {
+    for (auto It = Pak.Files.lower_bound(LogicalPrefix); It != Pak.Files.end() && It->first.starts_with(LogicalPrefix);
+         ++It) {
+        if (Recursive || It->first.find('/', LogicalPrefix.size()) == std::string::npos) {
+            OutLogicalPaths.insert(It->first);
+        }
+    }
+}
+
+template <typename Iterator>
+void ListLooseFiles(
+    const std::filesystem::path& Folder,
+    const std::string& LogicalPrefix,
+    std::set<std::string>& OutLogicalPaths
+) {
+    std::error_code Ec;
+    for (Iterator Entries(Folder, std::filesystem::directory_options::skip_permission_denied, Ec);
+         !Ec && Entries != Iterator{};
+         Entries.increment(Ec)) {
+        // A link to nothing, or a file deleted meanwhile, is only left out; it must not end the listing.
+        std::error_code EntryError;
+        if (Entries->is_regular_file(EntryError)) {
+            OutLogicalPaths.insert(LogicalPrefix + PathToUtf8(Entries->path().lexically_relative(Folder)));
+        }
+    }
+    if (Ec) {
+        PLANA_LOG_WARN("ListFiles('{}') stopped early: {}", LogicalPrefix, Ec.message());
+    }
+}
+
+}  // namespace
+
 std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string_view LogicalDirectory,
     std::string_view SuffixFilter,
     bool Recursive
 ) const {
-    std::vector<std::string> Results;
-    if (LogicalDirectory.empty()) {
-        return Results;
+    const std::optional<ListedFolder> Folder = ParseListedFolder(LogicalDirectory);
+    if (!Folder) {
+        return {};
     }
-
-    const std::string Clean = NormalizeSlashes(LogicalDirectory);
-    const usize Scheme = Clean.find("://");
-    if (Scheme == std::string::npos || Scheme == 0) {
-        PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
-        return Results;
-    }
-    const std::string Alias = Clean.substr(0, Scheme);
-    std::string_view SubDirectory = std::string_view(Clean).substr(Scheme + 3);
-    SubDirectory.remove_prefix(std::min(SubDirectory.find_first_not_of('/'), SubDirectory.size()));
-    SubDirectory = SubDirectory.substr(0, SubDirectory.find_last_not_of('/') + 1);
-    if (!SubDirectory.empty() && !StaysBelowMount(SubDirectory)) {
-        return Results;
-    }
-    const std::string Prefix = std::format("{}://{}{}", Alias, SubDirectory, SubDirectory.empty() ? "" : "/");
-
     std::shared_lock Lock(Impl->MountMutex);
-    std::unordered_set<std::string> Seen;
-    std::error_code Ec;
+    std::set<std::string> LogicalPaths;
     for (const MountEntry& Entry : Impl->Mounts) {
-        if (Entry.Alias != Alias) {
+        if (Entry.Alias != Folder->Alias) {
             continue;
         }
         if (Entry.Pak != nullptr) {
-            for (auto It = Entry.Pak->Files.lower_bound(Prefix);
-                 It != Entry.Pak->Files.end() && It->first.starts_with(Prefix);
-                 ++It) {
-                const std::string_view Below = std::string_view(It->first).substr(Prefix.size());
-                if ((Recursive || Below.find('/') == std::string_view::npos) && Below.ends_with(SuffixFilter) &&
-                    Seen.insert(It->first).second) {
-                    Results.push_back(It->first);
-                }
-            }
+            ListPakFiles(*Entry.Pak, Folder->LogicalPrefix, Recursive, LogicalPaths);
             continue;
         }
-        const std::filesystem::path DirectoryPath =
-            SubDirectory.empty() ? Entry.PhysicalRoot : Entry.PhysicalRoot / Utf8ToPath(SubDirectory);
-        if (!std::filesystem::is_directory(DirectoryPath, Ec)) {
+        const std::filesystem::path Physical =
+            Folder->BelowMount.empty() ? Entry.PhysicalRoot : Entry.PhysicalRoot / Utf8ToPath(Folder->BelowMount);
+        std::error_code Ec;
+        if (!std::filesystem::is_directory(Physical, Ec)) {
             continue;
         }
-        const auto AddEntry = [&](const std::filesystem::directory_entry& DirectoryEntry) {
-            // A link to nothing, or a file deleted meanwhile, is only left out; it must not end the listing.
-            std::error_code EntryError;
-            if (!DirectoryEntry.is_regular_file(EntryError)) {
-                return;
-            }
-            std::string LogicalPath = Prefix + PathToUtf8(DirectoryEntry.path().lexically_relative(DirectoryPath));
-            if (!LogicalPath.ends_with(SuffixFilter)) {
-                return;
-            }
-            if (Seen.insert(LogicalPath).second) {
-                Results.push_back(std::move(LogicalPath));
-            }
-        };
-        const auto AddAll = [&](auto Entries) {
-            for (; !Ec && Entries != decltype(Entries){}; Entries.increment(Ec)) {
-                AddEntry(*Entries);
-            }
-            if (Ec) {
-                PLANA_LOG_WARN("ListFiles('{}') stopped early: {}", Clean, Ec.message());
-            }
-        };
-        constexpr auto SkipDenied = std::filesystem::directory_options::skip_permission_denied;
+        std::set<std::string> InMount;
         if (Recursive) {
-            AddAll(std::filesystem::recursive_directory_iterator(DirectoryPath, SkipDenied, Ec));
+            ListLooseFiles<std::filesystem::recursive_directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         } else {
-            AddAll(std::filesystem::directory_iterator(DirectoryPath, SkipDenied, Ec));
+            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, InMount);
         }
+        if (Entry.CookedOnly) {
+            std::erase_if(InMount, [Cooked = Entry.Alias + "://" + std::string(CookedFolder)](const std::string& Path) {
+                return !Path.starts_with(Cooked);
+            });
+        }
+        LogicalPaths.merge(InMount);
     }
-
-    std::ranges::sort(Results);
-    return Results;
+    std::erase_if(LogicalPaths, [&](const std::string& Path) {
+        return !Path.ends_with(SuffixFilter);
+    });
+    return {LogicalPaths.begin(), LogicalPaths.end()};
 }
 
 core::Result<std::string> VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath) const {
@@ -700,6 +766,23 @@ core::Result<void> VirtualFileSystem::WriteBytesAtomic(
     return {};
 }
 
+core::Result<void> VirtualFileSystem::RemoveFile(std::string_view LogicalPath) {
+    const std::string Physical = ResolveMountedWritePath(LogicalPath);
+    if (Physical.empty()) {
+        return core::Fail(core::ErrorCode::Refused, std::format("'{}' resolves to no writable location", LogicalPath));
+    }
+    const std::filesystem::path Path = Utf8ToPath(Physical);
+    if (!FindLooseFile(Path)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalPath));
+    }
+    std::error_code Ec;
+    std::filesystem::remove(Path, Ec);
+    if (Ec) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' was not deleted: {}", Physical, Ec.message()));
+    }
+    return {};
+}
+
 core::Json VirtualFileSystem::Inspect() const {
     std::shared_lock Lock(Impl->MountMutex);
     core::Json MountsJson = core::Json::MakeArray();
@@ -709,6 +792,7 @@ core::Json VirtualFileSystem::Inspect() const {
             {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
             {"priority", Entry.Priority},
             {"writable", Entry.Writable},
+            {"cooked_only", Entry.CookedOnly},
             {"pak", Entry.Pak != nullptr},
         });
     }

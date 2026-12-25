@@ -45,9 +45,9 @@ void Renderer::ImplState::AddDeformPass(FrameState& F) {
                 Job.DeformedVertexBufferBindless = DeformedVertices;
                 Job.ExtraVertexBufferBindless = ExtraVertices;
                 Job.SkinVertexBufferBindless = SkinVertices;
-                Job.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[F.RingSlot];
+                Job.BonePaletteBufferBindless = FrameBuffers.BonePalette.GetBindlessIndex(F.RingSlot);
                 Job.MorphDeltaBufferBindless = MorphDeltas;
-                Job.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[F.RingSlot];
+                Job.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphs.GetBindlessIndex(F.RingSlot);
             }
         },
         [this, &F](rhi::CommandList& PassCommand) {

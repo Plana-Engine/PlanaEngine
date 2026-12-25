@@ -20,7 +20,7 @@ static_assert(
 namespace plana::asset {
 
 inline constexpr u32 AssetContainerMagic = 0x54534150u;
-inline constexpr u32 AssetSchemaVersion = 1u;
+inline constexpr u32 AssetSchemaVersion = 2u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
 
@@ -59,13 +59,13 @@ inline constexpr u32 ChunkAnimationValues = MakeFourCC('A', 'N', 'V', 'L');
 inline constexpr u32 ChunkAnimationJointNames = MakeFourCC('A', 'N', 'J', 'N');
 inline constexpr u32 ChunkAnimationCuts = MakeFourCC('A', 'N', 'C', 'T');
 inline constexpr u32 ChunkAudioHeader = MakeFourCC('A', 'U', 'H', 'D');
-inline constexpr u32 ChunkAudioSeekTable = MakeFourCC('A', 'S', 'E', 'K');
-inline constexpr u32 ChunkAudioPreloadHead = MakeFourCC('A', 'H', 'E', 'D');
 inline constexpr u32 ChunkAudioPackets = MakeFourCC('A', 'P', 'K', 'T');
 inline constexpr u32 ChunkVideoHeader = MakeFourCC('V', 'D', 'H', 'D');
 inline constexpr u32 ChunkVideoFrames = MakeFourCC('V', 'F', 'R', 'M');
 inline constexpr u32 ChunkVideoData = MakeFourCC('V', 'D', 'A', 'T');
 inline constexpr u32 ChunkVideoSound = MakeFourCC('V', 'S', 'N', 'D');
+inline constexpr u32 ChunkWaterFlowHeader = MakeFourCC('W', 'F', 'H', 'D');
+inline constexpr u32 ChunkWaterFlowCells = MakeFourCC('W', 'F', 'C', 'L');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -77,6 +77,7 @@ enum class AssetKind : u8 {
     Animation = 6,
     Audio = 7,
     Video = 8,
+    WaterFlow = 9,
 };
 
 enum class CookedPixelFormat : u8 {
@@ -138,8 +139,7 @@ struct AssetContainerHeader {
     u32 Magic = AssetContainerMagic;
     u32 SchemaVersion = AssetSchemaVersion;
     AssetKind Kind = AssetKind::Unknown;
-    u8 HeaderFlags = 0;
-    u16 Reserved0 = 0;
+    std::array<u8, 3> Reserved0{0, 0, 0};
     u32 ChunkCount = 0;
     u64 ContentHashHigh = 0;
     u64 ContentHashLow = 0;
@@ -185,9 +185,8 @@ struct MorphTargetBinaryDescription {
     u32 NameOffset = 0;
     u32 NameLength = 0;
     f32 DefaultWeight = 0.0f;
-    u32 Flags = 0;
 };
-static_assert(sizeof(MorphTargetBinaryDescription) == 16, "MorphTargetBinaryDescription must be 16 bytes");
+static_assert(sizeof(MorphTargetBinaryDescription) == 12, "MorphTargetBinaryDescription must be 12 bytes");
 
 struct MorphDeltaVertexBinary {
     std::array<f32, 3> DeltaPosition{0.0f, 0.0f, 0.0f};
@@ -200,7 +199,7 @@ static_assert(sizeof(MorphDeltaVertexBinary) == 32, "MorphDeltaVertexBinary must
 struct MeshLodSliceBinary {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 ScreenError = 0.0f;
+    f32 SimplifyErrorRelative = 0.0f;
     u32 Reserved = 0;
 };
 static_assert(sizeof(MeshLodSliceBinary) == 16, "MeshLodSliceBinary must be 16 bytes");
@@ -223,10 +222,9 @@ struct MeshHeaderBinaryDescription {
     u32 TotalVertexCount = 0;
     u32 TotalIndexCount = 0;
     u32 SubmeshCount = 0;
-    u32 MaterialSlotCount = 0;
     u32 VertexFlags = MeshVertexFlags::None;
     u32 MorphTargetCount = 0;
-    std::array<u32, 2> Reserved{0, 0};
+    std::array<u32, 3> Reserved{0, 0, 0};
     std::array<f32, 3> BoundsMin{0.0f, 0.0f, 0.0f};
     f32 Padding0 = 0.0f;
     std::array<f32, 3> BoundsMax{0.0f, 0.0f, 0.0f};
@@ -286,8 +284,8 @@ struct MaterialBinaryDescription {
 };
 static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
 
-inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
-static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
+inline constexpr u32 MaterialBinaryDescriptionFirstLayoutBytes = 248u;
+static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionFirstLayoutBytes);
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
@@ -384,31 +382,19 @@ struct AudioHeaderBinaryDescription {
     u32 SampleRateHz = core::AudioSampleRateHz;
     u16 ChannelCount = 1;
     u8 EncodingKind = 0;
-    u8 IsStreaming = 0;
+    u8 Reserved = 0;
     u64 TotalFrames = 0;
     u32 PreSkipSamples = 0;
     u32 PreRollMs = 0;
-    u32 SeekTableEntryCount = 0;
-    u32 PreloadHeadBytes = 0;
 };
-static_assert(sizeof(AudioHeaderBinaryDescription) == 32, "AudioHeaderBinaryDescription must be 32 bytes");
+static_assert(sizeof(AudioHeaderBinaryDescription) == 24, "AudioHeaderBinaryDescription must be 24 bytes");
 
 enum class AudioEncodingKind : u8 {
-    Pcm16 = 0,
-    Adpcm = 1,
-    RawOpus = 2,
+    RawOpus = 1,
 };
 
 inline constexpr u32 PaudioOpusFramesPerPacket = 960u;
-inline constexpr u32 PaudioSeekIntervalPackets = 50u;
 inline constexpr u32 PaudioPreRollMs = 80u;
-
-struct AudioSeekEntryBinaryDescription {
-    u64 EncodedFrame = 0;
-    u32 PacketIndex = 0;
-    u32 ByteOffset = 0;
-};
-static_assert(sizeof(AudioSeekEntryBinaryDescription) == 16, "AudioSeekEntryBinaryDescription must be 16 bytes");
 
 struct VideoHeaderBinaryDescription {
     u32 Width = 0;
@@ -461,10 +447,6 @@ struct AssetContainerDirectory {
 
 [[nodiscard]] core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<const u8> PrefixBytes);
 
-[[nodiscard]] const AssetChunkEntry* FindChunkEntry(
-    std::span<const AssetChunkEntry> Chunks,
-    u32 ChunkId,
-    u32 OptionalParam0 = 0xFFFFFFFFu
-) noexcept;
+[[nodiscard]] const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u32 ChunkId) noexcept;
 
 }  // namespace plana::asset

@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "GameplayWriteKey.h"
 #include "PlayerStartDebugDraw.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
@@ -21,12 +22,12 @@ namespace {
     return Taken;
 }
 
-using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<JoinedPlayers>>;
+using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<PlayerRuntimeComponent>>;
 
 void EndPlayerJoins(EndPlayerJoinsWorld& World) {
-    if (auto* const Joined = World.TryGetResource<JoinedPlayers>()) {
-        Joined->Players.clear();
-    }
+    World.Each<PlayerRuntimeComponent>([](world::EntityId, PlayerRuntimeComponent& Player) {
+        Player.Joining = false;
+    });
 }
 
 }  // namespace
@@ -73,7 +74,11 @@ world::EntityRef SpawnAtPlayerStart(PlayerStartWorld World, const core::PrefabPa
 
 core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystems({
-        world::MakeSystem({.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input}, &EndPlayerJoins),
+        world::MakeSystem(
+            {.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input},
+            &EndPlayerJoins,
+            GameplayWrite
+        ),
         world::MakeSystem(
             {.Name = "gameplay.player_start_debug_draw",
              .Stage = world::SystemStage::Extract,

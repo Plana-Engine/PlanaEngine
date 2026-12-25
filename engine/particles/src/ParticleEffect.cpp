@@ -178,6 +178,12 @@ void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) 
     }
 }
 
+void CheckStanding(Reader& Render) {
+    if (Render.Has("standing") && Render.Has("velocity_stretch_sec")) {
+        Render.Fail("standing", R"(has a fixed height, so it does not go with "velocity_stretch_sec")");
+    }
+}
+
 void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
@@ -187,6 +193,7 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
         return;
     }
     CheckDistortion(Render, Emitter.Render.Type);
+    CheckStanding(Render);
     CheckKeysFitRenderer(Render, Emitter.Render.Type);
     if (Render.HasError()) {
         return;

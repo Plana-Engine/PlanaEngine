@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "PlayerJoin.h"
 #include "RuntimeImpl.h"
 #include "SequenceSystems.h"
 #include "plana/audio/AudioPacer.h"
@@ -57,6 +58,22 @@ std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld)
     return Paths;
 }
 
+// Keeps to the schedule, so a sleep that takes too long shortens the next one; a late frame moves the schedule.
+void WaitForRecordedFrame(FrameRecordingState& Recording) {
+    std::this_thread::sleep_until(Recording.NextFrame);
+    const std::chrono::duration<f64> Frame(Recording.FrameSec);
+    const auto Step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(Frame);
+    Recording.NextFrame = std::max(Recording.NextFrame + Step, std::chrono::steady_clock::now());
+}
+
+// A key stays taken until the frame that lets it go has passed, or until it is pressed again.
+void ForgetTakenKeys(const platform::InputFrame& Input, platform::KeySet& Taken) {
+    platform::KeySet HeldOrLetGo = Input.KeysDown;
+    HeldOrLetGo.AddAll(Input.KeysReleased);
+    const platform::KeySet Gone = Taken.Without(HeldOrLetGo);
+    Taken = Taken.Without(Gone).Without(Input.KeysPressed);
+}
+
 }  // namespace
 
 struct Runtime::FrameClock {
@@ -95,29 +112,47 @@ struct Runtime::FixedTicksResult {
     f64 GameDeltaSec = 0.0;
 };
 
-bool Runtime::StepFrame() {
+core::Result<FrameEnd> Runtime::StepFrame() {
     PLANA_PROFILE_SCOPE("Runtime::StepFrame");
-    if (!Self->Initialized || Self->PlatformLayer.ShouldQuit() || !RunBoundaryHooks()) {
-        return false;
+    core::Result<FrameEnd> Ended = RunFrame();
+    if (!Ended) {
+        PLANA_LOG_ERROR(
+            "Frame {} (tick {}) failed: {}",
+            Self->Stats.FramesExecuted,
+            Self->Stats.SimTicksExecuted,
+            Ended.error().Message
+        );
+    }
+    return Ended;
+}
+
+core::Result<FrameEnd> Runtime::RunFrame() {
+    if (!Self->Initialized) {
+        return core::Fail(core::ErrorCode::Internal, "the runtime is not initialized");
+    }
+    if (Self->PlatformLayer.ShouldQuit() || !RunBoundaryHooks()) {
+        return FrameEnd::Quit;
     }
     const core::Timer StepWallTimer;
     const FrameClock Clock = AdvanceFrameClock();
     StageTimes Stages;
     std::optional<FrameContext> Context = BeginFrame(Clock, Stages);
     if (!Context.has_value()) {
-        return false;
+        return FrameEnd::Quit;
     }
-    const std::optional<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
-    if (!Ticks.has_value()) {
-        return false;
+    EndPreviewBeforePlay();
+    core::Result<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
+    if (!Ticks) {
+        return core::Fail(std::move(Ticks).error());
     }
     SetRenderInterpolation(*Context, Clock, *Ticks);
-    if (!RunFrameStages(*Context, Stages)) {
-        return false;
+    if (core::Result<void> Ran = RunFrameStages(*Context, Stages); !Ran) {
+        return core::Fail(std::move(Ran).error());
     }
     RecordFrameStats(StepWallTimer.ElapsedMs(), Clock, Stages);
+    ApplyPendingGameQuit();
     PLANA_PROFILE_FRAME();
-    return !Self->PlatformLayer.ShouldQuit();
+    return Self->PlatformLayer.ShouldQuit() ? FrameEnd::Quit : FrameEnd::Continue;
 }
 
 bool Runtime::RunBoundaryHooks() {
@@ -152,6 +187,9 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     }
     if (Self->FrameRecording.has_value()) {
         FrameDeltaSec = Self->FrameRecording->FrameSec;
+        if (Self->Config.Mode == RuntimeMode::Window) {
+            WaitForRecordedFrame(*Self->FrameRecording);
+        }
     } else if (Deterministic) {
         FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {
@@ -184,14 +222,15 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
         .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Clock.FrameDeltaSec,
         .InterpolationAlpha = 0.0,
-        .RandomSeed = Self->Config.RandomSeed,
         .Input = Input,
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
     Self->ActiveWorld.ApplyCommands();
     UpdateInputPrompts(Context.Input);
+    ForgetTakenKeys(Context.Input, Self->TakenKeys);
     HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
+    Self->Pointer = FindPointer(Context.Input);
     Stages.Lap(world::SystemStage::Input);
     return Context;
 }
@@ -199,13 +238,15 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
 void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
     Self->LastInputDevice = platform::ResolveInputDevice(Input, Self->LastInputDevice);
     const platform::GamepadFamily Family = Self->PlatformLayer.GetGamepadFamily();
+    const core::StringId Context = GetInputContext();
     const u64 BindingsRevision = Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
     const u64 ImagesRevision = Self->ActiveWorld.GetTuningRevision<platform::InputPromptParams>();
     if (const auto* Built = Self->ActiveWorld.TryGetResource<world::InputPrompts>(); Built != nullptr &&
-        Built->Device == Self->LastInputDevice && Built->Family == Family &&
+        Built->Device == Self->LastInputDevice && Built->Family == Family && Self->InputPromptContext == Context &&
         Self->InputPromptBindingsRevision == BindingsRevision && Self->InputPromptImagesRevision == ImagesRevision) {
         return;
     }
+    Self->InputPromptContext = Context;
     Self->InputPromptBindingsRevision = BindingsRevision;
     Self->InputPromptImagesRevision = ImagesRevision;
     world::InputPrompts Prompts{
@@ -214,6 +255,7 @@ void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
     };
     for (auto& [Action, Image] : platform::ResolveActionImages(
              Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+             Context,
              Self->ActiveWorld.GetTuning<platform::InputPromptParams>(),
              Self->LastInputDevice,
              Family
@@ -281,6 +323,7 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     }
 
     UpdateMouseLock(Input);
+    Input.HideHeldKeys(Self->TakenKeys);
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
     const world::EntityId Camera = UpdateActiveCamera();
     const bool FreeCameraLooking = Self->FreeCameraEnabled &&
@@ -311,7 +354,17 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     }
 }
 
-std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
+u32 Runtime::GetTicksThisFrame(u32 ClockTicks) const noexcept {
+    if (Self->SimulationPaused && Self->PendingSimulationSteps > 0) {
+        return 1;  // one requested step a frame, whatever the clock says: a frame of input reaches exactly one tick
+    }
+    if (!Self->Replay.IsRunning()) {
+        return ClockTicks;
+    }
+    return Self->SimulationPaused ? 0u : GetReplayTicksThisFrame(ClockTicks);
+}
+
+core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     FrameContext& Context,
     const FrameClock& Clock,
     StageTimes& Stages
@@ -325,7 +378,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
         .Replaying = Replaying,
     };
     const core::FixedStepResult StepResult = Self->Stepper.Advance(Clock.FrameDeltaSec * Pace.FastForward);
-    const u32 TickCount = Replaying ? GetReplayTicksThisFrame(StepResult.Ticks) : StepResult.Ticks;
+    const u32 TickCount = GetTicksThisFrame(StepResult.Ticks);
     RecordDroppedSimTime(StepResult.DroppedSec);
     u32 TicksRun = 0;
     f64 TickGameTimeSec = 0.0;
@@ -334,15 +387,14 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         const core::Timer TickTimer;
-        if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
-            break;
+        if (CatchingUp && TicksRun > 0) {
+            if (core::Result<void> Updated = RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec); !Updated) {
+                return core::Fail(std::move(Updated).error());
+            }
         }
-        if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec)) {
-            return std::nullopt;
-        }
-        const std::optional<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
-        if (!TickDeltaSec.has_value()) {
-            return std::nullopt;
+        core::Result<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
+        if (!TickDeltaSec) {
+            return core::Fail(std::move(TickDeltaSec).error());
         }
         TickGameTimeSec += *TickDeltaSec;
         LastTickSec = *TickDeltaSec;
@@ -354,8 +406,10 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TicksRun == 0 && !RunAnimationWithoutTick(Clock.Deterministic)) {
-        return std::nullopt;
+    if (TicksRun == 0) {
+        if (core::Result<void> Animated = RerunAnimationStage(Clock.Deterministic); !Animated) {
+            return core::Fail(std::move(Animated).error());
+        }
     }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
@@ -366,7 +420,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 }
 
 // A replay that catches up draws one frame for many ticks. What moves per frame (particles) still takes every tick.
-bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
+core::Result<void> Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
     Self->ActiveWorld.SetResource(
         world::FrameTime{
             .Frame = FrameIndex,
@@ -380,7 +434,7 @@ bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
     return RunSystemStage(world::SystemStage::FrameUpdate, SystemContext);
 }
 
-std::optional<f64> Runtime::RunFixedTick(
+core::Result<f64> Runtime::RunFixedTick(
     FrameContext& Context,
     const FrameClock& Clock,
     const TickPace& Pace,
@@ -397,27 +451,32 @@ std::optional<f64> Runtime::RunFixedTick(
         .DeltaSec = std::max(0.0, Self->Config.GetFixedTimestepSec() * Speed),
         .Speed = Speed,
     };
+    Self->LoadedSceneAwaitsTick = false;
     Context.SimTick = Self->Stats.SimTicksExecuted;
     Context.Input.Tick = Context.SimTick;
     Context.Input.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec());
 
     Stages.Restart();
-    platform::ResolvedInputActions TickInput = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
+    gameplay::PlayerInputs TickInputs = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     if (const std::string RuleErrors = Self->ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
         PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
     }
 #endif
-    PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInput));
-    if (!RunFixedTickStages(Stages)) {
-        return std::nullopt;
+    PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInputs));
+    if (core::Result<void> Ran = RunFixedTickStages(Stages); !Ran) {
+        return core::Fail(std::move(Ran).error());
     }
+    FinishPreviewSeek();
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
+    const u64 SceneOfTick = Self->SceneGeneration;
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
+    Self->LoadedSceneAwaitsTick = Self->SceneGeneration != SceneOfTick;
+    AnswerSaveSlotRequests();
     ApplyPendingUiScreens();
 
     Context.Input.ClearKeyTransitions();
@@ -426,7 +485,26 @@ std::optional<f64> Runtime::RunFixedTick(
     return Time.DeltaSec;
 }
 
-platform::ResolvedInputActions Runtime::ResolveTickInput(
+gameplay::PlayerInputs Runtime::EvaluatePlayerInputs(const platform::InputFrame& Input, core::Vec2 RigLookDelta) {
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const u64 Revision = Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
+    gameplay::PlayerInputs Inputs;
+    for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
+        platform::InputFrame Own = Self->LocalPlayers > 1u ? Input.ForLocalPlayer(Slot) : Input;
+        Own.LookDelta = Slot == 0u ? RigLookDelta : core::Vec2{0.0f, 0.0f};
+        Inputs.Slots[Slot] = Self->InputActions[Slot].Evaluate(
+            Bindings,
+            Revision,
+            gameplay::InputContextOf(Self->ActiveWorld, Slot),
+            Own,
+            Slot == 0u ? Self->Pointer : std::nullopt
+        );
+        InputTickLog::ClearNegativeZeros(Inputs.Slots[Slot]);
+    }
+    return Inputs;
+}
+
+gameplay::PlayerInputs Runtime::ResolveTickInput(
     platform::InputFrame& Input,
     const FrameClock& Clock,
     const TickPace& Pace,
@@ -456,27 +534,23 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         Input.LookDelta = core::Vec2{0.0f, 0.0f};
     }
 
-    platform::InputFrame ActionInput = Input;
-    ActionInput.LookDelta = TickRigLookDelta;
-    platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(
-        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
-        Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>(),
-        ActionInput
-    );
-    InputTickLog::ClearNegativeZeros(TickInput);
+    gameplay::PlayerInputs TickInputs = EvaluatePlayerInputs(Input, TickRigLookDelta);
     if (Pace.Replaying) {
         InOutTime.ReplayCatchingUp = IsReplayCatchingUp();
-        ReadReplayTick(TickInput, InOutTime.DeltaSec);
+        ReadReplayTick(TickInputs, InOutTime.DeltaSec);
         InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
-    RecordTickInput(TickInput, InOutTime.DeltaSec);
+    // A scene made empty has no player until it is played.
+    if (!Self->SceneStarted && InOutTime.DeltaSec > 0.0) {
+        JoinPlayer(Self->ActiveWorld, 0);
+    }
+    RecordTickInput(TickInputs, InOutTime.DeltaSec);
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
         InOutTime.DeltaSec = 0.0;
-        InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
     Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
-    return TickInput;
+    return TickInputs;
 }
 
 void Runtime::PublishTickResources(
@@ -484,30 +558,39 @@ void Runtime::PublishTickResources(
     const FrameClock& Clock,
     const TickPace& Pace,
     const TickTime& Time,
-    platform::ResolvedInputActions&& TickInput
+    gameplay::PlayerInputs&& TickInputs
 ) {
     Self->ActiveWorld.ClearMessages();
-    gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
-    TickPlayerInputs.Slots[0] = std::move(TickInput);
-    if (Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
-        TickPlayerInputs = gameplay::PlayerInputs{};
+    for (u32 Slot = 0; Slot < gameplay::MaxPlayerSlots; ++Slot) {
+        if (std::optional<platform::ResolvedInputActions> Submitted =
+                std::exchange(Self->SubmittedPlayerInputs[Slot], std::nullopt)) {
+            TickInputs.Slots[Slot] = *std::move(Submitted);
+        }
     }
-    Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
+    if (Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
+        TickInputs = gameplay::PlayerInputs{};
+    }
+    Self->ActiveWorld.SetResource(std::move(TickInputs));
+    const f64 StepSec = Self->Config.GetFixedTimestepSec();
+    StopPreviewAtEnd(StepSec * Pace.SlowMotion);
+    const bool PreviewPlays = Self->Preview.has_value() && Self->Preview->Playing;
+    const f64 Speed = PreviewPlays ? Pace.SlowMotion : Time.Speed;
     Self->ActiveWorld.SetResource(
         world::FixedTime{
             .Tick = Tick,
-            .StepSec = Self->Config.GetFixedTimestepSec(),
-            .DeltaSec = static_cast<f32>(Time.DeltaSec),
-            .Speed = Time.Speed,
-            .RealTime = std::abs(Time.Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 &&
-                !Time.ReplayCatchingUp,
+            .StepSec = StepSec,
+            .DeltaSec = static_cast<f32>(PreviewPlays ? StepSec * Speed : Time.DeltaSec),
+            .Speed = Speed,
+            .RealTime =
+                std::abs(Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 && !Time.ReplayCatchingUp,
             .Deterministic = Clock.Deterministic,
             .PausedByGame = Time.PausedByGame,
+            .PreviewsSequence = PreviewPlays,
         }
     );
 }
 
-bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
+core::Result<void> Runtime::RerunAnimationStage(bool WaitForAssets) {
     const world::FixedTime LatestTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
     world::FixedTime Still = LatestTick;
     Still.DeltaSec = 0.0f;
@@ -516,38 +599,33 @@ bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
     Still.Deterministic = WaitForAssets;
     Self->ActiveWorld.SetResource(Still);
     world::SystemContext Context{.TargetWorld = &Self->ActiveWorld};
-    const bool Ran = RunSystemStage(world::SystemStage::Animation, Context);
+    core::Result<void> Ran = RunSystemStage(world::SystemStage::Animation, Context);
     Self->ActiveWorld.SetResource(LatestTick);
     return Ran;
 }
 
-bool Runtime::RunFixedTickStages(StageTimes& Stages) {
+core::Result<void> Runtime::RunFixedTickStages(StageTimes& Stages) {
     world::SystemContext SystemContext{.TargetWorld = &Self->ActiveWorld};
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         if (!world::IsFixedTickStage(Stage)) {
             continue;
         }
-        if (!RunSystemStage(Stage, SystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(Stage, SystemContext); !Ran) {
+            return Ran;
         }
         Stages.Lap(Stage);
     }
-    return true;
+    return {};
 }
 
-bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
-    const core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
-    if (Ran) {
-        return true;
+core::Result<void> Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Context) {
+    core::Result<void> Ran = Self->Systems.RunStage(Stage, Context);
+    if (!Ran) {
+        return core::Fail(
+            std::move(Ran).error().WithContext(std::format("stage {} did not run", core::EnumName(Stage)))
+        );
     }
-    PLANA_LOG_ERROR(
-        "Stage {} did not run on frame {} (tick {}), so the frame stops: {}",
-        core::EnumName(Stage),
-        Self->Stats.FramesExecuted,
-        Self->Stats.SimTicksExecuted,
-        Ran.error().Message
-    );
-    return false;
+    return {};
 }
 
 void Runtime::DropUntakenRequests(u64 Tick) {
@@ -592,6 +670,7 @@ void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 Inte
         LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
         Drawn.PendingLook = platform::InputActionMap::ResolveLookDelta(
             Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+            GetInputContext(),
             LookInput
         );
     }
@@ -602,21 +681,35 @@ bool Runtime::FreeFlyMovesPerFrame() const noexcept {
     return Self->FreeCameraEnabled && !Self->ExtractConfig.DeterministicClock;
 }
 
-bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
+void Runtime::RecordFrameImage() {
+    render::ImageRgba8 Image;
+    if (IsGraphicsActive() && Self->FrameRecording.has_value() && Self->RendererLayer->ReadLastFrameImage(Image)) {
+        // A copy, because the hook may stop the recording that holds it.
+        const FrameImageHook OnImage = Self->FrameRecording->OnImage;
+        OnImage(Image);
+    }
+}
+
+core::Result<void> Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
+    if (Self->LoadedSceneAwaitsTick) {
+        RunFrameHooks(FrameHookPoint::BeforeRender, Context);
+        RecordFrameImage();
+        return {};
+    }
     Stages.Restart();
     {
         PLANA_PROFILE_SCOPE("Stage::FrameUpdate");
         world::SystemContext FrameSystemContext{.TargetWorld = &Self->ActiveWorld};
-        if (!RunSystemStage(world::SystemStage::FrameUpdate, FrameSystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(world::SystemStage::FrameUpdate, FrameSystemContext); !Ran) {
+            return Ran;
         }
     }
     Stages.Lap(world::SystemStage::FrameUpdate);
     {
         PLANA_PROFILE_SCOPE("Stage::Extract");
         world::SystemContext ExtractSystemContext{.TargetWorld = &Self->ActiveWorld};
-        if (!RunSystemStage(world::SystemStage::Extract, ExtractSystemContext)) {
-            return false;
+        if (core::Result<void> Ran = RunSystemStage(world::SystemStage::Extract, ExtractSystemContext); !Ran) {
+            return Ran;
         }
         RunFrameHooks(FrameHookPoint::BeforeRender, Context);
         RunUiFrame(Context.FrameDeltaSec);
@@ -631,18 +724,13 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
             if (ReleaseUnusedAssets) {
                 Cache.MarkAllUnused();
             }
-            const bool Recorded = Self->FrameRecording.has_value();
-            if (!Self->RendererLayer->RenderFrame(Recorded, render::CaptureSource::Viewport)) {
-                PLANA_LOG_ERROR("Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
-                return false;
+            core::Result<render::FrameDraw> Frame =
+                Self->RendererLayer->RenderFrame(Self->FrameRecording.has_value(), render::CaptureSource::Viewport);
+            if (!Frame) {
+                return core::Fail(std::move(Frame).error().WithContext("the frame was not drawn"));
             }
-            if (Recorded) {
-                render::ImageRgba8 Image;
-                if (Self->RendererLayer->CaptureOffscreenImage(Image)) {
-                    // A copy, because the hook may stop the recording that holds it.
-                    const FrameImageHook OnImage = Self->FrameRecording->OnImage;
-                    OnImage(Image);
-                }
+            if (*Frame == render::FrameDraw::Drawn) {
+                RecordFrameImage();
             }
             std::vector<particles::ParticleLiveCount> Counts;
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
@@ -660,7 +748,7 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
         }
     }
     Stages.Lap(world::SystemStage::Render);
-    return true;
+    return {};
 }
 
 void Runtime::RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages) {
@@ -728,7 +816,7 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
 }
 
 f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
-    if (IsTimeHeld()) {
+    if (IsTimeHeld() && !(Self->Preview.has_value() && Self->Preview->Playing)) {
         return 1.0;
     }
     if (DeterministicClock && !(Self->Config.DeterministicFrameDeltaSec > 0.0)) {

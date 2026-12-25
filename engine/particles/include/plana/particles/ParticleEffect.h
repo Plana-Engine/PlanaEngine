@@ -79,6 +79,10 @@ struct ParticleSpawnSettings {
     u32 BurstCount = 0;
     f32 BurstIntervalSec = 0.0f;
     f32 DurationSec = 0.0f;
+
+    [[nodiscard]] bool SpawnsOverTime() const noexcept {
+        return RatePerSec > 0.0f || BurstIntervalSec > 0.0f;
+    }
 };
 
 struct ParticleLifetime {
@@ -113,6 +117,11 @@ struct ParticleAcceleration {
 
 struct ParticleDrag {
     f32 PerSec = 0.0f;
+};
+
+struct ParticleTurbulence {
+    f32 StrengthMps2 = 0.0f;
+    f32 ScaleM = 0.5f;
 };
 
 struct ParticleSizeOverLife {
@@ -153,6 +162,10 @@ struct ParticleUvDistortion {
     core::Vec2 Scroll{0.0f, 0.0f};
 };
 
+struct ParticleStanding {
+    f32 HeightRatio = 0.0f;
+};
+
 struct ParticleRender {
     ParticleRendererType Type = ParticleRendererType::Sprite;
     ParticleBlendMode BlendMode = ParticleBlendMode::AlphaBlend;
@@ -160,6 +173,7 @@ struct ParticleRender {
     f32 EmissiveNits = 0.0f;
     core::TexturePath Texture;
     ParticleFlipbook Flipbook{};
+    ParticleStanding Standing{};
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScroll{0.0f, 0.0f};
     core::TexturePath AlphaMask;
@@ -184,6 +198,7 @@ struct ParticleEmitterDescription {
 
     ParticleAcceleration Acceleration{};
     ParticleDrag Drag{};
+    ParticleTurbulence Turbulence{};
     ParticleSizeOverLife SizeOverLife{};
     ParticleColorOverLife ColorOverLife{};
     ParticleDepthCollision DepthCollision{};

@@ -51,6 +51,17 @@
           "path": "engine://prefabs/particle_showcase/lights.prefab.json"
         }
       }
+    },
+    {
+      "name": "Campfire",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/campfire/campfire.prefab.json"
+        },
+        "Transform": {
+          "position": [5.0, 0.06, 0.0]
+        }
+      }
     }
   ]
 }

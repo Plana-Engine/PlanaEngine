@@ -9,6 +9,7 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/particles/ParticleEffect.h"
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
@@ -36,7 +37,7 @@ constexpr core::Degrees SunPitch{-44.6f};
 
 void SpawnPreviewCamera(
     world::Commands& Commands,
-    const char* Prefab,
+    const core::PrefabPath& Prefab,
     const EntityBounds& Subject,
     const core::DVec3& Side
 ) {
@@ -48,7 +49,7 @@ void SpawnPreviewCamera(
         &world::ProjectionComponent::FarPlaneM,
         static_cast<f32>(std::max(MinFarPlaneM, Subject.GetRadiusM() * FarPlanePerRadius))
     );
-    Commands.SpawnPrefab(core::PrefabPath(Prefab), std::move(Camera));
+    Commands.SpawnPrefab(Prefab, std::move(Camera));
 }
 
 [[nodiscard]] f32 GetLargestScale(const particles::ParticleCurve& Curve) {
@@ -68,6 +69,7 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
     const f32 SpeedMps = std::midpoint(Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max);
     const f32 HalfSizeM =
         std::midpoint(Emitter.Size.M.Min, Emitter.Size.M.Max) * GetLargestScale(Emitter.SizeOverLife.Scale) * 0.5f;
+    const f32 StandsM = 2.0f * HalfSizeM * Emitter.Render.Standing.HeightRatio;
     const f32 MarginM = HalfSizeM + Emitter.SpawnSphere.RadiusM;
     const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeVelocity.AngleDeg.Value <= 90.0f;
     const f32 ConeRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value;
@@ -84,7 +86,8 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
         core::Vec3 Position{0.0f};
         for (u32 Step = 0; Step <= PathSteps && !(ThrownUp && Position.y < 0.0f); ++Step) {
             Bounds.Min = glm::min(Bounds.Min, core::DVec3{Position - core::Vec3{MarginM}});
-            Bounds.Max = glm::max(Bounds.Max, core::DVec3{Position + core::Vec3{MarginM}});
+            Bounds.Max =
+                glm::max(Bounds.Max, core::DVec3{Position + core::Vec3{MarginM, std::max(MarginM, StandsM), MarginM}});
             Velocity += Emitter.Acceleration.Mps2 * StepSec;
             Velocity *= std::exp(-Emitter.Drag.PerSec * StepSec);
             Position += Velocity * StepSec;
@@ -94,8 +97,7 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
 
 [[nodiscard]] bool PlaysOnce(const particles::ParticleEffectDescription& Effect) {
     return std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        const bool Keeps = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
-        return Keeps && Emitter.Spawn.DurationSec <= 0.0f;
+        return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
     });
 }
 
@@ -116,7 +118,7 @@ void SpawnPreviewStage(world::World& TargetWorld, const EntityBounds& Subject) {
         TargetWorld.Find<world::EnvironmentComponent>().IsValid();
     if (!BringsLight) {
         Commands.SpawnPrefab(
-            core::PrefabPath("engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"),
+            core::PrefabPath("engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"),
             {.Rotation = GetSunRotation(), .Name = "PreviewSunAndSky"}
         );
     }
@@ -126,9 +128,14 @@ void SpawnPreviewStage(world::World& TargetWorld, const EntityBounds& Subject) {
         .Position = core::WorldPosition64(core::DVec3{Center.x, Subject.Min.y, Center.z}),
         .Scale = core::Vec3{FloorSizeM, 1.0f, FloorSizeM},
     };
-    Commands.SpawnPrefab(core::PrefabPath("engine://prefabs/preview_stage/floor.prefab.json"), std::move(Floor));
+    Commands.SpawnPrefab(core::PrefabPath("engine://editor/prefabs/preview_stage/floor.prefab.json"), std::move(Floor));
 
-    SpawnPreviewCamera(Commands, "engine://prefabs/prefab_thumbnail/thumbnail_camera.prefab.json", Subject, CameraSide);
+    SpawnPreviewCamera(
+        Commands,
+        core::PrefabPath("engine://editor/prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"),
+        Subject,
+        CameraSide
+    );
 
     TargetWorld.ApplyCommands();
     TargetWorld.SyncTransforms();
@@ -147,15 +154,13 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
     const bool Night = GivesLight(Effect);
     world::Commands& Commands = TargetWorld.GetCommands();
     Commands.SpawnPrefab(
-        core::PrefabPath(
-            Night ? "engine://prefabs/particle_preview/night_stage.prefab.json"
-                  : "engine://prefabs/particle_preview/day_stage.prefab.json"
-        )
+        Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_stage.prefab.json")
+              : core::PrefabPath("engine://editor/prefabs/particle_preview/day_stage.prefab.json")
     );
     SpawnPreviewCamera(
         Commands,
-        Night ? "engine://prefabs/particle_preview/night_camera.prefab.json"
-              : "engine://prefabs/particle_preview/day_camera.prefab.json",
+        Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_camera.prefab.json")
+              : core::PrefabPath("engine://editor/prefabs/particle_preview/day_camera.prefab.json"),
         Subject,
         ParticleCameraSide
     );
@@ -163,12 +168,18 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
         .Position = core::WorldPosition64(0.0, HeightM, 0.0),
         .Rotation = glm::angleAxis(core::ToRadians(core::Degrees{90.0f}).Value, core::Axis::Right),
     };
-    Playing.SetRootField(&world::ParticleEffectComponent::EffectPath, core::ParticleEffectPath(Effect.Path));
+    Playing.SetRootField(
+        &world::ParticleEffectComponent::EffectPath,
+        core::ParticleEffectPath(core::PathText{Effect.Path})
+    );
     Playing.SetRootField(
         &world::ParticleEffectComponent::Playback,
         PlaysOnce(Effect) ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous
     );
-    Commands.SpawnPrefab(core::PrefabPath("engine://prefabs/particle_preview/effect.prefab.json"), std::move(Playing));
+    Commands.SpawnPrefab(
+        core::PrefabPath("engine://editor/prefabs/particle_preview/effect.prefab.json"),
+        std::move(Playing)
+    );
 
     TargetWorld.ApplyCommands();
     TargetWorld.SyncTransforms();

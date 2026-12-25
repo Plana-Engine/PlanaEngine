@@ -20,6 +20,13 @@ inline constexpr std::array<std::string_view, 2> UiStyleFiles = {
     "engine://ui/default_styles.json",
     "game://ui/styles.json"
 };
+inline constexpr std::array<std::string_view, 2> EditorUiStyleFiles = {
+    "engine://ui/default_styles.json",
+    "engine://editor/ui/styles.json"
+};
+
+// The letters' distance fields reach no further than this share of the text size.
+inline constexpr f32 MaxOutlinePerSize = 1.0f / 7.0f;
 
 inline constexpr std::string_view DefaultUiFont = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
 
@@ -28,10 +35,15 @@ struct UiTextStyle {
     f32 SizePixels = 32.0f;
     f32 LineHeightFactor = 1.25f;
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec4 OutlineColor{0.0f, 0.0f, 0.0f, 1.0f};
+    f32 OutlinePixels = 0.0f;
 };
 
 struct UiPanelStyle {
     std::optional<core::Vec4> BackgroundColor;
+    // Where set, the background blends to this color along BackgroundDirection (x right, y down).
+    std::optional<core::Vec4> BackgroundEndColor;
+    core::Vec2 BackgroundDirection{0.0f, 1.0f};
     std::optional<core::Vec4> BorderColor;
     std::string Image;
     core::Vec4 SlicePixels{0.0f};
@@ -94,6 +106,8 @@ struct UiTextInputStyle {
     f32 CaretWidthPixels = 2.0f;
 };
 
+struct UiStylesRead;
+
 struct UiStyles {
     static constexpr std::string_view ResourceName = "UiStyles";
 
@@ -106,6 +120,7 @@ struct UiStyles {
     std::unordered_map<core::StringId, UiTextInputStyle, core::StringIdHasher> TextInputStyles;
     std::unordered_map<core::StringId, UiScrollBarStyle, core::StringIdHasher> ScrollBarStyles;
 
+    [[nodiscard]] const core::Vec4* FindColor(core::StringId Name) const;
     [[nodiscard]] const UiTextStyle* FindText(core::StringId Name) const;
     [[nodiscard]] const UiPanelStyle* FindPanel(core::StringId Name) const;
     [[nodiscard]] const UiButtonStyle* FindButton(core::StringId Name) const;
@@ -114,7 +129,12 @@ struct UiStyles {
     [[nodiscard]] const UiTextInputStyle* FindTextInput(core::StringId Name) const;
     [[nodiscard]] const UiScrollBarStyle* FindScrollBar(core::StringId Name) const;
 
-    [[nodiscard]] static core::Result<UiStyles> FromJson(std::span<const core::Json> Files);
+    [[nodiscard]] static UiStylesRead FromJson(std::span<const core::Json> Files, const UiStyles& Previous);
+};
+
+struct UiStylesRead {
+    UiStyles Styles;
+    std::vector<core::Error> Problems;
 };
 
 }  // namespace plana::ui

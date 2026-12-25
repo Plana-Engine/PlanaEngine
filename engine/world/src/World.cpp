@@ -2,18 +2,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <set>
 #include <span>
+#include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -29,7 +33,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<GlobalTransformRuntimeComponent>();
+    RegisterComponent<PreviousGlobalTransformRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
@@ -39,6 +43,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
+    RegisterComponent<CameraRuntimeComponent>();
     RegisterComponent<ProjectionComponent>();
     RegisterComponent<ExposureComponent>();
     RegisterComponent<DepthOfFieldComponent>();
@@ -48,6 +53,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<LightFlickerComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();
@@ -169,6 +175,7 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     std::vector<EntityId> Level;
     while (true) {
         Level.clear();
+        VisitedEntityCount += DenseEntities.size();
         for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
             const core::Uuid& ParentUuid = DenseParents[Index].Parent.Id;
             if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
@@ -367,6 +374,13 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
 }
 
+void World::NoteTuningIsAsInFile(std::string_view Name) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found != Tunings.end()) {
+        Found->Saved = TuningToJson(Name, core::FieldFilter::Saved);
+    }
+}
+
 core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
     const TuningSlot* const Slot = FindTuning(Name);
     return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), Filter) : core::Json{};
@@ -397,6 +411,18 @@ template <typename QueueMap>
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
+}
+
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
 }
 
 core::Json World::WaitingRequestsToJson() const {
@@ -501,6 +527,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     EntityId BestMatch{};
     const auto Entities = NamePool->GetDenseEntities();
     const auto Components = NamePool->GetDenseComponents();
+    VisitedEntityCount += Entities.size();
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (Components[Index].Name == Name && IsAlive(Entities[Index])) {
             if (!BestMatch.IsValid() || Entities[Index] < BestMatch) {
@@ -514,6 +541,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);
+    VisitedEntityCount += Slots.size();
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
         const EntitySlot& Slot = Slots[Index];
         if (Slot.Alive) {
@@ -521,6 +549,24 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
         }
     }
     return Result;
+}
+
+CommandTarget Commands::CheckTarget(CommandTarget Target) {
+    if (const auto* const Entity = std::get_if<EntityId>(&Target); Entity != nullptr && !Entity->IsValid()) {
+        PLANA_LOG_ERROR(
+            "Commands: Despawn/Insert/Remove got an invalid EntityId and does nothing. World::Resolve finds no entity "
+            "for a prefab spawned in this tick: pass the EntityRef itself"
+        );
+    }
+    return Target;
+}
+
+EntityId World::FindTarget(const CommandTarget& Target) const noexcept {
+    if (const auto* const Ref = std::get_if<EntityRef>(&Target)) {
+        return Resolve(*Ref);
+    }
+    const auto* const Entity = std::get_if<EntityId>(&Target);
+    return Entity != nullptr && IsAlive(*Entity) ? *Entity : EntityId{};
 }
 
 void World::ApplyCommands() {
@@ -558,10 +604,12 @@ void World::SpawnPendingPrefabs() {
 }
 
 void World::DespawnPending() {
-    std::vector<EntityId> Doomed = std::exchange(PendingCommands.PendingDespawns, {});
-    std::erase_if(Doomed, [this](EntityId Entity) {
-        return !IsAlive(Entity);
-    });
+    std::vector<EntityId> Doomed;
+    for (const CommandTarget& Target : std::exchange(PendingCommands.PendingDespawns, {})) {
+        if (const EntityId Entity = FindTarget(Target); Entity.IsValid()) {
+            Doomed.push_back(Entity);
+        }
+    }
     std::ranges::sort(Doomed);
     const auto Repeated = std::ranges::unique(Doomed);
     Doomed.erase(Repeated.begin(), Repeated.end());
@@ -575,23 +623,27 @@ void World::ApplyComponentEdits() {
     using Edit = Commands::PendingComponentEdit;
     const std::vector<Edit> Edits = std::exchange(PendingCommands.PendingComponentEdits, {});
 
+    struct EntityEdits {
+        EntityId Entity{};
+        std::vector<const Edit*> Edits;
+    };
     std::unordered_map<u64, usize> GroupByEntity;
-    std::vector<std::vector<const Edit*>> Groups;
+    std::vector<EntityEdits> Groups;
     for (const Edit& Entry : Edits) {
-        const auto [Found, Inserted] = GroupByEntity.try_emplace(Entry.Entity.Pack64(), Groups.size());
-        if (Inserted) {
-            Groups.emplace_back();
-        }
-        Groups[Found->second].push_back(&Entry);
-    }
-
-    for (const auto& Group : Groups) {
-        const EntityId Entity = Group.front()->Entity;
-        if (!IsAlive(Entity)) {
+        const EntityId Entity = FindTarget(Entry.Target);
+        if (!Entity.IsValid()) {
             continue;
         }
+        const auto [Found, Inserted] = GroupByEntity.try_emplace(Entity.Pack64(), Groups.size());
+        if (Inserted) {
+            Groups.push_back(EntityEdits{.Entity = Entity, .Edits = {}});
+        }
+        Groups[Found->second].Edits.push_back(&Entry);
+    }
+
+    for (const auto& [Entity, EntityEntries] : Groups) {
         auto Held = GetComponentNames(Entity);
-        for (const Edit* Entry : Group) {
+        for (const Edit* Entry : EntityEntries) {
             if (Entry->Adds) {
                 Held.insert(Entry->Type->Name);
             } else {
@@ -608,8 +660,8 @@ void World::ApplyComponentEdits() {
             PLANA_ASSERT(false, "Commands::Insert/Remove broke the component rules: {}", Errors);
             continue;
         }
-        for (const Edit* Entry : Group) {
-            Entry->Apply(*this);
+        for (const Edit* Entry : EntityEntries) {
+            Entry->Apply(*this, Entity);
         }
     }
 }
@@ -628,6 +680,27 @@ core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> 
         }
     }
     return {};
+}
+
+usize FindOrAssignNameNumber(core::StringId ComponentName) {
+    static std::mutex Lock;
+    static std::unordered_map<core::StringId, usize, core::StringIdHasher> Numbers;
+    const std::scoped_lock Guard(Lock);
+    return Numbers.try_emplace(ComponentName, Numbers.size()).first->second;
+}
+
+usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
+    const usize PoolIndex = Pools.size();
+    const std::string& Name = Pool->GetTypeDescriptor().Name;
+    const core::StringId NameId = core::StringId::FromText(Name);
+    const bool NameIsNew = PoolsByName.emplace(NameId, PoolIndex).second;
+    PLANA_VERIFY(NameIsNew, "component name '{}' is registered under two C++ types: rename one", Name);
+    const usize NameNumber = FindOrAssignNameNumber(NameId);
+    PoolsByNameNumber.resize(std::max(PoolsByNameNumber.size(), NameNumber + 1));
+    PoolsByNameNumber[NameNumber] = {.Type = Pool->GetCppType(), .Index = PoolIndex};
+    Pools.push_back(std::move(Pool));
+    RuntimeFollowers.emplace_back();
+    return PoolIndex;
 }
 
 std::optional<usize> World::FindPoolIndex(std::string_view Name) const noexcept {
@@ -679,15 +752,11 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     std::vector<usize> TargetPools;
     TargetPools.reserve(Pools.size());
     for (const auto& Pool : Pools) {
-        const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (const std::optional<usize> Existing = Target.FindPoolIndex(Name)) {
-            TargetPools.push_back(*Existing);
-            continue;
-        }
-        TargetPools.push_back(Target.Pools.size());
-        Target.PoolsByName.emplace(core::StringId::FromText(Name), Target.Pools.size());
-        Target.Pools.push_back(Pool->CloneEmpty());
-        Target.RuntimeFollowers.emplace_back();
+        const usize Existing = Target.PoolIndexOf(
+            FindOrAssignNameNumber(core::StringId::FromText(Pool->GetTypeDescriptor().Name)),
+            Pool->GetCppType()
+        );
+        TargetPools.push_back(Existing != NoPool ? Existing : Target.AddPool(Pool->CloneEmpty()));
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
@@ -720,6 +789,33 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
+}
+
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    std::string Message;
+    if (!Entity.IsValid()) {
+        Message =
+            std::format("{} was asked of no entity: the Find or reference it came from found nothing", ComponentName);
+    } else if (!IsAlive(Entity)) {
+        Message = std::format("{} was asked of an entity that is gone ({:#x})", ComponentName, Entity.Pack64());
+    } else {
+        const auto* const Name = TryGet<NameComponent>(Entity);
+        Message = std::format(
+            "entity '{}' ({}) has no {}",
+            Name != nullptr ? Name->Name : std::string{},
+            Slots[Entity.Index].Id.ToString(),
+            ComponentName
+        );
+    }
+    if (core::ReportAssertionFailure("the entity has the component", Message, Where) == core::AssertionAction::Abort) {
+        PLANA_DEBUG_BREAK();
+        std::abort();
+    }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {
@@ -897,7 +993,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             );
         }
     }
-    MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
+    MatchRuntimeFollowers(PoolIndexOfType<GlobalTransformComponent>(), Entity);
 }
 
 void World::SyncTransforms() {
@@ -912,7 +1008,16 @@ core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& Pare
     if (!Ancestors) {
         return core::Fail(Ancestors.error());
     }
-    if (*Ancestors + MeasureSubtreeHeight(Entity) > MaxTransformParentDepth) {
+    return CheckDepth(*Ancestors, MeasureSubtreeHeight(Entity));
+}
+
+core::Result<void> World::ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const {
+    const core::Result<u32> Ancestors = CountAncestors(EntityId{}, ParentUuid);
+    return Ancestors ? CheckDepth(*Ancestors, SubtreeHeight) : core::Fail(Ancestors.error());
+}
+
+core::Result<void> World::CheckDepth(u32 Ancestors, u32 SubtreeHeight) {
+    if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -969,6 +1074,7 @@ u32 World::MeasureSubtreeHeight(EntityId Entity) const {
     u32 Height = 0;
     while (Height <= MaxTransformParentDepth) {
         std::unordered_set<core::Uuid, core::UuidHasher> NextLevel;
+        VisitedEntityCount += Children.size();
         for (usize Index = 0; Index < Children.size(); ++Index) {
             if (Level.contains(Links[Index].Parent.Id)) {
                 NextLevel.insert(GetUuid(Children[Index]));

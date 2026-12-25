@@ -563,7 +563,7 @@ TEST_CASE(
     DrawerComponent Drawer{};
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::OpenedFirstTime);
     CHECK(Drawer.Open);
-    CHECK(Drawer.Emptied);
+    CHECK(Drawer.OpenedBefore);
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Ignored);
     CHECK(ApplyDrawerAction(Drawer, CloseDrawerAction) == DrawerActionResult::Closed);
     CHECK_FALSE(Drawer.Open);
@@ -657,16 +657,16 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
         .Destination = Spot
     };
     const ChaserComponent Chaser{};
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
-    CHECK(HasArrivedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
     Walk.Status = navigation::NavigationAgentStatus::Unreachable;
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Moving;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Idle;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, nullptr, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, nullptr, Spot));
 }
 
 TEST_CASE(
@@ -1231,10 +1231,10 @@ TEST_CASE(
     using namespace plana;
     using namespace plana::games::horror_sample;
 
-    CHECK(ScreenOf(HorrorState::Title) == "game://ui/title.ui.json");
-    CHECK(ScreenOf(HorrorState::Playing) == "game://ui/hud.ui.json");
-    CHECK(ScreenOf(HorrorState::Caught) == "game://ui/caught.ui.json");
-    CHECK(ScreenOf(HorrorState::Escaped) == "game://ui/escaped.ui.json");
+    CHECK(ScreenOf(HorrorState::Title) == core::UiScreenPath("game://ui/title.ui.json"));
+    CHECK(ScreenOf(HorrorState::Playing) == core::UiScreenPath("game://ui/hud.ui.json"));
+    CHECK(ScreenOf(HorrorState::Caught) == core::UiScreenPath("game://ui/caught.ui.json"));
+    CHECK(ScreenOf(HorrorState::Escaped) == core::UiScreenPath("game://ui/escaped.ui.json"));
     CHECK(KeyTextKey("office_key"_id) == "item.office_key");
     CHECK(MemoTextKey("kitchen_note"_id) == "memo.kitchen_note");
 }
@@ -1431,9 +1431,65 @@ TEST_CASE(
     const auto* Drawer = World.TryGet<DrawerComponent>(World.FindEntityByName("OfficeDrawer"));
     REQUIRE(Drawer != nullptr);
     CHECK(Drawer->Open);
-    CHECK(Drawer->Emptied);
+    CHECK(Drawer->OpenedBefore);
     const core::WorldPosition64 At = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
     CHECK(At.DistanceTo(core::WorldPosition64{-12.0, At.Y, -8.0}) < 1.0);
+}
+
+TEST_CASE(
+    "Horror Sample: a key taken with the chaser at hand does not load into the same catch again",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    // Within the catch distance the round ends on the tick the key is taken, just outside it soon after.
+    for (const f64 ChaserAwayM : {1.1, 1.6}) {
+        SampleSession Session;
+        REQUIRE(Session.Initialized);
+        world::World& World = Session.Engine.GetWorld();
+        const world::EntityId Chaser = BringChaser(Session);
+        const core::WorldPosition64 ChaserStart = PositionOf(World, World.FindEntityByName("ChaserStart"));
+        const world::EntityId Character = FindPlayerCharacter(World);
+        const core::WorldPosition64 Player = PositionOf(World, Character);
+        const world::EntityId Key = World.Spawn("SecondKey");
+        World.AddOrReplace<world::TransformComponent>(
+            Key,
+            world::TransformComponent{.Position = Player.Translated(core::DVec3{0.0, 1.0, 0.5})}
+        );
+        World.AddOrReplace<games::horror_sample::KeyPickupComponent>(Key).Key = "second_key"_id;
+        World.AddOrReplace<gameplay::InteractableComponent>(Key).Actions = {
+            gameplay::InteractionActionItem{.Action = games::horror_sample::TakeKeyAction, .Prompt = "take"},
+        };
+        Session.Step(1);
+        World.SendRequest(
+            physics::TeleportRequest{
+                .Target = World.MakeRef(Chaser),
+                .Position = Player.Translated(core::DVec3{0.0, 0.0, -ChaserAwayM}),
+                .Rotation = core::RotationFacing(-core::Axis::Forward),
+            }
+        );
+        World.SendRequest(
+            gameplay::InteractRequest{
+                .Interactor = World.MakeRef(Character),
+                .Target = World.MakeRef(Key),
+                .Action = games::horror_sample::TakeKeyAction,
+            }
+        );
+        Session.Step(1);
+        INFO("chaser " << ChaserAwayM << " m away");
+        REQUIRE_FALSE(World.IsAlive(Key));
+        for (i32 Tick = 0; Tick < 240 && Session.GameState()["state"] != "Caught"; ++Tick) {
+            Session.Step(1);
+        }
+        REQUIRE(Session.GameState()["state"] == "Caught");
+
+        Session.Step(150);
+        CHECK(Session.GameState()["state"] == "Playing");
+        const world::EntityId Again = World.FindEntityByName("Chaser");
+        REQUIRE(Again.IsValid());
+        CHECK(PositionOf(World, Again).DistanceTo(ChaserStart) < 3.0);
+        Session.Step(120);
+        CHECK(Session.GameState()["state"] == "Playing");
+    }
 }
 
 TEST_CASE(

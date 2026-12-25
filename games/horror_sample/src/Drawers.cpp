@@ -62,9 +62,9 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
             .Field("Contents", &DrawerComponent::Contents)
             .Field("SlideSound", &DrawerComponent::SlideSound)
             .Field("Open", &DrawerComponent::Open)
-            .ReadOnly()
-            .Field("Emptied", &DrawerComponent::Emptied)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
+            .Field("OpenedBefore", &DrawerComponent::OpenedBefore)
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -75,8 +75,8 @@ DrawerActionResult ApplyDrawerAction(DrawerComponent& Drawer, core::StringId Act
             return DrawerActionResult::Ignored;
         }
         Drawer.Open = true;
-        const bool FirstOpening = !Drawer.Emptied;
-        Drawer.Emptied = true;
+        const bool FirstOpening = !Drawer.OpenedBefore;
+        Drawer.OpenedBefore = true;
         return FirstOpening ? DrawerActionResult::OpenedFirstTime : DrawerActionResult::Opened;
     }
     if (Action == CloseDrawerAction) {

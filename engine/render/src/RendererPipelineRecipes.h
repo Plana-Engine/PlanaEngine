@@ -43,8 +43,7 @@ using rhi::ShaderStage;
 [[nodiscard]] PipelineRecipe Graphics(
     std::string_view Name,
     rhi::GraphicsPipelineHandle Pipes::* Slot,
-    std::function<rhi::GraphicsPipelineDescription(const Shaders&)> Make,
-    bool RequiredForInitialize = true
+    std::function<rhi::GraphicsPipelineDescription(const Shaders&)> Make
 );
 
 [[nodiscard]] PipelineRecipe Compute(
@@ -62,6 +61,7 @@ using rhi::ShaderStage;
 [[nodiscard]] std::vector<ShaderRecipe> PostProcessShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> PostProcessPipelineRecipes();
 
+[[nodiscard]] std::vector<ShaderRecipe> ParticleShaderRecipes();
 [[nodiscard]] std::vector<ShaderRecipe> EffectsShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> EffectsPipelineRecipes();
 

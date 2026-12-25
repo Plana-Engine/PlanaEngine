@@ -130,7 +130,7 @@ void StepThirdPersonCamera(
         Run.CurrentArmLengthM = Arm.LengthM;
     } else {
         const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
-        const f32 Recovered = 1.0f - std::exp(-Rig.CollisionRecoverRatePerSec * DeltaSec);
+        const f32 Recovered = core::SmoothingBlend(Rig.CollisionRecoverRatePerSec, DeltaSec);
         Run.CurrentArmLengthM = glm::mix(Run.CurrentArmLengthM, Arm.LengthM, Recovered);
     }
     Transform.Position = Pivot.Translated(-Forward * Run.CurrentArmLengthM);
@@ -225,6 +225,12 @@ world::SystemDescription DescribeCameraRigSystem() {
     return world::MakeSystem(
         {.Name = "gameplay.camera_rig",
          .Stage = world::SystemStage::Gameplay,
+         .WritesOnly =
+             {.OnlyWith = world::Access<
+                  world::CameraComponent,
+                  ThirdPersonCameraComponent,
+                  FirstPersonCameraComponent,
+                  FixedAngleCameraComponent>()},
          .InPause = world::WhilePaused::RunsInAnyPause},
         &StepCameraRigs,
         GameplayWrite
@@ -232,6 +238,12 @@ world::SystemDescription DescribeCameraRigSystem() {
 }
 
 bool WantsMouseLock(const world::World& SourceWorld) {
+    // Only player 0 has the mouse.
+    const platform::InputContextBindings* const Context =
+        SourceWorld.GetTuning<platform::InputBindingsParams>().FindContext(InputContextOf(SourceWorld, 0u));
+    if (Context != nullptr && Context->MouseMode != platform::InputMouseMode::FollowsCamera) {
+        return Context->MouseMode == platform::InputMouseMode::Locked;
+    }
     const world::EntityId Camera = world::ActiveCameraOf(SourceWorld);
     if (const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(Camera)) {
         return Rig->Enabled && FindFollowedEntity(SourceWorld, *Rig).IsValid();

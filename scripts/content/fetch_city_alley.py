@@ -603,7 +603,7 @@ def build_lighting(level):
                     "sky_zenith_color": [0.02, 0.04, 0.12],
                 },
                 "Fog": {
-                    "fog_ambient_radiance_nits": [0.01, 0.012, 0.018],
+                    "fog_ambient_radiance_nits": [0.253, 0.304, 0.456],
                     "fog_anisotropy": 0.5,
                     "fog_density_per_m": 0.012,
                     "fog_enabled": True,

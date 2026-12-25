@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -11,7 +13,10 @@
 #include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
@@ -24,7 +29,9 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    return plana::test::MakeGpuSceneConfig("plana-local-lights", PLANA_TEST_SCENE_DIR "/local_lights.scene.json");
+    return plana::test::InTestGame(
+        plana::test::MakeGpuSceneConfig("plana-local-lights", "game://scenes/local_lights.scene.json")
+    );
 }
 
 void ShowLocalLights(world::World& SimWorld, world::Visibility Shown) {
@@ -126,7 +133,9 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(
-            plana::test::MakeGpuSceneConfig("plana-spot-cookie", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-spot-cookie", "game://scenes/spot_shadow.scene.json")
+            )
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
     }
@@ -137,7 +146,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
 
     const auto SetCookie = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.CookieTexturePath = core::TexturePath(Path);
+            Light.CookieTexturePath = core::TexturePath(core::PathText{Path});
         });
     };
     SetCookie("engine://lights/cookies/window_blinds");
@@ -182,7 +191,9 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
 
     runtime::Runtime Engine;
     if (!Engine.Initialize(
-            plana::test::MakeGpuSceneConfig("plana-spot-ies", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-spot-ies", "game://scenes/spot_shadow.scene.json")
+            )
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
     }
@@ -193,7 +204,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
 
     const auto SetProfile = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.IesProfilePath = core::LightProfilePath(Path);
+            Light.IesProfilePath = core::LightProfilePath(core::PathText{Path});
         });
     };
     SetProfile("engine://lights/ies/halo_rings");
@@ -230,5 +241,112 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     );
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Local lights: LightFlicker moves what is drawn, not the light's values", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light flicker test");
+    }
+    world::World& SimWorld = Engine.GetWorld();
+    const world::EntityId Fire = SimWorld.Spawn("Fire");
+    SimWorld.AddOrReplace<world::TransformComponent>(Fire);
+    SimWorld.AddOrReplace<world::PointLightComponent>(Fire, world::PointLightComponent{.IntensityLm = 500.0f});
+    const auto DrawnFire = [&]() {
+        const render::RenderScene Scene = Engine.BuildWorldRenderScene({});
+        const auto Found = std::ranges::find(Scene.LocalLights, Fire.Pack64(), &render::RenderLocalLight::EntityId);
+        REQUIRE(Found != Scene.LocalLights.end());
+        return *Found;
+    };
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const f32 Steady = DrawnFire().Intensity;
+
+    constexpr f32 SwingRatio = 0.4f;
+    constexpr f32 SwayM = 0.05f;
+    SimWorld.AddOrReplace<world::LightFlickerComponent>(
+        Fire,
+        world::LightFlickerComponent{.SwingRatio = SwingRatio, .SpeedHz = 5.0f, .SwayM = SwayM}
+    );
+    f32 Dimmest = Steady;
+    f32 Brightest = Steady;
+    f64 Farthest = 0.0;
+    for (u32 Tick = 0; Tick < 60u; ++Tick) {
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+        const render::RenderLocalLight Light = DrawnFire();
+        Dimmest = std::min(Dimmest, Light.Intensity);
+        Brightest = std::max(Brightest, Light.Intensity);
+        Farthest = std::max(Farthest, glm::length(Light.WorldPosition.ToDVec3()));
+    }
+    CHECK(Dimmest < Steady * 0.95f);
+    CHECK(Dimmest >= Steady * (1.0f - SwingRatio) * 0.999f);
+    CHECK(Brightest > Steady * 1.05f);
+    CHECK(Brightest <= Steady * (1.0f + SwingRatio) * 1.001f);
+    CHECK(Farthest > 0.001);
+    CHECK(Farthest <= static_cast<f64>(SwayM) * 1.8);
+    CHECK(SimWorld.Get<world::PointLightComponent>(Fire).IntensityLm == 500.0f);
+    CHECK(DrawnFire().Intensity == DrawnFire().Intensity);
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("An IES profile is as bright on the axis of the light as beside it", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(
+            plana::test::InTestGame(
+                plana::test::MakeGpuSceneConfig("plana-ies-axis", "game://scenes/spot_shadow.scene.json", 160, 120)
+            )
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping IES axis test");
+    }
+    render::Renderer& TargetRenderer = *Engine.TryGetRenderer();
+
+    // The camera sits in the light and looks along its axis at a wall.
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Axis::Forward;
+    Scene.Camera.AspectRatio = 160.0f / 120.0f;
+    Scene.Camera.FovYRadians = glm::radians(8.0f);
+    Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    render::RenderObject Wall{};
+    Wall.MeshKind = render::RenderMeshKind::Box;
+    Wall.UseBindlessChecker = false;
+    Wall.WorldPosition = core::WorldPosition64{0.0, 0.0, -5.5};
+    Wall.Scale = core::Vec3{20.0f, 20.0f, 1.0f};
+    Wall.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
+    Scene.Objects.push_back(Wall);
+    render::RenderLocalLight Light{};
+    Light.Type = render::RenderLocalLightType::Spot;
+    Light.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
+    Light.Intensity = 40.0f;
+    Light.RangeM = 20.0f;
+    Light.InnerConeRadians = 0.7f;
+    Light.OuterConeRadians = 0.8f;
+    Light.IesProfilePath = "engine://lights/ies/halo_rings";
+    Scene.LocalLights.push_back(Light);
+    TargetRenderer.SetRenderScene(std::move(Scene));
+    for (u32 Frame = 0; Frame < 4u; ++Frame) {
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+    test::SaveTestImage("spot_ies_axis", Image);
+    const double OnAxis = plana::test::MeanLuma(Image, 79, 59, 81, 61);
+    const double TwoDegreesBeside = plana::test::MeanLuma(Image, 109, 59, 111, 61);
+    INFO("on the axis " << OnAxis << ", two degrees beside it " << TwoDegreesBeside);
+    REQUIRE(TwoDegreesBeside > 0.1);
+    REQUIRE(TwoDegreesBeside < 0.95);
+    CHECK(OnAxis > TwoDegreesBeside * 0.97);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }

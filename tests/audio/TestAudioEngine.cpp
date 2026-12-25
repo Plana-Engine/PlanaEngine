@@ -94,7 +94,8 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetClockFrames() == 0u);
 
     const std::vector<f32> Signal = MakeSignal(TickFrames * 20u);
-    const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromPcm(Signal, Channels, "signal");
+    const core::Result<audio::AudioStreamHandle> MusicOpened =
+        Engine.OpenStreamFromPcm(Signal, Channels, audio::SoundCategory::Effects, "signal");
     if (!MusicOpened) {
         FAIL(MusicOpened.error().Message);
     }
@@ -136,6 +137,28 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK_FALSE(Engine.IsInitialized());
 }
 
+TEST_CASE("Loud sounds together are turned down instead of clipped, then the mix returns to normal", "[audio]") {
+    audio::AudioEngine Engine;
+    REQUIRE(Engine.Initialize({}));
+    const std::vector<f32> Loud(static_cast<usize>(TickFrames) * 2u * Channels, 0.8f);
+    const std::vector<f32> Quiet(static_cast<usize>(TickFrames) * 80u * Channels, 0.25f);
+    for (const std::vector<f32>& Samples : {Loud, Loud, Quiet}) {
+        const core::Result<audio::AudioStreamHandle> Opened =
+            Engine.OpenStreamFromPcm(Samples, Channels, audio::SoundCategory::Effects, "constant");
+        REQUIRE(Opened);
+        Engine.Play(*Opened);
+    }
+    const std::vector<f32> Together = ReadTicks(Engine, 2u);
+    CHECK(std::ranges::max(Together) <= 1.0f + 1.0e-6f);
+    CHECK(std::ranges::min(Together) > 0.99f);
+    const std::vector<f32> After = ReadTicks(Engine, 1u);
+    CHECK(After.front() < 0.25f);
+    CHECK(After.back() > After.front());
+    ReadTicks(Engine, 60u);
+    CHECK(ReadTicks(Engine, 1u) == std::vector<f32>(static_cast<usize>(TickFrames) * Channels, 0.25f));
+    Engine.Shutdown();
+}
+
 TEST_CASE("Audio seeks give the same samples whatever the previous position", "[audio]") {
     const std::vector<f32> Signal = MakeSignal(TickFrames * 30u);
     constexpr u64 Target = (TickFrames64 * 12u) + 123u;
@@ -143,7 +166,8 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
     const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayFirstTicks) {
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize({}));
-        const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromPcm(Signal, Channels, "signal");
+        const core::Result<audio::AudioStreamHandle> MusicOpened =
+            Engine.OpenStreamFromPcm(Signal, Channels, audio::SoundCategory::Effects, "signal");
         if (!MusicOpened) {
             FAIL(MusicOpened.error().Message);
         }
@@ -171,7 +195,8 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     audio::AudioEngine Engine;
     REQUIRE(Engine.Initialize({}));
     const std::vector<f32> Signal = MakeSignal(TickFrames * 10u);
-    const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromPcm(Signal, Channels, "signal");
+    const core::Result<audio::AudioStreamHandle> MusicOpened =
+        Engine.OpenStreamFromPcm(Signal, Channels, audio::SoundCategory::Effects, "signal");
     if (!MusicOpened) {
         FAIL(MusicOpened.error().Message);
     }
@@ -204,7 +229,8 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
     const auto Decode = [&]() {
         audio::AudioEngine Engine;
         REQUIRE(Engine.Initialize({}));
-        const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromMemory(Wav, "signal.wav");
+        const core::Result<audio::AudioStreamHandle> MusicOpened =
+            Engine.OpenStreamFromMemory(Wav, audio::SoundCategory::Effects, "signal.wav");
         if (!MusicOpened) {
             FAIL(MusicOpened.error().Message);
         }
@@ -225,16 +251,19 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
     audio::AudioEngine Engine;
     REQUIRE(Engine.Initialize({}));
     const std::vector<u8> Garbage(64u, 0x5Au);
-    const core::Result<audio::AudioStreamHandle> GarbageStream = Engine.OpenStreamFromMemory(Garbage, "garbage");
+    const core::Result<audio::AudioStreamHandle> GarbageStream =
+        Engine.OpenStreamFromMemory(Garbage, audio::SoundCategory::Effects, "garbage");
     REQUIRE_FALSE(GarbageStream);
     CHECK(GarbageStream.error().Code == core::ErrorCode::InvalidData);
     CHECK_FALSE(GarbageStream.error().Message.empty());
-    const core::Result<audio::AudioStreamHandle> Odd = Engine.OpenStreamFromPcm({0.0f, 0.0f, 0.0f}, 2u, "odd");
+    const core::Result<audio::AudioStreamHandle> Odd =
+        Engine.OpenStreamFromPcm({0.0f, 0.0f, 0.0f}, 2u, audio::SoundCategory::Effects, "odd");
     REQUIRE_FALSE(Odd);
     CHECK(Odd.error().Code == core::ErrorCode::InvalidData);
 
     audio::AudioEngine Stopped;
-    const core::Result<audio::AudioStreamHandle> Early = Stopped.OpenStreamFromPcm({0.0f, 0.0f}, 2u, "early");
+    const core::Result<audio::AudioStreamHandle> Early =
+        Stopped.OpenStreamFromPcm({0.0f, 0.0f}, 2u, audio::SoundCategory::Effects, "early");
     REQUIRE_FALSE(Early);
     CHECK(Early.error().Code == core::ErrorCode::Refused);
     const core::Result<void> BadConfig = Stopped.Initialize({.SampleRate = 0u});

@@ -5,9 +5,12 @@
 #include <concepts>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <queue>
 #include <set>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,6 +19,7 @@
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "plana/core/Assert.h"
@@ -43,48 +47,46 @@ namespace plana::world {
 class World;
 class TransformSyncCache;
 
+// What a queued command acts on, looked up when the commands apply: the EntityRef of a prefab spawned in this tick
+// works before the prefab has an EntityId. A target gone by then is skipped.
+using CommandTarget = std::variant<EntityId, EntityRef>;
+
 class Commands {
 public:
     explicit Commands(World& InOwner) noexcept
         : Owner(&InOwner) {}
 
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {});
-    void Despawn(EntityId Entity) {
-        if (Entity.IsValid()) {
-            PendingDespawns.push_back(Entity);
-        }
+    void Despawn(const CommandTarget& Target) {
+        PendingDespawns.push_back(CheckTarget(Target));
     }
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
-    void Insert(EntityId Entity, ComponentType Value) {
-        if (Entity.IsValid()) {
-            PendingComponentEdits.push_back(
-                PendingComponentEdit{
-                    .Entity = Entity,
-                    .Type = &ComponentType::DescribeType(),
-                    .Adds = true,
-                    .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
-                        Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
-                    },
-                }
-            );
-        }
+    void Insert(const CommandTarget& Target, ComponentType Value) {
+        PendingComponentEdits.push_back(
+            PendingComponentEdit{
+                .Target = CheckTarget(Target),
+                .Type = &ComponentType::DescribeType(),
+                .Adds = true,
+                .Apply = [Stored = std::move(Value)](auto& Edited, EntityId Entity) {
+                    Edited.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                },
+            }
+        );
     }
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
-    void Remove(EntityId Entity) {
-        if (Entity.IsValid()) {
-            PendingComponentEdits.push_back(
-                PendingComponentEdit{
-                    .Entity = Entity,
-                    .Type = &ComponentType::DescribeType(),
-                    .Adds = false,
-                    .Apply = [Entity](auto& Target) {
-                        Target.template RemoveComponent<ComponentType>(Entity);
-                    },
-                }
-            );
-        }
+    void Remove(const CommandTarget& Target) {
+        PendingComponentEdits.push_back(
+            PendingComponentEdit{
+                .Target = CheckTarget(Target),
+                .Type = &ComponentType::DescribeType(),
+                .Adds = false,
+                .Apply = [](auto& Edited, EntityId Entity) {
+                    Edited.template RemoveComponent<ComponentType>(Entity);
+                },
+            }
+        );
     }
 
     [[nodiscard]] bool IsEmpty() const noexcept {
@@ -100,16 +102,19 @@ private:
     friend class World;
 
     struct PendingComponentEdit {
-        EntityId Entity{};
+        CommandTarget Target;
         const core::TypeDescriptor* Type = nullptr;
         bool Adds = true;
-        std::function<void(World&)> Apply;
+        std::function<void(World&, EntityId)> Apply;
     };
+
+    // Logs an invalid EntityId, such as World::Resolve gives for a prefab that has not spawned yet.
+    [[nodiscard]] static CommandTarget CheckTarget(CommandTarget Target);
 
     World* Owner = nullptr;
     std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
     std::vector<PendingComponentEdit> PendingComponentEdits;
-    std::vector<EntityId> PendingDespawns;
+    std::vector<CommandTarget> PendingDespawns;
 };
 
 class World {
@@ -168,6 +173,11 @@ public:
     [[nodiscard]] usize GetAliveEntityCount() const noexcept {
         return AliveCount;
     }
+    // Entities looked at so far by Each, Find and the searches by name or parent: work that tests can count, because it
+    // does not depend on the machine's speed (tests/runtime/TestWorkCounts.cpp).
+    [[nodiscard]] u64 GetVisitedEntityCount() const noexcept {
+        return VisitedEntityCount;
+    }
 
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
@@ -205,14 +215,23 @@ public:
 
     template <ValueComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    void Set(EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ValueComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    void Set(const typename ComponentType::WriteKey&, EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        const typename ComponentType::WriteKey&,
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ReflectableComponent ComponentType, typename... Args>
@@ -284,25 +303,38 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentAccess<ComponentType>& Get(EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) noexcept {
         auto* const Found = TryGetMutable<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
     [[nodiscard]] ComponentAccess<ComponentType>& Get(
         const typename ComponentType::WriteKey& Key,
-        EntityId Entity
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
     ) noexcept {
         auto* const Found = TryGet<ComponentType>(Key, Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] const ComponentType& Get(EntityId Entity) const noexcept {
+    [[nodiscard]] const ComponentType& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) const noexcept {
         const auto* const Found = TryGet<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
 
@@ -402,9 +434,10 @@ public:
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
         for (const GameResourceSlot& Slot : GameResources) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Descriptor->Name != Descriptor.Name,
-                "two game resources share one name"
+                "game resource name '{}' is registered under two C++ types: rename one",
+                Descriptor.Name
             );
             if (Slot.Type == Key) {
                 return;
@@ -421,6 +454,12 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
+                .KeepsAcrossScenes = ResourceKeepsAcrossScenes<ResourceType>(),
+                .Copy = [](const World& Source) -> GameResourceSetter {
+                    return [Value = *Source.TryGetResource<ResourceType>()](World& Target) {
+                        Target.SetResource(Value);
+                    };
+                },
                 .Read = [](const core::Json& Fields, core::FieldFilter Filter) -> core::Result<GameResourceSetter> {
                     ResourceType Value{};
                     if (core::Result<void> Patched = ResourceType::DescribeType().PatchFromJson(&Value, Fields, Filter);
@@ -476,9 +515,12 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
+    void NoteTuningIsAsInFile(std::string_view Name);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
+    [[nodiscard]] core::Json SerializeResourcesKeptAcrossScenes() const;
+    [[nodiscard]] std::vector<GameResourceSetter> CopyResourcesKeptAcrossScenes() const;
     [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(
         const core::Json& Values,
         core::FieldFilter Filter
@@ -499,6 +541,14 @@ public:
         EventQueue<RequestType>& Queue = GetEventQueue<RequestType>();
         Queue.WaitedOneTickCount = 0;
         return std::exchange(Queue.Entries, {});
+    }
+
+    // For a request that makes sense once a tick: the last one counts, and a warning names it when others came before.
+    template <ReflectableRequest RequestType>
+    [[nodiscard]] std::optional<RequestType> TakeLastRequest() {
+        WarnAboutOverruledRequests(GetEventQueue<RequestType>());
+        std::vector<RequestType> Requests = TakeRequests<RequestType>();
+        return Requests.empty() ? std::nullopt : std::optional(std::move(Requests.back()));
     }
 
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
@@ -611,6 +661,8 @@ public:
     void SyncTransforms();
     static constexpr u32 MaxTransformParentDepth = 8u;
     [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
+    // The same for an entity still to be made, with SubtreeHeight levels of descendants.
+    [[nodiscard]] core::Result<void> ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const;
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
     [[nodiscard]] std::string FindComponentRuleErrors(
         EntityId Entity,
@@ -635,9 +687,10 @@ private:
         static_assert(core::TypeName<TuningType>().ends_with("Params"), "a tuning type is named <Name>Params");
         const std::type_index Key(typeid(TuningType));
         for (const TuningSlot& Slot : Tunings) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
-                "two tuning resources share one TuningName"
+                "tuning name '{}' is registered under two C++ types: rename one",
+                TuningType::TuningName
             );
             if (Slot.Type == Key) {
                 return;
@@ -651,6 +704,7 @@ private:
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
                 .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
+                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
@@ -664,6 +718,10 @@ private:
                     }
                     *Current = std::move(Candidate);
                     return {};
+                },
+                .Check = [](const core::Json& Values) -> core::Result<void> {
+                    TuningType Candidate{};
+                    return TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFilter::Editable);
                 },
                 .GameOwned = GameOwned,
             }
@@ -685,15 +743,8 @@ private:
                 core::ReflectedName<ComponentType>().starts_with("Global"),
             "a component with a WriteKey is a <Name>RuntimeComponent or a Global<Name>Component"
         );
-        const core::StringId NameId = ComponentNameId<ComponentType>();
-        if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
-            IComponentPool& Existing = *Pools[Found->second];
-            PLANA_ASSERT(
-                Existing.GetCppType() == std::type_index(typeid(ComponentType)),
-                "component name '{}' is registered under two C++ types",
-                Existing.GetTypeDescriptor().Name
-            );
-            return static_cast<ComponentPool<ComponentType>&>(Existing);
+        if (auto* const Existing = FindStoragePool<ComponentType>()) {
+            return *Existing;
         }
 
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType();
@@ -701,14 +752,11 @@ private:
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
             RegisterComponent<InputType>();
-            InputPool = PoolsByName.at(ComponentNameId<InputType>());
+            InputPool = PoolIndexOfType<InputType>();
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
-        const usize PoolIndex = Pools.size();
-        Pools.push_back(std::move(PoolPtr));
-        PoolsByName.emplace(NameId, PoolIndex);
-        RuntimeFollowers.emplace_back();
+        const usize PoolIndex = AddPool(std::move(PoolPtr));
         if constexpr (RuntimeComponent<ComponentType>) {
             AddRuntimeFollower(InputPool, PoolIndex);
         }
@@ -719,10 +767,26 @@ private:
     [[nodiscard]] auto* FindStoragePool(this SelfType& Self) noexcept {
         using Pool = ComponentPool<ComponentType>;
         using Storage = std::conditional_t<std::is_const_v<SelfType>, const Pool, Pool>;
-        const auto Found = Self.PoolsByName.find(ComponentNameId<ComponentType>());
-        return Found == Self.PoolsByName.end() ? nullptr : static_cast<Storage*>(Self.Pools[Found->second].get());
+        const usize Index = Self.template PoolIndexOfType<ComponentType>();
+        return Index == NoPool ? nullptr : static_cast<Storage*>(Self.Pools[Index].get());
     }
 
+    usize AddPool(std::unique_ptr<IComponentPool> Pool);
+    static constexpr usize NoPool = std::numeric_limits<usize>::max();
+    struct PoolOfType {
+        std::type_index Type = typeid(IComponentPool);
+        usize Index = NoPool;
+    };
+    [[nodiscard]] usize PoolIndexOf(usize NameNumber, std::type_index Type) const noexcept {
+        if (NameNumber >= PoolsByNameNumber.size() || PoolsByNameNumber[NameNumber].Type != Type) {
+            return NoPool;
+        }
+        return PoolsByNameNumber[NameNumber].Index;
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] usize PoolIndexOfType() const {
+        return PoolIndexOf(NameNumberOf<ComponentType>(), typeid(ComponentType));
+    }
     [[nodiscard]] std::optional<usize> FindPoolIndex(std::string_view Name) const noexcept;
     enum class PatchTarget { Authored, EngineState };
     [[nodiscard]] core::Result<usize> ResolvePatchPool(std::string_view Name, PatchTarget Target) const;
@@ -734,11 +798,21 @@ private:
     );
 
     template <ValueComponent ComponentType>
-    void SetComponent(EntityId Entity, const ComponentType& Value) {
+    void SetComponent(EntityId Entity, const ComponentType& Value, std::source_location Where) {
         auto* Pool = FindStoragePool<ComponentType>();
         PLANA_VERIFY(Pool != nullptr, "component is not registered");
-        Pool->Set(Entity, Value);
+        if (!Pool->Set(Entity, Value)) [[unlikely]] {
+            ReportMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
     }
+
+    void ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept;
+    // For a caller that has nothing to go on with.
+    [[noreturn]] void FailMissing(
+        EntityId Entity,
+        std::string_view ComponentName,
+        std::source_location Where
+    ) const noexcept;
 
     friend class Commands;
     template <typename, typename, typename, typename>
@@ -756,12 +830,14 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
     void SpawnPendingPrefabs();
+    [[nodiscard]] EntityId FindTarget(const CommandTarget& Target) const noexcept;
     void ApplyComponentEdits();
     void DespawnPending();
     void MatchGlobalTransform(EntityId Entity);
     void MatchRuntimeFollowers(usize InputPool, EntityId Entity);
     void AddRuntimeFollower(usize InputPool, usize RuntimePool);
     [[nodiscard]] core::Result<u32> CountAncestors(EntityId Entity, const core::Uuid& ParentUuid) const;
+    [[nodiscard]] static core::Result<void> CheckDepth(u32 Ancestors, u32 SubtreeHeight);
     [[nodiscard]] u32 MeasureSubtreeHeight(EntityId Entity) const;
     [[nodiscard]] std::set<std::string> GetComponentNames(EntityId Entity) const;
     [[nodiscard]] std::string CheckComponentRules(const std::set<std::string>& Held) const;
@@ -787,6 +863,7 @@ private:
                 }
                 const IterationGuard Guard(Owner, AllPools);
                 for (const EntityId Entity : Candidates) {
+                    ++Owner.VisitedEntityCount;
                     if (Owner.IsAlive(Entity) && Matches(Predicate, Entity, Pool->TryGet(Entity)...)) {
                         return Entity;
                     }
@@ -828,7 +905,7 @@ private:
             MatchGlobalTransform(Entity);
         }
         if (!WasThere) {
-            MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
+            MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
         }
         return Added;
     }
@@ -857,7 +934,7 @@ private:
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
+        MatchRuntimeFollowers(PoolIndexOfType<ComponentType>(), Entity);
     }
 
     struct EntitySlot {
@@ -891,6 +968,7 @@ private:
 
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unique_ptr<TransformSyncCache> TransformCache;
+    std::vector<PoolOfType> PoolsByNameNumber;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
@@ -979,6 +1057,7 @@ private:
             WaitedOneTickCount = Source.WaitedOneTickCount;
         }
     };
+    static void WarnAboutOverruledRequests(const IEventQueue& Requests);
     template <typename EventType>
     EventQueue<EventType>& GetEventQueue() {
         std::unique_ptr<IEventQueue>& Queue = EventQueues[std::type_index(typeid(EventType))];
@@ -986,9 +1065,10 @@ private:
             Queue = std::make_unique<EventQueue<EventType>>();
             auto& ByName = Queue->IsMessage ? MessageQueuesByName : RequestQueuesByName;
             const core::StringId NameId = core::StringId::FromText(Queue->Descriptor->Name);
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 !ByName.contains(NameId),
-                "Duplicate request or message descriptor name registered under a different C++ type"
+                "request or message name '{}' is registered under two C++ types: rename one",
+                Queue->Descriptor->Name
             );
             ByName.emplace(NameId, Queue.get());
         }
@@ -1001,6 +1081,7 @@ private:
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
     mutable u32 IterationLockDepth = 0;
+    mutable u64 VisitedEntityCount = 0;
 
     DebugDrawBuffer DebugDraws;
 };

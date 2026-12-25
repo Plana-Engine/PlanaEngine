@@ -1,21 +1,27 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <numbers>
+#include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/PathText.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -364,7 +370,7 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     Quad.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
     const plana::asset::MeshLease QuadLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/physics_collider_quad", std::move(Quad));
-    REQUIRE(QuadLease.IsValid());
+    REQUIRE(QuadLease.HoldsSlot());
 
     const plana::world::EntityId Wall = Harness.World.Spawn("AssetMeshWall");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
@@ -397,6 +403,24 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     CHECK(AllFromBehind[0].Entity == Wall);
 }
 
+namespace {
+
+plana::world::EntityId SpawnBox(
+    PhysicsTestHarness& Harness,
+    const char* Name,
+    const plana::core::WorldPosition64& Position
+) {
+    const plana::world::EntityId Box = Harness.World.Spawn(Name);
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Box,
+        plana::world::TransformComponent{.Position = Position}
+    );
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    return Box;
+}
+
+}  // namespace
+
 TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not", "[physics]") {
     PhysicsTestHarness Harness;
     const auto Entity = Harness.World.Spawn();
@@ -422,21 +446,91 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
 }
 
+TEST_CASE("A sleeping body falls once an axis that held it is set free", "[physics]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Box = Harness.World.Spawn("Box");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::LockedAxesComponent>(Box).LockTranslationY = true;
+    Harness.StepTicks(120);
+    REQUIRE_FALSE(Harness.Physics.IsBodyActive(Box));
+
+    Harness.World.Get<plana::physics::LockedAxesComponent>(Box).LockTranslationY = false;
+    Harness.StepTicks(30);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Box).Position.Y < -0.5);
+}
+
+TEST_CASE("A sleeping body falls once the body under it is teleported away", "[physics]") {
+    PhysicsTestHarness Harness;
+    SpawnBox(Harness, "Floor", {0.0, 0.0, 0.0});
+    const plana::world::EntityId Lower = SpawnBox(Harness, "Lower", {0.0, 1.0, 0.0});
+    const plana::world::EntityId Upper = SpawnBox(Harness, "Upper", {0.0, 2.0, 0.0});
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Lower);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Upper);
+    Harness.StepTicks(180);
+    REQUIRE(Harness.Physics.GetActiveBodyCount() == 0u);
+
+    Harness.World.SendRequest(
+        plana::physics::TeleportRequest{.Target = Harness.World.MakeRef(Lower), .Position = {10.0, 1.0, 0.0}}
+    );
+    Harness.StepTicks(60);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Upper).Position.Y == Catch::Approx(1.0).margin(0.05));
+}
+
+TEST_CASE("Queries pass through an entity from the moment it is despawned", "[physics][queries]") {
+    PhysicsTestHarness Harness;
+    const auto SpawnAt = [&](const char* Name, f64 X) {
+        const plana::world::EntityId Entity = Harness.World.Spawn(Name);
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Entity,
+            plana::world::TransformComponent{.Position = {X, 0.0, 0.0}}
+        );
+        return Entity;
+    };
+    const plana::world::EntityId Front = SpawnAt("Front", 0.0);
+    SECTION("a collider") {
+        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Front);
+    }
+    SECTION("a character") {
+        Harness.World.AddOrReplace<plana::physics::CharacterControllerComponent>(Front);
+    }
+    const plana::world::EntityId Behind = SpawnAt("Behind", 5.0);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Behind);
+    Harness.StepTicks();
+
+    constexpr plana::core::WorldPosition64 Start{-5.0, 0.3, 0.0};
+    constexpr plana::core::WorldPosition64 End{10.0, 0.3, 0.0};
+    const auto Ray = [&] {
+        return Harness.Physics.RaycastClosest(
+            {.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0}
+        );
+    };
+    REQUIRE(Ray().Entity == Front);
+
+    Harness.World.GetCommands().Despawn(Front);
+    Harness.World.ApplyCommands();
+
+    CHECK(Ray().Entity == Behind);
+    const auto RayHits =
+        Harness.Physics.RaycastAll({.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0});
+    REQUIRE(RayHits.size() == 1u);
+    CHECK(RayHits.front().Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereClosest({.Start = Start, .End = End, .Radius = 0.1f}).Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereAll({.Start = Start, .End = End, .Radius = 0.1f}).size() == 1u);
+    CHECK(Harness.Physics.OverlapSphere({.Center = {0.0, 0.3, 0.0}, .Radius = 1.0f}).empty());
+
+    const usize TrianglesBeforeSync = Harness.Physics.CollectNavigationGeometry().Triangles.size();
+    Harness.StepTicks();
+    CHECK(Harness.Physics.CollectNavigationGeometry().Triangles.size() == TrianglesBeforeSync);
+}
+
 TEST_CASE("A sleeping body falls once what it rests on is removed or moved away", "[physics]") {
     PhysicsTestHarness Harness;
-    const auto SpawnBox = [&](const char* Name, const plana::core::WorldPosition64& Position) {
-        const plana::world::EntityId Box = Harness.World.Spawn(Name);
-        Harness.World.AddOrReplace<plana::world::TransformComponent>(
-            Box,
-            plana::world::TransformComponent{.Position = Position}
-        );
-        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
-        return Box;
-    };
-    const plana::world::EntityId RemovedFloor = SpawnBox("RemovedFloor", {0.0, 0.0, 0.0});
-    const plana::world::EntityId MovedFloor = SpawnBox("MovedFloor", {10.0, 0.0, 0.0});
-    const plana::world::EntityId OnRemoved = SpawnBox("OnRemoved", {0.0, 1.0, 0.0});
-    const plana::world::EntityId OnMoved = SpawnBox("OnMoved", {10.0, 1.0, 0.0});
+    const plana::world::EntityId RemovedFloor = SpawnBox(Harness, "RemovedFloor", {0.0, 0.0, 0.0});
+    const plana::world::EntityId MovedFloor = SpawnBox(Harness, "MovedFloor", {10.0, 0.0, 0.0});
+    const plana::world::EntityId OnRemoved = SpawnBox(Harness, "OnRemoved", {0.0, 1.0, 0.0});
+    const plana::world::EntityId OnMoved = SpawnBox(Harness, "OnMoved", {10.0, 1.0, 0.0});
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnRemoved);
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnMoved);
     Harness.StepTicks(120);
@@ -549,7 +643,7 @@ TEST_CASE("A convex hull reaches every corner of a mesh with many vertices", "[p
     Dense.Indices = {0u, 1u, 2u};
     const plana::asset::MeshLease DenseLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/dense_spike", std::move(Dense));
-    REQUIRE(DenseLease.IsValid());
+    REQUIRE(DenseLease.HoldsSlot());
     const plana::world::EntityId Spike = Harness.World.Spawn("Spike");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(Spike);
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Spike);
@@ -608,4 +702,88 @@ TEST_CASE("A character is stopped by a layer that lists characters and walks thr
 
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Stopped).Position.Z > -2.0);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(PassedThrough).Position.Z < -3.0);
+}
+
+TEST_CASE("Sphere collider lines are three circles of 32 sides at its radius", "[physics][primitives]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Entity = Harness.World.Spawn("Ball");
+    const plana::core::WorldPosition64 Center{4.0, 1.0, -2.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Entity,
+        plana::world::TransformComponent{.Position = Center, .Scale = {2.0f, 2.0f, 2.0f}}
+    );
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+    Collider.Shape = plana::physics::ColliderShapeKind::Sphere;
+    Collider.RadiusM = 0.5f;
+    Harness.StepTicks();
+    Harness.Physics.EmitDebugDraw(
+        plana::physics::PhysicsDebugDrawWorld(Harness.World),
+        Harness.World.GetDebugDraw(),
+        Center,
+        {.DrawColliders = true}
+    );
+
+    const auto Lines = Harness.World.GetDebugDraw().GetLines();
+    CHECK(Lines.size() == usize{3} * 32u);
+    CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
+        return std::abs(Line.Start.DistanceSquaredTo(Center) - 1.0) < 1.0e-4 &&
+            std::abs(Line.End.DistanceSquaredTo(Center) - 1.0) < 1.0e-4;
+    }));
+}
+
+TEST_CASE("Collider lines run between the corners of the shape that collides", "[physics][primitives]") {
+    struct DrawnCollider {
+        std::string_view MeshAssetPath;
+        plana::physics::ColliderShapeKind Shape;
+        usize LineCount;
+    };
+    constexpr std::array<DrawnCollider, 3> Colliders = {{
+        {.MeshAssetPath = plana::asset::BuiltinRampMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::ConvexHull,
+         .LineCount = 9},
+        {.MeshAssetPath = plana::asset::BuiltinConeMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::ConvexHull,
+         .LineCount = 64},
+        {.MeshAssetPath = plana::asset::BuiltinCylinderMeshPath,
+         .Shape = plana::physics::ColliderShapeKind::Cylinder,
+         .LineCount = 72},
+    }};
+    for (const DrawnCollider& Drawn : Colliders) {
+        INFO(Drawn.MeshAssetPath);
+        PhysicsTestHarness Harness;
+        const plana::world::EntityId Entity = Harness.World.Spawn("Shape");
+        const plana::world::TransformComponent Placed{
+            .Position = {4.0, 1.0, -2.0},
+            .Rotation = glm::angleAxis(0.7f, plana::core::Axis::Up),
+            .Scale = {2.0f, 3.0f, 2.0f},
+        };
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity, Placed);
+        auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+        Collider.Shape = Drawn.Shape;
+        Collider.LocalOffsetM = {0.25f, 0.5f, 0.0f};
+        if (Drawn.Shape == plana::physics::ColliderShapeKind::ConvexHull) {
+            Collider.MeshAssetPath = plana::core::MeshPath{plana::core::PathText{Drawn.MeshAssetPath}};
+        }
+        Harness.StepTicks();
+        Harness.Physics.EmitDebugDraw(
+            plana::physics::PhysicsDebugDrawWorld(Harness.World),
+            Harness.World.GetDebugDraw(),
+            Placed.Position,
+            {.DrawColliders = true}
+        );
+
+        const plana::asset::BuiltinPrimitiveMesh Mesh = plana::asset::BuildBuiltinPrimitiveMesh(Drawn.MeshAssetPath);
+        const auto IsCorner = [&](const plana::core::WorldPosition64& Point) {
+            return std::ranges::any_of(Mesh.Vertices, [&](const plana::asset::BuiltinPrimitiveVertex& Vertex) {
+                const plana::core::WorldPosition64 Corner =
+                    Placed.TransformPoint(Vertex.Position + Collider.LocalOffsetM);
+                return Corner.DistanceSquaredTo(Point) < 1.0e-6;
+            });
+        };
+        const auto Lines = Harness.World.GetDebugDraw().GetLines();
+        CHECK(Lines.size() == Drawn.LineCount);
+        CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
+            return IsCorner(Line.Start) && IsCorner(Line.End);
+        }));
+    }
 }

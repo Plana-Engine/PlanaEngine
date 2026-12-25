@@ -19,6 +19,7 @@ add_library(plana_core STATIC
     src/StringId.cpp
     src/Timer.cpp
     src/UiDrawList.cpp
+    src/UnknownName.cpp
     src/Uuid.cpp
 )
 add_library(plana::core ALIAS plana_core)
@@ -61,6 +62,6 @@ add_custom_target(plana_build_commit
     COMMENT "Refreshing build commit"
     VERBATIM
 )
-add_dependencies(plana_core plana_build_commit)
+add_dependencies(plana_core plana_build_commit plana_build_start)
 target_include_directories(plana_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(plana_core PRIVATE "PLANA_BUILD_CONFIG=\"$<CONFIG>\"")

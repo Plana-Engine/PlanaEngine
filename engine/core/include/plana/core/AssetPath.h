@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <string>
 #include <string_view>
 
@@ -9,6 +10,8 @@
 #include "plana/core/Types.h"
 
 namespace plana::core {
+
+class JsonObjectReader;
 
 enum class AssetPathKind : u8 {
     Mesh,
@@ -28,14 +31,44 @@ enum class AssetPathKind : u8 {
     Behavior,
     UiScreen,
     Sequence,
+    WaterFlow,
 };
 
+// A path written out in the source: the compiler refuses text made at run time.
+class PathLiteral {
+public:
+    template <std::convertible_to<std::string_view> TextType>
+    // NOLINTNEXTLINE(google-explicit-constructor): stands in for the literal in AssetPath("engine://...")
+    consteval PathLiteral(const TextType& InText)
+        : Text(InText) {}
+
+    [[nodiscard]] constexpr std::string_view GetText() const noexcept {
+        return Text;
+    }
+
+private:
+    std::string_view Text;
+};
+
+struct PathText;
+
+// Game code names an engine asset only with a literal, so that packaging finds every one of them in the source
+// (plana_cooker --package). A name put together at run time is InGame: packages hold all of the game's own content.
 template <AssetPathKind Kind>
 class AssetPath {
 public:
     AssetPath() = default;
-    explicit AssetPath(std::string_view InPath)
-        : Path(InPath) {}
+    explicit AssetPath(PathLiteral InPath)
+        : Path(InPath.GetText()) {}
+    // For paths read from data and tools; plana/core/PathText.h, which game code may not include.
+    explicit AssetPath(const PathText& InPath);
+
+    // PathInGame is relative to the game's content folder: InGame("ui/cards/" + Name) is "game://ui/cards/<Name>".
+    [[nodiscard]] static AssetPath InGame(std::string_view PathInGame) {
+        AssetPath Made;
+        Made.Path = "game://" + std::string(PathInGame);
+        return Made;
+    }
 
     [[nodiscard]] const std::string& GetPath() const noexcept {
         return Path;
@@ -47,6 +80,15 @@ public:
     bool operator==(const AssetPath&) const = default;
 
 private:
+    friend struct FieldCodec<AssetPath>;
+    friend class JsonObjectReader;
+
+    [[nodiscard]] static AssetPath FromData(std::string_view Text) {
+        AssetPath Read;
+        Read.Path = Text;
+        return Read;
+    }
+
     std::string Path;
 };
 
@@ -67,18 +109,23 @@ using ScenePath = AssetPath<AssetPathKind::Scene>;
 using BehaviorPath = AssetPath<AssetPathKind::Behavior>;
 using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
+using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
 inline constexpr std::string_view SoundCueFileSuffix = ".soundcue.json";
 inline constexpr std::string_view BehaviorFileSuffix = ".behavior.json";
 inline constexpr std::string_view UiScreenFileSuffix = ".ui.json";
-inline constexpr std::string_view EditorUiPathPrefix = "engine://ui/editor/";
+// The Editor's own content; a packaged game does not have it.
+inline constexpr std::string_view EditorContentPrefix = "engine://editor/";
+inline constexpr std::string_view EditorUiPathPrefix = "engine://editor/ui/";
 inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
+inline constexpr std::string_view WaterFlowFileSuffix = ".water.json";
+inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {
-    return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://ui/editor/");
+    return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://editor/ui/");
 }
 
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);
@@ -106,7 +153,7 @@ struct FieldCodec<AssetPath<PathKind>> {
                 return Fail(std::move(Checked).error());
             }
         }
-        return AssetPath<PathKind>(*Text);
+        return AssetPath<PathKind>::FromData(*Text);
     }
 };
 

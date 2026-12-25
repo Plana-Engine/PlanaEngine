@@ -114,17 +114,18 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& PreviousGlobalTransformRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<GlobalTransformRuntimeComponent>(
+        core::TypeBuilder<PreviousGlobalTransformRuntimeComponent>(
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
-            .Field("Position", &GlobalTransformRuntimeComponent::Position)
-            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation)
-            .Field("Scale", &GlobalTransformRuntimeComponent::Scale)
-            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial)
-            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial)
-            .Field("Tick", &GlobalTransformRuntimeComponent::Tick)
+            .Field("Position", &PreviousGlobalTransformRuntimeComponent::Position)
+            .Field("Rotation", &PreviousGlobalTransformRuntimeComponent::Rotation)
+            .Field("Scale", &PreviousGlobalTransformRuntimeComponent::Scale)
+            .Field("TeleportSerial", &PreviousGlobalTransformRuntimeComponent::TeleportSerial)
+            .Field("CameraCutSerial", &PreviousGlobalTransformRuntimeComponent::CameraCutSerial)
+            .Field("Tick", &PreviousGlobalTransformRuntimeComponent::Tick)
+            .Field("Shown", &PreviousGlobalTransformRuntimeComponent::Shown)
             .Build();
     return Description;
 }
@@ -162,7 +163,10 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             )
             .Field("TintColor", &MaterialOverrideComponent::TintColor)
             .LinearColor()
-            .Describe("Linear RGBA albedo tint [r, g, b, a]")
+            .Describe(
+                "Linear RGBA multiplied with the material's own albedo [r, g, b, a]: black stays black, 1 changes "
+                "nothing"
+            )
             .Field("UvScale", &MaterialOverrideComponent::UvScale)
             .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
             .Field("ShadingModel", &MaterialOverrideComponent::ShadingModel)
@@ -225,6 +229,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             )
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
+            .SliderRange(-180.0, 180.0)
             .Build();
     return Description;
 }
@@ -246,6 +251,17 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Field("CutSerial", &CameraComponent::CutSerial)
             .Transient()
             .Describe("Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& CameraRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<CameraRuntimeComponent>(
+            "Whether a sequence shows this camera, and the IsActive it gets back afterwards (runtime only)"
+        )
+            .Field("TakenBySequence", &CameraRuntimeComponent::TakenBySequence)
+            .Field("WasActiveBeforeSequence", &CameraRuntimeComponent::WasActiveBeforeSequence)
             .Build();
     return Description;
 }
@@ -286,6 +302,7 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
             .Range(-10.0, 30.0)
+            .SliderRange(-6.0, 20.0)
             .Build();
     return Description;
 }
@@ -369,11 +386,14 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Describe("Maximum view distance covered by CSM cascades in meters")
             .AtLeast(0.0)
             .Step(1.0)
+            .SliderRange(0.0, 200.0)
             .Field("ShadowNormalBiasM", &DirectionalLightComponent::ShadowNormalBiasM)
             .Describe("World-space surface normal shadow bias in meters")
+            .Advanced()
             .Field("ShadowCascadeCount", &DirectionalLightComponent::ShadowCascadeCount)
             .Describe("Active CSM cascade count (1..4)")
             .Range(1.0, 4.0)
+            .Advanced()
             .Field("ContactShadowLengthM", &DirectionalLightComponent::ContactShadowLengthM)
             .Describe(
                 "Screen-space contact shadow ray length in meters toward the sun (0 = off, 0.1..0.2 typical for "
@@ -381,6 +401,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             )
             .AtLeast(0.0)
             .Step(0.01)
+            .Advanced()
             .Build();
     return Description;
 }
@@ -440,7 +461,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .Step(0.05)
             .Field("RecaptureSerial", &ReflectionProbeComponent::RecaptureSerial)
             .Transient()
-            .Describe("Bumped by MarkRecapture(); a change forces a recapture")
+            .Describe("A change forces a recapture")
             .Build();
     return Description;
 }
@@ -571,6 +592,29 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LightFlickerComponent>(
+            "Makes this entity's point or spot light flicker like a flame; only what is drawn changes, not the light's "
+            "values"
+        )
+            .Requires<TransformComponent>()
+            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
+            .Describe("How far the brightness swings to either side, as a share of it")
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field("SpeedHz", &LightFlickerComponent::SpeedHz)
+            .Describe("Slowest swings per second; faster, weaker ones ride on top")
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field("SwayM", &LightFlickerComponent::SwayM)
+            .Describe("How far the light wanders from its place in meters, which makes shadows dance")
+            .AtLeast(0.0)
+            .Step(0.005)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& SequencePlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SequencePlayRequest>(
@@ -608,6 +652,8 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
             .Describe("Entity it plays at and follows")
             .Field("Spatial", &SoundPlayRequest::Spatial)
             .Describe("False: 2D, no emitter")
+            .Field("VolumeDb", &SoundPlayRequest::VolumeDb)
+            .Describe("Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is")
             .Build();
     return Descriptor;
 }
@@ -681,6 +727,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
             .Field("CutCount", &SequencePlayerRuntimeComponent::CutCount)
             .Field("SeekCount", &SequencePlayerRuntimeComponent::SeekCount)
             .Field("ClipsReady", &SequencePlayerRuntimeComponent::ClipsReady)
+            .Field("ClipsLoading", &SequencePlayerRuntimeComponent::ClipsLoading)
             .Field("AudioReady", &SequencePlayerRuntimeComponent::AudioReady)
             .Build();
     return Description;

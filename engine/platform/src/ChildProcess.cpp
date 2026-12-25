@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -133,8 +134,11 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     Handle = nullptr;
 }
 
+// Images go through it, and the default size would pass them on in pieces of 4 KiB.
+constexpr DWORD PipeBytes = 1u << 20u;
+
 [[nodiscard]] bool CreatePrivatePipe(HANDLE& OutRead, HANDLE& OutWrite) {
-    return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
+    return CreatePipe(&OutRead, &OutWrite, nullptr, PipeBytes) != FALSE;
 }
 
 }  // namespace
@@ -235,13 +239,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite == nullptr) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         std::size_t Offset = 0;
         while (Offset < Data.size()) {
             DWORD Written = 0;
@@ -408,13 +410,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite < 0) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         sigset_t PipeSignal{};
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);
@@ -520,8 +520,14 @@ core::Result<void> ChildProcess::Start(const ProcessLaunchRequest& Request, std:
     return Impl->Launch(Request, WorkingDirectory);
 }
 
+bool ChildProcess::Write(std::string_view Data) {
+    return Impl->Started && Impl->Write(Data);
+}
+
 bool ChildProcess::WriteLine(std::string_view Line) {
-    return Impl->Started && Impl->Write(Line);
+    std::string Data(Line);
+    Data.push_back('\n');
+    return Write(Data);
 }
 
 void ChildProcess::CloseInput() {
@@ -550,6 +556,48 @@ void ChildProcess::Terminate() {
     }
     Impl->Kill();
     Impl->Release();
+}
+
+core::Result<void> RunToEnd(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop,
+    const std::function<void()>& WhileRunning
+) {
+    ChildProcess Process;
+    if (core::Result<void> Started = Process.Start(Request, WorkingDirectory); !Started) {
+        return Started;
+    }
+    Process.CloseInput();
+    std::string LastError;
+    const auto KeepLastError = [&] {
+        for (std::string& Line : Process.TakeErrorLines()) {
+            if (!Line.empty()) {
+                LastError = std::move(Line);
+            }
+        }
+    };
+    // Empty until the program has ended and all it wrote has arrived.
+    while (!Process.GetExitCode().has_value()) {
+        if (Stop.stop_requested()) {
+            Process.Terminate();
+            return core::Fail(core::ErrorCode::Cancelled, "stopped");
+        }
+        Process.TakeOutputLines();
+        KeepLastError();
+        if (WhileRunning) {
+            WhileRunning();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    KeepLastError();
+    if (const std::optional<i32> ExitCode = Process.GetExitCode(); ExitCode != 0) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            LastError.empty() ? std::format("exit code {}", ExitCode.value_or(-1)) : LastError
+        );
+    }
+    return {};
 }
 
 }  // namespace plana::platform

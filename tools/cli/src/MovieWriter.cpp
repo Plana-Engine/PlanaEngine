@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "plana/audio/AudioEngine.h"
+#include "plana/audio/SoundFile.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -22,13 +23,6 @@ namespace plana::cli {
 namespace {
 
 constexpr u32 MovieAudioRingSec = 1;
-
-void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
-    for (u32 Index = 0; Index < ByteCount; ++Index) {
-        const char Byte = static_cast<char>((Value >> (8u * Index)) & 0xFFu);
-        Stream.write(&Byte, 1);
-    }
-}
 
 }  // namespace
 
@@ -72,59 +66,6 @@ u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
 }
 
 }  // namespace
-
-core::Result<void> WriteWavPcm16(
-    const std::filesystem::path& FilePath,
-    std::span<const f32> InterleavedSamples,
-    u32 Channels,
-    u32 SampleRate
-) {
-    if (Channels == 0u || SampleRate == 0u || (InterleavedSamples.size() % Channels) != 0u) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "WAV: {} samples do not fill {} channels at {} Hz",
-                InterleavedSamples.size(),
-                Channels,
-                SampleRate
-            )
-        );
-    }
-    constexpr u32 BytesPerSample = 2;
-    const u64 DataBytes = static_cast<u64>(InterleavedSamples.size()) * BytesPerSample;
-    if (DataBytes > 0xFFFFFFFFull - 36u) {
-        return core::Fail(core::ErrorCode::Unsupported, std::format("WAV: {} bytes of audio is over 4 GB", DataBytes));
-    }
-    std::ofstream Stream(FilePath, std::ios::binary | std::ios::trunc);
-    if (!Stream) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("'{}' could not be opened for writing", FilePath.string())
-        );
-    }
-    Stream.write("RIFF", 4);
-    WriteLittleEndian(Stream, static_cast<u32>(36u + DataBytes), 4);
-    Stream.write("WAVEfmt ", 8);
-    WriteLittleEndian(Stream, 16u, 4);
-    WriteLittleEndian(Stream, 1u, 2);  // PCM
-    WriteLittleEndian(Stream, Channels, 2);
-    WriteLittleEndian(Stream, SampleRate, 4);
-    WriteLittleEndian(Stream, SampleRate * Channels * BytesPerSample, 4);
-    WriteLittleEndian(Stream, Channels * BytesPerSample, 2);
-    WriteLittleEndian(Stream, BytesPerSample * 8u, 2);
-    Stream.write("data", 4);
-    WriteLittleEndian(Stream, static_cast<u32>(DataBytes), 4);
-    for (const f32 Sample : InterleavedSamples) {
-        const f32 Clamped = std::clamp(Sample, -1.0f, 1.0f);
-        const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
-        WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
-    }
-    Stream.close();
-    if (!Stream) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
-    }
-    return {};
-}
 
 MovieRecorder::~MovieRecorder() {
     StopAudio();
@@ -207,7 +148,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     LastFrameSeen = FramesExecuted;
 
     const f64 FrameDurationSec = Engine->GetConfig().GetDeterministicFrameSec();
-    const u64 FrameNumber = FramesWritten + FramesDropped;
+    const u64 FrameNumber = FramesWritten + FramesNotRecorded;
     const u64 Target = AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate);
     const u64 Floor = Target > AudioLagFrames ? Target - AudioLagFrames : 0u;
     const u64 Wanted = Target > AudioFramesTaken ? Target - AudioFramesTaken : 0u;
@@ -219,12 +160,12 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
     AudioFramesTaken += Take;
     if (Paused) {
-        ++FramesDropped;
+        ++FramesNotRecorded;
         return {};
     }
 
     render::ImageRgba8 Image{};
-    if (!Engine->TryGetRenderer()->CaptureOffscreenImage(Image)) {
+    if (!Engine->TryGetRenderer()->ReadLastFrameImage(Image)) {
         return Stop(
             {.Code = core::ErrorCode::DeviceLost,
              .Message = std::format("Reading back frame {} failed", FramesExecuted)}
@@ -271,7 +212,8 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     if (!WasRecording) {
         return core::Fail(core::ErrorCode::Refused, "The movie recording never started");
     }
-    if (core::Result<void> Saved = WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate); !Saved) {
+    if (core::Result<void> Saved = audio::WriteWavPcm16(Directory / "audio.wav", AudioSamples, Channels, SampleRate);
+        !Saved) {
         return core::Fail(std::move(Saved).error());
     }
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
@@ -279,7 +221,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     const core::Json Description = {
         {"frame_rate", 1.0 / FrameDurationSec},
         {"frame_count", FramesWritten},
-        {"dropped_frames", FramesDropped},
+        {"frames_not_recorded", FramesNotRecorded},
         {"width", Width},
         {"height", Height},
         {"frame_pattern", "frame_%06d.png"},
@@ -308,7 +250,13 @@ core::Result<MovieWriteSummary> WriteMovie(runtime::Runtime& EngineRuntime, cons
     }
     const u64 TotalFrames = Options.WarmupFrames + Options.Frames;
     for (u64 FrameNumber = 0; FrameNumber < TotalFrames; ++FrameNumber) {
-        if (!EngineRuntime.StepFrame()) {
+        core::Result<runtime::FrameEnd> Ended = EngineRuntime.StepFrame();
+        if (!Ended) {
+            return core::Fail(
+                std::move(Ended).error().WithContext(std::format("frame {} of {}", FrameNumber, TotalFrames))
+            );
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
             return core::Fail(
                 core::ErrorCode::Cancelled,
                 std::format("The runtime stopped at frame {} of {}", FrameNumber, TotalFrames)

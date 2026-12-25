@@ -463,44 +463,9 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE(
-    "AI Agent populates empty scene, moves camera, steps, and captures "
-    "verified PNG via MCP",
-    "[agent][mcp][render][golden][e2e]"
-) {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
+namespace {
 
-    plana::runtime::Runtime EngineRuntime;
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "agent-e2e";
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
-    Config.DeterministicClock = true;
-    Config.WorkerThreads = 2;
-    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
-    Config.CaptureDirectory = CaptureDirectory.string();
-
-    if (!EngineRuntime.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping GPU E2E visual test");
-    }
-    EngineRuntime.ClearWorldScene("agent_e2e_empty");
-    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
-
-    plana::agent::EditorCommandRegistry Commands(EngineRuntime);
-    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
-    plana::agent::McpServerBridge Mcp(Dispatcher);
-
-    const auto InitializeResponse = Mcp.HandleMessage({
-        {"jsonrpc", "2.0"},
-        {"id", 1},
-        {"method", "initialize"},
-        {"params", {{"protocolVersion", "2024-11-05"}}},
-    });
-    REQUIRE(InitializeResponse.Contains("result"));
-
+void TuneAnimationAndRender(plana::agent::McpServerBridge& Mcp) {
     const plana::core::Json TuneAnimation = CallMcpTool(
         Mcp,
         100,
@@ -521,7 +486,9 @@ TEST_CASE(
         }
     );
     REQUIRE(TuneRender["isError"] == false);
+}
 
+std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp) {
     const plana::core::Quat SunRotation = plana::core::RotationFacing(-plana::core::Vec3{0.52f, 0.80f, 0.42f});
     const plana::core::Json SpawnSun = CallMcpTool(
         Mcp,
@@ -614,7 +581,64 @@ TEST_CASE(
         }
     );
     REQUIRE(SpawnCamera["isError"] == false);
-    const std::string CameraUuid = *SpawnCamera["structuredContent"]["uuid"].AsString();
+    return *SpawnCamera["structuredContent"]["uuid"].AsString();
+}
+
+void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp) {
+    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
+    for (const std::string& BadPath :
+         {OutsidePng.generic_string(),
+          std::string("capture/../../escape.png"),
+          std::string("game://scenes/overwritten.png"),
+          std::string("capture/not_an_image.scene.json")}) {
+        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"path", BadPath}});
+        INFO("path " << BadPath);
+        REQUIRE(Rejected["isError"] == true);
+    }
+    REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "An agent fills an empty scene, moves the camera, steps and captures it over MCP",
+    "[agent][mcp][render][golden][e2e]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "agent-e2e";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
+    Config.CaptureDirectory = CaptureDirectory.string();
+
+    if (!EngineRuntime.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping GPU E2E visual test");
+    }
+    EngineRuntime.ClearWorldScene("agent_e2e_empty");
+    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
+
+    plana::agent::EditorCommandRegistry Commands(EngineRuntime);
+    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
+    plana::agent::McpServerBridge Mcp(Dispatcher);
+
+    const auto InitializeResponse = Mcp.HandleMessage({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "initialize"},
+        {"params", {{"protocolVersion", "2024-11-05"}}},
+    });
+    REQUIRE(InitializeResponse.Contains("result"));
+
+    TuneAnimationAndRender(Mcp);
+    const std::string CameraUuid = SpawnSunGroundBoxSphereAndCamera(Mcp);
 
     const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
     REQUIRE(StepResult["isError"] == false);
@@ -622,23 +646,13 @@ TEST_CASE(
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "capture/before_cam_move.png"}});
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
     REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
-    const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
-    for (const std::string& BadPath :
-         {OutsidePng.generic_string(),
-          std::string("capture/../../escape.png"),
-          std::string("game://scenes/overwritten.png"),
-          std::string("capture/not_an_image.scene.json")}) {
-        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
-        INFO("output_path " << BadPath);
-        REQUIRE(Rejected["isError"] == true);
-    }
-    REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
     REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["non_background_pixels"].AsU64()) > 5000);
 
+    CheckCaptureRefusesPathsOutsideItsFolder(Mcp);
     const plana::core::Json MoveCamera = CallMcpTool(
         Mcp,
         9,
@@ -667,12 +681,8 @@ TEST_CASE(
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
 
-    const auto CapAfterFirst = CallMcpTool(
-        Mcp,
-        11,
-        "render_capture",
-        {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
-    );
+    const auto CapAfterFirst =
+        CallMcpTool(Mcp, 11, "render_capture", {{"path", "capture/after_cam_move.png"}, {"include_base64", true}});
     REQUIRE(CapAfterFirst["isError"] == false);
     // The picture is sent once, as the image block; the text beside it does not repeat it.
     REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("png_base64"));
@@ -693,7 +703,7 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"output_path", "capture/repeated.png"}});
+    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"path", "capture/repeated.png"}});
     REQUIRE(CapRepeated["isError"] == false);
     const plana::core::Result<plana::render::ImageRgba8> LoadedRepeated =
         plana::render::LoadPng(CaptureDirectory / "repeated.png");
@@ -721,6 +731,12 @@ TEST_CASE(
 
     EngineRuntime.Shutdown();
 
+    std::error_code Ec;
+    std::filesystem::remove_all(CaptureDirectory, Ec);
+}
+
+TEST_CASE("The command line runs several --rpc requests in order", "[agent][cli][e2e]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::string RpcSpawn =
         R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
@@ -731,9 +747,6 @@ TEST_CASE(
         RpcQuery,
     };
     REQUIRE(plana::cli::RunCli(CliRpcArgs) == 0);
-
-    std::error_code Ec;
-    std::filesystem::remove_all(CaptureDirectory, Ec);
 }
 
 TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog", "[agent][mcp]") {
@@ -1029,6 +1042,76 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
 
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
+}
+
+TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[agent][ipc][security]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize({
+        .InstanceName = "ipc-http",
+        .Mode = plana::runtime::RuntimeMode::Headless,
+        .Graphics = plana::runtime::GraphicsMode::Disabled,
+    }));
+    const plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_http");
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentIpcServer Server(Commands, "test");
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = Tokens.Path.string()}));
+    std::thread OwnerPump([&] {
+        Server.ServeUntilShutdown();
+    });
+
+    // The first line of the answer; empty when the server hangs up instead.
+    const auto Request = [&](std::string_view FirstLine, std::string_view Token, std::string Body) {
+        Body += '\n';  // SendRawRequest ends with one
+        plana::agent::AgentIpcClient Client;
+        REQUIRE(Client.ConnectUnauthenticated(Server.GetBoundPort()));
+        std::string Line = Client
+                               .SendRawRequest(
+                                   std::format(
+                                       "{} HTTP/1.1\r\nHost: 127.0.0.1\r\nauthorization: Bearer {}\r\nContent-Length: "
+                                       "{}\r\n\r\n{}",
+                                       FirstLine,
+                                       Token,
+                                       Body.size(),
+                                       Body
+                                   )
+                               )
+                               .value_or("");
+        while (Line.ends_with('\r') || Line.ends_with('\n')) {
+            Line.pop_back();
+        }
+        return Line;
+    };
+    const auto SpawnCall = [](std::string_view Name) {
+        return std::format(
+            R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"entity_spawn","arguments":{{"name":"{}"}}}}}})",
+            Name
+        );
+    };
+    const std::string& Token = Server.GetAuthToken();
+    CHECK(Request("POST /mcp", Token, SpawnCall("Box")) == "HTTP/1.1 200 OK");
+    CHECK(Request("POST /mcp", Token, SpawnCall(std::string(100'000, 'n'))) == "HTTP/1.1 200 OK");
+    CHECK(
+        Request("POST /mcp", Token, R"({"jsonrpc":"2.0","method":"notifications/initialized"})") ==
+        "HTTP/1.1 202 Accepted"
+    );
+    CHECK(Request("GET /mcp", Token, "{}") == "HTTP/1.1 405 Method Not Allowed");
+    CHECK(Request("POST /other", Token, SpawnCall("Elsewhere")) == "HTTP/1.1 404 Not Found");
+    CHECK(Request("POST /mcp", std::string(64, 'f'), SpawnCall("WrongToken")).empty());
+    CHECK(Request("POST /mcp", Token + "\r\nOrigin: https://example.invalid", SpawnCall("WebPage")).empty());
+
+    plana::agent::AgentIpcClient Client;
+    Client.SetTokenDirectory(Tokens.Path.string());
+    REQUIRE(Client.Connect(Server.GetBoundPort()));
+    const plana::core::Json World = RequireCall(Client, "world_query", {{"include_components", false}});
+    CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
+    CHECK(Server.Inspect()["rejected_connections"] == 2);
+
+    RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
+    OwnerPump.join();
+    Client.Disconnect();
+    Server.Stop();
+    Engine.Shutdown();
 }
 
 TEST_CASE("Agent IPC stops while another client stays connected and idle", "[agent][ipc]") {
@@ -1639,6 +1722,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
                 "entity_spawn",
                 "prefab_spawn",
                 "prefab_create",
+                "prefab_create_variant",
                 "entity_patch",
                 "entity_duplicate",
                 "entity_despawn",
@@ -2284,7 +2368,8 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         );
         bool ReadBack = false;
         for (const plana::core::Json& Message : Result["messages"].Elements()) {
-            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
+            ReadBack =
+                ReadBack || (Message["entity_a"]["uuid"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
         }
         CHECK(ReadBack);
 

@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/JsonObjectReader.h"
 
 namespace plana::audio {
@@ -44,6 +45,12 @@ core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, 
     if (Cue.Sounds.empty()) {
         Reader.Fail("sounds", "expected a list of at least one sound file");
     }
+    Reader.Read("category", Cue.Category);
+    Reader.Read("priority", Cue.Priority);
+    Reader.Read("max_voices", Cue.MaxVoices);
+    if (Cue.MaxVoices == 0u) {
+        Reader.Fail("max_voices", "expected at least 1");
+    }
     Reader.Read("volume_db", Cue.VolumeDb);
     ReadAtLeast(Reader, "volume_variation_db", 0.0f, Cue.VolumeVariationDb);
     ReadAtLeast(Reader, "min_distance_m", MinAttenuationDistanceM, Cue.Attenuation.MinDistanceM);
@@ -65,6 +72,9 @@ void SoundCueFormat::Inspect(const Document& Cue, core::Json& Out) {
         Sounds.PushBack(Sound.GetPath());
     }
     Out["sounds"] = std::move(Sounds);
+    Out["category"] = core::EnumName(Cue.Category);
+    Out["priority"] = core::EnumName(Cue.Priority);
+    Out["max_voices"] = Cue.MaxVoices;
 }
 
 }  // namespace plana::audio

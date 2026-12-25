@@ -1,0 +1,67 @@
+{
+  "schema_version": 5,
+  "screen": "editor_timeline_mark",
+  "entities": [
+    {
+      "name": "mark",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0%",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "line",
+      "components": {
+        "ChildOf": {
+          "parent": "mark"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "100%",
+          "width": "1px"
+        },
+        "Panel": {
+          "style": "editor_separator"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "components": {
+        "ChildOf": {
+          "parent": "mark"
+        },
+        "Node": {
+          "margin_left": "4px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -171,7 +171,7 @@ struct GlobalTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct GlobalTransformRuntimeComponent {
+struct PreviousGlobalTransformRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
 
@@ -181,6 +181,7 @@ struct GlobalTransformRuntimeComponent {
     u32 TeleportSerial = 0;
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
+    bool Shown = true;
     std::vector<core::Mat4> SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -262,6 +263,16 @@ struct CameraComponent {
     void MarkCut() noexcept {
         ++CutSerial;
     }
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct CameraRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = CameraComponent;
+
+    bool TakenBySequence = false;
+    bool WasActiveBeforeSequence = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -363,6 +374,14 @@ struct SpotLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct LightFlickerComponent {
+    f32 SwingRatio = 0.3f;
+    f32 SpeedHz = 4.0f;
+    f32 SwayM = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct DecalComponent {
     core::TexturePath BaseColorTexturePath;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
@@ -382,10 +401,6 @@ struct ReflectionProbeComponent {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
-
-    void MarkRecapture() noexcept {
-        ++RecaptureSerial;
-    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

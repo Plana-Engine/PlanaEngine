@@ -16,7 +16,7 @@
       "after_sec": 8.0,
       "from": "chase",
       "to": "search",
-      "when": "LostTarget"
+      "when": "NotSeenFor"
     },
     {
       "from": "search",

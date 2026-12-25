@@ -100,7 +100,7 @@ struct CookedTrack {
 [[nodiscard]] audio::AudioStreamHandle OpenTrack(audio::AudioEngine& Engine) {
     REQUIRE(Engine.Initialize({}));
     const core::Result<audio::AudioStreamHandle> MusicOpened =
-        Engine.OpenStreamFromMemory(GetTrack().Cooked->ContainerBytes, "clicks");
+        Engine.OpenStreamFromMemory(GetTrack().Cooked->ContainerBytes, audio::SoundCategory::Effects, "clicks");
     if (!MusicOpened) {
         FAIL(MusicOpened.error().Message);
     }
@@ -263,7 +263,8 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     std::vector<u8> Passet((std::istreambuf_iterator<char>(PassetIn)), std::istreambuf_iterator<char>());
     audio::AudioEngine Engine;
     REQUIRE(Engine.Initialize({}));
-    const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromMemory(std::move(Passet), "tone");
+    const core::Result<audio::AudioStreamHandle> MusicOpened =
+        Engine.OpenStreamFromMemory(std::move(Passet), audio::SoundCategory::Effects, "tone");
     if (!MusicOpened) {
         FAIL(MusicOpened.error().Message);
     }
@@ -281,7 +282,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     std::vector<u8> Broken = GetTrack().Cooked->ContainerBytes;
     Broken.resize(Broken.size() / 2u);
     const core::Result<audio::AudioStreamHandle> BrokenStream =
-        Engine.OpenStreamFromMemory(std::move(Broken), "broken");
+        Engine.OpenStreamFromMemory(std::move(Broken), audio::SoundCategory::Effects, "broken");
     REQUIRE_FALSE(BrokenStream);
     CHECK(BrokenStream.error().Code == core::ErrorCode::InvalidData);
 
@@ -301,7 +302,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     }
     REQUIRE(Patched);
     const core::Result<audio::AudioStreamHandle> InflatedStream =
-        Engine.OpenStreamFromMemory(std::move(Inflated), "inflated");
+        Engine.OpenStreamFromMemory(std::move(Inflated), audio::SoundCategory::Effects, "inflated");
     REQUIRE_FALSE(InflatedStream);
     CHECK(InflatedStream.error().Message.find("claims") != std::string::npos);
 

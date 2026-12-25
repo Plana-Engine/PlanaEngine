@@ -92,7 +92,15 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     float3 AxisX;
     float3 AxisY;
     float HalfLength = Radius;
-    if (AcrossLength > Radius * 0.05) {
+    bool Standing = (Particle.Sprite.w & ParticleFlagStanding) != 0u;
+    if (Standing) {
+        float Height = length(Stretch);
+        AxisY = Stretch / max(Height, 1e-6);
+        float3 Side = cross(ViewDirection, AxisY);
+        AxisX = dot(Side, Side) > 1e-6 ? normalize(Side) : Push.CameraRight.xyz;
+        HalfLength = Height * 0.5;
+        Center += Stretch * 0.5;
+    } else if (AcrossLength > Radius * 0.05) {
         AxisY = Across / AcrossLength;
         AxisX = normalize(cross(ViewDirection, AxisY));
         HalfLength = Radius + AcrossLength * 0.5;
@@ -112,7 +120,7 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.RadianceAndOpacity = float4(Particle.RadianceAndOpacity.rgb, saturate(Particle.RadianceAndOpacity.a));
     Out.DepthFadeAndBlend = float3(
         dot(Position, Push.CameraForward.xyz),
-        max(Radius, 0.05),
+        max(Standing ? Radius * 0.25 : Radius, 0.05),
         (Particle.Sprite.w & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = Particle.Sprite;
     Out.Material = Particle.Material;

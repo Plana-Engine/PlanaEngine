@@ -1,6 +1,10 @@
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,7 +26,7 @@ namespace plana::cooker {
 
 namespace {
 
-core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
+[[nodiscard]] core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
     if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
         const core::Vec3 T{Trs->translation[0], Trs->translation[1], Trs->translation[2]};
         const core::Quat RawQ{Trs->rotation[3], Trs->rotation[0], Trs->rotation[1], Trs->rotation[2]};
@@ -145,120 +149,306 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
 }
 
 core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
-    NodeParentIndices.assign(Gltf.nodes.size(), -1);
-    NodeNames.assign(Gltf.nodes.size(), std::string{});
-    NodeLocalBindMatrices.assign(Gltf.nodes.size(), core::Mat4{1.0f});
-    NodeToMeshIndex.assign(Gltf.nodes.size(), -1);
-    MeshToSkinIndex.assign(Gltf.meshes.size(), -1);
-
-    for (usize NodeIndex = 0; NodeIndex < Gltf.nodes.size(); ++NodeIndex) {
-        const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
-        NodeNames[NodeIndex] = Node.name.empty() ? std::format("node_{}", NodeIndex) : Node.name;
-        NodeLocalBindMatrices[NodeIndex] = ExtractNodeLocalMatrix(Node);
-        if (Node.meshIndex.has_value() && *Node.meshIndex < Gltf.meshes.size()) {
-            NodeToMeshIndex[NodeIndex] = static_cast<i32>(*Node.meshIndex);
-            if (Node.skinIndex.has_value() && *Node.skinIndex < Gltf.skins.size()) {
-                MeshToSkinIndex[*Node.meshIndex] = static_cast<i32>(*Node.skinIndex);
-            }
-        }
-        for (usize ChildIndex : Node.children) {
-            if (ChildIndex < NodeParentIndices.size()) {
-                NodeParentIndices[ChildIndex] = static_cast<i32>(NodeIndex);
-            }
-        }
+    if (core::Result<void> Step = ReadNodes(); !Step) {
+        return Step;
     }
-
-    NodeGlobalBindMatrices.assign(Gltf.nodes.size(), core::Mat4{1.0f});
-    std::vector<usize> NodesToPlace;
-    for (usize Index = 0; Index < Gltf.nodes.size(); ++Index) {
-        if (NodeParentIndices[Index] < 0) {
-            NodeGlobalBindMatrices[Index] = NodeLocalBindMatrices[Index];
-            NodesToPlace.push_back(Index);
-        }
-    }
-    while (!NodesToPlace.empty()) {
-        const usize Parent = NodesToPlace.back();
-        NodesToPlace.pop_back();
-        for (const usize Child : Gltf.nodes[Parent].children) {
-            if (Child < Gltf.nodes.size() && std::cmp_equal(NodeParentIndices[Child], Parent)) {
-                NodeGlobalBindMatrices[Child] = NodeGlobalBindMatrices[Parent] * NodeLocalBindMatrices[Child];
-                NodesToPlace.push_back(Child);
-            }
-        }
-    }
-
     // glTF models face +Z; only humanoids found facing -Z (VRM 0.x, some Mixamo exports) already face the engine's
     // forward (AGENTS.md rule `axis-convention`).
     TurnedToEngineForward = Gltf.skins.empty() ||
         !HumanoidFacesNegativeZ(VrmMeta, Sidecar.HumanoidBones, NodeNames, NodeGlobalBindMatrices);
     CoordinateFix = TurnedToEngineForward ? conventions::TurnToEngineForwardMatrix() : core::Mat4{1.0f};
+    return MergeSkinsIntoOneSkeleton();
+}
 
-    SkinJointRemap.assign(Gltf.skins.size(), std::vector<u16>{});
-
-    if (!Gltf.skins.empty()) {
-        std::vector<std::vector<usize>> SkinJoints;
-        SkinJoints.reserve(Gltf.skins.size());
-        for (const fastgltf::Skin& SourceSkin : Gltf.skins) {
-            SkinJoints.emplace_back(SourceSkin.joints.begin(), SourceSkin.joints.end());
-            std::vector<core::Mat4> SkinInverseBindMatrices(SourceSkin.joints.size(), core::Mat4{1.0f});
-            bool HasExplicitInverseBindMatrix = false;
-            if (SourceSkin.inverseBindMatrices.has_value() && *SourceSkin.inverseBindMatrices < Gltf.accessors.size()) {
-                const fastgltf::Accessor& InverseBindMatrixAccessor = Gltf.accessors[*SourceSkin.inverseBindMatrices];
-                if (InverseBindMatrixAccessor.count == SourceSkin.joints.size() &&
-                    InverseBindMatrixAccessor.type == fastgltf::AccessorType::Mat4) {
-                    HasExplicitInverseBindMatrix = true;
-                    fastgltf::iterateAccessorWithIndex<glm::mat4>(
-                        Gltf,
-                        InverseBindMatrixAccessor,
-                        [&](glm::mat4 Value, std::size_t JIndex) {
-                            SkinInverseBindMatrices[JIndex] = Value;
-                        }
-                    );
-                }
-            }
-            for (usize JIndex = 0; JIndex < SourceSkin.joints.size(); ++JIndex) {
-                const usize NodeIndex = SourceSkin.joints[JIndex];
-                if (NodeIndex < Gltf.nodes.size() && !NodeRawInverseBind.contains(NodeIndex)) {
-                    NodeRawInverseBind[NodeIndex] = HasExplicitInverseBindMatrix
-                        ? SkinInverseBindMatrices[JIndex]
-                        : glm::inverse(NodeGlobalBindMatrices[NodeIndex]);
-                }
+core::Result<void> GltfCookJob::ReadNodes() {
+    const usize NodeCount = Gltf.nodes.size();
+    std::vector<std::vector<usize>> NodeChildren;
+    NodeChildren.reserve(NodeCount);
+    NodeNames.reserve(NodeCount);
+    NodeLocalBindMatrices.reserve(NodeCount);
+    NodeToMeshIndex.assign(NodeCount, -1);
+    MeshToSkinIndex.resize(Gltf.meshes.size());
+    for (usize NodeIndex = 0; NodeIndex < NodeCount; ++NodeIndex) {
+        const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
+        NodeChildren.emplace_back(Node.children.begin(), Node.children.end());
+        NodeNames.push_back(Node.name.empty() ? std::format("node_{}", NodeIndex) : std::string(Node.name));
+        NodeLocalBindMatrices.push_back(ExtractNodeLocalMatrix(Node));
+        if (Node.meshIndex.has_value() && *Node.meshIndex < Gltf.meshes.size()) {
+            NodeToMeshIndex[NodeIndex] = static_cast<i32>(*Node.meshIndex);
+            if (Node.skinIndex.has_value() && *Node.skinIndex < Gltf.skins.size()) {
+                MeshToSkinIndex[*Node.meshIndex] = *Node.skinIndex;
             }
         }
+    }
+    core::Result<NodeTree> Tree = BuildNodeTree(NodeChildren);
+    if (!Tree) {
+        return core::Fail(std::move(Tree).error().WithContext(PathToUtf8(GltfPath)));
+    }
+    Nodes = *std::move(Tree);
 
-        SkeletonJointOrder Order = BuildSkeletonJointOrder(
-            {.NodeParents = NodeParentIndices,
-             .SkinJoints = SkinJoints,
-             .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
-        );
-        if (core::Result<void> Checked = CheckSkeletonJointLimit(Order); !Checked) {
-            return core::Fail(std::move(Checked).error().WithContext(PathToUtf8(GltfPath)));
-        }
-        // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
-        for (usize NodeIndex = 0; NodeIndex < Order.IsJointNode.size(); ++NodeIndex) {
-            if (Order.IsJointNode[NodeIndex] != 0u && !NodeRawInverseBind.contains(NodeIndex)) {
-                NodeRawInverseBind[NodeIndex] = glm::inverse(NodeGlobalBindMatrices[NodeIndex]);
-            }
-        }
-        UnifiedJointNodes = std::move(Order.JointNodes);
-        UnifiedNodeToJointIndex = std::move(Order.JointOfNode);
-
-        for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
-            const fastgltf::Skin& SourceSkin = Gltf.skins[SkinIndex];
-            SkinJointRemap[SkinIndex].resize(SourceSkin.joints.size(), 0u);
-            for (usize JIndex = 0; JIndex < SourceSkin.joints.size(); ++JIndex) {
-                if (const auto Found = UnifiedNodeToJointIndex.find(SourceSkin.joints[JIndex]);
-                    Found != UnifiedNodeToJointIndex.end()) {
-                    SkinJointRemap[SkinIndex][JIndex] = static_cast<u16>(Found->second);
-                }
-            }
+    NodeGlobalBindMatrices = NodeLocalBindMatrices;
+    for (const usize NodeIndex : Nodes.ParentsFirst) {
+        if (const i32 Parent = Nodes.Parents[NodeIndex]; Parent >= 0) {
+            NodeGlobalBindMatrices[NodeIndex] =
+                NodeGlobalBindMatrices[static_cast<usize>(Parent)] * NodeLocalBindMatrices[NodeIndex];
         }
     }
     return {};
 }
 
+namespace {
+
+// One matrix per joint of the skin; identity when the file leaves them out, as glTF 2.0 section 3.7.3.1 says.
+[[nodiscard]] std::vector<core::Mat4> ReadInverseBindMatrices(const fastgltf::Asset& Gltf, const fastgltf::Skin& Skin) {
+    std::vector<core::Mat4> InverseBinds(Skin.joints.size(), core::Mat4{1.0f});
+    if (!Skin.inverseBindMatrices.has_value() || *Skin.inverseBindMatrices >= Gltf.accessors.size()) {
+        return InverseBinds;
+    }
+    const fastgltf::Accessor& Matrices = Gltf.accessors[*Skin.inverseBindMatrices];
+    if (Matrices.count != Skin.joints.size() || Matrices.type != fastgltf::AccessorType::Mat4) {
+        return InverseBinds;
+    }
+    fastgltf::iterateAccessorWithIndex<glm::mat4>(Gltf, Matrices, [&](const glm::mat4& Matrix, std::size_t SkinJoint) {
+        InverseBinds[SkinJoint] = Matrix;
+    });
+    return InverseBinds;
+}
+
+[[nodiscard]] bool IsInvertible(const core::Mat4& Matrix) {
+    return std::isnormal(glm::determinant(Matrix));
+}
+
+[[nodiscard]] bool IsNearlyIdentity(const core::Mat4& Matrix) {
+    constexpr f32 Tolerance = 1e-4f;
+    for (i32 Column = 0; Column < 4; ++Column) {
+        for (i32 Row = 0; Row < 4; ++Row) {
+            const f32 Expected = Column == Row ? 1.0f : 0.0f;
+            if (!(std::abs(Matrix[Column][Row] - Expected) <= Tolerance)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Where a skin's vertices stand in the model while the skeleton rests, by the skin's topmost joint. It holds the unit
+// and offset the file stores the vertices in.
+[[nodiscard]] core::Mat4 FindSkinPlacement(
+    const std::vector<u16>& SkeletonJoints,
+    const std::vector<core::Mat4>& InverseBinds,
+    const std::vector<core::Mat4>& JointRest
+) {
+    std::optional<usize> Topmost;
+    for (usize Index = 0; Index < SkeletonJoints.size(); ++Index) {
+        if (IsInvertible(JointRest[SkeletonJoints[Index]] * InverseBinds[Index]) &&
+            (!Topmost.has_value() || SkeletonJoints[Index] < SkeletonJoints[*Topmost])) {
+            Topmost = Index;
+        }
+    }
+    if (!Topmost.has_value()) {
+        return core::Mat4{1.0f};
+    }
+    const core::Mat4 Placement = JointRest[SkeletonJoints[*Topmost]] * InverseBinds[*Topmost];
+    return IsNearlyIdentity(Placement) ? core::Mat4{1.0f} : Placement;
+}
+
+}  // namespace
+
+// The skeleton has one inverse bind matrix per joint, but every glTF skin brings its own, for vertices in its own unit
+// and place. The skin with the most joints sets the skeleton's, moved to model space in metres; the vertices of every
+// skin then move by the difference between its matrices and the skeleton's.
+void GltfCookJob::PlaceSkinsInModelSpace() {
+    std::vector<core::Mat4> JointRest;
+    JointRest.reserve(UnifiedJointNodes.size());
+    for (const usize NodeIndex : UnifiedJointNodes) {
+        JointRest.push_back(CoordinateFix * NodeGlobalBindMatrices[NodeIndex]);
+    }
+
+    std::vector<usize> LargestFirst(Gltf.skins.size());
+    std::ranges::iota(LargestFirst, usize{0});
+    std::ranges::stable_sort(LargestFirst, std::ranges::greater{}, [this](usize Skin) {
+        return Gltf.skins[Skin].joints.size();
+    });
+    for (const usize SkinIndex : LargestFirst) {
+        const fastgltf::Skin& Skin = Gltf.skins[SkinIndex];
+        SkinBinding& Binding = SkinBindings[SkinIndex];
+        std::vector<core::Mat4> InverseBinds = ReadInverseBindMatrices(Gltf, Skin);
+        for (core::Mat4& InverseBind : InverseBinds) {
+            InverseBind = InverseBind * CoordinateFix;
+        }
+        const core::Mat4 FromPlacement =
+            glm::inverse(FindSkinPlacement(Binding.SkeletonJoints, InverseBinds, JointRest));
+        std::vector<core::Mat4> JointToModel(UnifiedJointNodes.size(), core::Mat4{1.0f});
+        for (usize Index = 0; Index < Skin.joints.size(); ++Index) {
+            const core::Mat4& Kept =
+                NodeInverseBindMatrices.try_emplace(Skin.joints[Index], InverseBinds[Index] * FromPlacement)
+                    .first->second;
+            if (IsInvertible(Kept)) {
+                JointToModel[Binding.SkeletonJoints[Index]] = glm::inverse(Kept) * InverseBinds[Index];
+            }
+        }
+        if (!std::ranges::all_of(JointToModel, IsNearlyIdentity)) {
+            Binding.JointToModel = std::move(JointToModel);
+        }
+    }
+}
+
+core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
+    std::vector<std::vector<usize>> SkinJoints;
+    SkinJoints.reserve(Gltf.skins.size());
+    for (const fastgltf::Skin& Skin : Gltf.skins) {
+        SkinJoints.emplace_back(Skin.joints.begin(), Skin.joints.end());
+    }
+    core::Result<SkeletonJointOrder> Order = BuildSkeletonJointOrder(
+        {.Nodes = Nodes, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
+    );
+    if (!Order) {
+        return core::Fail(std::move(Order).error().WithContext(PathToUtf8(GltfPath)));
+    }
+    UnifiedJointNodes = std::move(Order->JointNodes);
+    UnifiedNodeToJointIndex = std::move(Order->JointOfNode);
+
+    SkinBindings.reserve(Gltf.skins.size());
+    for (const std::vector<usize>& Joints : SkinJoints) {
+        SkinBinding& Binding = SkinBindings.emplace_back();
+        for (const usize NodeIndex : Joints) {
+            Binding.SkeletonJoints.push_back(static_cast<u16>(UnifiedNodeToJointIndex.at(NodeIndex)));
+        }
+    }
+    PlaceSkinsInModelSpace();
+    // VRM humanoid bones and in-between nodes are in no skin.
+    for (const usize NodeIndex : UnifiedJointNodes) {
+        if (!NodeInverseBindMatrices.contains(NodeIndex)) {
+            NodeInverseBindMatrices[NodeIndex] = glm::inverse(NodeGlobalBindMatrices[NodeIndex]) * CoordinateFix;
+        }
+    }
+    return {};
+}
+
+asset::SkeletonJointDescription GltfCookJob::MakeJoint(usize NodeIndex) const {
+    asset::SkeletonJointDescription Joint;
+    Joint.Name = NodeNames[NodeIndex];
+    Joint.InverseBindMatrix = NodeInverseBindMatrices.at(NodeIndex);
+
+    core::Mat4 BindLocal = NodeLocalBindMatrices[NodeIndex];
+    if (const auto Ancestors = RootJointAncestorPrefix.find(NodeIndex); Ancestors != RootJointAncestorPrefix.end()) {
+        BindLocal = Ancestors->second * BindLocal;
+    } else {
+        Joint.ParentIndex = static_cast<i32>(UnifiedNodeToJointIndex.at(static_cast<usize>(Nodes.Parents[NodeIndex])));
+    }
+    DecomposeTrs(BindLocal, Joint.BindTranslation, Joint.BindRotation, Joint.BindScale);
+    return Joint;
+}
+
+core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
+    for (const usize NodeIndex : UnifiedJointNodes) {
+        const i32 Parent = Nodes.Parents[NodeIndex];
+        if (Parent < 0) {
+            RootJointAncestorPrefix[NodeIndex] = CoordinateFix;
+        } else if (const auto ParentNode = static_cast<usize>(Parent); !UnifiedNodeToJointIndex.contains(ParentNode)) {
+            RootJointAncestorPrefix[NodeIndex] = CoordinateFix * NodeGlobalBindMatrices[ParentNode];
+        }
+    }
+
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.LogicalPath = Prefix + "/skeleton_0";
+    for (const usize NodeIndex : UnifiedJointNodes) {
+        Skeleton.Joints.push_back(MakeJoint(NodeIndex));
+    }
+    Skeleton.RootJointIndex = static_cast<u32>(
+        std::ranges::find_if(
+            Skeleton.Joints,
+            [](const asset::SkeletonJointDescription& Joint) {
+                return Joint.ParentIndex < 0;
+            }
+        ) -
+        Skeleton.Joints.begin()
+    );
+    // PMX conversions (scripts/content/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
+    core::Result<asset::MmdRigData> MmdRig = BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex);
+    if (!MmdRig) {
+        return core::Fail(std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath)));
+    }
+    Skeleton.MmdRig = *std::move(MmdRig);
+
+    const core::Result<CookedSkeleton> Cooked = CookSkeletonData(Skeleton, core::Uuid::FromName(Skeleton.LogicalPath));
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
+    }
+    if (core::Result<void> Saved = SaveCookedContainer(
+            Skeleton.LogicalPath,
+            asset::AssetKind::Skeleton,
+            Cooked->ContentHash,
+            Cooked->ContainerBytes
+        );
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    ++Summary.SkeletonsCooked;
+
+    // Every skin of the model names the one merged skeleton.
+    core::Json& Assets = CookedEntries["assets"];
+    const core::Json SkeletonEntry = Assets[Skeleton.LogicalPath];
+    const std::string PrimaryKey = Prefix + "/skeleton";
+    Assets[PrimaryKey] = SkeletonEntry;
+    for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
+        Assets[std::format("{}/skeleton_{}", Prefix, SkinIndex)] = SkeletonEntry;
+    }
+    Summary.Model.SkeletonLogicalPath = PrimaryKey;
+    Skeleton.LogicalPath = PrimaryKey;
+    return Skeleton;
+}
+
+core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skeleton) {
+    core::Result<asset::HumanoidAvatarData> Avatar = BuildCookedHumanoidAvatar(
+        Skeleton,
+        VrmMeta,
+        UnifiedNodeToJointIndex,
+        CookedMeshes,
+        NodeToMeshIndex,
+        TurnedToEngineForward,
+        Sidecar.HumanoidBones
+    );
+    if (!Avatar) {
+        return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
+    }
+    CookedAvatar = *std::move(Avatar);
+    Summary.Humanoid = HumanoidCookSummary{
+        .Model = Prefix,
+        .MappedBones = CookedAvatar.MappedBoneCount(),
+        .MissingRequiredBones = CookedAvatar.ListMissingRequiredBones(),
+    };
+    // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics.
+    if (const core::Result<VrmRawSpringBoneData> SpringBones = ExtractVrmSpringBones(RawGltfJson)) {
+        CookedAvatar.SpringBones =
+            BuildCookedSpringBones(*SpringBones, Skeleton, UnifiedNodeToJointIndex, TurnedToEngineForward);
+    } else {
+        PLANA_LOG_WARN("Spring bones skipped: {}", SpringBones.error().Message);
+    }
+    HasCookedAvatar = CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty();
+    if (!HasCookedAvatar) {
+        return {};
+    }
+
+    // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).
+    std::string FlatPrefix = Prefix;
+    if (const usize RootEnd = FlatPrefix.find("://"); RootEnd != std::string::npos) {
+        FlatPrefix.replace(RootEnd, 3u, "_");
+    }
+    std::ranges::replace(FlatPrefix, '/', '_');
+    const std::string FileName = FlatPrefix + ".avatar.json";
+    const std::string AvatarText = asset::HumanoidAvatarToJsonText(CookedAvatar);
+    if (core::Result<void> Written = WriteFileAtomic(OutputDirectory / FileName, core::TextBytes(AvatarText));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("Failed writing cooked .avatar.json"));
+    }
+    const std::string AvatarKey = Prefix + "/avatar";
+    CookedEntries["assets"][AvatarKey] = "cooked/" + FileName;
+    Summary.Model.AvatarLogicalPath = AvatarKey;
+    return {};
+}
+
 core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
-    CookedSkinPaths.assign(Gltf.skins.size(), std::string{});
     if (UnifiedJointNodes.empty()) {
         if (!Sidecar.HumanoidBones.empty()) {
             return core::Fail(
@@ -268,142 +458,11 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
         }
         return {};
     }
-    {
-        asset::SkeletonAssetData SkeletonData{};
-        SkeletonData.LogicalPath = Prefix + "/skeleton_0";
-        SkeletonData.Joints.resize(UnifiedJointNodes.size());
-
-        bool FoundRoot = false;
-        for (usize JIndex = 0; JIndex < UnifiedJointNodes.size(); ++JIndex) {
-            const usize NodeIndex = UnifiedJointNodes[JIndex];
-            asset::SkeletonJointDescription& DestinationJoint = SkeletonData.Joints[JIndex];
-
-            core::Mat4 RawInverseBindMatrix{1.0f};
-            if (const auto InverseBindMatrixIt = NodeRawInverseBind.find(NodeIndex);
-                InverseBindMatrixIt != NodeRawInverseBind.end()) {
-                RawInverseBindMatrix = InverseBindMatrixIt->second;
-            }
-            DestinationJoint.InverseBindMatrix = RawInverseBindMatrix * CoordinateFix;
-
-            if (NodeIndex < Gltf.nodes.size()) {
-                DestinationJoint.Name = NodeNames[NodeIndex];
-
-                core::Mat4 NonJointPrefix{1.0f};
-                i32 CursorParent = NodeParentIndices[NodeIndex];
-                usize GuardHops = 0;
-                while (CursorParent >= 0 && GuardHops < Gltf.nodes.size()) {
-                    const auto CursorUsize = static_cast<usize>(CursorParent);
-                    if (const auto FoundParentJoint = UnifiedNodeToJointIndex.find(CursorUsize);
-                        FoundParentJoint != UnifiedNodeToJointIndex.end()) {
-                        DestinationJoint.ParentIndex = static_cast<i32>(FoundParentJoint->second);
-                        break;
-                    }
-                    NonJointPrefix = NodeLocalBindMatrices[CursorUsize] * NonJointPrefix;
-                    CursorParent = NodeParentIndices[CursorUsize];
-                    ++GuardHops;
-                }
-
-                if (DestinationJoint.ParentIndex < 0) {
-                    NonJointPrefix = CoordinateFix * NonJointPrefix;
-                    RootJointAncestorPrefix[NodeIndex] = NonJointPrefix;
-                }
-
-                const core::Mat4 EffectiveBindLocal = NonJointPrefix * NodeLocalBindMatrices[NodeIndex];
-                DecomposeTrs(
-                    EffectiveBindLocal,
-                    DestinationJoint.BindTranslation,
-                    DestinationJoint.BindRotation,
-                    DestinationJoint.BindScale
-                );
-            }
-            if (DestinationJoint.ParentIndex < 0 && !FoundRoot) {
-                SkeletonData.RootJointIndex = static_cast<u32>(JIndex);
-                FoundRoot = true;
-            }
-        }
-
-        // PMX conversions (scripts/content/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
-        core::Result<asset::MmdRigData> MmdRig = BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex);
-        if (!MmdRig) {
-            return core::Fail(std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath)));
-        }
-        SkeletonData.MmdRig = std::move(MmdRig).value();
-        const core::Result<CookedSkeleton> SkeletonResult =
-            CookSkeletonData(SkeletonData, core::Uuid::FromName(SkeletonData.LogicalPath));
-        if (!SkeletonResult) {
-            return core::Fail(SkeletonResult.error());
-        }
-        if (core::Result<void> Step = SaveCookedContainer(
-                SkeletonData.LogicalPath,
-                asset::AssetKind::Skeleton,
-                SkeletonResult->ContentHash,
-                SkeletonResult->ContainerBytes
-            );
-            !Step) {
-            return Step;
-        }
-        ++Summary.SkeletonsCooked;
-
-        const std::string PrimarySkeletonKey = Prefix + "/skeleton";
-        CookedEntries["assets"][PrimarySkeletonKey] = CookedEntries["assets"][SkeletonData.LogicalPath];
-        Summary.ModelPrefab.SkeletonLogicalPath = PrimarySkeletonKey;
-
-        for (usize SkinIndex = 0; SkinIndex < Gltf.skins.size(); ++SkinIndex) {
-            const std::string SkinAlias = std::format("{}/skeleton_{}", Prefix, SkinIndex);
-            CookedEntries["assets"][SkinAlias] = CookedEntries["assets"][SkeletonData.LogicalPath];
-            CookedSkinPaths[SkinIndex] = PrimarySkeletonKey;
-        }
-
-        SkeletonData.LogicalPath = PrimarySkeletonKey;
-        core::Result<asset::HumanoidAvatarData> Avatar = BuildCookedHumanoidAvatar(
-            SkeletonData,
-            VrmMeta,
-            UnifiedNodeToJointIndex,
-            CookedMeshPaths,
-            NodeToMeshIndex,
-            CookedMeshMorphNames,
-            TurnedToEngineForward,
-            Sidecar.HumanoidBones
-        );
-        if (!Avatar) {
-            return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
-        }
-        CookedAvatar = *std::move(Avatar);
-        Summary.Humanoid = HumanoidCookSummary{
-            .Model = Prefix,
-            .MappedBones = CookedAvatar.MappedBoneCount(),
-            .MissingRequiredBones = CookedAvatar.ListMissingRequiredBones(),
-        };
-        // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics.
-        core::Result<VrmRawSpringBoneData> Extracted = ExtractVrmSpringBones(RawGltfJson);
-        if (!Extracted) {
-            PLANA_LOG_WARN("Spring bones skipped: {}", Extracted.error().Message);
-        }
-        const VrmRawSpringBoneData RawSpringBones = std::move(Extracted).value_or(VrmRawSpringBoneData{});
-        CookedAvatar.SpringBones =
-            BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, TurnedToEngineForward);
-        if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
-            HasCookedAvatar = true;
-            // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).
-            std::string FlatPrefix = Prefix;
-            if (const usize RootEnd = FlatPrefix.find("://"); RootEnd != std::string::npos) {
-                FlatPrefix.replace(RootEnd, 3u, "_");
-            }
-            std::ranges::replace(FlatPrefix, '/', '_');
-            const std::string AvatarFileName = FlatPrefix + ".avatar.json";
-            const std::filesystem::path AvatarOutPath = OutputDirectory / AvatarFileName;
-            const std::string AvatarJsonText = asset::HumanoidAvatarToJsonText(CookedAvatar);
-            if (core::Result<void> Written = WriteFileAtomic(AvatarOutPath, core::TextBytes(AvatarJsonText));
-                !Written) {
-                return core::Fail(Written.error().WithContext("Failed writing cooked .avatar.json"));
-            }
-            const std::string AvatarLogicalKey = Prefix + "/avatar";
-            const std::string AvatarCookedRelative = "cooked/" + AvatarFileName;
-            CookedEntries["assets"][AvatarLogicalKey] = AvatarCookedRelative;
-            Summary.ModelPrefab.AvatarLogicalPath = AvatarLogicalKey;
-        }
+    const core::Result<asset::SkeletonAssetData> Skeleton = CookSkeleton();
+    if (!Skeleton) {
+        return core::Fail(Skeleton.error());
     }
-    return {};
+    return CookAvatar(*Skeleton);
 }
 
 }  // namespace plana::cooker

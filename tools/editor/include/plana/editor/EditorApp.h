@@ -16,8 +16,9 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
+class AiAgentInstaller;
 class EditorCommandRegistry;
-}
+}  // namespace plana::agent
 
 namespace plana::runtime {
 class GameLibrary;
@@ -29,6 +30,8 @@ struct EditorConfig {
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
+    // Downloads the AI chat's agents; null = from the internet into ai_agents beside the program.
+    std::shared_ptr<agent::AiAgentInstaller> AiAgents;
     // Keep the edits not saved yet in a file beside the AI chat's state, for the next start after a crash.
     bool KeepUnsavedEdits = false;
     // Start this program again when it crashes, once per crash: a restarted run that crashes soon stays closed.
@@ -37,6 +40,8 @@ struct EditorConfig {
     std::optional<u32> CrashedProcess;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
     std::string PreferencesFile;
+    // This person's system languages, best first; the Editor starts in the first one it has.
+    std::vector<std::string> OsLanguages;
     // The agent server's port, which a rebuild-and-restart keeps; 0 = none.
     u16 AgentPort = 0;
     std::string ProjectRegistryPath;
@@ -88,7 +93,7 @@ public:
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
     [[nodiscard]] bool IsImmersive() const noexcept;
-    // Where a node of the Editor shell (engine://ui/editor/shell.ui.json) is on screen, by its name; nothing while
+    // Where a node of the Editor shell (engine://editor/ui/shell.ui.json) is on screen, by its name; nothing while
     // it is hidden (a closed menu, a tab that is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;

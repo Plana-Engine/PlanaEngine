@@ -50,9 +50,14 @@ struct ViewCaptureFixture {
         Config.Graphics = Graphics;
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
+        std::filesystem::copy(
+            test::GetTestGameContentDirectory(),
+            CaptureRoot,
+            std::filesystem::copy_options::recursive
+        );
         Config.CaptureDirectory = CaptureRoot.generic_string();
         Config.GameContentRootDirectory = CaptureRoot.generic_string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
+        Config.InitialScenePath = "game://scenes/local_lights.scene.json";
         Config.Window.Width = 192;
         Config.Window.Height = 128;
         return Engine.Initialize(Config).has_value();
@@ -71,7 +76,7 @@ struct ViewCaptureFixture {
 }
 
 [[nodiscard]] render::ImageRgba8 LoadCapture(const core::Json& Result) {
-    core::Result<render::ImageRgba8> Image = render::LoadPng(Result.StringOr("output_path"));
+    core::Result<render::ImageRgba8> Image = render::LoadPng(Result.StringOr("path"));
     REQUIRE(Image);
     return *std::move(Image);
 }
@@ -91,7 +96,7 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Capture = [&](const std::string& Name, const core::Json& View) {
-        core::Json Params{{"output_path", "capture/" + Name + ".png"}};
+        core::Json Params{{"path", "capture/" + Name + ".png"}};
         if (!View.IsNull()) {
             Params["view"] = View;
         }
@@ -126,7 +131,7 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
     CHECK(CameraAfter.Rotation == CameraBefore.Rotation);
     CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
 
-    const core::Result<std::string> Metadata = render::ReadPngCaptureMetadata(SideResult.StringOr("output_path"));
+    const core::Result<std::string> Metadata = render::ReadPngCaptureMetadata(SideResult.StringOr("path"));
     REQUIRE(Metadata);
     CHECK(test::ParseJsonText(*Metadata)["view"] == SideView);
 
@@ -249,14 +254,12 @@ TEST_CASE("capture_compare takes two captures of one moment and refuses a later 
     };
     const auto Capture = [&](const std::string& Name) {
         core::Json Result;
-        REQUIRE(Invoke("render_capture", {{"output_path", "capture/" + Name + ".png"}}, Result));
+        REQUIRE(Invoke("render_capture", {{"path", "capture/" + Name + ".png"}}, Result));
     };
     const auto Compare = [&](const std::string& After, core::Json& OutResult) {
         return Invoke(
             "capture_compare",
-            {{"before", "capture/before.png"},
-             {"after", "capture/" + After + ".png"},
-             {"output_path", "capture/sheet.png"}},
+            {{"before", "capture/before.png"}, {"after", "capture/" + After + ".png"}, {"path", "capture/sheet.png"}},
             OutResult
         );
     };

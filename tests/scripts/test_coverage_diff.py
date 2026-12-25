@@ -16,13 +16,13 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "ci"))
 import coverage_diff  # noqa: E402
 
 
-def counted_lines(file: str, hunk: list[str]) -> list[str]:
+def counted_lines(plain: list[str], colored: list[str]) -> list[str]:
     """The added lines of one hunk that are still counted."""
-    diff = [f"diff --git a/{file} b/{file}", "@@ -1,9 +1,9 @@", *hunk]
+    header = ["diff --git a/engine/rhi/src/A.cpp b/engine/rhi/src/A.cpp", "@@ -1,9 +1,9 @@"]
     with tempfile.TemporaryDirectory() as folder:
         output = pathlib.Path(folder) / "changed.diff"
         with (
-            mock.patch.object(coverage_diff, "git_diff", return_value=diff),
+            mock.patch.object(coverage_diff, "git_diff", side_effect=[header + plain, header + colored]),
             mock.patch.object(sys, "argv", ["coverage_diff.py", "main", str(output)]),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -30,21 +30,12 @@ def counted_lines(file: str, hunk: list[str]) -> list[str]:
         return [line for line in output.read_text(encoding="utf-8").split("\n") if line.startswith("+")]
 
 
-class GpuFailureReturns(unittest.TestCase):
-    def test_the_whole_statement_leaves_the_count(self) -> None:
-        hunk = ["-    return Old();", "+    return core::Fail(", '+        "device"', "+    );", "+    Next();"]
-        self.assertEqual(counted_lines("engine/rhi/src/A.cpp", hunk), ["+    Next();"])
-        self.assertEqual(len(counted_lines("engine/world/src/A.cpp", hunk)), 4)
-
-    def test_the_statement_ends_at_an_unchanged_line(self) -> None:
-        hunk = [
-            "-    return core::Error(",
-            "+    return core::Fail(",
-            '         "device"',
-            "     );",
-            "+    if (New()) {",
-        ]
-        self.assertEqual(counted_lines("engine/render/src/A.cpp", hunk), ["+    if (New()) {"])
+class CountedLines(unittest.TestCase):
+    def test_only_moved_lines_leave_the_count(self) -> None:
+        moved = "+    Moved();"
+        failure = '+    return core::Fail("device");'
+        colored = [coverage_diff.MOVED_COLOR + moved, "\x1b[32m" + failure]
+        self.assertEqual(counted_lines([moved, failure], colored), [failure])
 
 
 if __name__ == "__main__":
