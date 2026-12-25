@@ -115,7 +115,7 @@ namespace {
     Structure.ScratchBuffer = CreateBufferWithUsage(
         State,
         BufferDescription{
-            .SizeBytes = Sizes.buildScratchSize + State.ScratchAlignmentBytes,
+            .SizeBytes = std::max(Sizes.buildScratchSize, Sizes.updateScratchSize) + State.ScratchAlignmentBytes,
             .Usage = BufferUsage::Storage | BufferUsage::ShaderDeviceAddress,
             .Memory = MemoryUsage::GpuOnly,
             .DebugName = DebugName + "Scratch",
