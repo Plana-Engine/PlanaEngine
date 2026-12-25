@@ -429,8 +429,9 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
         const core::Json Whole = Target.SerializeEntity(Original, core::FieldFilter::Saved);
         const core::Json* const Found = Whole.Find("components");
         core::Json Components = Found != nullptr ? *Found : core::Json::MakeObject();
-        SceneSerializer::ClearRuntimeLinks(Target, Components);
+        // In this order: a link inside the copy leads to the copy, also when the game spawned the original.
         RenameStrings(Components, Renamed);
+        SceneSerializer::ClearRuntimeLinks(Target, Components);
         const std::string& CopyText = Renamed.at(Target.GetUuid(Original).ToString());
         const std::optional<core::Uuid> CopyId = core::Uuid::Parse(CopyText);
         if (!CopyId.has_value()) {
@@ -522,13 +523,17 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         if (!File) {
             return core::Fail(std::move(File).error().WithContext(Path));
         }
-        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, Vfs, Prefab, *File); !Checked) {
+        const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, Vfs, Prefab, *File);
+        const core::Result<void> Fits = Checked
+            ? CheckInstancesCanHold(Source, Prefab, Checked->Entities.front().Components)
+            : core::Fail(Checked.error());
+        if (!Fits) {
             return core::Fail(
-                Checked.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
+                Fits.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
             );
         }
-        if (core::Result<void> Checked = CheckPrefabVariants(Source, Vfs, Prefab, *File); !Checked) {
-            return core::Fail(std::move(Checked).error().WithContext(std::format("prefab '{}'", Path)));
+        if (core::Result<void> Kept = CheckPrefabVariants(Source, Vfs, Prefab, *File); !Kept) {
+            return core::Fail(std::move(Kept).error().WithContext(std::format("prefab '{}'", Path)));
         }
         Patches.push_back(
             PrefabPatchBack{

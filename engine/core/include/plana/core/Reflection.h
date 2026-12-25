@@ -504,6 +504,8 @@ public:
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
     bool RootOnly = false;
+    // Says how the entity came to be, so no edit adds, changes or removes it.
+    bool SetWhenMade = false;
     std::vector<std::string> RequiredComponents;
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
@@ -555,6 +557,11 @@ public:
 
     TypeBuilder& MarkRuntimeOnly() {
         Descriptor.RuntimeOnly = true;
+        return *this;
+    }
+
+    TypeBuilder& MarkSetWhenMade() {
+        Descriptor.SetWhenMade = true;
         return *this;
     }
 

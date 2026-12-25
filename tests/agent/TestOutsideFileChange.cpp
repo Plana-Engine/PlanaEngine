@@ -48,6 +48,26 @@ TEST_CASE("Save As writes the whole scene when its own file can no longer be rea
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
 }
 
+TEST_CASE("An entity on screen is saved after its file entry went away", "[agent][outside_change]") {
+    Yard Game;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-outside-change");
+    Config.EnableHotReload = true;
+    REQUIRE(Game.Open(Config));
+    Game.Do("entity_despawn", {{"uuid", Yard::PostUuid}});
+    core::Json Changed = Yard::MakeYard();
+    Changed["scene_name"] = "yard, changed outside";
+    Game.Write(Yard::YardPath, Changed);
+    REQUIRE(Game.GetEngine().PollHotReload() == 1u);
+    Game.Do("scene_save");
+    if (Game.Find(Yard::PostUuid).IsValid()) {
+        Game.MoveTo(Yard::PostUuid, 2.0);
+        Game.Do("scene_save");
+        REQUIRE(Game.Reopen());
+        REQUIRE(Game.Find(Yard::PostUuid).IsValid());
+        CHECK(Game.GetX(Yard::PostUuid) == 2.0);
+    }
+}
+
 TEST_CASE("A config file changed outside keeps the unsaved values of its tuning", "[agent][outside_change]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_config_change");

@@ -164,6 +164,13 @@ private:
     const platform::VirtualFileSystem* Files = nullptr;
 };
 
+// Refuses root components that a live instance of the prefab cannot take because it has a parent.
+[[nodiscard]] core::Result<void> CheckInstancesCanHold(
+    const World& Source,
+    const core::PrefabPath& Prefab,
+    const core::Json& RootComponents
+);
+
 [[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 
 [[nodiscard]] core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core::Json& SceneReferences);

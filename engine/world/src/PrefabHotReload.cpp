@@ -174,6 +174,10 @@ core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& 
                 )
             );
         }
+        if (core::Result<void> Fits = CheckInstancesCanHold(Target, New->Path, New->Entities.front().Components);
+            !Fits) {
+            return Fits;
+        }
     }
     for (const std::shared_ptr<const PrefabTemplate>& New : Updated) {
         const std::shared_ptr<const PrefabTemplate> Old = std::exchange(Templates[New->Path.GetPath()], New);

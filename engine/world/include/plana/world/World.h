@@ -663,7 +663,9 @@ public:
     [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
     // The same for an entity still to be made, with SubtreeHeight levels of descendants.
     [[nodiscard]] core::Result<void> ValidateParentOfNewEntity(const core::Uuid& ParentUuid, u32 SubtreeHeight) const;
+    // The first component that only works without a parent; empty when there is none.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
+    [[nodiscard]] std::string FindRootOnlyComponent(const core::Json& Components) const;
     [[nodiscard]] std::string FindComponentRuleErrors(
         EntityId Entity,
         const core::Json& AddedComponents = core::Json{},
