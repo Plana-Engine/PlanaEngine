@@ -411,15 +411,13 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
 
     SECTION("a game module whose systems fail to register leaves no engine subsystem running") {
         LifecycleProbeModule Rejecting(false);
-        Config.GameModule = &Rejecting;
-        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config, &Rejecting));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Rejecting.RegisterCalls == 1);
 
         LifecycleProbeModule Accepting(true);
-        Config.GameModule = &Accepting;
-        REQUIRE(EngineRuntime.Initialize(Config));
+        REQUIRE(EngineRuntime.Initialize(Config, &Accepting));
         CHECK(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(EngineRuntime.StepFrame());
         EngineRuntime.Shutdown();
@@ -430,8 +428,7 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
     SECTION("a failure after the game's systems registered shuts physics down") {
         LifecycleProbeModule Accepting(true);
         Config.Mode = plana::runtime::RuntimeMode::Window;
-        Config.GameModule = &Accepting;
-        REQUIRE_FALSE(EngineRuntime.Initialize(Config));
+        REQUIRE_FALSE(EngineRuntime.Initialize(Config, &Accepting));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Accepting.RegisterCalls == 1);
@@ -455,9 +452,8 @@ TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
     }
     SECTION("a game module that refuses its systems") {
         LifecycleProbeModule Rejecting(false);
-        Config.GameModule = &Rejecting;
         CHECK(
-            plana::test::FailureMessage(EngineRuntime.Initialize(Config)) ==
+            plana::test::FailureMessage(EngineRuntime.Initialize(Config, &Rejecting)) ==
             "game module 'lifecycle_probe' did not register its systems: game system 'physics.extra' must be "
             "named 'lifecycle_probe.<system>'"
         );
@@ -679,8 +675,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     Config.DeterministicClock = true;
 
     StageOrderProbeModule Probe;
-    Config.GameModule = &Probe;
-    REQUIRE(EngineRuntime.Initialize(Config));
+    REQUIRE(EngineRuntime.Initialize(Config, &Probe));
 
     const plana::world::SystemScheduler& Systems = EngineRuntime.GetSystemScheduler();
     CHECK(Systems.IsBuilt());
@@ -829,7 +824,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
 
-    Config.GameModule = nullptr;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
@@ -1218,8 +1212,8 @@ namespace {
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath(Stem);
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
-    std::filesystem::create_directories(TemporaryContent / "config", Ec);
-    std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
+    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1231,7 +1225,7 @@ namespace {
     REQUIRE(Engine.Initialize(Config));
 
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://config/animation.json",
+        "engine://tuning/animation.json",
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     if (FullReload) {
@@ -1264,8 +1258,8 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
 TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[runtime][hotreload]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Content("plana_corrected_config");
-    std::filesystem::create_directories(Content.Path / "config");
-    std::ofstream(Content.Path / "config" / "animation.json") << "{ not json";
+    std::filesystem::create_directories(Content.Path / "tuning");
+    std::ofstream(Content.Path / "tuning" / "animation.json") << "{ not json";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-corrected-config");
@@ -1273,7 +1267,7 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://config/animation.json",
+        "engine://tuning/animation.json",
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     REQUIRE(Engine.StepFrame());

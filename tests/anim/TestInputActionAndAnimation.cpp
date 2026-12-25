@@ -750,13 +750,6 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         anim::AnimationEngine Animation;
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
-        const anim::AnimationLodThrottleConfig Throttle{
-            .Enabled = true,
-            .HalfRateDistanceM = 28.0f,
-            .QuarterRateDistanceM = 55.0f,
-        };
-        Animation.SetLodThrottleConfig(Throttle);
-        Animation.SetViewerWorldPosition(plana::core::WorldPosition64{0.0, 0.0, 0.0});
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
             World.AddOrReplace<world::TransformComponent>(
@@ -771,25 +764,26 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
                 core::AnimationGraphPath(test::BlendSpaceGraph);
         }
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
+        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
 
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
             test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-            ThrottledSum += Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u);
+            ThrottledSum += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
         }
         CHECK(ThrottledSum == 5u);
-        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
-        CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
-        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
+        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
 
-        const anim::AnimationSnapshot AfterFiveSteps = Animation.CaptureSnapshot();
-        Animation.ResetState();
-        CHECK(Animation.Inspect()["steps_executed"] == 0ULL);
-        Animation.RestoreSnapshot(AfterFiveSteps);
-        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
+        const core::Result<world::World::Snapshot> AfterFiveSteps = World.CaptureSnapshot();
+        REQUIRE(AfterFiveSteps);
+        World.SetResource(anim::AnimationWorldState{});
+        CHECK(Animation.Inspect(World)["steps_executed"] == 0ULL);
+        REQUIRE(World.RestoreSnapshot(*AfterFiveSteps));
+        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
     }
 
     SECTION("stage order") {

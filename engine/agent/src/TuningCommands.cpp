@@ -59,7 +59,7 @@ core::Result<core::Json> HandleTuningSave(EditorCommandRegistry& Commands, const
     if (Slot == nullptr) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no tuning domain '{}'", Params.Domain));
     }
-    const std::string Path = world::TuningConfigPath(*Slot);
+    const std::string Path = world::TuningFilePath(*Slot);
     if (core::Result<void> Saved =
             world::SaveTuningFile(TargetRuntime.GetWorld(), Slot->Name, TargetRuntime.GetVfs(), Path);
         !Saved) {
@@ -76,11 +76,11 @@ std::vector<EditorCommand> ListTuningCommands(const world::World&) {
             "tuning_patch",
             "Patch fields of a registered engine or game tuning domain without restart: patch holds "
             "fields only (world_query include_resources shows them). Live only: "
-            "tuning_save writes the domain to its config file to keep a change"
+            "tuning_save writes the domain to its tuning file to keep a change"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleTuningSave>(
             "tuning_save",
-            "Write a tuning domain's live values to its config file, which keeps what tuning_patch changed. "
+            "Write a tuning domain's live values to its tuning file, which keeps what tuning_patch changed. "
             "Save only when the user asks"
         ),
     };

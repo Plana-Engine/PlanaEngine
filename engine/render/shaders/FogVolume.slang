@@ -2,12 +2,13 @@ uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;
 }
 
+// Slices are about evenly thick up to `DepthParams.w` meters and thicken in proportion to the distance beyond it.
 float SliceToDepth(GpuFogParams Fog, float Slice) {
-    return Fog.DepthParams.x * exp(Slice / float(Fog.GridZ) * Fog.DepthParams.z);
+    return Fog.DepthParams.w * (exp(Slice / float(Fog.GridZ) * Fog.DepthParams.z) - 1.0);
 }
 
 float DepthToSlice(GpuFogParams Fog, float Depth) {
-    return log(max(Depth, Fog.DepthParams.x) / Fog.DepthParams.x) * Fog.DepthParams.w * float(Fog.GridZ);
+    return log(1.0 + max(Depth, 0.0) / Fog.DepthParams.w) / Fog.DepthParams.z * float(Fog.GridZ);
 }
 
 float4 SampleFroxels(GpuFogParams Fog, uint BufferBindless, float3 Coordinate) {

@@ -73,6 +73,8 @@ Open a closed panel again from the Window menu.
 - {keys:duplicate_selected} duplicates, {keys:delete_selected} deletes, {keys:rename_selected} renames.
 - Make new entities from the Create menu.
 - Add components with the + Add Component button in Details.
+- A field that links to another entity, such as Focus Target, shows its name.
+  Click the name to pick from a list, or the pipette and then the entity in the viewport.
 
 ## Colors and curves
 - Click a color in Details, Env.
@@ -141,7 +143,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 - In Changes, save one entity by itself, or press Discard to bring back its saved state.
 - When something is not saved, the Editor asks before it closes or opens another scene.
 - To save under another name, use File > Save Scene As...
-- The keys of a game are in its config/input_bindings.json, apart from the Editor shortcuts.
+- The keys of a game are in its tuning/input_bindings.json, apart from the Editor shortcuts.
 
 ## Changing the language and shortcuts
 - Open it with Edit > Editor Preferences... or {keys:open_preferences}.

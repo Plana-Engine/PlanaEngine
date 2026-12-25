@@ -90,6 +90,13 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(SidecarError(R"({"humanoid_bones": {"leftHand": 3}})").find("leftHand") != std::string::npos);
     }
 
+    SECTION("the arm spread is an angle") {
+        const core::Result<cooker::CookSidecar> Spread = cooker::ParseCookSidecar(R"({"arm_spread_deg": 8})");
+        REQUIRE(Spread);
+        CHECK(Spread->ArmSpreadDeg == 8.0f);
+        CHECK(SidecarError(R"({"arm_spread_deg": "wide"})").find("arm_spread_deg") != std::string::npos);
+    }
+
     SECTION("malformed sidecars name the bad key") {
         CHECK(SidecarError("{").find("not valid JSON") != std::string::npos);
         CHECK(SidecarError("[]").find("must be an object") != std::string::npos);

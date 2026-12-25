@@ -1,12 +1,17 @@
 #pragma once
 
+#include <utility>
+
 #include "RendererStateTypes.h"
 
 namespace plana::render {
 
 struct Renderer::ImplState {
-    RendererConfig Config{};
-    asset::AssetManager* Assets = nullptr;
+    explicit ImplState(RendererConfig InConfig)
+        : Config(std::move(InConfig)) {}
+
+    const RendererConfig Config;
+    asset::AssetManager* const Assets = Config.Assets;
     rhi::Device RhiDevice;
     ShaderLoader ShaderFiles;
     PipelineRegistry PipelineRecipes;
@@ -328,7 +333,7 @@ struct Renderer::ImplState {
     void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void AddDepthPrepass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
-    void AddCustomNormalRoughnessPass(const FrameState& F);
+    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
@@ -337,7 +342,7 @@ struct Renderer::ImplState {
     void AddPanelVisibilityPasses(const FrameState& F);
     void AddGiLookupPass(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
-    void AddGlassReflectorPasses(const FrameState& F, const ScreenReflectionPushConstants& Shared);
+    void AddGlassReflectorPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
@@ -366,6 +371,7 @@ struct Renderer::ImplState {
         const char* Name
     );
     void AddProbeGiPasses(FrameState& F);
+    void AddDepthCopyPass(const FrameState& F, std::string Name, GraphTexture& Source, GraphTexture& Target);
     void AddOpaquePass(FrameState& F);
     void DrawOpaqueViews(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void DrawExplicitInstance(

@@ -26,6 +26,7 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EntityLinkPicker.h"
 #include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
 #include "HelpPanel.h"
@@ -129,8 +130,9 @@ struct EditorSession::ImplState {
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
     bool ImportConfirmed = false;
-    // What the unsaved changes dialog holds back until the person saves or gives them up.
+    // What the unsaved changes dialog holds back until the person saves or gives them up, and what that would lose.
     std::function<void()> AfterUnsaved;
+    agent::WorkLostBy UnsavedStep = agent::WorkLostBy::Quitting;
     OutlinerPanel Outliner{Editor};
     DetailsPanel Details{Editor};
     EnvironmentMixerPanel EnvironmentMixer{Editor};
@@ -139,6 +141,7 @@ struct EditorSession::ImplState {
     PreferencesPanel PreferencesWindow{Editor};
     HelpPanel HelpWindow{Editor};
     DialogPanel Dialog{Editor};
+    EntityLinkPicker EntityLinks{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance{Editor};
@@ -195,8 +198,11 @@ struct EditorSession::ImplState {
     void SelectIds(std::span<const core::Uuid> Ids);
     // Returns what the status bar says about the scene.
     [[nodiscard]] core::Result<std::string> SaveLoadedScene();
+    // game://scenes/untitled.scene.json, or with the first free number.
+    [[nodiscard]] std::string MakeNewScenePath() const;
     // Saves the scene to another file and goes on in that one.
     [[nodiscard]] core::Result<void> SaveSceneAs(const std::string& Path);
+    void SaveMaterials();
     // The status bar says what was saved and what was not.
     void SaveSceneAndModifiedTuning();
     void SaveEffectsAndTuning(std::string_view SceneText);
@@ -206,7 +212,9 @@ struct EditorSession::ImplState {
     void SetPaused(bool Paused);
     // Play has started, or a cutscene is shown while editing.
     [[nodiscard]] bool CanStop() const;
+    // Asks first when the game is in another scene and that one has edits.
     void StopPlay();
+    void ReturnToEditing();
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;
@@ -253,6 +261,9 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState(f64 FrameDeltaSec);
     void RunShellAction(const ui::UiRequestedAction& Action);
+    void RunActions(const std::vector<ui::UiRequestedAction>& Actions);
+    // Sends the value still being typed in a field, so that a save or a question about unsaved work counts it.
+    void FinishTyping();
 
     // Editor Preferences, Project Settings or the engine help (EditorSessionCommands.cpp).
     void ShowWindow(EditorWindow Window);
@@ -266,9 +277,8 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::string FindVariantBase() const;
     void OpenVariantDialog();
     void MakePrefabVariant();
-    // Runs Then now when nothing is unsaved, or after the person chose to save or not to. LeavesEditor also counts
-    // tuning, which opening another scene keeps.
-    void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
+    // Runs Then now when Step loses nothing, or after the person chose to save or not to.
+    void AskAboutUnsaved(agent::WorkLostBy Step, std::function<void()> Then);
     void ListUnsaved(EditorDialogResource& State) const;
     void RunAfterUnsaved();
     void GoOnIfAllSaved();
@@ -298,6 +308,8 @@ struct EditorSession::ImplState {
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
     // Makes Row's field show Shown.
     void WriteFieldValue(const FieldRowSource& Row, core::Json Shown);
+    // Opens the list of entities for a link's row, or waits for a click on one in the 3D view.
+    void PickEntityFor(const FieldRowSource& Row, bool InViewport);
     // The value open under the rows of the shown page: follows the pointer on it, and closes once its row is gone.
     void UpdateOpenValue();
     // A field or button of the open value asked for its action.

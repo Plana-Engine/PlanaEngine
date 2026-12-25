@@ -89,6 +89,7 @@ template <typename WorldType>
 class UiLayoutService {
 public:
     static constexpr std::string_view ServiceName = "UiLayout";
+    static constexpr bool OutsideSimulation = true;
 
     UiLayoutService();
     ~UiLayoutService();
@@ -123,6 +124,7 @@ private:
 class UiImageService {
 public:
     static constexpr std::string_view ServiceName = "UiImages";
+    static constexpr bool OutsideSimulation = true;
 
     explicit UiImageService(UiImageResolver InResolve)
         : Resolve(std::move(InResolve)) {}
@@ -148,6 +150,7 @@ private:
 class UiVideoService {
 public:
     static constexpr std::string_view ServiceName = "UiVideos";
+    static constexpr bool OutsideSimulation = true;
 
     explicit UiVideoService(UiVideoPlayer InPlay)
         : Play(std::move(InPlay)) {}
@@ -170,14 +173,13 @@ struct UiGameField {
 
 // What the bindings and lists of one frame read from the game world, each field once.
 struct UiBindingFrame {
-    static constexpr std::string_view ResourceName = "UiBindingFrame";
+    static constexpr std::string_view ServiceName = "UiBindingFrame";
+    static constexpr bool OutsideSimulation = true;
 
     UiBindingFrame() = default;
     ~UiBindingFrame() = default;
     UiBindingFrame(const UiBindingFrame&) = delete;
     UiBindingFrame& operator=(const UiBindingFrame&) = delete;
-    UiBindingFrame(UiBindingFrame&&) = default;
-    UiBindingFrame& operator=(UiBindingFrame&&) = default;
 
     void Begin(const world::World* InGame, const std::optional<core::Json>& InPreviewItem) {
         Rows.clear();

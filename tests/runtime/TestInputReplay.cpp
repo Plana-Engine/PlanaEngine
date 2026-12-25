@@ -483,6 +483,39 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
 }
 
 TEST_CASE(
+    "Animated characters replay the same after a play drawn faster than it ticks or started paused",
+    "[runtime][replay][anim]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    struct Start {
+        std::string_view Name;
+        u32 FrameHz = 60;
+        u64 PausedFrames = 0;
+    };
+    constexpr u64 Ticks = 90;
+    for (const Start& Case : {Start{.Name = "240 Hz", .FrameHz = 240}, Start{.Name = "paused", .PausedFrames = 5}}) {
+        INFO(Case.Name);
+        runtime::RuntimeConfig Config = test::InTestGame(
+            test::MakeHeadlessConfig("plana-replay-animated", "game://scenes/humanoid_showcase.scene.json")
+        );
+        Config.DeterministicFrameDeltaSec = 1.0 / static_cast<f64>(Case.FrameHz);
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        Engine.SetSimulationPaused(Case.PausedFrames > 0u);
+        REQUIRE(Engine.StepFrames(Case.PausedFrames) == Case.PausedFrames);
+        Engine.SetSimulationPaused(false);
+        while (Engine.GetStats().SimTicksExecuted < Case.PausedFrames + Ticks) {
+            REQUIRE(Engine.StepFrame());
+        }
+        const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+        REQUIRE(Recording);
+        REQUIRE(Engine.StartReplay(*Recording, 0.0));
+        REQUIRE(Engine.StepFrames(Ticks * 4u) == Ticks * 4u);
+        CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    }
+}
+
+TEST_CASE(
     "A game that records no input plays the same and has nothing to replay or rewind",
     "[runtime][replay][slow]"
 ) {

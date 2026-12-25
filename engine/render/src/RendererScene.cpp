@@ -85,11 +85,6 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
         return !Draw.CustomShaderPath.empty();
     });
-
-    const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
-    const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
-    F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunSunVisibility || F.NeedsNormalRoughness() || F.RunSceneBehindCopy;
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -144,6 +139,8 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
         std::tan(Camera.FovYRadians * 0.5f),
         Camera.AspectRatio,
     };
+    // Temporal anti-aliasing averages many jittered samples of a pixel, so it can take them from a mip a level finer.
+    Globals.MaterialMipBias = ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa ? -1.0f : 0.0f;
     Globals.CameraOrthographic = Camera.Orthographic ? 1u : 0u;
     Globals.CameraOrthographicHalfHeight = Camera.Orthographic ? 0.5f * Camera.OrthographicHeight : 0.0f;
     Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
@@ -171,8 +168,8 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
         Globals.CascadeCasterMapBindless[Cascade] = Shadows.CascadeCasterMaps[Cascade].Texture.GetIndexForGpuTable();
     }
     Globals.ShadowNormalBias = Environment.ShadowNormalBiasM;
-    Globals.ShadowPcfRadius =
-        Advanced.SunShadowFilterScale / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    Globals.SunShadowTexel = 1.0f / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    Globals.SunShadowFilterScale = Advanced.SunShadowFilterScale;
     Globals.LocalShadowFilterScale = Advanced.LocalShadowFilterScale;
     Globals.GiSurfaceBias = Advanced.GiSurfaceBiasFraction;
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
@@ -191,9 +188,7 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
 // The images that other passes of this frame render and the surface shaders read. They stay invalid when the pass
 // does not run.
 void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
-    if (F.RunDepthPrepass) {
-        Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
-    }
+    Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     if (F.RunFaceDepth) {
         Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
     }
@@ -247,7 +242,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonIndirectRangeAndOutline = core::Vec4{
         Toon.IndirectMinValueRatio,
         Toon.IndirectMaxValueRatio,
-        0.0f,
+        Toon.FarSideShadowRatio,
         Toon.OutlineFlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
