@@ -9,7 +9,6 @@
 #include "EditorContext.h"
 #include "InputRows.h"
 #include "ValueEditor.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/EnumNames.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -41,13 +40,12 @@ struct EngineTuning {
     std::string_view Category;
     std::string_view Name;
 };
-constexpr std::array<EngineTuning, 8> EngineTunings = {{
+constexpr std::array<EngineTuning, 7> EngineTunings = {{
     {.Category = "editor.project_category.rendering", .Name = render_extract::RenderTuningParams::TuningName},
     {.Category = "editor.project_category.input", .Name = platform::InputBindingsParams::TuningName},
     {.Category = "editor.project_category.input", .Name = platform::InputPromptParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
-    {.Category = "editor.project_category.animation", .Name = anim::AnimationTuningParams::TuningName},
     {.Category = "editor.project_category.animation", .Name = anim::SpringBoneTuningParams::TuningName},
     {.Category = "editor.project_category.debug", .Name = world::DebugDrawParams::TuningName},
 }};

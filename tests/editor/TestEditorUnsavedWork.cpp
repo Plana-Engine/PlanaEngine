@@ -190,7 +190,7 @@ struct WorkEditor {
 };
 
 [[nodiscard]] core::Json MakeTuningPatch() {
-    return {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}};
+    return {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
 }
 
 [[nodiscard]] core::Json MakeFire() {
@@ -239,7 +239,7 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
 }
 
 TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][shell][unsaved_edits]") {
-    const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "animation.json";
+    const std::filesystem::path Content = test::GetContentDirectory() / "tuning" / "spring_bone.json";
     WorkEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -253,7 +253,7 @@ TEST_CASE("plana::editor Save writes a tuning value an AI changed", "[editor][sh
     Test.Run("tuning_patch", MakeTuningPatch(), Ai());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Save();
-    CHECK(std::filesystem::exists(Engine / "tuning" / "animation.json"));
+    CHECK(std::filesystem::exists(Engine / "tuning" / "spring_bone.json"));
     CHECK_FALSE(std::filesystem::exists(Content));
 }
 
