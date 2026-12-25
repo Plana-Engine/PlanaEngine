@@ -1,9 +1,11 @@
 #include "InterpolationSystems.h"
 
 #include <limits>
+#include <vector>
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -20,10 +22,15 @@ using TickStartPoseWorld = world::SystemWorld<
         world::CameraComponent,
         anim::SkinnedMeshRuntimeComponent,
         world::FixedTime>,
-    world::Writes<world::PreviousGlobalTransformRuntimeComponent>>;
+    world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobSystem>>;
 
 void RecordTickStartPoses(TickStartPoseWorld& World) {
     const u64 Tick = World.GetResource<world::FixedTime>().Tick;
+    struct PoseCopy {
+        const std::vector<core::Mat4>* From = nullptr;
+        std::vector<core::Mat4>* To = nullptr;
+    };
+    std::vector<PoseCopy> Poses;
     World.Each<world::PreviousGlobalTransformRuntimeComponent>(
         [&](world::EntityId Entity, world::PreviousGlobalTransformRuntimeComponent& Previous) {
             const auto* Current = World.TryGet<world::GlobalTransformComponent>(Entity);
@@ -40,12 +47,19 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.Tick = Tick;
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
             if (Shown != nullptr && !Shown->ShowsLeaderPose) {
-                Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());
+                Poses.push_back({.From = &Shown->SkinningMatrices, .To = &Previous.SkinningMatrices});
             } else {
                 Previous.SkinningMatrices.clear();
             }
         }
     );
+    constexpr u32 PosesPerJob = 64;
+    core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
+    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
+        for (u32 Pose = Begin; Pose < End; ++Pose) {
+            *Poses[Pose].To = *Poses[Pose].From;
+        }
+    }));
 }
 
 }  // namespace

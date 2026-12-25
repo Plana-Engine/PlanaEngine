@@ -175,6 +175,7 @@ struct Renderer::ImplState {
 
     void AppendLocalLight(const RenderLocalLight& Light, const CameraData& Camera, const core::Mat4& View);
     [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PlaceLocalLights(const CameraData& Camera);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
@@ -243,17 +244,18 @@ struct Renderer::ImplState {
     [[nodiscard]] GpuSubmeshDrawSlice ResolveProceduralSlice(
         RenderMeshKind Mesh,
         bool Checker,
-        const std::string& MaterialPath,
+        std::string_view MaterialPath,
         bool WaitForAssetLoad
     );
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object);
     void AppendDeformJob(
         FrameState& F,
-        const RenderObject& Object,
         const GpuSubmeshDrawSlice& Slice,
-        bool HasBones,
+        u32 Lod,
+        const std::optional<DrawnBonePalette>& Bones,
         const ActiveMorphRange& Morphs
     ) const;
+    [[nodiscard]] DrawnBonePalette UseBonePalette(FrameState& F, const RenderObject& Object) const;
+    [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
     void AddDeformPass(FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
@@ -278,11 +280,12 @@ struct Renderer::ImplState {
     void AddFramePasses(FrameState& F);
 
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
+    [[nodiscard]] bool WantsScreenReflections() const;
     void ChooseDepthPasses(FrameState& F) const;
     [[nodiscard]] bool UploadDebugLines(FrameState& F);
     [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
     [[nodiscard]] bool UploadInstances(const FrameState& F);
-    [[nodiscard]] bool UploadBonePalettes(u32 RingSlot);
+    [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;

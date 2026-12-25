@@ -478,8 +478,8 @@ TEST_CASE(
         for (usize Joint = 0; Joint < Pose.SkinningMatrices.size(); ++Joint) {
             const core::Mat4& Before = Previous->SkinningMatrices[Joint];
             const core::Mat4& After = Pose.SkinningMatrices[Joint];
-            const core::Mat4& DrawnJoint = Drawn.BoneMatrices[DrawnObject->BonePaletteOffset + Joint];
-            CHECK(Latest.BoneMatrices[LatestObject->BonePaletteOffset + Joint] == After);
+            const core::Mat4& DrawnJoint = Drawn.GetBoneMatrices()[DrawnObject->BonePaletteOffset + Joint];
+            CHECK(Latest.GetBoneMatrices()[LatestObject->BonePaletteOffset + Joint] == After);
             const core::Vec4 Expected = glm::mix(Before[3], After[3], Alpha);
             CHECK(DrawnJoint[3].x == Catch::Approx(Expected.x).margin(1.0e-4));
             CHECK(DrawnJoint[3].y == Catch::Approx(Expected.y).margin(1.0e-4));

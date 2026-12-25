@@ -99,6 +99,44 @@ struct CachedHumanoidJoints {
     i32 RightHand = -1;
 };
 
+struct EvaluateSampleInput {
+    ResolvedClipRef Ref;
+    core::Vec2 VelocityLocal{0.0f, 0.0f};
+    f32 PlaybackScale = 1.0f;
+};
+
+struct ResolvedStateClips {
+    const AnimationStateClipDescription* Settings = nullptr;
+    ResolvedClipRef Clip;
+    ResolvedClipRef AirClip;
+    ResolvedClipRef LandClip;
+    std::vector<ResolvedClipRef> MovingClips;
+    std::vector<ResolvedClipRef> MovingAirClips;
+    std::vector<ResolvedClipRef> MovingLandClips;
+};
+
+struct ResolvedUpperBodyClip {
+    const AnimationUpperLayerDescription* Settings = nullptr;
+    ResolvedClipRef Clip;
+};
+
+// The clips of one graph for one skeleton. All entities that play the graph on that skeleton share them, and the first
+// one in a tick brings them up to date.
+struct ResolvedGraphClips {
+    std::shared_ptr<const AnimationGraph> Graph;
+    asset::SkeletonAssetPtr Skeleton;
+    asset::HumanoidAvatarPtr Avatar;
+    u64 ResolvedInStep = 0;
+
+    std::unordered_map<std::string, ClipLeaseSlot> Leases;
+    std::vector<EvaluateSampleInput> LocomotionSamples;
+    std::unordered_map<core::StringId, ResolvedStateClips, core::StringIdHasher> StateClips;
+    std::unordered_map<core::StringId, ResolvedUpperBodyClip, core::StringIdHasher> UpperBodyClips;
+    std::vector<ResolvedClipRef> TurnAroundClips;  // empty until all are loaded
+    std::vector<ResolvedClipRef> MotionClips;
+    std::shared_ptr<const MotionDatabase> Motion;  // null until all motion clips are loaded
+};
+
 struct EntityAnimationCache {
     AnimatorComponent DrivenAnimator;
     AnimationClipPlayerComponent DrivenClipPlayer;
@@ -121,11 +159,11 @@ struct EntityAnimationCache {
     world::EntityId LeaderEntity{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
-    std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
+    ClipLeaseSlot UpperBodyClipLease{};
+    std::shared_ptr<ResolvedGraphClips> GraphClips;
 
     std::vector<f32> LastBlendWeights2D;
     std::vector<std::string> LastBlendClips2D;
-    u32 MotionDatabaseFrames = 0;
 
     std::vector<ActiveMorphWeightEntry> ClipMorphs;
     std::vector<AnimationNotifyMessage> LocalNotifies;
@@ -136,12 +174,6 @@ struct EntityAnimationCache {
     u32 SpringRigMaxJoints = 0;
 
     MmdSolveStats MmdStats{};
-};
-
-struct EvaluateSampleInput {
-    ResolvedClipRef Ref;
-    core::Vec2 VelocityLocal{0.0f, 0.0f};
-    f32 PlaybackScale = 1.0f;
 };
 
 [[nodiscard]] inline const LocomotionInputRuntimeComponent& LocomotionInputOr(
@@ -194,19 +226,19 @@ struct EvaluationWorkItem {
 
     ResolvedClipRef PlayerClip{};
 
-    std::vector<EvaluateSampleInput> GraphSamples2D;
+    std::span<const EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
-    std::vector<ResolvedClipRef> MovingStateClips;
+    std::span<const ResolvedClipRef> MovingStateClips;
     ResolvedClipRef AirStateClip{};
-    std::vector<ResolvedClipRef> MovingAirClips;
+    std::span<const ResolvedClipRef> MovingAirClips;
     ResolvedClipRef LandClip{};
-    std::vector<ResolvedClipRef> MovingLandClips;
+    std::span<const ResolvedClipRef> MovingLandClips;
     bool PendingClipTransition = false;
 
-    std::vector<ResolvedClipRef> MotionClips;
+    std::span<const ResolvedClipRef> MotionClips;
     std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
     const MotionMatchingDescription* MotionSettings = nullptr;
-    std::vector<ResolvedClipRef> TurnAroundClips;
+    std::span<const ResolvedClipRef> TurnAroundClips;
 
     ResolvedClipRef UpperLayerClip{};
 

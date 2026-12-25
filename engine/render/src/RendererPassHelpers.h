@@ -142,6 +142,18 @@ struct CustomSurfacePipelineSet {
     return true;
 }
 
+// The shadow falls away from the sun without end, so a plane rules it out only when the shadow also leads away from it.
+[[nodiscard]] inline bool IsSunShadowInCpuFrustum(
+    const std::array<core::Vec4, 6>& Planes,
+    const core::Vec4& Sphere,
+    const core::Vec3& ToSun
+) noexcept {
+    return std::ranges::none_of(Planes, [&](const core::Vec4& Plane) {
+        const core::Vec3 Normal{Plane};
+        return glm::dot(Normal, core::Vec3{Sphere}) + Plane.w < -Sphere.w && glm::dot(Normal, ToSun) >= 0.0f;
+    });
+}
+
 inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
     f32 Result = 0.0f;
     f32 Fraction = 1.0f / static_cast<f32>(Base);

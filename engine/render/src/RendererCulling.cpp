@@ -150,7 +150,7 @@ void Renderer::ImplState::RecordViewCulling(
     for (u32 Tile = 0; Tile < Shadows.LocalShadowViews.size(); ++Tile) {
         CullView(
             interop::IndirectViewLocalShadow0 + Tile,
-            ExtractFrustumPlanesZo(Shadows.LocalShadowViews[Tile].ViewProj),
+            Shadows.LocalShadowViews[Tile].Planes,
             interop::CullFilterShadowCasters
         );
     }

@@ -282,7 +282,7 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
 GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     RenderMeshKind Mesh,
     bool Checker,
-    const std::string& MaterialPath,
+    std::string_view MaterialPath,
     bool WaitForAssetLoad
 ) {
     GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker);
@@ -292,30 +292,6 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
         Slice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(Slice.MaterialIndex);
     }
     return Slice;
-}
-
-std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveObjectSlices(const RenderObject& Object) {
-    std::vector<GpuSubmeshDrawSlice> Slices;
-    if (Object.CookedMeshPath.empty() || Assets == nullptr) {
-        Slices.push_back(ResolveProceduralSlice(
-            Object.MeshKind,
-            Object.UseBindlessChecker,
-            Object.MaterialOverridePath,
-            Object.WaitForAssetLoad
-        ));
-    } else if (!AssetCache.ResolveCookedMesh(
-                   *Assets,
-                   Object.CookedMeshPath,
-                   Object.MaterialOverridePath,
-                   Object.WaitForAssetLoad,
-                   Slices
-               )) {
-        Slices.clear();
-    }
-    std::erase_if(Slices, [](const GpuSubmeshDrawSlice& Slice) {
-        return Slice.IndexCount == 0u;
-    });
-    return Slices;
 }
 
 ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
@@ -342,36 +318,61 @@ ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     return Range;
 }
 
+// Only the bones of characters that are seen go to the GPU.
+DrawnBonePalette Renderer::ImplState::UseBonePalette(FrameState& F, const RenderObject& Object) const {
+    const std::span Current = ActiveScene.GetBoneMatrices().subspan(Object.BonePaletteOffset, Object.BoneCount);
+    if (F.BonePalettes.empty() || F.BonePalettes.back().Current.data() != Current.data()) {
+        DrawnBonePalette Palette{.Current = Current, .Previous = {}, .Offset = F.BoneMatrixCount};
+        if (Object.PreviousBonePaletteOffset) {
+            Palette.Previous =
+                ActiveScene.GetPreviousBoneMatrices().subspan(*Object.PreviousBonePaletteOffset, Object.BoneCount);
+        }
+        F.BonePalettes.push_back(Palette);
+        F.BoneMatrixCount += static_cast<u32>(Palette.Current.size() + Palette.Previous.size());
+    }
+    return F.BonePalettes.back();
+}
+
+// Itself or its shadow. A reflection can show anything, so then everything counts as seen.
+bool Renderer::ImplState::IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const {
+    if (!ActiveScene.PostProcess.GpuCullingEnabled || WantsScreenReflections() ||
+        IsSphereInCpuFrustum(F.CameraPlanes, Sphere)) {
+        return true;
+    }
+    const auto IsInLocalLight = [&Sphere](const LocalShadowView& Light) {
+        return IsSphereInCpuFrustum(Light.Planes, Sphere);
+    };
+    return CastsShadow &&
+        (IsSunShadowInCpuFrustum(F.CameraPlanes, Sphere, F.SafeSun) ||
+         std::ranges::any_of(Shadows.LocalShadowViews, IsInLocalLight));
+}
+
 void Renderer::ImplState::AppendDeformJob(
     FrameState& F,
-    const RenderObject& Object,
     const GpuSubmeshDrawSlice& Slice,
-    bool HasBones,
+    u32 Lod,
+    const std::optional<DrawnBonePalette>& Bones,
     const ActiveMorphRange& Morphs
 ) const {
     DeformPushConstants Job{};
     Job.SourceVertexBase = static_cast<u32>(Slice.BaseVertex);
     Job.DeformedVertexBase = F.DeformedVertexCount;
-    Job.VertexCount = Slice.VertexCount;
+    Job.VertexCount = Slice.Lods[Lod].DeformedVertexCount;
     Job.ExtraVertexBase = Slice.ExtraVertexBase;
     constexpr u32 OutlineNormalFlags =
         asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
     Job.HasOutlineNormal = (Slice.VertexFlags & OutlineNormalFlags) == OutlineNormalFlags ? 1u : 0u;
-    if (HasBones) {
-        const bool HasPreviousPalette = static_cast<usize>(Object.PreviousBonePaletteOffset) + Object.BoneCount <=
-            ActiveScene.PreviousBoneMatrices.size();
+    if (Bones) {
         Job.SkinVertexBase = Slice.SkinVertexBase;
-        Job.BonePaletteOffset = Object.BonePaletteOffset;
-        Job.PreviousBonePaletteOffset = HasPreviousPalette
-            ? static_cast<u32>(ActiveScene.BoneMatrices.size()) + Object.PreviousBonePaletteOffset
-            : Object.BonePaletteOffset;
-        Job.BoneCount = Object.BoneCount;
+        Job.BonePaletteOffset = Bones->Offset;
+        Job.PreviousBonePaletteOffset = Bones->PreviousOffset();
+        Job.BoneCount = static_cast<u32>(Bones->Current.size());
     }
     Job.MorphDeltaBase = Slice.MorphDeltaBase;
     Job.MorphVertexStride = Slice.MorphVertexStride;
     Job.ActiveMorphOffset = Morphs.Offset;
     Job.ActiveMorphCount = Morphs.Count;
-    F.DeformedVertexCount += Slice.VertexCount;
+    F.DeformedVertexCount += Job.VertexCount;
     if (F.DeformJobs.empty() || !ContinuesDeformJob(F.DeformJobs.back(), Job)) {
         F.DeformJobs.push_back(Job);
     } else {
@@ -397,7 +398,19 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         .Morphs = std::nullopt,
         .ShadowCharacterId = std::nullopt,
     };
-    const std::vector<GpuSubmeshDrawSlice> Slices = ResolveObjectSlices(Object);
+    if (Object.CookedMeshPath.IsEmpty() || Assets == nullptr) {
+        const GpuSubmeshDrawSlice Slice = ResolveProceduralSlice(
+            Object.MeshKind,
+            Object.UseBindlessChecker,
+            Object.MaterialOverridePath.GetText(),
+            Object.WaitForAssetLoad
+        );
+        AppendSliceInstance(F, Prepared, Slice, 0);
+        return;
+    }
+    const std::span<const GpuSubmeshDrawSlice> Slices =
+        AssetCache
+            .ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Object.WaitForAssetLoad);
     for (usize SliceIndex = 0; SliceIndex < Slices.size(); ++SliceIndex) {
         AppendSliceInstance(F, Prepared, Slices[SliceIndex], SliceIndex);
     }
@@ -414,8 +427,7 @@ void Renderer::ImplState::AppendSliceInstance(
     const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
     const SliceBounds Bounds = ComputeSliceBounds(Object, Slice, Frame);
     const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds);
-    const u32 IndexCount = Slice.Lods[Lod].IndexCount;
-    if (IndexCount == 0u) {
+    if (Slice.Lods[Lod].IndexCount == 0u) {
         return;
     }
 
@@ -430,7 +442,7 @@ void Renderer::ImplState::AppendSliceInstance(
     }
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
-        static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.BoneMatrices.size();
+        static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.GetBoneMatrices().size();
     const bool UseSkinning = HasPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
     ActiveMorphRange Morphs{};
     if (Slice.MorphTargetCount > 0u && Lod < 2u) {
@@ -439,21 +451,31 @@ void Renderer::ImplState::AppendSliceInstance(
         }
         Morphs = *Prepared.Morphs;
     }
-    const u32 DeformedVertexBase = F.DeformedVertexCount;
-    if (UseSkinning || Morphs.Count > 0u) {
-        Flags |= interop::InstanceFlagDeformed;
-        AppendDeformJob(F, Object, Slice, UseSkinning, Morphs);
-    }
 
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
+    if (UseSkinning || Morphs.Count > 0u) {
+        Flags |= interop::InstanceFlagDeformed;
+        if (IsSeenThisFrame(F, Instance.BoundingSphere, (Flags & interop::InstanceFlagCastShadow) != 0u)) {
+            Instance.DeformedVertexBase = F.DeformedVertexCount;
+            AppendDeformJob(
+                F,
+                Slice,
+                Lod,
+                UseSkinning ? std::optional(UseBonePalette(F, Object)) : std::nullopt,
+                Morphs
+            );
+        } else {
+            // It keeps its place among the instances but draws nothing, as its vertices are not up to date.
+            Instance.IndexCount = 0u;
+        }
+    }
     Instance.Flags = Flags;
-    Instance.DeformedVertexBase = DeformedVertexBase;
     Instance.FaceForward.w = static_cast<f32>(Prepared.ShadowCharacterId.value_or(0u));
     if (Shading.IsToon) {
         SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, F.Camera.WorldOrigin);
     }
 
-    F.TotalPbrTriangles += IndexCount / 3u;
+    F.TotalPbrTriangles += Instance.IndexCount / 3u;
     F.ToonInstanceCount += Shading.IsToon ? 1u : 0u;
     F.OutlineInstanceCount += (Flags & interop::InstanceFlagOutline) != 0u ? 1u : 0u;
     F.HairStencilInstanceCount += (Flags & interop::InstanceFlagHairStencil) != 0u ? 1u : 0u;

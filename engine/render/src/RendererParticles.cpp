@@ -370,13 +370,18 @@ std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveParticleMeshSlices(
     if (const std::optional<RenderMeshKind> Primitive = FindBuiltinMesh(Emitter.MeshPath)) {
         const bool Checker = Emitter.MaterialPath == BuiltinCheckerMaterialPath;
         Slices.push_back(
-            ResolveProceduralSlice(*Primitive, Checker, Checker ? std::string{} : Emitter.MaterialPath, false)
+            ResolveProceduralSlice(*Primitive, Checker, Checker ? std::string_view{} : Emitter.MaterialPath, false)
         );
-    } else if (
-        Assets == nullptr ||
-        !AssetCache.ResolveCookedMesh(*Assets, Emitter.MeshPath, Emitter.MaterialPath, false, Slices)
-    ) {
-        return {};
+    } else if (Assets != nullptr) {
+        std::ranges::copy(
+            AssetCache.ResolveCookedMesh(
+                *Assets,
+                core::StringId::FromText(Emitter.MeshPath),
+                core::StringId::FromText(Emitter.MaterialPath),
+                false
+            ),
+            std::back_inserter(Slices)
+        );
     }
     std::erase_if(Slices, [](const GpuSubmeshDrawSlice& Slice) {
         return Slice.AlphaBlend || Slice.Lods[0].IndexCount == 0u;

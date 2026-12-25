@@ -26,13 +26,13 @@ struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     f32 SimplifyErrorRelative = 0.0f;
+    u32 DeformedVertexCount = 0;  // 0 in a mesh without bones and morph targets.
 };
 
 struct GpuSubmeshDrawSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
-    u32 VertexCount = 0;
     u32 ExtraVertexBase = 0;
     u32 SkinVertexBase = 0;
     u32 MorphDeltaBase = 0;
@@ -77,17 +77,15 @@ public:
     [[nodiscard]] bool IsMaterialAlphaMask(u32 MaterialIndex) const noexcept;
     [[nodiscard]] const GpuMaterialData* FindMaterialData(u32 MaterialIndex) const noexcept;
     void SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept;
-    [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(
-        std::string_view MeshLogicalPath
-    ) const noexcept;
-    [[nodiscard]] std::span<const f32> FindMeshDefaultMorphWeights(std::string_view MeshLogicalPath) const noexcept;
+    [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(core::StringId MeshLogicalPath) const noexcept;
+    [[nodiscard]] std::span<const f32> FindMeshDefaultMorphWeights(core::StringId MeshLogicalPath) const noexcept;
 
-    [[nodiscard]] bool ResolveCookedMesh(
+    // Empty until the mesh is on the GPU. Valid until the same mesh is resolved again.
+    [[nodiscard]] std::span<const GpuSubmeshDrawSlice> ResolveCookedMesh(
         asset::AssetManager& Assets,
-        std::string_view MeshLogicalPath,
-        std::string_view MaterialOverridePath,
-        bool WaitIfLoading,
-        std::vector<GpuSubmeshDrawSlice>& OutSlices
+        core::StringId MeshLogicalPath,
+        core::StringId MaterialOverridePath,
+        bool WaitIfLoading
     );
 
     void SyncMaterialBuffer();
