@@ -58,6 +58,7 @@ const core::TypeDescriptor& EditorChatResource::DescribeType() {
                                                        .Field("ShowMode", &EditorChatResource::ShowMode)
                                                        .Field("Status", &EditorChatResource::Status)
                                                        .Field("StatusStyle", &EditorChatResource::StatusStyle)
+                                                       .Field("StatusIconStyle", &EditorChatResource::StatusIconStyle)
                                                        .Field("Button", &EditorChatResource::Button)
                                                        .Field("ButtonTip", &EditorChatResource::ButtonTip)
                                                        .Field("ShowButton", &EditorChatResource::ShowButton)
@@ -1274,6 +1275,7 @@ void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
     const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
     State.Mode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
 
+    State.StatusIconStyle = Chat.IsRunning() && !Chat.IsSigningIn() ? "editor_icon_play" : "editor_icon_muted";
     State.ShowButton = false;
     if (IsDownloading()) {
         State.Status = "editor.chat.downloading";
@@ -1297,8 +1299,8 @@ void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
         State.Button = "editor.chat.stop";
         State.ButtonTip = "editor.chat.stop_tip";
     } else if (Chat.IsRunning()) {
-        State.Status = "editor.field.empty";
-        State.StatusStyle = "editor_muted";
+        State.Status = "editor.chat.connected";
+        State.StatusStyle = "editor_body";
     } else {
         State.Status = "editor.chat.not_connected";
         State.StatusStyle = "editor_question";

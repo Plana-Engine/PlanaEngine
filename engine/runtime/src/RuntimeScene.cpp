@@ -464,6 +464,10 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     }
 
     core::Result<SceneFileForEdits> File = Self->ReadSceneFileForEdits(LogicalPath);
+    if (!File && LogicalPath == LeftScene) {
+        PLANA_LOG_WARN("The scene goes on as its file was last read: {}", File.error().Message);
+        File = Self->ReadSceneAsLastRead();
+    }
     if (!File) {
         return core::Fail(std::move(File).error());
     }
@@ -500,6 +504,14 @@ core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneFileForEdits(st
         return core::Fail(std::move(Root).error());
     }
     return SceneFileForEdits{.Root = *std::move(Root), .Text = std::move(Text)};
+}
+
+core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneAsLastRead() const {
+    core::Result<core::Json> Root = SceneRootForEdits(WatchedSceneLogicalPath, LastLoadedSceneText);
+    if (!Root) {
+        return core::Fail(std::move(Root).error());
+    }
+    return SceneFileForEdits{.Root = *std::move(Root), .Text = LastLoadedSceneText};
 }
 
 core::Result<std::vector<core::Uuid>> Runtime::ReplaceWorldFromEditedScene(
@@ -780,7 +792,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     }
     core::Json UnsavedTuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot, Self->Vfs);
+        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot);
         if (!Fields.IsEmpty()) {
             UnsavedTuning[Slot.Name] = std::move(Fields);
         }
@@ -1000,14 +1012,20 @@ core::Result<core::Json> Runtime::Impl::SceneRootForEdits(std::string_view Scene
     if (!Root) {
         return core::Fail(
             std::move(Root).error().WithContext(
-                std::format("scene file '{}' is no longer valid JSON; fix or reload it first", ScenePath)
+                std::format(
+                    "scene file '{}' is no longer valid JSON; fix it, or save the scene under another name",
+                    ScenePath
+                )
             )
         );
     }
     if (!Root->IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("scene file '{}' is no longer a JSON object; fix or reload it first", ScenePath)
+            std::format(
+                "scene file '{}' is no longer a JSON object; fix it, or save the scene under another name",
+                ScenePath
+            )
         );
     }
     if (core::Result<void> Resolved = world::SceneSerializer::ResolveFileNames(ActiveWorld, *Root); !Resolved) {
@@ -1025,7 +1043,7 @@ core::Result<core::Json> Runtime::ReadLoadedSceneFile() const {
             return core::Fail(
                 BaseText.error().Code,
                 std::format(
-                    "loaded scene file can no longer be read ({}); restore or reload it first",
+                    "loaded scene file can no longer be read ({}); restore it, or save the scene under another name",
                     BaseText.error().Message
                 )
             );
@@ -1107,6 +1125,9 @@ core::Result<void> Runtime::SaveScene(
         return SaveParticleEffect(Self->WatchedSceneLogicalPath, LogicalOrPhysicalPath);
     }
     core::Result<core::Json> Read = ReadLoadedSceneFile();
+    if (!Read && !IsLoadedSceneFile(LogicalOrPhysicalPath)) {
+        Read = Self->SceneRootForEdits(Self->WatchedSceneLogicalPath, Self->LastLoadedSceneText);
+    }
     if (!Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -1616,7 +1637,7 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
         }
     }
     if (const world::TuningSlot* const Tuning = world::FindTuningByConfigPath(Self->ActiveWorld, Path)) {
-        const bool Reloaded = Report("tuning", ReplaceTuning(Tuning->Name, *Root));
+        const bool Reloaded = Report("tuning", ReloadTuningFile(*Tuning, *Root));
         Self->Recording.HotReloadEvents += Reloaded ? 1u : 0u;
         return Reloaded;
     }

@@ -81,6 +81,7 @@ struct SimInputFrameParams {
     std::vector<std::string> Actions;
     std::unordered_map<core::StringId, f32, core::StringIdHasher> Axes;
     std::vector<SimGamepadParams> Gamepads;
+    std::string TypedText;
     u32 Repeat = 1;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -99,6 +100,10 @@ struct SimInputFrameParams {
                 .Describe("Input axis name -> value")
                 .Field("Gamepads", &SimInputFrameParams::Gamepads)
                 .Describe("Each local player's gamepad, player 0 first; keys, actions and axes above are player 0's")
+                .Field("TypedText", &SimInputFrameParams::TypedText)
+                .Describe(
+                    "Text a person types into the game's text field that was clicked before; keys edit it, e.g. Enter"
+                )
                 .Field("Repeat", &SimInputFrameParams::Repeat)
                 .Range(1.0, 10000.0)
                 .Build();
@@ -254,6 +259,7 @@ struct SimStopParams {
     if (core::Result<void> Held = HoldKeys(Input.Keys, "inputs.keys", Frame.KeysDown); !Held) {
         return core::Fail(std::move(Held).error());
     }
+    Frame.Text.Typed = Input.TypedText;
     for (const std::string& ActionName : Input.Actions) {
         const core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
             Bindings,
@@ -280,6 +286,20 @@ struct SimStopParams {
     return Frame;
 }
 
+// A key edits text once when it goes down, like the first press of a real key.
+void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFrame& Frame) {
+    using platform::KeyCode;
+    for (const KeyCode Key : core::EnumValues<KeyCode>) {
+        if (Frame.IsKeyDown(Key) && !Previous.IsKeyDown(Key)) {
+            Frame.Text.Presses.push_back({
+                .Key = Key,
+                .Shift = Frame.IsKeyDown(KeyCode::LeftShift) || Frame.IsKeyDown(KeyCode::RightShift),
+                .Control = Frame.IsKeyDown(KeyCode::LeftControl) || Frame.IsKeyDown(KeyCode::RightControl),
+            });
+        }
+    }
+}
+
 [[nodiscard]] core::Result<StagedInputs> StageInputs(
     const std::vector<SimInputFrameParams>& Inputs,
     const runtime::Runtime& Engine
@@ -297,7 +317,14 @@ struct SimStopParams {
                 "total expanded 'inputs' count exceeds safety cap (100000)"
             );
         }
-        Staged.Frames.insert(Staged.Frames.end(), Input.Repeat, *Frame);
+        if (Input.Repeat == 0u) {
+            continue;
+        }
+        AddTextEditPresses(Staged.Frames.empty() ? platform::InputFrame{} : Staged.Frames.back(), *Frame);
+        Staged.Frames.push_back(*Frame);
+        // Only the first of the repeated frames types.
+        Frame->Text = {};
+        Staged.Frames.insert(Staged.Frames.end(), Input.Repeat - 1u, *Frame);
     }
     return Staged;
 }

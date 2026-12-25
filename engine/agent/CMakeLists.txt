@@ -54,6 +54,7 @@ target_link_libraries(plana_agent
         plana::platform
         plana::world
     PRIVATE
+        plana::audio
         plana::render
         plana::render_extract
         plana::runtime

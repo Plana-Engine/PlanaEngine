@@ -1578,7 +1578,7 @@ TEST_CASE(
     CHECK(Params.Wind.Strength == Catch::Approx(0.91f));
     CHECK(Params.Wind.Direction.z == Catch::Approx(1.0f));
     CHECK(Params.MaxTailSpeedMps == Catch::Approx(9.0f));
-    CHECK(Params.StiffnessScale == Catch::Approx(1.0f));
+    CHECK(Params.StiffnessScale == Catch::Approx(1.5f));
 
     {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);

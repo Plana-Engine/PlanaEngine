@@ -210,6 +210,7 @@ struct AudioEngine::Impl {
 
     OutputRing Ring;
     bool RingEnabled = false;
+    std::optional<std::vector<f32>> RecordedSamples;
     std::atomic<u64> PlayedFrames{0};
     std::atomic<u64> UnderrunFrames{0};
     u64 OverflowFrames = 0;
@@ -658,11 +659,22 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
             Entry->PendingSeek.reset();
         }
     }
+    if (Self->RecordedSamples.has_value()) {
+        Self->RecordedSamples->insert(Self->RecordedSamples->end(), Target, Target + Samples);
+    }
     if (Self->RingEnabled && !Self->OutputSuspended) {
         const u64 Queued = Self->Ring.Write(std::span<const f32>(Target, Samples), FrameCount);
         Self->OverflowFrames += FrameCount - Queued;
     }
     return FrameCount;
+}
+
+void AudioEngine::StartSampleRecording() {
+    Self->RecordedSamples.emplace();
+}
+
+std::vector<f32> AudioEngine::TakeRecordedSamples() {
+    return std::exchange(Self->RecordedSamples, std::nullopt).value_or(std::vector<f32>{});
 }
 
 void AudioEngine::EnableOutputRing(u32 CapacityFrames) {

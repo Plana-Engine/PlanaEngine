@@ -26,6 +26,7 @@ add_library(plana_editor_lib STATIC
     src/EnvironmentMixerPanel.cpp
     src/FieldRows.cpp
     src/FileWindow.cpp
+    src/GitCheckout.cpp
     src/HelpPanel.cpp
     src/HelpTopics.cpp
     src/InputRows.cpp
