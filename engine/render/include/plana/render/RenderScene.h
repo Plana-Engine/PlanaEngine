@@ -89,10 +89,7 @@ struct RenderObject {
 
     [[nodiscard]] core::Mat4 BuildCameraRelativeModelMatrix(const core::WorldPosition64& CameraOrigin) const noexcept {
         const core::Vec3 CameraRelativePosition = WorldPosition.ToCameraRelative(CameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
-        const core::Mat4 RotationMatrix = glm::mat4_cast(Rotation);
-        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, Scale);
-        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
+        const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, Rotation, Scale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
 
@@ -103,10 +100,7 @@ struct RenderObject {
             return BuildCameraRelativeModelMatrix(PreviousCameraOrigin);
         }
         const core::Vec3 CameraRelativePosition = PreviousWorldPosition.ToCameraRelative(PreviousCameraOrigin);
-        const core::Mat4 Translation = glm::translate(core::Mat4{1.0f}, CameraRelativePosition);
-        const core::Mat4 RotationMatrix = glm::mat4_cast(PreviousRotation);
-        const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, PreviousScale);
-        const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
+        const core::Mat4 EntityMatrix = core::ComposeTransform(CameraRelativePosition, PreviousRotation, PreviousScale);
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
 };
