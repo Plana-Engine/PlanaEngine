@@ -70,7 +70,7 @@ public:
                 Fail(Key, Checked.error().Message);
                 return;
             }
-            InOutValue = AssetPath<Kind>(*Text);
+            InOutValue = AssetPath<Kind>::FromData(*Text);
         }
     }
 
@@ -85,7 +85,7 @@ public:
                 Fail(Key, Checked.error().Message);
                 return;
             }
-            Parsed.emplace_back(Text);
+            Parsed.push_back(AssetPath<Kind>::FromData(Text));
         }
         if (Has(Key) && !HasError()) {
             InOutValue = std::move(Parsed);

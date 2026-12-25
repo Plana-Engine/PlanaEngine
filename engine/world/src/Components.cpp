@@ -125,6 +125,7 @@ const core::TypeDescriptor& PreviousGlobalTransformRuntimeComponent::DescribeTyp
             .Field("TeleportSerial", &PreviousGlobalTransformRuntimeComponent::TeleportSerial)
             .Field("CameraCutSerial", &PreviousGlobalTransformRuntimeComponent::CameraCutSerial)
             .Field("Tick", &PreviousGlobalTransformRuntimeComponent::Tick)
+            .Field("Shown", &PreviousGlobalTransformRuntimeComponent::Shown)
             .Build();
     return Description;
 }

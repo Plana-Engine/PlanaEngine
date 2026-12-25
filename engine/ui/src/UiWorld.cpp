@@ -568,6 +568,13 @@ void UiWorld::SetPseudoLocalized(bool PseudoLocalized) {
     }
 }
 
+std::string UiWorld::GetText(core::StringId Key, const UiTextArgs& Args) const {
+    const auto* Locale = Self->Entities.TryGetResource<UiLocale>();
+    const auto* Table = Self->Entities.TryGetResource<UiStringTable>();
+    return Locale != nullptr && Table != nullptr ? LocalizedText(Key, Args, *Table, *Locale, Self->Text)
+                                                 : std::string(Key.GetText());
+}
+
 const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     const UiDrawOutput* Output = Self->Entities.TryGetResource<UiDrawOutput>();
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;

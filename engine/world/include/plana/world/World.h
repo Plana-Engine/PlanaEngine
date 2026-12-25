@@ -10,6 +10,7 @@
 #include <optional>
 #include <queue>
 #include <set>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -214,14 +215,23 @@ public:
 
     template <ValueComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    void Set(EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ValueComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    void Set(const typename ComponentType::WriteKey&, EntityId Entity, const ComponentType& Value) {
-        SetComponent(Entity, Value);
+    void Set(
+        const typename ComponentType::WriteKey&,
+        EntityId Entity,
+        const ComponentType& Value,
+        std::source_location Where = std::source_location::current()
+    ) {
+        SetComponent(Entity, Value, Where);
     }
 
     template <ReflectableComponent ComponentType, typename... Args>
@@ -293,25 +303,38 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] ComponentAccess<ComponentType>& Get(EntityId Entity) noexcept {
+    [[nodiscard]] ComponentAccess<ComponentType>& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) noexcept {
         auto* const Found = TryGetMutable<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
     [[nodiscard]] ComponentAccess<ComponentType>& Get(
         const typename ComponentType::WriteKey& Key,
-        EntityId Entity
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
     ) noexcept {
         auto* const Found = TryGet<ComponentType>(Key, Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] const ComponentType& Get(EntityId Entity) const noexcept {
+    [[nodiscard]] const ComponentType& Get(
+        EntityId Entity,
+        std::source_location Where = std::source_location::current()
+    ) const noexcept {
         const auto* const Found = TryGet<ComponentType>(Entity);
-        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        if (Found == nullptr) [[unlikely]] {
+            FailMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
         return *Found;
     }
 
@@ -492,6 +515,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
+    void NoteTuningIsAsInFile(std::string_view Name);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
@@ -680,6 +704,7 @@ private:
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
                 .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
+                .Saved = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
@@ -773,11 +798,21 @@ private:
     );
 
     template <ValueComponent ComponentType>
-    void SetComponent(EntityId Entity, const ComponentType& Value) {
+    void SetComponent(EntityId Entity, const ComponentType& Value, std::source_location Where) {
         auto* Pool = FindStoragePool<ComponentType>();
         PLANA_VERIFY(Pool != nullptr, "component is not registered");
-        Pool->Set(Entity, Value);
+        if (!Pool->Set(Entity, Value)) [[unlikely]] {
+            ReportMissing(Entity, ComponentType::DescribeType().Name, Where);
+        }
     }
+
+    void ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept;
+    // For a caller that has nothing to go on with.
+    [[noreturn]] void FailMissing(
+        EntityId Entity,
+        std::string_view ComponentName,
+        std::source_location Where
+    ) const noexcept;
 
     friend class Commands;
     template <typename, typename, typename, typename>

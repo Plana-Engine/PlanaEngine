@@ -302,6 +302,33 @@ TEST_CASE("Queued edits distinguish a reused slot from its former occupant", "[w
     CHECK(Target.Get<world::TransformComponent>(Live).Position.X == 3.0);
 }
 
+TEST_CASE("A component that is not there is reported with its entity and the caller's line", "[world][ecs]") {
+    std::vector<std::string> Messages;
+    std::vector<std::string> Files;
+    core::SetAssertionHandler([&](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        Files.emplace_back(Info.Location.file_name());
+        return core::AssertionAction::Ignore;
+    });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
+    world::World Target;
+    const world::EntityId Hero = Target.Spawn("Hero");
+    const world::EntityId Gone = Target.Spawn("Gone");
+    Target.Despawn(Gone);
+    Target.Set(Hero, world::TransformComponent{});
+    Target.Set(Gone, world::TransformComponent{});
+    Target.Set(world::EntityId{}, world::TransformComponent{});
+    REQUIRE(Messages.size() == 3u);
+    CHECK(Messages[0] == "entity 'Hero' (" + Target.GetUuid(Hero).ToString() + ") has no Transform");
+    CHECK(Messages[1].find("Transform was asked of an entity that is gone") == 0u);
+    CHECK(Messages[2].find("Transform was asked of no entity") == 0u);
+    for (const std::string& File : Files) {
+        CHECK(File.find("TestSystemWorld.cpp") != std::string::npos);
+    }
+}
+
 TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     std::vector<std::string> Messages;

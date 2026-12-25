@@ -6,6 +6,7 @@
 #include <iterator>
 #include <utility>
 
+#include "EditorShell.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 
@@ -15,7 +16,6 @@ namespace {
 
 constexpr std::string_view KeysRow = "engine://editor/ui/field_rows/keys.ui.json";
 constexpr std::string_view KeysHeadingRow = "engine://editor/ui/field_rows/keys_heading.ui.json";
-constexpr std::string_view StickNote = " (the gamepad's left stick always moves too)";
 constexpr std::string_view ImageRow = "engine://editor/ui/field_rows/image.ui.json";
 
 std::string WithoutSpaces(std::string_view Text) {
@@ -53,16 +53,23 @@ public:
     BindingRows(
         FieldRows& InRows,
         const FieldSections& InSections,
-        const std::optional<std::vector<std::string>>& InAddingKeyTo
+        const std::optional<std::vector<std::string>>& InAddingKeyTo,
+        const EditorShell& InShell
     )
         : Rows(InRows)
         , Sections(InSections)
-        , AddingKeyTo(InAddingKeyTo) {}
+        , AddingKeyTo(InAddingKeyTo)
+        , Shell(InShell) {}
 
     void AddContext(core::StringId Name, const platform::InputContextBindings& Context) {
         const std::string Text(Name.GetText());
         const bool EngineOwn = Name == platform::FreeCameraInputContext || Name == platform::UiInputContext;
-        if (!Rows.AddGroup(GroupName(Text), std::format("{} keys", Text), Sections, !EngineOwn)) {
+        if (!Rows.AddGroup(
+                GroupName(Text),
+                Shell.Translate("editor.input.context", {{"name", Text}}),
+                Sections,
+                !EngineOwn
+            )) {
             return;
         }
         const std::vector<std::string> Path{"contexts", Text};
@@ -70,10 +77,30 @@ public:
         AddKeysHeading();
         if (Context.Move.has_value()) {
             const std::vector<std::string> Move = Under(Path, "move");
-            AddKeys("Move Forward", Under(Move, "forward"), Context.Move->Forward, StickNote);
-            AddKeys("Move Backward", Under(Move, "backward"), Context.Move->Backward, StickNote);
-            AddKeys("Move Left", Under(Move, "left"), Context.Move->Left, StickNote);
-            AddKeys("Move Right", Under(Move, "right"), Context.Move->Right, StickNote);
+            AddKeys(
+                Shell.Translate("editor.input.move_forward"),
+                Under(Move, "forward"),
+                Context.Move->Forward,
+                Shell.Translate("editor.input.stick_note")
+            );
+            AddKeys(
+                Shell.Translate("editor.input.move_backward"),
+                Under(Move, "backward"),
+                Context.Move->Backward,
+                Shell.Translate("editor.input.stick_note")
+            );
+            AddKeys(
+                Shell.Translate("editor.input.move_left"),
+                Under(Move, "left"),
+                Context.Move->Left,
+                Shell.Translate("editor.input.stick_note")
+            );
+            AddKeys(
+                Shell.Translate("editor.input.move_right"),
+                Under(Move, "right"),
+                Context.Move->Right,
+                Shell.Translate("editor.input.stick_note")
+            );
         }
         for (const core::StringId Action : SortedNames(Context.Actions)) {
             AddKeys(
@@ -86,7 +113,7 @@ public:
             const std::string Axis(AxisName.GetText());
             if (Rows.AddGroup(
                     GroupName(std::format("{}/{}", Text, Axis)),
-                    std::format("{} axis: {}", Text, Axis),
+                    Shell.Translate("editor.input.axis", {{"context", Text}, {"name", Axis}}),
                     Sections
                 )) {
                 AddAxis(Context.Axes.at(AxisName), Under(Under(Path, "axes"), Axis));
@@ -119,8 +146,8 @@ private:
 
     void AddAxis(const platform::InputAxisBinding& Axis, const std::vector<std::string>& Path) {
         AddKeysHeading();
-        AddKeys("Positive Keys", Under(Path, "positive_keys"), Axis.PositiveKeys);
-        AddKeys("Negative Keys", Under(Path, "negative_keys"), Axis.NegativeKeys);
+        AddKeys(Shell.Translate("editor.input.positive_keys"), Under(Path, "positive_keys"), Axis.PositiveKeys);
+        AddKeys(Shell.Translate("editor.input.negative_keys"), Under(Path, "negative_keys"), Axis.NegativeKeys);
         const core::TypeDescriptor& Type = platform::InputAxisBinding::DescribeType();
         if (const core::FieldDescriptor* const Sources = Type.FindField("sources"); Sources != nullptr) {
             Rows.AddField(
@@ -145,7 +172,12 @@ private:
                 .Template = std::string(KeysRow),
                 .Label = Label,
                 .LabelStyle = Waiting ? "editor_question" : "editor_body",
-                .Tip = std::format("{}: {}{}", Label, Text.empty() ? "no key" : Text, Note),
+                .Tip = std::format(
+                    "{}: {}{}",
+                    Label,
+                    Text.empty() ? Shell.Translate("editor.shortcut.no_key") : Text,
+                    Note
+                ),
                 .X = KeyListText(KeysOf(Keys, platform::InputDeviceKind::KeyboardMouse)),
                 .Y = KeyListText(KeysOf(Keys, platform::InputDeviceKind::Gamepad)),
             }
@@ -163,6 +195,7 @@ private:
     FieldRows& Rows;
     const FieldSections& Sections;
     const std::optional<std::vector<std::string>>& AddingKeyTo;
+    const EditorShell& Shell;
 };
 
 }  // namespace
@@ -244,9 +277,10 @@ void AddInputBindingRows(
     FieldRows& Rows,
     const platform::InputBindingsParams& Bindings,
     const FieldSections& Sections,
-    const std::optional<std::vector<std::string>>& AddingKeyTo
+    const std::optional<std::vector<std::string>>& AddingKeyTo,
+    const EditorShell& Shell
 ) {
-    BindingRows Adder(Rows, Sections, AddingKeyTo);
+    BindingRows Adder(Rows, Sections, AddingKeyTo, Shell);
     Adder.AddPlainFields(platform::InputBindingsParams::DescribeType(), &Bindings, {});
     std::vector<core::StringId> Names = Bindings.ListContextNames();
     // The game's own contexts first, then the engine's free camera and UI keys.
@@ -256,19 +290,26 @@ void AddInputBindingRows(
     for (const core::StringId Name : Names) {
         Adder.AddContext(Name, Bindings.Contexts.at(Name));
     }
-    if (Rows.AddGroup(BindingRows::GroupName("gamepad"), "Gamepad sticks and triggers", Sections)) {
+    if (Rows.AddGroup(BindingRows::GroupName("gamepad"), Shell.Translate("editor.input.sticks"), Sections)) {
         Adder.AddPlainFields(platform::GamepadCurveParams::DescribeType(), &Bindings.Gamepad, {"gamepad"});
     }
 }
 
-void AddInputPromptRows(FieldRows& Rows, const platform::InputPromptParams& Prompts, const FieldSections& Sections) {
+void AddInputPromptRows(
+    FieldRows& Rows,
+    const platform::InputPromptParams& Prompts,
+    const FieldSections& Sections,
+    const EditorShell& Shell
+) {
     struct Device {
-        std::string_view Label;
+        std::string Label;
         std::string_view Key;
         const std::vector<platform::InputPromptImage>& Images;
     };
     const std::array<Device, 4> Devices{{
-        {.Label = "Keyboard and mouse", .Key = "keyboard_mouse", .Images = Prompts.KeyboardMouse},
+        {.Label = Shell.Translate("editor.input.keyboard_mouse"),
+         .Key = "keyboard_mouse",
+         .Images = Prompts.KeyboardMouse},
         {.Label = "Xbox", .Key = "xbox", .Images = Prompts.Xbox},
         {.Label = "PlayStation", .Key = "play_station", .Images = Prompts.PlayStation},
         {.Label = "Switch", .Key = "switch", .Images = Prompts.Switch},

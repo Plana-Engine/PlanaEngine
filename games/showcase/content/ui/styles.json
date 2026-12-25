@@ -252,24 +252,6 @@
         "text": "poster_button_black"
       }
     },
-    "poster_level": {
-      "disabled": {
-        "panel": "black",
-        "text": "poster_level"
-      },
-      "hovered": {
-        "panel": "red",
-        "text": "poster_level_on"
-      },
-      "normal": {
-        "panel": "black",
-        "text": "poster_level"
-      },
-      "pressed": {
-        "panel": "red",
-        "text": "poster_level_on"
-      }
-    },
     "poster_menu": {
       "disabled": {
         "panel": "clear",
@@ -1050,11 +1032,6 @@
       "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 52
     },
-    "poster_cover": {
-      "color": "black",
-      "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 350
-    },
     "poster_flap": {
       "color": "ivory",
       "font": "game://fonts/GasoekOne-Regular.ttf",
@@ -1094,21 +1071,6 @@
       "color": "ivory",
       "font": "game://fonts/GasoekOne-Regular.ttf",
       "size_pixels": 250
-    },
-    "poster_level": {
-      "color": "yellow",
-      "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
-    },
-    "poster_level_note": {
-      "color": "ivory",
-      "font": "game://fonts/ShowcaseSansKR-Bold.ttf",
-      "size_pixels": 34
-    },
-    "poster_level_on": {
-      "color": "ivory",
-      "font": "game://fonts/GasoekOne-Regular.ttf",
-      "size_pixels": 110
     },
     "poster_line": {
       "color": "ivory",

@@ -31,7 +31,8 @@ namespace plana::games::horror_sample {
 namespace {
 
 using SpawnChaserWorld = gameplay::GameWorld<
-    world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
+    world::
+        Reads<KeyPickedUpMessage, CheckpointResource, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
     world::Writes<world::SequencePlayerComponent>,
     world::Sends<world::SequencePlayRequest>>;
 using SteerWorld = gameplay::GameWorld<
@@ -91,8 +92,12 @@ struct PlayerCharacter {
     return Nearest;
 }
 
+// The first key brings it, with the reveal. A loaded checkpoint has no chaser and brings it back here, without one:
+// where it stood may be too close to a player who starts over.
 void SpawnChaser(SpawnChaserWorld& World) {
-    if (World.ReadMessages<KeyPickedUpMessage>().empty() || World.Find<ChaserComponent>().IsValid()) {
+    const bool FirstKeyTaken = !World.ReadMessages<KeyPickedUpMessage>().empty();
+    if ((!FirstKeyTaken && !World.GetResource<CheckpointResource>().Reached) ||
+        World.Find<ChaserComponent>().IsValid()) {
         return;
     }
     const world::EntityId Start = World.Find<ChaserStartComponent>();
@@ -106,7 +111,7 @@ void SpawnChaser(SpawnChaserWorld& World) {
     );
     // The reveal's "Chaser" track moves the body spawned just now, so the marker's player is bound to it here.
     world::SequencePlayerComponent* Reveal = World.TryGet<world::SequencePlayerComponent>(Start);
-    const bool Reveals = Reveal != nullptr;
+    const bool Reveals = FirstKeyTaken && Reveal != nullptr;
     if (Reveals) {
         Reveal->Bindings.insert_or_assign("Chaser"_id, Body);
     }

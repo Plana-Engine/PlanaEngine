@@ -183,6 +183,14 @@ TEST_CASE("MaterialCooker rejects unknown keys, bad paths, and circular parent c
         CHECK(Result.error().Message.find(".slang") != std::string::npos);
     }
 
+    SECTION("custom_shader extension in capitals, which no shader lookup would find") {
+        const std::filesystem::path File = Temporary.Path / "loud_shader.material.json";
+        WriteTextFile(File, R"({"custom_shader": "game://shaders/Neon.SLANG"})");
+        const auto Result = cooker::CookMaterialFile(platform::PathToUtf8(File), platform::PathToUtf8(CookedDirectory));
+        REQUIRE_FALSE(Result);
+        CHECK(Result.error().Message.find(".slang") != std::string::npos);
+    }
+
     SECTION("circular parent reference") {
         const std::filesystem::path PathA = Temporary.Path / "a.material.json";
         const std::filesystem::path PathB = Temporary.Path / "b.material.json";

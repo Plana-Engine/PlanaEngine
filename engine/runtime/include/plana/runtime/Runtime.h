@@ -24,6 +24,7 @@
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/runtime/SequenceFormat.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -50,6 +51,7 @@ struct GlobalTransformComponent;
 struct TransformComponent;
 struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
+struct TuningSlot;
 }  // namespace plana::world
 
 namespace plana::physics {
@@ -234,6 +236,31 @@ struct RecordedPlay {
     f64 LengthSec = 0.0;
     std::vector<InputActionSpan> Inputs;
     std::vector<RecordedChange> Changes;
+};
+
+// A cutscene shown while editing: Player's sequence at TimeSec, over a world where nothing else moves.
+struct SequencePreview {
+    core::Uuid Player;
+    f64 TimeSec = 0.0;
+    bool Playing = false;
+};
+
+struct SequenceTrackSpan {
+    f64 StartSec = 0.0;
+    f64 EndSec = 0.0;
+    std::string Label;
+};
+
+// Spans: one per shot (from cut to cut) for the camera, otherwise the clip or the sound.
+struct SequenceTrackInfo {
+    core::StringId Name;
+    SequenceTrackType Type = SequenceTrackType::Animation;
+    std::vector<SequenceTrackSpan> Spans;
+};
+
+struct SequenceInfo {
+    f64 LengthSec = 0.0;
+    std::vector<SequenceTrackInfo> Tracks;
 };
 
 struct SystemTimingInfo {
@@ -484,7 +511,19 @@ public:
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
     [[nodiscard]] bool HasPlayStarted() const noexcept;
+    // Ends a play or a sequence preview.
     [[nodiscard]] core::Result<core::Json> StopPlay();
+    // Only while editing. It lasts until StopPlay, a loaded scene, or the first tick of a play: the world is then
+    // loaded again without what the preview moved. Without a TimeSec it goes on or pauses where it is; a jump puts
+    // hair and cloth back to rest.
+    [[nodiscard]] core::Result<void> PreviewSequence(
+        const core::Uuid& Player,
+        std::optional<f64> TimeSec,
+        bool Playing
+    );
+    [[nodiscard]] std::optional<SequencePreview> GetSequencePreview() const;
+    // Empty when Player plays no sequence that loaded. The length grows until its clips and sounds are loaded.
+    [[nodiscard]] std::optional<SequenceInfo> DescribeSequence(world::EntityId Player) const;
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
@@ -522,6 +561,8 @@ private:
     );
     [[nodiscard]] core::Json InspectSelf() const;
     [[nodiscard]] core::Result<void> PrepareWorld();
+    // Takes over what a tuning's file now holds and keeps the values that were not saved to it.
+    [[nodiscard]] core::Result<void> ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson);
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
     [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const world::SceneEditSet& InstanceEdits);
@@ -569,11 +610,15 @@ private:
         render::RenderScene Shown,
         CaptureUi Ui
     );
+    [[nodiscard]] u32 GetTicksThisFrame(u32 ClockTicks) const noexcept;
     [[nodiscard]] core::Result<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
         const FrameClock& Clock,
         StageTimes& Stages
     );
+    void EndPreviewBeforePlay();
+    void StopPreviewAtEnd(f64 StepSec);
+    void FinishPreviewSeek();
     [[nodiscard]] core::Result<void> RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
     [[nodiscard]] core::Result<f64> RunFixedTick(
         FrameContext& Context,
@@ -631,6 +676,7 @@ private:
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    void RecordFrameImage();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
@@ -638,6 +684,7 @@ private:
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     [[nodiscard]] core::Json BuildTickStatsJson() const;
     [[nodiscard]] core::Json BuildGpuTimingsJson() const;
+    [[nodiscard]] core::Json BuildMemoryJson() const;
     [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
     [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
@@ -650,6 +697,7 @@ private:
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
+    [[nodiscard]] std::optional<render::CameraData> FindDrawnCamera() const;
     [[nodiscard]] std::optional<platform::PointerState> FindPointer(const platform::InputFrame& Input) const;
 
     [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(
@@ -688,6 +736,9 @@ private:
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void RepeatChange(const RepeatedChange& Change);
+    // Runs Impl::Replay, just set, from its NextTick on.
+    [[nodiscard]] core::Json StartReplayTicks();
+    void RepeatDueChanges();
     void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();
@@ -699,6 +750,7 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
+void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input);
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 // ToWindow scales the UI's pixels to the window's points.
 [[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);

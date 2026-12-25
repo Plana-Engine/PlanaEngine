@@ -5,6 +5,7 @@ import PbrCommon;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
 [[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
 
 static const uint SceneRayMask = RayMaskShadowCaster;

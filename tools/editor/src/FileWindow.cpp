@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "EditorShell.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/editor/SceneHandoff.h"
@@ -59,10 +60,13 @@ core::Result<void> FileWindows::Open(
 ) {
     const auto Started = StartedAtSec.find(Path);
     if (Started != StartedAtSec.end() && NowSec - Started->second < StartingWindowSec) {
-        return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already opening in its own window", Path));
+        return core::Fail(
+            core::ErrorCode::Refused,
+            Shell.Translate("editor.content.opening_already", {{"path", Path}})
+        );
     }
     if (const auto Free = MarkAsOpen(Engine, Path); !Free && Free.error().Code == core::ErrorCode::Refused) {
-        return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already open in another window", Path));
+        return core::Fail(core::ErrorCode::Refused, Shell.Translate("editor.content.open_already", {{"path", Path}}));
     }
     if (core::Result<void> Launched =
             platform::LaunchProcess(BuildFileWindowLaunch(Engine.GetConfig(), Path, ExecutablePath));

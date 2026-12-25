@@ -62,6 +62,7 @@ struct EditorChatResource {
     bool ShowMode = false;
     std::string Status = "editor.chat.not_connected";
     std::string StatusStyle = "editor_question";
+    std::string StatusIconStyle = "editor_icon_muted";
     std::string Button = "editor.chat.connect";
     std::string ButtonTip = "editor.chat.connect_tip";
     bool ShowButton = true;
@@ -125,7 +126,8 @@ public:
         bool ConnectAtStart,
         std::shared_ptr<agent::AiAgentInstaller> AiAgents,
         runtime::GameLibrary* GameLibrary,
-        std::optional<u32> CrashedProcess
+        std::optional<u32> CrashedProcess,
+        EditorShell& InShell
     );
     ~AiChatPanel();
 
@@ -133,10 +135,10 @@ public:
     AiChatPanel& operator=(const AiChatPanel&) = delete;
 
     [[nodiscard]] bool IsConnected() const noexcept;
-    // Talks to the agent and writes the page's toolbar and rows into Shell; Shown: its tab is selected.
-    void Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell);
+    // Talks to the agent and writes the page's toolbar and rows into the shell; Shown: its tab is selected.
+    void Update(bool Shown, const AiChatContextInfo& Info);
     // The page's buttons, answer buttons, opened details and the field's Enter.
-    void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info, EditorShell& Shell);
+    void RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info);
     // New game code is built and waits for SwapGameCode, which the Editor calls between frames.
     [[nodiscard]] bool IsSwapReady() const noexcept {
         return SwapBuild.has_value();
@@ -163,7 +165,7 @@ private:
     [[nodiscard]] bool IsDownloading() const noexcept {
         return DownloadNote.has_value();
     }
-    void StopDownload(std::string_view Why);
+    void StopDownload();
     void UpdateDownload();
     void ShowDownloadProgress(std::size_t Note);
     void UpdateSessionClaim();
@@ -185,7 +187,7 @@ private:
     };
     [[nodiscard]] std::vector<ChatRow> ListRows() const;
     [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
-    [[nodiscard]] static EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Open);
+    [[nodiscard]] EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Open) const;
     void UpdateRows(EditorChatResource& State);
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuild();
@@ -218,6 +220,7 @@ private:
     [[nodiscard]] std::string DescribeUndo(const UndoTurn& Turn) const;
 
     agent::EditorCommandRegistry& Commands;
+    EditorShell& Shell;
     runtime::Runtime* RuntimePtr = nullptr;
     std::filesystem::path StateDirectory;
     std::optional<platform::ExclusiveFileLock> StateLock;
@@ -260,6 +263,7 @@ private:
     std::vector<ChatRow> ShownRows;
     bool RowToggled = false;
     std::optional<u64> ShownEntriesRevision;
+    std::string ShownLanguage;
 };
 
 }  // namespace plana::editor

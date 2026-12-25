@@ -21,11 +21,12 @@ struct InteractionTarget {
     world::EntityId Entity;
     const InteractableComponent& Settings;
     const world::GlobalTransformComponent& Transform;
-    // Null when the target has no enabled collider: its position then stands for its whole shape.
+    const physics::PhysicsWorld& Physics;
     const physics::ColliderComponent* Collider = nullptr;
 
     [[nodiscard]] core::WorldPosition64 CenterPoint() const noexcept;
-    [[nodiscard]] core::WorldPosition64 ClosestPointTo(const core::WorldPosition64& From) const noexcept;
+    // Of its physics body; its position stands for the whole target while it has none.
+    [[nodiscard]] core::WorldPosition64 ClosestPointTo(const core::WorldPosition64& From) const;
 };
 
 template <typename WorldView>
@@ -40,13 +41,14 @@ template <typename WorldView>
         .Entity = Entity,
         .Settings = *Settings,
         .Transform = *Transform,
+        .Physics = World.template GetResource<physics::PhysicsWorld>(),
         .Collider = Collider != nullptr && Collider->Enabled ? Collider : nullptr,
     };
 }
 
 [[nodiscard]] f64 AllowedReachM(const InteractorBody& Interactor, const InteractableComponent& Interactable) noexcept;
 
-[[nodiscard]] f64 DistanceToTargetM(const InteractorBody& Interactor, const InteractionTarget& Target) noexcept;
+[[nodiscard]] f64 DistanceToTargetM(const InteractorBody& Interactor, const InteractionTarget& Target);
 
 [[nodiscard]] bool HasLineOfSight(
     const physics::PhysicsWorld& Physics,

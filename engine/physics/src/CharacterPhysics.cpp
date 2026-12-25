@@ -176,7 +176,10 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         )
             .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Describe("Velocity of the ground that carries it, a lift or a moving platform")
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Describe("Speed over the ground it stands on")
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
@@ -380,14 +383,17 @@ void SetTuning(
 [[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Record,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId,
     bool Collides
 ) {
     const CharacterControllerComponent& Character = Record.ActiveTuning;
     const JPH::RefConst<JPH::Shape> Shape = Record.AppliedCrouchShape ? Record.CrouchingShape : Record.StandingShape;
     JPH::CharacterVirtualSettings Settings;
-    Settings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+    Settings.mID = Id;
     Settings.mShape = Shape;
     Settings.mInnerBodyShape = Collides ? Shape : Sim.EmptyCharacterShape;
+    Settings.mInnerBodyIDOverride = InnerBodyId;
     Settings.mInnerBodyLayer = EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
     Settings.mMass = Character.CharacterMassKg;
     Settings.mMaxStrength = Character.MaxPushStrengthN;
@@ -431,6 +437,26 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
     };
 }
 
+}  // namespace
+
+bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+) {
+    auto Record = std::make_unique<TrackedCharacterRecord>(Saved);
+    Record->Character = MakeJoltCharacter(Sim, *Record, Id, InnerBodyId, true);
+    if (Record->Character->GetInnerBodyID() != InnerBodyId) {
+        return false;
+    }
+    TrackInnerBody(Sim, *Record);
+    Sim.CharactersByEntity.insert_or_assign(Saved.Entity, std::move(Record));
+    return true;
+}
+
+namespace {
+
 void StartTrackingCharacter(
     JoltSimulationState& Sim,
     world::EntityId Entity,
@@ -446,7 +472,8 @@ void StartTrackingCharacter(
     Record->LastPosition = Transform.Position;
     Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
     Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-    Record->Character = MakeJoltCharacter(Sim, *Record, Collides);
+    Record->Character =
+        MakeJoltCharacter(Sim, *Record, JPH::CharacterID(Sim.NextCharacterId++), JPH::BodyID{}, Collides);
     if (Collides) {
         Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
     }
@@ -554,11 +581,15 @@ void ParkCharacter(
     CharacterControllerRuntimeComponent& CharacterRun,
     SnapVelocity Velocity
 ) {
-    CharacterRun.HorizontalSpeedMps = 0.0f;
-    CharacterRun.IsGrounded = false;
-    if (Velocity == SnapVelocity::Clear) {
-        CharacterRun.VelocityMps = core::Vec3{0.0f};
-    }
+    // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
+    CharacterRun = CharacterControllerRuntimeComponent{
+        .State = CharacterRun.State,
+        .VelocityMps = Velocity == SnapVelocity::Clear ? core::Vec3{0.0f} : CharacterRun.VelocityMps,
+        .GroundTravelM = CharacterRun.GroundTravelM,
+        .StateTimerSec = CharacterRun.StateTimerSec,
+        .RecoveryDurationSec = CharacterRun.RecoveryDurationSec,
+        .UsingCrouchShape = CharacterRun.UsingCrouchShape,
+    };
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
 }
@@ -783,16 +814,21 @@ void StoreCharacterStepResults(
     f32 DeltaSec
 ) {
     const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    // Also while the ground drops away faster than the character falls: it still sticks to that ground.
+    const bool TouchesGround = Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+    CharacterRun.GroundVelocityMps =
+        TouchesGround && !DidJump ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f};
+    CharacterRun.GroundTravelM += core::DVec3{CharacterRun.GroundVelocityMps} * static_cast<f64>(DeltaSec);
     constexpr f32 BlockedHalfLifeSec = 0.05f;
     core::Vec3 BlockedMps = RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
     BlockedMps.y = 0.0f;
     CharacterRun.BlockedVelocityMps =
         glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / BlockedHalfLifeSec));
     CharacterRun.VelocityMps = RequestedVelocity - CharacterRun.BlockedVelocityMps;
-    CharacterRun.HorizontalSpeedMps = std::min(
-        glm::length(core::Vec2{RequestedVelocity.x, RequestedVelocity.z}),
-        glm::length(core::Vec2{CharacterRun.VelocityMps.x, CharacterRun.VelocityMps.z})
-    );
+    const core::Vec3 RequestedMove = RequestedVelocity - CharacterRun.GroundVelocityMps;
+    const core::Vec3 Move = CharacterRun.MoveVelocityMps();
+    CharacterRun.HorizontalSpeedMps =
+        std::min(std::hypot(RequestedMove.x, RequestedMove.z), std::hypot(Move.x, Move.z));
     CharacterRun.IsGrounded = Support.has_value();
     CharacterRun.GroundSurface = Support.value_or(CharacterSupport{}).Surface;
 

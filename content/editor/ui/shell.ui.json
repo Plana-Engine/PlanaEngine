@@ -96,120 +96,6 @@
       }
     },
     {
-      "name": "menu_load_scene",
-      "components": {
-        "Menu": {},
-        "Button": {
-          "style": "editor_menu_item"
-        },
-        "ChildOf": {
-          "parent": "menu_file_popup"
-        },
-        "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [3, 3, 3, 3],
-          "flex_direction": "Row",
-          "height": "24px",
-          "margin_left": "4px",
-          "margin_right": "4px",
-          "padding_left": "6px",
-          "padding_right": "12px"
-        },
-        "Panel": {
-          "style": "row"
-        }
-      }
-    },
-    {
-      "name": "menu_load_scene_spacer",
-      "components": {
-        "ChildOf": {
-          "parent": "menu_load_scene"
-        },
-        "Node": {
-          "width": "18px"
-        }
-      }
-    },
-    {
-      "name": "menu_load_scene_label",
-      "components": {
-        "ChildOf": {
-          "parent": "menu_load_scene"
-        },
-        "Node": {
-          "flex_grow_factor": 1,
-          "margin_right": "24px"
-        },
-        "Text": {
-          "key": "editor.menu.load_scene"
-        }
-      }
-    },
-    {
-      "name": "menu_load_scene_arrow",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "menu_load_scene"
-        },
-        "Text": {
-          "key": "editor.submenu",
-          "style": "editor_muted"
-        }
-      }
-    },
-    {
-      "name": "menu_load_scene_popup",
-      "components": {
-        "Popup": {},
-        "ChildOf": {
-          "parent": "menu_load_scene"
-        },
-        "GlobalZIndex": {
-          "value": 12
-        },
-        "Node": {
-          "border_bottom_pixels": 1,
-          "border_left_pixels": 1,
-          "border_radius_pixels": [5, 5, 5, 5],
-          "border_right_pixels": 1,
-          "border_top_pixels": 1,
-          "flex_direction": "Column",
-          "left": "100%",
-          "min_width": "220px",
-          "padding_bottom": "4px",
-          "padding_top": "4px",
-          "position_type": "Absolute",
-          "top": "0px"
-        },
-        "Panel": {
-          "style": "editor_popup"
-        }
-      }
-    },
-    {
-      "name": "load_scene_rows",
-      "components": {
-        "ChildOf": {
-          "parent": "menu_load_scene_popup"
-        },
-        "Node": {
-          "flex_direction": "Column",
-          "max_height": "420px",
-          "overflow_x": "Clip",
-          "overflow_y": "Scroll"
-        },
-        "ScrollPosition": {
-          "bar": "editor_scroll_bar"
-        },
-        "UiList": {
-          "from": "EditorShell.load_scene_menu",
-          "template": "engine://editor/ui/menu_rows/load_scene.ui.json"
-        }
-      }
-    },
-    {
       "name": "file_rows",
       "components": {
         "ChildOf": {
@@ -3761,14 +3647,47 @@
       }
     },
     {
-      "name": "status_ai",
+      "name": "status_ai_icon_box",
       "components": {
         "ChildOf": {
           "parent": "status_bar"
         },
         "Node": {
           "flex_shrink_factor": 0,
-          "margin_left": "8px"
+          "margin_left": "16px",
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_ai_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "status_ai_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.ai_chat",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorChat.status_icon_style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_ai",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
         },
         "Text": {
           "key": "editor.chat.not_connected",
@@ -3786,6 +3705,74 @@
             {
               "from": "EditorChat.status_style",
               "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_git_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_left": "16px",
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "status_git_icon",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "status_git_icon_box"
+        },
+        "Text": {
+          "key": "editor.icon.branch",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.git_icon_style",
+              "to": "Text.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_git",
+      "components": {
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.git.not_connected",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.git_status",
+              "to": "Text.key"
+            },
+            {
+              "from": "EditorShell.git_status_style",
+              "to": "Text.style"
+            },
+            {
+              "from": "EditorShell.git_checkout",
+              "to": "Text.args.text"
             }
           ]
         }

@@ -24,6 +24,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ShaderCooking.h"
@@ -307,6 +308,7 @@ enum class ExitCode : i32 {
 
 #if defined(PLANA_BUILD_EDITOR)
 [[nodiscard]] editor::EditorConfig MakeEditorConfig(
+    const runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     bool HasRpcCommands,
     runtime::GameLibrary* Library,
@@ -322,6 +324,7 @@ enum class ExitCode : i32 {
     Config.GameLibrary = Library;
     Config.AiChatStateDirectory = Options.AiChatDirectory;
     Config.PreferencesFile = editor::GetDefaultPreferencesFile();
+    Config.OsLanguages = EngineRuntime.GetPlatform().GetPreferredLanguages();
     Config.AgentPort = AgentPort;
     return Config;
 }
@@ -354,7 +357,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(Commands, MakeEditorConfig(Options, !RpcCommands.empty(), Library, AgentPort))) {
+        if (!Editor->Initialize(
+                Commands,
+                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
+            )) {
             return ExitCode::RuntimeFailed;
         }
     }
@@ -417,8 +423,15 @@ enum class ExitCode : i32 {
     return Exit;
 }
 
-[[nodiscard]] ExitCode CookShaders(const std::string& Directory) {
-    const core::Result<u32> Cooked = render::CookShaders(Directory);
+[[nodiscard]] ExitCode CookShaders(const launch::LaunchOptions& Options) {
+    platform::VirtualFileSystem Files;
+    Files.Initialize(
+        platform::VfsConfig{
+            .CustomContentRoot = Options.ContentRootDirectory,
+            .GameContentRoot = Options.GameContentRootDirectory,
+        }
+    );
+    const core::Result<u32> Cooked = render::CookShaders(Options.ShaderCookDirectory, Files);
     if (!Cooked) {
         PLANA_LOG_ERROR("--cook-shaders: {}", Cooked.error().Message);
         return ExitCode::RuntimeFailed;
@@ -446,7 +459,7 @@ i32 RunCli(
     }
     launch::ApplyLogLevels(*Options);
     const ExitCode Exit = Options->ShaderCookDirectory.empty() ? RunEngine(*Options, GameModule, Project, Library)
-                                                               : CookShaders(Options->ShaderCookDirectory);
+                                                               : CookShaders(*Options);
     return static_cast<i32>(Exit);
 }
 

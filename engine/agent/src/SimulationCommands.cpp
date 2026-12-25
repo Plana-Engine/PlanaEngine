@@ -15,10 +15,12 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputPrompt.h"
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -81,6 +83,7 @@ struct SimInputFrameParams {
     std::vector<std::string> Actions;
     std::unordered_map<core::StringId, f32, core::StringIdHasher> Axes;
     std::vector<SimGamepadParams> Gamepads;
+    std::string TypedText;
     u32 Repeat = 1;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -99,6 +102,10 @@ struct SimInputFrameParams {
                 .Describe("Input axis name -> value")
                 .Field("Gamepads", &SimInputFrameParams::Gamepads)
                 .Describe("Each local player's gamepad, player 0 first; keys, actions and axes above are player 0's")
+                .Field("TypedText", &SimInputFrameParams::TypedText)
+                .Describe(
+                    "Text a person types into the game's text field that was clicked before; keys edit it, e.g. Enter"
+                )
                 .Field("Repeat", &SimInputFrameParams::Repeat)
                 .Range(1.0, 10000.0)
                 .Build();
@@ -238,6 +245,24 @@ struct SimStopParams {
     return {};
 }
 
+struct SequencePreviewParams {
+    std::string Uuid;
+    f64 TimeSec = 0.0;
+    bool Playing = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SequencePreviewParams>()
+                                                           .Field("Uuid", &SequencePreviewParams::Uuid)
+                                                           .Required()
+                                                           .Describe("Entity with the SequencePlayer")
+                                                           .Field("TimeSec", &SequencePreviewParams::TimeSec)
+                                                           .Range(0.0, 86400.0)
+                                                           .Field("Playing", &SequencePreviewParams::Playing)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 [[nodiscard]] core::Result<platform::InputFrame> MakeInputFrame(
     const SimInputFrameParams& Input,
     const runtime::Runtime& Engine,
@@ -254,6 +279,7 @@ struct SimStopParams {
     if (core::Result<void> Held = HoldKeys(Input.Keys, "inputs.keys", Frame.KeysDown); !Held) {
         return core::Fail(std::move(Held).error());
     }
+    Frame.Text.Typed = Input.TypedText;
     for (const std::string& ActionName : Input.Actions) {
         const core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
             Bindings,
@@ -280,6 +306,20 @@ struct SimStopParams {
     return Frame;
 }
 
+// A key edits text once when it goes down, like the first press of a real key.
+void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFrame& Frame) {
+    using platform::KeyCode;
+    for (const KeyCode Key : core::EnumValues<KeyCode>) {
+        if (Frame.IsKeyDown(Key) && !Previous.IsKeyDown(Key)) {
+            Frame.Text.Presses.push_back({
+                .Key = Key,
+                .Shift = Frame.IsKeyDown(KeyCode::LeftShift) || Frame.IsKeyDown(KeyCode::RightShift),
+                .Control = Frame.IsKeyDown(KeyCode::LeftControl) || Frame.IsKeyDown(KeyCode::RightControl),
+            });
+        }
+    }
+}
+
 [[nodiscard]] core::Result<StagedInputs> StageInputs(
     const std::vector<SimInputFrameParams>& Inputs,
     const runtime::Runtime& Engine
@@ -297,33 +337,37 @@ struct SimStopParams {
                 "total expanded 'inputs' count exceeds safety cap (100000)"
             );
         }
-        Staged.Frames.insert(Staged.Frames.end(), Input.Repeat, *Frame);
+        if (Input.Repeat == 0u) {
+            continue;
+        }
+        AddTextEditPresses(Staged.Frames.empty() ? platform::InputFrame{} : Staged.Frames.back(), *Frame);
+        Staged.Frames.push_back(*Frame);
+        // Only the first of the repeated frames types.
+        Frame->Text = {};
+        Staged.Frames.insert(Staged.Frames.end(), Input.Repeat - 1u, *Frame);
     }
     return Staged;
 }
 
-// The frames that ran. While paused, a frame runs a requested tick only when its time has come, so more frames than
-// ticks may be needed.
-[[nodiscard]] core::Result<u64> StepSimulation(runtime::Runtime& Engine, u64 Frames) {
-    const bool Paused = Engine.IsSimulationPaused();
-    if (Paused) {
-        Engine.RequestSimulationStep(static_cast<u32>(Frames));
-    }
-    const u64 MaxFrames = Paused ? Frames + (Frames * 64u) + 64u : Frames;
-    u64 Executed = 0;
-    while (Executed < Frames || (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u)) {
+// Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
+[[nodiscard]] core::Result<u64> StepFramesWithInputs(
+    runtime::Runtime& Engine,
+    u64 Frames,
+    const std::vector<platform::InputFrame>& Inputs
+) {
+    for (u64 Frame = 0; Frame < Frames; ++Frame) {
+        if (Frame < Inputs.size()) {
+            Engine.GetPlatform().InjectInput(Inputs[Frame]);
+        }
         core::Result<runtime::FrameEnd> Ended = Engine.StepFrame();
         if (!Ended) {
-            return core::Fail(
-                std::move(Ended).error().WithContext(std::format("frame {} of {}", Executed + 1u, Frames))
-            );
+            return core::Fail(std::move(Ended).error().WithContext(std::format("frame {} of {}", Frame + 1u, Frames)));
         }
         if (*Ended == runtime::FrameEnd::Quit) {
-            break;
+            return Frame;
         }
-        ++Executed;
     }
-    return Executed;
+    return Frames;
 }
 
 [[nodiscard]] core::Json ValueOrError(core::Result<core::Json> Result) {
@@ -382,12 +426,20 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
     if (!Staged) {
         return core::Fail(std::move(Staged).error());
     }
-    for (const platform::InputFrame& Frame : Staged->Frames) {
-        TargetRuntime.GetPlatform().InjectInput(Frame);
+    if (Staged->Frames.size() > Frames) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'inputs' hold {} frames but 'frames' is {}: ask for at least as many frames as inputs",
+                Staged->Frames.size(),
+                Frames
+            )
+        );
     }
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
-    core::Result<u64> Executed = StepSimulation(TargetRuntime, Frames);
+    TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+    core::Result<u64> Executed = StepFramesWithInputs(TargetRuntime, Frames, Staged->Frames);
     if (!Executed) {
         return core::Fail(std::move(Executed).error());
     }
@@ -450,6 +502,38 @@ core::Result<core::Json> HandleSimStop(EditorCommandRegistry& Commands, const Si
     return Commands.GetRuntime().StopPlay();
 }
 
+core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, const SequencePreviewParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    const core::Uuid Player = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (core::Result<void> Started = TargetRuntime.PreviewSequence(Player, Params.TimeSec, Params.Playing); !Started) {
+        return core::Fail(std::move(Started).error());
+    }
+    const world::World& World = TargetRuntime.GetWorld();
+    const auto IsShown = [&] {
+        const auto* const Run = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByUuid(Player));
+        return Run != nullptr && Run->Started && Run->ClipsReady;
+    };
+    // The next tick takes the jump, and clips may still load after it.
+    constexpr u32 MaxFrames = 600;
+    for (u32 Frame = 0; Frame < MaxFrames && (Frame == 0 || !IsShown()); ++Frame) {
+        if (!TargetRuntime.StepFrame()) {
+            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the sequence loaded");
+        }
+    }
+    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
+    if (!Preview.has_value()) {
+        return core::Fail(core::ErrorCode::Internal, "the scene loaded again, which ended the preview");
+    }
+    const std::optional<runtime::SequenceInfo> Sequence =
+        TargetRuntime.DescribeSequence(World.FindEntityByUuid(Player));
+    return core::Json{
+        {"time_sec", Preview->TimeSec},
+        {"length_sec", Sequence.has_value() ? Sequence->LengthSec : 0.0},
+        {"playing", Preview->Playing},
+        {"clips_ready", IsShown()},
+    };
+}
+
 core::Result<core::Json> HandleSimSetSpeed(EditorCommandRegistry& Commands, const SimSetSpeedParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
     const f64 Previous = TargetRuntime.GetPlaySpeed();
@@ -469,7 +553,8 @@ std::vector<EditorCommand> ListSimulationCommands(const world::World&) {
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames): move_axis, look_delta (mouse), keys (KeyCode names such as "
+            "(repeat=N for N frames; no more in all than frames): move_axis, look_delta (mouse), keys (KeyCode names "
+            "such as "
             "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "
@@ -505,7 +590,15 @@ std::vector<EditorCommand> ListSimulationCommands(const world::World&) {
             "file play started in, with every unsaved scene edit, those made while playing included) and the "
             "simulation pauses, ready for editing. What the game itself changed (movement, spawns, health, "
             "game state) is gone; unsaved edits stay unsaved (scene_save keeps them). stopped is false when "
-            "play had not started"
+            "play had not started. It also ends a sequence_preview"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleSequencePreview>(
+            "sequence_preview",
+            "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity "
+            "uuid's SequencePlayer goes to time_sec and its camera, animation and lights show that moment "
+            "(render_capture to see it); playing true lets it play on from there with its sound. Only while editing "
+            "(sim_stop first). Nothing else in the scene moves, and no save keeps what it moved. Hair and cloth "
+            "start from rest at every jump. sim_stop ends it; so does starting play"
         ),
     };
 }

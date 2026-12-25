@@ -120,14 +120,9 @@ core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
         return F.UnjitteredViewProj;
     }
     const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
-    const core::Vec2 Jitter =
-        (core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)} - 0.5f) * 2.0f / F.ViewSize;
-    core::Mat4 Projection = F.Camera.ComputeProjection();
-    const i32 ShiftColumn = F.Camera.Orthographic ? 3 : 2;
-    Projection[ShiftColumn][0] += Jitter.x;
-    Projection[ShiftColumn][1] += Jitter.y;
-    F.ScreenJitterNdc = -Jitter;
-    return Projection * F.Camera.ComputeCameraRelativeView();
+    F.ScreenJitterNdc =
+        (0.5f - core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)}) * 2.0f / F.ViewSize;
+    return ShiftProjection(F.Camera.ComputeProjection(), F.ScreenJitterNdc) * F.Camera.ComputeCameraRelativeView();
 }
 
 void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const {
@@ -148,6 +143,7 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
     Globals.CameraOrthographic = Camera.Orthographic ? 1u : 0u;
     Globals.CameraOrthographicHalfHeight = Camera.Orthographic ? 0.5f * Camera.OrthographicHeight : 0.0f;
     Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
+    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
 }
 
 void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
@@ -191,7 +187,6 @@ void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGloba
 // The images that other passes of this frame render and the surface shaders read. They stay invalid when the pass
 // does not run.
 void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuSceneGlobals& Globals) const {
-    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
     if (F.RunDepthPrepass) {
         Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
     }
@@ -206,6 +201,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     }
     if (F.RunSunVisibility) {
         Globals.SunVisibilityBindless = Targets.SunVisibility.GetIndexForGpuTable();
+    }
+    if (F.RunGiLookup) {
+        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
     }
     if (F.RunPanelVisibility) {
         Globals.PanelDiffuseBindless = Targets.PanelVisibility[0].GetIndexForGpuTable();
@@ -356,15 +354,14 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     if (!UploadInstances(F)) {
         return false;
     }
-    FillScreenTextureGlobals(F, Globals);
-    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
     F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
-    if (F.RunGiLookup) {
-        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
-    }
+    // Captures draw the scene with the globals made so far: all lighting comes before them, the textures of the main
+    // view after them.
+    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
+    FillScreenTextureGlobals(F, Globals);
     F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
     const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
@@ -413,6 +410,7 @@ void Renderer::ImplState::ReadRayHitGeometry(const FrameState& F, RenderGraph::P
     Builder.ReadBuffer(AssetCache.GetVertexBuffer());
     Builder.ReadBuffer(AssetCache.GetIndexBuffer());
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
     ReadProbeGi(Builder);
 }
 

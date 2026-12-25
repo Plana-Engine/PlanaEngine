@@ -60,7 +60,11 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
 }
 
 void EmitBursts(ParticleEffectInstance& Instance) {
-    for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
+    const u32 Bursts = std::exchange(Instance.PendingBursts, 0u);
+    if (!Instance.Emitting) {
+        return;
+    }
+    for (u32 Burst = 0; Burst < Bursts; ++Burst) {
         for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
             AddSpawn(Instance.States[Index], Instance.Emitters[Index].Spawn.BurstCount);
             Instance.States[Index].NextBurstInSec = Instance.Emitters[Index].Spawn.BurstIntervalSec;

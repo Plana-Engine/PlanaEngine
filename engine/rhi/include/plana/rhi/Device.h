@@ -63,6 +63,7 @@ public:
     [[nodiscard]] bool HasSwapchain() const noexcept;
 
     [[nodiscard]] const DeviceProperties& GetProperties() const noexcept;
+    [[nodiscard]] GpuMemoryStats GetMemoryStats() const;
     [[nodiscard]] ValidationStats GetValidationStats() const;
     void ResetValidationStats();
 

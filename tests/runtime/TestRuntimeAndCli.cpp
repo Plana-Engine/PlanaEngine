@@ -1172,6 +1172,8 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(plana::test::ValueOf(Result["frame_wall_time_ms"]["recent_p99_ms"].AsF64()) >= 40.0);
     REQUIRE(plana::test::ValueOf(Result["slowest_recent_frame"]["wall_ms"].AsF64()) >= 40.0);
     REQUIRE(Result["audio_output"].Contains("underrun_frames"));
+    REQUIRE(plana::test::ValueOf(Result["memory"]["process_mb"].AsF64()) > 1.0);
+    REQUIRE_FALSE(Result["memory"].Contains("gpu_used_mb"));
 
     REQUIRE(EngineRuntime.GetStats().LongFrames == Stats.LongFrames);
 

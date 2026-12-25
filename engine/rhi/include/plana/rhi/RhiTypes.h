@@ -391,6 +391,15 @@ struct RenderingInfo {
     RenderAttachment DepthAttachment{};
 };
 
+// Memory this device's buffers and textures use. Reserved is what the driver gave, in blocks larger than their
+// contents.
+struct GpuMemoryStats {
+    u64 UsedBytes = 0;
+    u64 ReservedBytes = 0;
+    u64 VideoMemoryUsedBytes = 0;
+    u32 AllocationCount = 0;
+};
+
 struct ValidationStats {
     u64 ErrorCount = 0;
     u64 WarningCount = 0;

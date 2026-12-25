@@ -11,7 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "ChangedFields.h"
 #include "PrefabVariant.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -224,7 +226,7 @@ void IndexInstance(
         const core::Json* const Prefab = Components != nullptr ? Components->Find("Prefab") : nullptr;
         const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
         if (Prefab != nullptr && Id.has_value()) {
-            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(Prefab->StringOr("path")), Index);
+            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(core::PathText{Prefab->StringOr("path")}), Index);
         }
     }
     return Index;
@@ -261,6 +263,10 @@ void IndexInstance(
 
 }  // namespace
 
+core::Uuid MakePrefabLocalUuid(const core::Uuid& EntityUuid) {
+    return core::Uuid::FromName(std::format("prefab-local:{}", EntityUuid.ToString()));
+}
+
 core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root) {
     if (!Source.IsAlive(Root)) {
         return core::Fail(core::ErrorCode::NotFound, "the entity to save as a prefab does not exist");
@@ -279,7 +285,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
                 )
             );
         }
-        Renamed.emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
+        Renamed.emplace(Id.ToString(), MakePrefabLocalUuid(Id).ToString());
     }
 
     core::Json Entries = core::Json::MakeArray();
@@ -323,6 +329,39 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
         Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
     return Prefab;
+}
+
+std::vector<EntityFields> FindMovedLinks(const World& Source, const std::map<core::Uuid, core::Uuid>& Moved) {
+    std::vector<EntityFields> Linking;
+    for (const EntityId Entity : Source.GetAliveEntitiesSorted()) {
+        if (Moved.contains(Source.GetUuid(Entity))) {
+            continue;
+        }
+        const core::Json Whole = Source.SerializeEntity(Entity, core::FieldFilter::Editable);
+        const core::Json* const Before = Whole.Find("components");
+        if (Before == nullptr) {
+            continue;
+        }
+        core::Json After = *Before;
+        ForEachEntityLink(Source, After, [&Moved](std::string_view, std::string_view, core::Json& Slot) {
+            const std::string* const Text = Slot.AsString();
+            const std::optional<core::Uuid> Id = Text != nullptr ? core::Uuid::Parse(*Text) : std::nullopt;
+            if (const auto Found = Id.has_value() ? Moved.find(*Id) : Moved.end(); Found != Moved.end()) {
+                Slot = Found->second.ToString();
+            }
+        });
+        core::Json Changed = core::Json::MakeObject();
+        for (const auto& [Component, Fields] : After.Members()) {
+            core::Json ChangedFields = FindChangedFields(Source, Component, (*Before)[Component], Fields);
+            if (!ChangedFields.IsEmpty()) {
+                Changed[Component] = std::move(ChangedFields);
+            }
+        }
+        if (!Changed.IsEmpty()) {
+            Linking.push_back({.Entity = Entity, .Components = std::move(Changed)});
+        }
+    }
+    return Linking;
 }
 
 std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, EntityId Entity) {
@@ -443,7 +482,8 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
                 std::format("prefab instance edits cannot be saved: '{}' is not a JSON object", Path)
             );
         }
-        core::Result<core::Json> Whole = ReadWholePrefabJson(Source, Vfs, core::PrefabPath(Path), *ParsedFile);
+        core::Result<core::Json> Whole =
+            ReadWholePrefabJson(Source, Vfs, core::PrefabPath(core::PathText{Path}), *ParsedFile);
         if (!Whole) {
             return core::Fail(std::move(Whole).error().WithContext(Path));
         }
@@ -477,7 +517,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             }
             EraseEntities(*Whole, std::move(Deleted));
         }
-        const core::PrefabPath Prefab(Path);
+        const core::PrefabPath Prefab(core::PathText{Path});
         core::Result<core::Json> File = MakePrefabFileJson(Source, Vfs, Prefab, *std::move(Whole));
         if (!File) {
             return core::Fail(std::move(File).error().WithContext(Path));

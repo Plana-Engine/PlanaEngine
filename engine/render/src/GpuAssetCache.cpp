@@ -189,10 +189,11 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
         ProceduralVertices[Index].Uv0 = {Source.Uv.x, Source.Uv.y};
     }
 
+    const std::vector<u32> ReversedIndices = ReverseTriangles(Atlas.Indices);
     ArenaRange VertexRange;
-    ArenaRange IndexRange;
     if (!VertexArena.Upload(*Device, std::as_bytes(std::span(ProceduralVertices)), VertexRange) ||
-        !IndexArena.Upload(*Device, std::as_bytes(std::span(Atlas.Indices)), IndexRange)) {
+        !IndexArena.Upload(*Device, std::as_bytes(std::span(Atlas.Indices)), ProceduralIndices) ||
+        !IndexArena.Upload(*Device, std::as_bytes(std::span(ReversedIndices)), ReversedProceduralIndices)) {
         return false;
     }
 
@@ -200,7 +201,7 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
     for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
         const MeshSlice& Slice = Atlas.Slices[KindIndex];
         GpuSubmeshDrawSlice ProceduralSlice{
-            .FirstIndex = IndexRange.Offset + Slice.FirstIndex,
+            .FirstIndex = ProceduralIndices.Offset + Slice.FirstIndex,
             .IndexCount = Slice.IndexCount,
             .BaseVertex = static_cast<i32>(VertexRange.Offset) + Slice.VertexOffset,
             .ExtraVertexBase = 0,
@@ -298,9 +299,16 @@ void GpuAssetCache::BeginFrameUploads() {
     Impl->FreeRetiredArenaRanges();
 }
 
-GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept {
+GpuSubmeshDrawSlice GpuAssetCache::GetProceduralSlice(
+    RenderMeshKind Kind,
+    bool UseCheckerboard,
+    MeshWinding Winding
+) const noexcept {
     const auto Index = static_cast<usize>(Kind);
     GpuSubmeshDrawSlice Slice = Impl->ProceduralSlices[Index < RenderMeshKindCount ? Index : 0u];
+    if (Winding == MeshWinding::Reversed) {
+        MoveIndices(Slice, Impl->ProceduralIndices, Impl->ReversedProceduralIndices);
+    }
     Slice.MaterialIndex = UseCheckerboard ? Impl->CheckerMaterialIndex : Impl->SolidMaterialIndex;
     return Slice;
 }

@@ -469,6 +469,13 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
+// Makes the Jolt character of a record a snapshot saved, with the ids it had.
+[[nodiscard]] bool MakeTrackedCharacterAgain(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Saved,
+    JPH::CharacterID Id,
+    JPH::BodyID InnerBodyId
+);
 using CharacterSourceWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,

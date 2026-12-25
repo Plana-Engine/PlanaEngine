@@ -24,7 +24,7 @@ ROADMAP과 관련된 항목은 7장에 모았습니다.
    Plana의 플레이어 캐릭터가 이 클래스를 씁니다.
    [출처][코드]
 3. **Jolt 결정성 조건은 "같은 바이너리 + 같은 순서의 API 호출"입니다.**
-   Plana의 Jolt 빌드는 `CROSS_PLATFORM_DETERMINISTIC=OFF`라 같은 실행 파일 안의 리와인드에는 충분하고, 서로 다른 플랫폼 간 멀티플레이에는 이 옵션(약 8% 느려짐)이 필요합니다.
+   Plana의 Jolt 빌드는 `CROSS_PLATFORM_DETERMINISTIC=ON`이라 Jolt 계산은 CPU 제조사와 컴파일러가 달라도 같습니다.
    [출처][코드]
 4. **ECS 스냅샷은 "컴포넌트 풀 통째 복사 + 엔티티 할당기 복사"가 가장 단순하고 빠릅니다.**
    Plana는 `EntityId`(세대 포함)와 `Uuid`를 함께 저장하므로, 할당기(`Slots`/`FreeIndices`)까지 복사하면 Bevy GGRS가 쓰는 엔티티 재매핑이 필요 없습니다.
@@ -42,7 +42,7 @@ ROADMAP과 관련된 항목은 7장에 모았습니다.
 
 | 항목 | 현재 | 리와인드에 주는 의미 |
 |---|---|---|
-| Jolt 버전·빌드 | 5.7.0, `DOUBLE_PRECISION=ON`, `CROSS_PLATFORM_DETERMINISTIC=OFF` (`cmake/vcpkg-overlays/ports/joltphysics`) | 같은 바이너리 안 결정성은 충족. 크로스 플랫폼은 미충족 |
+| Jolt 버전·빌드 | 5.7.0, `DOUBLE_PRECISION=ON`, `CROSS_PLATFORM_DETERMINISTIC=ON` (`cmake/vcpkg-overlays/ports/joltphysics`) | Jolt 계산은 CPU·컴파일러가 달라도 같음. 엔진 쪽 부동소수점 계산은 같은 바이너리 안에서만 보장 |
 | Jolt 객체 | 일반 바디, `VehicleConstraint`(차량), `CharacterVirtual`(캐릭터), `Ragdoll` (`PhysicsWorldInternal.h`) | 앞의 둘과 래그돌은 `PhysicsSystem` 안에 있어 `SaveState`에 포함, `CharacterVirtual`은 별도 |
 | 바디 생성 | `BodyInterface::CreateAndAddBody` (ID는 Jolt가 할당). 생성·제거는 `EntityId` 정렬 순서로 실행 | 순서는 결정적이지만, 되감은 뒤 다시 만들면 BodyID가 달라질 수 있음 |
 | 접촉 이벤트 | 리스너가 여러 스레드에서 받은 이벤트를 `DrainSortedEvents()`로 정렬 | Jolt 문서의 "리스너 호출 순서는 비결정적" 주의사항을 이미 처리 |
@@ -99,7 +99,7 @@ Jolt 아키텍처 문서 "Rolling Back a Simulation" 절의 요지:
 
 Jolt 문서 "Deterministic Simulation":
 - 시뮬레이션은 (1) 상태를 바꾸는 API를 **정확히 같은 순서로** 호출하고, (2) **같은 바이너리 코드**를 쓰면 결정적입니다.
-  같은 Windows 빌드라면 AMD·Intel 차이는 상관없습니다.
+  Jolt 문서는 같은 Windows 빌드라면 AMD·Intel 차이가 상관없다고 하지만, 옵션을 끄면 접촉 마찰이 쓰는 `rsqrtss` 명령의 결과가 제조사마다 다릅니다.
 - `CROSS_PLATFORM_DETERMINISTIC`을 켜면 약 8% 느려지는 대신 컴파일러·구성(Debug/Release)·OS·아키텍처와 무관하게 같은 결과를 냅니다.
   같은 소스·같은 정의(`JPH_DOUBLE_PRECISION` 등)여야 합니다.
   앱 코드도 `/fp:precise`, FMA 축약 끄기, 표준 `sin`/`cos`·`std::sort`·`std::hash` 대신 Jolt 함수 사용을 권합니다.
@@ -186,7 +186,6 @@ Plana에 맞는 조합 [추론]:
 - 다만 Jolt 바디를 일부만 되감으면 나머지 바디와의 접촉 캐시가 어긋납니다.
   `ShouldRestoreContact`로 접촉 복원을 고를 수 있지만, 일부 되감기의 물리 정확도는 멀티플레이 작업에서 실험으로 판단할 일입니다.
 - 서로 다른 플랫폼의 클라이언트와 서버가 물리 스냅샷을 주고받으려면 `CROSS_PLATFORM_DETERMINISTIC=ON`과 양쪽의 같은 BodyID 할당이 필요합니다(2.2, 2.3).
-  리와인드에는 켤 필요가 없습니다.
 
 ---
 
@@ -279,7 +278,7 @@ ROADMAP의 `GameStepInfo` 재시뮬레이션 플래그 방식을 유지합니다
 4. **동기화 기준값 재설정**: 복원 후 물리 동기화 기준값(`Last*`)을 복원 값으로 맞춰, 불필요한 `ActivateBody`를 막음.
 5. **Sync Test형 CI**: 월드 해시 테스트를 "매 틱 N틱 되감아 재실행"으로 강화하고, Jolt 검증 모드(`SetValidating`)로 어긋난 바이트를 보고.
 6. **리소스 명시 등록**: 스냅샷 대상 World 리소스를 등록제로.
-7. **멀티플레이 메모**: 크로스 플랫폼 멀티플레이는 Jolt `CROSS_PLATFORM_DETERMINISTIC=ON`(약 8% 느림)과 앱 쪽 부동소수점 설정(`/fp:precise` 등)이 전제.
+7. **멀티플레이 메모**: 크로스 플랫폼 멀티플레이는 Jolt `CROSS_PLATFORM_DETERMINISTIC=ON`과 앱 쪽 부동소수점 설정(`/fp:precise` 등)이 전제.
 
 ---
 

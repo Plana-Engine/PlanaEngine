@@ -181,6 +181,7 @@ struct PreviousGlobalTransformRuntimeComponent {
     u32 TeleportSerial = 0;
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
+    bool Shown = true;
     std::vector<core::Mat4> SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

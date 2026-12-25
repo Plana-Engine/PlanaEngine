@@ -14,6 +14,7 @@
 #include "plana/audio/SoundCue.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Result.h"
 #include "plana/core/UnknownName.h"
 #include "plana/particles/ParticleEffect.h"
@@ -90,7 +91,7 @@ ContentCheck Runtime::CheckContent() const {
             .Suffix = core::PrefabFileSuffix,
             .Check =
                 [this, &Active](std::string_view Path, const core::Json&) {
-                    const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(Path));
+                    const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(core::PathText{Path}));
                     return Read ? core::Result<void>{} : core::Fail(Read.error());
                 }
         },

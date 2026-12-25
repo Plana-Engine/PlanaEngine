@@ -570,3 +570,21 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
 }
+
+TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
+    MenuWorld Test;
+    core::Json Overlapping = Parse(Menu);
+    core::Json& Entities = Overlapping["entities"];
+    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    const auto Click = [&Test] {
+        return Test.Pointer(core::Vec2{200.0f, 150.0f}, true, false, true).Actions;
+    };
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+
+    std::swap(Entities[0], Entities[2]);
+    REQUIRE(Test.Ui.ReloadScreen("game://ui/menu.ui.json", Overlapping));
+    Test.Update();
+    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
+}

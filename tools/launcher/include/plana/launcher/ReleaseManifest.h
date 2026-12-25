@@ -41,6 +41,9 @@ struct ReleaseProduct {
     std::string DefaultScene;
     // False for the Editor itself, which cannot be played.
     bool IsGame = false;
+    // The packs that only the products naming them need: the user chooses these products one by one. Everybody gets the
+    // packs that no product names.
+    std::vector<std::string> Packs;
 };
 
 // manifest.json of a release, written by scripts/release/build_release.py. installed.json keeps the same format for
@@ -63,5 +66,6 @@ struct ReleaseManifest {
 [[nodiscard]] bool IsOlderVersion(std::string_view Version, std::string_view Than);
 
 [[nodiscard]] const ReleasePack* FindPack(const ReleaseManifest& Manifest, std::string_view Name);
+[[nodiscard]] const ReleaseProduct* FindProduct(const ReleaseManifest& Manifest, std::string_view Name);
 
 }  // namespace plana::launcher

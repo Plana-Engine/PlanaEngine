@@ -37,18 +37,6 @@ struct WindowDescription {
     WindowSafeArea HeadlessSafeArea{};
 };
 
-struct TextEditKeyPress {
-    KeyCode Key = KeyCode::Count;
-    bool Shift = false;
-    bool Control = false;
-};
-
-struct TextInputFrame {
-    std::string Typed;
-    std::string Composition;
-    std::vector<TextEditKeyPress> Presses;
-};
-
 struct TextInputRequest {
     bool On = false;
     core::Vec2 AreaMinPixels{0.0f, 0.0f};

@@ -183,8 +183,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
     void ReadParticleLiveCounts(u32 RingSlot);
     [[nodiscard]] bool LayOutParticleSlots();
-    [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
-    [[nodiscard]] bool EnsureParticleRibbonBuffer();
+    [[nodiscard]] bool EnsureParticleFrameBuffers();
     void BuildParticleEmitters(const CameraData& Camera, u32 RingSlot);
     void BuildParticleSteps(bool Simulate);
     [[nodiscard]] u32 ResolveParticleTexture(const std::string& TexturePath);
@@ -219,6 +218,16 @@ struct Renderer::ImplState {
         GpuSceneGlobals& Globals
     );
 
+    [[nodiscard]] u32 ComputeGiSettleStep(u32 QuietFrames) const;
+
+    void CaptureMostOutdatedProbe(
+        const CameraData& Camera,
+        u32 RingSlot,
+        std::span<const u32> Order,
+        std::span<const u32> SlotOfOrder,
+        const GpuSceneGlobals& Globals
+    );
+
     void PlanReflectionProbeCapture(const CameraData& Camera, u32 SlotIndex, const core::Vec3& Center);
 
     [[nodiscard]] bool UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);
@@ -246,9 +255,10 @@ struct Renderer::ImplState {
         RenderMeshKind Mesh,
         bool Checker,
         const std::string& MaterialPath,
+        MeshWinding Winding,
         bool WaitForAssetLoad
     );
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object);
+    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object, MeshWinding Winding);
     void AppendDeformJob(
         FrameState& F,
         const RenderObject& Object,
@@ -343,6 +353,7 @@ struct Renderer::ImplState {
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
     [[nodiscard]] bool IsProbeGiMemoryNew() const;

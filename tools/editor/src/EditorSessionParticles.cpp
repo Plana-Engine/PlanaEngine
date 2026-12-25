@@ -66,20 +66,23 @@ void EditorSession::ImplState::UpdateEffectRows() {
     State.CanAdd = false;
     State.CanOpenPrefab = false;
     State.Title = std::string(std::string_view(Effect.Path).substr(Effect.Path.find_last_of('/') + 1u));
-    State.Note = Effect.Unsaved ? "Particle effect  ·  not saved yet" : "Particle effect";
-    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Play, "Play from the start");
+    State.Note = Editor.Translate(Effect.Unsaved ? "editor.effect.unsaved_note" : "editor.asset.particle");
+    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Play, Editor.Translate("editor.effect.play"));
     const agent::SceneRecorder& Recorder = Editor.Commands->GetRecorder();
     Shown.AddButton(
         FieldOwnerKind::Particle,
         {},
         FieldButton::Record,
         Recorder.GetPhase() == agent::SceneRecorderPhase::Idle
-            ? std::format("Record {} seconds", EffectRecordingSec)
-            : std::format("Recording... {:.0f}%", Recorder.GetProgress() * 100.0f)
+            ? Editor.Translate("editor.effect.record", {{"seconds", EffectRecordingSec}})
+            : Editor.Translate(
+                  "editor.effect.recording",
+                  {{"percent", std::format("{:.0f}", Recorder.GetProgress() * 100.0f)}}
+              )
     );
-    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, "Add an emitter");
+    Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, Editor.Translate("editor.effect.add_emitter"));
     if (Effect.Unsaved) {
-        Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Reset, "Reset to the file");
+        Shown.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Reset, Editor.Translate("editor.effect.reset"));
     }
     Particles.AddRows(Effect.Root, Effect.SelectedEmitter, Details.GetSections(), Shown);
     Details.ShowRows(std::move(Shown));
@@ -139,7 +142,9 @@ std::vector<DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
             Offer(std::move(Addition));
         }
     }
-    Offer(ParticlePanel::MakeNewEmitter(Effect.Root));
+    ParticlePanel::Addition NewEmitter = ParticlePanel::MakeNewEmitter(Effect.Root);
+    NewEmitter.Label = Editor.Translate("editor.effect.new_emitter");
+    Offer(std::move(NewEmitter));
     return Choices;
 }
 
@@ -155,7 +160,7 @@ std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {
 
 void EditorSession::ImplState::ShowOnlyEmitters(const std::vector<std::string>& Names) {
     if (Names.empty()) {
-        Editor.StatusBanner = "At least one emitter stays shown";
+        Editor.StatusBanner = Editor.Translate("editor.effect.one_emitter");
         return;
     }
     Editor.RunAsPerson("particle_play", {{"path", Effect.Path}, {"only_emitters", Names}});

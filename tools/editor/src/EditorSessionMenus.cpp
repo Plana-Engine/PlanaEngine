@@ -8,22 +8,14 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "GitCheckout.h"
 #include "ViewMenu.h"
 #include "plana/agent/SceneRecorder.h"
+#include "plana/asset/BuiltinPrimitives.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
 
 namespace plana::editor {
-
-namespace {
-
-constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
-constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
-
-[[nodiscard]] bool IsLocalScenePath(std::string_view Path) noexcept {
-    return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
-}
-
-}  // namespace
 
 ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart) {
     return ShellMenuRow{
@@ -38,10 +30,10 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
 std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
     return {
         ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
+            .Item = EditorMenuItem{.Label = "editor.item.load_scene"},
             .Run =
                 [this] {
-                    OpenDialog(EditorDialog::LoadPath);
+                    OpenDialog(EditorDialog::LoadScene);
                 },
         },
         ShellMenuRow{
@@ -53,7 +45,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                             return;
                         }
                         PauseIfEditorStart();
-                        Editor.StatusBanner = "Created new empty scene";
+                        Editor.StatusBanner = Editor.Translate("editor.status.new_scene");
                         Editor.Selection.Clear();
                         Outliner.SelectFirstEntity(true);
                     });
@@ -76,53 +68,6 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
         },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
     };
-}
-
-std::vector<ShellMenuRow> EditorSession::ImplState::ListLoadSceneRows() {
-    std::vector<ShellMenuRow> Rows;
-    const std::string& CurrentPath = Editor.RuntimePtr->GetLoadedScenePath();
-    bool LocalStarted = false;
-    for (const std::string& ScenePath : LoadableScenes) {
-        const bool Local = IsLocalScenePath(ScenePath);
-        Rows.push_back(
-            ShellMenuRow{
-                .Item =
-                    EditorMenuItem{
-                        .Label = "editor.text",
-                        .Text = ScenePath,
-                        .Checked = ScenePath == CurrentPath,
-                        .GroupStart = Local && !LocalStarted,
-                    },
-                .Run = [this, ScenePath] {
-                    PickSceneFromMenu(ScenePath);
-                },
-            }
-        );
-        LocalStarted = LocalStarted || Local;
-    }
-    if (Rows.empty()) {
-        Rows.push_back(ShellMenuRow{.Item = EditorMenuItem{.Label = "editor.item.no_scenes"}, .Run = [] {}});
-    }
-    std::string_view ShownProject;
-    for (const GameProjectScene& Other : OtherProjectScenes) {
-        Rows.push_back(
-            ShellMenuRow{
-                .Item =
-                    EditorMenuItem{
-                        .Label = "editor.text",
-                        .Text = std::format("{}: {}", Other.Project, Other.ScenePath),
-                        .GroupStart = Other.Project != ShownProject,
-                    },
-                .Run = [this, Other] {
-                    HandoffCandidateScene = Other.ScenePath;
-                    HandoffCandidateModule = Other.Project;
-                    OpenDialog(EditorDialog::Handoff);
-                },
-            }
-        );
-        ShownProject = Other.Project;
-    }
-    return Rows;
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
@@ -172,6 +117,13 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
                     OpenForSelected(EditorDialog::MakePrefab);
                 },
         },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.make_prefab_variant"},
+            .Run =
+                [this] {
+                    OpenVariantDialog();
+                },
+        },
         CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
         CommandRow("editor.panel.project_settings", ShortcutCommand::OpenProjectSettings),
     };
@@ -179,66 +131,80 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     struct CreateKind {
+        const char* Icon;
         const char* Label;
-        const char* Name;
-        const char* Component;
-        const char* Mesh;
-        bool GroupStart;
+        std::string_view Name;
+        std::string_view Primitive{};
+        std::string_view Component{};
+        bool GroupStart = false;
     };
-    // Primitives draw with the engine's built-in meshes; lights and the camera start with their defaults.
-    static constexpr std::array<CreateKind, 9> Kinds = {{
-        {.Label = "editor.item.empty_entity", .Name = "Entity", .Component = "", .Mesh = "", .GroupStart = false},
-        {.Label = "editor.item.cube",
+    // Primitives come with their mesh and collider; lights and the camera start with their defaults.
+    static constexpr std::array<CreateKind, 13> Kinds = {{
+        {.Icon = "editor.icon.entity", .Label = "editor.item.empty_entity", .Name = "Entity"},
+        {.Icon = "editor.icon.entity_mesh",
+         .Label = "editor.item.cube",
          .Name = "Cube",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/box",
+         .Primitive = asset::BuiltinBoxMeshPath,
          .GroupStart = true},
-        {.Label = "editor.item.sphere",
+        {.Icon = "editor.icon.sphere",
+         .Label = "editor.item.sphere",
          .Name = "Sphere",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/sphere",
-         .GroupStart = false},
-        {.Label = "editor.item.plane",
+         .Primitive = asset::BuiltinSphereMeshPath},
+        {.Icon = "editor.icon.cylinder",
+         .Label = "editor.item.cylinder",
+         .Name = "Cylinder",
+         .Primitive = asset::BuiltinCylinderMeshPath},
+        {.Icon = "editor.icon.cone",
+         .Label = "editor.item.cone",
+         .Name = "Cone",
+         .Primitive = asset::BuiltinConeMeshPath},
+        {.Icon = "editor.icon.capsule",
+         .Label = "editor.item.capsule",
+         .Name = "Capsule",
+         .Primitive = asset::BuiltinCapsuleMeshPath},
+        {.Icon = "editor.icon.plane",
+         .Label = "editor.item.plane",
          .Name = "Plane",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/plane",
-         .GroupStart = false},
-        {.Label = "editor.item.point_light",
+         .Primitive = asset::BuiltinPlaneMeshPath},
+        {.Icon = "editor.icon.ramp",
+         .Label = "editor.item.ramp",
+         .Name = "Ramp",
+         .Primitive = asset::BuiltinRampMeshPath},
+        {.Icon = "editor.icon.entity_light",
+         .Label = "editor.item.point_light",
          .Name = "Point Light",
          .Component = "PointLight",
-         .Mesh = "",
          .GroupStart = true},
-        {.Label = "editor.item.spot_light",
+        {.Icon = "editor.icon.spot_light",
+         .Label = "editor.item.spot_light",
          .Name = "Spot Light",
-         .Component = "SpotLight",
-         .Mesh = "",
-         .GroupStart = false},
-        {.Label = "editor.item.rect_light",
+         .Component = "SpotLight"},
+        {.Icon = "editor.icon.entity_light",
+         .Label = "editor.item.rect_light",
          .Name = "Rect Light",
-         .Component = "RectLight",
-         .Mesh = "",
-         .GroupStart = false},
-        {.Label = "editor.item.directional_light",
+         .Component = "RectLight"},
+        {.Icon = "editor.icon.entity_sun",
+         .Label = "editor.item.directional_light",
          .Name = "Directional Light",
-         .Component = "DirectionalLight",
-         .Mesh = "",
-         .GroupStart = false},
-        {.Label = "editor.item.camera", .Name = "Camera", .Component = "Camera", .Mesh = "", .GroupStart = true},
+         .Component = "DirectionalLight"},
+        {.Icon = "editor.icon.entity_camera",
+         .Label = "editor.item.camera",
+         .Name = "Camera",
+         .Component = "Camera",
+         .GroupStart = true},
     }};
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(Kinds.size());
     for (const CreateKind& Kind : Kinds) {
         Rows.push_back(
             ShellMenuRow{
-                .Item = EditorMenuItem{.Label = Kind.Label, .GroupStart = Kind.GroupStart},
+                .Item = EditorMenuItem{.Icon = Kind.Icon, .Label = Kind.Label, .GroupStart = Kind.GroupStart},
                 .Run = [this, Kind] {
                     core::Json Components = core::Json::MakeObject();
-                    if (Kind.Mesh[0] != '\0') {
-                        Components[Kind.Component] = core::Json{{"mesh_asset_path", Kind.Mesh}};
-                    } else if (Kind.Component[0] != '\0') {
+                    if (!Kind.Component.empty()) {
                         Components[Kind.Component] = core::Json::MakeObject();
                     }
-                    CreateEntity(Kind.Name, std::move(Components));
+                    CreateEntity(Kind.Name, Kind.Primitive, std::move(Components));
                 },
             }
         );
@@ -276,26 +242,24 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListWindowRows() {
 
 std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
     static constexpr std::array<std::pair<ShellMenu, std::string_view>, static_cast<usize>(ShellMenu::Count)> Names = {{
-        {ShellMenu::File, "File"},
-        {ShellMenu::Edit, "Edit"},
-        {ShellMenu::Create, "Create"},
-        {ShellMenu::View, "View"},
-        {ShellMenu::Visualization, "Visualization Mode"},
-        {ShellMenu::Show, "Show"},
-        {ShellMenu::Window, "Window"},
-        {ShellMenu::Help, "Help"},
-        {ShellMenu::PlayOptions, "Play"},
-        {ShellMenu::Snap, "Snap"},
-        {ShellMenu::LoadScene, "Load Scene"},
+        {ShellMenu::File, "editor.menu.file"},
+        {ShellMenu::Edit, "editor.menu.edit"},
+        {ShellMenu::Create, "editor.menu.create"},
+        {ShellMenu::View, "editor.menu.view"},
+        {ShellMenu::Visualization, "editor.menu.visualization"},
+        {ShellMenu::Show, "editor.menu.show"},
+        {ShellMenu::Window, "editor.menu.window"},
+        {ShellMenu::Help, "editor.menu.help"},
+        {ShellMenu::PlayOptions, "editor.menu.play"},
+        {ShellMenu::Snap, "editor.menu.snap"},
     }};
-    ReadLoadableScenes();
     UpdateMenus(Editor.Shell.GetResource());
     std::vector<DialogChoice> Choices;
     for (const auto& [Menu, Name] : Names) {
         for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
             Choices.push_back(
                 DialogChoice{
-                    .Label = std::format("{}: {}", Name, Editor.Shell.DescribeMenuItem(Row.Item)),
+                    .Label = std::format("{}: {}", Editor.Translate(Name), Editor.Shell.DescribeMenuItem(Row.Item)),
                     .Detail = Row.Item.Keys,
                     .Run = Row.Run,
                 }
@@ -305,14 +269,8 @@ std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
     return Choices;
 }
 
-void EditorSession::ImplState::ReadLoadableScenes() {
-    LoadableScenes = ListLoadableScenes();
-    OtherProjectScenes = ListOtherProjectScenes();
-}
-
 void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::File)] = ListFileRows();
-    ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
     ShellMenus[static_cast<usize>(ShellMenu::Edit)] = ListEditRows();
     ShellMenus[static_cast<usize>(ShellMenu::Create)] = ListCreateRows();
     ShellMenus[static_cast<usize>(ShellMenu::View)] = ListViewRows();
@@ -335,7 +293,6 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
         return Out;
     };
     State.FileMenu = Items(ShellMenu::File);
-    State.LoadSceneMenu = Items(ShellMenu::LoadScene);
     State.EditMenu = Items(ShellMenu::Edit);
     State.CreateMenu = Items(ShellMenu::Create);
     State.ViewMenu = Items(ShellMenu::View);
@@ -347,13 +304,24 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     State.SnapMenu = Items(ShellMenu::Snap);
 }
 
+void EditorSession::ImplState::UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec) {
+    NextGitReadInSec -= FrameDeltaSec;
+    if (NextGitReadInSec > 0.0) {
+        return;
+    }
+    NextGitReadInSec = 1.0;
+    const std::string Scenes =
+        Editor.RuntimePtr->GetVfs().ResolveMountedWritePath(std::format("{}://scenes/", GetNewFileMount()));
+    const std::optional<GitCheckout> Checkout = ReadGitCheckout(platform::Utf8ToPath(Scenes));
+    State.GitStatus = Checkout ? "editor.text" : "editor.git.not_connected";
+    State.GitCheckout = Checkout ? std::format("{} / {}", Checkout->Repository, Checkout->Branch) : std::string();
+    State.GitStatusStyle = Checkout ? "editor_body" : "editor_muted";
+    State.GitIconStyle = Checkout ? "editor_icon_play" : "editor_icon_muted";
+}
+
 void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     EditorShellResource& State = Editor.Shell.GetResource();
-    const bool WasOpen = MenuOpen;
     MenuOpen = Editor.Shell.IsMenuOpen();
-    if (MenuOpen && !WasOpen) {
-        ReadLoadableScenes();
-    }
     // Refresh menu labels and actions only while a menu is open; UiList skips closed menu popups and unselected
     // tab pages automatically.
     if (MenuOpen) {
@@ -372,7 +340,11 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Editor.Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
-        Timeline.Update(DescribeRewindTimeline(), Editor.Shell.GetResource<EditorTimelineResource>());
+        const world::EntityId Sequence = FindTimelineSequence();
+        Timeline.Update(
+            Sequence.IsValid() ? DescribeSequenceTimeline(Sequence) : DescribeRewindTimeline(),
+            Editor.Shell.GetResource<EditorTimelineResource>()
+        );
         if (const std::optional<TimelineRequest> Seek = Timeline.TakeSeek()) {
             RunTimelineRequest(*Seek);
         }
@@ -383,14 +355,17 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         const f32 GraphWidthPixels = Graph.has_value() ? Graph->SizePixels.x
             : Region.has_value()                       ? std::max(0.0f, Region->SizePixels.x - PagePaddingPixels)
                                                        : 0.0f;
-        Performance.Update(*Editor.RuntimePtr, GraphWidthPixels, Editor.Shell.GetResource<EditorProfilerResource>());
+        Performance.Update(GraphWidthPixels);
     }
     UpdateViewportHint();
-    if (ContentBrowser != nullptr) {
-        ContentBrowser->Update(Tool == "content_browser"_id, Editor.Shell, FrameDeltaSec);
+    UpdateGitStatus(State, FrameDeltaSec);
+    Dialog.AdvanceTime(FrameDeltaSec);
+    // It waits under a dialog that renders pictures itself.
+    if (ContentBrowser != nullptr && !Dialog.ShowsTiles()) {
+        ContentBrowser->Update(Tool == "content_browser"_id, FrameDeltaSec);
     }
     if (ChatPanel != nullptr) {
-        ChatPanel->Update(Editor.Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Editor.Shell);
+        ChatPanel->Update(Editor.Shell.FindNode("page_ai_chat").has_value(), MakeChatContext());
     }
     UpdateDialog();
     PreferencesWindow.Update();
@@ -401,22 +376,22 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     const bool Running = Play == EditorPlayState::Playing;
     State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
     State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
-    State.PlayKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::TogglePause);
-    State.StopKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StopPlay);
-    State.StepKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StepOneTick);
-    State.StepBackKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StepBackOneTick);
-    State.SaveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene);
-    State.UndoKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::Undo);
-    State.RedoKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::Redo);
+    State.PlayKeys = Editor.DescribeKey(ShortcutCommand::TogglePause);
+    State.StopKeys = Editor.DescribeKey(ShortcutCommand::StopPlay);
+    State.StepKeys = Editor.DescribeKey(ShortcutCommand::StepOneTick);
+    State.StepBackKeys = Editor.DescribeKey(ShortcutCommand::StepBackOneTick);
+    State.SaveKeys = Editor.DescribeKey(ShortcutCommand::SaveScene);
+    State.UndoKeys = Editor.DescribeKey(ShortcutCommand::Undo);
+    State.RedoKeys = Editor.DescribeKey(ShortcutCommand::Redo);
     const bool Recording = IsRecording();
-    State.CaptureKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::CaptureViewport);
-    State.RecordKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ToggleRecording);
+    State.CaptureKeys = Editor.DescribeKey(ShortcutCommand::CaptureViewport);
+    State.RecordKeys = Editor.DescribeKey(ShortcutCommand::ToggleRecording);
     State.RecordIcon = Recording ? "editor.icon.record_stop" : "editor.icon.record";
     State.RecordIconStyle = Recording ? "editor_icon_recording" : "editor_icon";
     State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
     State.UndoDisabled = Editor.Commands->GetUndoStack().TryGetNextUndo() == nullptr;
     State.RedoDisabled = Editor.Commands->GetUndoStack().TryGetNextRedo() == nullptr;
-    State.StopDisabled = Play == EditorPlayState::Editing;
+    State.StopDisabled = !CanStop();
     switch (Play) {
         case EditorPlayState::Editing:
             State.PlayState = "editor.state.editing";
@@ -438,34 +413,32 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         State.Status += Part;
     };
     if (Recording) {
-        AddStatus(
-            std::format(
-                "Recording {:.0f} s of at most {}",
-                Editor.Commands->GetRecorder().GetRecordedSec(),
-                agent::MaxRecordingSec
-            )
-        );
+        AddStatus(Editor.Translate(
+            "editor.status.recording",
+            {{"seconds", std::format("{:.0f}", Editor.Commands->GetRecorder().GetRecordedSec())},
+             {"limit", agent::MaxRecordingSec}}
+        ));
     }
     if (const char* ModeBadge = GetVisualizationModeBadge(*Editor.RuntimePtr); ModeBadge[0] != '\0') {
-        AddStatus(std::format("View: {}", ModeBadge));
+        AddStatus(Editor.Translate("editor.status.view_mode", {{"mode", ModeBadge}}));
     }
     if (Editor.RuntimePtr->GetPlaySpeed() != 1.0) {
-        AddStatus(std::format("Speed {:.2g}x", Editor.RuntimePtr->GetPlaySpeed()));
+        AddStatus(Editor.Translate(
+            "editor.status.play_speed",
+            {{"speed", std::format("{:.2g}", Editor.RuntimePtr->GetPlaySpeed())}}
+        ));
     }
     if (Editor.RuntimePtr->IsSceneGameModuleMismatched()) {
-        AddStatus(
-            std::format(
-                "Scene needs game module '{}' (interactions inactive in this executable)",
-                Editor.RuntimePtr->GetWorld().GetRequiredGameModule()
-            )
-        );
+        AddStatus(Editor.Translate(
+            "editor.status.module_missing",
+            {{"module", Editor.RuntimePtr->GetWorld().GetRequiredGameModule()}}
+        ));
     }
 }
 
 void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 11> MenuActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
         {"editor.file_menu"_id, ShellMenu::File},
-        {"editor.load_scene"_id, ShellMenu::LoadScene},
         {"editor.edit_menu"_id, ShellMenu::Edit},
         {"editor.create_menu"_id, ShellMenu::Create},
         {"editor.view_menu"_id, ShellMenu::View},
@@ -484,7 +457,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         Performance.RunAction(Action);
     }
     if (ChatPanel != nullptr) {
-        ChatPanel->RunAction(Action, MakeChatContext(), Editor.Shell);
+        ChatPanel->RunAction(Action, MakeChatContext());
     }
     EditOpenValue(Action);
     RunDialogAction(Action);

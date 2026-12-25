@@ -1,4 +1,5 @@
-// Lights the surface a ray hits: probe rays and reflection rays share it.
+// Lights the surface a ray hits: probe rays and reflection rays share it. The including file sets SceneRayMask to the
+// meshes its rays can hit.
 #include "SceneRays.slang"
 
 float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
@@ -60,11 +61,9 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
-    uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
-                          LoadIndex(Globals, FirstIndex + 2u));
-    uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
-    float3 Weights = float3(1.0 - Barycentrics.x - Barycentrics.y, Barycentrics.x, Barycentrics.y);
+    const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
+    const uint3 Vertices = Corners.Vertices;
+    const float3 Weights = Corners.Weights;
 
     float3 P0 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.x, 0u), 1.0)).xyz;
     float3 P1 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.y, 0u), 1.0)).xyz;
@@ -90,13 +89,11 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     }
 
     float3 HitP = P0 * Weights.x + P1 * Weights.y + P2 * Weights.z;
-    float2 MeshUv = LoadVertexUv(Globals, Vertices.x) * Weights.x + LoadVertexUv(Globals, Vertices.y) * Weights.y +
-                    LoadVertexUv(Globals, Vertices.z) * Weights.z;
-    float2 Uv = SurfaceUv(Globals, Material, MeshUv, HitP, GeomN) * Instance.UvScale;
+    float2 Uv = SurfaceUv(Globals, Material, HitUv(Globals, Corners), HitP, GeomN) * Instance.UvScale;
     float3 BaseColor = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                            .SampleLevel(Uv, TextureLod)
                            .rgb *
-                       Material.BaseColorFactor.rgb * Instance.TintColor.rgb;
+                       Material.BaseColorFactor.rgb * HitTint(Globals, Instance, Corners).rgb;
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *
