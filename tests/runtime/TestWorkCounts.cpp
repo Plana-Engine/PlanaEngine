@@ -12,9 +12,12 @@
 #include <vector>
 
 #include "TestAllocationCount.h"
+#include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/render/RenderScene.h"
+#include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -97,10 +100,33 @@ WorkCount CountRepeatedWork(const world::World& World, WorkType&& Work) {
     return Smallest;
 }
 
+void WriteEnemyPrefab(const std::filesystem::path& GameContent, std::string_view BodyComponents) {
+    std::filesystem::create_directories(GameContent / "prefabs");
+    std::ofstream(GameContent / "prefabs" / "enemy.prefab.json") << MakeEnemyPrefab(BodyComponents);
+}
+
+std::vector<world::EntityRef> SpawnEnemies(world::World& World, u32 EnemyCount) {
+    constexpr u32 EnemiesPerRow = 50;
+    constexpr f64 SpacingM = 3.0;
+    std::vector<world::EntityRef> Enemies;
+    for (u32 Index = 0; Index < EnemyCount; ++Index) {
+        const u32 Row = Index / EnemiesPerRow;
+        const u32 Column = Index % EnemiesPerRow;
+        Enemies.push_back(World.GetCommands().SpawnPrefab(
+            core::PrefabPath("game://prefabs/enemy.prefab.json"),
+            world::PrefabSpawnOptions{
+                .Position = core::WorldPosition64{Column * SpacingM, 0.0, Row * SpacingM},
+                .Name = {},
+                .RootSetters = {},
+            }
+        ));
+    }
+    return Enemies;
+}
+
 CrowdWork CountCrowdWork(std::string_view BodyComponents, u32 EnemyCount) {
     const test::ScopedTemporaryDirectory Game("plana_work_counts");
-    std::filesystem::create_directories(Game.Path / "prefabs");
-    std::ofstream(Game.Path / "prefabs" / "enemy.prefab.json") << MakeEnemyPrefab(BodyComponents);
+    WriteEnemyPrefab(Game.Path, BodyComponents);
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-work-counts");
     Config.GameContentRootDirectory = Game.Path.string();
     runtime::Runtime Engine;
@@ -111,23 +137,10 @@ CrowdWork CountCrowdWork(std::string_view BodyComponents, u32 EnemyCount) {
     };
     StepOnce();
 
-    constexpr u32 EnemiesPerRow = 50;
-    constexpr f64 SpacingM = 3.0;
     std::vector<world::EntityRef> Enemies;
     CrowdWork Work;
     Work.SpawnTick = CountWork(World, [&] {
-        for (u32 Index = 0; Index < EnemyCount; ++Index) {
-            const u32 Row = Index / EnemiesPerRow;
-            const u32 Column = Index % EnemiesPerRow;
-            Enemies.push_back(World.GetCommands().SpawnPrefab(
-                core::PrefabPath("game://prefabs/enemy.prefab.json"),
-                world::PrefabSpawnOptions{
-                    .Position = core::WorldPosition64{Column * SpacingM, 0.0, Row * SpacingM},
-                    .Name = {},
-                    .RootSetters = {},
-                }
-            ));
-        }
+        Enemies = SpawnEnemies(World, EnemyCount);
         StepOnce();
     });
     REQUIRE(Engine.StepFrames(5) == 5);
@@ -193,5 +206,34 @@ TEST_CASE("Enemies that are only there allocate nothing in a tick or a render sc
     CHECK(Many.RenderScene.Allocations <= Few.RenderScene.Allocations + AllowedAllocations);
 #else
     SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
+#endif
+}
+
+TEST_CASE("Enemies that have been drawn upload nothing new to the GPU", "[runtime][render][gpu][work_count]") {
+#if defined(PLANA_HAS_COOKER)
+    const test::ScopedTemporaryDirectory Game("plana_upload_counts");
+    WriteEnemyPrefab(Game.Path, AnimatedBody);
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-upload-counts", {}, 160, 120);
+    Config.GameContentRootDirectory = Game.Path.string();
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping upload count test");
+    }
+    const rhi::Device& Device = Engine.TryGetRenderer()->GetDevice();
+    REQUIRE(SpawnEnemies(Engine.GetWorld(), 4).size() == 4u);
+    render::ImageRgba8 Image;
+    const u64 UploadsBeforeEnemies = Device.GetUploadCount();
+    REQUIRE(Engine.StepFrames(1) == 1);
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
+    REQUIRE(Device.GetUploadCount() > UploadsBeforeEnemies);
+    REQUIRE(Engine.StepFrames(5) == 5);
+
+    // The enemies still walk and drift: what changes every frame goes through mapped memory.
+    const u64 UploadsBefore = Device.GetUploadCount();
+    REQUIRE(Engine.StepFrames(5) == 5);
+    CHECK(Device.GetUploadCount() == UploadsBefore);
+    Engine.Shutdown();
+#else
+    SKIP("Built without the cooker");
 #endif
 }

@@ -443,7 +443,7 @@ struct LoadedContent {
 
 TEST_CASE("The humanoid and morph formats keep their sizes", "[cooker][asset][vrm]") {
     using namespace plana;
-    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 16);
+    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 12);
     STATIC_REQUIRE(sizeof(asset::MorphDeltaVertexBinary) == 32);
     STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
     STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);

@@ -55,7 +55,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     }
 
     SkyboxFragmentOutput Out;
-    Out.Color = float4(SkyColor * max(Globals.SunColorAndIblIntensity.w, 0.1), 1.0);
+    Out.Color = float4(SkyColor * Globals.SunColorAndIblIntensity.w, 1.0);
     if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);
     }

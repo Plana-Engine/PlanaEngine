@@ -166,19 +166,11 @@ u32 CountWalls(
     world::EntityId Listener,
     world::EntityId Source
 ) {
-    const core::DVec3 Offset = To.OffsetFrom(From);
-    const f64 Distance = glm::length(Offset);
-    if (Distance <= 0.0) {
-        return 0;
-    }
     const std::array Ignore{Listener, Source};
     std::vector<world::EntityId> Walls;
-    for (const physics::RaycastHit& Hit : Physics.RaycastAll({
-             .Origin = From,
-             .Direction = core::Vec3{Offset / Distance},
-             .MaxDistance = Distance,
-             .Filter = {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore},
-         })) {
+    for (const physics::RaycastHit& Hit : Physics.RaycastAll(
+             physics::RaycastQuery::Between(From, To, 0.0, {.LayerMask = WallLayers(Physics), .IgnoreEntities = Ignore})
+         )) {
         const bool StandsInside = Hit.Fraction <= 0.0f;
         if (!StandsInside && !std::ranges::contains(Walls, Hit.Entity)) {
             Walls.push_back(Hit.Entity);

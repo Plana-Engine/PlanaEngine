@@ -23,7 +23,6 @@ namespace plana::gameplay {
 inline constexpr core::StringId DefaultInteractAction = "interact"_id;
 inline constexpr core::StringId DefaultInteractInputAction = "interact"_id;
 inline constexpr core::StringId DefaultInteractCycleInputAction = "interact_next"_id;
-inline constexpr core::StringId DefaultInteractAlternateInputAction = "interact_alternate"_id;
 
 enum class InteractionAvailability : u8 {
     Available,
@@ -243,12 +242,6 @@ struct InteractionCanceledMessage {
 
 [[nodiscard]] InteractionActionItem* FindInteractionAction(
     InteractableComponent& Interactable,
-    core::StringId Action,
-    core::StringId Slot = {}
-) noexcept;
-
-[[nodiscard]] const InteractionActionItem* FindInteractionAction(
-    const InteractableComponent& Interactable,
     core::StringId Action,
     core::StringId Slot = {}
 ) noexcept;

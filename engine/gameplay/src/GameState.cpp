@@ -191,24 +191,6 @@ using StateTransitionWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<GameStateChangeRequest, GamePauseRequest>>;
 
-// Of several requests in one tick the last one wins.
-template <typename RequestType>
-[[nodiscard]] std::optional<core::StringId> TakeNextState(StateTransitionWorld& World) {
-    const std::vector<RequestType> Requests = World.TakeRequests<RequestType>();
-    if (Requests.empty()) {
-        return std::nullopt;
-    }
-    if (Requests.size() > 1) {
-        PLANA_LOG_WARN(
-            "{} {}s in one tick; the last one ('{}') wins",
-            Requests.size(),
-            RequestType::DescribeType().Name,
-            Requests.back().Next.GetText()
-        );
-    }
-    return Requests.back().Next;
-}
-
 void EnterPause(GameStateResource& State, core::StringId Next) {
     if (State.IsPaused()) {
         State.PauseExited = State.Pause;
@@ -228,8 +210,8 @@ void ChangePause(GameStateResource& State, core::StringId Next) {
 }
 
 void TransitionGameState(StateTransitionWorld& World) {
-    const std::optional<core::StringId> Asked = TakeNextState<GameStateChangeRequest>(World);
-    const std::optional<core::StringId> AskedPause = TakeNextState<GamePauseRequest>(World);
+    const std::optional<GameStateChangeRequest> Asked = World.TakeLastRequest<GameStateChangeRequest>();
+    const std::optional<GamePauseRequest> AskedPause = World.TakeLastRequest<GamePauseRequest>();
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
         if (Asked.has_value() || AskedPause.has_value()) {
@@ -246,10 +228,10 @@ void TransitionGameState(StateTransitionWorld& World) {
         Next = State->Initial;
     }
     if (Asked.has_value()) {
-        if (State->Has(*Asked)) {
-            Next = *Asked;
+        if (State->Has(Asked->Next)) {
+            Next = Asked->Next;
         } else {
-            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Asked->GetText());
+            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Asked->Next.GetText());
         }
     }
     if (!Next.IsEmpty()) {
@@ -258,7 +240,7 @@ void TransitionGameState(StateTransitionWorld& World) {
         State->Entered = Next;
     }
     if (AskedPause.has_value()) {
-        ChangePause(*State, *AskedPause);
+        ChangePause(*State, AskedPause->Next);
     }
 }
 

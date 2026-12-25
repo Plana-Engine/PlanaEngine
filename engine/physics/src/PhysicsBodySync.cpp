@@ -533,6 +533,11 @@ bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId En
 
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
     if (!TransformMovedByPhysics(TargetWorld, Entity)) {
+        if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+            auto Edited = *Transform;
+            Edited.MarkTeleported();
+            TargetWorld.Set(Entity, Edited);
+        }
         return;
     }
     if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {

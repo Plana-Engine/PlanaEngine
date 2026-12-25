@@ -302,12 +302,25 @@ struct SimStopParams {
     return Staged;
 }
 
-// While paused, a frame runs a requested tick only when its time has come, so more frames than ticks may be needed.
-[[nodiscard]] u64 StepPausedTicks(runtime::Runtime& Engine, u64 Ticks) {
-    const u64 MaxFrames = Ticks + (Ticks * 64u) + 64u;
-    Engine.RequestSimulationStep(static_cast<u32>(Ticks));
-    u64 Executed = Engine.StepFrames(Ticks);
-    while (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u && Engine.StepFrame()) {
+// The frames that ran. While paused, a frame runs a requested tick only when its time has come, so more frames than
+// ticks may be needed.
+[[nodiscard]] core::Result<u64> StepSimulation(runtime::Runtime& Engine, u64 Frames) {
+    const bool Paused = Engine.IsSimulationPaused();
+    if (Paused) {
+        Engine.RequestSimulationStep(static_cast<u32>(Frames));
+    }
+    const u64 MaxFrames = Paused ? Frames + (Frames * 64u) + 64u : Frames;
+    u64 Executed = 0;
+    while (Executed < Frames || (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u)) {
+        core::Result<runtime::FrameEnd> Ended = Engine.StepFrame();
+        if (!Ended) {
+            return core::Fail(
+                std::move(Ended).error().WithContext(std::format("frame {} of {}", Executed + 1u, Frames))
+            );
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
+            break;
+        }
         ++Executed;
     }
     return Executed;
@@ -374,11 +387,14 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
     }
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
-    const u64 Executed = Paused ? StepPausedTicks(TargetRuntime, Frames) : TargetRuntime.StepFrames(Frames);
+    core::Result<u64> Executed = StepSimulation(TargetRuntime, Frames);
+    if (!Executed) {
+        return core::Fail(std::move(Executed).error());
+    }
     const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
     core::Json Response{
         {"frames_requested", Frames},
-        {"frames_executed", Executed},
+        {"frames_executed", *Executed},
         {"total_frames", RStats.FramesExecuted},
         {"sim_ticks", RStats.SimTicksExecuted},
         {"simulation_paused", Paused},
@@ -413,8 +429,12 @@ core::Result<core::Json> HandleSimRewind(EditorCommandRegistry& Commands, const 
     }
     constexpr u32 MaxFrames = 100000;
     for (u32 Frame = 0; Frame < MaxFrames && TargetRuntime.GetRewindTimeline().Seeking; ++Frame) {
-        if (!TargetRuntime.StepFrame()) {
-            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the rewind replayed its ticks");
+        core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+        if (!Ended) {
+            return core::Fail(std::move(Ended).error().WithContext("the rewind stopped while it replayed its ticks"));
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
+            return core::Fail(core::ErrorCode::Cancelled, "the engine quit while the rewind replayed its ticks");
         }
     }
     const runtime::RewindTimeline Timeline = TargetRuntime.GetRewindTimeline();

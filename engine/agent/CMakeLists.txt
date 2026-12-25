@@ -4,6 +4,7 @@ add_library(plana_agent STATIC
     src/AgentDispatcher.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
+    src/AiAgentInstaller.cpp
     src/AiChatCodeCheckpoint.cpp
     src/AiChatReloadNotice.cpp
     src/AiChatRestart.cpp
@@ -22,6 +23,7 @@ add_library(plana_agent STATIC
     src/JsonRpcFraming.cpp
     src/MaterialCommands.cpp
     src/MaterialOverrides.cpp
+    src/McpHttp.cpp
     src/McpServerBridge.cpp
     src/Mp4Metadata.cpp
     src/ParticleCommands.cpp

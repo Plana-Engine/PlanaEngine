@@ -24,7 +24,7 @@ template <PodType T>
         return std::nullopt;
     }
     std::array<u8, sizeof(T)> Raw{};
-    std::ranges::copy(Bytes.subspan(Offset, sizeof(T)), Raw.begin());
+    std::memcpy(Raw.data(), Bytes.subspan(Offset).data(), sizeof(T));
     return std::bit_cast<T>(Raw);
 }
 

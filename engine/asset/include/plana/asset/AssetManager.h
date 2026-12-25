@@ -165,6 +165,7 @@ private:
     [[nodiscard]] AssetLease<HandleType> Adopt(HandleType Handle) const noexcept;
 
     struct MovedKeysInUse;
+    struct ManifestKeys;
     void LoadMoved(const MovedKeysInUse& InUse);
 
     struct ImplState;

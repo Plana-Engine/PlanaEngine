@@ -248,11 +248,15 @@ struct UiFileOrder {
 
 struct UiListItemKind {
     core::FieldKind ElementKind = core::FieldKind::Object;
+    // Null when the items' fields are known only once they are read: preview items and items that hold any JSON.
+    const core::TypeDescriptor* Type = nullptr;
+
+    [[nodiscard]] static UiListItemKind OfList(const core::FieldDescriptor& List);
 };
 
 using UiListTemplates = std::unordered_map<std::string, core::Json>;
 
-[[nodiscard]] core::Result<core::FieldKind> FindListElementKind(const world::World* Game, const UiBindSource& Source);
+[[nodiscard]] core::Result<UiListItemKind> FindListItemKind(const world::World* Game, const UiBindSource& Source);
 [[nodiscard]] core::Result<void> CheckEntityBindings(
     const core::Json& Components,
     const world::World* Game,

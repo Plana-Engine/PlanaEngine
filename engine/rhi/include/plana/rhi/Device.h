@@ -39,6 +39,12 @@ struct DeviceConfig {
     return MaximumImages == 0 ? Desired : std::min(Desired, MaximumImages);
 }
 
+enum class FrameStart : u8 {
+    Recording,
+    // The window has no picture to draw into now (minimized or changing size). The next frame tries again.
+    Skipped,
+};
+
 class Device {
 public:
     static constexpr u32 InvalidBindlessIndex = 0xFFFFFFFFu;
@@ -62,7 +68,6 @@ public:
 
     [[nodiscard]] u32 GetSwapchainWidth() const noexcept;
     [[nodiscard]] u32 GetSwapchainHeight() const noexcept;
-    [[nodiscard]] bool ResizeSwapchain(u32 Width, u32 Height);
 
     [[nodiscard]] BufferHandle CreateBuffer(const BufferDescription& Description);
     void DestroyBuffer(BufferHandle Handle);
@@ -145,13 +150,15 @@ public:
     // for it: a resource it uses may be destroyed right after, and a CPU readback of its result needs WaitIdle.
     [[nodiscard]] bool RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFunction);
 
-    [[nodiscard]] bool BeginFrame(CommandList& OutCommand);
-    [[nodiscard]] bool EndFrame(CommandList& Command);
+    [[nodiscard]] core::Result<FrameStart> BeginFrame(CommandList& OutCommand);
+    [[nodiscard]] core::Result<void> EndFrame(CommandList& Command);
     void CancelFrame() noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;
 
     void WaitIdle();
     [[nodiscard]] u64 GetWaitIdleCount() const noexcept;
+    // Copies of new data into GPU-only buffers and textures. Writes to mapped memory do not count.
+    [[nodiscard]] u64 GetUploadCount() const noexcept;
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept;

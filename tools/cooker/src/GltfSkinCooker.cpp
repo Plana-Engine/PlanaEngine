@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,6 +43,19 @@ namespace {
         return Out;
     }
     return core::Mat4{1.0f};
+}
+
+// Exporters write the same pose with small rounding differences, which grow with the model's units.
+[[nodiscard]] bool IsSameBindPose(const core::Mat4& Kept, const core::Mat4& Other) {
+    for (i32 Column = 0; Column < 4; ++Column) {
+        for (i32 Row = 0; Row < 4; ++Row) {
+            const f32 Allowed = 1e-3f * std::max(1.0f, std::abs(Kept[Column][Row]));
+            if (!(std::abs(Kept[Column][Row] - Other[Column][Row]) <= Allowed)) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 }  // namespace
@@ -192,17 +207,35 @@ core::Result<void> GltfCookJob::ReadNodes() {
     return {};
 }
 
-void GltfCookJob::ReadInverseBindMatrices(const fastgltf::Skin& Skin) {
+core::Result<void> GltfCookJob::ReadInverseBindMatrices(const fastgltf::Skin& Skin) {
     if (!Skin.inverseBindMatrices.has_value() || *Skin.inverseBindMatrices >= Gltf.accessors.size()) {
-        return;
+        return {};
     }
     const fastgltf::Accessor& Matrices = Gltf.accessors[*Skin.inverseBindMatrices];
     if (Matrices.count != Skin.joints.size() || Matrices.type != fastgltf::AccessorType::Mat4) {
-        return;
+        return {};
     }
+    std::optional<usize> OtherPoseNode;
     fastgltf::iterateAccessorWithIndex<glm::mat4>(Gltf, Matrices, [&](const glm::mat4& Matrix, std::size_t SkinJoint) {
-        NodeInverseBindMatrices.try_emplace(Skin.joints[SkinJoint], Matrix);
+        const usize NodeIndex = Skin.joints[SkinJoint];
+        const auto [Kept, IsNew] = NodeInverseBindMatrices.try_emplace(NodeIndex, Matrix);
+        if (!IsNew && !OtherPoseNode.has_value() && !IsSameBindPose(Kept->second, Matrix)) {
+            OtherPoseNode = NodeIndex;
+        }
     });
+    if (OtherPoseNode.has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "Skin '{}' binds joint '{}' in another pose than an earlier skin of {}; "
+                "export all skinned meshes in one bind pose",
+                Skin.name,
+                NodeNames[*OtherPoseNode],
+                PathToUtf8(GltfPath)
+            )
+        );
+    }
+    return {};
 }
 
 core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
@@ -221,7 +254,9 @@ core::Result<void> GltfCookJob::MergeSkinsIntoOneSkeleton() {
     UnifiedNodeToJointIndex = std::move(Order->JointOfNode);
 
     for (const fastgltf::Skin& Skin : Gltf.skins) {
-        ReadInverseBindMatrices(Skin);
+        if (core::Result<void> Step = ReadInverseBindMatrices(Skin); !Step) {
+            return Step;
+        }
     }
     // A skin may leave its inverse bind matrices out, and VRM humanoid bones and in-between nodes are in no skin.
     for (const usize NodeIndex : UnifiedJointNodes) {

@@ -206,7 +206,11 @@ core::Result<core::Json> HandleReplayPlay(EditorCommandRegistry& Commands, const
     if (RunToEnd) {
         const u64 MaxFrames = Response["tick_count"].AsU64().value_or(0) + 2u;
         for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
-            if (!TargetRuntime.StepFrame()) {
+            core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+            if (!Ended) {
+                return core::Fail(std::move(Ended).error().WithContext("replay"));
+            }
+            if (*Ended == runtime::FrameEnd::Quit) {
                 break;
             }
         }

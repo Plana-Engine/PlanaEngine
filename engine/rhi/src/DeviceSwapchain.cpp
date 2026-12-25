@@ -85,22 +85,28 @@ void DestroySwapchain(DeviceImplState& State) {
     }
 }
 
-bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight) {
+core::Result<SwapchainBuild> CreateOrRecreateSwapchain(
+    DeviceImplState& State,
+    u32 RequestedWidth,
+    u32 RequestedHeight
+) {
     VkSurfaceCapabilitiesKHR Capabilities{
         .currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
     };
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Capabilities) != VK_SUCCESS) {
-        return false;
+    if (const VkResult Read =
+            vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Capabilities);
+        Read != VK_SUCCESS) {
+        return core::Fail(LoseDevice(State, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", Read));
     }
     const VkExtent2D Extent = ChooseExtent(Capabilities, RequestedWidth, RequestedHeight);
     if (Extent.width == 0 || Extent.height == 0) {
         State.SwapchainWidth = 0;
         State.SwapchainHeight = 0;
-        return true;
+        return SwapchainBuild::TryAgain;
     }
     const std::optional<VkSurfaceFormatKHR> SurfaceFormat = ChooseSurfaceFormat(State);
     if (!SurfaceFormat.has_value()) {
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "the window surface has no color format");
     }
     const VkPresentModeKHR PresentMode = ChoosePresentMode(State);
 
@@ -126,18 +132,28 @@ bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 R
         .oldSwapchain = State.Swapchain,
     };
     VkSwapchainKHR NewSwapchain = VK_NULL_HANDLE;
-    if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vkCreateSwapchainKHR failed");
-        return false;
+    const VkResult Created = vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain);
+    // The old swapchain is retired now, also when making the new one failed.
+    DestroySwapchain(State);
+    // Drivers answer this when the window changes size between the surface query above and this call.
+    if (Created == VK_ERROR_INITIALIZATION_FAILED || Created == VK_ERROR_OUT_OF_DATE_KHR) {
+        PLANA_LOG_WARN("The window changed while its swapchain was made; the next frame makes it again");
+        State.SwapchainNeedsRecreate = true;
+        return SwapchainBuild::TryAgain;
+    }
+    if (Created != VK_SUCCESS) {
+        return core::Fail(LoseDevice(State, "vkCreateSwapchainKHR", Created));
     }
 
-    DestroySwapchain(State);
     State.Swapchain = NewSwapchain;
     State.SwapchainWidth = Extent.width;
     State.SwapchainHeight = Extent.height;
     State.SwapchainFormat = FromVkFormat(SurfaceFormat->format);
-    State.SwapchainNeedsRecreate = !ReadSwapchainImages(State);
-    return !State.SwapchainNeedsRecreate;
+    if (!ReadSwapchainImages(State)) {
+        return core::Fail(LoseDevice(State, "vkCreateSemaphore of a swapchain image", VK_ERROR_OUT_OF_HOST_MEMORY));
+    }
+    State.SwapchainNeedsRecreate = false;
+    return SwapchainBuild::Ready;
 }
 
 bool Device::HasSwapchain() const noexcept {
@@ -150,14 +166,6 @@ u32 Device::GetSwapchainWidth() const noexcept {
 
 u32 Device::GetSwapchainHeight() const noexcept {
     return Impl->SwapchainHeight;
-}
-
-bool Device::ResizeSwapchain(u32 Width, u32 Height) {
-    if (!IsInitialized() || Impl->Surface == VK_NULL_HANDLE) {
-        return false;
-    }
-    WaitIdle();
-    return CreateOrRecreateSwapchain(*Impl, Width, Height);
 }
 
 }  // namespace plana::rhi

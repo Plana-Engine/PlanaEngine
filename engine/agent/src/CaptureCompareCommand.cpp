@@ -170,6 +170,7 @@ struct PixelRect {
 
 struct VisibleChange {
     u64 Pixels = 0;
+    i32 LargestDelta = 0;  // of one channel, also under what counts as visible
     PixelRect Rect;
 };
 
@@ -192,6 +193,7 @@ struct VisibleChange {
                     )
                 );
             }
+            Change.LargestDelta = std::max(Change.LargestDelta, Delta);
             if (Delta < VisibleChannelDelta) {
                 continue;
             }
@@ -360,14 +362,21 @@ core::Result<core::Json> HandleCaptureCompare(EditorCommandRegistry& Commands, c
         {"shown_part", ToJson(Shown)},
         {"changed_pixel_ratio",
          static_cast<f64>(Change.Pixels) / (static_cast<f64>(Before->Image.Width) * Before->Image.Height)},
+        {"largest_channel_difference", Change.LargestDelta},
         {"rmse", Measured.Rmse},
         {"ssim", Measured.Ssim},
         {"changed_settings", ListChangedSettings(Before->Metadata, After->Metadata)},
     };
-    if (Change.Pixels == 0u) {
+    if (Change.LargestDelta == 0) {
         Response["warning"] =
             "no visible change: the edit did not reach this picture (not applied, hidden or out of "
             "view)";
+    } else if (Change.Pixels == 0u) {
+        Response["warning"] = std::format(
+            "no visible change: the pictures differ by at most {} of 255 a channel, which two captures of one moment "
+            "can too; make the edit stronger to see whether it is the cause",
+            Change.LargestDelta
+        );
     }
     return Response;
 }
