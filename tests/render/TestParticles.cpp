@@ -2440,7 +2440,13 @@ TEST_CASE("Particles: an aligned dissolve mask lies exactly over its sprite", "[
     std::filesystem::create_directories(GameRoot.Path / "scenes");
     std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
         << plana::core::ToCanonicalJsonText(PreviewStageScene());
-    const core::Json Soft = {{"texture", "engine://particles/textures/soft_circle"}};
+    // So bright that no part of what the mask leaves is near BrightCenter's threshold, where the stage's brighter upper
+    // half would decide which pixels count.
+    const core::Json Soft = {
+        {"texture", "engine://particles/textures/soft_circle"},
+        {"blend_mode", "Additive"},
+        {"emissive_nits", 2000.0},
+    };
     const auto SmallMask = [](bool Aligned) {
         return core::Json::MakeArray({{
             {"type", "Dissolve"},
