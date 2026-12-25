@@ -39,14 +39,12 @@ if [ "${MODE}" = counts ]; then
     done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
     echo "Removed ${orphans} counts files without a notes file."
 
-    gcovr --root . \
+    python3 -B scripts/ci/coverage_counts.py "${BUILD_DIR}" "${COUNTS}" --root . \
         --filter 'engine/' --filter 'tools/' --filter 'games/' \
         --merge-lines \
         --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
         --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
-        --exclude-lines-by-pattern '^\s*PLANA_LOG_[A-Z]+\(.*' \
-        --json "${COUNTS}" \
-        "${BUILD_DIR}"
+        --exclude-lines-by-pattern '^\s*PLANA_LOG_[A-Z]+\(.*'
     exit 0
 fi
 

@@ -460,7 +460,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
     Scene.GiVolumes.push_back(Volume);
     render::RenderObject Ball = MakeBox({0.0f, 1.5f, -1.5f}, {1.0f, 1.0f, 1.0f});
     Ball.MeshKind = render::RenderMeshKind::Sphere;
-    Ball.MaterialOverridePath = "engine://test/mirror";
+    Ball.MaterialOverridePath = core::StringId::FromText("engine://test/mirror");
     Ball.WaitForAssetLoad = true;
     Ball.TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
     Scene.Objects.push_back(Ball);

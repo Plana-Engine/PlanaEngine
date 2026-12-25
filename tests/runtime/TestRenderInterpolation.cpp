@@ -192,6 +192,38 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     Engine.Shutdown();
 }
 
+TEST_CASE("Poses are made once per tick, however many frames show them", "[runtime][render_interpolation][anim]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-interpolation-poses");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    u64 TimesAnimated = 0;
+    const test::ScopedTestSystem CountHook(
+        Engine,
+        {
+            .Name = "test.count_animation",
+            .Stage = world::SystemStage::Animation,
+            .After = {"anim.finish"},
+            .InPause = world::WhilePaused::RunsInAnyPause,
+            .Run = [&](world::SystemContext&) {
+                ++TimesAnimated;
+            },
+        }
+    );
+    const auto CheckOncePerTick = [&] {
+        const u64 AnimatedBefore = TimesAnimated;
+        const u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        REQUIRE(Engine.StepFrames(48) == 48);
+        const u64 Ticks = Engine.GetStats().SimTicksExecuted - TicksBefore;
+        CHECK(Ticks < 24u);
+        CHECK(TimesAnimated - AnimatedBefore == Ticks);
+    };
+    CheckOncePerTick();
+    Engine.SetSimulationPaused(true);
+    CheckOncePerTick();
+    Engine.Shutdown();
+}
+
 TEST_CASE(
     "What was hidden appears at its place, not sliding there from where it waited",
     "[runtime][render_interpolation]"
@@ -536,8 +568,8 @@ TEST_CASE(
         for (usize Joint = 0; Joint < Pose.SkinningMatrices.size(); ++Joint) {
             const core::Mat4& Before = Previous->SkinningMatrices[Joint];
             const core::Mat4& After = Pose.SkinningMatrices[Joint];
-            const core::Mat4& DrawnJoint = Drawn.BoneMatrices[DrawnObject->BonePaletteOffset + Joint];
-            CHECK(Latest.BoneMatrices[LatestObject->BonePaletteOffset + Joint] == After);
+            const core::Mat4& DrawnJoint = Drawn.GetBoneMatrices()[DrawnObject->BonePaletteOffset + Joint];
+            CHECK(Latest.GetBoneMatrices()[LatestObject->BonePaletteOffset + Joint] == After);
             const core::Vec4 Expected = glm::mix(Before[3], After[3], Alpha);
             CHECK(DrawnJoint[3].x == Catch::Approx(Expected.x).margin(1.0e-4));
             CHECK(DrawnJoint[3].y == Catch::Approx(Expected.y).margin(1.0e-4));
@@ -692,5 +724,27 @@ TEST_CASE(
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(100) == 100);
     CHECK(WalkedM() == Catch::Approx(1.0).margin(0.02));
+    Engine.Shutdown();
+}
+
+TEST_CASE("A character appears with its first pose, not before", "[runtime][render_interpolation][anim]") {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-first-pose");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    do {
+        REQUIRE(Engine.StepFrame());
+    } while (Engine.GetStats().LastFrameTicks == 0u);
+
+    const world::EntityId Walker = SpawnRootMotionWalker(Engine);
+    Engine.GetWorld().Get<world::MeshComponent>(Walker).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
+    const auto IsDrawn = [&] {
+        return FindObject(Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true}), Walker) != nullptr;
+    };
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.GetStats().LastFrameTicks == 0u);
+    CHECK_FALSE(IsDrawn());
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(IsDrawn());
     Engine.Shutdown();
 }

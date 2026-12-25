@@ -357,10 +357,12 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("MinActiveDurationSec", &RagdollComponent::MinActiveDurationSec)
             .AtLeast(0.1)
-            .Field("SettleLinearSpeedMps", &RagdollComponent::SettleLinearSpeedMps)
+            .Field("SettleSpeedMps", &RagdollComponent::SettleSpeedMps)
+            .Describe(
+                "The body lies still below this speed, a root mean square over its mass with turning included; one "
+                "forearm that tips over late hardly counts"
+            )
             .AtLeast(0.05)
-            .Field("SettleAngularSpeedRad", &RagdollComponent::SettleAngularSpeedRad)
-            .AtLeast(0.1)
             .Field("SettleRequiredDurationSec", &RagdollComponent::SettleRequiredDurationSec)
             .AtLeast(0.05)
             .Field("GetUpDurationSec", &RagdollComponent::GetUpDurationSec)
@@ -890,16 +892,30 @@ void ApplyChangedTuning(JoltSimulationState& Sim, TrackedRagdollRecord& Record, 
 
 struct RagdollMotion {
     f32 MaxLinearSpeedMps = 0.0f;
-    f32 MaxAngularSpeedRad = 0.0f;
+    f32 MassSpeedMps = 0.0f;  // root mean square over the mass of all limbs, turning included
     core::Vec3 PelvisVelocityMps{0.0f, 0.0f, 0.0f};
     bool Asleep = false;
 };
+
+[[nodiscard]] f32 TwiceTurningEnergyJ(const JoltSimulationState& Sim, const JPH::BodyID& BodyId) {
+    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+    if (!Lock.Succeeded()) {
+        return 0.0f;
+    }
+    const JPH::Body& Body = Lock.GetBody();
+    const JPH::MotionProperties& Motion = *Body.GetMotionProperties();
+    const JPH::Quat InertiaFrame = Body.GetRotation() * Motion.GetInertiaRotation();
+    const JPH::Vec3 Turning = InertiaFrame.InverseRotate(Body.GetAngularVelocity());
+    return (Turning * Turning / Motion.GetInverseInertiaDiagonal()).ReduceSum();
+}
 
 [[nodiscard]] RagdollMotion ReadLimbs(const JoltSimulationState& Sim, TrackedRagdollRecord& Record) {
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const JPH::Ragdoll& Instance = *Record.RagdollInstance;
     RagdollMotion Motion;
     Motion.Asleep = !Instance.IsActive();
+    f32 MassKg = 0.0f;
+    f32 TwiceEnergyJ = 0.0f;
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
         const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
         JPH::RVec3 JoltPosition{};
@@ -909,13 +925,15 @@ struct RagdollMotion {
         Record.LimbPoses[Index].WorldRotation = FromJoltQuat(JoltRotation);
 
         const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(BodyId));
-        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(BodyId));
         Motion.MaxLinearSpeedMps = std::max(Motion.MaxLinearSpeedMps, glm::length(LinearVelocity));
-        Motion.MaxAngularSpeedRad = std::max(Motion.MaxAngularSpeedRad, glm::length(AngularVelocity));
+        const f32 LimbKg = LimbMassKg(Record.ActiveTuning, RagdollParts[Index]);
+        MassKg += LimbKg;
+        TwiceEnergyJ += LimbKg * glm::dot(LinearVelocity, LinearVelocity) + TwiceTurningEnergyJ(Sim, BodyId);
         if (Index == 0) {
             Motion.PelvisVelocityMps = LinearVelocity;
         }
     }
+    Motion.MassSpeedMps = std::sqrt(TwiceEnergyJ / MassKg);
     return Motion;
 }
 
@@ -954,9 +972,7 @@ void MoveEntityUnderPelvis(
     RagdollRuntimeComponent& RagdollRun
 ) {
     RagdollRun.ActiveTimerSec += DeltaSec;
-    const bool Still = Motion.Asleep ||
-        (Motion.MaxLinearSpeedMps <= Tuning.SettleLinearSpeedMps &&
-         Motion.MaxAngularSpeedRad <= Tuning.SettleAngularSpeedRad);
+    const bool Still = Motion.Asleep || Motion.MassSpeedMps <= Tuning.SettleSpeedMps;
     RagdollRun.SettledTimerSec = Still && OnGround ? RagdollRun.SettledTimerSec + DeltaSec : 0.0f;
     return RagdollRun.ActiveTimerSec >= Tuning.MinActiveDurationSec &&
         RagdollRun.SettledTimerSec >= Tuning.SettleRequiredDurationSec;
