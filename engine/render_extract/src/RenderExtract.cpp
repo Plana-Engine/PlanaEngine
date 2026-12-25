@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -1308,6 +1310,36 @@ void ResolveFrameView(RenderExtractWorld& World) {
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
 }
 
+// Look starts as the camera's own values. Volumes are read at the drawn camera, so the Editor's viewer camera shows
+// them.
+void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessComponent& Look) {
+    struct ActiveVolume {
+        const PostProcessVolumeComponent* Volume = nullptr;
+        f32 Weight = 0.0f;
+        core::Uuid Id;
+    };
+    std::vector<ActiveVolume> Active;
+    EachVisible<PostProcessVolumeComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const PostProcessVolumeComponent& Volume) {
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const f32 Weight = Volume.WeightAt(Transform, Context.Scene.Camera.WorldOrigin);
+            if (Weight > 0.0f) {
+                Active.push_back({.Volume = &Volume, .Weight = Weight, .Id = Context.ActiveWorld.GetUuid(Entity)});
+            }
+        }
+    );
+    // The Uuid only keeps equal priorities in one order between runs.
+    std::ranges::sort(Active, [](const ActiveVolume& Lhs, const ActiveVolume& Rhs) {
+        return std::tie(Lhs.Volume->Priority, Lhs.Id) < std::tie(Rhs.Volume->Priority, Rhs.Id);
+    });
+    for (const ActiveVolume& Entry : Active) {
+        Entry.Volume->BlendOver(Look, Entry.Weight);
+    }
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1338,6 +1370,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
@@ -1489,10 +1522,11 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .LightSourceMeshes = Extractor.LightSourceMeshes,
     };
 
-    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
+    PostProcessComponent Look = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
+    BlendPostProcessVolumes(Context, Look);
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     Scene.CameraExposure = Exposure;
@@ -1503,9 +1537,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
-    CameraPostProcess.ApplyTo(Scene.PostProcess);
-    Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+    Look.ApplyTo(Scene.PostProcess);
+    Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
     Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 

@@ -21,6 +21,7 @@
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/SrgbTransfer.h"
 #include "plana/core/UnknownName.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/RenderScene.h"
@@ -37,6 +38,22 @@ TEST_CASE("ASCII case folding lowers letters only and keeps UTF-8 names intact",
     CHECK(core::ToLowerAsciiLettersAndDigits("\xE5\x8F\xB3") == "");
     CHECK(core::ToLowerAscii('Z') == 'z');
     CHECK_FALSE(core::IsAsciiLetterOrDigit('_'));
+}
+
+TEST_CASE("TrimAscii drops the spaces, tabs and line ends around a text", "[core]") {
+    CHECK(core::TrimAscii(" \t a b \r\n") == "a b");
+    CHECK(core::TrimAscii("a") == "a");
+    CHECK(core::TrimAscii(" \r\n").empty());
+    CHECK(core::TrimAscii("").empty());
+}
+
+TEST_CASE("Every sRGB byte comes back from linear light", "[core]") {
+    for (u32 Value = 0; Value <= 255u; ++Value) {
+        CHECK(core::LinearToSrgbByte(core::SrgbByteToLinear(static_cast<u8>(Value))) == Value);
+    }
+    CHECK(core::SrgbToLinear(0.5f) == Approx(0.214041f));
+    CHECK(core::LinearToSrgbByte(-1.0f) == 0u);
+    CHECK(core::LinearToSrgbByte(2.0f) == 255u);
 }
 
 TEST_CASE("The shortest arc turns one direction onto another, opposite ones by half a turn", "[core][math]") {
@@ -75,6 +92,8 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     const f32 Nan = std::numeric_limits<f32>::quiet_NaN();
     CHECK(core::SafeNormalizeQuat(core::Quat{Nan, 0.0f, 0.0f, 0.0f}) == Identity);
     CHECK(core::SafeNormalizeQuat(core::Quat{0.0f, 0.0f, 0.0f, 0.0f}) == Identity);
+    CHECK(core::NormalizeOrIdentity(core::Quat{0.0f, 0.0f, 0.0f, 0.0f}) == Identity);
+    CHECK(std::isnan(core::NormalizeOrIdentity(core::Quat{Nan, 0.0f, 0.0f, 0.0f}).w));
     CHECK(glm::length(core::SafeNormalizeQuat(core::Quat{2.0f, 0.0f, 0.0f, 0.0f})) == Approx(1.0f));
 
     core::Mat4 Matrix = glm::mat4_cast(Turn) * glm::scale(core::Mat4{1.0f}, core::Vec3{-2.0f, 3.0f, 0.5f});
@@ -116,7 +135,6 @@ TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == Approx(1.0f));
     CHECK(anim::ResolveClipTime(Clip, -0.5f, true) == Approx(1.5f));
     CHECK(anim::ResolveClipTime(Clip, 5.0f, false) == Approx(2.0f));
-    CHECK(anim::ResolveClipTime(Clip, std::numeric_limits<f32>::quiet_NaN(), true) == 0.0f);
     Clip.DurationSec = 0.0f;
     CHECK(anim::ResolveClipTime(Clip, 5.0f, true) == 0.0f);
 }

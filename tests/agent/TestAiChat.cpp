@@ -561,6 +561,30 @@ TEST_CASE("AI chat continues a saved conversation or says that it cannot", "[age
     }));
 }
 
+TEST_CASE("AI chat keeps a saved conversation that could not be opened this time", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig({"--fail-load"});
+    Config.ResumeSessionId = "fake-session-1";
+    REQUIRE(Session.Start(Config));
+    Session.Send("hello");
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsRunning();
+    }));
+    const std::vector<AiChatEntry> Errors = EntriesOfKind(Session, AiChatEntryKind::Error);
+    CHECK(std::ranges::any_of(Errors, [](const AiChatEntry& Entry) {
+        return Entry.Text.contains("Could not continue the conversation: No network");
+    }));
+    CHECK(std::ranges::contains(Errors, "The message was not sent", &AiChatEntry::Text));
+
+    Config.Program = MakeFakeConfig().Program;
+    REQUIRE(Session.Start(Config));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsReady();
+    }));
+    CHECK(Session.GetSessionId() == "fake-session-1");
+    CHECK(std::ranges::contains(EntriesOfKind(Session, AiChatEntryKind::User), "earlier question", &AiChatEntry::Text));
+}
+
 TEST_CASE(
     "AI chat keeps one copy of the conversation and names an unsent message when its agent exits",
     "[agent][ai_chat]"

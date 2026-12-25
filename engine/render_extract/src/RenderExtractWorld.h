@@ -8,6 +8,7 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/render_extract/GraphicsSettings.h"
+#include "plana/render_extract/PostProcessVolume.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/water/WaterContactComponents.h"
@@ -34,6 +35,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DepthOfFieldComponent,
         world::DepthOfFieldRuntimeComponent,
         PostProcessComponent,
+        PostProcessVolumeComponent,
         world::MeshComponent,
         world::MaterialOverrideComponent,
         anim::SkinnedMeshComponent,

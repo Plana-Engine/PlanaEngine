@@ -1,5 +1,6 @@
 #include "plana/agent/UnsavedEditsFile.h"
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -115,37 +116,48 @@ void UnsavedEditsFile::Update(const runtime::Runtime& SourceRuntime, u64 Command
     if (!Changed || Now < NextWrite) {
         return;
     }
-    Changed = false;
     NextWrite = Now + WriteInterval;
-    WriteUnsaved(SourceRuntime);
+    const core::Result<void> Done = WriteUnsaved(SourceRuntime);
+    Changed = !Done;
+    std::string Problem = Done ? std::string() : Done.error().Message;
+    if (!Problem.empty() && Problem != WriteProblem) {
+        PLANA_LOG_WARN("A crash would lose the unsaved edits: {}", Problem);
+    }
+    WriteProblem = std::move(Problem);
 }
 
 void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime) {
     if (!File.empty() && !Found.has_value()) {
-        WriteUnsaved(SourceRuntime);
+        if (const core::Result<void> Done = WriteUnsaved(SourceRuntime); !Done) {
+            PLANA_LOG_ERROR("The unsaved edits are lost: {}", Done.error().Message);
+        }
     }
     *this = {};
 }
 
-void UnsavedEditsFile::WriteUnsaved(const runtime::Runtime& SourceRuntime) {
+core::Result<void> UnsavedEditsFile::WriteUnsaved(const runtime::Runtime& SourceRuntime) {
     const UnsavedWork Work = FindUnsavedWork(SourceRuntime, WorkLostBy::Quitting);
     const std::string Text = Work.IsEmpty() ? std::string() : core::ToCanonicalJsonText(Describe(SourceRuntime, Work));
-    if (Text != Written) {
-        Write(Text);
-    }
+    return Text == Written ? core::Result<void>{} : Write(Text);
 }
 
-void UnsavedEditsFile::Write(const std::string& Text) {
-    Written = Text;
+core::Result<void> UnsavedEditsFile::Write(const std::string& Text) {
     if (Text.empty()) {
         std::error_code Error;
         std::filesystem::remove(File, Error);
-        return;
+        if (Error) {
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("cannot delete '{}': {}", platform::PathToUtf8(File), Error.message())
+            );
+        }
+    } else if (
+        core::Result<void> Done = platform::WriteFileAtomic(File, std::vector<u8>(Text.begin(), Text.end())); !Done
+    ) {
+        return Done;
     }
-    if (const core::Result<void> Done = platform::WriteFileAtomic(File, std::vector<u8>(Text.begin(), Text.end()));
-        !Done) {
-        PLANA_LOG_WARN("A crash would lose the unsaved edits: {}", Done.error().Message);
-    }
+    Written = Text;
+    return {};
 }
 
 core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& TargetRuntime) {
@@ -197,7 +209,9 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
 
 void UnsavedEditsFile::DiscardLeftover() {
     Found.reset();
-    Write({});
+    if (const core::Result<void> Done = Write({}); !Done) {
+        PLANA_LOG_WARN("The last run's unsaved edits will be offered again: {}", Done.error().Message);
+    }
 }
 
 }  // namespace plana::agent

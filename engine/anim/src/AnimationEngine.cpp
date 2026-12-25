@@ -246,7 +246,7 @@ struct TickWork {
     StepStats Step;
 
     [[nodiscard]] bool IsAdvancing() const noexcept {
-        return std::isfinite(DeltaSec) && DeltaSec > 0.0f;
+        return DeltaSec > 0.0f;
     }
 };
 

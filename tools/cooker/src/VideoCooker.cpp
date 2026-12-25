@@ -3,12 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <chrono>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
-#include <thread>
 
 #include "CookerFiles.h"
 #include "plana/asset/AssetFormat.h"
@@ -96,28 +93,17 @@ static_assert(sizeof(IvfHeader) == IvfHeaderBytes);
     return Video;
 }
 
-struct FfmpegRun {
-    std::optional<i32> ExitCode;
-    std::vector<std::string> ErrorLines;
-};
-
-[[nodiscard]] core::Result<FfmpegRun> RunFfmpeg(const std::string& Ffmpeg, std::vector<std::string> Arguments) {
-    platform::ChildProcess Process;
-    const core::Result<void> Started =
-        Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "");
-    if (!Started) {
-        return core::Fail(Started.error().WithContext("ffmpeg did not start"));
+[[nodiscard]] core::Result<platform::FinishedProcess> RunFfmpeg(
+    const std::string& Ffmpeg,
+    std::vector<std::string> Arguments
+) {
+    core::Result<platform::FinishedProcess> Run = platform::RunProcess(
+        platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)},
+        ""
+    );
+    if (!Run) {
+        return core::Fail(std::move(Run).error().WithContext("ffmpeg did not start"));
     }
-    Process.CloseInput();
-    // The exit code comes only once the child ended and both pipes are read to the end; IsRunning turns false earlier.
-    FfmpegRun Run;
-    while (!Run.ExitCode) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
-        Process.TakeOutputLines();
-        Run.ExitCode = Process.GetExitCode();
-    }
-    std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
     return Run;
 }
 
@@ -162,7 +148,7 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
              "ivf",
              Ivf}
         );
-        const core::Result<FfmpegRun> Run = RunFfmpeg(Ffmpeg, std::move(Arguments));
+        const core::Result<platform::FinishedProcess> Run = RunFfmpeg(Ffmpeg, std::move(Arguments));
         if (!Run) {
             return core::Fail(Run.error());
         }
@@ -180,7 +166,7 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
     const std::string& Input,
     const std::filesystem::path& Wav
 ) {
-    const core::Result<FfmpegRun> Run = RunFfmpeg(
+    const core::Result<platform::FinishedProcess> Run = RunFfmpeg(
         Ffmpeg,
         {"-nostdin",
          "-v",
