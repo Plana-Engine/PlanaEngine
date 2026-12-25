@@ -314,8 +314,8 @@ TEST_CASE("TAA keeps the detail of a moving view and sharpens no still", "[rende
             }
         ));
         render::ImageRgba8 Image{};
-        constexpr int FrameCount = 24;
-        for (int Frame = 0; Frame < FrameCount; ++Frame) {
+        constexpr plana::i32 FrameCount = 24;
+        for (plana::i32 Frame = 0; Frame < FrameCount; ++Frame) {
             auto Transform = Start;
             Transform.Position.X += MetersPerFrame * (Frame - FrameCount + 1);
             World.Set(Camera, Transform);

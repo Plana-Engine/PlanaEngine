@@ -192,6 +192,11 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
+    };
+}
+
+std::vector<ShaderRecipe> DisplayShaderRecipes() {
+    return {
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
         Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
