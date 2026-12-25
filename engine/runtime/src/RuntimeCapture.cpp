@@ -74,7 +74,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         });
     });
 
-    const gameplay::IGameModule* Game = Self->Config.GameModule;
+    const gameplay::IGameModule* Game = Self->GameModule;
     core::Json Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFilter::Editable);

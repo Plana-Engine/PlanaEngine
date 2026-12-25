@@ -379,6 +379,9 @@ core::Result<MeshAssetData> ReadCookedMesh(
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasSkinning) != 0) {
         Mesh.SkinVertices = Reader.Array<SkinnedVertexBinary>(ChunkVertexSkin, MeshHdr.TotalVertexCount);
     }
+    if (!Reader.OptionalBytes(ChunkMeshEmission).empty()) {
+        Mesh.Emission = Reader.Header<MeshEmissionBinary>(ChunkMeshEmission);
+    }
     const std::span<const u8> MaterialJsonBytes = Reader.OptionalBytes(ChunkMaterialRefTable);
     Reader.Check(AllFinite(MeshHdr.BoundingSphere), "the mesh bounds are not finite");
     if (core::Result<void> Read = Reader.Finish(); !Read) {

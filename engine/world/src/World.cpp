@@ -54,6 +54,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<LightFlickerComponent>();
+    RegisterComponent<RectLightComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();

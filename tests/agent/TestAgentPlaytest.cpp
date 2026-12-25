@@ -30,10 +30,9 @@ class PlaytestSession final {
 public:
     PlaytestSession(plana::gameplay::IGameModule& Module, std::string_view Scene, plana::f64 FrameSec = 0.0) {
         plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-agent-playtest", Scene);
-        Config.GameModule = &Module;
         Config.WorkerThreads = 2;
         Config.DeterministicFrameDeltaSec = FrameSec;
-        Initialized = Engine.Initialize(Config).has_value();
+        Initialized = Engine.Initialize(Config, &Module).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
         }
