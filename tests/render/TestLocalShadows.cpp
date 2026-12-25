@@ -25,7 +25,9 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    return plana::test::MakeGpuSceneConfig("plana-spot-shadow", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json");
+    return plana::test::InTestGame(
+        plana::test::MakeGpuSceneConfig("plana-spot-shadow", "game://scenes/spot_shadow.scene.json")
+    );
 }
 
 }  // namespace
@@ -121,7 +123,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow";
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
+    Config.InitialScenePath = "game://scenes/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
@@ -167,7 +169,7 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
 
     runtime::RuntimeConfig Config = MakeConfig();
     Config.InstanceName = "plana-point-shadow-wall";
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
+    Config.InitialScenePath = "game://scenes/point_shadow.scene.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light wall shadow test");

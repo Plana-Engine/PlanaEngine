@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
@@ -24,12 +25,17 @@ SHIPPING_PRESET = f"{PLATFORM}-shipping"
 SHADER_PRESET = f"{PLATFORM}-release"
 
 
-def find_games(games_root: Path) -> dict[str, str]:
-    """Returns the executable of every games/<name>/plana_project.json by game name."""
+class Game(NamedTuple):
+    executable: str
+    source: Path
+
+
+def find_games(games_root: Path) -> dict[str, Game]:
+    """Returns every games/<name>/plana_project.json by game name."""
     games = {}
     for descriptor in sorted(games_root.glob("*/plana_project.json")):
         project = json.loads(descriptor.read_text(encoding="utf-8"))
-        games[project["name"]] = project["executable"]
+        games[project["name"]] = Game(project["executable"], descriptor.parent)
     return games
 
 
@@ -66,16 +72,16 @@ def build(preset: str, targets: list[str]) -> Path:
     return folder / "bin"
 
 
-def package_games(games: dict[str, str], output: Path) -> None:
+def package_games(games: dict[str, Game], output: Path) -> None:
     suffix = ".exe" if WINDOWS else ""
-    shipping_bin = build(SHIPPING_PRESET, ["plana_cooker", *games.values()])
+    shipping_bin = build(SHIPPING_PRESET, ["plana_cooker", *(game.executable for game in games.values())])
     shader_bin = build(SHADER_PRESET, ["plana_cli"])
     cooked_shaders = shipping_bin / "shaders" / "cooked"
     cooker = str(shipping_bin / f"plana_cooker{suffix}")
-    for name in games:
+    for name, game in games.items():
         # Neither a shader that no longer exists nor one of another game may stay in the package.
         shutil.rmtree(cooked_shaders, ignore_errors=True)
-        content = REPO_ROOT / "games" / name / "content"
+        content = game.source / "content"
         run(
             [
                 str(shader_bin / f"plana{suffix}"),
@@ -85,7 +91,8 @@ def package_games(games: dict[str, str], output: Path) -> None:
                 str(content),
             ]
         )
-        run([cooker, "--package", name, "--input", str(shipping_bin), "--output", str(output / name)])
+        command = [cooker, "--package", name, "--game-source", str(game.source)]
+        run([*command, "--input", str(shipping_bin), "--output", str(output / name)])
 
 
 def main() -> int:

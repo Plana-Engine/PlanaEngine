@@ -33,6 +33,7 @@ struct RuntimeConfig;
 
 struct SequenceTrackCache {
     asset::AnimationLease Clip;
+    bool ClipFailed = false;
     audio::AudioStreamHandle Stream{};
     bool AudioFailed = false;
     bool StreamPlaying = false;

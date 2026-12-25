@@ -282,6 +282,13 @@ TEST_CASE(
     const core::Json BackAgain = RewindTo(450.0 * TickSec);
     CHECK(test::ValueOf(BackAgain["from_keyframe_sec"].AsF64()) > 300.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
+
+    // A moment before the first keyframe loads the scene again; the keyframes still work after it.
+    CHECK_FALSE(RewindTo(2.0 * TickSec).Contains("from_keyframe_sec"));
+    CHECK(RewindTo(450.0 * TickSec).Contains("from_keyframe_sec"));
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
+    RewindTo(600.0 * TickSec);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
 }
 
 TEST_CASE(

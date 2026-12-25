@@ -165,6 +165,10 @@ private:
             StartInstall();
         } else if (Action == "update") {
             Session->Update();
+        } else if (Action == "get") {
+            Session->Update(Message.StringOr("product"));
+        } else if (Action == "remove") {
+            Session->RemoveProduct(Message.StringOr("product"));
         } else if (Action == "pause") {
             Session->Pause();
         } else if (Action == "repair") {

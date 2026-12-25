@@ -12,7 +12,6 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
-#include "plana/core/Uuid.h"
 #include "plana/launch/Launch.h"
 
 namespace plana::launch {
@@ -377,8 +376,8 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Name = "--seed",
         .ValueName = "<U64>",
         .Help = "Seed of the simulation's random numbers (decimal or 0x hex).\n"
-                "Without it a window start draws a new one; headless runs and runs at a set frame rate repeat one "
-                "fixed seed",
+                "Without it every play in a window or the Editor draws a new one and logs it; runs that are\n"
+                "headless, take requests or stop after --frames repeat one fixed seed",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
@@ -724,12 +723,10 @@ void ApplyLogLevels(const LaunchOptions& Options) {
 
 namespace {
 
-[[nodiscard]] u64 ChooseRandomSeed(const LaunchOptions& Options) {
-    if (Options.Seed.has_value()) {
-        return *Options.Seed;
-    }
-    const bool Played = Options.Mode == runtime::RuntimeMode::Window && Options.FrameRateHz == 0u;
-    return Played ? core::Uuid::NewRandom().Low : runtime::DefaultRandomSeed;
+[[nodiscard]] bool IsPlayedByPerson(const LaunchOptions& Options) {
+    const bool TakesRequests =
+        Options.RunMcpStdio || !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
+    return Options.Mode == runtime::RuntimeMode::Window && Options.GetFrames() == 0u && !TakesRequests;
 }
 
 }  // namespace
@@ -764,7 +761,11 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.Window.Width = Options.Width;
     Config.Window.Height = Options.Height;
     Config.Window.Maximized = Options.Maximized;
-    Config.RandomSeed = ChooseRandomSeed(Options);
+    if (Options.Seed.has_value()) {
+        Config.RandomSeed = Options.Seed;
+    } else if (IsPlayedByPerson(Options)) {
+        Config.RandomSeed = std::nullopt;
+    }
     Config.WorkerThreads = Options.WorkerThreads;
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;

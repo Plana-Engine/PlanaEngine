@@ -18,6 +18,20 @@
 
 namespace plana::editor {
 
+// The particle effect open by itself, as particle_inspect shows it. Path is empty while something else is open.
+struct OpenParticleEffect {
+    std::string Path;
+    core::Json Root;
+    bool Unsaved = false;
+    std::vector<std::string> HiddenEmitters;
+    // Details shows only this emitter; empty shows all.
+    std::string SelectedEmitter;
+
+    [[nodiscard]] bool IsOpen() const noexcept {
+        return !Path.empty();
+    }
+};
+
 class ParticlePanel {
 public:
     // One thing that can be added to the effect.

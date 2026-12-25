@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <functional>
 #include <mutex>
@@ -16,6 +17,7 @@
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -404,6 +406,18 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
 }
 
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
+}
+
 core::Json World::WaitingRequestsToJson() const {
     core::Json Waiting = core::Json::MakeArray();
     for (const core::TypeDescriptor* const Type : GetRequestTypes()) {
@@ -768,6 +782,33 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
+}
+
+void World::ReportMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    std::string Message;
+    if (!Entity.IsValid()) {
+        Message =
+            std::format("{} was asked of no entity: the Find or reference it came from found nothing", ComponentName);
+    } else if (!IsAlive(Entity)) {
+        Message = std::format("{} was asked of an entity that is gone ({:#x})", ComponentName, Entity.Pack64());
+    } else {
+        const auto* const Name = TryGet<NameComponent>(Entity);
+        Message = std::format(
+            "entity '{}' ({}) has no {}",
+            Name != nullptr ? Name->Name : std::string{},
+            Slots[Entity.Index].Id.ToString(),
+            ComponentName
+        );
+    }
+    if (core::ReportAssertionFailure("the entity has the component", Message, Where) == core::AssertionAction::Abort) {
+        PLANA_DEBUG_BREAK();
+        std::abort();
+    }
+}
+
+void World::FailMissing(EntityId Entity, std::string_view ComponentName, std::source_location Where) const noexcept {
+    ReportMissing(Entity, ComponentName, Where);
+    std::abort();
 }
 
 core::Result<usize> World::ResolvePatchPool(std::string_view Name, PatchTarget Target) const {

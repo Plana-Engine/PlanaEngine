@@ -378,16 +378,6 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     };
 }
 
-void ForgetMotionAfterTeleport(MotionMatchingState& Motion, u32 TeleportSerial) {
-    if (Motion.TeleportSerial == TeleportSerial) {
-        return;
-    }
-    Motion.TeleportSerial = TeleportSerial;
-    Motion.Active = false;
-    Motion.History = MotionRootHistory{};
-    Motion.HasRootFollow = false;
-}
-
 struct PlayingMotion {
     bool HasClip = false;
     i64 Frame = -1;  // -1 without a database frame at the clip's time.
@@ -517,7 +507,6 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     Motion.JumpPending = false;
-    ForgetMotionAfterTeleport(Motion, Item.EntityTeleportSerial);
     MotionTrajectoryQuery Trajectory = Item.Carried->Trajectory.Path;
     SeeTrajectoryFromShownRoot(Item, Trajectory);
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {

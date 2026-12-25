@@ -1,0 +1,53 @@
+#include "EditorContext.h"
+
+#include <format>
+#include <utility>
+
+#include "FieldRows.h"
+#include "plana/agent/EditSource.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+namespace plana::editor {
+
+core::Result<core::Json> EditorContext::InvokeAsPerson(std::string_view CommandName, const core::Json& Params) {
+    core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+    if (!Done) {
+        StatusBanner = std::format("{}: {}", CommandName, Done.error().Message);
+    }
+    return Done;
+}
+
+void EditorContext::RunAsPerson(std::string_view CommandName, const core::Json& Params) {
+    if (const core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+        !Done) {
+        StatusBanner = std::format("{}: {}", CommandName, Done.error().Message);
+    }
+}
+
+void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed) {
+    core::Json Params{{"uuid", Entity.ToString()}};
+    if (ComponentName == world::NameComponent::DescribeType().Name) {
+        Params["set_name"] = std::move(Changed["name"]);
+    } else {
+        Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
+    }
+    RunAsPerson("entity_patch", Params);
+}
+
+void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {
+    const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
+    core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
+    if (InvokeAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}})) {
+        DirtyTuningDomains.insert(Name);
+    }
+}
+
+void EditorContext::SaveTuning(std::string_view Name) {
+    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", std::string(Name)}})) {
+        DirtyTuningDomains.erase(std::string(Name));
+        StatusBanner = std::format("Saved {}", Saved->StringOr("path"));
+    }
+}
+
+}  // namespace plana::editor

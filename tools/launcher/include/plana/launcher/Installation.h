@@ -1,8 +1,11 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Result.h"
@@ -11,8 +14,10 @@
 
 namespace plana::launcher {
 
+using ProductNames = std::set<std::string, std::less<>>;
+
 // The folders of one installed engine:
-//   <root>/engine/          the unpacked packs
+//   <root>/engine/          the unpacked packs, and ai_agents/, which the Editor fills
 //   <root>/kept_changes/    files the user had changed and an update replaced, by time
 //   <root>/downloads/       archives being downloaded
 //   <root>/installed.json   what is unpacked (ReleaseManifest)
@@ -38,13 +43,15 @@ public:
         const std::filesystem::path& Archive
     ) const;
 
-    // Call after every pack of Latest is installed: drops the packs it no longer has and records its version.
-    [[nodiscard]] core::Result<u32> FinishUpdate(const ReleaseManifest& Latest) const;
+    // Call after every pack of Release that Products need is installed: deletes the other packs and records its
+    // version. Returns how many files the user had changed, like InstallPack.
+    [[nodiscard]] core::Result<u32> FinishUpdate(ReleaseManifest Release, const ProductNames& Products) const;
 
     // Makes the next update unpack every pack with a missing or changed file again. Returns their count.
     [[nodiscard]] core::Result<u32> MarkDamagedPacks() const;
 
-    // Deletes what the launcher installed. Files the user added or changed stay. Returns how many changed files stay.
+    // Deletes what the launcher installed and the AI programs the Editor downloaded. Files the user added or changed
+    // stay. Returns how many changed files stay.
     [[nodiscard]] core::Result<u32> RemoveInstalledFiles() const;
 
     // Windows cannot replace the file of a running program.
@@ -56,10 +63,23 @@ private:
     std::filesystem::path Root;
 };
 
-// The packs of Latest that Installed does not have.
-[[nodiscard]] std::vector<const ReleasePack*> ListMissingPacks(
+// nullptr when a pack of the product is not here.
+[[nodiscard]] const ReleaseProduct* FindInstalledProduct(
+    const std::optional<ReleaseManifest>& Installed,
+    std::string_view Name
+);
+
+// The products of Latest that an update brings: those that are installed now.
+[[nodiscard]] ProductNames ListChosenProducts(
     const std::optional<ReleaseManifest>& Installed,
     const ReleaseManifest& Latest
+);
+
+// The packs of Latest that Products need and Installed does not have.
+[[nodiscard]] std::vector<const ReleasePack*> ListMissingPacks(
+    const std::optional<ReleaseManifest>& Installed,
+    const ReleaseManifest& Latest,
+    const ProductNames& Products
 );
 
 }  // namespace plana::launcher

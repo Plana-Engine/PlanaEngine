@@ -33,7 +33,7 @@ namespace {
 
 [[nodiscard]] plana::runtime::RuntimeConfig MakeShowcaseConfig() {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
     plana::test::UsePlayerInputGame(Config);
     return Config;
@@ -340,6 +340,32 @@ TEST_CASE(
     const auto* const Inputs = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>();
     REQUIRE(Inputs != nullptr);
     CHECK(Inputs->Slots[0].MoveVector.y == 0.0f);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Agent sim_step says why its frame failed", "[runtime][sim_step][agent]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-failed-step")));
+    Engine.SetSimulationPaused(true);
+    {
+        const test::ScopedTestSystem NeverRuns(
+            Engine,
+            world::SystemDescription{
+                .Name = "test.after_itself",
+                .Stage = world::SystemStage::Physics,
+                .After = {"test.after_itself"},
+                .Run = [](world::SystemContext&) {},
+            }
+        );
+        agent::EditorCommandRegistry Commands(Engine);
+        const core::Result<core::Json> Stepped =
+            Commands.Invoke("sim_step", core::Json{{"frames", 1}}, agent::EditSource::Human());
+        REQUIRE_FALSE(Stepped);
+        INFO(Stepped.error().Message);
+        CHECK(Stepped.error().Message.contains("test.after_itself"));
+    }
     Engine.Shutdown();
 }
 

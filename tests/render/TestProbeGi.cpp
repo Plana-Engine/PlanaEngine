@@ -220,6 +220,49 @@ TEST_CASE("GI probe updates walk round every probe and wrap", "[render][gi]") {
     CHECK(Updated.size() == 1000u);
 }
 
+TEST_CASE("Probe GI counts the frames until the old light is gone", "[render][gi]") {
+    CHECK(render::CountGiSettleFrames(0u, 64u, 0.95f) == 0u);
+    CHECK(render::CountGiSettleFrames(100u, 0u, 0.95f) == 0u);
+    CHECK(render::CountGiSettleFrames(100u, 2048u, 0.0f) == 7u);
+    CHECK(render::CountGiSettleFrames(100u, 2048u, 0.95f) == 182u);
+    CHECK(render::CountGiSettleFrames(1000u, 300u, 0.95f) == 728u);
+}
+
+TEST_CASE("A settled frame does not keep the light of a lamp that was dimmed before", "[render][gi][capture]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping settled GI test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        SKIP("The device has no ray queries, so probe GI is off (checked by the test below)");
+    }
+    render::Renderer& Target = Rooms.TargetRenderer;
+    const auto Draw = [&Target](u32 Frames) {
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(Target.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(Target.ReadLastFrameImage(Image));
+        return Image;
+    };
+    render::RenderScene Lit = MakeTwoRooms(0.0, true);
+    Target.SetRenderScene(Lit);
+    const render::ImageRgba8 Bright = Draw(1u);
+    const render::ImageRgba8 BeforeDimming = Draw(Target.CountSettleFrames());
+    REQUIRE(plana::test::MeanAbsoluteDifference(Bright, BeforeDimming) > 0.004);
+
+    // A smaller change than the one that makes a probe follow faster.
+    Lit.LocalLights.front().Intensity *= 0.6f;
+    Target.SetRenderScene(Lit);
+    const render::ImageRgba8 Settled = Draw(Target.CountSettleFrames());
+    const render::ImageRgba8 Later = Draw(Target.CountSettleFrames());
+    const f64 Left = plana::test::MeanAbsoluteDifference(Settled, Later);
+    const f64 Change = plana::test::MeanAbsoluteDifference(BeforeDimming, Later);
+    INFO("left " << Left << " of a change of " << Change);
+    CHECK(Left < Change * 0.15);
+}
+
 TEST_CASE("Probe GI runs only on a device with ray queries", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     render::Renderer TargetRenderer;

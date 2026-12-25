@@ -27,48 +27,8 @@ namespace {
 
 }  // namespace
 
-std::vector<ShaderRecipe> EffectsShaderRecipes() {
+std::vector<ShaderRecipe> ParticleShaderRecipes() {
     return {
-        Stage(
-            "Volumetrics",
-            "Volumetrics.slang",
-            "InjectFroxels",
-            ShaderStage::Compute,
-            "FogInjectCS",
-            &Shaders::FogInjectCs
-        ),
-        Stage(
-            "Volumetrics",
-            "Volumetrics.slang",
-            "IntegrateFroxels",
-            ShaderStage::Compute,
-            "FogIntegrateCS",
-            &Shaders::FogIntegrateCs
-        ),
-        Stage(
-            "Volumetrics",
-            "Volumetrics.slang",
-            "TemporalFroxels",
-            ShaderStage::Compute,
-            "FogTemporalCS",
-            &Shaders::FogTemporalCs
-        ),
-        Stage(
-            "Volumetrics",
-            "Volumetrics.slang",
-            "ApplyVertex",
-            ShaderStage::Vertex,
-            "FogApplyVS",
-            &Shaders::FogApplyVs
-        ),
-        Stage(
-            "Volumetrics",
-            "Volumetrics.slang",
-            "ApplyFragment",
-            ShaderStage::Fragment,
-            "FogApplyFS",
-            &Shaders::FogApplyFs
-        ),
         Stage(
             "ParticleSimulate",
             "ParticleSimulate.slang",
@@ -157,6 +117,67 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
             ShaderStage::Fragment,
             "ParticleRefractionFS",
             &Shaders::ParticleRefractionFs
+        ),
+    };
+}
+
+std::vector<ShaderRecipe> EffectsShaderRecipes() {
+    return {
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "InjectFroxels",
+            ShaderStage::Compute,
+            "FogInjectCS",
+            &Shaders::FogInjectCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "IntegrateFroxels",
+            ShaderStage::Compute,
+            "FogIntegrateCS",
+            &Shaders::FogIntegrateCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "TemporalFroxels",
+            ShaderStage::Compute,
+            "FogTemporalCS",
+            &Shaders::FogTemporalCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "ApplyVertex",
+            ShaderStage::Vertex,
+            "FogApplyVS",
+            &Shaders::FogApplyVs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
+            "ApplyFragment",
+            ShaderStage::Fragment,
+            "FogApplyFS",
+            &Shaders::FogApplyFs
+        ),
+        Stage(
+            "WaterRipples",
+            "WaterRipples.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "WaterRipplesVS",
+            &Shaders::WaterRipplesVs
+        ),
+        Stage(
+            "WaterRipples",
+            "WaterRipples.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "WaterRipplesFS",
+            &Shaders::WaterRipplesFs
         ),
         RayQueryStage(
             "ProbeGiTrace",
@@ -320,6 +341,15 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
         Description.ColorAttachmentFormats.push_back(rhi::Format::RG16Float);
         Description.TransmittanceBlendEnable = true;
         return Description;
+    }));
+    Out.push_back(Graphics("WaterRipplesPipeline", &Pipes::WaterRipplesPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.WaterRipplesVs,
+            S.WaterRipplesFs,
+            WaterRippleFormat,
+            sizeof(WaterRipplesPushConstants),
+            "WaterRipplesPipeline"
+        );
     }));
     Out.push_back(Graphics("ParticleRefractionPipeline", &Pipes::ParticleRefractionPipeline, [](const Shaders& S) {
         return FullscreenDescription(

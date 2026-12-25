@@ -15,6 +15,42 @@
       }
     },
     {
+      "name": "line",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "bottom": "0px",
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "right": "0px"
+        },
+        "Panel": {
+          "style": "editor_line"
+        }
+      }
+    },
+    {
+      "name": "divider",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "bottom": "0px",
+          "left": "34%",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "1px"
+        },
+        "Panel": {
+          "style": "editor_line"
+        }
+      }
+    },
+    {
       "name": "label",
       "components": {
         "Button": {
@@ -28,7 +64,7 @@
           "flex_shrink_factor": 0,
           "height": "22px",
           "overflow_x": "Clip",
-          "padding_left": "2px",
+          "padding_left": "18px",
           "width": "34%"
         },
         "Panel": {
@@ -90,6 +126,7 @@
         "Node": {
           "border_bottom_pixels": 1,
           "border_left_pixels": 1,
+          "border_radius_pixels": [5, 5, 5, 5],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "left": "0px",
@@ -141,6 +178,7 @@
           "align_items": "Center",
           "border_bottom_pixels": 1,
           "border_left_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "flex_basis": "0px",
@@ -149,8 +187,8 @@
           "height": "20px",
           "margin_left": "2px",
           "overflow_x": "Scroll",
-          "padding_left": "4px",
-          "padding_right": "4px"
+          "padding_left": "6px",
+          "padding_right": "6px"
         },
         "Panel": {
           "style": "editor_field"
@@ -182,8 +220,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -204,6 +241,7 @@
           "align_items": "Center",
           "border_bottom_pixels": 1,
           "border_left_pixels": 1,
+          "border_radius_pixels": [3, 3, 3, 3],
           "border_right_pixels": 1,
           "border_top_pixels": 1,
           "flex_basis": "0px",
@@ -212,8 +250,8 @@
           "height": "20px",
           "margin_left": "2px",
           "overflow_x": "Scroll",
-          "padding_left": "4px",
-          "padding_right": "4px"
+          "padding_left": "6px",
+          "padding_right": "6px"
         },
         "Panel": {
           "style": "editor_field"
@@ -245,8 +283,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -264,6 +301,7 @@
         },
         "Node": {
           "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
           "flex_shrink_factor": 0,
           "height": "20px",
           "justify_content": "Center",
@@ -286,8 +324,7 @@
           "parent": "add"
         },
         "Text": {
-          "key": "editor.icon.add",
-          "style": "editor_icon"
+          "key": "editor.icon.add"
         }
       }
     }

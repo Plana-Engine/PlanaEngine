@@ -139,6 +139,17 @@ void UnsavedEditsFile::Update(
     }
     Changed = false;
     NextWrite = Now + WriteInterval;
+    WriteEdits(SourceRuntime, Undo);
+}
+
+void UnsavedEditsFile::LeaveForNextRun(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
+    if (!File.empty() && !Found.has_value()) {
+        WriteEdits(SourceRuntime, Undo);
+    }
+    *this = {};
+}
+
+void UnsavedEditsFile::WriteEdits(const runtime::Runtime& SourceRuntime, const UndoStack& Undo) {
     for (const UndoStep& Step : Undo.GetSteps()) {
         for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
             ChangedTunings.insert(Name);

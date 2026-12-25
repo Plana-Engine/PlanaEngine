@@ -93,7 +93,6 @@ struct CharacterControllerRuntimeComponent {
     // Over that ground: zero for a character that stands on a moving platform.
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
-    bool SteppingDown = false;
     SurfaceType GroundSurface = SurfaceType::Default;
     f32 StateTimerSec = 0.0f;
     f32 RecoveryDurationSec = 0.85f;
@@ -104,9 +103,9 @@ struct CharacterControllerRuntimeComponent {
     bool UsingCrouchShape = false;
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
 
-    // The velocity it really moves with over the ground: not what carries it, nor what a wall holds back.
+    // The velocity it moves with over the ground, without what carries it.
     [[nodiscard]] core::Vec3 MoveVelocityMps() const noexcept {
-        return VelocityMps - GroundVelocityMps - BlockedVelocityMps;
+        return VelocityMps - GroundVelocityMps;
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

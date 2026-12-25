@@ -110,7 +110,7 @@ struct BodyPosture {
         CharacterIn(physics::CharacterMovementState::ExternalControl)) {
         return BodyPosture{.Posture = anim::LocomotionAnimationState::Grounded, .OnGround = false};
     }
-    const bool OnGround = CharacterRun->IsGrounded || CharacterRun->SteppingDown;
+    const bool OnGround = CharacterRun->IsGrounded;
     const bool Airborne = CharacterRun->JumpTakeoffTimerSec > 0.0f || !OnGround;
     return BodyPosture{
         .Posture = Airborne ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded,
@@ -133,7 +133,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
         }
         const core::Vec3 LocalVelocity = glm::inverse(Transform.Rotation) * CharacterRun.MoveVelocityMps();
         Input.LocalMoveVelocityXzMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-        Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityXzMps));
+        Input.LocomotionSpeedMps = CharacterRun.HorizontalSpeedMps;
         Input.GroundTravelM = CharacterRun.GroundTravelM;
         Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
         if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {

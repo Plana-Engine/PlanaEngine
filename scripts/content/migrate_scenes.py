@@ -88,8 +88,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    is_input_bindings = path.name == INPUT_BINDINGS_NAME
-    for step in [migrate_input_bindings] if is_input_bindings else STEPS:
+    for step in [migrate_input_bindings] if path.name == INPUT_BINDINGS_NAME else STEPS:
         step(scene)
     if json.dumps(scene, sort_keys=True) == before:
         return False

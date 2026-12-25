@@ -323,7 +323,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     FillToonGlobals(F, Globals);
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(F.Camera, F.RingSlot, Globals) || !PrepareDecals(F.Camera, F.RingSlot, Globals) ||
-        !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot)) {
+        !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot) ||
+        !PrepareWaterRipples(F, Globals)) {
         return false;
     }
     HideIdleParticleMeshInstances(F);
@@ -363,6 +364,9 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
     ReadProbeGi(Builder);
+    if (Ripples.LifeLeftSec > 0.0f) {
+        Builder.ReadTexture(Ripples.Heights[Ripples.Newest]);
+    }
     return Push;
 }
 

@@ -11,7 +11,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/Components.h"
 #include "plana/world/SequencePlayer.h"
 
 namespace plana::runtime {
@@ -35,10 +34,6 @@ void Runtime::CaptureKeyframeIfDue() {
         return;
     }
     bool SequenceRunning = false;
-    std::as_const(Self->ActiveWorld)
-        .Each<world::CameraRuntimeComponent>([&](world::EntityId, const world::CameraRuntimeComponent& Camera) {
-            SequenceRunning = SequenceRunning || Camera.ShownBySequence;
-        });
     std::as_const(Self->ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {

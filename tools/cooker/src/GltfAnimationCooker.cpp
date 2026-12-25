@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <format>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -138,6 +140,7 @@ core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unorder
         AnimationData.SourceHipsHeightM = CookedAvatar.ReferenceHipsHeightM;
     }
 
+    WarnAboutUnplayedNodes(SourceAnimation, AnimationData.LogicalPath);
     for (const fastgltf::AnimationChannel& SourceChannel : SourceAnimation.channels) {
         AppendAnimationChannel(SourceAnimation, SourceChannel, AnimationData);
     }
@@ -282,6 +285,32 @@ void AppendVectorKeys(
 }
 
 }  // namespace
+
+// A cooked clip moves skeleton joints and morphs only.
+void GltfCookJob::WarnAboutUnplayedNodes(
+    const fastgltf::Animation& SourceAnimation,
+    const std::string& ClipPath
+) const {
+    std::set<std::string_view> Unplayed;
+    for (const fastgltf::AnimationChannel& Channel : SourceAnimation.channels) {
+        if (Channel.path != fastgltf::AnimationPath::Weights && Channel.nodeIndex.has_value() &&
+            *Channel.nodeIndex < NodeNames.size() && !UnifiedNodeToJointIndex.contains(*Channel.nodeIndex)) {
+            Unplayed.insert(NodeNames[*Channel.nodeIndex]);
+        }
+    }
+    if (Unplayed.empty()) {
+        return;
+    }
+    std::string Names;
+    for (const std::string_view Name : Unplayed) {
+        Names += std::format("{}'{}'", Names.empty() ? "" : ", ", Name);
+    }
+    PLANA_LOG_WARN(
+        "Clip '{}' does not move {}: only joints of a skin can be animated, so skin the mesh to them",
+        ClipPath,
+        Names
+    );
+}
 
 void GltfCookJob::AppendAnimationChannel(
     const fastgltf::Animation& SourceAnimation,

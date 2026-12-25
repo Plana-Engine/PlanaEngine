@@ -71,6 +71,7 @@ using namespace plana;
 void CheckSameTick(const platform::ResolvedInputActions& Expected, const platform::ResolvedInputActions& Actual) {
     CHECK(Actual.ActiveContext == Expected.ActiveContext);
     CHECK(Actual.UiOverlayActive == Expected.UiOverlayActive);
+    CHECK(Actual.WindowFocused == Expected.WindowFocused);
     CHECK(SameBits(Actual.MoveVector, Expected.MoveVector));
     CHECK(SameBits(Actual.LookDelta, Expected.LookDelta));
     CHECK(TrueNames(Actual.ActionDown) == TrueNames(Expected.ActionDown));
@@ -139,6 +140,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Jump.ActionPressed["jump"_id] = true;
     Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
+    Jump.WindowFocused = false;
     Jump.ActionReleased["sprint"_id] = true;
     Jump.Pointer = platform::PointerState{
         .Pixels = core::Vec2{12.5f, 0.1f},
@@ -177,6 +179,8 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     CHECK_FALSE(Json[0].Contains("context"));
     CHECK(Json[1]["context"] == "Vehicle");
     CHECK(Json[1]["ui_overlay"] == true);
+    CHECK_FALSE(Json[0].Contains("window_focused"));
+    CHECK(Json[1]["window_focused"] == false);
     CHECK(Json[1]["pressed"] == core::Json{"jump"});
     CHECK(Json[1]["released"] == core::Json{"sprint"});
     CHECK_FALSE(Json[0].Contains("pointer"));

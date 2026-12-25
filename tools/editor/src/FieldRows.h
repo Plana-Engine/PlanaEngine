@@ -1,10 +1,11 @@
 #pragma once
 
-// The rows of the Details, World Settings and Project Settings pages: one header row per component or tuning, then one
+// The rows of the Details, Env. Mixer and Project Settings pages: one header row per component or tuning, then one
 // row per reflected field, each copying the row file that fits the field (engine://editor/ui/field_rows/). A row never
 // writes the value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends
 // through the edit command, as an agent would (AGENTS.md rule `shared-editor-commands`).
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <set>
@@ -14,6 +15,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
@@ -29,7 +31,11 @@ struct EditorFieldItem {
     std::string Label;
     std::string LabelStyle = "editor_body";
     std::string Tip;
+    // Said in small letters at the right end of a header, such as the entity its values are saved on.
+    std::string Note;
     std::string Value;
+    // The number's unit ("m"), shown at the right end of its field.
+    std::string Unit;
     std::string X;
     std::string Y;
     std::string Z;
@@ -47,6 +53,8 @@ struct EditorFieldItem {
 enum class FieldRowKind : u8 {
     Header,
     Group,
+    // The closable row over a group's own advanced fields.
+    Subgroup,
     Field,
     KeysHeading,
     Keys,
@@ -121,9 +129,9 @@ struct FieldSection {
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
-// Header and Group rows; Field and Current are set on Field rows (a Keys row, an input key list with a text field per
-// device, has no Field), with Entity when the field is a component's (also on the header of one that can be removed),
-// and Button on Button rows.
+// the rows that open and close (OpensRows); Field and Current are set on Field rows (a Keys row, an input key list with
+// a text field per device, has no Field), with Entity when the field is a component's (also on the header of one that
+// can be removed), and Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Field;
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
@@ -136,11 +144,30 @@ struct FieldRowSource {
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
+    // A click on the row shows or hides the rows under it.
+    [[nodiscard]] bool OpensRows() const noexcept;
     [[nodiscard]] bool IsColor() const noexcept;
     // The value is a list of [life, value] keys.
     [[nodiscard]] bool HasLifeKeys() const noexcept;
     // Both are the row of one field, whatever it holds now.
     [[nodiscard]] bool IsSameField(const FieldRowSource& Other) const noexcept;
+};
+
+// The actions of the row files.
+inline constexpr std::array FieldRowActions = {
+    "editor.field_header"_id,
+    "editor.field_text"_id,
+    "editor.field_bool"_id,
+    "editor.field_slider"_id,
+    "editor.field_x"_id,
+    "editor.field_y"_id,
+    "editor.field_z"_id,
+    "editor.field_w"_id,
+    "editor.field_enum"_id,
+    "editor.field_button"_id,
+    "editor.field_remove"_id,
+    "editor.field_open"_id,
+    "editor.field_key_add"_id,
 };
 
 struct FieldRows {
@@ -150,7 +177,8 @@ struct FieldRows {
     // Adds a section's header and returns whether its rows are to follow.
     [[nodiscard]] bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
     // Adds a section's header and, when it is open, one row per field of Instance: first the plain fields, then the
-    // "Group.Field" ones under a closable row per group (no such row when all fields are in one group).
+    // "Group.Field" ones under a closable row per group (no such row when all fields are in one group). Fields marked
+    // FieldFlags::Advanced come last, under a closed Advanced row of the section or of their group.
     void AddSection(
         const FieldSection& Section,
         const core::TypeDescriptor& Type,
@@ -168,6 +196,14 @@ struct FieldRows {
     EditorFieldItem& AddValue(FieldRowSource Source);
     // Adds one row per field of Instance, all in the current section or group.
     void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance);
+    // The rows of one group: its usual fields, then its advanced ones under a closed row.
+    void AddGroupFields(
+        const FieldSection& Section,
+        const core::TypeDescriptor& Type,
+        const void* Instance,
+        std::string_view Group,
+        const FieldSections& Sections
+    );
     void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
 
@@ -186,6 +222,16 @@ struct FieldRows {
 
 // Three digits are finer than a pointer can aim, and keep saved numbers short.
 [[nodiscard]] f64 KeepThreeDigits(f64 Value);
+
+// A C++ name as people read it: "SkyYawDeg" is "Sky Yaw Deg".
+[[nodiscard]] std::string SpaceWords(std::string_view Name);
+
+// A number's name as people read it, and the unit its last word gives: "BaseHeightM" is "Base Height" in "m".
+struct NameAndUnit {
+    std::string Name;
+    std::string Unit;
+};
+[[nodiscard]] NameAndUnit SplitUnit(std::string_view CppName);
 
 // The shortest text that reads back as the same f32 (0.05, not 0.0500000007).
 [[nodiscard]] std::string ShowNumber(f32 Value);

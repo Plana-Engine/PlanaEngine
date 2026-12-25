@@ -96,6 +96,9 @@ struct Runtime::Impl {
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
     bool ReleaseAssetsAfterNextFrame = false;
+    // The game loaded a scene when a tick ended. Frames show the last picture until the new scene's first tick, which
+    // spawns what the scene file does not hold (the player's character).
+    bool LoadedSceneAwaitsTick = false;
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
@@ -105,7 +108,8 @@ struct Runtime::Impl {
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
-    std::unique_ptr<AssetRecooker> Recooker;
+    std::unique_ptr<AssetRecooker> GameRecooker;
+    std::unique_ptr<AssetRecooker> EngineRecooker;
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
@@ -200,7 +204,6 @@ struct Runtime::Impl {
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
-        .FramesExecuted = Stats.FramesExecuted,
         .SimTicksExecuted = Stats.SimTicksExecuted,
         .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,
@@ -302,10 +305,13 @@ struct Runtime::Impl {
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
+    void SetRandomSeed(u64 Seed);
+    void ChooseRandomSeed();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
     // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
+    [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
     void StopWatchingScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Json InspectHotReload() const;

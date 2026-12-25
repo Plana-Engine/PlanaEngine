@@ -37,8 +37,7 @@
           "parent": "level_row"
         },
         "Text": {
-          "key": "level.ui",
-          "style": "poster_level"
+          "key": "level.ui"
         },
         "TextLayout": {
           "line_break": "NoWrap"

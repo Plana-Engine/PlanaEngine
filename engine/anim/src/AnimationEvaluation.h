@@ -30,6 +30,7 @@ struct ResolvedClipRef {
     asset::AnimationAssetPtr Clip;
     asset::SkeletonAssetPtr SourceSkeleton;
     RetargetRigPairPtr RigPair;
+    bool LoadFailed = false;
 };
 
 struct RetargetPairKey {
@@ -65,6 +66,7 @@ struct ClipLeaseSlot {
     asset::SkeletonLease SourceSkeletonLease;
     RetargetPairKey RigPairKey;
     RetargetRigPairPtr RigPair;
+    bool RetargetFailureLogged = false;
 };
 
 struct CachedHumanoidJoints {

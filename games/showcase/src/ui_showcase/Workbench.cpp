@@ -163,9 +163,7 @@ void DescribeBench(WorkbenchResource& Shown, const WorkbenchComponent& Bench) {
     Shown.Built = Chosen.Built;
     Shown.CanBuild = CanBuild(Bench, Chosen);
     Shown.Short = !Chosen.Built && !Shown.CanBuild;
-    const f32 TurnDeg = 360.0f * std::min(Shown.HeldSec / std::max(Bench.BuildSec, 0.01f), 1.0f);
-    Shown.RingRight = core::Degrees{std::min(TurnDeg, 180.0f)};
-    Shown.RingLeft = core::Degrees{std::max(TurnDeg - 180.0f, 0.0f)};
+    Shown.HeldRatio = std::min(Shown.HeldSec / std::max(Bench.BuildSec, 0.01f), 1.0f);
 }
 
 void UpdateWorkbench(UpdateWorkbenchWorld& World) {
@@ -362,10 +360,8 @@ const core::TypeDescriptor& WorkbenchResource::DescribeType() {
             .ReadOnlyNotSaved()
             .Field("Short", &WorkbenchResource::Short)
             .ReadOnlyNotSaved()
-            .Field("RingRight", &WorkbenchResource::RingRight)
-            .Describe("How far the right half of the ring has turned, then RingLeft the left half")
-            .ReadOnlyNotSaved()
-            .Field("RingLeft", &WorkbenchResource::RingLeft)
+            .Field("HeldRatio", &WorkbenchResource::HeldRatio)
+            .Describe("How much of the build time the key has been held")
             .ReadOnlyNotSaved()
             .Field("Selections", &WorkbenchResource::Selections)
             .ReadOnlyNotSaved()

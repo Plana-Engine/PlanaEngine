@@ -181,6 +181,7 @@ struct PreviousGlobalTransformRuntimeComponent {
     u32 TeleportSerial = 0;
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
+    bool Shown = true;
     std::vector<core::Mat4> SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -266,13 +267,12 @@ struct CameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// What a timeline that shows this camera changed, to give it back.
 struct CameraRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = CameraComponent;
 
-    bool ShownBySequence = false;
-    bool WasActive = false;
+    bool TakenBySequence = false;
+    bool WasActiveBeforeSequence = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -401,10 +401,6 @@ struct ReflectionProbeComponent {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
-
-    void MarkRecapture() noexcept {
-        ++RecaptureSerial;
-    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

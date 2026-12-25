@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# vcpkg asset download script for Claude cloud sessions (X_VCPKG_ASSET_SOURCES x-script, set by scripts/cloud/vcpkg.sh):
+# vcpkg asset download script for Claude cloud sessions and the nightly Mutation job (X_VCPKG_ASSET_SOURCES x-script, set
+# by scripts/cloud/vcpkg.sh and ci.yml):
 # `vcpkg_fetch_asset.sh <url> <sha512> <dst>`. The session's network proxy refuses GitHub archive downloads
 # (github.com/<owner>/<repo>/archive/..., codeload) but allows git, and `git archive | gzip -n` of the same ref
 # reproduces GitHub's tarball byte for byte, so vcpkg's sha512 check still passes. FreeType's freedesktop GitLab

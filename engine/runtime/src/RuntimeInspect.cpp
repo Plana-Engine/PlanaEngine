@@ -76,7 +76,7 @@ core::Json Runtime::InspectSelf() const {
                    Self->ViewerCamera.Pose.Position.Z}
               )},
          }},
-        {"random_seed", Self->Config.RandomSeed},
+        {"random_seed", Self->ActiveWorld.GetDeterministicSeed()},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",
          {
@@ -97,7 +97,8 @@ core::Json Runtime::Impl::InspectHotReload() const {
     }
     return core::Json{
         {"failed", std::move(Failed)},
-        {"asset_cooking", Recooker != nullptr ? Recooker->Inspect() : core::Json()},
+        {"asset_cooking", GameRecooker != nullptr ? GameRecooker->Inspect() : core::Json()},
+        {"engine_asset_cooking", EngineRecooker != nullptr ? EngineRecooker->Inspect() : core::Json()},
     };
 }
 

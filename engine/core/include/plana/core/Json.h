@@ -145,8 +145,6 @@ private:
     std::variant<std::monostate, bool, i64, u64, f64, std::string, ArrayStorage, ObjectStorage> Storage;
 };
 
-using JsonMember = Json::MemberMap::value_type;
-
 class JsonListItem final {
 public:
     template <typename ValueType>

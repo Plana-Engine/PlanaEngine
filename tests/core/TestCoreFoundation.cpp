@@ -95,6 +95,20 @@ TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core]
     REQUIRE(CaughtExpression == "2 + 2 == 5");
 }
 
+TEST_CASE("A failed assertion names the system that ran", "[core][assert]") {
+    std::vector<std::string> Messages;
+    const plana::u64 SinkId = plana::core::Logger::AddSink([&](const plana::core::LogRecord& Record) {
+        Messages.emplace_back(Record.Message);
+    });
+    const plana::core::ScopeExit RemoveSink([SinkId] {
+        plana::core::Logger::RemoveSink(SinkId);
+    });
+    const plana::core::LogContextScope Running("card_game.battle", 7);
+    CHECK(plana::core::ReportAssertionFailure("Found", "no MatchRules") == plana::core::AssertionAction::Abort);
+    REQUIRE(Messages.size() == 1u);
+    CHECK(Messages[0].find("Assertion failed in system card_game.battle: (Found) - no MatchRules at ") == 0u);
+}
+
 TEST_CASE("RandomStream is deterministic, key-sensitive and in range", "[core][random][guardrails]") {
     using plana::core::RandomStream;
 

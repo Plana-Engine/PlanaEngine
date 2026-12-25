@@ -246,7 +246,7 @@ struct SolverHarness {
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.RandomSeed = 0x504C414E415F4D36ULL;
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
@@ -1339,6 +1339,7 @@ TEST_CASE("SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[a
         CHECK(Harness.MaxDeviationFromRest() > 0.01f);
 
         Harness.Input.EntityWorldPosition = core::WorldPosition64{500.0, 20.0, -300.0};
+        anim::ResetSpringBoneSimulation(Harness.State);
         Harness.Tick();
         CHECK(Harness.State.ResetCount == 1u);
         CHECK(Harness.MaxDeviationFromRest() < 1e-6f);
@@ -1566,7 +1567,7 @@ TEST_CASE(
               {"collision_iterations", 3},
               {"wind_strength", 0.91},
               {"wind_direction", {0.0, 0.0, 1.0}},
-              {"teleport_reset_speed_mps", 450.0}}},
+              {"max_tail_speed_mps", 9.0}}},
         }
     );
     REQUIRE(Engine.StepFrame());
@@ -1576,7 +1577,7 @@ TEST_CASE(
     CHECK(Params.CollisionIterations == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.91f));
     CHECK(Params.Wind.Direction.z == Catch::Approx(1.0f));
-    CHECK(Params.TeleportResetSpeedMps == Catch::Approx(450.0f));
+    CHECK(Params.MaxTailSpeedMps == Catch::Approx(9.0f));
     CHECK(Params.StiffnessScale == Catch::Approx(1.0f));
 
     {
@@ -1767,6 +1768,9 @@ void MoveDancersInCircles(world::World& W, std::span<const world::EntityId> Danc
         auto Placed = *Transform;
         Placed.Position = Position;
         Placed.Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Axis::Up);
+        if (Index == 2u && Tick == 500u) {
+            Placed.MarkTeleported();
+        }
         W.Set(Dancers[Index], Placed);
         if (Index == 5u) {
             auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Index]);

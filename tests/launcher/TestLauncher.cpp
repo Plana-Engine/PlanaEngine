@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -8,7 +9,6 @@
 #include <iterator>
 #include <map>
 #include <optional>
-#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -26,10 +26,10 @@
 #include "plana/launcher/ReleaseManifest.h"
 #include "plana/launcher/ReleaseSignature.h"
 #include "plana/launcher/ReleaseSource.h"
-#include "plana/launcher/Sha256.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
+#include "plana/platform/Sha256.h"
 
 namespace {
 
@@ -106,7 +106,7 @@ public:
         for (const auto& [Path, Text] : Files) {
             WriteText(Content / Path, Text);
             Pack.Files.push_back(
-                {.Path = Path, .Size = Text.size(), .Sha256 = test::ValueOf(launcher::Sha256HexOfFile(Content / Path))}
+                {.Path = Path, .Size = Text.size(), .Sha256 = test::ValueOf(platform::Sha256HexOfFile(Content / Path))}
             );
         }
         const std::string FileName = Name + Manifest.Version + ".tar.gz";
@@ -124,7 +124,7 @@ public:
             .ReleaseTag = "v" + Manifest.Version,
             .FileName = FileName,
             .Size = fs::file_size(Folder / FileName),
-            .Sha256 = test::ValueOf(launcher::Sha256HexOfFile(Folder / FileName)),
+            .Sha256 = test::ValueOf(platform::Sha256HexOfFile(Folder / FileName)),
         };
         Manifest.Packs.push_back(std::move(Pack));
     }
@@ -162,13 +162,43 @@ struct InstalledEngine {
         Source.AddPack(Source.Latest, "content", {{"content/a.json", "a 1"}, {"content/b.json", "b 1"}});
     }
 
-    void Update() {
-        Session.Update();
+    void Update(std::string NewProduct = {}) {
+        Session.Update(std::move(NewProduct));
         Session.WaitUntilIdle();
+    }
+
+    void RemoveProduct(std::string Name) {
+        Session.RemoveProduct(std::move(Name));
+        Session.WaitUntilIdle();
+    }
+
+    // Two levels of one game: they share its program.
+    void AddLevels() {
+        for (const std::string Name : {"ui", "toon"}) {
+            Source.Latest.Products.push_back(
+                {.Name = Name,
+                 .DisplayName = Name,
+                 .Executable = "game.exe",
+                 .DefaultScene = "game://a.scene.json",
+                 .IsGame = true,
+                 .Packs = {"game_program", Name}}
+            );
+            Source.AddPack(Source.Latest, Name, {{"games/" + Name + ".json", Name}});
+        }
+        Source.AddPack(Source.Latest, "game_program", {{"game.exe", "game"}});
+    }
+
+    [[nodiscard]] bool HasEngineFile(std::string_view Path) const {
+        return fs::exists(Session.GetInstallation().GetEngineFolder() / Path);
     }
 
     [[nodiscard]] std::string ReadEngineFile(std::string_view Path) const {
         return ReadText(Session.GetInstallation().GetEngineFolder() / Path);
+    }
+
+    [[nodiscard]] std::optional<u64> FindPackSize(std::string_view Name) const {
+        const ReleasePack* Pack = launcher::FindPack(Source.Latest, Name);
+        return Pack == nullptr ? std::nullopt : std::optional(Pack->Archive.Size);
     }
 
     [[nodiscard]] std::vector<std::string> ReadKeptChanges() const {
@@ -191,15 +221,6 @@ struct InstalledEngine {
 
 }  // namespace
 
-TEST_CASE("SHA-256 matches the published test vectors", "[launcher]") {
-    CHECK(launcher::Sha256Hex({}) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-    const std::string Text = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    CHECK(
-        launcher::Sha256Hex(std::span(reinterpret_cast<const u8*>(Text.data()), Text.size())) ==
-        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-    );
-}
-
 #if defined(_WIN32)
 TEST_CASE("Only a text that our key signed counts as ours", "[launcher]") {
     // Made with OpenSSL, for a key that was thrown away.
@@ -219,6 +240,7 @@ TEST_CASE("Only a text that our key signed counts as ours", "[launcher]") {
 TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     ReleaseManifest Manifest = MakeRelease("3");
     Manifest.Notes = {"first", "second"};
+    Manifest.Products.at(0).Packs = {"program"};
     Manifest.Packs = {
         {.Name = "program",
          .Archive =
@@ -233,6 +255,7 @@ TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     CHECK(Read.Version == "3");
     CHECK(Read.Notes == Manifest.Notes);
     CHECK(Read.Products.at(0).DefaultScene == "engine://a.scene.json");
+    CHECK(Read.Products.at(0).Packs == Manifest.Products.at(0).Packs);
     CHECK(Read.Packs.at(0).Archive.Size == 5'000'000'000U);
     CHECK(Read.Packs.at(0).Archive.ReleaseTag == "v2");
     CHECK(Read.Packs.at(0).Files.at(0).Path == "a/b.txt");
@@ -327,6 +350,7 @@ TEST_CASE("An update keeps the files the user changed or added", "[launcher]") {
     WriteText(EngineFolder / "content/a.json", "my a");
     WriteText(EngineFolder / "content/b.json", "my b");
     WriteText(EngineFolder / "content/new.json", "my new scene");
+    WriteText(EngineFolder / "ai_agents/installed.json", "downloaded by the Editor");
 
     const ReleasePack Program = Engine.Source.Latest.Packs.at(0);
     Engine.Source.Latest = MakeRelease("2");
@@ -338,6 +362,7 @@ TEST_CASE("An update keeps the files the user changed or added", "[launcher]") {
     CHECK(Engine.Session.GetState().KeptChangeCount == 2);
     CHECK(Engine.ReadKeptChanges() == std::vector<std::string>{"my a", "my b"});
     CHECK(Engine.ReadEngineFile("content/a.json") == "a 2");
+    CHECK(Engine.ReadEngineFile("ai_agents/installed.json") == "downloaded by the Editor");
     CHECK(Engine.ReadEngineFile("content/new.json") == "my new scene");
 }
 
@@ -352,6 +377,70 @@ TEST_CASE("An update drops a pack the release no longer has", "[launcher]") {
     CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
     CHECK(Engine.ReadEngineFile("content/a.json") == "a 1");
     CHECK_FALSE(fs::exists(Engine.Session.GetInstallation().GetEngineFolder() / "content/b.json"));
+}
+
+TEST_CASE("A game comes when the user asks and goes when the user removes it", "[launcher]") {
+    InstalledEngine Engine("launcher_chosen_games");
+    Engine.AddLevels();
+    Engine.Update();
+    CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
+    CHECK_FALSE(Engine.HasEngineFile("game.exe"));
+    CHECK_FALSE(Engine.Session.StartProduct("ui", launcher::ProductMode::Play));
+
+    Engine.Update("ui");
+    CHECK(Engine.HasEngineFile("game.exe"));
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
+    const core::Json Page = launcher::ToPageJson(Engine.Session.GetState());
+    CHECK(Page["products"][1]["is_removable"] == core::Json(true));
+    CHECK(Page["products"][2]["is_installed"] == core::Json(false));
+    CHECK(Page["products"][2]["download_bytes"] == core::Json(test::ValueOf(Engine.FindPackSize("toon"))));
+
+    Engine.Update("toon");
+    WriteText(Engine.Session.GetInstallation().GetEngineFolder() / "games/ui.json", "my ui");
+    Engine.RemoveProduct("ui");
+    CHECK(Engine.Session.GetState().Phase == LauncherPhase::Ready);
+    CHECK_FALSE(Engine.HasEngineFile("games/ui.json"));
+    CHECK(Engine.ReadKeptChanges() == std::vector<std::string>{"my ui"});
+    CHECK(Engine.HasEngineFile("game.exe"));
+    Engine.RemoveProduct("toon");
+    CHECK_FALSE(Engine.HasEngineFile("game.exe"));
+    CHECK(Engine.HasEngineFile("plana.exe"));
+}
+
+TEST_CASE("An update brings the chosen games only", "[launcher]") {
+    InstalledEngine Engine("launcher_update_chosen_games");
+    Engine.AddLevels();
+    Engine.Update("ui");
+    Engine.Source.Latest = MakeRelease("2");
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 2"}});
+    Engine.AddLevels();
+    Engine.Update();
+    CHECK(Engine.Session.GetState().InstalledVersion == "2");
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK_FALSE(Engine.HasEngineFile("games/toon.json"));
+}
+
+TEST_CASE("An engine from before games could be chosen keeps all of them", "[launcher]") {
+    InstalledEngine Engine("launcher_all_games");
+    Engine.Source.Latest = MakeRelease("1");
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 1"}, {"game.exe", "old game"}});
+    Engine.Update();
+    Engine.Source.Latest = MakeRelease("2");
+    // Before and after the pack that game.exe leaves.
+    const bool IsGameFirst = GENERATE(false, true);
+    if (IsGameFirst) {
+        Engine.AddLevels();
+    }
+    Engine.Source.AddPack(Engine.Source.Latest, "program", {{"plana.exe", "program 2"}});
+    if (!IsGameFirst) {
+        Engine.AddLevels();
+    }
+    Engine.Update();
+    CHECK(Engine.ReadEngineFile("game.exe") == "game");
+    CHECK(Engine.HasEngineFile("games/ui.json"));
+    CHECK(Engine.HasEngineFile("games/toon.json"));
+    CHECK(Engine.ReadKeptChanges().empty());
 }
 
 TEST_CASE("A stopped download continues where it stopped", "[launcher]") {
@@ -418,7 +507,7 @@ TEST_CASE("A check replaces an older launcher", "[launcher]") {
     WriteText(Engine.Folder.Path / "releases" / "Setup.exe", "new launcher");
     Engine.Source.Latest.Launcher.Size = 12;
     Engine.Source.Latest.Launcher.Sha256 =
-        test::ValueOf(launcher::Sha256HexOfFile(Engine.Folder.Path / "releases" / "Setup.exe"));
+        test::ValueOf(platform::Sha256HexOfFile(Engine.Folder.Path / "releases" / "Setup.exe"));
 
     Engine.Session.CheckForUpdate();
     Engine.Session.WaitUntilIdle();
@@ -467,12 +556,14 @@ TEST_CASE("Uninstalling keeps what the user made", "[launcher]") {
     WriteText(Install.GetEngineFolder() / "content/a.json", "my a");
     WriteText(Install.GetEngineFolder() / "content/new.json", "my new scene");
     WriteText(Install.GetEngineFolder() / "shader_cache/a.spv", "made again when missing");
+    WriteText(Install.GetEngineFolder() / "ai_agents/codex-acp/1.0/index.js", "downloaded by the Editor");
     Engine.Session.Uninstall();
     Engine.Session.WaitUntilIdle();
     CHECK(Engine.Session.GetState().Phase == LauncherPhase::Uninstalled);
     CHECK(Engine.Session.GetState().KeptChangeCount == 1);
     CHECK_FALSE(fs::exists(Install.GetEngineFolder() / "plana.exe"));
     CHECK_FALSE(fs::exists(Install.GetEngineFolder() / "shader_cache"));
+    CHECK_FALSE(fs::exists(Install.GetEngineFolder() / "ai_agents"));
     CHECK(Engine.ReadEngineFile("content/new.json") == "my new scene");
     CHECK(Engine.ReadKeptChanges() == std::vector<std::string>{"my a"});
     CHECK_FALSE(test::ValueOf(Install.ReadInstalled()).has_value());

@@ -44,7 +44,7 @@ struct UiPagesResource {
     bool MenuOpen = true;
     core::StringId Title;
     f32 OpenSec = 0.0f;
-    std::string ShownScreen;
+    core::UiScreenPath ShownScreen;
     std::string StyleKey;
     std::string TitleKey;
     std::string Number;

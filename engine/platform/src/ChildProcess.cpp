@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -555,6 +556,48 @@ void ChildProcess::Terminate() {
     }
     Impl->Kill();
     Impl->Release();
+}
+
+core::Result<void> RunToEnd(
+    const ProcessLaunchRequest& Request,
+    std::string_view WorkingDirectory,
+    const std::stop_token& Stop,
+    const std::function<void()>& WhileRunning
+) {
+    ChildProcess Process;
+    if (core::Result<void> Started = Process.Start(Request, WorkingDirectory); !Started) {
+        return Started;
+    }
+    Process.CloseInput();
+    std::string LastError;
+    const auto KeepLastError = [&] {
+        for (std::string& Line : Process.TakeErrorLines()) {
+            if (!Line.empty()) {
+                LastError = std::move(Line);
+            }
+        }
+    };
+    // Empty until the program has ended and all it wrote has arrived.
+    while (!Process.GetExitCode().has_value()) {
+        if (Stop.stop_requested()) {
+            Process.Terminate();
+            return core::Fail(core::ErrorCode::Cancelled, "stopped");
+        }
+        Process.TakeOutputLines();
+        KeepLastError();
+        if (WhileRunning) {
+            WhileRunning();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    KeepLastError();
+    if (const std::optional<i32> ExitCode = Process.GetExitCode(); ExitCode != 0) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            LastError.empty() ? std::format("exit code {}", ExitCode.value_or(-1)) : LastError
+        );
+    }
+    return {};
 }
 
 }  // namespace plana::platform

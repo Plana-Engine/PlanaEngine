@@ -188,7 +188,10 @@ enum class ExitCode : i32 {
     }
     const bool WindowStaysOpen = Options.Mode == runtime::RuntimeMode::Window && RpcCommands.empty();
     if (Options.GetFrames() > 0 || WindowStaysOpen) {
-        Commands.GetRuntime().Run();
+        if (!Commands.GetRuntime().Run()) {
+            Commands.KeepUnsavedEditsForNextRun();
+            return ExitCode::RuntimeFailed;
+        }
     }
     return ExitCode::Ok;
 }
@@ -227,8 +230,8 @@ enum class ExitCode : i32 {
         return ExitCode::Ok;
     }
     render::ImageRgba8 Captured{};
-    if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
-        PLANA_LOG_ERROR("Failed to capture offscreen frame");
+    if (const core::Result<void> Rendered = EngineRuntime.RenderAndCaptureOffscreen(Captured); !Rendered) {
+        PLANA_LOG_ERROR("The last frame was not captured: {}", Rendered.error().Message);
         return ExitCode::RuntimeFailed;
     }
 

@@ -16,6 +16,9 @@ struct CookerCliOptions {
     std::string ModelPath;
     std::string ModelPrefix;
     std::string PackageGame;
+    std::string GameSourceDirectory;
+    std::string CheckedGame;
+    std::string CheckedEngine;
     bool GenerateLods = true;
     bool GenerateMipmaps = true;
     bool ForceRecook = false;

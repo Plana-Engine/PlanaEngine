@@ -15,7 +15,7 @@ TEST_CASE("The camera's exposure scales every light of the scene, the fog's ambi
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(
-        test::MakeHeadlessConfig("scene-exposure", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json")
+        test::InTestGame(test::MakeHeadlessConfig("scene-exposure", "game://scenes/volumetric_beams.scene.json"))
     ));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const auto ExtractAt = [&Engine](f32 Ev100) {

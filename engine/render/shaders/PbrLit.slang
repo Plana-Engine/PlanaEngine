@@ -484,6 +484,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
+    EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
+    EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = GeomN;
@@ -750,7 +752,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     }
 
     PbrFragmentOutput Out;
-    Out.HdrColor = float4(max(FinalHdr, float3(0.0, 0.0, 0.0)), BaseColor.a);
+    Out.HdrColor = float4(LimitToSceneColorRange(max(FinalHdr, float3(0.0, 0.0, 0.0))), BaseColor.a);
     Out.Velocity = Velocity;
     return Out;
 }

@@ -10,6 +10,7 @@
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -189,6 +190,7 @@ std::optional<WaterInfo> FindWater(const WaterWorld& World, const core::WorldPos
 void RegisterWaterTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<RiverComponent>();
     TargetWorld.RegisterComponent<StillWaterComponent>();
+    TargetWorld.RegisterComponent<WaterSplashComponent>();
 }
 
 core::Result<void> AddWaterSystems(world::SystemScheduler& Systems, world::World& TargetWorld, WaterService& Water) {

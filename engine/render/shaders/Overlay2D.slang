@@ -39,6 +39,16 @@ float RoundedRectDistance(float2 Offset, float2 HalfSize, float4 Radii) {
     return length(max(Corner, 0.0)) + min(max(Corner.x, Corner.y), 0.0) - Radius;
 }
 
+// How much of a pixel lies in the slice a clock hand sweeps from RadialStartRadians, with a one-pixel soft edge.
+float RadialCoverage(float2 Offset) {
+    const float FullTurn = 2.0 * Pi;
+    const float Swept = Push.RadialFraction * FullTurn;
+    const float FromTop = atan2(Offset.x, -Offset.y) - Push.RadialStartRadians;
+    const float Angle = FromTop - FullTurn * floor(FromTop / FullTurn);
+    const float Inside = Angle < Swept ? min(Angle, Swept - Angle) : -min(Angle - Swept, FullTurn - Angle);
+    return saturate(0.5 + Inside * length(Offset));
+}
+
 float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
     const float2 HalfSize = Push.RectSize * 0.5;
     const float2 Turned = Input.DisplayPosition - (Push.RectMin + HalfSize);
@@ -62,6 +72,9 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
         Color = lerp(Fill, UnpackRgba8Unorm(Push.BorderColorRgba8), InBorder);
     }
     Color.a *= saturate(0.5 - Distance);
+    if (Push.RadialFraction < 1.0) {
+        Color.a *= RadialCoverage(Offset);
+    }
     return Color;
 }
 
@@ -72,7 +85,7 @@ float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     const float TexelsPerPixel = length(ddx(Input.Uv) * AtlasSize);
     const float FieldPerPixel = max(TexelsPerPixel * SdfFieldPerTexel, 1e-4);
     float4 Color = Input.Color;
-    Color.a *= saturate((Field - 0.5) / FieldPerPixel + 0.5);
+    Color.a *= saturate((Field - 0.5) / FieldPerPixel + 0.5 + Push.TextGrowPixels);
     return Color;
 }
 

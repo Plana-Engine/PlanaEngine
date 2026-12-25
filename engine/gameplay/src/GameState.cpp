@@ -8,6 +8,9 @@
 #include <vector>
 
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
+#include "plana/gameplay/Player.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
@@ -186,28 +189,10 @@ core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::S
 namespace {
 
 using StateTransitionWorld = world::SystemWorld<
-    world::Reads<GameStartComponent>,
-    world::Writes<GameStateResource>,
+    world::Reads<GameStartComponent, PlayerComponent>,
+    world::Writes<GameStateResource, physics::CharacterMoveInputComponent>,
     world::Sends<>,
     world::Takes<GameStateChangeRequest, GamePauseRequest>>;
-
-// Of several requests in one tick the last one wins.
-template <typename RequestType>
-[[nodiscard]] std::optional<core::StringId> TakeNextState(StateTransitionWorld& World) {
-    const std::vector<RequestType> Requests = World.TakeRequests<RequestType>();
-    if (Requests.empty()) {
-        return std::nullopt;
-    }
-    if (Requests.size() > 1) {
-        PLANA_LOG_WARN(
-            "{} {}s in one tick; the last one ('{}') wins",
-            Requests.size(),
-            RequestType::DescribeType().Name,
-            Requests.back().Next.GetText()
-        );
-    }
-    return Requests.back().Next;
-}
 
 void EnterPause(GameStateResource& State, core::StringId Next) {
     if (State.IsPaused()) {
@@ -227,9 +212,20 @@ void ChangePause(GameStateResource& State, core::StringId Next) {
     }
 }
 
+// The state that read the player's input may have ended with it, so nobody would let go of the stick for them. A state
+// that reads it too writes the input again before the next physics step.
+void StopPlayerCharacters(StateTransitionWorld& World) {
+    World.Each<PlayerComponent>([&World](world::EntityId, const PlayerComponent& Player) {
+        if (auto* const Move = World.TryGet<physics::CharacterMoveInputComponent>(World.Resolve(Player.Controlled))) {
+            Move->MoveInput = core::Vec2{0.0f, 0.0f};
+            Move->Crouch = false;
+        }
+    });
+}
+
 void TransitionGameState(StateTransitionWorld& World) {
-    const std::optional<core::StringId> Asked = TakeNextState<GameStateChangeRequest>(World);
-    const std::optional<core::StringId> AskedPause = TakeNextState<GamePauseRequest>(World);
+    const std::optional<GameStateChangeRequest> Asked = World.TakeLastRequest<GameStateChangeRequest>();
+    const std::optional<GamePauseRequest> AskedPause = World.TakeLastRequest<GamePauseRequest>();
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
         if (Asked.has_value() || AskedPause.has_value()) {
@@ -246,19 +242,20 @@ void TransitionGameState(StateTransitionWorld& World) {
         Next = State->Initial;
     }
     if (Asked.has_value()) {
-        if (State->Has(*Asked)) {
-            Next = *Asked;
+        if (State->Has(Asked->Next)) {
+            Next = Asked->Next;
         } else {
-            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Asked->GetText());
+            PLANA_LOG_ERROR("GameStateChangeRequest to unknown state '{}' refused", Asked->Next.GetText());
         }
     }
     if (!Next.IsEmpty()) {
         EnterPause(*State, {});
         State->Exited = std::exchange(State->Current, Next);
         State->Entered = Next;
+        StopPlayerCharacters(World);
     }
     if (AskedPause.has_value()) {
-        ChangePause(*State, *AskedPause);
+        ChangePause(*State, AskedPause->Next);
     }
 }
 

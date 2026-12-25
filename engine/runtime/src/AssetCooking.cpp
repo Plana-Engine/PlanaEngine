@@ -8,7 +8,9 @@
 #include <utility>
 
 #include "plana/core/AsciiText.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/Log.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -45,14 +47,20 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
     return Decoded;
 }
 
+[[nodiscard]] std::filesystem::path FileBesideThisProgram(std::string_view FileName) {
+    return platform::Utf8ToPath(platform::GetCurrentExecutablePath()).parent_path() / platform::Utf8ToPath(FileName);
+}
+
 }  // namespace
 
 std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
     if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
         return std::nullopt;
     }
-    if (ContentPath.ends_with(MaterialSuffix)) {
-        return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - MaterialSuffix.size()));
+    for (const std::string_view Suffix : {MaterialSuffix, core::WaterFlowFileSuffix}) {
+        if (ContentPath.ends_with(Suffix)) {
+            return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Suffix.size()));
+        }
     }
     const std::string Extension = LowerExtension(ContentPath);
     if (std::ranges::contains(SoundExtensions, Extension)) {
@@ -63,6 +71,24 @@ std::optional<std::string> FindGameCookKey(std::string_view ContentPath) {
         return std::format("game://{}", ContentPath.substr(0, ContentPath.size() - Extension.size()));
     }
     return std::nullopt;
+}
+
+core::Result<EngineCookKeys> ReadEngineCookKeys() {
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(FileBesideThisProgram("engine_cook_keys.json"));
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
+    }
+    const core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
+    if (!Parsed) {
+        return core::Fail(Parsed.error().WithContext("engine_cook_keys.json"));
+    }
+    EngineCookKeys Keys;
+    for (const auto& [Source, Key] : Parsed->Members()) {
+        if (const std::string* const Text = Key.AsString()) {
+            Keys.emplace(Source, *Text);
+        }
+    }
+    return Keys;
 }
 
 core::Result<std::vector<std::string>> ListGltfFiles(const std::filesystem::path& Gltf) {
@@ -104,12 +130,12 @@ std::filesystem::path FindCooker() {
 #else
     constexpr std::string_view CookerFileName = "plana_cooker";
 #endif
-    return platform::Utf8ToPath(platform::GetCurrentExecutablePath()).parent_path() /
-        platform::Utf8ToPath(CookerFileName);
+    return FileBesideThisProgram(CookerFileName);
 }
 
-CookProcess::CookProcess(std::unique_ptr<platform::ChildProcess> InProcess)
+CookProcess::CookProcess(std::unique_ptr<platform::ChildProcess> InProcess, std::string_view InKey)
     : Process(std::move(InProcess))
+    , Key(InKey)
     , Deadline(std::chrono::steady_clock::now() + CookTimeLimit) {}
 
 CookProcess::CookProcess(CookProcess&&) noexcept = default;
@@ -121,22 +147,26 @@ core::Result<CookProcess> CookProcess::Start(
     const std::filesystem::path& CookedDirectory,
     std::string_view Key
 ) {
-    return StartCooker({
-        "--input",
-        platform::PathToUtf8(Source),
-        "--output",
-        platform::PathToUtf8(CookedDirectory),
-        "--prefix",
-        std::string(Key),
-        "--json",
-    });
+    return StartCooker(
+        {
+            "--input",
+            platform::PathToUtf8(Source),
+            "--output",
+            platform::PathToUtf8(CookedDirectory),
+            "--prefix",
+            std::string(Key),
+            "--json",
+        },
+        Key
+    );
 }
 
 core::Result<CookProcess> CookProcess::StartFbxTextureList(const std::filesystem::path& Fbx) {
-    return StartCooker({"--input", platform::PathToUtf8(Fbx), "--list-textures"});
+    const std::string File = platform::PathToUtf8(Fbx);
+    return StartCooker({"--input", File, "--list-textures"}, File);
 }
 
-core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Arguments) {
+core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Arguments, std::string_view Key) {
     const std::filesystem::path Cooker = FindCooker();
     std::error_code Error;
     if (!std::filesystem::is_regular_file(Cooker, Error)) {
@@ -157,7 +187,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
         return core::Fail(std::move(Started).error().WithContext("plana_cooker did not start"));
     }
     Process->CloseInput();
-    return CookProcess(std::move(Process));
+    return CookProcess(std::move(Process), Key);
 }
 
 std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
@@ -188,6 +218,9 @@ std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
     core::Result<core::Json> Report = core::Json::Parse(Output);
     if (!Report) {
         return core::Fail(std::move(Report).error().WithContext("plana_cooker's report is not JSON"));
+    }
+    for (const core::Json& Warning : std::as_const(*Report)["warnings"].Elements()) {
+        PLANA_LOG_WARN("Cooking '{}': {}", Key, Warning.AsString() != nullptr ? *Warning.AsString() : std::string());
     }
     return Report;
 }

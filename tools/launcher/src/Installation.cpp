@@ -2,21 +2,18 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <format>
 #include <fstream>
 #include <set>
 #include <span>
 #include <string_view>
 #include <system_error>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 
-#include "plana/launcher/Sha256.h"
-#include "plana/platform/ChildProcess.h"
+#include "plana/platform/Archive.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/platform/Process.h"
+#include "plana/platform/Sha256.h"
 
 namespace plana::launcher {
 
@@ -26,10 +23,10 @@ namespace fs = std::filesystem;
 
 using HashByPath = std::unordered_map<std::string_view, std::string_view>;
 
-HashByPath MapHashes(const ReleasePack* Pack) {
+HashByPath MapHashes(const ReleaseManifest& Manifest) {
     HashByPath Hashes;
-    if (Pack != nullptr) {
-        for (const ReleaseFile& File : Pack->Files) {
+    for (const ReleasePack& Pack : Manifest.Packs) {
+        for (const ReleaseFile& File : Pack.Files) {
             Hashes.emplace(File.Path, File.Sha256);
         }
     }
@@ -44,6 +41,19 @@ std::set<std::string_view> ListPaths(const ReleaseManifest& Manifest) {
         }
     }
     return Paths;
+}
+
+bool IsPackNeeded(const ReleaseManifest& Release, const std::string& Pack, const ProductNames& Products) {
+    bool IsForAll = true;
+    for (const ReleaseProduct& Product : Release.Products) {
+        if (std::ranges::contains(Product.Packs, Pack)) {
+            if (Products.contains(Product.Name)) {
+                return true;
+            }
+            IsForAll = false;
+        }
+    }
+    return IsForAll;
 }
 
 core::Result<void> MoveFile(const fs::path& From, const fs::path& To) {
@@ -81,53 +91,6 @@ void RemoveEmptyFolders(fs::path Folder, const fs::path& Top) {
     }
 }
 
-// tar ships with Windows 10 1803 and later. By its full path: a tar of Git or MSYS on PATH takes "C:" for a host name.
-std::string FindTar() {
-#if defined(_WIN32)
-    return platform::ReadEnvironmentVariable("SystemRoot") + "\\System32\\tar.exe";
-#else
-    return platform::FindExecutableOnPath("tar");
-#endif
-}
-
-core::Result<void> Unpack(const fs::path& Archive, const fs::path& Folder) {
-    std::error_code Error;
-    fs::remove_all(Folder, Error);
-    fs::create_directories(Folder, Error);
-    if (Error) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("cannot create {}: {}", platform::PathToUtf8(Folder), Error.message())
-        );
-    }
-    platform::ChildProcess Tar;
-    const platform::ProcessLaunchRequest Request{
-        .ExecutablePath = FindTar(),
-        .Arguments = {"-xzf", platform::PathToUtf8(Archive), "-C", platform::PathToUtf8(Folder)},
-    };
-    if (core::Result<void> Started = Tar.Start(Request, platform::PathToUtf8(Folder)); !Started) {
-        return Started;
-    }
-    std::string LastError;
-    // Empty until tar has ended and all it wrote has arrived.
-    while (!Tar.GetExitCode().has_value()) {
-        for (std::string& Line : Tar.TakeErrorLines()) {
-            LastError = std::move(Line);
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    for (std::string& Line : Tar.TakeErrorLines()) {
-        LastError = std::move(Line);
-    }
-    if (Tar.GetExitCode() != 0) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("cannot unpack {}: {}", platform::PathToUtf8(Archive.filename()), LastError)
-        );
-    }
-    return {};
-}
-
 // Moves a file the user changed away from the engine folder. Known: the hashes this file has when nobody touched it.
 core::Result<bool> KeepIfChanged(
     const fs::path& File,
@@ -138,7 +101,7 @@ core::Result<bool> KeepIfChanged(
     if (!fs::is_regular_file(File, Error)) {
         return false;
     }
-    core::Result<std::string> Hash = Sha256HexOfFile(File);
+    core::Result<std::string> Hash = platform::Sha256HexOfFile(File);
     if (!Hash) {
         return core::Fail(std::move(Hash).error());
     }
@@ -240,14 +203,14 @@ core::Result<u32> Installation::InstallPack(
         Installed.Packs.clear();
     }
     const fs::path Staging = GetDownloadFolder() / "unpacked";
-    if (core::Result<void> Unpacked = Unpack(Archive, Staging); !Unpacked) {
+    if (core::Result<void> Unpacked = platform::UnpackArchive(Archive, Staging); !Unpacked) {
         return core::Fail(std::move(Unpacked).error());
     }
 
     const fs::path EngineFolder = GetEngineFolder();
     const fs::path KeptFolder = GetKeptChangesFolder() / platform::LocalTimeStampForFileName();
-    const ReleasePack* Old = FindPack(Installed, Pack.Name);
-    const HashByPath OldHashes = MapHashes(Old);
+    // Of every pack: a file may have moved here from another one.
+    const HashByPath OldHashes = MapHashes(Installed);
     u32 KeptCount = 0;
     for (const ReleaseFile& File : Pack.Files) {
         const fs::path Relative = platform::Utf8ToPath(File.Path);
@@ -265,18 +228,22 @@ core::Result<u32> Installation::InstallPack(
             return core::Fail(std::move(Moved).error());
         }
     }
-    if (Old != nullptr) {
-        core::Result<u32> Kept = RemoveOldFiles(*Old, ListPaths(Latest), EngineFolder, KeptFolder);
+    std::optional<ReleasePack> Old;
+    if (const ReleasePack* Found = FindPack(Installed, Pack.Name); Found != nullptr) {
+        Old = *Found;
+    }
+    std::erase_if(Installed.Packs, [&Pack](const ReleasePack& Entry) {
+        return Entry.Name == Pack.Name;
+    });
+    Installed.Packs.push_back(Pack);
+    if (Old.has_value()) {
+        // A file that moves to a pack still to be installed goes too: that pack brings it.
+        core::Result<u32> Kept = RemoveOldFiles(*Old, ListPaths(Installed), EngineFolder, KeptFolder);
         if (!Kept) {
             return Kept;
         }
         KeptCount += *Kept;
     }
-
-    std::erase_if(Installed.Packs, [&Pack](const ReleasePack& Entry) {
-        return Entry.Name == Pack.Name;
-    });
-    Installed.Packs.push_back(Pack);
     if (core::Result<void> Written = WriteInstalled(Installed); !Written) {
         return core::Fail(std::move(Written).error());
     }
@@ -285,17 +252,20 @@ core::Result<u32> Installation::InstallPack(
     return KeptCount;
 }
 
-core::Result<u32> Installation::FinishUpdate(const ReleaseManifest& Latest) const {
+core::Result<u32> Installation::FinishUpdate(ReleaseManifest Release, const ProductNames& Products) const {
     core::Result<std::optional<ReleaseManifest>> Read = ReadInstalled();
     if (!Read) {
         return core::Fail(std::move(Read).error());
     }
     const ReleaseManifest Installed = Read->value_or(ReleaseManifest{});
-    const std::set<std::string_view> StillUsed = ListPaths(Latest);
+    std::erase_if(Release.Packs, [&Release, &Products](const ReleasePack& Pack) {
+        return !IsPackNeeded(Release, Pack.Name, Products);
+    });
+    const std::set<std::string_view> StillUsed = ListPaths(Release);
     const fs::path KeptFolder = GetKeptChangesFolder() / platform::LocalTimeStampForFileName();
     u32 KeptCount = 0;
     for (const ReleasePack& Pack : Installed.Packs) {
-        if (FindPack(Latest, Pack.Name) != nullptr) {
+        if (FindPack(Release, Pack.Name) != nullptr) {
             continue;
         }
         core::Result<u32> Kept = RemoveOldFiles(Pack, StillUsed, GetEngineFolder(), KeptFolder);
@@ -304,7 +274,7 @@ core::Result<u32> Installation::FinishUpdate(const ReleaseManifest& Latest) cons
         }
         KeptCount += *Kept;
     }
-    if (core::Result<void> Written = WriteInstalled(Latest); !Written) {
+    if (core::Result<void> Written = WriteInstalled(Release); !Written) {
         return core::Fail(std::move(Written).error());
     }
     std::error_code Error;
@@ -324,7 +294,8 @@ core::Result<u32> Installation::MarkDamagedPacks() const {
     u32 DamagedCount = 0;
     for (ReleasePack& Pack : Installed.Packs) {
         const bool IsDamaged = std::ranges::any_of(Pack.Files, [this](const ReleaseFile& File) {
-            const core::Result<std::string> Hash = Sha256HexOfFile(GetEngineFolder() / platform::Utf8ToPath(File.Path));
+            const core::Result<std::string> Hash =
+                platform::Sha256HexOfFile(GetEngineFolder() / platform::Utf8ToPath(File.Path));
             return !Hash || *Hash != File.Sha256;
         });
         if (IsDamaged) {
@@ -360,6 +331,8 @@ core::Result<u32> Installation::RemoveInstalledFiles() const {
     std::error_code Error;
     fs::remove_all(GetDownloadFolder(), Error);
     fs::remove_all(GetEngineFolder() / "shader_cache", Error);
+    // What the Editor's AI chat downloaded (plana::agent::AiAgentInstaller).
+    fs::remove_all(GetEngineFolder() / "ai_agents", Error);
     if (core::Result<void> Removed = RemoveFile(Root / "installed.json"); !Removed) {
         return core::Fail(std::move(Removed).error());
     }
@@ -377,12 +350,43 @@ bool Installation::IsAnyProductRunning(const ReleaseManifest& Installed) const {
     });
 }
 
+const ReleaseProduct* FindInstalledProduct(const std::optional<ReleaseManifest>& Installed, std::string_view Name) {
+    if (!Installed.has_value()) {
+        return nullptr;
+    }
+    const ReleaseProduct* Product = FindProduct(*Installed, Name);
+    const bool IsComplete =
+        Product != nullptr && std::ranges::all_of(Product->Packs, [&Release = *Installed](const std::string& Pack) {
+            return FindPack(Release, Pack) != nullptr;
+        });
+    return IsComplete ? Product : nullptr;
+}
+
+ProductNames ListChosenProducts(const std::optional<ReleaseManifest>& Installed, const ReleaseManifest& Latest) {
+    // Launchers from before products could be chosen installed all of them and recorded no packs of products.
+    const bool HasEverything =
+        Installed.has_value() && std::ranges::all_of(Installed->Products, [](const ReleaseProduct& Product) {
+            return Product.Packs.empty();
+        });
+    ProductNames Chosen;
+    for (const ReleaseProduct& Product : Latest.Products) {
+        if (HasEverything || FindInstalledProduct(Installed, Product.Name) != nullptr) {
+            Chosen.insert(Product.Name);
+        }
+    }
+    return Chosen;
+}
+
 std::vector<const ReleasePack*> ListMissingPacks(
     const std::optional<ReleaseManifest>& Installed,
-    const ReleaseManifest& Latest
+    const ReleaseManifest& Latest,
+    const ProductNames& Products
 ) {
     std::vector<const ReleasePack*> Missing;
     for (const ReleasePack& Pack : Latest.Packs) {
+        if (!IsPackNeeded(Latest, Pack.Name, Products)) {
+            continue;
+        }
         const ReleasePack* Present = Installed.has_value() ? FindPack(*Installed, Pack.Name) : nullptr;
         if (Present == nullptr || Present->Archive.Sha256 != Pack.Archive.Sha256) {
             Missing.push_back(&Pack);

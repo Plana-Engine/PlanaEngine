@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "ChangedFields.h"
+#include "PrefabVariant.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -174,29 +176,6 @@ void SplitRootEdits(
     }
 }
 
-void EraseDescendants(core::Json& File, std::set<std::string, std::less<>> Removed) {
-    core::Json* const Entries = File.IsObject() ? &File["entities"] : nullptr;
-    if (Entries == nullptr || !Entries->IsArray() || Removed.empty()) {
-        return;
-    }
-    bool Changed = true;
-    while (Changed) {
-        Changed = false;
-        for (usize Index = 0; Index < Entries->Size(); ++Index) {
-            const core::Json& Entry = *Entries->Element(Index);
-            const core::Json* const Components = Entry.Find("components");
-            const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
-            const std::string Parent = ChildOf != nullptr ? ChildOf->StringOr("parent") : std::string{};
-            if (!Parent.empty() && Removed.contains(Parent)) {
-                Removed.insert(Entry.StringOr("uuid"));
-                Entries->EraseElement(Index);
-                Changed = true;
-                break;
-            }
-        }
-    }
-}
-
 void IndexInstance(
     const World& ComponentSource,
     const platform::VirtualFileSystem& Vfs,
@@ -247,7 +226,7 @@ void IndexInstance(
         const core::Json* const Prefab = Components != nullptr ? Components->Find("Prefab") : nullptr;
         const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
         if (Prefab != nullptr && Id.has_value()) {
-            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(Prefab->StringOr("path")), Index);
+            IndexInstance(ComponentSource, Vfs, *Id, core::PrefabPath(core::PathText{Prefab->StringOr("path")}), Index);
         }
     }
     return Index;
@@ -503,12 +482,13 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
                 std::format("prefab instance edits cannot be saved: '{}' is not a JSON object", Path)
             );
         }
-        core::Json& File = *ParsedFile;
-        if (core::Result<void> Resolved = SceneSerializer::ResolveFileNames(Source, File); !Resolved) {
-            return core::Fail(std::move(Resolved).error().WithContext(Path));
+        core::Result<core::Json> Whole =
+            ReadWholePrefabJson(Source, Vfs, core::PrefabPath(core::PathText{Path}), *ParsedFile);
+        if (!Whole) {
+            return core::Fail(std::move(Whole).error().WithContext(Path));
         }
         for (const auto& [RootUuid, InstanceEdits] : ByInstance) {
-            if (const std::vector<core::Uuid> Missing = InstanceEdits.ApplyTo(File); !Missing.empty()) {
+            if (const std::vector<core::Uuid> Missing = InstanceEdits.ApplyTo(*Whole); !Missing.empty()) {
                 return core::Fail(
                     core::ErrorCode::NotFound,
                     std::format(
@@ -528,25 +508,32 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
                     Entity.LocalUuid.ToString()
                 );
             }
-            RenameStrings(File, ToLocal);
-            std::set<std::string, std::less<>> Deleted;
+            RenameStrings(*Whole, ToLocal);
+            std::set<core::Uuid> Deleted;
             for (const auto& [LocalUuid, Recorded] : InstanceEdits.GetEntityEdits()) {
                 if (Recorded.Destroyed) {
-                    Deleted.insert(LocalUuid.ToString());
+                    Deleted.insert(LocalUuid);
                 }
             }
-            EraseDescendants(File, std::move(Deleted));
+            EraseEntities(*Whole, std::move(Deleted));
         }
-        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, core::PrefabPath(Path), File);
-            !Checked) {
+        const core::PrefabPath Prefab(core::PathText{Path});
+        core::Result<core::Json> File = MakePrefabFileJson(Source, Vfs, Prefab, *std::move(Whole));
+        if (!File) {
+            return core::Fail(std::move(File).error().WithContext(Path));
+        }
+        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, Vfs, Prefab, *File); !Checked) {
             return core::Fail(
                 Checked.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
             );
         }
+        if (core::Result<void> Checked = CheckPrefabVariants(Source, Vfs, Prefab, *File); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(std::format("prefab '{}'", Path)));
+        }
         Patches.push_back(
             PrefabPatchBack{
-                .Prefab = core::PrefabPath(Path),
-                .NewFile = std::move(File),
+                .Prefab = Prefab,
+                .NewFile = *std::move(File),
                 .InstanceCount = InstanceCounts[Path],
             }
         );

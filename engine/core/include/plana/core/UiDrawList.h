@@ -43,6 +43,9 @@ struct UiRect {
     Vec2 GradientDirection{0.0f, 0.0f};
     u32 GradientEndColorRgba8 = 0;
     Radians Rotation{};
+    // The share of the rect that shows, as a clock hand sweeps it from Start.
+    f32 RadialFraction = 1.0f;
+    Radians RadialStart{};
 };
 
 struct UiDrawTransform {
@@ -69,6 +72,7 @@ struct UiDrawCommand {
     u32 BindlessTextureIndex = UiNoTexture;
     UiShapeKind Kind = UiShapeKind::Triangles;
     UiRect Rect{};
+    f32 TextGrowPixels = 0.0f;
     UiVideoPlanes Video{};
 };
 
@@ -83,6 +87,8 @@ struct UiSdfTextDrawOptions {
     std::span<const UiQuad> Quads;
     Vec2 Offset{0.0f, 0.0f};
     u32 ColorRgba8 = 0xFFFFFFFFu;
+    // How far the letters grow on every side; an outline is the grown letters drawn under the plain ones.
+    f32 GrowPixels = 0.0f;
     u32 BindlessTextureIndex = UiNoTexture;
     UiDrawTransform Transform{};
     std::optional<UiScissor> Scissor;

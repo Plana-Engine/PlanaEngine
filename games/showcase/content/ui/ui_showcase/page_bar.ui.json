@@ -67,8 +67,7 @@
           "parent": "previous"
         },
         "Text": {
-          "key": "page_bar.previous_text",
-          "style": "bar_text"
+          "key": "page_bar.previous_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -193,8 +192,7 @@
           "parent": "next"
         },
         "Text": {
-          "key": "page_bar.next_text",
-          "style": "bar_text"
+          "key": "page_bar.next_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -235,8 +233,7 @@
           "parent": "all"
         },
         "Text": {
-          "key": "page_bar.all_text",
-          "style": "bar_text"
+          "key": "page_bar.all_text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ShaderLoader.h"
+#include "ShaderSourceDirectory.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -33,11 +34,7 @@ std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirect
     const std::filesystem::path ExecutableDirectory(platform::VirtualFileSystem::GetExecutableDirectory());
     const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
     const std::array<std::filesystem::path, 5> Candidates = {
-#if defined(PLANA_SHADER_SOURCE_DIR)
-        std::filesystem::path(PLANA_SHADER_SOURCE_DIR),
-#else
-        Cwd / "engine" / "render" / "shaders",
-#endif
+        std::filesystem::path(GetShaderSourceDirectory()),
         Cwd / "engine" / "render" / "shaders",
         ExecutableDirectory / "shaders",
         Cwd / "shaders",
