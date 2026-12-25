@@ -30,6 +30,8 @@ struct RendererShaders {
     rhi::ShaderHandle PbrTransparentFs{};
     rhi::ShaderHandle PbrDepthOnlyFs{};
     rhi::ShaderHandle PbrNormalRoughnessFs{};
+    rhi::ShaderHandle PbrGlassNormalRoughnessFs{};
+    rhi::ShaderHandle ReflectionDepthCopyFs{};
     rhi::ShaderHandle OutlineVs{};
     rhi::ShaderHandle OutlineFs{};
     rhi::ShaderHandle DofVs{};
@@ -45,6 +47,15 @@ struct RendererShaders {
     rhi::ShaderHandle ScreenReflectionTraceFs{};
     rhi::ShaderHandle ScreenReflectionTraceWithRaysFs{};
     rhi::ShaderHandle ScreenReflectionResolveFs{};
+    rhi::ShaderHandle ScreenReflectionResolveRaysFs{};
+    rhi::ShaderHandle SunVisibilityVs{};
+    rhi::ShaderHandle SunVisibilityTraceFs{};
+    rhi::ShaderHandle SunVisibilityFilterFs{};
+    rhi::ShaderHandle PanelVisibilityVs{};
+    rhi::ShaderHandle PanelVisibilityTraceFs{};
+    rhi::ShaderHandle PanelVisibilityFilterFs{};
+    rhi::ShaderHandle GiLookupVs{};
+    rhi::ShaderHandle GiLookupFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
     rhi::ShaderHandle DeformMeshCs{};
@@ -125,6 +136,9 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
+    rhi::GraphicsPipelineHandle ReflectionDepthCopyPipeline{};
+    rhi::GraphicsPipelineHandle GlassNormalRoughnessSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle GlassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};
     rhi::GraphicsPipelineHandle SeeThroughSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle SeeThroughDoubleSidedPipeline{};
@@ -136,6 +150,12 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ScreenReflectionTracePipeline{};
     rhi::GraphicsPipelineHandle ScreenReflectionTraceWithRaysPipeline{};
     rhi::GraphicsPipelineHandle ScreenReflectionResolvePipeline{};
+    rhi::GraphicsPipelineHandle ScreenReflectionResolveRaysPipeline{};
+    rhi::GraphicsPipelineHandle SunVisibilityTracePipeline{};
+    rhi::GraphicsPipelineHandle SunVisibilityFilterPipeline{};
+    rhi::GraphicsPipelineHandle PanelVisibilityTracePipeline{};
+    rhi::GraphicsPipelineHandle PanelVisibilityFilterPipeline{};
+    rhi::GraphicsPipelineHandle GiLookupPipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
     rhi::GraphicsPipelineHandle SkyboxPipeline{};
     rhi::GraphicsPipelineHandle TaaPipeline{};

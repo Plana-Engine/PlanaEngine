@@ -27,6 +27,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
+#include "plana/render/LocalLightOrder.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ProbeGiPlan.h"
@@ -44,6 +45,8 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 struct ScreenReflectionTraceShape {
     u32 ResolutionDivisor = 1;
     u32 StepCount = 0;
+    // Rays also trace for surfaces above the roughness limit, at one pixel in four.
+    bool RaysTraceRoughSurfaces = false;
 };
 
 [[nodiscard]] constexpr ScreenReflectionTraceShape ScreenReflectionTraceShapeFor(ScreenReflectionQuality Quality) {
@@ -55,7 +58,7 @@ struct ScreenReflectionTraceShape {
         case ScreenReflectionQuality::Medium:
             return {.ResolutionDivisor = 2, .StepCount = 32};
         case ScreenReflectionQuality::High:
-            return {.ResolutionDivisor = 1, .StepCount = 48};
+            return {.ResolutionDivisor = 1, .StepCount = 48, .RaysTraceRoughSurfaces = true};
     }
     return {.ResolutionDivisor = 1, .StepCount = 0};
 }
@@ -118,13 +121,21 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
         ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
 }
 
+struct CustomSurfacePassPipelines {
+    rhi::ShaderHandle FragmentShader{};
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
 struct CustomSurfacePipelineSet {
-    rhi::ShaderHandle OpaqueFs{};
-    rhi::ShaderHandle TransparentFs{};
-    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
-    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
-    rhi::GraphicsPipelineHandle TransparentSingleSided{};
-    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines NormalRoughness;
+    CustomSurfacePassPipelines GlassNormalRoughness;
     bool Failed = false;
 };
 
