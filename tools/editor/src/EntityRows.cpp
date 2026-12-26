@@ -1,12 +1,18 @@
 #include "EntityRows.h"
 
+#include <algorithm>
 #include <format>
+#include <memory>
+#include <optional>
 #include <utility>
 
 #include "EntitySelection.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
+#include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
@@ -19,6 +25,26 @@ std::string_view FileName(std::string_view Path) {
 std::string EntityLabel(const world::World& WorldRef, world::EntityId Entity) {
     const auto* Name = WorldRef.TryGet<world::NameComponent>(Entity);
     return Name != nullptr && !Name->Name.empty() ? Name->Name : std::format("Entity #{}", Entity.Index);
+}
+
+core::Json ReadStartValues(const world::World& WorldRef, world::EntityId Entity, const world::IComponentPool& Pool) {
+    core::Json Values = Pool.SerializeDefaultJson();
+    const std::optional<world::PrefabInstanceInfo> Instance = world::FindPrefabInstanceOf(WorldRef, Entity);
+    const std::shared_ptr<const world::PrefabTemplate> Template =
+        Instance.has_value() ? WorldRef.GetPrefabs().Find(Instance->Prefab) : nullptr;
+    if (Template == nullptr) {
+        return Values;
+    }
+    const auto Part = std::ranges::find(Template->Entities, Instance->LocalUuid, &world::PrefabEntity::LocalUuid);
+    if (Part == Template->Entities.end()) {
+        return Values;
+    }
+    const core::Json Components =
+        world::MakePrefabInstanceComponents(WorldRef, *Template, *Part, WorldRef.GetUuid(Instance->Root));
+    for (const auto& [Key, Value] : Components[Pool.GetTypeDescriptor().Name].Members()) {
+        Values[Key] = Value;
+    }
+    return Values;
 }
 
 bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity) {

@@ -658,6 +658,7 @@
   "editor.tip.axes_world": "The handles follow the world's axes; click for the entity's own",
   "editor.tip.capture": "Capture the viewport: save a picture and copy it to the clipboard ({keys})",
   "editor.tip.chat_new": "Start a new chat",
+  "editor.tip.field_reset": "Back to the prefab's value, or the default",
   "editor.tip.gizmo_move": "Move the selected entity ({keys})",
   "editor.tip.gizmo_rotate": "Rotate the selected entity ({keys})",
   "editor.tip.gizmo_scale": "Scale the selected entity ({keys})",

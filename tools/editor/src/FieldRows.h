@@ -49,6 +49,8 @@ struct EditorFieldItem {
     // An optional field's row has a tick that sets the field or leaves it unset.
     bool IsOptional = false;
     bool IsSet = false;
+    // The row has a button that puts back the value it started from.
+    bool CanReset = false;
     f32 Fraction = 0.0f;
     // No limits: the slider scales the number by how far it is dragged from its middle.
     bool Endless = false;
@@ -159,6 +161,8 @@ struct FieldRowSource {
     core::Json Current;
     // The field is optional and unset: Current is the value it starts from, and only the row's tick sets it.
     bool Unset = false;
+    // The value the field starts from, while it holds another one.
+    std::optional<core::Json> StartValue;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 
@@ -198,6 +202,7 @@ inline constexpr std::array FieldRowActions = {
     "editor.field_button"_id, "editor.field_remove"_id,
     "editor.field_open"_id,   "editor.field_key_add"_id,
     "editor.field_pick"_id,   "editor.field_pick_in_viewport"_id,
+    "editor.field_reset"_id,
 };
 
 struct FieldRows {
@@ -237,6 +242,8 @@ struct FieldRows {
     void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
 
+    // Lets the rows from First on go back to StartValues, the JSON of their owner before anyone changed it.
+    void OfferReset(usize First, const core::Json& StartValues);
     // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
     // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
     void KeepMatching(std::string_view Search);

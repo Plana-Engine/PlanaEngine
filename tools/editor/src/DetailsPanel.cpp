@@ -213,6 +213,7 @@ void DetailsPanel::Update() {
             Pool->GetRaw(SelectedEntity),
             Sections
         );
+        Shown.OfferReset(First, ReadStartValues(WorldRef, SelectedEntity, *Pool));
         ShowEntityLinks(Editor, Shown, First);
         MarkUnsavedFields(Editor, Shown, First);
     }

@@ -111,6 +111,7 @@ void ProjectSettingsPanel::Update() {
         if (!Slot.GameOwned) {
             Rows.Items[First].Note = Editor.Translate("editor.project_settings.every_game");
         }
+        Rows.OfferReset(First, Slot.Defaults);
         MarkUnsavedTuningFields(Editor, Rows, First, Slot, Unsaved);
         if (!Unsaved.IsEmpty() && Sections.IsSectionOpen(Name)) {
             Rows.AddButton(

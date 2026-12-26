@@ -54,6 +54,12 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ProjectSettings.WaitForKey(*Row);
         return;
     }
+    if (Action.Action == "editor.field_reset"_id) {
+        EditField(*Row, false, [&Row](const FieldRowSource&) {
+            return Row->StartValue;
+        });
+        return;
+    }
     if (Action.Action == "editor.field_pick"_id || Action.Action == "editor.field_pick_in_viewport"_id) {
         PickEntityFor(*Row, Action.Action == "editor.field_pick_in_viewport"_id);
         return;

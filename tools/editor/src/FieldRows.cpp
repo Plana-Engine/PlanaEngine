@@ -40,6 +40,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("Checked", &EditorFieldItem::Checked)
             .Field("IsOptional", &EditorFieldItem::IsOptional)
             .Field("IsSet", &EditorFieldItem::IsSet)
+            .Field("CanReset", &EditorFieldItem::CanReset)
             .Field("Fraction", &EditorFieldItem::Fraction)
             .Field("Endless", &EditorFieldItem::Endless)
             .Field("Drawing", &EditorFieldItem::Drawing)
@@ -770,6 +771,21 @@ void FieldRows::WriteKeys() {
         // Rows that hold no value of their own, such as two headings of one owner, can still be alike.
         if (const u32 Before = Uses[Item.Key]++; Before > 0u) {
             Item.Key += std::format("|#{}", Before);
+        }
+    }
+}
+
+void FieldRows::OfferReset(usize First, const core::Json& StartValues) {
+    for (usize Index = First; Index < Items.size(); ++Index) {
+        FieldRowSource& Source = Sources[Index];
+        if (Source.Kind != FieldRowKind::Field || Source.Path.size() != 1u) {
+            continue;
+        }
+        const core::Json* const Start = StartValues.Find(Source.Path.front());
+        core::Json StartValue = Start != nullptr ? *Start : core::Json();
+        if (StartValue != (Source.Unset ? core::Json() : Source.Current)) {
+            Source.StartValue = std::move(StartValue);
+            Items[Index].CanReset = true;
         }
     }
 }

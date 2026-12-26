@@ -658,6 +658,7 @@
   "editor.tip.axes_world": "핸들이 월드 축을 따릅니다. 클릭하면 엔티티의 로컬 축으로 바뀝니다",
   "editor.tip.capture": "뷰포트 캡처: 그림으로 저장하고 클립보드에 복사합니다 ({keys})",
   "editor.tip.chat_new": "새 대화 시작",
+  "editor.tip.field_reset": "프리팹의 값이나 기본값으로 되돌리기",
   "editor.tip.gizmo_move": "선택한 엔티티 이동 ({keys})",
   "editor.tip.gizmo_rotate": "선택한 엔티티 회전 ({keys})",
   "editor.tip.gizmo_scale": "선택한 엔티티 스케일 ({keys})",
