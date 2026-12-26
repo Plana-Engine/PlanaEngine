@@ -148,7 +148,7 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
 
 namespace {
 
-void AddShadowPipelineRecipes(std::vector<PipelineRecipe>& Out) {
+void AddShadowPipelines(std::vector<PipelineRecipe>& Out) {
     struct ShadowDraw {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;
@@ -231,7 +231,6 @@ void AddShadowPipelineRecipes(std::vector<PipelineRecipe>& Out) {
 }  // namespace
 
 std::vector<PipelineRecipe> ScenePipelineRecipes() {
-    using rhi::CullMode;
     std::vector<PipelineRecipe> Out;
 
     Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
@@ -269,7 +268,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .DebugName = "DepthPyramidBuildPipeline",
         };
     }));
-    AddShadowPipelineRecipes(Out);
+    AddShadowPipelines(Out);
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.IblBakeVs,
@@ -353,7 +352,7 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
             .DepthTestEnable = true,
             .DepthWriteEnable = false,
             .DepthCompare = rhi::CompareOp::LessOrEqual,
-            .Cull = CullMode::None,
+            .Cull = rhi::CullMode::None,
             .PushConstantBytes = sizeof(SkyboxPushConstants),
             .DebugName = "HdrSkyboxPipeline",
         };
