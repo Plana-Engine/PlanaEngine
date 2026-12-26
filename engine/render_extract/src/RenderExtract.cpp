@@ -844,7 +844,7 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
             Object.WaitForAssetLoad = Context.WaitForAssets;
             Object.CastShadows = false;
             Motion.TrackObject(Object, 0u);
-            Context.Scene.Objects.push_back(std::move(Object));
+            Context.Scene.Objects.push_back(Object);
         }
     );
 }
