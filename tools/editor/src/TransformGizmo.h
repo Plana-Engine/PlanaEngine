@@ -63,7 +63,7 @@ public:
         core::Vec2 Pointer
     );
     void EndDrag() noexcept;
-    [[nodiscard]] std::optional<GizmoHandle> GetDraggedHandle() const noexcept;
+    [[nodiscard]] std::optional<GizmoHandle> TryGetDraggedHandle() const noexcept;
     // The pose for the pointer's place now, always from the pose the drag began with, so rounding never adds up.
     // Nothing until the pointer left the spot it pressed, so a click changes nothing, and nothing where the pointer
     // points at no place along the handle, such as above the horizon.

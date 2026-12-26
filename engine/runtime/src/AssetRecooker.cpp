@@ -233,7 +233,7 @@ AssetRecooker::AssetRecooker(
     const std::filesystem::path& InContentDirectory,
     std::string_view InContentRoot,
     IsCookedFunction InIsCooked,
-    core::JobSystem& InJobs
+    core::JobPool& InJobs
 )
     : ContentDirectory(InContentDirectory.lexically_normal())
     , ContentRoot(InContentRoot)

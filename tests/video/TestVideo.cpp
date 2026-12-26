@@ -82,7 +82,7 @@ void CheckBlue(const video::VideoPicture& Picture) {
     std::vector<std::string> Arguments = {"-nostdin", "-v", "error", "-y"};
     Arguments.insert(Arguments.end(), InputsAndOutput.begin(), InputsAndOutput.end());
     platform::ChildProcess Process;
-    if (!Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "")
+    if (!Process.Start(platform::ProcessLaunchOptions{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "")
              .has_value()) {
         return false;
     }
@@ -92,7 +92,7 @@ void CheckBlue(const video::VideoPicture& Picture) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        ExitCode = Process.GetExitCode();
+        ExitCode = Process.TryGetExitCode();
     }
     return ExitCode == 0;
 }

@@ -4,7 +4,6 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "DoubleClick.h"
@@ -18,6 +17,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/rhi/Device.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -36,7 +36,7 @@ struct EditorDialogTile {
 };
 
 struct EditorDialogResource {
-    static constexpr std::string_view ResourceName = "EditorDialog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The modal dialog over the Editor: title, lines (Label, Style), the path field, and the confirm button's label.
     bool Shown = false;

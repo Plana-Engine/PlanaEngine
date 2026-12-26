@@ -49,13 +49,13 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 }
 
 // Written by cmake/RebuildCommand.cmake.
-[[nodiscard]] core::Result<platform::ProcessLaunchRequest> ReadRebuildCommand(const std::filesystem::path& File) {
+[[nodiscard]] core::Result<platform::ProcessLaunchOptions> ReadRebuildCommand(const std::filesystem::path& File) {
     const core::Result<std::string> Text = platform::ReadFileText(File);
     if (!Text) {
         return core::Fail(Text.error().WithContext("the build folder does not say how to build it"));
     }
     std::istringstream Lines(*Text);
-    platform::ProcessLaunchRequest Request;
+    platform::ProcessLaunchOptions Request;
     std::getline(Lines, Request.ExecutablePath);
     for (std::string Argument; std::getline(Lines, Argument);) {
         Request.Arguments.push_back(std::move(Argument));
@@ -96,7 +96,7 @@ core::Result<void> AiChatRebuild::Start(
     StartTime = std::chrono::steady_clock::now();
     std::error_code Error;
     std::filesystem::create_directories(LogPath.parent_path(), Error);
-    core::Result<platform::ProcessLaunchRequest> Request =
+    core::Result<platform::ProcessLaunchOptions> Request =
         ReadRebuildCommand(platform::Utf8ToPath(BuildDirectory) / "rebuild_command.txt");
     if (!Request) {
         return core::Fail(std::move(Request).error());
@@ -110,7 +110,7 @@ core::Result<void> AiChatRebuild::Start(
 
 std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
     // Asked first: what the build wrote before it ended is then there to be taken.
-    const std::optional<i32> ExitCode = Build.GetExitCode();
+    const std::optional<i32> ExitCode = Build.TryGetExitCode();
     for (const std::vector<std::string>& Lines : {Build.TakeOutputLines(), Build.TakeErrorLines()}) {
         for (const std::string& Line : Lines) {
             Log << platform::SystemTextToUtf8(Line) << '\n';

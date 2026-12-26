@@ -137,7 +137,7 @@ bool ThumbnailCache::FinishRender() {
     if (RenderProcess == nullptr) {
         return true;
     }
-    const std::optional<i32> ExitCode = RenderProcess->GetExitCode();
+    const std::optional<i32> ExitCode = RenderProcess->TryGetExitCode();
     const bool Hangs = !ExitCode.has_value() && RenderTimer.ElapsedMs() > LongestRenderMs;
     if (!ExitCode.has_value() && !Hangs) {
         return false;
@@ -198,7 +198,7 @@ void ThumbnailCache::StartRender(Picture& Entry) {
     Params["path"] = "capture/" + platform::PathToUtf8(ImagePath.filename());
     const core::Json Request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", Source.Command}, {"params", std::move(Params)}};
     const bool OtherGame = !Source.OtherExecutable.empty();
-    platform::ProcessLaunchRequest Launch{
+    platform::ProcessLaunchOptions Launch{
         .ExecutablePath = OtherGame ? Source.OtherExecutable : Executable,
         .Arguments = {
             "--render",

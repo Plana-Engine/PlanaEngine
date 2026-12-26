@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -10,7 +8,7 @@ class World;
 struct WorldWriteKey;
 
 struct ActiveCamera {
-    static constexpr std::string_view ResourceName = "ActiveCamera";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = WorldWriteKey;
 
     EntityId Entity{};

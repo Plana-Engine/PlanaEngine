@@ -186,7 +186,7 @@ struct WaterFlowSimulation::Kernel {
     }
 };
 
-WaterFlowSimulation::WaterFlowSimulation(const WaterTerrain& Terrain, f32 InManningRoughness, core::JobSystem& InJobs)
+WaterFlowSimulation::WaterFlowSimulation(const WaterTerrain& Terrain, f32 InManningRoughness, core::JobPool& InJobs)
     : CellCountX(Terrain.CellCountX)
     , CellCountZ(Terrain.CellCountZ)
     , Stride(static_cast<usize>(Terrain.CellCountX) + 2u)
@@ -222,7 +222,7 @@ core::Result<WaterFlowSimulation> WaterFlowSimulation::Create(
     const WaterTerrain& Terrain,
     std::span<const WaterSource> Sources,
     f32 ManningRoughness,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     WaterFlowSimulation Simulation(Terrain, ManningRoughness, Jobs);
     for (const WaterSource& Source : Sources) {

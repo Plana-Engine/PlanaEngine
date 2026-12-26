@@ -25,7 +25,7 @@ using namespace plana;
 namespace {
 
 struct HudResource {
-    static constexpr std::string_view ResourceName = "Hud";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string Prompt = "press_e";
     u32 Ammo = 12;
     bool Shown = true;
@@ -60,7 +60,7 @@ struct TypedRowItem {
 };
 
 struct TypedRowsResource {
-    static constexpr std::string_view ResourceName = "TypedRows";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<TypedRowItem> Rows;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -386,7 +386,7 @@ struct FieldRowItem {
 };
 
 struct FieldRowsResource {
-    static constexpr std::string_view ResourceName = "FieldRows";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<FieldRowItem> Rows;
     mutable usize WholeArrayReads = 0;
     mutable usize SizeReads = 0;
@@ -654,7 +654,7 @@ TEST_CASE("A list template opened alone shows the lists of its preview item", "[
 namespace {
 
 struct MeterResource {
-    static constexpr std::string_view ResourceName = "Meter";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::string Fill = "25%";
     std::string Height = "12px";
     std::string Left = "50%";
@@ -739,7 +739,7 @@ TEST_CASE("A binding sets a Node's left and top edges, width and height from a l
 namespace {
 
 struct DrawerResource {
-    static constexpr std::string_view ResourceName = "Drawer";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Open = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -819,7 +819,7 @@ TEST_CASE(
 namespace {
 
 struct NeedleResource {
-    static constexpr std::string_view ResourceName = "Needle";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     core::Vec2 Offset{12.0f, -4.0f};
     core::Vec2 Scale{2.0f, 0.5f};
     f32 AngleDeg = 30.0f;

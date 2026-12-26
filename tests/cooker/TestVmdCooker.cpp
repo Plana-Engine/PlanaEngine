@@ -24,7 +24,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 
@@ -423,7 +423,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Directory.string();
     Vfs.Initialize(VfsConfig);
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     {
         asset::AssetManager Assets;

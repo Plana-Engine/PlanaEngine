@@ -15,21 +15,6 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 
 }  // namespace
 
-PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.NeedsNormalRoughness()) {
-        return PrepassPipelineSet{
-            .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
-            .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
-            .HairStencil = Pipelines.PrepassNormalRoughnessHairStencilPipeline,
-        };
-    }
-    return PrepassPipelineSet{
-        .SingleSided = Pipelines.PrepassSingleSidedPipeline,
-        .DoubleSided = Pipelines.PrepassDoubleSidedPipeline,
-        .HairStencil = Pipelines.PrepassHairStencilPipeline,
-    };
-}
-
 bool Renderer::ImplState::EnsureScreenReflectionTargets(core::UVec2 ViewSize) {
     const u32 Divisor =
         ScreenReflectionTraceShapeFor(ActiveScene.PostProcess.ScreenReflections.Quality).ResolutionDivisor;
@@ -73,19 +58,20 @@ void Renderer::ImplState::DestroyScreenReflectionTargets() {
 }
 
 ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(const FrameState& F) const {
-    const RenderScreenReflectionSettings& ReflectionConfig = ActiveScene.PostProcess.ScreenReflections;
-    const ScreenReflectionTraceShape Shape = ScreenReflectionTraceShapeFor(ReflectionConfig.Quality);
+    const RenderScreenReflectionSettings& ReflectionSettings = ActiveScene.PostProcess.ScreenReflections;
+    const ScreenReflectionTraceShape Shape = ScreenReflectionTraceShapeFor(ReflectionSettings.Quality);
     ScreenReflectionPushConstants Shared{};
     Shared.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Shared.StepCount = Shape.StepCount;
     Shared.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
-    Shared.MaxRoughness =
-        Shape.RaysTraceRoughSurfaces && RayScene.Active ? 1.0f : std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
+    Shared.MaxRoughness = Shape.RaysTraceRoughSurfaces && RayScene.Active
+        ? 1.0f
+        : std::clamp(ReflectionSettings.MaxRoughness, 0.0f, 1.0f);
     SetViewShape(Shared, F);
     Shared.OutputInverseResolution =
         1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
-    Shared.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
-    Shared.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
+    Shared.MaxDistanceM = std::max(ReflectionSettings.MaxDistanceM, 0.0f);
+    Shared.ThicknessM = std::max(ReflectionSettings.ThicknessM, 0.0f);
     Shared.CameraOriginDelta = core::Vec4{
         static_cast<f32>(F.Camera.WorldOrigin.X - CameraHistory.PreviousCameraOrigin.X),
         static_cast<f32>(F.Camera.WorldOrigin.Y - CameraHistory.PreviousCameraOrigin.Y),
@@ -111,7 +97,7 @@ void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F) {
             Builder.WriteOverDepth(*F.ReflectionDepth);
             Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            Push.PassFlags = PassFlagNoSceneDepth;
             return Push;
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {

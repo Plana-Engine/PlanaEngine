@@ -23,6 +23,7 @@
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::runtime {
 class GameLibrary;
@@ -47,7 +48,7 @@ struct EditorChatItem {
 };
 
 struct EditorChatResource {
-    static constexpr std::string_view ResourceName = "EditorChat";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
     // Undo, how full the agent's context is, the new log errors and warnings, and the conversation rows.
@@ -212,7 +213,7 @@ private:
     void UpdateAttention(bool Shown);
     // Starts the selected agent; asks which one the person wants when its program is not on this PC.
     void StartChat();
-    [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindProgram(
+    [[nodiscard]] std::optional<platform::ProcessLaunchOptions> FindProgram(
         const agent::AiChatAgentConfig& Agent
     ) const;
     void AskWhichAgent();

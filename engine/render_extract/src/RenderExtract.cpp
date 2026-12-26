@@ -23,13 +23,12 @@
 #include "plana/asset/Terrain.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
@@ -469,6 +468,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         }
     );
     ExtractRectLights(Context, Exposure);
+}
+
+void ExtractDecals(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
     EachVisible<world::DecalComponent>(
         Context,
@@ -502,6 +505,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractReflectionProbes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::ReflectionProbeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -522,6 +529,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractGiVolumes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::GiVolumeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -1280,7 +1291,7 @@ std::vector<world::EntityId> ListPoseOwners(std::span<const SkinnedDraw> Draws) 
 
 // Frames between the same ticks get the same list, and the poses a tick starts from are the list of the tick before.
 std::shared_ptr<const render::BonePaletteList> ShareBonePalettes(
-    core::JobSystem& Jobs,
+    core::JobPool& Jobs,
     render::MotionHistoryCache& Motion,
     std::span<const world::EntityId> PoseOwners,
     std::span<const world::SkinningPalette* const> Palettes
@@ -1334,7 +1345,7 @@ void ExtractPoses(
         From.push_back(FindTickStartPalette(Context, Owner, Latest));
         To.push_back(Latest);
     }
-    core::JobSystem& Jobs = Context.ActiveWorld.GetResource<core::JobSystem>();
+    core::JobPool& Jobs = Context.ActiveWorld.GetResource<core::JobPool>();
     Context.Scene.Poses.From = ShareBonePalettes(Jobs, Motion, PoseOwners, From);
     Context.Scene.Poses.To = ShareBonePalettes(Jobs, Motion, PoseOwners, To);
     Context.Scene.Poses.Alpha = static_cast<f32>(std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0));
@@ -1550,7 +1561,7 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
 
 void ResolveFrameView(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (!Extractor.GetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
+    if (!Extractor.TryGetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
         return;
     }
     const world::DrawnCamera& Camera = World.GetResource<world::DrawnCamera>();
@@ -1597,9 +1608,7 @@ void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessCom
 }
 
 void ExtractWeather(RenderExtractContext& Context) {
-    static_assert(
-        static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::interop::WorldPatternPeriodM
-    );
+    static_assert(static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::WorldPatternPeriodM);
     const world::EntityId Entity = Context.ActiveWorld.Find<weather::WeatherRuntimeComponent>();
     if (!Entity.IsValid()) {
         return;
@@ -1611,8 +1620,7 @@ void ExtractWeather(RenderExtractContext& Context) {
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
     static_assert(
-        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % render::interop::CloudPatternPeriodM ==
-        0u
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % (render::CloudTileKm * 1000u) == 0u
     );
     constexpr f32 LightningLuxAtOneKm = 9000.0f;
     const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
@@ -1645,7 +1653,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
 void ExtractForRenderer(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions()) {
+    if (const std::optional<RenderExtractOptions> Capture = Extractor.TryGetCaptureOptions()) {
         Extractor.KeepCapturedScene(ExtractWorldRenderScene(World, *Capture));
         return;
     }
@@ -1866,6 +1874,9 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     Scene.CameraExposure = Exposure;
     ExtractLights(Context, Exposure);
+    ExtractDecals(Context);
+    ExtractReflectionProbes(Context);
+    ExtractGiVolumes(Context);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 

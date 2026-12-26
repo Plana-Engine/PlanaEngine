@@ -18,7 +18,7 @@
 #include "plana/asset/SeaShoreMap.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/SeaShoreCooker.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
@@ -61,7 +61,7 @@ std::vector<core::Vec3> MakeBeach() {
 }
 
 asset::SeaShoreMap Bake(const std::vector<core::Vec3>& Triangles) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const cooker::SeaShoreDescription Description{
         .Terrain = "game://models/beach.gltf",
@@ -127,7 +127,7 @@ TEST_CASE("Waves turn around a cape and get weak behind it", "[water][cooker]") 
 }
 
 TEST_CASE("A terrain no wave gets to is refused", "[water][cooker]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     cooker::SeaShoreDescription Description{.Terrain = "game://models/beach.gltf", .CellSizeM = 0.5f};
     Description.WaveDirectionXz = {0.0f, 1.0f};

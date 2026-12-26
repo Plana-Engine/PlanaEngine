@@ -63,7 +63,7 @@ bool Renderer::ImplState::EnsureProbeGiAtlas(
     return Atlas.Texture.Create(
         RhiDevice,
         rhi::TextureDescription{
-            .Width = interop::GiAtlasProbesPerRow * TileSize,
+            .Width = GiAtlasProbesPerRow * TileSize,
             .Height = Rows * TileSize,
             .PixelFormat = PixelFormat,
             .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
@@ -137,8 +137,8 @@ void Renderer::ImplState::ReportUnlitGiVolumes(std::span<const u32> Selected) {
             Volume.WorldPosition[1],
             Volume.WorldPosition[2],
             ComputeGiVolumeLayout(Volume.HalfExtentsM, Volume.ProbeSpacingM).GetProbeCount(),
-            interop::GiMaxProbes,
-            interop::GiMaxVolumes
+            GiMaxProbes,
+            GiMaxVolumes
         );
     }
     ProbeGi.UnlitVolumes = std::move(Unlit);
@@ -168,8 +168,8 @@ std::vector<GiVolumeKey> Renderer::ImplState::LayOutGiVolumes(const CameraData& 
 
 bool Renderer::ImplState::EnsureProbeGiResources(u32 AtlasRows) {
     const usize ProbeCount = ProbeGi.TotalProbes;
-    const usize IrradianceTexels = static_cast<usize>(interop::GiIrradianceTexels) * interop::GiIrradianceTexels;
-    const usize DistanceTexels = static_cast<usize>(interop::GiDistanceTexels) * interop::GiDistanceTexels;
+    const usize IrradianceTexels = static_cast<usize>(GiIrradianceTexels) * GiIrradianceTexels;
+    const usize DistanceTexels = static_cast<usize>(GiDistanceTexels) * GiDistanceTexels;
     const usize Rays = static_cast<usize>(ProbeGi.Update.ProbeCount) * ProbeGi.RaysPerProbe;
     return EnsureStorageBuffer(
                ProbeGi.Irradiance,
@@ -182,14 +182,14 @@ bool Renderer::ImplState::EnsureProbeGiResources(u32 AtlasRows) {
         EnsureProbeGiAtlas(
                ProbeGi.IrradianceAtlas,
                AtlasRows,
-               interop::GiIrradianceTexels,
+               GiIrradianceTexels,
                GiIrradianceAtlasFormat,
                "GiIrradianceAtlas"
         ) &&
         EnsureProbeGiAtlas(
                ProbeGi.DistanceAtlas,
                AtlasRows,
-               interop::GiDistanceTexels,
+               GiDistanceTexels,
                GiDistanceAtlasFormat,
                "GiDistanceAtlas"
         );
@@ -215,7 +215,7 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
     const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
     ProbeGi.RaysPerProbe = RoundGiRaysPerProbe(Post.Advanced.GiRaysPerProbe);
     ProbeGi.Update = ScheduleGiProbeUpdates(ProbeGi.TotalProbes, Post.Gi.ProbesPerFrame, RenderedFrames);
-    const u32 AtlasRows = (ProbeGi.TotalProbes + interop::GiAtlasProbesPerRow - 1u) / interop::GiAtlasProbesPerRow;
+    const u32 AtlasRows = (ProbeGi.TotalProbes + GiAtlasProbesPerRow - 1u) / GiAtlasProbesPerRow;
     for (GpuGiVolume& Volume : ProbeGi.CpuVolumes) {
         Volume.Origin.w = 1.0f / static_cast<f32>(AtlasRows);
     }
@@ -309,7 +309,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
                                   rhi::GraphicsPipelineHandle Pipeline,
                                   u32 TexelsPerProbe) {
         const u32 TileSize = TexelsPerProbe + 2u;
-        const u32 Width = interop::GiAtlasProbesPerRow * TileSize;
+        const u32 Width = GiAtlasProbesPerRow * TileSize;
         const u32 Height = Target.Rows * TileSize;
         AddFullscreenPass(Name, Pipeline, Width, Height, [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadBuffer(Source);
@@ -323,7 +323,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             ProbeGi.Irradiance,
             ProbeGi.IrradianceAtlas,
             Pipelines.GiIrradianceAtlasPipeline,
-            interop::GiIrradianceTexels
+            GiIrradianceTexels
         );
     };
     // The rays read the light of earlier bounces from the atlas.
@@ -342,7 +342,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
         [this, ProbeCount](rhi::CommandList& PassCommand, const GiPushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.GiTracePipeline);
             PassCommand.PushComputeConstants(Pipelines.GiTracePipeline, &Push, sizeof(Push), 0);
-            PassCommand.Dispatch(Push.RaysPerProbe / interop::GiRayGroupSize, ProbeCount);
+            PassCommand.Dispatch(Push.RaysPerProbe / GiRayGroupSize, ProbeCount);
         }
     );
     AddComputePass(
@@ -386,7 +386,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
         ProbeGi.Distance,
         ProbeGi.DistanceAtlas,
         Pipelines.GiDistanceAtlasPipeline,
-        interop::GiDistanceTexels
+        GiDistanceTexels
     );
     if (DrawsOnlyLight) {
         // Nothing reads the light in this frame, so without this the graph would drop the passes above.

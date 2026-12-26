@@ -148,7 +148,7 @@ struct PointerState {
 };
 
 struct ResolvedInputActions {
-    static constexpr std::string_view ResourceName = "ResolvedInputActions";
+    static constexpr bool IsEngineResource = true;
 
     core::StringId ActiveContext = DefaultInputContext;
     bool UiOverlayActive = false;

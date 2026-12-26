@@ -204,7 +204,7 @@ struct EntityEditLine {
     if (Edits.Kind == world::EntityEditKind::Spawned) {
         return {{.What = "new"}};
     }
-    if (Edits.Kind == world::EntityEditKind::Destroyed) {
+    if (Edits.Kind == world::EntityEditKind::Despawned) {
         return {{.What = "deleted"}};
     }
     std::vector<EntityEditLine> Lines;
@@ -323,7 +323,7 @@ core::Result<core::Json> HandleSceneChanges(EditorCommandRegistry& Commands, con
             {"name", Name != nullptr ? Name->Name : Edits.FindName().value_or("")},
             {"state",
              Edits.Kind == world::EntityEditKind::Spawned         ? "new"
-                 : Edits.Kind == world::EntityEditKind::Destroyed ? "deleted"
+                 : Edits.Kind == world::EntityEditKind::Despawned ? "deleted"
                                                                   : "changed"},
             {"changes", std::move(Changes)},
         };
@@ -355,7 +355,7 @@ core::Result<core::Json> HandleSceneRecover(EditorCommandRegistry& Commands, con
     if (Params.Discard && Params.PutOff) {
         return core::Fail(core::ErrorCode::InvalidData, "discard and put_off exclude each other");
     }
-    if (!UnsavedEdits.GetLeftover().has_value()) {
+    if (!UnsavedEdits.TryGetLeftover().has_value()) {
         return core::Fail(core::ErrorCode::Refused, "no unsaved edits of a crashed run are waiting");
     }
     if (Params.PutOff) {

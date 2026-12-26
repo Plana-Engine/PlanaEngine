@@ -12,7 +12,7 @@
 #include <string_view>
 
 #include "plana/asset/SeaShoreMap.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -34,7 +34,7 @@ struct SeaShoreDescription {
 [[nodiscard]] core::Result<asset::SeaShoreMap> BakeSeaShore(
     const SeaShoreDescription& Description,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 );
 
 struct SeaShoreCookOptions {

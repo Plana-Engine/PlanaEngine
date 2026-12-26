@@ -1,7 +1,6 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -50,7 +49,7 @@ enum class MultiplayerState : u8 {
 };
 
 struct MultiplayerResource {
-    static constexpr std::string_view ResourceName = "Multiplayer";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     MultiplayerState State = MultiplayerState::Offline;

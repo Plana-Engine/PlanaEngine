@@ -404,7 +404,7 @@ struct CarriedStepState {
 };
 
 struct JoltSimulationState {
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
     CarriedStepState Carried;

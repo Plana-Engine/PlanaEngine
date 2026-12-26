@@ -27,6 +27,7 @@
 #include "plana/core/UiDrawList.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -58,7 +59,7 @@ struct ShellMenuRow {
 
 // What shell.ui.json shows; EditorSession rewrites it every frame. What a panel shows is in the panel's header.
 struct EditorShellResource {
-    static constexpr std::string_view ResourceName = "EditorShell";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
     // options.
@@ -228,7 +229,7 @@ public:
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
-    [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
+    [[nodiscard]] std::optional<core::Vec2> TryGetPointer() const noexcept;
 
     // The rect of a shell node by name, such as a region page ("page_details"); nothing while it is hidden (its tab
     // is not selected).

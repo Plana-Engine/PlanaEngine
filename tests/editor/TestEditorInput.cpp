@@ -28,7 +28,7 @@ using test::YardShell;
 namespace {
 
 struct ClickCountResource {
-    static constexpr std::string_view ResourceName = "ClickCount";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Clicks = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

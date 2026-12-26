@@ -54,7 +54,7 @@ void CrashAndRestart(Yard& Game, const std::filesystem::path& KeptFile) {
     std::filesystem::copy_file(Copy, KeptFile, std::filesystem::copy_options::overwrite_existing);
     REQUIRE(Game.Open());
     Game.GetCommands().GetUnsavedEditsFile().Open(KeptFile);
-    REQUIRE(Game.GetCommands().GetUnsavedEditsFile().GetLeftover().has_value());
+    REQUIRE(Game.GetCommands().GetUnsavedEditsFile().TryGetLeftover().has_value());
 }
 
 }  // namespace

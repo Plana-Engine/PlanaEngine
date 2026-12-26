@@ -12,13 +12,14 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorHelpResource {
-    static constexpr std::string_view ResourceName = "EditorHelp";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The engine help: its topics (Label the title, Style the row's panel) and the open topic's lines (Label, Style).
     bool Shown = false;

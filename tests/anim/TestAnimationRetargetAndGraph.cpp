@@ -23,7 +23,7 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -41,7 +41,7 @@ namespace {
 
 // Two characters with their own skeletons that play the same animation graph.
 struct TwoRigs {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::platform::VirtualFileSystem Vfs;
     plana::asset::AssetManager Assets;
     plana::anim::AnimationEngine AnimationEngine;
@@ -401,7 +401,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -1205,7 +1205,7 @@ TEST_CASE(
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -1376,7 +1376,7 @@ TEST_CASE("A clip whose source avatar cannot be found is not played by joint ind
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});

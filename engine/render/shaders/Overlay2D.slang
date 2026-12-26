@@ -1,8 +1,5 @@
 import PbrCommon;
 
-static const uint ShapeKindRect = 1u;
-static const uint ShapeKindSdfText = 2u;
-static const uint ShapeKindVideoRect = 3u;
 static const float SdfFieldPerTexel = 1.0 / 16.0;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];

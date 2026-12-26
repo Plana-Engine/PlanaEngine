@@ -75,12 +75,12 @@ public:
         return platform::DownloadUrl(Url, Destination, OnBytes, Stop);
     }
     core::Result<void> Run(
-        const platform::ProcessLaunchRequest& Request,
+        const platform::ProcessLaunchOptions& Options,
         const fs::path& WorkingDirectory,
         const std::function<void()>& WhileRunning,
         const std::stop_token& Stop
     ) override {
-        return platform::RunToEnd(Request, platform::PathToUtf8(WorkingDirectory), Stop, WhileRunning);
+        return platform::RunToEnd(Options, platform::PathToUtf8(WorkingDirectory), Stop, WhileRunning);
     }
 };
 
@@ -443,7 +443,7 @@ struct AiAgentInstaller::ImplState {
                  platform::PathToUtf8(Cache)}
             );
             return Source->Run(
-                platform::ProcessLaunchRequest{
+                platform::ProcessLaunchOptions{
                     .ExecutablePath = platform::PathToUtf8(Folder / platform::Utf8ToPath(Node->Program)),
                     .Arguments = std::move(Arguments),
                 },
@@ -587,7 +587,7 @@ AiAgentInstaller::AiAgentInstaller(fs::path InFolder, std::unique_ptr<IAiAgentSo
 
 AiAgentInstaller::~AiAgentInstaller() = default;
 
-std::optional<platform::ProcessLaunchRequest> AiAgentInstaller::FindInstalled(std::string_view AgentId) const {
+std::optional<platform::ProcessLaunchOptions> AiAgentInstaller::FindInstalled(std::string_view AgentId) const {
     std::optional<InstalledProgram> Installed = Impl->ReadInstalled(AgentId);
     if (!Installed.has_value()) {
         return std::nullopt;
@@ -595,14 +595,14 @@ std::optional<platform::ProcessLaunchRequest> AiAgentInstaller::FindInstalled(st
     const auto Resolve = [this](std::string_view Relative) {
         return platform::PathToUtf8(Impl->Folder / platform::Utf8ToPath(Relative));
     };
-    platform::ProcessLaunchRequest Request{
+    platform::ProcessLaunchOptions Options{
         .ExecutablePath = Resolve(Installed->Program),
         .Arguments = std::move(Installed->Arguments),
     };
     if (!Installed->Script.empty()) {
-        Request.Arguments.insert(Request.Arguments.begin(), Resolve(Installed->Script));
+        Options.Arguments.insert(Options.Arguments.begin(), Resolve(Installed->Script));
     }
-    return Request;
+    return Options;
 }
 
 void AiAgentInstaller::Start(std::string AgentId, std::string DisplayName) {

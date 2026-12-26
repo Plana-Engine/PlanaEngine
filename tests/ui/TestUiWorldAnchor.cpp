@@ -17,7 +17,7 @@ using namespace plana;
 namespace {
 
 struct PromptResource {
-    static constexpr std::string_view ResourceName = "Prompt";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     core::WorldPosition64 Position{0.0, 0.0, -5.0};
     bool Open = false;
 

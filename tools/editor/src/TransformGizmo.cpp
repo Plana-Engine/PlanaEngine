@@ -402,7 +402,7 @@ void TransformGizmo::EndDrag() noexcept {
     Dragged.reset();
 }
 
-std::optional<GizmoHandle> TransformGizmo::GetDraggedHandle() const noexcept {
+std::optional<GizmoHandle> TransformGizmo::TryGetDraggedHandle() const noexcept {
     return Dragged.has_value() ? std::optional(Dragged->Handle) : std::nullopt;
 }
 

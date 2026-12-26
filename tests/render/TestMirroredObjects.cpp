@@ -1,8 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
-#include <string>
+#include <format>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -50,7 +51,7 @@ TEST_CASE("A mirrored object shows its outside", "[render][mesh]") {
             Scene.Environment.SunIntensity = 3.0f;
             Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
             Scene.PostProcess.AutoExposureEnabled = false;
-            Scene.PostProcess.VisualizationMode = static_cast<u32>(Mode);
+            Scene.PostProcess.VisualizationMode = Mode;
             Scene.Objects = {Object};
             for (u32 Frame = 0; Frame < 3u; ++Frame) {
                 TargetRenderer.SetRenderScene(Scene);
@@ -61,9 +62,9 @@ TEST_CASE("A mirrored object shows its outside", "[render][mesh]") {
             return Image;
         };
         const render::ImageRgba8 Expected = Render(Plain);
-        INFO("view mode " << static_cast<u32>(Mode));
+        INFO("view mode " << core::EnumName(Mode));
         const render::ImageRgba8 Mirrored = Render(MirroredByScale);
-        plana::test::SaveTestImage("mirrored_box_" + std::to_string(static_cast<u32>(Mode)), Mirrored);
+        plana::test::SaveTestImage(std::format("mirrored_box_{}", core::EnumName(Mode)), Mirrored);
         CHECK(plana::test::MeanAbsoluteDifference(Expected, Mirrored) < 0.002);
         CHECK(plana::test::MeanAbsoluteDifference(Expected, Render(MirroredByNode)) < 0.002);
         CHECK(plana::test::MeanAbsoluteDifference(Expected, Render(MirroredTwice)) < 0.002);

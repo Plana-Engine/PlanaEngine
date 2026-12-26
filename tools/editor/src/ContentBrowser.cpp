@@ -258,7 +258,7 @@ ContentBrowserPanel::ContentBrowserPanel(
     , ShowEngineContent(InShowEngineContent) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
-    RuntimePtr->GetJobSystem().Wait(ScanJob);
+    RuntimePtr->GetJobPool().Wait(ScanJob);
 }
 
 void ContentBrowserPanel::UpdateFiles(bool Shown) {
@@ -274,7 +274,7 @@ void ContentBrowserPanel::UpdateFiles(bool Shown) {
     if ((Shown || First) && NowSec >= NextScanSec) {
         NextScanSec = NowSec + ScanIntervalSec;
         Scan->WithEngineContent = ShowEngineContent;
-        ScanJob = RuntimePtr->GetJobSystem().Dispatch([Shared = Scan] {
+        ScanJob = RuntimePtr->GetJobPool().Dispatch([Shared = Scan] {
             Shared->Run();
         });
     }
@@ -378,7 +378,7 @@ void ContentBrowserPanel::ListMatches() {
 
 void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.content_engine"_id) {
-        ShowEngineContent = Action.Input != 0.0f;
+        ShowEngineContent = Action.Value.Checked.value_or(false);
         NextScanSec = NowSec;
     } else if (Action.Action == "editor.content_search"_id) {
         Search = Action.Text;

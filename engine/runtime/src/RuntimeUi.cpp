@@ -100,8 +100,8 @@ ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::opt
     };
 }
 
-platform::TextInputRequest MakeTextInputRequest(const ui::UiInputResult& Used, core::Vec2 ToWindow) {
-    return platform::TextInputRequest{
+platform::TextInputState MakeTextInputState(const ui::UiInputResult& Used, core::Vec2 ToWindow) {
+    return platform::TextInputState{
         .On = Used.TextEditing,
         .AreaMinPixels = Used.TextAreaMinPixels * ToWindow,
         .AreaSizePixels = Used.TextAreaSizePixels * ToWindow,
@@ -110,7 +110,7 @@ platform::TextInputRequest MakeTextInputRequest(const ui::UiInputResult& Used, c
     };
 }
 
-void Runtime::Impl::SetUiTextInput(const platform::TextInputRequest& Request) {
+void Runtime::Impl::SetUiTextInput(const platform::TextInputState& Request) {
     if (Request.On || UiTextEditing) {
         PlatformLayer.SetTextInput(Request);
     }
@@ -158,7 +158,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     TakeUiTextInput(PlatformLayer, UiFrameInput);
     AddUiTextInput(PlatformLayer, Input.Text, UiFrameInput);
     const ui::UiInputResult Used = Ui->HandleInput(UiFrameInput);
-    SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
+    SetUiTextInput(MakeTextInputState(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
         PlatformLayer.SetClipboardText(*Used.CopiedText);
     }
@@ -185,7 +185,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
         SendUiAction(
             gameplay::UiActionRequest{
                 .Action = Action.Action,
-                .Input = Action.Input,
+                .Value = Action.Value,
                 .Text = Action.Text,
                 .Item = Action.Item,
                 .List = Action.List,

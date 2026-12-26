@@ -115,19 +115,19 @@ u32 ChooseSliceLod(
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
-    u32 InstanceFlags = Object.CastShadows ? interop::InstanceFlagCastShadow : 0u;
-    InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-    InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
+    u32 InstanceFlags = Object.CastShadows ? InstanceFlagCastShadow : 0u;
+    InstanceFlags |= (Slice.VertexFlags & InstanceVertexFlagsMask) << InstanceVertexFlagsShift;
+    InstanceFlags |= (ChosenLod & InstanceLodLevelMask) << InstanceLodLevelShift;
     if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
         const u32 OverrideModel = static_cast<u32>(Object.ShadingOverride) - 1u;
-        InstanceFlags |= interop::InstanceFlagOverrideShading |
-            ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
+        InstanceFlags |=
+            InstanceFlagOverrideShading | ((OverrideModel & InstanceOverrideModelMask) << InstanceOverrideModelShift);
     }
-    InstanceFlags |= Object.SourceOfLight ? interop::InstanceFlagLightSource : 0u;
-    InstanceFlags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
-    InstanceFlags |= Slice.AlphaBlend ? interop::InstanceFlagAlphaBlend : 0u;
+    InstanceFlags |= Object.SourceOfLight ? InstanceFlagLightSource : 0u;
+    InstanceFlags |= Slice.DoubleSided ? InstanceFlagDoubleSided : 0u;
+    InstanceFlags |= Slice.AlphaBlend ? InstanceFlagAlphaBlend : 0u;
     if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
-        InstanceFlags |= interop::InstanceFlagOutlineNormal;
+        InstanceFlags |= InstanceFlagOutlineNormal;
     }
     return InstanceFlags;
 }
@@ -161,13 +161,13 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
     if (!Shading.IsToon) {
         return 0u;
     }
-    u32 Flags = interop::InstanceFlagToon;
+    u32 Flags = InstanceFlagToon;
     const bool OutlineDisabled = (Shading.ToonFlags & asset::MaterialToonFlags::DisableOutline) != 0u;
     if (Settings.OutlineEnabled && !AlphaBlend && !Shading.IsEyeOrBrow() && !OutlineDisabled) {
-        Flags |= interop::InstanceFlagOutline;
+        Flags |= InstanceFlagOutline;
     }
     if (Shading.PartRole == asset::MaterialPartRole::Hair && !AlphaBlend) {
-        Flags |= interop::InstanceFlagHairStencil;
+        Flags |= InstanceFlagHairStencil;
     }
     return Flags;
 }
@@ -560,7 +560,7 @@ void Renderer::ImplState::AppendSliceInstance(
 ) {
     const RenderObject& Object = Prepared.Object;
     const ObjectFrame& Frame = Prepared.Frame;
-    const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
+    const ToonShadingParams& ToonShading = F.ToonSettings.Shading;
     const f32 WorldScale = Drawn.Group != nullptr
         ? Frame.MaxScale * Drawn.Group->MaxScale * LargestScale(Frame.CopyLocalModel)
         : Frame.MaxScale;
@@ -580,14 +580,14 @@ void Renderer::ImplState::AppendSliceInstance(
     const std::string_view CustomShaderPath = AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex);
     u32 Flags = SliceInstanceFlags(Object, Slice, Lod) | ToonInstanceFlags(Shading, ToonShading, Slice.AlphaBlend);
     if (!Slice.AlphaBlend && !CustomShaderPath.empty()) {
-        Flags |= interop::InstanceFlagCustomShader;
+        Flags |= InstanceFlagCustomShader;
     }
     if (!Prepared.ShadowCharacterId && (Shading.IsToon || Object.CharacterEntityId.has_value())) {
         Prepared.ShadowCharacterId = AssignShadowCharacterId(F, Object);
     }
-    if (Prepared.ShadowCharacterId || AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex)) {
-        Flags |= interop::InstanceFlagCasterNeedsFragment;
-    }
+    const bool AlphaMask = AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex);
+    Flags |= AlphaMask ? InstanceFlagAlphaMask : 0u;
+    Flags |= Prepared.ShadowCharacterId || AlphaMask ? InstanceFlagCasterNeedsFragment : 0u;
 
     const bool HasPalette = Object.HasSkinning && Object.BoneCount > 0u &&
         static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.Poses.GetMatrixCount();
@@ -602,7 +602,7 @@ void Renderer::ImplState::AppendSliceInstance(
 
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
-        Flags |= interop::InstanceFlagDeformed;
+        Flags |= InstanceFlagDeformed;
         if (NeedsDeform(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
             Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(F, Slice, Lod, UseSkinning ? &Object : nullptr, Morphs);
@@ -611,7 +611,7 @@ void Renderer::ImplState::AppendSliceInstance(
             Instance.IndexCount = 0u;
         }
     } else if (Object.IsSea) {
-        Flags |= interop::InstanceFlagDeformed;
+        Flags |= InstanceFlagDeformed;
         Instance.DeformedVertexBase = F.DeformedVertexCount;
         Sea.DeformedVertexBase = F.DeformedVertexCount;
         F.DeformedVertexCount += Slice.Lods[Lod].DeformedVertexCount;
@@ -627,8 +627,8 @@ void Renderer::ImplState::AppendSliceInstance(
 
     F.TotalPbrTriangles += Instance.IndexCount / 3u * Drawn.Count;
     F.ToonInstanceCount += Shading.IsToon ? 1u : 0u;
-    F.OutlineInstanceCount += (Flags & interop::InstanceFlagOutline) != 0u ? 1u : 0u;
-    F.HairStencilInstanceCount += (Flags & interop::InstanceFlagHairStencil) != 0u ? 1u : 0u;
+    F.OutlineInstanceCount += (Flags & InstanceFlagOutline) != 0u ? 1u : 0u;
+    F.HairStencilInstanceCount += (Flags & InstanceFlagHairStencil) != 0u ? 1u : 0u;
     if (!Slice.AlphaBlend) {
         F.MainBucketHasInstances[MainBucketOf(Flags)] = true;
     }
@@ -670,7 +670,7 @@ void Renderer::ImplState::AppendExplicitDraw(FrameState& F, const ExplicitDraw& 
     if (ActiveScene.PostProcess.GpuCullingEnabled && !IsSphereInCpuFrustum(F.CameraPlanes, Instance.BoundingSphere)) {
         return;
     }
-    if ((Instance.Flags & interop::InstanceFlagAlphaBlend) != 0u) {
+    if ((Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
         F.TransparentDraws.push_back(Draw);
     } else if (!Draw.CustomShaderPath.empty()) {
         F.CustomOpaqueDraws.push_back(Draw);

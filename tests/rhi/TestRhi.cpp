@@ -53,7 +53,7 @@ TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used
     plana::rhi::ShaderCompiler Compiler;
     REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
     const plana::rhi::CompiledShaderBlob Blob = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "PipelineCacheTest",
             .SourceCode = R"(
                 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutBuffers[];
@@ -161,7 +161,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     )";
 
     const auto Compiled = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "UnitTestCompute",
             .SourceCode = ComputeShaderSource,
             .EntryPoint = "ComputeMain",
@@ -184,7 +184,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
     const auto Invalid = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "BrokenShader",
             .SourceCode = "[shader(\"compute\")] void ComputeMain() { UndefinedSymbolXYZ(); }",
             .EntryPoint = "ComputeMain",
@@ -620,7 +620,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
     )";
 
     const auto CsBlob = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "InlineComputeTest",
             .SourceCode = ComputeSource,
             .EntryPoint = "ComputeMain",

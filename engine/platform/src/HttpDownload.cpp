@@ -248,13 +248,13 @@ core::Result<void> DownloadUrl(
 
 namespace {
 
-ProcessLaunchRequest MakeCurlRequest(std::string_view Url, std::vector<std::string> Options) {
+ProcessLaunchOptions MakeCurlRequest(std::string_view Url, std::vector<std::string> Options) {
     // Redirects stay on https, as WinHTTP keeps them.
     Options.insert(Options.begin(), {"--fail", "--silent", "--show-error", "--location", "--proto-redir", "=https"});
     const std::string Timeout = std::format("{}", TimeoutSec);
     Options.insert(Options.end(), {"--connect-timeout", Timeout, "--speed-time", Timeout, "--speed-limit", "1"});
     Options.emplace_back(Url);
-    return ProcessLaunchRequest{.ExecutablePath = FindExecutableOnPath("curl"), .Arguments = std::move(Options)};
+    return ProcessLaunchOptions{.ExecutablePath = FindExecutableOnPath("curl"), .Arguments = std::move(Options)};
 }
 
 core::Unexpected FailDownload(std::string_view Url, core::Error Failure) {
@@ -321,10 +321,10 @@ core::Result<void> DownloadUrl(
         return Https;
     }
     ChildProcess Curl;
-    const ProcessLaunchRequest Request =
+    const ProcessLaunchOptions CurlLaunch =
         MakeCurlRequest(Url, {"--continue-at", "-", "--output", PathToUtf8(Destination)});
     u64 Reported = GetPresentSize(Destination);
-    if (core::Result<void> Started = Curl.Start(Request, "."); !Started) {
+    if (core::Result<void> Started = Curl.Start(CurlLaunch, "."); !Started) {
         return Started;
     }
     std::string LastError;
@@ -335,7 +335,7 @@ core::Result<void> DownloadUrl(
             return core::Fail(core::ErrorCode::Cancelled, "the download was stopped");
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        ExitCode = Curl.GetExitCode();
+        ExitCode = Curl.TryGetExitCode();
         if (const u64 Present = GetPresentSize(Destination); Present > Reported) {
             OnBytes(Present - std::exchange(Reported, Present));
         }

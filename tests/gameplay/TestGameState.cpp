@@ -40,7 +40,7 @@ enum class FlowState : u8 {
 };
 
 struct FlowLogResource {
-    static constexpr std::string_view ResourceName = "FlowLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 MenuEntered = 0;
     u32 MenuExited = 0;
     u32 PlayingTicks = 0;
@@ -415,7 +415,7 @@ enum class PauseState : u8 {
 };
 
 struct PauseLogResource {
-    static constexpr std::string_view ResourceName = "PauseLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 PlayTicks = 0;
     u32 MenuTicks = 0;
     u32 OtherTicks = 0;

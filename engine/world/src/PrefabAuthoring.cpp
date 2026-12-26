@@ -440,12 +440,12 @@ std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, Enti
     return Info;
 }
 
-void RecordDestroyedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed) {
+void RecordDespawnedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed) {
     const std::optional<PrefabInstanceInfo> Instance = FindPrefabInstanceOf(Source, Entity);
     if (Instance.has_value() && Instance->Root != Entity && std::ranges::contains(Removed, Instance->Root)) {
         Edits.DiscardEntityEdits(Source.GetUuid(Entity));
     } else {
-        Edits.RecordDestroyed(Source, Entity);
+        Edits.RecordDespawned(Source, Entity);
     }
 }
 
@@ -737,7 +737,7 @@ core::Result<std::vector<PrefabFileChange>> TakePrefabFileChanges(
         }
         std::set<core::Uuid> Deleted;
         for (const auto& [LocalUuid, Recorded] : Merged.Edits.GetEntityEdits()) {
-            if (Recorded.Kind == EntityEditKind::Destroyed) {
+            if (Recorded.Kind == EntityEditKind::Despawned) {
                 Deleted.insert(LocalUuid);
             }
         }
@@ -778,7 +778,7 @@ SceneEditSet TakeInstanceEdits(const World& Source, const platform::VirtualFileS
 
 core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& InstanceEdits) {
     for (const auto& [Id, Edits] : InstanceEdits.GetEntityEdits()) {
-        if (Edits.Kind == EntityEditKind::Destroyed) {
+        if (Edits.Kind == EntityEditKind::Despawned) {
             continue;
         }
         const EntityId Entity = Target.FindEntityByUuid(Id);
@@ -805,7 +805,7 @@ core::Result<void> ApplyInstanceEdits(World& Target, const SceneEditSet& Instanc
         }
     }
     for (const auto& [Id, Edits] : InstanceEdits.GetEntityEdits()) {
-        const EntityId Entity = Edits.Kind == EntityEditKind::Destroyed ? Target.FindEntityByUuid(Id) : EntityId{};
+        const EntityId Entity = Edits.Kind == EntityEditKind::Despawned ? Target.FindEntityByUuid(Id) : EntityId{};
         if (Entity.IsValid()) {
             Target.Despawn(Entity);
         }

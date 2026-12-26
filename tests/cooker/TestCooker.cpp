@@ -21,7 +21,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -278,7 +278,7 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -329,7 +329,7 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -387,7 +387,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -435,7 +435,7 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     VfsConfig.CustomContentRoot = EngineRoot.string();
     VfsConfig.GameContentRoot = GameRoot.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -526,7 +526,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     REQUIRE(Cook());
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -563,7 +563,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -739,7 +739,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -794,7 +794,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -835,7 +835,7 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
 
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));

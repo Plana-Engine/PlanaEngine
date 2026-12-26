@@ -280,7 +280,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
                     .Run = [Stage, &Recorded, &ParallelPhysicsWork, &EngineRuntime](plana::world::SystemContext&) {
                         Recorded.emplace_back(plana::core::EnumName(Stage));
                         if (Stage == SystemStage::Physics) {
-                            plana::core::JobSystem& Jobs = EngineRuntime.GetJobSystem();
+                            plana::core::JobPool& Jobs = EngineRuntime.GetJobPool();
                             Jobs.ParallelFor(64, 16, [&](plana::u32) {
                                 ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
                             });
@@ -515,7 +515,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 namespace {
 
 struct StageOrderProbeResource {
-    static constexpr std::string_view ResourceName = "StageOrderProbe";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     std::vector<std::string> Ran;
     bool AllDeltasPositive = true;
     bool SawResolvedInput = false;

@@ -627,7 +627,7 @@ struct FrameState {
     u32 TotalPbrTriangles{0};
     u32 MeshCopiesDrawn{0};
     bool CopiesCastShadows{false};
-    std::array<bool, interop::MainBucketCount> MainBucketHasInstances{};
+    std::array<bool, MainBucketCount> MainBucketHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<GpuDeformJob> DeformJobs{};
@@ -656,7 +656,7 @@ struct FrameState {
     bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
-    RenderToonSettings ToonConfig{};
+    RenderToonSettings ToonSettings{};
     u32 RingSlot{0};
     u32 ViewW{0};
     u32 ViewH{0};
@@ -677,14 +677,13 @@ struct FrameState {
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
-    RenderPostProcessSettings PostConfig{};
+    RenderPostProcessSettings PostSettings{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
 
-    // Whether the depth prepass also writes the normal and the roughness of each surface.
+    // Whether a pass of this frame reads the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
-        // Custom surfaces enter the prepass with the shader that writes it.
-        return RunScreenReflections || RunRectLightVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
+        return RunScreenReflections || RunRectLightVisibility || RunGiLookup;
     }
 };
 
@@ -706,12 +705,6 @@ void SetViewShape(PushType& Push, const FrameState& F) {
 struct ActiveMorphRange {
     u32 Offset = 0u;
     u32 Count = 0u;
-};
-
-struct PrepassPipelineSet {
-    rhi::GraphicsPipelineHandle SingleSided{};
-    rhi::GraphicsPipelineHandle DoubleSided{};
-    rhi::GraphicsPipelineHandle HairStencil{};
 };
 
 }  // namespace plana::render

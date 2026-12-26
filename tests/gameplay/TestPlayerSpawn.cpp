@@ -78,7 +78,7 @@ struct SpawnWorld {
 class AssertCatcher final {
 public:
     AssertCatcher() {
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
         core::SetAssertionHandler([this](const core::AssertionInfo& Info) {
             Messages.emplace_back(Info.Message);
             return core::AssertionAction::Ignore;
@@ -86,7 +86,7 @@ public:
 #endif
     }
     ~AssertCatcher() {
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
         core::ResetAssertionHandler();
 #endif
     }
@@ -123,7 +123,7 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});
     Scene.AddPlayerAt(3, {5.0, 0.0, 0.5});
     CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     REQUIRE(Asserts.Messages.size() == 1u);
     CHECK_THAT(Asserts.Messages[0], Catch::Matchers::ContainsSubstring("every PlayerStart of scene 'arena'"));
 #endif

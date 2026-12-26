@@ -297,7 +297,7 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.CameraParams =
             core::Vec4{Capture.NearFarTangent.x, Capture.NearFarTangent.y, Capture.NearFarTangent.z, 1.0f};
         FaceGlobals.CameraOrthographic = 0;
-        FaceGlobals.VisualizationMode = 0;
+        FaceGlobals.ViewMode = VisualizationMode::Lit;
         FaceGlobals.MaterialMipBias = 0.0f;
         FaceGlobals.LightSourceShare = 0.0f;
         FaceGlobals.ClusterTilesX = 0;
@@ -333,7 +333,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             },
             [this, &F, Face](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
-                const u32 BucketIndex = interop::IndirectBucketProbeFace0 + Face;
+                const u32 BucketIndex = IndirectBucketProbeFace0 + Face;
                 DrawIndirectBucket(PassCommand, F, Pipelines.ReflectionProbeFacePipeline, Push, BucketIndex);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = Push.GlobalsBufferBindless;
@@ -351,7 +351,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                 Builder.WriteOverColorSubresource(Probes.CaptureCube, 0u, Face);
                 ReflectionProbeCapturePushConstants Push{};
                 Push.FaceViewProj = Probes.Capture.FaceRotationViewProj[Face];
-                Push.Mode = 0u;
+                Push.Step = ReflectionProbeCaptureStep::CopyFace;
                 Push.FaceIndex = Face;
                 Push.SourceBindless = Builder.ReadTexture(Probes.FaceColor);
                 Push.TargetDimension = Probes.Resolution;
@@ -376,7 +376,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses() {
                 [&](RenderGraph::PassBuilder& Builder) {
                     Builder.WriteOverColorSubresource(Probes.SourceCube, Mip, Face);
                     ReflectionProbeCapturePushConstants Push{};
-                    Push.Mode = 1u;
+                    Push.Step = ReflectionProbeCaptureStep::Downsample;
                     Push.FaceIndex = Face;
                     Push.SourceBindless = Builder.ReadTexture(Probes.CaptureCube);
                     Push.TargetDimension = MipDimension;
@@ -410,7 +410,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses() {
         );
     };
     IblBakePushConstants IrradianceBake{};
-    IrradianceBake.Mode = 1u;
+    IrradianceBake.Mode = IblBakeMode::Irradiance;
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         AddBakePass(
             "ReflectionProbeIrradiancePass_" + std::to_string(Face),
@@ -423,7 +423,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses() {
     }
     for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
         IblBakePushConstants PrefilterBake{};
-        PrefilterBake.Mode = 2u;
+        PrefilterBake.Mode = IblBakeMode::Prefilter;
         PrefilterBake.SunDirectionAndRoughness.w = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
             AddBakePass(

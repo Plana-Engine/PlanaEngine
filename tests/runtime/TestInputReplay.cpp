@@ -298,7 +298,7 @@ TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][worl
     world::World World;
     const world::EntityId Entity = World.Spawn("replay-test-entity");
     Edits.RecordComponentRemoved(World, Entity, "Transform");
-    Edits.RecordDestroyed(World, Entity);
+    Edits.RecordDespawned(World, Entity);
     CHECK(Edits.GetRecordCount() == 2u);
     Edits.Clear();
     CHECK(Edits.GetRecordCount() == 2u);
@@ -314,7 +314,7 @@ TEST_CASE(
     core::Json Saved;
     std::string RecordingText;
     {
-        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+        test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
         agent::EditorCommandRegistry Commands(Session.Engine);
         agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -423,7 +423,7 @@ TEST_CASE(
     }
 
     {
-        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+        test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
         agent::EditorCommandRegistry Commands(Session.Engine);
         agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -448,11 +448,11 @@ TEST_CASE(
 TEST_CASE("A scene opened paused plays like one opened running, and its replay matches", "[runtime][replay][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr u64 Frames = 40;
-    test::ThirdPersonSampleSession Running(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Running(test::SessionStart::BeforeFirstTick);
     REQUIRE(Running.Initialized);
     PlayScript(Running.Engine, Frames);
 
-    test::ThirdPersonSampleSession Paused(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Paused(test::SessionStart::BeforeFirstTick);
     REQUIRE(Paused.Initialized);
     runtime::Runtime& Engine = Paused.Engine;
     Engine.SetSimulationPaused(true);
@@ -527,12 +527,9 @@ TEST_CASE(
         PlayScript(Engine, 50);
         return Engine.ComputeSimulationStateHash();
     };
-    test::ThirdPersonSampleSession Recorded(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Recorded(test::SessionStart::BeforeFirstTick);
     REQUIRE(Recorded.Initialized);
-    test::ThirdPersonSampleSession Unrecorded(
-        test::SampleSessionStart::BeforeFirstTick,
-        runtime::InputRecordingMode::Off
-    );
+    test::ThirdPersonSampleSession Unrecorded(test::SessionStart::BeforeFirstTick, runtime::InputRecordingMode::Off);
     REQUIRE(Unrecorded.Initialized);
     CHECK(Play(Unrecorded.Engine) == Play(Recorded.Engine));
 
@@ -544,7 +541,7 @@ TEST_CASE(
 
 TEST_CASE("Loading or clearing the scene stops a running replay", "[runtime][replay][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     PlayScript(Engine, 20);
@@ -570,7 +567,7 @@ TEST_CASE("Loading or clearing the scene stops a running replay", "[runtime][rep
 
 TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const auto ReferenceRate = [&Engine] {
@@ -614,7 +611,7 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
 
 TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[runtime][replay][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const core::Json Teleport{
@@ -652,7 +649,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
 
 TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[runtime][replay]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
 

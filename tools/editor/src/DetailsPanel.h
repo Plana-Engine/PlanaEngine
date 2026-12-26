@@ -1,13 +1,13 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "FieldRows.h"
 #include "HumanoidBoneRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 namespace plana::editor {
@@ -16,7 +16,7 @@ struct DialogChoice;
 struct EditorContext;
 
 struct EditorDetailsResource {
-    static constexpr std::string_view ResourceName = "EditorDetails";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::string Title;
     std::string Note;

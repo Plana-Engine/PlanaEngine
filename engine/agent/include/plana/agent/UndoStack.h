@@ -78,7 +78,7 @@ public:
         std::string_view Component
     );
     void RecordBeforeName(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
-    void RecordBeforeEntityDestroyed(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
+    void RecordBeforeEntityDespawned(const runtime::Runtime& SourceRuntime, world::EntityId Entity);
     void RecordBeforeEntitySpawned(const runtime::Runtime& SourceRuntime, const core::Uuid& Id, bool SpawnedAtRuntime);
     void RecordAfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
     void RecordAfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
@@ -191,7 +191,7 @@ private:
     [[nodiscard]] bool CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept;
     void GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     [[nodiscard]] bool SharesTargetWith(const UndoStep& Other) const;
-    static void SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
+    static void SpawnDespawnedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
         runtime::Runtime& TargetRuntime,

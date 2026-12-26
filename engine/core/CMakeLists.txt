@@ -12,7 +12,7 @@ add_library(plana_core STATIC
     src/GroundMotion.cpp
     src/Json.cpp
     src/JsonObjectReader.cpp
-    src/JobSystem.cpp
+    src/JobPool.cpp
     src/Log.cpp
     src/LogHistory.cpp
     src/Profiler.cpp
@@ -21,6 +21,7 @@ add_library(plana_core STATIC
     src/StringId.cpp
     src/Thread.cpp
     src/Timer.cpp
+    src/UiControlValue.cpp
     src/UiDrawList.cpp
     src/UnknownName.cpp
     src/Uuid.cpp

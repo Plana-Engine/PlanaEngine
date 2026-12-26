@@ -1,9 +1,5 @@
 import PbrCommon;
 
-static const uint BeamMethodRaymarch = 0u;
-static const uint BeamMethodAnalytic = 1u;
-static const uint FogFlagXyJitter = 1u << 2u;
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -520,7 +516,7 @@ float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float
         float3 RayDirection;
         float MaxT;
         PixelRay(Globals, Fog, PixelPosition, ViewDepth, RayDirection, MaxT);
-        if ((Fog.Flags & 3u) == BeamMethodAnalytic) {
+        if ((SpotBeamMethod)(Fog.Flags & FogBeamMethodMask) == SpotBeamMethod::Analytic) {
             Scatter +=
                 AnalyticAllBeams(Globals, Fog, RayDirection, MaxT, BeamShadowDither(PixelPosition, Fog.FrameIndex));
         } else {

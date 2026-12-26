@@ -234,7 +234,7 @@ public:
 
     template <typename ResourceType>
         requires(
-            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            (WorldResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
             CanRead<ResourceType>
         )
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
@@ -248,7 +248,7 @@ public:
     }
     template <typename ResourceType>
         requires(
-            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            (WorldResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
             CanRead<ResourceType> && !std::is_same_v<ResourceType, DebugDrawBuffer>
         )
     [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
@@ -326,7 +326,7 @@ private:
         } else if constexpr (TuningResource<ResourceType>) {
             return ResourceType::TuningName;
         } else {
-            return ResourceType::ResourceName;
+            return core::ReflectedName<ResourceType>();
         }
     }
 

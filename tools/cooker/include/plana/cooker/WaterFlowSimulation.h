@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -42,7 +42,7 @@ public:
         const WaterTerrain& Terrain,
         std::span<const WaterSource> Sources,
         f32 ManningRoughness,
-        core::JobSystem& Jobs
+        core::JobPool& Jobs
     );
 
     void FillTo(f32 SurfaceHeightM);
@@ -83,7 +83,7 @@ private:
     };
     struct Kernel;
 
-    WaterFlowSimulation(const WaterTerrain& Terrain, f32 InManningRoughness, core::JobSystem& InJobs);
+    WaterFlowSimulation(const WaterTerrain& Terrain, f32 InManningRoughness, core::JobPool& InJobs);
 
     // A band of rows one job advances. Its fields cover a few rows more on both sides, counted from FirstIndex.
     struct Strip {
@@ -120,7 +120,7 @@ private:
     core::Vec2 MinXzM;
     f32 HeightOffsetM;
     f32 ManningRoughness;
-    core::JobSystem* Jobs;
+    core::JobPool* Jobs;
     std::vector<f32> Ground;
     std::vector<u8> HasGround;
     std::vector<f32> SourceDepthPerSec;

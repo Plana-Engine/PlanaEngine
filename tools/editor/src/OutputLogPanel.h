@@ -11,13 +11,14 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorOutputLogResource {
-    static constexpr std::string_view ResourceName = "EditorOutputLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
     std::vector<EditorReportItem> Rows;

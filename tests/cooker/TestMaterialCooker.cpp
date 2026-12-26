@@ -10,7 +10,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/platform/FileSystem.h"
@@ -135,7 +135,7 @@ TEST_CASE(
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = platform::PathToUtf8(ContentRoot);
     Vfs.Initialize(VfsConfig);
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -191,7 +191,7 @@ TEST_CASE("Every texture slot of a material file reaches the loaded material", "
 
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize({.CustomContentRoot = platform::PathToUtf8(Temporary.Path)});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(1);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));

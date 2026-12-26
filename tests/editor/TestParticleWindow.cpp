@@ -115,7 +115,7 @@ struct PanelRows {
 };
 
 [[nodiscard]] ui::UiRequestedAction Type(core::StringId Action, std::string Text) {
-    return {.Action = Action, .Input = 1.0f, .Text = std::move(Text)};
+    return {.Action = Action, .Value = {.TextEdit = core::UiTextEdit::Submitted}, .Text = std::move(Text)};
 }
 
 struct FireEditor {
@@ -235,7 +235,7 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
     SECTION("a slider without limits scales from where the drag starts") {
         const usize Row = Test.Find("rate_per_sec");
         const auto Slide = [](f32 To) {
-            return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Input = To};
+            return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Value = {.Slider = To}};
         };
         CHECK(Test.Edit(Row, Slide(0.3f)) == core::Json(40.0));
         CHECK(Test.Edit(Row, Slide(0.8f)) == core::Json(160.0));
@@ -251,7 +251,7 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
         CHECK(Test.Write(Row, core::Json::MakeArray({core::Json::MakeArray({0.4, 0.5})})) == core::Json(0.5));
     }
     SECTION("no texture takes the value away") {
-        const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Input = 0.0f};
+        const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Value = {.Option = 0u}};
         CHECK(Test.Edit(Test.Find("texture"), None).IsNull());
     }
 }

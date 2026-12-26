@@ -311,7 +311,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     }
     platform::Platform& Window = Self->Engine->GetPlatform();
     using platform::KeyCode;
-    ui::UiInput Frame = runtime::MakeUiPointerInput(Input, GetPointer());
+    ui::UiInput Frame = runtime::MakeUiPointerInput(Input, TryGetPointer());
     Frame.UpPressed = Input.WasKeyPressed(KeyCode::Up);
     Frame.DownPressed = Input.WasKeyPressed(KeyCode::Down);
     Frame.LeftPressed = Input.WasKeyPressed(KeyCode::Left);
@@ -324,7 +324,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     const ui::UiInputResult Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
         const core::Vec2 ToWindow = 1.0f / glm::max(Self->PixelsPerPoint, 0.001f);
-        Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
+        Window.SetTextInput(runtime::MakeTextInputState(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
     Self->Dragged = Used.Dragged;
@@ -369,7 +369,7 @@ bool EditorShell::HasUndoneTyping() const {
 
 bool EditorShell::IsPointerOn(std::string_view Name) const {
     const std::optional<ui::UiNodeRect> Node = FindNode(Name);
-    const std::optional<core::Vec2> Pointer = GetPointer();
+    const std::optional<core::Vec2> Pointer = TryGetPointer();
     if (!Node.has_value() || !Pointer.has_value()) {
         return false;
     }
@@ -385,7 +385,7 @@ std::vector<ui::UiRequestedAction> EditorShell::FinishTyping() {
     const ui::UiInputResult Used =
         Self->Ui->HandleInput({.PointerPresent = Self->PointerPresent, .PointerPixels = Self->PointerPixels});
     Self->TextEditing = Used.TextEditing;
-    Self->Engine->GetPlatform().SetTextInput(runtime::MakeTextInputRequest(Used, core::Vec2{1.0f}));
+    Self->Engine->GetPlatform().SetTextInput(runtime::MakeTextInputState(Used, core::Vec2{1.0f}));
     return Used.Actions;
 }
 
@@ -561,7 +561,7 @@ std::string EditorShell::DescribeMenuItem(const EditorMenuItem& Item) const {
     return Translate(Item.Label, {{"text", Item.Text}});
 }
 
-std::optional<core::Vec2> EditorShell::GetPointer() const noexcept {
+std::optional<core::Vec2> EditorShell::TryGetPointer() const noexcept {
     return Self->PointerPresent ? std::optional<core::Vec2>(Self->PointerPixels) : std::nullopt;
 }
 

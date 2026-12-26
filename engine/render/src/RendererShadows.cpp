@@ -53,7 +53,7 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
     AllocateLocalShadowTiles(
         Shadows.ShadowCandidates,
         Settings.MaxShadowedLights,
-        interop::LocalShadowViewCount,
+        LocalShadowViewCount,
         Settings.ShadowAtlasResolution,
         Shadows.ShadowTiles
     );
@@ -97,7 +97,7 @@ void Renderer::ImplState::AppendProbeShadowTiles(const CameraData& Camera) {
     AppendLocalShadowTiles(
         Shadows.ShadowCandidates,
         ActiveScene.LocalLightSettings.MaxShadowedLights,
-        interop::LocalShadowViewCount,
+        LocalShadowViewCount,
         ActiveScene.LocalLightSettings.ShadowAtlasResolution,
         Shadows.ShadowTiles
     );
@@ -242,8 +242,8 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
             },
             [this, &F, DepthOnly, Shaded, Cascade](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
                 PassCommand.SetSceneViewport(Shadows.ShadowMapResolution, Shadows.ShadowMapResolution);
-                DrawIndirectBucket(PassCommand, F, DepthOnly, Push, interop::IndirectBucketShadowCascade0 + Cascade);
-                DrawIndirectBucket(PassCommand, F, Shaded, Push, interop::IndirectBucketFragmentCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, DepthOnly, Push, IndirectBucketShadowCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, Shaded, Push, IndirectBucketFragmentCascade0 + Cascade);
             }
         );
     }
@@ -279,8 +279,8 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     DrawIndirectBucket(PassCommand, F, Pipeline, Push, FirstView + Tile);
                 }
             };
-            DrawTiles(DepthOnly, interop::IndirectBucketLocalShadow0);
-            DrawTiles(Shaded, interop::IndirectBucketFragmentLocalShadow0);
+            DrawTiles(DepthOnly, IndirectBucketLocalShadow0);
+            DrawTiles(Shaded, IndirectBucketFragmentLocalShadow0);
         }
     );
 }

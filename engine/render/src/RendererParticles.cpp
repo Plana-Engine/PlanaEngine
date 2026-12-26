@@ -398,14 +398,16 @@ std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveParticleMeshSlices(
 }
 
 GpuInstanceData Renderer::ImplState::MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const {
-    u32 Flags = interop::InstanceFlagCastShadow | interop::InstanceFlagParticle;
-    Flags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-    Flags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
+    u32 Flags = InstanceFlagCastShadow | InstanceFlagParticle;
+    Flags |= (Slice.VertexFlags & InstanceVertexFlagsMask) << InstanceVertexFlagsShift;
+    Flags |= Slice.DoubleSided ? InstanceFlagDoubleSided : 0u;
     const GpuMaterialData* Material = AssetCache.FindMaterialData(Slice.MaterialIndex);
     if (Material != nullptr && Material->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
-        Flags |= interop::InstanceFlagToon;
+        Flags |= InstanceFlagToon;
     }
-    Flags |= AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex) ? interop::InstanceFlagCasterNeedsFragment : 0u;
+    if (AssetCache.IsMaterialAlphaMask(Slice.MaterialIndex)) {
+        Flags |= InstanceFlagCasterNeedsFragment | InstanceFlagAlphaMask;
+    }
     GpuInstanceData Instance{};
     Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
     Instance.FirstIndex = Slice.Lods[0].FirstIndex;

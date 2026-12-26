@@ -26,7 +26,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/FramePacer.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/StringId.h"
@@ -136,8 +136,8 @@ struct Runtime::Impl {
     u64 SimTick = 0;
     RuntimeStats Stats{};
     FrameHistory Frames;
-    core::JobSystem Jobs;
-    core::JobSystem BackgroundJobs;
+    core::JobPool Jobs;
+    core::JobPool BackgroundJobs;
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
@@ -446,7 +446,7 @@ struct Runtime::Impl {
     void SendUiAction(const gameplay::UiActionRequest& Request);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(const platform::TextInputRequest& Request);
+    void SetUiTextInput(const platform::TextInputState& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     // Returns the scene's own entities that hang under another part now.

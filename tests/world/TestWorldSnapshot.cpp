@@ -15,7 +15,7 @@ namespace {
 using namespace plana;
 
 struct ScoreResource {
-    static constexpr std::string_view ResourceName = "Score";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Points = 0;
     std::vector<std::string> Log;
 

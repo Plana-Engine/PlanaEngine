@@ -129,7 +129,7 @@ TEST_CASE("A sequence preview shows any moment of a cutscene without starting pl
     CHECK(Test.PositionOf("ShotCamera").x == Catch::Approx(1.0f));
     CHECK(Test.PositionOf("ShotCamera").y == Catch::Approx(1.0f));
     REQUIRE(Test.Engine.StepFrames(20) == 20u);
-    CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == Catch::Approx(0.5));
+    CHECK(test::ValueOf(Test.Engine.TryGetSequencePreview()).TimeSec == Catch::Approx(0.5));
     CHECK_FALSE(Test.Engine.HasPlayStarted());
     CHECK(Test.PositionOf("Ball").y == 5.0f);
 }
@@ -145,7 +145,7 @@ TEST_CASE("Stop ends a sequence preview: what it moved goes back and unsaved edi
     );
     CHECK(Patched.IsObject());
     CHECK(Test.Run("sim_stop", core::Json::MakeObject())["stopped"] == true);
-    CHECK_FALSE(Test.Engine.GetSequencePreview().has_value());
+    CHECK_FALSE(Test.Engine.TryGetSequencePreview().has_value());
     CHECK(Test.PositionOf("ShotCamera") == core::Vec3{9.0f, 9.0f, 9.0f});
     CHECK(
         Test.Engine.GetWorld().Get<world::ProjectionComponent>(Test.Find("ShotCamera")).FovYDeg.Value ==
@@ -173,25 +173,25 @@ TEST_CASE("A playing sequence preview moves only the cutscene, and its last pict
     Test.Show(0.0, true);
     REQUIRE(Test.Engine.StepFrames(30) == 30u);
     const auto Playing = [&Test] {
-        return test::ValueOf(Test.Engine.GetSequencePreview()).Playing;
+        return test::ValueOf(Test.Engine.TryGetSequencePreview()).Playing;
     };
     CHECK(Playing());
-    CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == Catch::Approx(0.5).margin(0.02));
+    CHECK(test::ValueOf(Test.Engine.TryGetSequencePreview()).TimeSec == Catch::Approx(0.5).margin(0.02));
     CHECK(Test.PositionOf("ShotCamera").x == Catch::Approx(1.0f).margin(0.05));
     CHECK(Test.Engine.GetAudioEngine().Inspect()["streams"][0]["playing"] == true);
     CHECK(Test.PositionOf("Ball").y == 5.0f);
     CHECK_FALSE(Test.Engine.HasPlayStarted());
 
     Test.Show(std::nullopt, false);
-    const f64 HeldSec = test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec;
+    const f64 HeldSec = test::ValueOf(Test.Engine.TryGetSequencePreview()).TimeSec;
     REQUIRE(Test.Engine.StepFrames(10) == 10u);
-    CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == HeldSec);
+    CHECK(test::ValueOf(Test.Engine.TryGetSequencePreview()).TimeSec == HeldSec);
     CHECK(Test.Engine.GetAudioEngine().Inspect()["streams"][0]["playing"] == false);
 
     Test.Show(std::nullopt, true);
     REQUIRE(Test.Engine.StepFrames(60) == 60u);
     CHECK_FALSE(Playing());
-    CHECK(test::ValueOf(Test.Engine.GetSequencePreview()).TimeSec == Catch::Approx(1.0));
+    CHECK(test::ValueOf(Test.Engine.TryGetSequencePreview()).TimeSec == Catch::Approx(1.0));
     CHECK(Test.PositionOf("ShotCamera").x == Catch::Approx(2.0f));
     CHECK(Test.IsShotCameraActive());
 }
@@ -234,7 +234,7 @@ TEST_CASE("Play after a sequence preview starts from the scene, not from the pre
     Test.Engine.SetSimulationPaused(false);
     REQUIRE(Test.Engine.StepFrames(5) == 5u);
     CHECK(Test.Engine.HasPlayStarted());
-    CHECK_FALSE(Test.Engine.GetSequencePreview().has_value());
+    CHECK_FALSE(Test.Engine.TryGetSequencePreview().has_value());
     CHECK_FALSE(Test.IsShotCameraActive());
     CHECK(Test.PositionOf("ShotCamera") == core::Vec3{9.0f, 9.0f, 9.0f});
     CHECK(Test.PositionOf("Ball").y < 5.0f);

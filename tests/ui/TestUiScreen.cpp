@@ -70,7 +70,7 @@ constexpr std::string_view TitleName = "title";
 constexpr std::string_view BodyName = "body";
 
 struct PurposeListResource {
-    static constexpr std::string_view ResourceName = "PurposeList";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<std::string> Items{"one"};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

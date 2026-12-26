@@ -27,7 +27,7 @@ namespace {
 }
 
 [[nodiscard]] ui::UiRequestedAction Type(core::StringId Action, std::string Text) {
-    return {.Action = Action, .Input = 1.0f, .Text = std::move(Text)};
+    return {.Action = Action, .Value = {.TextEdit = core::UiTextEdit::Submitted}, .Text = std::move(Text)};
 }
 
 struct OpenCurve {
@@ -100,13 +100,13 @@ TEST_CASE("The value editor's fields change one key and keep the keys in order",
 
 TEST_CASE("The value editor closes on its own row and on its button", "[editor][value_editor]") {
     OpenCurve Test;
-    const editor::FieldRowSource Row = test::ValueOf(Test.Editor.GetRow());
+    const editor::FieldRowSource Row = test::ValueOf(Test.Editor.TryGetRow());
     Test.Editor.Toggle(Row);
-    CHECK_FALSE(Test.Editor.GetRow().has_value());
+    CHECK_FALSE(Test.Editor.TryGetRow().has_value());
     Test.Editor.Toggle(Row);
-    CHECK(Test.Editor.GetRow().has_value());
+    CHECK(Test.Editor.TryGetRow().has_value());
     CHECK_FALSE(Test.Editor.ReadEdit({.Action = "editor.value_close"_id}).has_value());
-    CHECK_FALSE(Test.Editor.GetRow().has_value());
+    CHECK_FALSE(Test.Editor.TryGetRow().has_value());
 }
 
 TEST_CASE("A color's fields and its button write linear colors", "[editor][value_editor]") {

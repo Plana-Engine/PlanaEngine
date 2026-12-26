@@ -1,18 +1,5 @@
 import PbrCommon;
 
-static const uint CullFilterShadowCasters = 1u;
-static const uint CullFilterSingleSided = 2u;
-static const uint CullFilterDoubleSided = 4u;
-static const uint CullFilterOutline = 8u;
-static const uint CullFilterHairStencil = 16u;
-static const uint CullFilterStaticOnly = 32u;
-static const uint CullFilterToon = 64u;
-static const uint CullFilterWithoutToon = 128u;
-static const uint CullFilterWithoutLightSources = 256u;
-static const uint CullFilterDepthOnlyCasters = 512u;
-static const uint CullFilterFragmentCasters = 1024u;
-static const uint CullFilterStopsRain = 2048u;
-
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutCountBuffers[];
@@ -99,6 +86,14 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     if ((Push.FilterFlags & CullFilterFragmentCasters) != 0u &&
         (Instance.Flags & InstanceFlagCasterNeedsFragment) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterWithoutAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) != 0u) {
         return;
     }
 

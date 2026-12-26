@@ -37,7 +37,7 @@ constexpr const char* Menu = R"({
 })";
 
 struct ResumeCountResource {
-    static constexpr std::string_view ResourceName = "ResumeCount";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Resumed = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

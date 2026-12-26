@@ -31,7 +31,7 @@ struct AiChatAgentConfig {
 [[nodiscard]] core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath);
 
 // The first of Agent.Commands that is on PATH.
-[[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent);
+[[nodiscard]] std::optional<platform::ProcessLaunchOptions> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent);
 
 // An MCP server the agent reaches over HTTP.
 struct AiChatMcpServer {
@@ -45,7 +45,7 @@ struct AiChatMcpServer {
 
 struct AiChatConfig {
     AiChatAgentConfig Agent;
-    platform::ProcessLaunchRequest Program;
+    platform::ProcessLaunchOptions Program;
     std::string WorkingDirectory;
     std::vector<AiChatMcpServer> McpServers;
     std::string ResumeSessionId;

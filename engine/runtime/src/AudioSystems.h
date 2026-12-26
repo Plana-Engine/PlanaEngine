@@ -66,7 +66,7 @@ struct SoundStart {
 
 // Numbers the random draws of a play: which sound of a cue, its pitch, how long an ambient sound waits.
 struct SoundRandomState {
-    static constexpr std::string_view ResourceName = "SoundRandomState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = RuntimeWriteKey;
 
     u32 DrawCount = 0;
