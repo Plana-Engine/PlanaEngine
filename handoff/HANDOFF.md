@@ -743,3 +743,6 @@ flat cloud layer (`SkyClouds.slang`, CloudCoverage 0 by default, two-stream ligh
 failure was a thrown-away answer in my own test (fixed). Cost 1080p: +0.08 ms still, about +0.07 ms while the sun moves, clouds nothing measurable (`sky/cost.py`, `sky/refresh.py`).
 origin/main with #1195 merged in (conflicts in Particles, PbrCommon, RendererGpuTypes: both sides kept). Next: full suites, captures again, page for the owner. No PR before the owner has seen it.
 Gap 2 (reflection noise) closed: no gain.
+09:57 KST: full suites Windows 1957/1958, Linux 1962/1963 on `a65f36c31`, goldens fine; the one failure (Env. Mixer rows moved by one) is fixed in the next commit. New main merged in.
+C:\PlanaEngine updated on the owner's yes (a8cbaa77c, all local models cooked, 5/5 scenes without warnings). #1182 renamed sidecars to `<model file>.cook.json`: old names are ignored silently.
+Page source: `skypage/index.html`, still needs fresh pictures.
