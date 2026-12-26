@@ -20,8 +20,11 @@ static const float KindPainted = 1.0; // the scan is the rust, base_color the pa
 static const float KindWood = 2.0; // wear takes the varnish off and greys the wood
 static const float KindCloth = 3.0; // cloth, leather: wear fades and rubs the raised threads pale
 static const float KindBareMetal = 4.0; // as KindPainted, with steel in place of paint
+// As KindPainted, over plaster: a thin skin in front of a wall, which falls off where it is worn most (alpha_mode Mask).
+static const float KindPlaster = 5.0;
 
 static const float3 DryDirtColor = float3(0.085, 0.069, 0.052);
+static const float3 MossColor = float3(0.040, 0.046, 0.020);
 static const float WaterRoughness = 0.05;
 static const float WetAlbedoShare = 0.3;
 
@@ -39,17 +42,19 @@ struct BakedAging {
     float Rust;
     float RunOff;
     float Dirt;
+    float Foot; // the damp, mossy band where things stand on the ground
 };
 
 BakedAging SampleAging(SurfaceEvaluationInput Input, bool IsAged) {
-    BakedAging Aging = {false, 0.0, 0.0, 0.0};
+    BakedAging Aging = {false, 0.0, 0.0, 0.0, 0.0};
     if (IsAged && Input.Material.CustomMaskBindlessIndex != 0xFFFFFFFFu && Input.Uv1.x >= 0.0) {
         const float3 Baked = SurfaceTextures[NonUniformResourceIndex(Input.Material.CustomMaskBindlessIndex)]
                                  .Sample(Input.Uv1).rgb;
         Aging.IsBaked = true;
         Aging.Rust = Baked.r;
         Aging.RunOff = Baked.g;
-        Aging.Dirt = Baked.b;
+        Aging.Dirt = min(2.0 * Baked.b, 1.0);
+        Aging.Foot = saturate(2.0 * Baked.b - 1.0);
     }
     return Aging;
 }
@@ -61,6 +66,7 @@ struct Layers {
     float Roughness;
     float Ao;
     float Height;
+    float Fallen; // 1 where the surface is gone
 };
 
 float4 SampleNoise(SurfaceEvaluationInput Input, float2 PositionM, float PeriodM) {
@@ -191,24 +197,28 @@ float Cracks(float2 FloorM, LayerNoise Noise) {
 }
 
 bool IsCoated(float Kind) {
-    return Kind == KindPainted || Kind == KindBareMetal;
+    return Kind == KindPainted || Kind == KindBareMetal || Kind == KindPlaster;
 }
 
 void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, float Wear, inout Layers Surface) {
     const float Kind = Input.Material.CustomParams.w;
     const float3 P = Input.WrappedWorldPosition;
     if (IsCoated(Kind)) {
-        const float3 Coat = Input.Material.BaseColorFactor.rgb * Input.VertexColor.rgb;
-        const float3 Under = Surface.Color / max(Coat, float3(1e-3, 1e-3, 1e-3));
+        const float3 Tone = Input.VertexColor.rgb;
+        // One paint goes over all pieces and nearly hides their own tones.
+        const float3 Coat = Input.Material.BaseColorFactor.rgb * lerp(float3(1.0, 1.0, 1.0), Tone, 0.15);
+        const float3 Under = Surface.Color / max(Input.Material.BaseColorFactor.rgb, float3(1e-3, 1e-3, 1e-3));
         const float Patches = Spread(0.5 * Noise.Broad + 0.14 * Noise.Fine + 0.14 * Noise.Spots + 0.22 * (1.0 - Surface.Height));
         const float Damp = 0.16 * (1.0 - Input.VertexColor.a);
-        const float Order = Aging.IsBaked ? saturate(Aging.Rust + 0.035 * (Noise.Fine - 0.5))
-                                          : min(0.84 * Patches + Damp, 1.0);
-        const float Peeled = Reveal(Order, Wear, 0.025);
-        const float BesideRim = Peeled * (1.0 - Reveal(Order, Wear - 0.02, 0.07));
+        const bool Plaster = Kind == KindPlaster;
+        const float Grain = Plaster ? 0.1 * (Noise.Fine - 0.5) + 0.12 * (Noise.Spots - 0.5) : 0.035 * (Noise.Fine - 0.5);
+        const float Order = Aging.IsBaked ? saturate(Aging.Rust + Grain) : min(0.84 * Patches + Damp, 1.0);
+        const float Loss = Plaster ? min(1.2 * Wear, 1.0) : Wear;
+        const float Peeled = Reveal(Order, Loss, 0.025);
+        const float BesideRim = Peeled * (1.0 - Reveal(Order, Loss - 0.02, 0.07));
         // Rust bleeds around a chip and runs down from it.
         const float Wall = 1.0 - abs(Input.GeomNormal.y);
-        const float Bleeding = Reveal(Order, Wear, 0.16);
+        const float Bleeding = Reveal(Order, Loss, 0.16);
         const float Thin = SampleNoise(Input, float2(P.x + P.z, 0.07 * P.y), 0.5).g;
         const float Running = Wall * smoothstep(0.15, 0.8, 1.0 - Input.VertexColor.a) *
                               Reveal(Spread(0.35 * Noise.Streaks + 0.65 * Thin), Wear, 0.4);
@@ -235,16 +245,25 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, 
                                          lerp(0.00022 * Strokes * (1.0 - Weathered), -0.0013, Peeled));
         // Rust is dark where it is oldest, and paint shows its thickness at the rim.
         // The middle of a patch rusted first: it is dark and scaly, the rim is fresh and orange.
-        const float Age = saturate((Order - (1.0 - Wear)) / 0.16 + 0.9 * (Noise.Fine - 0.5));
+        const float Age = saturate((Order - (1.0 - Loss)) / 0.16 + 0.9 * (Noise.Fine - 0.5));
         const float3 Fresh = Under * lerp(0.42, 1.25, Spread(0.6 * Noise.Fine + 0.4 * Noise.Spots)) * (1.0 - 0.6 * BesideRim);
-        const float3 Rust = Aging.IsBaked ? lerp(Fresh * 1.25, Under * float3(0.38, 0.4, 0.45), 0.75 * Age) : Fresh;
-        const float Lip = Steel ? 0.0 : Reveal(Order, Wear + 0.012, 0.02) * (1.0 - Peeled);
+        const float3 Rust = Plaster ? Under * lerp(0.8, 1.2, Noise.Fine) : Aging.IsBaked ? lerp(Fresh * 1.25, Under * float3(0.38, 0.4, 0.45), 0.75 * Age) : Fresh;
+        const float Lip = Steel ? 0.0 : Reveal(Order, Loss + 0.012, 0.02) * (1.0 - Peeled);
         CoatColor = lerp(CoatColor, CoatColor * 1.25 + 0.05, 0.6 * Lip * smoothstep(0.0, 0.1, Wear));
         Surface.Color = lerp(CoatColor, Rust, Peeled);
         Surface.N = EdgeN;
         Surface.Roughness = lerp(CoatRoughness, max(Surface.Roughness, 0.7), Peeled);
         Surface.Metallic = Steel ? (1.0 - Peeled) * (1.0 - 0.7 * Stained) : 0.0;
         Surface.Ao = lerp(lerp(1.0, Surface.Ao, Steel ? 0.0 : 0.8 * Matt), Surface.Ao, Peeled);
+        if (Plaster) {
+            // Broken plaster is pale and crumbles away toward its edge.
+            const float Broken = saturate(Aging.Rust + 0.05 * (Noise.Fine - 0.5));
+            Surface.Fallen = Reveal(Broken, 1.05 * Wear, 0.004);
+            const float Crumbling = Reveal(Broken, 1.05 * Wear + 0.02, 0.02) * step(0.001, Wear);
+            Surface.Color = lerp(Surface.Color, Under * lerp(0.9, 1.7, Noise.Fine), Crumbling);
+            Surface.N = BumpNormal(Surface.N, P, -0.006 * Crumbling);
+            Surface.Roughness = lerp(Surface.Roughness, 0.95, Crumbling);
+        }
         return;
     }
     if (Wear <= 0.0) {
@@ -304,7 +323,7 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, floa
     float Crust = Reveal(Order, saturate(Dirt * lerp(lerp(0.25, 0.6, Up), 1.6, Sheltered)), lerp(0.5, 0.6, Up));
     if (Aging.IsBaked) {
         // Porous walls hold more of it than paint and metal.
-        const float Held = IsCoated(Input.Material.CustomParams.w) ? 2.8 : lerp(3.2, 2.1, Up);
+        const float Held = Input.Material.CustomParams.w == KindPlaster ? 2.2 : IsCoated(Input.Material.CustomParams.w) ? 2.8 : lerp(3.2, 2.1, Up);
         Film = saturate(Held * Aging.Dirt * smoothstep(0.0, 0.5, Dirt) * lerp(0.7, 1.2, Noise.Fine));
         // On smooth paint a film shows first, and only corners cake.
         Crust = smoothstep(IsCoated(Input.Material.CustomParams.w) ? 0.42 : 0.32, 0.9, Aging.Dirt + 0.3 * (Noise.Fine - 0.5)) * smoothstep(0.1, 0.6, Dirt);
@@ -316,6 +335,13 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, floa
     Surface.Metallic *= 1.0 - max(0.5 * Film, Crust);
     const float3 Caked = normalize(lerp(Surface.N, Input.GeomNormal, 0.35 * Crust));
     Surface.N = BumpNormal(Caked, Input.WrappedWorldPosition, 0.0011 * Crust * lerp(0.6, 1.0, Noise.Fine));
+    // A little dirt is there already where things stand on the ground: damp, dark and mossy, alike on every material.
+    const float Foot = Aging.Foot * smoothstep(0.0, 0.25, Dirt);
+    const float Moss = smoothstep(0.35, 0.8, Foot * lerp(0.5, 1.5, Noise.Fine));
+    Surface.Color *= lerp(float3(1.0, 1.0, 1.0), float3(0.4, 0.37, 0.33), smoothstep(0.0, 0.5, Foot));
+    Surface.Color = lerp(Surface.Color, MossColor * lerp(0.4, 1.7, Noise.Fine), 0.75 * Moss);
+    Surface.Roughness = lerp(Surface.Roughness, lerp(0.62, 0.95, Moss), smoothstep(0.0, 0.4, Foot));
+    Surface.Metallic *= 1.0 - 0.8 * smoothstep(0.0, 0.5, Foot);
 }
 
 // The model of the engine's wet decals, after S. Lagarde, "Water drop 3a and 3b" (2013): water in the pores darkens,
@@ -375,11 +401,14 @@ public struct CustomSurface : ISurfaceMaterial {
         Surface.Metallic = Input.Metallic;
         Surface.Roughness = Input.Roughness;
         Surface.Ao = Input.Ao;
+        Surface.Fallen = 0.0;
         Surface.Height = Input.BaseColor.a / max(Input.Material.BaseColorFactor.a * Input.VertexColor.a, 1e-3);
 
         // Breaks up the repeat of the scan over a large wall.
         Surface.Color *= lerp(0.86, 1.14, Noise.Broad);
         Surface.Roughness += 0.1 * (Noise.Broad - 0.5);
+        // A darker board or slab is denser and shines a little more.
+        Surface.Roughness -= 0.3 * (1.0 - Luminance(Input.VertexColor.rgb));
 
         const BakedAging Aging = SampleAging(Input, any(Amounts > 0.0));
         WearDown(Input, Noise, Aging, Amounts.z, Surface);
@@ -391,7 +420,7 @@ public struct CustomSurface : ISurfaceMaterial {
         }
 
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
-        Out.BaseColor = float4(saturate(Surface.Color), 1.0);
+        Out.BaseColor = float4(saturate(Surface.Color), 1.0 - Surface.Fallen);
         Out.ShadingNormal = Surface.N;
         Out.Metallic = Surface.Metallic;
         Out.Roughness = Surface.Roughness;
