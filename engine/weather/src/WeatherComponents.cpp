@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <type_traits>
 
 namespace plana::weather {
 
@@ -21,9 +22,11 @@ void DescribeConditions(
         .Describe("Share of the daylight that comes through the clouds")
         .Range(0.0, 1.0)
         .Field(Name + ".CloudColor", Conditions, &WeatherConditions::CloudColor)
-        .Describe("The color that light takes inside the clouds; its brightness does not count")
-        .LinearColor()
-        .Field(Name + ".RainPerHourMm", Conditions, &WeatherConditions::RainPerHourMm)
+        .Describe("The color that light takes inside the clouds; its brightness does not count");
+    if constexpr (std::is_same_v<OwnerType, WeatherTuningParams>) {
+        Builder.LinearColor();
+    }
+    Builder.Field(Name + ".RainPerHourMm", Conditions, &WeatherConditions::RainPerHourMm)
         .Describe("Rainfall in mm per hour (light 2, moderate 8, violent 50)")
         .AtLeast(0.0)
         .Field(Name + ".SnowPerHourMm", Conditions, &WeatherConditions::SnowPerHourMm)
