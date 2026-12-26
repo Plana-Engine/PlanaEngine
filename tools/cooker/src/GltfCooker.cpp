@@ -177,33 +177,6 @@ void GltfCookJob::BuildCookedModel() {
     }
 }
 
-namespace {
-
-void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
-    const core::Json Model = std::as_const(Manifest)["models"][ModelKey];
-    if (Model.IsNull()) {
-        return;
-    }
-    core::Json& Assets = Manifest["assets"];
-    const auto EraseAsset = [&Assets](const core::Json& Key) {
-        if (const std::string* const Text = Key.AsString()) {
-            Assets.Erase(*Text);
-        }
-    };
-    Assets.Erase(ModelKey);
-    EraseAsset(Model["skeleton"]);
-    EraseAsset(Model["avatar"]);
-    for (const core::Json& Node : Model["nodes"].Elements()) {
-        EraseAsset(Node["mesh"]);
-        EraseAsset(Node["skeleton"]);
-    }
-    for (const core::Json& Animation : Model["animations"].Elements()) {
-        EraseAsset(Animation);
-    }
-}
-
-}  // namespace
-
 core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     if (Summary.Model.Nodes.size() == 1 && !Summary.Model.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.Model.Nodes[0].MeshLogicalPath;
@@ -244,14 +217,7 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     }
     CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 
-    const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
-        EraseAssetsOfModel(Manifest, Prefix);
-        for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
-            for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
-                Manifest[Section][Key] = Entry;
-            }
-        }
-    });
+    const core::Result<void> Updated = AddToManifest(OutputDirectory, CookedEntries);
     if (!Updated) {
         return core::Fail(Updated.error().WithContext("Failed writing asset_manifest.json"));
     }

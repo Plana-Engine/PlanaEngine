@@ -2,7 +2,6 @@
 
 #include <array>
 #include <filesystem>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,11 +65,9 @@ enum class CookedFileWrite : u8 {
 // "cooked/<file>" of an entry in the manifest's "assets".
 [[nodiscard]] std::string CookedPathOf(const core::Json& ManifestAsset);
 
-// The only way to change the manifest: reads it, applies Change and writes it while no other cooker process can.
-[[nodiscard]] core::Result<void> UpdateManifest(
-    const std::filesystem::path& OutputDirectory,
-    const std::function<void(core::Json& Manifest)>& Change
-);
+// The only way to change the manifest: adds the "assets" and "models" of Entries. A model replaces the assets of its
+// earlier cook.
+[[nodiscard]] core::Result<void> AddToManifest(const std::filesystem::path& OutputDirectory, const core::Json& Entries);
 
 // What a build system reads after a cook: the empty file Stamp, and <Stamp>.d, a Makefile rule that names the files the
 // cook read.

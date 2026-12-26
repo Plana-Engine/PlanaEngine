@@ -23,12 +23,62 @@ namespace {
 
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
-[[nodiscard]] std::filesystem::path ManifestLockFile(const std::filesystem::path& OutputDirectory) {
-    // In the temporary folder: everything inside a cooked directory ships with the game.
+// In the temporary folder: everything inside a cooked directory ships with the game.
+[[nodiscard]] std::filesystem::path WaitingEntriesFolder(const std::filesystem::path& OutputDirectory) {
     std::error_code Ec;
     const std::string Directory = PathToUtf8(std::filesystem::weakly_canonical(OutputDirectory, Ec));
-    return std::filesystem::temp_directory_path(Ec) /
-        std::format("plana_cook_{:016x}.lock", core::HashString64(Directory));
+    return std::filesystem::temp_directory_path(Ec) / std::format("plana_cook_{:016x}", core::HashString64(Directory));
+}
+
+void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
+    const core::Json Model = std::as_const(Manifest)["models"][ModelKey];
+    if (Model.IsNull()) {
+        return;
+    }
+    core::Json& Assets = Manifest["assets"];
+    const auto EraseAsset = [&Assets](const core::Json& Key) {
+        if (const std::string* const Text = Key.AsString()) {
+            Assets.Erase(*Text);
+        }
+    };
+    Assets.Erase(ModelKey);
+    EraseAsset(Model["skeleton"]);
+    EraseAsset(Model["avatar"]);
+    for (const core::Json& Node : Model["nodes"].Elements()) {
+        EraseAsset(Node["mesh"]);
+        EraseAsset(Node["skeleton"]);
+    }
+    for (const core::Json& Animation : Model["animations"].Elements()) {
+        EraseAsset(Animation);
+    }
+}
+
+void AddEntries(core::Json& Manifest, const core::Json& Entries) {
+    for (const auto& [ModelKey, Model] : Entries["models"].Members()) {
+        EraseAssetsOfModel(Manifest, ModelKey);
+    }
+    for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+        for (const auto& [Key, Entry] : Entries[Section].Members()) {
+            Manifest[Section][Key] = Entry;
+        }
+    }
+}
+
+[[nodiscard]] std::vector<std::filesystem::path> ListWaitingEntries(const std::filesystem::path& Folder) {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> Found;
+    std::error_code Ec;
+    for (const std::filesystem::directory_entry& File : std::filesystem::directory_iterator(Folder, Ec)) {
+        if (File.path().extension() == ".json") {
+            Found.emplace_back(File.last_write_time(Ec), File.path());
+        }
+    }
+    std::ranges::sort(Found);
+    std::vector<std::filesystem::path> Files;
+    Files.reserve(Found.size());
+    for (auto& [WriteTime, File] : Found) {
+        Files.push_back(std::move(File));
+    }
+    return Files;
 }
 
 }  // namespace
@@ -184,30 +234,55 @@ std::string CookedPathOf(const core::Json& ManifestAsset) {
     return Path != nullptr ? *Path : ManifestAsset.StringOr("cooked_path");
 }
 
-core::Result<void> UpdateManifest(
-    const std::filesystem::path& OutputDirectory,
-    const std::function<void(core::Json& Manifest)>& Change
-) {
-    // The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
+core::Result<void> AddToManifest(const std::filesystem::path& OutputDirectory, const core::Json& Entries) {
+    // The build runs one cooker process per file, all adding to one manifest. Whichever gets the lock adds what every
+    // process has waiting, so that a large manifest is written a few times instead of once per file.
+    const std::filesystem::path Folder = WaitingEntriesFolder(OutputDirectory);
+    const std::filesystem::path Mine = Folder / (core::Uuid::NewRandom().ToString() + ".json");
+    if (core::Result<void> Written = WriteFileAtomic(Mine, core::TextBytes(core::ToCanonicalJsonText(Entries)));
+        !Written) {
+        return core::Fail(Written.error().WithContext("failed writing the entries for the manifest"));
+    }
+    std::error_code Ec;
+    const auto GiveUp = [&](const core::Error& Error, std::string_view Context) {
+        std::filesystem::remove(Mine, Ec);
+        return core::Fail(Error.WithContext(Context));
+    };
     const core::Result<platform::ExclusiveFileLock> Lock =
-        platform::ExclusiveFileLock::Acquire(ManifestLockFile(OutputDirectory));
+        platform::ExclusiveFileLock::Acquire(Folder / "manifest.lock");
     if (!Lock) {
-        return core::Fail(Lock.error().WithContext("failed locking manifest"));
+        return GiveUp(Lock.error(), "failed locking manifest");
+    }
+    if (!std::filesystem::exists(Mine, Ec)) {
+        return {};
     }
     const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
     core::Result<core::Json> Manifest = LoadManifest(ManifestFile);
     if (!Manifest) {
-        return core::Fail(Manifest.error().WithContext("failed reading manifest"));
+        return GiveUp(Manifest.error(), "failed reading manifest");
     }
-    Change(*Manifest);
-    const std::string Text = core::ToCanonicalJsonText(*Manifest);
+    const std::vector<std::filesystem::path> Waiting = ListWaitingEntries(Folder);
+    for (const std::filesystem::path& File : Waiting) {
+        const core::Result<std::string> Text = platform::ReadFileText(File);
+        if (!Text) {
+            return GiveUp(Text.error(), "failed reading the entries for the manifest");
+        }
+        const core::Result<core::Json> Added = core::Json::Parse(*Text);
+        if (!Added) {
+            return GiveUp(Added.error(), std::format("'{}' is not valid JSON", PathToUtf8(File)));
+        }
+        AddEntries(*Manifest, *Added);
+    }
+    const std::string NewText = core::ToCanonicalJsonText(*Manifest);
     // A running engine reads the manifest again whenever the file changes.
-    const core::Result<std::vector<u8>> Current = platform::ReadFileBytes(ManifestFile);
-    if (Current && std::ranges::equal(*Current, core::TextBytes(Text))) {
-        return {};
+    const core::Result<std::string> Current = platform::ReadFileText(ManifestFile);
+    if (!Current || *Current != NewText) {
+        if (core::Result<void> Written = WriteFileAtomic(ManifestFile, core::TextBytes(NewText)); !Written) {
+            return GiveUp(Written.error(), "failed writing manifest");
+        }
     }
-    if (core::Result<void> Written = WriteFileAtomic(ManifestFile, core::TextBytes(Text)); !Written) {
-        return core::Fail(Written.error().WithContext("failed writing manifest"));
+    for (const std::filesystem::path& File : Waiting) {
+        std::filesystem::remove(File, Ec);
     }
     return {};
 }
@@ -258,11 +333,10 @@ core::Result<CookedFile> WriteCookedAsset(
     Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
 
     Result.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
-    const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
-        Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
-    });
-    if (!Updated) {
-        return core::Fail(Updated.error());
+    core::Json Entries;
+    Entries["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+    if (const core::Result<void> Added = AddToManifest(OutputDirectory, Entries); !Added) {
+        return core::Fail(Added.error());
     }
     return Result;
 }
