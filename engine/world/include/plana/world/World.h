@@ -984,7 +984,7 @@ private:
 
     template <ReflectableComponent ComponentType, typename... Args>
     ComponentAccess<ComponentType>& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
-        PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
+        PLANA_VERIFY(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         auto& Pool = EnsurePool<ComponentType>();
         const bool WasThere = Pool.Contains(Entity);
         auto& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);

@@ -56,7 +56,7 @@ void BitWriter::WriteText(std::string_view Text) {
 }
 
 void BitWriter::Append(std::span<const u8> InBytes, usize InBitCount) {
-    PLANA_ASSERT(InBitCount <= InBytes.size() * 8u, "the bytes hold fewer bits");
+    PLANA_VERIFY(InBitCount <= InBytes.size() * 8u, "the bytes hold fewer bits");
     const usize Whole = InBitCount / 8u;
     if (BitCount % 8u == 0u) {
         Bytes.insert(Bytes.end(), InBytes.begin(), InBytes.begin() + static_cast<std::ptrdiff_t>(Whole));
