@@ -70,6 +70,8 @@ Animation audio.play_sounds
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation audio.weather_sounds
     <- audio.play_sounds (After in audio.weather_sounds)
+Animation cloth.simulate
+    <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation render_extract.particles_step
     <- water.raise_spray (reads WaterSpray)
 Animation water.find_contacts

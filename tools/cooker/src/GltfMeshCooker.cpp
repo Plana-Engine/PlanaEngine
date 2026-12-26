@@ -501,10 +501,11 @@ struct MeshCookWork {
     }
 };
 
-core::Result<void> GltfCookJob::CookMeshes() {
+core::Result<void> GltfCookJob::ReadMeshes() {
     CookedMeshes.resize(Gltf.meshes.size());
+    RawMeshes.resize(Gltf.meshes.size());
     for (usize MeshIndex = 0; MeshIndex < Gltf.meshes.size(); ++MeshIndex) {
-        if (core::Result<void> Step = CookMesh(MeshIndex); !Step) {
+        if (core::Result<void> Step = ReadMesh(MeshIndex); !Step) {
             return Step;
         }
     }
@@ -525,7 +526,7 @@ void GltfCookJob::NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawM
     }
 }
 
-core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
+core::Result<void> GltfCookJob::ReadMesh(usize MeshIndex) {
     const fastgltf::Mesh& SourceMesh = Gltf.meshes[MeshIndex];
     MeshCookWork Work;
     RawMeshCookInput& Mesh = Work.Mesh;
@@ -558,18 +559,30 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     }
     Mesh.MorphDeltas = PackMorphDeltas(Work.PrimitiveMorphs, Work.MorphTargetCount, Mesh.Vertices.size());
 
-    const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIndex);
-    const core::Result<CookedMesh> Cooked = CookMeshData(Mesh, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
-    if (!Cooked) {
-        return core::Fail(Cooked.error());
+    CookedMeshes[MeshIndex].LogicalPath = CookedMeshKey(Prefix, MeshIndex);
+    RawMeshes[MeshIndex] = std::move(Mesh);
+    return {};
+}
+
+core::Result<void> GltfCookJob::SaveMeshes() {
+    for (usize MeshIndex = 0; MeshIndex < RawMeshes.size(); ++MeshIndex) {
+        const std::string& LogicalMesh = CookedMeshes[MeshIndex].LogicalPath;
+        if (LogicalMesh.empty()) {
+            continue;
+        }
+        const RawMeshCookInput Mesh = std::move(RawMeshes[MeshIndex]);
+        const core::Result<CookedMesh> Cooked =
+            CookMeshData(Mesh, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+        if (!Cooked) {
+            return core::Fail(Cooked.error());
+        }
+        if (core::Result<void> Saved =
+                SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, Cooked->ContentHash, Cooked->ContainerBytes);
+            !Saved) {
+            return Saved;
+        }
+        ++Summary.MeshesCooked;
     }
-    if (core::Result<void> Saved =
-            SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, Cooked->ContentHash, Cooked->ContainerBytes);
-        !Saved) {
-        return Saved;
-    }
-    ++Summary.MeshesCooked;
-    CookedMeshes[MeshIndex].LogicalPath = LogicalMesh;
     return {};
 }
 

@@ -5,6 +5,7 @@
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/cloth/ClothRuntimeComponent.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
@@ -22,6 +23,7 @@ using TickStartPoseWorld = world::SystemWorld<
         world::GlobalVisibilityComponent,
         world::CameraComponent,
         anim::SkinnedMeshRuntimeComponent,
+        cloth::ClothRuntimeComponent,
         world::FixedTime>,
     world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobSystem>>;
 
@@ -48,10 +50,12 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.Tick = Tick;
             Previous.Shown = world::IsShown(World, Entity);
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
-            if (Shown == nullptr || Shown->ShowsLeaderPose) {
+            const world::SkinningPalette* const Palette =
+                Shown != nullptr && !Shown->ShowsLeaderPose ? cloth::FindShownPalette(World, Entity) : nullptr;
+            if (Palette == nullptr) {
                 Previous.SkinningMatrices = {};
-            } else if (Previous.SkinningMatrices.GetRevision() != Shown->SkinningMatrices.GetRevision()) {
-                Poses.push_back({.From = &Shown->SkinningMatrices, .To = &Previous.SkinningMatrices});
+            } else if (Previous.SkinningMatrices.GetRevision() != Palette->GetRevision()) {
+                Poses.push_back({.From = Palette, .To = &Previous.SkinningMatrices});
             }
         }
     );
