@@ -196,6 +196,15 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
 }
 
 core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
+    const bool Capture = CaptureFrame || Impl->Config.EnableReadback;
+    return DrawFrame(Capture, Source, Capture ? rhi::FramePurpose::Unseen : rhi::FramePurpose::ForWindow);
+}
+
+core::Result<FrameDraw> Renderer::RenderSettlingFrame() {
+    return DrawFrame(Impl->Config.EnableReadback, CaptureSource::Window, rhi::FramePurpose::Unseen);
+}
+
+core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, rhi::FramePurpose Purpose) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
         return core::Fail(core::ErrorCode::Internal, "the renderer is not initialized");
@@ -203,7 +212,7 @@ core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource S
     Impl->LastFrameCaptured = false;
 
     FrameState F{};
-    F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
+    F.DoCapture = Capture;
 
     Impl->ResizeSwapchainTargetsIfNeeded();
     Impl->ResizeViewportTargetsIfNeeded();
@@ -219,7 +228,7 @@ core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource S
     }
 
     rhi::CommandList Command;
-    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command);
+    core::Result<rhi::FrameStart> Start = Impl->RhiDevice.BeginFrame(Command, Purpose);
     if (!Start) {
         return core::Fail(std::move(Start).error());
     }
@@ -379,6 +388,7 @@ core::Json Renderer::Inspect() const {
         {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
+        {"sky_light_refreshes", Impl->Ibl.FinishedRefreshes},
         {"exposure",
          {
              {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},

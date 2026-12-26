@@ -214,6 +214,9 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
         if (!IndexA.has_value()) {
             continue;
         }
+        if (LayerParams.IsWall) {
+            Out.WallMask |= (1u << *IndexA);
+        }
         for (const core::StringId Partner : LayerParams.CollidesWith) {
             const std::optional<u8> IndexB = Out.FindIndex(Partner);
             if (!IndexB.has_value()) {
@@ -279,6 +282,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<SurfaceMaterialsTuningParams>();
     TargetWorld.RegisterTuning<PhysicsLayersTuningParams>();
     TargetWorld.RegisterRequest<CharacterJumpRequest>();
+    TargetWorld.RegisterRequest<CharacterLaunchRequest>();
     TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
     TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
     TargetWorld.RegisterRequest<RagdollActivateRequest>();

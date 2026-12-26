@@ -32,6 +32,7 @@ enum class AssetPathKind : u8 {
     UiScreen,
     Sequence,
     WaterFlow,
+    SeaShore,
 };
 
 // A path written out in the source: the compiler refuses text made at run time.
@@ -110,6 +111,7 @@ using BehaviorPath = AssetPath<AssetPathKind::Behavior>;
 using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
 using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
+using SeaShorePath = AssetPath<AssetPathKind::SeaShore>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
@@ -122,6 +124,7 @@ inline constexpr std::string_view EditorUiPathPrefix = "engine://editor/ui/";
 inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
 inline constexpr std::string_view WaterFlowFileSuffix = ".water.json";
+inline constexpr std::string_view SeaShoreFileSuffix = ".shore.json";
 inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {

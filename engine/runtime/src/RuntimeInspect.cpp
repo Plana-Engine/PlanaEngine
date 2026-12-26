@@ -93,7 +93,7 @@ core::Json Runtime::InspectSelf() const {
 
 core::Json Runtime::Impl::InspectHotReload() const {
     core::Json Failed = core::Json::MakeArray();
-    for (const auto& [Path, Message] : ReloadFailures) {
+    for (const auto& [Path, Message] : FileProblems) {
         Failed.PushBack({{"path", Path}, {"error", Message}});
     }
     return core::Json{

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "albedo_texture": "game://materials/water_showcase/maps.glb/tex_6_albedo",
+  "custom_shader": "game://shaders/water_showcase/WetStone.slang",
+  "custom_texture": "game://materials/water_showcase/moss.png",
+  "metallic": 0.0,
+  "normal_texture": "game://materials/water_showcase/maps.glb/tex_7_normal",
+  "orm_texture": "game://materials/water_showcase/maps.glb/orm_mat_2",
+  "roughness": 1.0
+}

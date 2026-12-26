@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,6 +28,8 @@ namespace plana::runtime {
 class Runtime;
 }
 
+#include "plana/core/StringId.h"
+
 namespace plana::editor {
 
 class EditorShell;
@@ -41,6 +44,8 @@ struct EditorContentItem {
     // String key of what the file is and the panel style of its color strip.
     std::string Kind = "editor.asset.prefab";
     std::string KindStyle = "editor_asset_prefab";
+    // The panel style behind the label, which shows the picked tile.
+    std::string LabelStyle = "editor_card";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -57,8 +62,8 @@ struct EditorContentResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead when it hits nothing; nothing
-// without a renderer. Dropped prefabs and the Create menu's entities go there.
+// Where the 3D view's ray through (NdcX, NdcY) hits a drawn surface, or a few meters ahead when it hits nothing;
+// nothing without a renderer. Dropped prefabs and the Create menu's entities go there.
 [[nodiscard]] std::optional<core::WorldPosition64> FindViewportPoint(
     runtime::Runtime& TargetRuntime,
     f32 NdcX,
@@ -70,6 +75,10 @@ struct EditorContentResource {
 class ContentBrowserPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.content_engine"_id,
+        "editor.content_tile"_id,
+    };
 
     ContentBrowserPanel(
         agent::EditorCommandRegistry& InCommands,
@@ -97,6 +106,13 @@ public:
         return Thumbnails.CountReady();
     }
     [[nodiscard]] bool IsShowingContents() const noexcept;
+    // The file clicked last while nothing outside the page was clicked since; empty = none.
+    [[nodiscard]] const std::string& GetPicked() const noexcept {
+        return Picked;
+    }
+    void ForgetPick() noexcept {
+        Picked.clear();
+    }
     // Spawns the prefab or the effect where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters
     // ahead.
     void SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY);
@@ -125,6 +141,7 @@ private:
     FileWindows Windows{Shell};
     f64 NowSec = 0.0;
     DoubleClick TileClicks;
+    std::string Picked;
 };
 
 }  // namespace plana::editor

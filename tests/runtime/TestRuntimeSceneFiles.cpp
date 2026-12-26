@@ -156,24 +156,24 @@ TEST_CASE("Runtime does not start with a tuning file it cannot read", "[runtime]
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_bad_tuning");
     std::filesystem::create_directories(Content.Path / "tuning");
-    std::ofstream(Content.Path / "tuning" / "animation.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
+    std::ofstream(Content.Path / "tuning" / "spring_bone.json") << R"({"schema_version": 1, "values": {"no_such": 1}})";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-bad-tuning");
     Config.ContentRootDirectory = Content.Path.generic_string();
     runtime::Runtime Engine;
-    CheckFails(Engine.Initialize(Config), core::ErrorCode::InvalidData, "engine://tuning/animation.json");
+    CheckFails(Engine.Initialize(Config), core::ErrorCode::InvalidData, "engine://tuning/spring_bone.json");
 }
 
 TEST_CASE("Runtime says where a tuning file in the old config folder belongs", "[runtime][tuning]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Content("plana_runtime_old_tuning_folder");
     std::filesystem::create_directories(Content.Path / "config");
-    std::ofstream(Content.Path / "config" / "animation.json") << R"({"schema_version": 1, "values": {}})";
+    std::ofstream(Content.Path / "config" / "spring_bone.json") << R"({"schema_version": 1, "values": {}})";
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-old-tuning-folder");
     Config.ContentRootDirectory = Content.Path.generic_string();
     runtime::Runtime Engine;
     CheckFails(
         Engine.Initialize(Config),
         core::ErrorCode::InvalidData,
-        "engine://config/animation.json: move this file to engine://tuning/animation.json"
+        "engine://config/spring_bone.json: move this file to engine://tuning/spring_bone.json"
     );
 }

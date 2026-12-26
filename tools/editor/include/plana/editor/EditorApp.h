@@ -70,6 +70,8 @@ struct ShortcutInfo {
 // window, with the 3D view in it. It runs engine commands through the registry the agents also use.
 class EditorSession {
 public:
+    struct ImplState;
+
     EditorSession();
     ~EditorSession();
 
@@ -102,9 +104,9 @@ public:
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
 
+    // Opens the scene in an Editor of its game; this one closes once that one shows it.
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule);
-    [[nodiscard]] std::optional<platform::ProcessLaunchRequest> TakePendingHandoff();
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;
     [[nodiscard]] usize CountShownPrefabThumbnails() const noexcept;
@@ -114,7 +116,6 @@ public:
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
 
 private:
-    struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };
 

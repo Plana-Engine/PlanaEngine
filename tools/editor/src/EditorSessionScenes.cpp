@@ -1,8 +1,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,8 +22,11 @@ namespace plana::editor {
 
 namespace {
 
-[[nodiscard]] std::string ListSavedPrefabs(const EditorShell& Shell, const core::Json& Saved) {
-    std::string Text;
+[[nodiscard]] std::string DescribeSavedScene(const EditorShell& Shell, std::string_view Path, const core::Json& Saved) {
+    std::string Text = Shell.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}});
+    if (const usize Skipped = Saved["skipped_uuids"].Size(); Skipped > 0u) {
+        Text += "; " + Shell.Translate("editor.status.save_skipped", {{"count", Skipped}});
+    }
     const core::Json* const Prefabs = Saved.Find("prefabs");
     if (Prefabs == nullptr) {
         return Text;
@@ -35,8 +36,22 @@ namespace {
         const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
         Text +=
             Shell.Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("path")}, {"count", LiveCount}});
+        const core::Json* const Overruled = Prefab.Find("overruled_values");
+        if (const u32 Count = Overruled != nullptr ? Overruled->AsU32().value_or(0u) : 0u; Count > 0u) {
+            Text += "; " + Shell.Translate("editor.status.save_overruled", {{"count", Count}});
+        }
     }
     return Text;
+}
+
+[[nodiscard]] std::vector<core::Uuid> ReadUuids(const core::Json& Texts) {
+    std::vector<core::Uuid> Ids;
+    for (const core::Json& Text : Texts.Elements()) {
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Text.AsString())) {
+            Ids.push_back(*Id);
+        }
+    }
+    return Ids;
 }
 
 }  // namespace
@@ -67,15 +82,14 @@ std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() con
 
 core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
     const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-    std::ifstream Stream(RegistryPath, std::ios::binary);
-    if (!Stream.is_open()) {
+    const core::Result<std::string> Text = platform::ReadFileText(RegistryPath);
+    if (!Text) {
         return core::Fail(
             core::ErrorCode::NotFound,
             Editor.Translate("editor.handoff.no_registry", {{"path", RegistryPath.string()}})
         );
     }
-    const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    return core::Json::Parse(Text);
+    return core::Json::Parse(*Text);
 }
 
 std::vector<GameProjectScene> EditorSession::ImplState::ListOtherProjectScenes() const {
@@ -127,22 +141,57 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
         );
     }
     const std::filesystem::path& ExePath = *Found;
-    PendingHandoff = platform::ProcessLaunchRequest{
-        .ExecutablePath = ExePath.string(),
+    const u32 ThisProcess = platform::GetCurrentProcessIdentifier();
+    platform::ProcessLaunchRequest Launch{
+        .ExecutablePath = platform::PathToUtf8(ExePath),
         .Arguments = BuildSceneHandoffArguments(Editor.RuntimePtr->GetConfig(), ScenePath),
     };
+    Launch.Arguments.insert(Launch.Arguments.end(), {"--takes-over", std::to_string(ThisProcess)});
+    std::error_code Error;
+    std::filesystem::remove(GetTakeOverMark(ThisProcess), Error);
+    u32 Process = 0;
+    if (core::Result<void> Started = platform::LaunchProcess(Launch, &Process); !Started) {
+        return Started;
+    }
+    Handoff = Process;
+    HandoffCandidateScene = ScenePath;
+    HandoffCandidateModule = Module;
+    Dialog.Error.clear();
+    OpenDialog(EditorDialog::Handoff);
     PLANA_LOG_INFO(
-        "Scene '{}' needs game module '{}': reopening Editor in '{}'",
+        "Scene '{}' needs game module '{}': opening the Editor in '{}', then closing this one",
         ScenePath,
         Module,
         ExePath.filename().string()
     );
-    Editor.StatusBanner = Editor.Translate("editor.handoff.reopening", {{"program", ExePath.filename().string()}});
-    Editor.RuntimePtr->GetPlatform().RequestQuit();
     return {};
 }
 
+void EditorSession::ImplState::ShowHandoffFailure(std::string Reason) {
+    Handoff.reset();
+    Dialog.Error = std::move(Reason);
+    Dialog.Kind = EditorDialog::Handoff;
+}
+
+void EditorSession::ImplState::UpdateHandoff() {
+    if (!Handoff.has_value()) {
+        return;
+    }
+    const std::filesystem::path Mark = GetTakeOverMark(platform::GetCurrentProcessIdentifier());
+    std::error_code Error;
+    if (std::filesystem::remove(Mark, Error)) {
+        Handoff.reset();
+        Dialog.Kind = EditorDialog::None;
+        AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
+            Editor.RuntimePtr->GetPlatform().RequestQuit();
+        });
+    } else if (platform::WaitForProcessExit(*Handoff, std::chrono::milliseconds(0))) {
+        ShowHandoffFailure(Editor.Translate("editor.handoff.program_ended"));
+    }
+}
+
 void EditorSession::ImplState::AskToReopenInGame(const std::string& ScenePath, std::string Module) {
+    Dialog.Error.clear();
     HandoffCandidateScene = ScenePath;
     HandoffCandidateModule = std::move(Module);
     OpenDialog(EditorDialog::Handoff);
@@ -230,13 +279,33 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     if (ChatPanel == nullptr || !ChatPanel->IsSwapReady()) {
         return;
     }
-    // The world is made again: entities keep their uuids, not their ids.
-    const std::vector<core::Uuid> Selected = ListSelectedIds();
-    if (!ChatPanel->SwapGameCode()) {
+    if (ChatPanel->SwapGameCode()) {
+        ShowDefaultEditorGuides(*Editor.RuntimePtr);
+    }
+}
+
+bool EditorSession::ImplState::IsSelectionOfReloadedScene() const {
+    const runtime::Runtime& Engine = *Editor.RuntimePtr;
+    return Engine.GetSceneGeneration() != SelectedInGeneration &&
+        Engine.GetSceneEdits().GetOpening() == SelectedInOpening;
+}
+
+// The world was made again: entities keep their uuids, not their ids.
+void EditorSession::ImplState::KeepSelectionOfReloadedScene() {
+    if (IsSelectionOfReloadedScene()) {
+        SelectIds(SelectedIds);
+        SelectedInGeneration = Editor.RuntimePtr->GetSceneGeneration();
+    }
+}
+
+void EditorSession::ImplState::RememberSelection() {
+    if (IsSelectionOfReloadedScene()) {
         return;
     }
-    ShowDefaultEditorGuides(*Editor.RuntimePtr);
-    SelectIds(Selected);
+    const runtime::Runtime& Engine = *Editor.RuntimePtr;
+    SelectedIds = ListSelectedIds();
+    SelectedInGeneration = Engine.GetSceneGeneration();
+    SelectedInOpening = Engine.GetSceneEdits().GetOpening();
 }
 
 std::vector<core::Uuid> EditorSession::ImplState::ListSelectedIds() {
@@ -299,8 +368,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
     if (!Saved) {
         return core::Fail(Saved.error());
     }
-    return Editor.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}}) +
-        ListSavedPrefabs(Editor.Shell, *Saved);
+    return DescribeSavedScene(Editor.Shell, Path, *Saved);
 }
 
 std::string EditorSession::ImplState::MakeNewScenePath() const {
@@ -312,53 +380,51 @@ std::string EditorSession::ImplState::MakeNewScenePath() const {
     return Path;
 }
 
-void EditorSession::ImplState::SaveMaterials() {
-    for (const std::string& Path : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Materials) {
-        Editor.RunAsPerson("material_save", {{"path", Path}});
-    }
-}
-
 core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path) {
     const std::string LeftPath = Editor.RuntimePtr->GetLoadedScenePath();
     if (Path == LeftPath) {
-        SaveSceneAndModifiedTuning();
+        SaveAll();
         return {};
     }
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"path", Path}});
     if (!Saved) {
         return core::Fail(Saved.error());
     }
+    if (Editor.RuntimePtr->FindOpenParticleEffect().empty()) {
+        Editor.RuntimePtr->ContinueSceneIn(Path, ReadUuids((*Saved)["skipped_uuids"]));
+    } else if (core::Result<void> Opened = OpenSavedEffect(LeftPath, Path); !Opened) {
+        return Opened;
+    }
+    SaveAllButTheScene(DescribeSavedScene(Editor.Shell, Path, *Saved));
+    return {};
+}
+
+// The preview names the effect it plays by its path, so the new file is opened.
+core::Result<void> EditorSession::ImplState::OpenSavedEffect(const std::string& LeftPath, const std::string& Path) {
     // The new file has the changes now; the one left behind keeps what it had. No undo step: undo would put the changes
     // back into the file that is no longer open.
     if (std::ranges::contains(Editor.RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
         ShowFailure(Editor.RuntimePtr->ResetParticleEffect(LeftPath));
     }
     const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
-    const std::vector<core::Uuid> Selected = ListSelectedIds();
     if (core::Result<void> Opened = LoadSceneAndResetSelection(Path); !Opened) {
         return Opened;
     }
     if (View.Placed) {
         Editor.RuntimePtr->PlaceViewerCamera(View.Position, View.Rotation);
     }
-    SelectIds(Selected);
-    Outliner.SelectFirstEntity(false);
-    SaveEffectsAndTuning(
-        Editor.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}}) +
-        ListSavedPrefabs(Editor.Shell, *Saved)
-    );
     return {};
 }
 
-void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
+void EditorSession::ImplState::SaveAll() {
     if (const core::Result<std::string> Scene = SaveLoadedScene()) {
-        SaveEffectsAndTuning(*Scene);
+        SaveAllButTheScene(*Scene);
     } else {
         Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Scene.error().Message}});
     }
 }
 
-void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
+void EditorSession::ImplState::SaveAllButTheScene(std::string_view SceneText) {
     std::string EffectText;
     for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
         if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
@@ -368,22 +434,32 @@ void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) 
         EffectText += std::format(" + '{}'", Path);
     }
 
-    std::string TuningWarning;
-    u32 SavedTuningCount = 0;
-    for (const std::string& Name : agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting).Tunings) {
-        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Name}})) {
-            ++SavedTuningCount;
-        } else if (TuningWarning.empty()) {
-            TuningWarning = std::format("{} ({})", Name, Saved.error().Message);
+    std::string Warning;
+    const auto SaveEach = [&](std::string_view Command, const char* Param, const std::vector<std::string>& Names) {
+        u32 Count = 0;
+        for (const std::string& Name : Names) {
+            if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson(Command, {{Param, Name}})) {
+                ++Count;
+            } else if (Warning.empty()) {
+                Warning = std::format("{} ({})", Name, Saved.error().Message);
+            }
         }
-    }
+        return Count;
+    };
+    const agent::UnsavedWork Work = agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting);
+    const u32 Tunings = SaveEach("tuning_save", "domain", Work.Tunings);
+    const u32 Materials = SaveEach("material_save", "path", Work.Materials);
 
     ++SavedOperationsCount;
     Editor.StatusBanner = std::format("{}{}", SceneText, EffectText);
-    if (!TuningWarning.empty()) {
-        Editor.StatusBanner += Editor.Translate("editor.status.tuning_warning", {{"reason", TuningWarning}});
-    } else if (SavedTuningCount > 0) {
-        Editor.StatusBanner += Editor.Translate("editor.status.saved_tuning", {{"count", SavedTuningCount}});
+    if (Tunings > 0u) {
+        Editor.StatusBanner += Editor.Translate("editor.status.saved_tuning", {{"count", Tunings}});
+    }
+    if (Materials > 0u) {
+        Editor.StatusBanner += Editor.Translate("editor.status.saved_materials", {{"count", Materials}});
+    }
+    if (!Warning.empty()) {
+        Editor.StatusBanner += Editor.Translate("editor.status.save_warning", {{"reason", Warning}});
     }
 }
 

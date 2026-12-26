@@ -25,10 +25,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         if (Row->Particle.has_value()) {
             PatchEffect(ParticlePanel::MakeRemoval(*Row->Particle));
         } else if (Row->Entity.has_value()) {
-            const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
-            if (Editor.InvokeAsPerson("entity_patch", Params)) {
-                Editor.StatusBanner = Editor.Translate("editor.status.removed", {{"name", Row->Owner}});
-            }
+            RemoveComponent(*Row);
         }
         return;
     }
@@ -61,19 +58,64 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         PickEntityFor(*Row, Action.Action == "editor.field_pick_in_viewport"_id);
         return;
     }
-    std::optional<core::Json> Value = Particles.ReadEdit(*Row, Action);
-    const bool Sets = Action.Action == "editor.field_set"_id;
-    if (!Value.has_value() || (!Sets && *Value == ParticlePanel::ReadShown(*Row))) {
+    // Each entity's own value with this edit: typing X leaves every entity's Y and Z.
+    EditField(*Row, Action.Action == "editor.field_slider"_id, [this, &Action](const FieldRowSource& Edited) {
+        std::optional<core::Json> Value = Particles.ReadEdit(Edited, Action);
+        if (Value.has_value() && *Value != ParticlePanel::ReadShown(Edited) && IsAxisAction(Action.Action) &&
+            Edited.OwnerKind == FieldOwnerKind::Component && Edited.Kind == FieldRowKind::Field) {
+            Value = KeepOtherNumbers(Edited.Current, *std::move(Value));
+        }
+        return Value;
+    });
+}
+
+void EditorSession::ImplState::EditField(
+    const FieldRowSource& Row,
+    bool ByDrag,
+    const std::function<std::optional<core::Json>(const FieldRowSource&)>& ReadEdit
+) {
+    std::vector<std::pair<FieldRowSource, core::Json>> Edits;
+    std::vector<core::Uuid> Entities;
+    for (FieldRowSource& Edited : Details.ListEditedRows(Row)) {
+        if (Edited.Entity.has_value()) {
+            Entities.push_back(*Edited.Entity);
+        }
+        std::optional<core::Json> Value = ReadEdit(Edited);
+        const core::Json Before = Edited.Unset ? core::Json() : ParticlePanel::ReadShown(Edited);
+        if (Value.has_value() && *Value != Before) {
+            Edits.emplace_back(std::move(Edited), *std::move(Value));
+        }
+    }
+    if (Edits.empty() || (ByDrag && PointerDragCancelled)) {
         return;
     }
-    if (Action.Action == "editor.field_slider"_id) {
-        BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
+    if (ByDrag) {
+        BeginPointerDrag(std::move(Entities));
     }
-    WriteFieldValue(*Row, *std::move(Value));
+    Editor.RunAsOneStep([&] {
+        for (auto& [Edited, Value] : Edits) {
+            WriteFieldValue(Edited, std::move(Value));
+        }
+    });
+}
+
+void EditorSession::ImplState::RemoveComponent(const FieldRowSource& Row) {
+    Editor.RunAsOneStep([&] {
+        for (const FieldRowSource& Edited : Details.ListEditedRows(Row)) {
+            const core::Json Params{
+                {"uuid", Edited.Entity->ToString()},
+                {"remove_components", {Edited.Owner}},
+                {"keep_world_transform", true},
+            };
+            if (Editor.InvokeAsPerson("entity_patch", Params)) {
+                Editor.StatusBanner = Editor.Translate("editor.status.removed", {{"name", Edited.Owner}});
+            }
+        }
+    });
 }
 
 void EditorSession::ImplState::PickEntityFor(const FieldRowSource& Row, bool InViewport) {
-    EntityLinks.SetField(Row);
+    EntityLinks.SetField(Details.ListEditedRows(Row));
     if (!InViewport) {
         OpenDialog(EditorDialog::PickEntity);
     } else if (CurrentPlayState() == EditorPlayState::Playing) {
@@ -136,9 +178,9 @@ void EditorSession::ImplState::EditOpenValue(const ui::UiRequestedAction& Action
         return;
     }
     std::optional<core::Json> Shown = OpenValue.ReadEdit(Action);
-    if (Shown.has_value() && *Shown != ParticlePanel::ReadShown(*Row)) {
-        WriteFieldValue(*Row, *std::move(Shown));
-    }
+    EditField(*Row, false, [&Shown](const FieldRowSource& Edited) {
+        return Edited.Unset ? std::nullopt : Shown;
+    });
 }
 
 void EditorSession::ImplState::UpdateOpenValue() {
@@ -160,12 +202,11 @@ void EditorSession::ImplState::UpdateOpenValue() {
             Editor.Shell.ScrollIntoView(Rows.List, Top, Top + RowPixels);
             RevealOpenValue = false;
         }
-        const bool Reachable = !MenuOpen && !Dialog.IsOpen() &&
-            (Editor.OpenWindow == EditorWindow::None || Editor.OpenWindow == EditorWindow::ProjectSettings);
-        std::optional<core::Json> Dragged = OpenValue.FollowPointer(Editor.Shell, PointerDown && Reachable);
-        if (Dragged.has_value() && *Dragged != Shown) {
-            BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
-            WriteFieldValue(*Row, *std::move(Dragged));
+        std::optional<core::Json> Dragged = OpenValue.FollowPointer(Editor.Shell);
+        if (Dragged.has_value() && *Dragged != Shown && !PointerDragCancelled) {
+            EditField(*Row, true, [&Dragged](const FieldRowSource& Edited) {
+                return Edited.Unset ? std::nullopt : Dragged;
+            });
             // The first change can add rows above, such as the one that resets an effect.
             RevealOpenValue = true;
         }
@@ -210,6 +251,14 @@ void EditorSession::ImplState::BeginPointerDrag(std::vector<core::Uuid> Held) {
     Editor.Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), std::move(Held));
 }
 
+bool EditorSession::ImplState::CancelPointerDrag() {
+    const bool Changed = Editor.Commands->GetUndoStack().TryGetOpenStep(agent::EditSource::Human()) != nullptr;
+    Gizmo.EndDrag();
+    EndPointerDrag();
+    PointerDragCancelled = true;
+    return Changed;
+}
+
 void EditorSession::ImplState::EndPointerDrag() {
     Particles.EndDrag();
     if (PointerDragging) {
@@ -218,51 +267,32 @@ void EditorSession::ImplState::EndPointerDrag() {
     }
 }
 
-// A click on a row of the Outliner, whose rows are emitters while a particle effect is open.
-bool EditorSession::ImplState::RunOutlinerRowAction(const ui::UiRequestedAction& Action) {
-    const bool Selects = Action.Action == "editor.select_entity"_id;
-    if (!Selects && Action.Action != "editor.toggle_visibility"_id) {
-        return false;
+// The dragged row's entity, or the whole selection when it is selected, goes under Parent; under nothing without one.
+void EditorSession::ImplState::AttachEntities(std::string_view DraggedUuid, const core::Uuid& Parent) {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const std::optional<core::Uuid> DraggedId = core::Uuid::Parse(DraggedUuid);
+    const world::EntityId Dragged = World.FindEntityByUuid(DraggedId.value_or(core::Uuid{}));
+    if (Effect.IsOpen() || !World.IsAlive(Dragged)) {
+        return;
     }
-    const EditorEntityItem* const Row = Outliner.FindRow(Action);
-    if (Row == nullptr || !Action.Item.has_value()) {
-        return true;
+    if (!Editor.Selection.Contains(Dragged)) {
+        Editor.Selection.Set(Dragged);
     }
-    if (!Selects) {
-        if (Effect.IsOpen()) {
-            ToggleEmitter(Row->Name);
+    const std::string_view ChildOf = world::ChildOfComponent::DescribeType().Name;
+    EditEachSelected("entity_patch", [&](world::EntityId Entity) -> std::optional<core::Json> {
+        const auto* const Current = World.TryGet<world::ChildOfComponent>(Entity);
+        const core::Uuid CurrentParent = Current != nullptr ? Current->Parent.Id : core::Uuid{};
+        if (CurrentParent == Parent || World.GetUuid(Entity) == Parent) {
+            return std::nullopt;
+        }
+        core::Json Params{{"keep_world_transform", true}};
+        if (Parent.IsValid()) {
+            Params["components"] = {{ChildOf, {{"parent", Parent.ToString()}}}};
         } else {
-            Outliner.ToggleVisibility(*Row);
+            Params["remove_components"] = core::Json::MakeArray({core::Json(ChildOf)});
         }
-        return true;
-    }
-    if (Effect.IsOpen()) {
-        Effect.SelectedEmitter = Row->Name == Effect.SelectedEmitter ? std::string() : Row->Name;
-    } else {
-        Outliner.SelectRow(*Action.Item, FrameKeys);
-    }
-    Outliner.SelectFirstEntity(false);
-    return true;
-}
-
-bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Action) {
-    if (Outliner.RunAction(Action) || RunOutlinerRowAction(Action) || UnsavedChanges.RunAction(Action)) {
-        return true;
-    }
-    if (Action.Action == "editor.details_search"_id) {
-        Details.SetSearch(Action.Text);
-    } else if (Action.Action == "editor.changes_pick"_id) {
-        if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Action)) {
-            Editor.Selection.Set(Editor.RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
-        }
-    } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
-        RunTimelineRequest(*Request);
-    } else if (Action.Action == "editor.output_log_clear"_id) {
-        OutputLog.Clear();
-    } else {
-        return false;
-    }
-    return true;
+        return Params;
+    });
 }
 
 }  // namespace plana::editor

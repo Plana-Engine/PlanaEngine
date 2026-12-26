@@ -21,6 +21,7 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/platform/InputPrompt.h"
 #include "plana/render/GpuAssetCache.h"
 #include "plana/runtime/InputTickLog.h"
@@ -226,10 +227,11 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
     Self->ActiveWorld.ApplyCommands();
+    Context.Input = Self->PlatformLayer.TakeGameInput(Input);
     UpdateInputPrompts(Context.Input);
     ForgetTakenKeys(Context.Input, Self->TakenKeys);
     HandleUiInput(Context.Input);
-    LatchFrameInput(Context.Input, Clock);
+    LatchFrameInput(Context.Input, Input, Clock);
     Self->Pointer = FindPointer(Context.Input);
     Stages.Lap(world::SystemStage::Input);
     return Context;
@@ -295,11 +297,15 @@ void Runtime::PollHotReloadIfDue() {
     );
 }
 
-void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
+void Runtime::LatchViewerFrameInput(
+    platform::InputFrame& Input,
+    const platform::InputFrame& Devices,
+    const FrameClock& Clock
+) {
     UpdateMouseLock(Input);
     UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled) {
-        ApplyFreeCameraInput(Input, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
+        ApplyFreeCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
     }
     Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
     Self->RightMouseLooking = false;
@@ -311,12 +317,16 @@ void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameCloc
     Self->Latch.Accumulate(Input, true);
 }
 
-void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
+void Runtime::LatchFrameInput(
+    platform::InputFrame& Input,
+    const platform::InputFrame& Devices,
+    const FrameClock& Clock
+) {
     if (Self->ViewerCamera.Enabled) {
-        LatchViewerFrameInput(Input, Clock);
+        LatchViewerFrameInput(Input, Devices, Clock);
         return;
     }
-    const bool InputSuppressed = Self->SimulationInputSuppressed && !Input.Injected;
+    const bool InputSuppressed = Self->SimulationInputSuppressed && !Input.ForGame;
     if (InputSuppressed) {
         Input.ClearControls();
         Self->Latch.Reset();
@@ -412,6 +422,22 @@ core::Result<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
             : Replaying || IsTimeHeld() ? TickGameTimeSec
                                         : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
+}
+
+void Runtime::PrepareFirstTick(bool Starts) {
+    const u64 EditCount = Self->SceneEdits.GetRecordCount();
+    auto& Navigation = *Self->ActiveWorld.TryGetResource<navigation::NavigationState>();
+    if (!Navigation.IsBuilt()) {
+        Self->NavigationEditCount = EditCount;
+    }
+    if (!Starts) {
+        return;
+    }
+    // A scene made empty has no player until it is played.
+    JoinPlayer(Self->ActiveWorld, 0);
+    if (Self->NavigationEditCount != EditCount) {
+        Navigation.Reset();
+    }
 }
 
 // A replay that catches up draws one frame for many ticks. What moves per frame (particles) still takes every tick.
@@ -533,9 +559,8 @@ gameplay::PlayerInputs Runtime::ResolveTickInput(
         ReadReplayTick(TickInputs, InOutTime.DeltaSec);
         InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
-    // A scene made empty has no player until it is played.
-    if (!Self->SceneStarted && InOutTime.DeltaSec > 0.0) {
-        JoinPlayer(Self->ActiveWorld, 0);
+    if (!Self->SceneStarted) {
+        PrepareFirstTick(InOutTime.DeltaSec > 0.0);
     }
     RecordTickInput(TickInputs, InOutTime.DeltaSec);
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {

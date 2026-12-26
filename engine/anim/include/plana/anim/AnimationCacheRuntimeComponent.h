@@ -109,6 +109,7 @@ struct AnimationCacheRuntimeComponent {
     std::string CachedAvatarPath;
     asset::SkeletonLease SkeletonLease;
     asset::SkeletonAssetPtr Skeleton;
+    f32 SkeletonSizeM = 0.0f;  // longest side of the box around the bind pose's joints
     asset::HumanoidAvatarPtr Avatar;
 
     world::EntityRef Leader{};
@@ -118,7 +119,6 @@ struct AnimationCacheRuntimeComponent {
     std::shared_ptr<ResolvedGraphClips> GraphClips;
 
     std::vector<f32> LastBlendWeights2D;
-    std::vector<std::string> LastBlendClips2D;
     bool ReportedBrokenPose = false;
 
     std::vector<ActiveMorphWeightEntry> ClipMorphs;

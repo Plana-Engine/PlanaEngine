@@ -502,7 +502,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
     REQUIRE(EngineRuntime.PatchTuning("surface_materials", {{"ice_friction", 0.07}}));
-    REQUIRE(EngineRuntime.PatchTuning("animation", {{"lod_half_rate_distance_m", 40.0}}));
+    REQUIRE(EngineRuntime.PatchTuning("spring_bone", {{"reference_rate_hz", 40.0}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -688,6 +688,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.ui_actions",
             "gameplay.update_save_slots",
             "water.load_flows",
+            "water.move_seas",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
             "stage_order_probe.input",
@@ -837,6 +838,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.ui_actions",
             "gameplay.update_save_slots",
             "water.load_flows",
+            "water.move_seas",
             "runtime.record_tick_start_poses",
             "runtime.sequences",
         }
@@ -982,6 +984,10 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
 
 namespace {
 
+// Longer than a busy machine holds up a frame by itself, so that only a frame or stage with this stall takes this long.
+constexpr std::chrono::milliseconds StallTime{500};
+constexpr double StallMs = std::chrono::duration<double, std::milli>(StallTime).count();
+
 plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, plana::core::Json& OutSnapshot) {
     using plana::world::SystemStage;
     plana::runtime::Runtime EngineRuntime;
@@ -1001,7 +1007,7 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
             .Stage = SystemStage::PrePhysics,
             .Run = [&Runs](plana::world::SystemContext&) {
                 if (Runs++ == 0) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                    std::this_thread::sleep_for(StallTime);
                 }
             },
         }
@@ -1018,7 +1024,6 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
 TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage aggregates", "[runtime][perf]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    constexpr double StallMs = 40.0;
     constexpr auto PrePhysicsIndex = static_cast<plana::usize>(plana::world::SystemStage::PrePhysics);
 
     SECTION("Without warm-up the stalled first frame dominates the aggregates") {
@@ -1072,14 +1077,13 @@ TEST_CASE("Each fixed-tick stage's CPU time counts under that stage", "[runtime]
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
-    constexpr double StallMs = 20.0;
     const plana::test::ScopedTestSystem Stall(
         EngineRuntime,
         {
             .Name = "test.input_stall",
             .Stage = SystemStage::Input,
             .Run = [](plana::world::SystemContext&) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                std::this_thread::sleep_for(StallTime);
             },
         }
     );
@@ -1216,7 +1220,7 @@ namespace {
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
-    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "spring_bone.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1228,8 +1232,8 @@ namespace {
     REQUIRE(Engine.Initialize(Config));
 
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":20.0}})"
     ));
     if (FullReload) {
         Engine.RequestFullReload();
@@ -1262,7 +1266,7 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Content("plana_corrected_config");
     std::filesystem::create_directories(Content.Path / "tuning");
-    std::ofstream(Content.Path / "tuning" / "animation.json") << "{ not json";
+    std::ofstream(Content.Path / "tuning" / "spring_bone.json") << "{ not json";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-corrected-config");
@@ -1270,12 +1274,12 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":20.0}})"
     ));
     REQUIRE(Engine.StepFrame());
-    const plana::core::Json Values = Engine.GetWorld().TuningToJson("animation", plana::core::FieldFilter::Saved);
-    CHECK(Values["lod_half_rate_distance_m"] == 20.0);
+    const plana::core::Json Values = Engine.GetWorld().TuningToJson("spring_bone", plana::core::FieldFilter::Saved);
+    CHECK(Values["reference_rate_hz"] == 20.0);
     Engine.Shutdown();
 }
 

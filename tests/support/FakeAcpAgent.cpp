@@ -8,9 +8,12 @@
 //   --fail-load      session/load fails, as when the network is down
 //   --no-http-mcp    takes no MCP server over HTTP
 //   --system-prompt  takes the client's instructions as a system prompt
+//   --takes-over PID  ends at once, as an Editor that cannot open its scene
+//   --log FILE       writes each request's method there, a prompt's text and the answer to a permission question too
 // session/load replays one earlier exchange. session/prompt answers by the prompt text:
 //   contains "please exit": exits with code 3 without answering
 //   contains "wait": no answer until session/cancel arrives, then stopReason "cancelled"
+//   contains "ask many": as "ask", with five options
 //   contains "ask": a session/request_permission (string id "permission-1"); replies "chose <optionId>"
 //   contains "fail": a JSON-RPC error
 //   contains "in steps": says what it does, calls two tools (the second fails), then answers; reports its context use
@@ -39,6 +42,13 @@ struct FakeAgentState {
     std::string AccountFile;
     plana::core::Json SessionSetup = plana::core::Json::MakeObject();
     plana::core::Json OpenPromptId;
+    std::string LogPath;
+
+    void Log(const std::string& Text) const {
+        if (!LogPath.empty()) {
+            std::ofstream(LogPath, std::ios::app) << Text << '\n';
+        }
+    }
 };
 
 void Emit(const plana::core::Json& Message) {
@@ -108,11 +118,25 @@ bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plan
     for (const plana::core::Json& Block : Params["prompt"].Elements()) {
         Text += Block.StringOr("text");
     }
+    State.Log("prompt " + Text);
     if (Text.find("please exit") != std::string::npos) {
         return false;
     }
     if (Text.find("wait") != std::string::npos) {
         State.OpenPromptId = Id;
+    } else if (Text.find("ask many") != std::string::npos) {
+        State.OpenPromptId = Id;
+        Emit(
+            plana::test::ParseJsonText(
+                R"({"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{)"
+                R"("sessionId":"fake-session-1","toolCall":{"toolCallId":"call_3","title":"Pick one"},"options":[)"
+                R"({"optionId":"one","name":"One","kind":"allow_once"},)"
+                R"({"optionId":"two","name":"Two","kind":"allow_once"},)"
+                R"({"optionId":"three","name":"Three","kind":"allow_once"},)"
+                R"({"optionId":"four","name":"Four","kind":"allow_once"},)"
+                R"({"optionId":"five","name":"Five","kind":"reject_once"}]}})"
+            )
+        );
     } else if (Text.find("ask") != std::string::npos) {
         State.OpenPromptId = Id;
         Emit(
@@ -215,6 +239,7 @@ void HandleRequest(
 void HandlePermissionAnswer(FakeAgentState& State, const plana::core::Json& Message) {
     const plana::core::Json& Outcome = Message["result"]["outcome"];
     if (Outcome.StringOr("outcome") == "selected") {
+        State.Log("chose " + Outcome.StringOr("optionId"));
         SayText("chose " + Outcome.StringOr("optionId"));
         Respond(State.OpenPromptId, {{"stopReason", "end_turn"}});
     } else {
@@ -232,10 +257,16 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";
         State.FailLoad = State.FailLoad || Argument == "--fail-load";
         State.TakeSystemPrompt = State.TakeSystemPrompt || Argument == "--system-prompt";
+        if (Argument == "--takes-over") {
+            return 1;
+        }
         State.TakeHttpMcp = State.TakeHttpMcp && Argument != "--no-http-mcp";
         SignIn = SignIn || Argument == "--sign-in";
         if (Argument == "--account-file" && Index + 1 < ArgumentCount) {
             State.AccountFile = Arguments[++Index];
+        }
+        if (Argument == "--log" && Index + 1 < ArgumentCount) {
+            State.LogPath = Arguments[Index + 1];
         }
     }
     if (SignIn) {
@@ -256,6 +287,9 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         const std::string Method = Message.StringOr("method");
         const plana::core::Json& Id = Message["id"];
         const plana::core::Json& Params = Message["params"];
+        if (!Method.empty()) {
+            State.Log(Method);
+        }
         if (Method.empty()) {
             if (Id == "permission-1" && !State.OpenPromptId.IsNull()) {
                 HandlePermissionAnswer(State, Message);

@@ -51,8 +51,15 @@ float3 ReconstructViewNormal(float2 Uv, float3 P, float2 DepthInverseResolution)
     float3 Right = LoadViewPosition(Uv + Px);
     float3 Up = LoadViewPosition(Uv - Py);
     float3 Down = LoadViewPosition(Uv + Py);
-    float3 Dx = (abs(Right.z - P.z) < abs(P.z - Left.z)) ? (Right - P) : (P - Left);
-    float3 DyDown = (abs(Down.z - P.z) < abs(P.z - Up.z)) ? (Down - P) : (P - Up);
+    // Outside the picture the depth of the pixel itself repeats, which would pass for a surface that faces the camera.
+    const bool HasRight = Uv.x + Px.x < 1.0;
+    const bool HasLeft = Uv.x > Px.x;
+    const bool HasDown = Uv.y + Py.y < 1.0;
+    const bool HasUp = Uv.y > Py.y;
+    const bool TakesRight = HasRight && (!HasLeft || abs(Right.z - P.z) < abs(P.z - Left.z));
+    const bool TakesDown = HasDown && (!HasUp || abs(Down.z - P.z) < abs(P.z - Up.z));
+    float3 Dx = TakesRight ? (Right - P) : (P - Left);
+    float3 DyDown = TakesDown ? (Down - P) : (P - Up);
     float3 N = cross(DyDown, Dx);
     float LengthSquared = dot(N, N);
     if (LengthSquared < 1e-20) {
