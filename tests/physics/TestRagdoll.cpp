@@ -433,7 +433,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{
             .Target = WorldRef.MakeRef(Hero),
-            .ImpulseNs = core::Vec3{0.0f, 400.0f, -1000.0f}
+            .ImpulseNs = core::Vec3{0.0f, 200.0f, -600.0f}
         }
     );
 
@@ -473,6 +473,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
 
     // A body lying under a table stays on the floor.
+    HeroRagdoll->AutoRecoverWhenSettled = false;
     const core::WorldPosition64 FloorPosition = WorldRef.Get<world::TransformComponent>(Hero).Position;
     WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(60) == 60ULL);
@@ -483,6 +484,15 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
     test::SyncPhysicsToWorld(Physics, WorldRef);
     CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
+    WorldRef.SendRequest(
+        physics::CharacterLaunchRequest{
+            .Target = WorldRef.MakeRef(Hero),
+            .VelocityMps = core::Vec3{0.0f, 8.0f, 0.0f},
+        }
+    );
+    REQUIRE(Engine.StepFrames(5) == 5ULL);
+    CHECK(Physics.FindRagdollLimbPoses(Hero).front().WorldPosition.Y < LyingPosition.Y + 0.05);
+    CHECK(CharacterRunOf(WorldRef, Hero).State == physics::CharacterMovementState::Ragdoll);
     const world::EntityId Table = WorldRef.Spawn("Table");
     WorldRef.AddOrReplace<world::TransformComponent>(
         Table,

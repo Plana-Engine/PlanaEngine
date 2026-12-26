@@ -65,6 +65,7 @@ struct RendererShaders {
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
     rhi::ShaderHandle DeformMeshCs{};
+    rhi::ShaderHandle SeaMeshCs{};
     rhi::ShaderHandle SkyboxVs{};
     rhi::ShaderHandle SkyboxFs{};
     rhi::ShaderHandle HistogramBuildCs{};
@@ -121,6 +122,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
     rhi::ComputePipelineHandle DeformMeshPipeline{};
+    rhi::ComputePipelineHandle SeaMeshPipeline{};
     rhi::ComputePipelineHandle OcclusionCullPipeline{};
     rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};

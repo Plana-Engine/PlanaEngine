@@ -82,6 +82,8 @@ public:
         bool UseCheckerboard,
         MeshWinding Winding
     ) const noexcept;
+    // Puts triangles in the index buffer for good and returns the place of the first index.
+    [[nodiscard]] std::optional<u32> UploadIndices(std::span<const u32> Indices);
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;

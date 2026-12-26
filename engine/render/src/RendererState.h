@@ -55,6 +55,8 @@ struct Renderer::ImplState {
 
     WeatherState Weather{};
 
+    SeaState Sea{};
+
     RenderTargetState Targets{};
 
     LookTextureState LookTextures{};
@@ -186,6 +188,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PlaceLocalLights(const CameraData& Camera);
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    // Uploads the banks of the rivers in the scene and forgets those of others.
+    void UpdateRiverBanks();
     [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
@@ -432,6 +436,13 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadWaterContacts(std::span<const RenderWaterStep> Steps, u32 RingSlot);
     void MoveWaterRippleWindow(const core::WorldPosition64& Center);
     void AddWaterRipplePasses(const FrameState& F);
+
+    [[nodiscard]] GpuSubmeshDrawSlice MakeSeaSlice(const RenderObject& Object);
+    [[nodiscard]] bool PrepareSea(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool UploadSeaWaves(const RenderSea& Drawn, u32 RingSlot);
+    [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
+    [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
+    void AddSeaMeshPass(const FrameState& F);
     [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
     void AddSkyCoverPass(const FrameState& F);

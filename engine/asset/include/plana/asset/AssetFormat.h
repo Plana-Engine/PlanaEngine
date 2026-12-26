@@ -67,6 +67,9 @@ inline constexpr u32 ChunkVideoData = MakeFourCC('V', 'D', 'A', 'T');
 inline constexpr u32 ChunkVideoSound = MakeFourCC('V', 'S', 'N', 'D');
 inline constexpr u32 ChunkWaterFlowHeader = MakeFourCC('W', 'F', 'H', 'D');
 inline constexpr u32 ChunkWaterFlowCells = MakeFourCC('W', 'F', 'C', 'L');
+inline constexpr u32 ChunkSeaShoreHeader = MakeFourCC('S', 'S', 'H', 'D');
+inline constexpr u32 ChunkSeaShoreGround = MakeFourCC('S', 'S', 'G', 'R');
+inline constexpr u32 ChunkSeaShoreArrivals = MakeFourCC('S', 'S', 'A', 'R');
 
 enum class AssetKind : u8 {
     Unknown = 0,
@@ -79,6 +82,7 @@ enum class AssetKind : u8 {
     Audio = 7,
     Video = 8,
     WaterFlow = 9,
+    SeaShore = 10,
 };
 
 enum class CookedPixelFormat : u8 {
@@ -456,5 +460,12 @@ struct AssetContainerDirectory {
 [[nodiscard]] core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<const u8> PrefixBytes);
 
 [[nodiscard]] const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u32 ChunkId) noexcept;
+
+// Empty when the container has no such chunk or ends before it does.
+[[nodiscard]] std::span<const u8> FindChunkBytes(
+    std::span<const u8> ContainerBytes,
+    const AssetContainerDirectory& Directory,
+    u32 ChunkId
+) noexcept;
 
 }  // namespace plana::asset

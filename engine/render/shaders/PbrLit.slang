@@ -1,6 +1,7 @@
 module PbrLit;
 
 import PbrCommon;
+import SeaShore;
 import SurfaceMaterial;
 
 static const uint PassFlagSeeThrough = 1u;
@@ -652,6 +653,13 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     SurfaceEvaluationInput EvaluationInput;
     EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
     EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
+    EvaluationInput.Sea.PatchBindless =
+        uint3(Globals.SeaWavesBindless[0], Globals.SeaWavesBindless[1], Globals.SeaWavesBindless[2]);
+    EvaluationInput.Sea.PatchSizesM = Globals.SeaPatchSizesM;
+    EvaluationInput.Sea.LevelY = Globals.SeaLevelY;
+    EvaluationInput.Sea.AxisX = Globals.SeaAxisX;
+    EvaluationInput.Sea.Origin = Globals.SeaOrigin;
+    EvaluationInput.Sea.Shore.Data = Globals.SeaShore;
     const bool SeesSceneBehind = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
     EvaluationInput.Behind.ColorBindless = SeesSceneBehind ? Globals.SceneBehindColorBindless : 0xFFFFFFFFu;
     EvaluationInput.Behind.DepthBindless = SeesSceneBehind ? Globals.PrepassDepthBindless : 0xFFFFFFFFu;
@@ -703,11 +711,31 @@ struct SurfaceDecals {
     float WaterCoverage;
 };
 
+// Large where no wave of the sea has been lately.
+float SinceWetBySeaSec(GpuSceneGlobals Globals, float3 CameraRelativePosition) {
+    SeaShore Beach;
+    Beach.Data = Globals.SeaShore;
+    const float OverStillM = CameraRelativePosition.y - Globals.SeaLevelY;
+    const float HighestWaveM = 2.0 * Beach.Data.WaveHeightM;
+    if (!Beach.Exists() || OverStillM > HighestWaveM) {
+        return 1000.0;
+    }
+    const float2 From = CameraRelativePosition.xz - Globals.SeaOrigin;
+    const float2 SeaAxisZ = float2(-Globals.SeaAxisX.y, Globals.SeaAxisX.x);
+    const float2 OnSea = float2(dot(From, Globals.SeaAxisX), dot(From, SeaAxisZ));
+    const ShoreWater Water = Beach.At(OnSea, 0.0);
+    // What stands on the beach is wet as high as the water that runs around it is deep.
+    const float SheetTopM = 0.15 - min(Water.DepthM, 0.0);
+    const bool UnderWaves = OverStillM < (Water.DepthM > 0.0 ? 0.6 * Beach.Data.WaveHeightM : SheetTopM);
+    return UnderWaves ? Water.SinceWetSec : 1000.0;
+}
+
 // Decals, then the weather on top of them.
 SurfaceDecals ApplyDecals(
     inout MaterialSurface Surface,
     PbrVertexOutput Input,
     GpuSceneGlobals Globals,
+    GpuMaterialData Material,
     bool KeepsSnow,
     float3 PositionDx,
     float3 PositionDy
@@ -716,16 +744,26 @@ SurfaceDecals ApplyDecals(
     Decals.Blend = NoDecals();
     Decals.WetDarkening = 1.0;
     Decals.WaterCoverage = 0.0;
+    const bool SeesThrough = (Material.MaterialFlags & MaterialFlagAlphaBlend) != 0u; // glass, and the sea itself
+    const float SinceWetSec = SeesThrough ? 1000.0 : SinceWetBySeaSec(Globals, Input.CameraRelativePosition);
+    if (SinceWetSec < 60.0) {
+        const WetSurface Wet = WetFromWaves(Surface.N, Surface.Frame.GeomN, Surface.Roughness, Surface.Metallic,
+                                            SinceWetSec);
+        Surface.N = Wet.N;
+        Surface.Roughness = Wet.Roughness;
+        Surface.BaseColor.rgb *= Wet.Darkening;
+        Decals.WetDarkening = Wet.Darkening;
+    }
     if (Globals.DecalCount > 0u) {
         Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
-                                      PositionDx, PositionDy);
+                                      PositionDx, PositionDy, SeesThrough);
         Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
         Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
     }
     WeatheredSurface Weathered;
     Weathered.Snow = 0.0;
     float Soaked = 1.0;
-    if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !ShadesGlass) {
+    if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !SeesThrough) {
         const float PixelM = max(length(PositionDx), length(PositionDy));
         Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
                                              PixelM, KeepsSnow);
@@ -749,7 +787,7 @@ SurfaceDecals ApplyDecals(
         Surface.N = Wet.N;
         Surface.Roughness = Wet.Roughness;
         Surface.BaseColor.rgb *= Wet.Darkening;
-        Decals.WetDarkening = pow(Wet.Darkening, Soaked);
+        Decals.WetDarkening *= pow(Wet.Darkening, Soaked);
         Decals.WaterCoverage = Wet.WaterCoverage;
     }
     if (Weathered.Snow > 0.0) {
@@ -792,7 +830,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     float3 SurfaceBaseColor = Evaluated.BaseColor.rgb;
     const SurfaceDecals AppliedDecals =
-        ApplyDecals(Evaluated, Input, Globals, KeepsSnow(Instance), PositionDx, PositionDy);
+        ApplyDecals(Evaluated, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
     const DecalBlend Decals = AppliedDecals.Blend;
     const float WetDarkening = AppliedDecals.WetDarkening;
     const float WaterCoverage = AppliedDecals.WaterCoverage;
@@ -1146,7 +1184,7 @@ float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
     if (Material.GetClearcoatFactor() > 0.0) {
         return float4(Surface.Frame.GeomN, Material.GetClearcoatRoughness());
     }
-    ApplyDecals(Surface, Input, Globals, KeepsSnow(Instance), PositionDx, PositionDy);
+    ApplyDecals(Surface, Input, Globals, Material, KeepsSnow(Instance), PositionDx, PositionDy);
     return float4(Surface.N, Surface.Roughness);
 }
 
