@@ -25,9 +25,9 @@ Gameplay showcase.age_units
 Gameplay showcase.choose_unit
     <- showcase.choose_view (After in showcase.choose_unit)
     <- showcase.film_hero (reads Transform)
+Gameplay showcase.choose_variant
 Gameplay showcase.choose_view
 Gameplay showcase.choose_weather
-Gameplay showcase.choose_variant
 Gameplay showcase.film_bench
     <- showcase.update_scan (After in showcase.film_bench)
     <- showcase.update_workbench (reads Workbench)
