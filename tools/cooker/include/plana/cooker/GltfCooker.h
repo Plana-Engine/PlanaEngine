@@ -19,6 +19,8 @@ struct RawSubmeshInput {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     u32 MaterialSlot = 0;
+    // The source file has no tangents: CookMeshData makes them.
+    bool NeedsTangents = false;
 };
 
 struct RawMeshCookInput {

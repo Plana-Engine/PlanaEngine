@@ -26,6 +26,7 @@
 
 #if defined(PLANA_HAS_COOKER)
 #include <bc7decomp.h>
+#include <rgbcx.h>
 
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/IesProfile.h"
@@ -918,6 +919,43 @@ TEST_CASE("BC7 blocks decode to the image they were made from, edge blocks and a
         }
     }
     CHECK(WorstDifference <= 8);
+}
+
+TEST_CASE("BC5 blocks decode to the normals they were made from, edge blocks included", "[cooker]") {
+    using namespace plana;
+    // No multiple of 4, so the last blocks reach past the edge.
+    constexpr u32 Width = 30;
+    constexpr u32 Height = 21;
+    cooker::DecodedImageRgba Image{.Width = Width, .Height = Height};
+    for (u32 Texel = 0; Texel < Width * Height; ++Texel) {
+        const auto X = static_cast<u8>(Texel % Width * 8u);
+        const auto Y = static_cast<u8>(Texel / Width * 10u);
+        Image.PixelsRgba8.insert(Image.PixelsRgba8.end(), {X, Y, 255u, 255u});
+    }
+    const core::Result<cooker::CookedTexture> Cooked =
+        cooker::CookDecodedTexture(Image, cooker::TextureSemantic::NormalMapLinear, core::Uuid{}, false, true);
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->Header.PixelFormat == asset::CookedPixelFormat::BC5Unorm);
+    const auto Directory = asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+    REQUIRE(Directory);
+    const asset::AssetChunkEntry* const Mip = asset::FindChunkEntry(Directory->Chunks, asset::ChunkTextureMip);
+    REQUIRE(Mip != nullptr);
+    constexpr u32 BlocksPerRow = (Width + 3u) / 4u;
+    REQUIRE(Mip->SizeBytes == usize{BlocksPerRow} * ((Height + 3u) / 4u) * 16u);
+    i32 WorstDifference = 0;
+    for (u32 Texel = 0; Texel < Width * Height; ++Texel) {
+        const u32 X = Texel % Width;
+        const u32 Y = Texel / Width;
+        const usize Block = usize{Y / 4u} * BlocksPerRow + X / 4u;
+        std::array<u8, 64> Texels{};
+        rgbcx::unpack_bc5(Cooked->ContainerBytes.data() + Mip->OffsetBytes + Block * 16u, Texels.data());
+        for (u32 Channel = 0; Channel < 2u; ++Channel) {
+            const i32 Decoded = Texels[(usize{Y % 4u} * 4u + X % 4u) * 4u + Channel];
+            const i32 Source = Image.PixelsRgba8[usize{Texel} * 4u + Channel];
+            WorstDifference = std::max(WorstDifference, std::abs(Decoded - Source));
+        }
+    }
+    CHECK(WorstDifference <= 4);
 }
 
 TEST_CASE("Two textures of one model with the same texels are one cooked file, the same in every cook", "[cooker]") {

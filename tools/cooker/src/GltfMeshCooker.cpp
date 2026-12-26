@@ -155,53 +155,6 @@ void GenerateNormals(std::vector<asset::PbrStaticVertex>& Vertices, std::span<co
     }
 }
 
-[[nodiscard]] std::array<f32, 4> MakeTangent(
-    const core::Vec3& Normal,
-    const core::Vec3& AlongU,
-    const core::Vec3& AlongV
-) {
-    core::Vec3 Tangent = AlongU - Normal * glm::dot(Normal, AlongU);
-    const f32 LengthSquared = glm::dot(Tangent, Tangent);
-    if (LengthSquared <= 1e-8f) {
-        const core::Vec3 Axis = (std::abs(Normal.y) < 0.99f) ? core::Axis::Up : core::Axis::Right;
-        const core::Vec3 AnyTangent = glm::normalize(glm::cross(Axis, Normal));
-        return {AnyTangent.x, AnyTangent.y, AnyTangent.z, 1.0f};
-    }
-    Tangent /= std::sqrt(LengthSquared);
-    // glTF 2.0 UV (0,0) is top-left (+V points down), whereas OpenGL normal map +Y
-    // bitangent points up (-dP/dv).
-    const f32 Handedness = (glm::dot(glm::cross(Normal, Tangent), AlongV) > 0.0f) ? -1.0f : 1.0f;
-    return {Tangent.x, Tangent.y, Tangent.z, Handedness};
-}
-
-void GenerateTangents(std::vector<asset::PbrStaticVertex>& Vertices, std::span<const u32> Indices) {
-    std::vector<core::Vec3> SumsAlongU(Vertices.size(), core::Vec3{0.0f});
-    std::vector<core::Vec3> SumsAlongV(Vertices.size(), core::Vec3{0.0f});
-    VisitTriangles(Indices, Vertices.size(), [&](const std::array<u32, 3>& Corners) {
-        const asset::PbrStaticVertex& Origin = Vertices[Corners[0]];
-        const asset::PbrStaticVertex& Second = Vertices[Corners[1]];
-        const asset::PbrStaticVertex& Third = Vertices[Corners[2]];
-        const core::Vec3 Edge1 = ToVec3(Second.Position) - ToVec3(Origin.Position);
-        const core::Vec3 Edge2 = ToVec3(Third.Position) - ToVec3(Origin.Position);
-        const core::Vec2 Uv1{Second.Uv0[0] - Origin.Uv0[0], Second.Uv0[1] - Origin.Uv0[1]};
-        const core::Vec2 Uv2{Third.Uv0[0] - Origin.Uv0[0], Third.Uv0[1] - Origin.Uv0[1]};
-        const f32 Determinant = Uv1.x * Uv2.y - Uv2.x * Uv1.y;
-        if (std::abs(Determinant) < 1e-8f) {
-            return;
-        }
-        const f32 InverseDeterminant = 1.0f / Determinant;
-        const core::Vec3 AlongU = (Edge1 * Uv2.y - Edge2 * Uv1.y) * InverseDeterminant;
-        const core::Vec3 AlongV = (Edge2 * Uv1.x - Edge1 * Uv2.x) * InverseDeterminant;
-        for (const u32 Corner : Corners) {
-            SumsAlongU[Corner] += AlongU;
-            SumsAlongV[Corner] += AlongV;
-        }
-    });
-    for (usize Index = 0; Index < Vertices.size(); ++Index) {
-        Vertices[Index].Tangent = MakeTangent(ToVec3(Vertices[Index].Normal), SumsAlongU[Index], SumsAlongV[Index]);
-    }
-}
-
 template <typename ElementType>
 void Append(std::vector<ElementType>& InOutAll, const std::vector<ElementType>& Added) {
     InOutAll.insert(InOutAll.end(), Added.begin(), Added.end());
@@ -257,7 +210,12 @@ bool VisitAttribute(
     return true;
 }
 
-[[nodiscard]] std::vector<asset::PbrStaticVertex> ReadVertices(
+struct PrimitiveVertices {
+    std::vector<asset::PbrStaticVertex> Vertices;
+    bool HasTangents = false;
+};
+
+[[nodiscard]] PrimitiveVertices ReadVertices(
     const fastgltf::Asset& Gltf,
     const fastgltf::Primitive& Primitive,
     usize VertexCount,
@@ -282,10 +240,7 @@ bool VisitAttribute(
     if (!HasNormals) {
         GenerateNormals(Vertices, Indices);
     }
-    if (!HasTangents) {
-        GenerateTangents(Vertices, Indices);
-    }
-    return Vertices;
+    return {.Vertices = std::move(Vertices), .HasTangents = HasTangents};
 }
 
 [[nodiscard]] std::vector<asset::ExtraMeshVertex> ReadExtraVertices(
@@ -707,7 +662,7 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     fastgltf::iterateAccessorWithIndex<u32>(Gltf, *Accessors->Indices, [&](u32 Value, std::size_t Index) {
         Indices[Index] = Value;
     });
-    std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
+    auto [Vertices, HasTangents] = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {
             const core::Vec3 Turned = conventions::TurnToEngineForward(ToVec3(Xyz));
@@ -736,6 +691,7 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
             .FirstIndex = static_cast<u32>(Mesh.Indices.size()),
             .IndexCount = static_cast<u32>(Indices.size()),
             .MaterialSlot = *MaterialSlot,
+            .NeedsTangents = !HasTangents,
         }
     );
     for (const u32 Index : Indices) {

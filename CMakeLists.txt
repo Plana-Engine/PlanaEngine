@@ -443,7 +443,6 @@ endif()
 
 if(PLANA_BUILD_COOKER)
     find_package(bc7enc CONFIG REQUIRED)
-    find_package(directxtex CONFIG REQUIRED)
     find_package(fastgltf CONFIG REQUIRED)
     find_package(meshoptimizer CONFIG REQUIRED)
     find_package(ufbx CONFIG REQUIRED)
@@ -490,7 +489,7 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
     # vcpkg-* build helpers and the libraries only plana_cooker links (the "cooker" feature of vcpkg.json and what
     # those need).
     if(PLANA_SHIPPING)
-        set(_plana_cooker_ports bc7enc directx-headers directxmath directxtex fastgltf meshoptimizer simdjson simdutf stb ufbx)
+        set(_plana_cooker_ports bc7enc fastgltf meshoptimizer simdjson simdutf stb ufbx)
         set(_plana_notice_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses")
         file(REMOVE_RECURSE "${_plana_notice_dir}")
         file(GLOB _plana_notices "${_plana_vcpkg_prefix}/share/*/copyright")
