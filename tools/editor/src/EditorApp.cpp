@@ -711,6 +711,10 @@ bool EditorSession::IsContentBrowserShown() const noexcept {
     return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->IsShowingContents();
 }
 
+bool EditorSession::HasListedContentFiles() const noexcept {
+    return Impl && Impl->ContentBrowser != nullptr && Impl->ContentBrowser->HasListedFiles();
+}
+
 bool EditorSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
