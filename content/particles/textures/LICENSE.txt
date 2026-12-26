@@ -4,7 +4,10 @@ Particle textures
 campfire_*.png are sprite sheets of Unity Labs' fire and smoke simulations SmallFlame01-temperature,
 SmallFlame01-smaller-temperature and WispySmoke03, built by scripts/content/generate_campfire_textures.py from
 https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks, which shares them under CC0.
-scripts/content/generate_smoke_textures.py bakes smoke_billow_8x8_*.png from its own smoke simulation.
-scripts/content/generate_particle_textures.py generates all other ones without any source.
+fireball_*.png are sprite sheets of Explosion00, Explosion01 and Explosion02HD from the same page, built by
+scripts/content/generate_explosion_content.py.
+Our own scripts generate all other ones without any source: generate_explosion_content.py (dirt_eruption,
+smoke_streamers), generate_smoke_textures.py (smoke_*_positive, _negative and _motion) and
+generate_particle_textures.py (the rest).
 
 License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/

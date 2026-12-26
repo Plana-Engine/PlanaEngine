@@ -283,17 +283,20 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
         return float4(CurrentRgb, 0.0);
     }
-    const float Reactive = Push.ReactiveBindless == 0xFFFFFFFFu
-        ? 0.0
-        : saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
     // The clamp drops a line that this frame happened to miss, so a line keeps its history for as many frames as the
     // jitter needs to hit it again. Between the wires of a mesh a miss looks like a light that went out, so the first
-    // half of a wire's longer memory does not ask about the light. A spark is as thin as a line but flies on: particles
-    // write no velocity, so its memory would be a trail.
+    // half of a wire's longer memory does not ask about the light.
     static const float LineMemoryFrames = 16.0;
     static const float HighlightMemory = 1.0;
     static const float WireMemory = 2.0;
     const int2 Pixel = int2(Input.Position.xy);
+    const float Reactive = Push.ReactiveBindless != 0xFFFFFFFFu
+        ? saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r)
+        : 0.0;
+    // A flying spark is as thin and bright as a line, but the next frame misses it because it has moved on. Haze in
+    // front of a line does not count.
+    static const float FaintestParticle = 0.02;
+    const bool HasParticle = Reactive > FaintestParticle;
     float LineMemory = 0.0;
     if (MovesTogether(Pixel, Velocity)) {
         const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
@@ -301,9 +304,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                                      .a;
         LineMemory = IsThinWire(Pixel) ? WireMemory : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
         if (LineMemory <= HighlightMemory) {
-            LineMemory = Reactive > 0.0 || HasLightChanged(Pixel, PreviousUv) ? 0.0
-                : IsThinHighlight(Pixel)                                      ? HighlightMemory
-                                                                              : LineMemory;
+            LineMemory = HasLightChanged(Pixel, PreviousUv)  ? 0.0
+                : !HasParticle && IsThinHighlight(Pixel) ? HighlightMemory
+                                                         : LineMemory;
         }
     }
     float3 ClampedHistory =

@@ -90,6 +90,8 @@ struct GltfCookSummary {
     asset::CookedModelEntry Model{};
     std::optional<HumanoidCookSummary> Humanoid;
     std::string ManifestPath;
+    // The files read besides the model itself.
+    std::vector<std::string> CompanionFiles;
 };
 
 [[nodiscard]] core::Result<CookedMesh> CookMeshData(

@@ -10,17 +10,19 @@ namespace plana::physics {
 const core::TypeDescriptor& PhysicsLayerParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PhysicsLayerParams>(
-            "Collision partners of one named physics layer (symmetric: listing a pair on either side enables it)"
+            "What bodies on one named physics layer collide with, and whether they are walls and floors"
         )
             .Field("CollidesWith", &PhysicsLayerParams::CollidesWith)
-            .Describe("Layers bodies on this layer collide with")
+            .Describe("Layers bodies on this layer collide with; naming a pair on either side is enough")
+            .Field("IsWall", &PhysicsLayerParams::IsWall)
+            .Describe("Hides from AI sight, muffles sound, stops the camera arm and carries feet")
             .Build();
     return Descriptor;
 }
 
 PhysicsLayerMap<PhysicsLayerParams> PhysicsLayersTuningParams::MakeEnginePhysicsLayers() {
     PhysicsLayerMap<PhysicsLayerParams> Builtin;
-    Builtin[DefaultPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer}};
+    Builtin[DefaultPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer}, .IsWall = true};
     Builtin[CharacterPhysicsLayer] = {.CollidesWith = {}};
     Builtin[DebrisPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer, DebrisPhysicsLayer}};
     Builtin[RagdollPhysicsLayer] = {.CollidesWith = {DefaultPhysicsLayer, RagdollPhysicsLayer}};

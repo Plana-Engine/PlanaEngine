@@ -1,0 +1,43 @@
+{
+  "schema_version": 5,
+  "cancel_action": "showcase.quit",
+  "input_mode": "menu",
+  "screen": "film",
+  "entities": [
+    {
+      "name": "film",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "back",
+      "components": {
+        "ChildOf": {
+          "parent": "film"
+        },
+        "Node": {
+          "left": "36px",
+          "position_type": "Absolute",
+          "top": "1024px"
+        },
+        "Text": {
+          "key": "film.back",
+          "style": "bar_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiOpacity": {
+          "value": 0.5
+        }
+      }
+    }
+  ]
+}
