@@ -337,15 +337,23 @@ struct Renderer::ImplState {
         rhi::CommandList& PassCommand,
         const FrameState& F,
         const PbrPushConstants& Push,
+        const PrepassPipelineSet& PrepassPipelines,
         u32 FirstView
     );
-    void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void DrawPrepassHairStencil(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const PbrPushConstants& Push,
+        rhi::GraphicsPipelineHandle Pipeline
+    );
     void AddDepthPrepass(FrameState& F);
+    void AddNormalRoughnessPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
+    // Custom surfaces whose shader failed to compile are drawn with the default one.
+    void DrawPrepassFailedSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
-    [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     [[nodiscard]] bool WantsTracedShadows() const;
     [[nodiscard]] bool WantsTracedPanelShadows() const;
     [[nodiscard]] bool WantsRaysToHitCharacters() const;

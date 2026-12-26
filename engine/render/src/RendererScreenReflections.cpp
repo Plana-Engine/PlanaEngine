@@ -15,21 +15,6 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 
 }  // namespace
 
-PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.NeedsNormalRoughness()) {
-        return PrepassPipelineSet{
-            .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
-            .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
-            .HairStencil = Pipelines.PrepassNormalRoughnessHairStencilPipeline,
-        };
-    }
-    return PrepassPipelineSet{
-        .SingleSided = Pipelines.PrepassSingleSidedPipeline,
-        .DoubleSided = Pipelines.PrepassDoubleSidedPipeline,
-        .HairStencil = Pipelines.PrepassHairStencilPipeline,
-    };
-}
-
 bool Renderer::ImplState::EnsureScreenReflectionTargets(core::UVec2 ViewSize) {
     const u32 Divisor =
         ScreenReflectionTraceShapeFor(ActiveScene.PostProcess.ScreenReflections.Quality).ResolutionDivisor;

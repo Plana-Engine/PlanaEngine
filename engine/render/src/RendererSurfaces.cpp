@@ -180,7 +180,20 @@ void Renderer::ImplState::ReadShadowMaps(const FrameState& F, RenderGraph::PassB
     }
 }
 
-// A custom shader decides its own mask, normal and roughness, so the prepass has to run it too.
+void Renderer::ImplState::DrawPrepassFailedSurfaces(
+    rhi::CommandList& PassCommand,
+    const FrameState& F,
+    const PbrPushConstants& Push
+) {
+    BindMeshBuffers(PassCommand);
+    for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
+        if (ResolveCustomSurfacePipelines(Draw.CustomShaderPath) == nullptr) {
+            DrawExplicitInstance(PassCommand, F, DepthOnlyPrepassOf(Pipelines).For(Draw), Push, Draw.InstanceIndex);
+        }
+    }
+}
+
+// A custom shader decides its own mask, normal and roughness, so it leaves its depth together with them.
 void Renderer::ImplState::DrawPrepassCustomSurfaces(
     rhi::CommandList& PassCommand,
     const FrameState& F,
@@ -190,12 +203,10 @@ void Renderer::ImplState::DrawPrepassCustomSurfaces(
         return;
     }
     BindMeshBuffers(PassCommand);
-    const PrepassPipelineSet DefaultPipelines = SelectPrepassPipelines(F);
     for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
         const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
-        const rhi::GraphicsPipelineHandle Default =
-            Draw.DoubleSided ? DefaultPipelines.DoubleSided : DefaultPipelines.SingleSided;
-        const rhi::GraphicsPipelineHandle Pipeline = Custom != nullptr ? Custom->NormalRoughness.For(Draw) : Default;
+        const rhi::GraphicsPipelineHandle Pipeline =
+            Custom != nullptr ? Custom->NormalRoughness.For(Draw) : NormalRoughnessPrepassOf(Pipelines).For(Draw);
         DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
     }
 }

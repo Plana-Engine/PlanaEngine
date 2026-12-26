@@ -276,7 +276,11 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     }};
     for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
         Out.push_back(Graphics(Prepass.Name, Prepass.Slot, [Prepass](const Shaders& S) {
-            return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            rhi::GraphicsPipelineDescription Description =
+                PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            Description.DepthWriteEnable = false;
+            Description.DepthCompare = rhi::CompareOp::Equal;
+            return Description;
         }));
     }
     const auto GlassNormalRoughness = [](const Shaders& S, CullMode Cull, std::string_view Name) {

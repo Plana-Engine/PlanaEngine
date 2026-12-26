@@ -630,10 +630,4 @@ struct ActiveMorphRange {
     u32 Count = 0u;
 };
 
-struct PrepassPipelineSet {
-    rhi::GraphicsPipelineHandle SingleSided{};
-    rhi::GraphicsPipelineHandle DoubleSided{};
-    rhi::GraphicsPipelineHandle HairStencil{};
-};
-
 }  // namespace plana::render

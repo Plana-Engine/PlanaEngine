@@ -123,6 +123,26 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
         ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
 }
 
+struct PrepassPipelineSet {
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
+[[nodiscard]] inline PrepassPipelineSet DepthOnlyPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {.SingleSided = Pipelines.PrepassSingleSidedPipeline, .DoubleSided = Pipelines.PrepassDoubleSidedPipeline};
+}
+
+[[nodiscard]] inline PrepassPipelineSet NormalRoughnessPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {
+        .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
+        .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
+    };
+}
+
 struct CustomSurfacePassPipelines {
     rhi::ShaderHandle FragmentShader{};
     rhi::GraphicsPipelineHandle SingleSided{};
