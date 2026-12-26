@@ -162,7 +162,7 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,water.json,shore.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
@@ -275,8 +275,9 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
 endfunction()
 
 # Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json),
-# rivers (.water.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos (.mp4/.mov/.webm/.mkv; cooking them needs
-# ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the file's own path, game://<path in content/>.
+# rivers (.water.json), sea shores (.shore.json), sounds (.wav/.mp3/.flac, to Opus .paudio) and videos
+# (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/). The key is the
+# file's own path, game://<path in content/>.
 function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _sources_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
         "${CONTENT_DIR}/*.png"
@@ -301,8 +302,10 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
-    file(GLOB_RECURSE _rivers_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.water.json")
-    list(FILTER _rivers_rel EXCLUDE REGEX "^(local|cooked)/")
+    file(GLOB_RECURSE _waters_rel CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}"
+        "${CONTENT_DIR}/*.water.json"
+        "${CONTENT_DIR}/*.shore.json")
+    list(FILTER _waters_rel EXCLUDE REGEX "^(local|cooked)/")
     # plana_cook_asset looks whether a source has a <file>.cook.json, so a new one must configure again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
@@ -340,15 +343,15 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
             DEPENDS ${_reads}
         )
     endforeach()
-    # A river is simulated over a cooked model, and only its file says which.
-    set(_before_rivers ${_stamps})
-    foreach(_rel IN LISTS _rivers_rel)
+    # Rivers and shores are baked over a cooked model, and only their files say which.
+    set(_before_waters ${_stamps})
+    foreach(_rel IN LISTS _waters_rel)
         plana_cook_asset(_stamps
             SOURCE "${CONTENT_DIR}/${_rel}"
             KEY "game://${_rel}"
             COOKED_DIR "${_cooked_dir}"
             STAMP_DIR "${_stamp_dir}"
-            DEPENDS ${_before_rivers}
+            DEPENDS ${_before_waters}
         )
     endforeach()
     # A stamp without a source is from a removed or renamed one. Its assets are still in the manifest, which does not say

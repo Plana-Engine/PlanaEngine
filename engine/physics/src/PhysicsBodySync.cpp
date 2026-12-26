@@ -952,8 +952,8 @@ void ApplyBuoyancy(
     constexpr f32 AngularDrag = 0.5f;
     constexpr f32 WaveDampingPerSec = 1.0f;
     JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
-    // A body at rest stays asleep, or everything that floats would be simulated for ever.
-    if (!Lock.Succeeded() || !Lock.GetBody().IsDynamic() || !Lock.GetBody().IsActive()) {
+    // On level water a body at rest stays asleep, or everything that floats would be simulated for ever.
+    if (!Lock.Succeeded() || !Lock.GetBody().IsDynamic() || !(Lock.GetBody().IsActive() || Water.WaterHasWaves)) {
         return;
     }
     JPH::Body& Body = Lock.GetBody();
@@ -962,7 +962,7 @@ void ApplyBuoyancy(
     JPH::Vec3 CenterOfBuoyancy = JPH::Vec3::sZero();
     Body.GetSubmergedVolume(
         ToJoltRVec3(Water.WaterSurface),
-        JPH::Vec3::sAxisY(),
+        ToJoltVec3(Water.WaterNormal),
         VolumeCubicM,
         SubmergedCubicM,
         CenterOfBuoyancy
@@ -970,13 +970,16 @@ void ApplyBuoyancy(
     if (SubmergedCubicM <= 0.0f) {
         return;
     }
+    if (!Body.IsActive()) {
+        Sim.JoltSystem.GetBodyInterfaceNoLock().ActivateBody(BodyId);
+    }
     const f32 InverseMass = Body.GetMotionProperties()->GetInverseMass();
     const f32 DensityKgPerCubicM = FixedDensityKgPerCubicM.value_or(1.0f / (InverseMass * VolumeCubicM));
     const f32 WaterToBodyDensity = WaterDensityKgPerCubicM / DensityKgPerCubicM;
     const f32 SubmergedFraction = SubmergedCubicM / VolumeCubicM;
     const JPH::Vec3 WaterVelocity = ToJoltVec3(Water.WaterVelocityMps);
     // On its way up a body can hang almost still for a moment, which Jolt takes for rest.
-    if (WaterToBodyDensity > 1.0f && SubmergedFraction > 0.99f) {
+    if (Water.WaterHasWaves || (WaterToBodyDensity > 1.0f && SubmergedFraction > 0.99f)) {
         Body.ResetSleepTimer();
     }
     // Jolt drags the whole body however little of it is in the water, so the drag is scaled to the part that is.

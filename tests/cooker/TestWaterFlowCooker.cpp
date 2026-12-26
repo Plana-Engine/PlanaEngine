@@ -4,18 +4,22 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestTerrainModel.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/cooker/CookerApp.h"
@@ -28,6 +32,9 @@
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
 #include "plana/world/Components.h"
@@ -89,32 +96,6 @@ asset::WaterFlowSample SampleWet(const asset::WaterFlowMap& Map, const core::Vec
     return Sample.value_or(asset::WaterFlowSample{});
 }
 
-void WriteFile(const std::filesystem::path& Path, std::string_view Bytes) {
-    std::ofstream Output(Path, std::ios::binary | std::ios::trunc);
-    Output.write(Bytes.data(), static_cast<std::streamsize>(Bytes.size()));
-    REQUIRE(Output.good());
-}
-
-void WriteChannelModel(const std::filesystem::path& Directory) {
-    const std::vector<core::Vec3> Corners = MakeChannel();
-    const usize SizeBytes = Corners.size() * sizeof(core::Vec3);
-    WriteFile(Directory / "channel.bin", {reinterpret_cast<const char*>(Corners.data()), SizeBytes});
-    WriteFile(
-        Directory / "channel.gltf",
-        std::format(
-            R"({{"asset": {{"version": "2.0"}}, "scene": 0, "scenes": [{{"nodes": [0]}}], "nodes": [{{"mesh": 0}}],
-            "meshes": [{{"primitives": [{{"attributes": {{"POSITION": 0}}}}]}}],
-            "accessors": [{{"bufferView": 0, "componentType": 5126, "count": {}, "type": "VEC3",
-                            "min": [0, 0, 0], "max": [4, 3, 10]}}],
-            "bufferViews": [{{"buffer": 0, "byteLength": {}}}],
-            "buffers": [{{"uri": "channel.bin", "byteLength": {}}}]}})",
-            Corners.size(),
-            SizeBytes,
-            SizeBytes
-        )
-    );
-}
-
 // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
 constexpr std::string_view ChannelWater = R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
     "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})";
@@ -128,8 +109,8 @@ i32 RunCooker(const std::filesystem::path& Input, const std::filesystem::path& O
 
 void CookChannel(const std::filesystem::path& Game) {
     const std::filesystem::path Cooked = Game / "cooked";
-    WriteChannelModel(Game);
-    WriteFile(Game / "channel.water.json", ChannelWater);
+    plana::test::WriteTerrainModel(Game, "channel", MakeChannel());
+    plana::test::WriteBytes(Game / "channel.water.json", ChannelWater);
     REQUIRE(RunCooker(Game / "channel.gltf", Cooked, "game://models/channel") == 0);
     REQUIRE(RunCooker(Game / "channel.water.json", Cooked, "game://water/channel") == 0);
 }
@@ -225,10 +206,10 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     const test::ScopedTemporaryDirectory Temporary("plana_water_flow");
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     const std::filesystem::path Water = Temporary.Path / "channel.water.json";
-    WriteFile(Water, ChannelWater);
+    plana::test::WriteBytes(Water, ChannelWater);
 
     CHECK(RunCooker(Water, Cooked, "game://water/channel") == 1);  // the terrain is not cooked yet
-    WriteChannelModel(Temporary.Path);
+    plana::test::WriteTerrainModel(Temporary.Path, "channel", MakeChannel());
     REQUIRE(RunCooker(Temporary.Path / "channel.gltf", Cooked, "game://models/channel") == 0);
 
     const cooker::WaterFlowCookOptions Options{.LogicalKey = "game://water/channel"};
@@ -284,6 +265,82 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     CHECK_FALSE(WithoutSurface->SkippedUpToDate);
 }
 
+TEST_CASE("The banks of a river are wet a little above the water and less the farther they are", "[water]") {
+    asset::WaterFlowMap Map{.Header = {.CellCountX = 5, .CellCountZ = 3, .CellSizeM = 2.0f, .MinXM = -4.0f}};
+    Map.Cells.assign(15, asset::WaterFlowCell{.SurfaceHeightM = 9.0f});
+    CHECK_FALSE(asset::FindRiverBanks(Map));
+    Map.Cells[6] = {.SurfaceHeightM = 1.0f, .DepthM = 1.0f};
+    Map.Cells[8] = {.SurfaceHeightM = 3.0f, .DepthM = 0.5f};
+    const std::optional<asset::RiverBanks> Banks = asset::FindRiverBanks(Map);
+    if (!Banks) {
+        FAIL("a map with water has no banks");
+        return;
+    }
+    CHECK(Banks->MinM == core::Vec3{-4.0f, 0.0f, 0.0f});
+    CHECK(Banks->MaxM.x == 6.0f);
+    CHECK(Banks->MaxM.y > 3.0f);
+    const auto HeightM = [&](usize Cell) {
+        return (0.5f + (0.5f * Banks->WetHeights[Cell])) * Banks->MaxM.y;
+    };
+    CHECK(HeightM(6) == Catch::Approx(1.0f));
+    CHECK(HeightM(8) == Catch::Approx(3.0f));
+    CHECK(HeightM(7) == Catch::Approx(2.5f));
+    // From the higher water, around the lower.
+    CHECK(HeightM(5) == Catch::Approx(3.0f - (0.5f * (1.0f + (2.0f * std::sqrt(2.0f))))));
+    CHECK(HeightM(4) == Catch::Approx(3.0f - (0.5f * std::sqrt(2.0f))));
+    CHECK(HeightM(10) == Catch::Approx(3.0f - (0.5f * (2.0f + std::sqrt(2.0f)))));
+}
+
+TEST_CASE("What stands in a river is dark up to the water", "[cooker][water][render][shader]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Game("plana_river_banks");
+    CookChannel(Game.Path);
+    // Smooth surfaces soak up no water.
+    plana::test::WriteBytes(Game.Path / "rough.material.json", R"({"schema_version": 1, "roughness": 0.9})");
+    REQUIRE(RunCooker(Game.Path / "rough.material.json", Game.Path / "cooked", "game://materials/rough") == 0);
+    runtime::RuntimeConfig Config =
+        test::MakeGpuSceneConfig("plana-river-banks", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = Game.Path.string();
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the river bank test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Camera.IsValid());
+    World.Set(Camera, world::TransformComponent{.Position = {-2.0, 50.55, -5.5}});
+    auto Projection = World.Get<world::ProjectionComponent>(Camera);
+    Projection.FovYDeg = core::Degrees{40.0f};
+    World.AddOrReplace<world::ProjectionComponent>(Camera, Projection);
+    const world::EntityId Box = World.Spawn("Box");
+    World.AddOrReplace<world::TransformComponent>(Box, world::TransformComponent{.Position = {-2.0, 50.5, -8.0}});
+    World.AddOrReplace<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
+    World.AddOrReplace<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+        core::MaterialPath{"game://materials/rough"};
+    const world::EntityId River = World.Spawn("River");
+    World.AddOrReplace<world::TransformComponent>(River, world::TransformComponent{.Position = {0.0, 50.0, 0.0}});
+    World.AddOrReplace<water::RiverComponent>(River);
+
+    const auto LookAtBox = [&] {
+        REQUIRE(Engine.StepFrames(3) == 3);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        const auto GreenAt = [&Image](u32 Row) {
+            return i32{Image.Pixels[((static_cast<usize>(Row) * Image.Width) + (Image.Width / 2u)) * 4u + 1u]};
+        };
+        // The front of the box 0.2 m and 0.9 m above its foot.
+        return std::pair{GreenAt(Image.Height * 74u / 100u), GreenAt(Image.Height * 26u / 100u)};
+    };
+    const auto [DryFoot, DryTop] = LookAtBox();
+    World.AddOrReplace<water::RiverComponent>(River).Flow = core::WaterFlowPath("game://water/channel");
+    const auto [WetFoot, WetTop] = LookAtBox();
+    CAPTURE(DryFoot, DryTop, WetFoot, WetTop);
+    CHECK(WetFoot < DryFoot - 15);
+    CHECK(std::abs(WetTop - DryTop) <= 2);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
 TEST_CASE("A river carries a floating body down the channel it was baked in", "[cooker][water][physics][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     const test::ScopedTemporaryDirectory Game("plana_water_drift");
@@ -337,7 +394,7 @@ TEST_CASE(
     const test::ScopedTemporaryDirectory Game("plana_water_replay");
     CookChannel(Game.Path);
     std::filesystem::create_directories(Game.Path / "scenes");
-    WriteFile(Game.Path / "scenes/drift.scene.json", DriftScene);
+    plana::test::WriteBytes(Game.Path / "scenes/drift.scene.json", DriftScene);
 
     constexpr u32 TicksPerPart = 60;
     constexpr usize Parts = 12;
