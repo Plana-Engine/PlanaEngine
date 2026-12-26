@@ -2,14 +2,15 @@
 
 A trace (<id>.trace.json, written by tests/games/third_person_sample/TestMotionQuality.cpp) holds every bone of every
 tick. The human side is every whole motion capture take of the standard mannequin (scripts/content/mpfb2_human_clips/
-MM_*.json.gz), whether or not a graph plays it. Both become the same features: limb directions as the pelvis sees them,
-how fast those change, hips height, and how fast the body travels and turns. A tick's human distance is how far its
-features are from the closest moment of any take, in units of what separates people: 1.0 is the distance that 95 % of
-motion capture frames stay under when compared with the other takes only. A pose no person takes, a pop between two
-clips and legs that do not fit the travel speed all raise it. It says nothing about style or response: people judge
-those by watching.
+MM_*.json.gz), whether or not a graph plays it; generated clips have another prefix (SYN_), so they never count as a
+person. Both become the same features: limb directions as the pelvis sees them, how fast those change, hips height, and
+how fast the body travels and turns. A tick's human distance is how far its features are from the closest moment of any
+take, in units of what separates people: 1.0 is the distance that 95 % of motion capture frames stay under when compared
+with the other takes only. A pose no person takes, a pop between two clips and legs that do not fit the travel speed all
+raise it. It says nothing about style or response: people judge those by watching.
 """
 
+import functools
 import gzip
 import hashlib
 import json
@@ -66,20 +67,20 @@ def _camel(name):
     return name[0].lower() + name[1:]
 
 
-def clip_bones(clip, mannequin):
-    """Returns {bone: [frames, 3] metres} of a clip file posed on the mannequin."""
-    frames = clip["frames"]
-    retargeter = _retargeter()
+def clip_bones(clip):
+    """Returns {bone: [frames, 3] metres} of a clip file posed on the body."""
+    frames, body = clip["frames"], mannequin()
+    retargeting = retargeter()
     hips = np.array([frame["hips"] for frame in frames])
-    hips *= mannequin.pelvis_height_m / retargeter.STANDING_HIPS_NORMALIZED
-    parent_of = retargeter.HUMANOID_PARENT
+    hips *= body.pelvis_height_m / retargeting.STANDING_HIPS_NORMALIZED
+    parent_of = retargeting.HUMANOID_PARENT
     world = {}
     for bone, parent in parent_of.items():
         local = np.array([frame["rotations"][bone] for frame in frames], dtype=np.float64)
         world[bone] = local if parent is None else _multiply(world[parent], local)
-    bones = {"Hips": hips, "Spine": hips + _rotate(world["hips"], mannequin.pelvis_to_spine)}
+    bones = {"Hips": hips, "Spine": hips + _rotate(world["hips"], body.pelvis_to_spine)}
     for child, parent in (("chest", "spine"), ("upperChest", "chest"), ("neck", "upperChest"), ("head", "neck")):
-        offset = mannequin.segment_offset[(parent, child)]
+        offset = body.segment_offset[(parent, child)]
         bones[child[0].upper() + child[1:]] = bones[parent[0].upper() + parent[1:]] + _rotate(world[parent], offset)
     for side, sign in (("Left", 1.0), ("Right", -1.0)):
         lower = side.lower()
@@ -87,29 +88,36 @@ def clip_bones(clip, mannequin):
         bones[f"{side}Shoulder"] = shoulder
         bones[f"{side}UpperArm"] = shoulder + _rotate(world[f"{lower}Shoulder"], [0.14 * sign, 0.0, 0.0])
         for start, end, length in (("UpperArm", "LowerArm", 0.27), ("LowerArm", "Hand", 0.25)):
-            direction = mannequin.segment_direction[(lower + start, lower + end)]
+            direction = body.segment_direction[(lower + start, lower + end)]
             bones[side + end] = bones[side + start] + length * _rotate(world[lower + start], direction)
-        bones[f"{side}UpperLeg"] = hips + _rotate(world["hips"], mannequin.hip_offset[lower])
-        upper, shin = mannequin.leg_lengths[lower]
+        bones[f"{side}UpperLeg"] = hips + _rotate(world["hips"], body.hip_offset[lower])
+        upper, shin = body.leg_lengths[lower]
         for start, end, length in (
             ("UpperLeg", "LowerLeg", upper),
             ("LowerLeg", "Foot", shin),
-            ("Foot", "Toes", mannequin.foot_length[lower]),
+            ("Foot", "Toes", body.foot_length[lower]),
         ):
-            direction = mannequin.segment_direction[(lower + start, lower + end)]
+            direction = body.segment_direction[(lower + start, lower + end)]
             if start == "Foot":
-                direction = retargeter.q_rotate(mannequin.foot_correction[lower], direction)
+                direction = retargeting.q_rotate(body.foot_correction[lower], direction)
             bones[side + end] = bones[side + start] + length * _rotate(world[lower + start], direction)
     return bones
 
 
-def _retargeter():
+def retargeter():
     sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
     try:
         import retarget_humanoid_clips
     finally:
         sys.path.pop(0)
     return retarget_humanoid_clips
+
+
+@functools.lru_cache(maxsize=1)
+def mannequin():
+    """The standard mannequin's proportions."""
+    retargeting = retargeter()
+    return retargeting.Mannequin(retargeting.pathlib.Path(MANNEQUIN_GLB))
 
 
 def _derivative(values, hz):
@@ -212,6 +220,15 @@ class HumanReference:
             distances.append(nearest(sample, self.rows[~own])[0])
         return float(np.quantile(np.concatenate(distances), HUMAN_SHARE))
 
+    def add_clip(self, name, bones, hz):
+        """Counts a clip that was vetted against people as human too, without changing what 1.0 means."""
+        self.names.append(name)
+        self.performances.append(name)
+        self.bones.append(bones)
+        self.hz.append(hz)
+        self.rows = np.concatenate([self.rows, features(bones, hz) * self.scale])
+        self.first_row.append(len(self.rows))
+
     def distance(self, bones, hz):
         """Returns (human distance per frame, closest row per frame, {group: its share of the squared distance})."""
         queries = features(bones, hz) * self.scale
@@ -257,13 +274,11 @@ def load_takes(directory=CLIP_DIRECTORY):
                 )
                 for index, name in enumerate(names)
             ]
-    retargeter = _retargeter()
-    mannequin = retargeter.Mannequin(retargeter.pathlib.Path(MANNEQUIN_GLB))
     takes = []
     for path in paths:
         with gzip.open(path, "rt", encoding="utf-8") as handle:
             clip = json.load(handle)
-        takes.append((clip["name"], clip["source"], clip_bones(clip, mannequin), float(clip["fps"])))
+        takes.append((clip["name"], clip["source"], clip_bones(clip), float(clip["fps"])))
     os.makedirs(CACHE_DIRECTORY, exist_ok=True)
     arrays = {f"take{index}": np.stack(list(bones.values()), 1) for index, (_, _, bones, _) in enumerate(takes)}
     np.savez(

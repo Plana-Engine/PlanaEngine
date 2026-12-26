@@ -37,6 +37,7 @@ struct CharacterControllerComponent {
     f32 CrouchSpeedMps = 1.6f;
 
     f32 GroundAccelerationMps2 = 34.0f;
+    f32 GroundFullSpeedSec = 0.0f;
     f32 GroundDecelerationMps2 = 28.0f;
     f32 AirControlAccelerationMps2 = 10.0f;
     f32 GroundTurnFrictionPerSec = 0.0f;

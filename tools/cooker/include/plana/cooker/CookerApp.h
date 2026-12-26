@@ -25,6 +25,7 @@ struct CookerCliOptions {
     bool CompressTextures = false;
     bool PrintJson = false;
     bool ListTextures = false;
+    bool ListLevelFiles = false;
     bool ShowHelp = false;
 };
 

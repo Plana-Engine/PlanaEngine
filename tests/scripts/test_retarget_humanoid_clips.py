@@ -162,6 +162,24 @@ class RetargetTest(unittest.TestCase):
                 self.assertAlmostEqual(back, 15.0, delta=5.0)
             self.assertAlmostEqual(backs[0], backs[1], delta=2.0)
 
+    def test_soles_stand_level_on_the_ground(self) -> None:
+        motion = retarget.HumanoidMotion()
+        motion.fps = 30.0
+        toes_up = retarget.q_axis_angle([1.0, 0.0, 0.0], -0.2)
+        for frame in range(60):
+            pose = {bone: retarget.q_identity() for bone in retarget.HUMANOID_ORDER}
+            for bone in ("leftFoot", "leftToes", "rightFoot", "rightToes"):
+                pose[bone] = list(toes_up)
+            if frame >= 30:
+                pose["leftUpperLeg"] = retarget.q_axis_angle([1.0, 0.0, 0.0], -0.05 * min(frame - 30, 10))
+            motion.deltas.append(pose)
+            motion.hips.append([0.0, self.mannequin.pelvis_height_m + 0.08, 0.0])
+        retarget.stand_on_ground(motion, self.mannequin)
+        for hips, deltas in zip(motion.hips, motion.deltas, strict=True):
+            ankle, foot = retarget.posed_foot(hips, deltas, self.mannequin, "right")
+            self.assertAlmostEqual(ankle[1], self.mannequin.ankle_height_m, delta=0.005)
+            self.assertAlmostEqual(ankle[1] + foot[1], self.mannequin.ball_height_m["right"], delta=0.005)
+
     def test_mirror(self) -> None:
         take = retarget.read_glb_take(MANNEQUIN_GLB, "GetUpFront", 20.0)
         motion = retarget.retarget(take, self.mannequin)
@@ -300,6 +318,24 @@ class RetargetTest(unittest.TestCase):
         for bone in ("hips", "leftUpperLeg", "rightLowerLeg", "leftFoot"):
             for a, b in zip(plain.deltas[30][bone], matched.deltas[30][bone], strict=True):
                 self.assertAlmostEqual(a, b, places=6)
+
+    def test_straight_neck_keeps_a_level_head_level(self) -> None:
+        skeleton = [(name, parent, (0.0, 12.0, 0.0) if name == "Head" else offset) for name, parent, offset in SKELETON]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "walk.bvh"
+            write_bvh(path, skeleton)
+            take = retarget.read_bvh(path, 60.0)
+
+        def looks_up_deg(*, straight_neck: bool) -> float:
+            motion = retarget.retarget(take, self.mannequin, straight_neck=straight_neck)
+            return math.degrees(math.asin(retarget.q_rotate(motion.deltas[0]["head"], [0.0, 0.0, 1.0])[1]))
+
+        self.assertGreater(looks_up_deg(straight_neck=False), 10.0)
+        self.assertAlmostEqual(looks_up_deg(straight_neck=True), 0.0, places=3)
+
+        bent, straight = (retarget.retarget(take, self.mannequin, straight_neck=flag) for flag in (False, True))
+        self.assertGreater(retarget.neck_bent_back_deg(bent), retarget.MAX_NECK_BENT_BACK_DEG)
+        self.assertLess(retarget.neck_bent_back_deg(straight), retarget.MAX_NECK_BENT_BACK_DEG)
 
     def test_smooth_arms_and_head_calms_a_flicker_and_keeps_the_swing(self) -> None:
         motion = retarget.HumanoidMotion()
