@@ -11,6 +11,7 @@
 #include "plana/render_extract/PostProcessVolume.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
+#include "plana/water/WaterComponents.h"
 #include "plana/water/WaterContactComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -61,6 +62,10 @@ using RenderExtractWorld = world::SystemWorld<
         world::GraphicsSettingsResource,
         world::DebugDrawParams,
         particles::ParticleInstances,
+        water::SeaComponent,
+        water::SeaRuntimeComponent,
+        water::SeaShoreRuntimeComponent,
+        water::RiverRuntimeComponent,
         water::WaterContacts>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, core::JobSystem, RenderExtractor>>;
 
