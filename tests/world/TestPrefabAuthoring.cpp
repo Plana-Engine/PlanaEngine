@@ -4,6 +4,7 @@
 #include <string>
 
 #include "plana/core/Json.h"
+#include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -79,7 +80,7 @@ TEST_CASE("Pasting takes a copy whose UUIDs are in upper case, links included", 
     const std::string RootUuid = Scene.Target.GetUuid(Scene.Root).ToString();
     std::string Upper = RootUuid;
     for (char& Letter : Upper) {
-        Letter = static_cast<char>(std::toupper(static_cast<unsigned char>(Letter)));
+        Letter = static_cast<char>(std::toupper(static_cast<plana::u8>(Letter)));
     }
     REQUIRE(Upper != RootUuid);
     const plana::core::Json Copied{
