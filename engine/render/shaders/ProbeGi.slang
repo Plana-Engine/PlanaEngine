@@ -130,6 +130,44 @@ bool IsInGiVolume(GpuGiVolume Volume, float3 LookupP) {
     return all(Local >= 0.0) && all(Local <= float3(Volume.CountsAndFirst.xyz));
 }
 
+// How surely nothing stands between a probe and a point (Chebyshev's inequality on the distances the probe has seen).
+float GiProbeSeesPoint(GpuSceneGlobals Globals, GpuGiVolume Volume, uint Probe, float3 ProbePosition, float3 P) {
+    const float3 FromProbe = P - ProbePosition;
+    const float Distance = length(FromProbe);
+    const float2 Moments = SampleGiProbeDistance(Globals, Volume, Probe, FromProbe / max(Distance, 1e-4));
+    if (Distance <= Moments.x) {
+        return 1.0;
+    }
+    const float Variance = abs(Moments.y - Moments.x * Moments.x);
+    const float Excess = Distance - Moments.x;
+    const float Chebyshev = Variance / (Variance + Excess * Excess);
+    return max(Chebyshev * Chebyshev * Chebyshev, 0.05);
+}
+
+// Small weights shrink further, so that a hidden probe counts only where no other is left.
+float GiCrushSmallWeight(float Weight) {
+    const float CrushThreshold = 0.2;
+    const float Limited = max(Weight, 1e-6);
+    return Limited < CrushThreshold ? Limited * Limited * Limited / (CrushThreshold * CrushThreshold) : Limited;
+}
+
+// The eight probes around a point.
+struct GiCell {
+    uint3 Base;
+    float3 Alpha;
+};
+
+GiCell FindGiCell(GpuGiVolume Volume, float3 P) {
+    const int3 Counts = int3(Volume.CountsAndFirst.xyz);
+    const float3 GridPosition =
+        clamp((P - Volume.Origin.xyz) / Volume.Spacing.xyz, float3(0.0, 0.0, 0.0), float3(Counts - 1));
+    const int3 Base = min(int3(floor(GridPosition)), Counts - 2);
+    GiCell Cell;
+    Cell.Base = uint3(Base);
+    Cell.Alpha = GridPosition - float3(Base);
+    return Cell;
+}
+
 static const float3 GiLuminanceWeights = float3(0.2126, 0.7152, 0.0722);
 
 // What the probes know about a surface: the light that falls on it, and how bright it is around the direction that the
@@ -142,47 +180,28 @@ struct GiLight {
 
 bool SampleGiVolumeLight(GpuSceneGlobals Globals, GpuGiVolume Volume, float3 P, float3 BiasedP, float3 N,
                          float3 Reflected, inout GiLight Light) {
-    int3 Counts = int3(Volume.CountsAndFirst.xyz);
-    float3 GridPosition = clamp((BiasedP - Volume.Origin.xyz) / Volume.Spacing.xyz, float3(0.0, 0.0, 0.0),
-                                float3(Counts - 1));
-    int3 Base = min(int3(floor(GridPosition)), Counts - 2);
-    float3 Alpha = GridPosition - float3(Base);
+    const GiCell Cell = FindGiCell(Volume, BiasedP);
     float3 Sum = float3(0.0, 0.0, 0.0);
     float3 ReflectedSum = float3(0.0, 0.0, 0.0);
     float WeightSum = 0.0;
     const float2 IrradianceUv = GiOctahedralUv(N);
     const float2 ReflectedUv = GiOctahedralUv(Reflected);
     for (uint Corner = 0u; Corner < 8u; ++Corner) {
-        int3 Offset = int3(int(Corner & 1u), int((Corner >> 1u) & 1u), int((Corner >> 2u) & 1u));
-        uint3 Grid = uint3(Base + Offset);
+        const uint3 Offset = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
+        const uint3 Grid = Cell.Base + Offset;
         uint Probe = GiProbeIndex(Volume, Grid);
         float4 State = LoadGiProbeState(Globals, Probe);
         if (State.w < 0.5) {
             continue;
         }
         float3 ProbePosition = GiProbePosition(Volume, Grid, State);
-        float3 Trilinear = lerp(1.0 - Alpha, Alpha, float3(Offset));
+        float3 Trilinear = lerp(1.0 - Cell.Alpha, Cell.Alpha, float3(Offset));
         float Weight = Trilinear.x * Trilinear.y * Trilinear.z;
 
         float3 ToProbe = normalize(ProbePosition - P);
         float Facing = (dot(ToProbe, N) + 1.0) * 0.5;
-        float Visibility = Facing * Facing + 0.2;
-
-        float3 FromProbe = BiasedP - ProbePosition;
-        float Distance = length(FromProbe);
-        float2 Moments = SampleGiProbeDistance(Globals, Volume, Probe, FromProbe / max(Distance, 1e-4));
-        if (Distance > Moments.x) {
-            float Variance = abs(Moments.y - Moments.x * Moments.x);
-            float Excess = Distance - Moments.x;
-            float Chebyshev = Variance / (Variance + Excess * Excess);
-            Visibility *= max(Chebyshev * Chebyshev * Chebyshev, 0.05);
-        }
-        Visibility = max(Visibility, 1e-6);
-        const float CrushThreshold = 0.2;
-        if (Visibility < CrushThreshold) {
-            Visibility *= Visibility * Visibility / (CrushThreshold * CrushThreshold);
-        }
-        Weight *= Visibility;
+        const float Visibility = Facing * Facing + 0.2;
+        Weight *= GiCrushSmallWeight(Visibility * GiProbeSeesPoint(Globals, Volume, Probe, ProbePosition, BiasedP));
         Sum += SampleGiProbeIrradiance(Globals, Volume, Probe, IrradianceUv) * Weight;
         ReflectedSum += SampleGiProbeIrradiance(Globals, Volume, Probe, ReflectedUv) * Weight;
         WeightSum += Weight;
@@ -220,6 +239,72 @@ float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, 
                          float3 IrradianceOutsideVolumes) {
     const GiLight Light = SampleGiLight(Globals, P, N, N, V, SeenDistance);
     return Light.InVolume ? Light.Irradiance : IrradianceOutsideVolumes;
+}
+
+// The light that reaches a point in the air from all around, on average. The alpha is how surely the probes see the
+// point; the color is already multiplied by it.
+float4 SampleGiVolumeInAir(GpuSceneGlobals Globals, GpuGiVolume Volume, float3 P) {
+    const GiCell Cell = FindGiCell(Volume, P);
+    const float2 FromAbove = GiOctahedralUv(float3(0.0, 1.0, 0.0));
+    const float2 FromBelow = GiOctahedralUv(float3(0.0, -1.0, 0.0));
+    float4 Sum = float4(0.0, 0.0, 0.0, 0.0);
+    for (uint Corner = 0u; Corner < 8u; ++Corner) {
+        const uint3 Offset = uint3(Corner & 1u, (Corner >> 1u) & 1u, (Corner >> 2u) & 1u);
+        const uint3 Grid = Cell.Base + Offset;
+        const uint Probe = GiProbeIndex(Volume, Grid);
+        const float4 State = LoadGiProbeState(Globals, Probe);
+        const float3 Trilinear = lerp(1.0 - Cell.Alpha, Cell.Alpha, float3(Offset));
+        const float Share = Trilinear.x * Trilinear.y * Trilinear.z;
+        if (State.w < 0.5 || Share <= 0.0) {
+            continue;
+        }
+        const float Weight = Share * GiCrushSmallWeight(GiProbeSeesPoint(
+                                         Globals, Volume, Probe, GiProbePosition(Volume, Grid, State), P));
+        const float3 Light = 0.5 * (SampleGiProbeIrradiance(Globals, Volume, Probe, FromAbove) +
+                                    SampleGiProbeIrradiance(Globals, Volume, Probe, FromBelow));
+        Sum += float4(Light, 1.0) * Weight;
+    }
+    return Sum;
+}
+
+// What the probes know about the light that reaches a point in the air from all around.
+struct GiLightInAir {
+    float3 Light;
+    float OutsideShare; // of the light outside all volumes, which the caller knows
+};
+
+// Inside a volume only its probes tell the light of the air, as for a surface. Air has no wall that hides where a
+// volume ends, so its light fades out over one more cell, as far as the outer probes see.
+GiLightInAir SampleGiLightInAir(GpuSceneGlobals Globals, float3 P) {
+    GiLightInAir Air;
+    Air.Light = float3(0.0, 0.0, 0.0);
+    Air.OutsideShare = 1.0;
+    bool InVolume = false;
+    for (uint VolumeIndex = 0u; VolumeIndex < Globals.GiVolumeCount; ++VolumeIndex) {
+        const GpuGiVolume Volume = LoadGiVolume(Globals, VolumeIndex);
+        const float3 Local = (P - Volume.Origin.xyz) / Volume.Spacing.xyz + 0.5;
+        const float3 Beyond = max(-Local, Local - float3(Volume.CountsAndFirst.xyz));
+        const float CellsOutside = max(max(Beyond.x, Beyond.y), Beyond.z);
+        if (CellsOutside >= 1.0) {
+            continue;
+        }
+        const float4 Seen = SampleGiVolumeInAir(Globals, Volume, P);
+        if (CellsOutside > 0.0) {
+            const float Fade = Air.OutsideShare * (1.0 - CellsOutside);
+            Air.Light += Seen.rgb * Fade;
+            Air.OutsideShare -= Seen.a * Fade;
+            continue;
+        }
+        InVolume = true;
+        if (Seen.a > 0.0) {
+            Air.Light += Seen.rgb * (Air.OutsideShare / Seen.a);
+            break;
+        }
+    }
+    if (InVolume) {
+        Air.OutsideShare = 0.0;
+    }
+    return Air;
 }
 
 static const float GiMissDistance = 1.0e4;
