@@ -1,7 +1,12 @@
 #include <algorithm>
+#include <format>
+#include <string_view>
+#include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/UnknownName.h"
 #include "plana/gameplay/Interaction.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -313,6 +318,34 @@ const InteractionSlotItem* FindInteractionSlot(
         }
     }
     return nullptr;
+}
+
+core::Result<void> CheckInteractionActions(
+    const InteractableComponent& Interactable,
+    const platform::InputBindingsParams& Bindings
+) {
+    for (const InteractionActionItem& Entry : Interactable.Actions) {
+        core::Result<void> Checked;
+        if (!Entry.Slot.IsEmpty() && FindInteractionSlot(Interactable, Entry.Slot) == nullptr) {
+            std::vector<std::string_view> Slots;
+            Slots.reserve(Interactable.Slots.size());
+            for (const InteractionSlotItem& Slot : Interactable.Slots) {
+                Slots.push_back(Slot.Slot.GetText());
+            }
+            Checked =
+                core::Fail(core::ErrorCode::NotFound, core::DescribeUnknownName("slot", Entry.Slot.GetText(), Slots));
+        } else if (!Entry.InputAction.IsEmpty()) {
+            Checked = Bindings.CheckActionName(Entry.InputAction);
+        }
+        if (!Checked) {
+            return core::Fail(
+                std::move(Checked).error().WithContext(
+                    std::format("'Interactable' action '{}'", Entry.Action.GetText())
+                )
+            );
+        }
+    }
+    return {};
 }
 
 const InteractionSlotStateItem* FindInteractionSlotState(
