@@ -62,6 +62,10 @@ void FollowEntity(
     Run.Followed = World.MakeRef(Followed);
 }
 
+[[nodiscard]] bool KeepsLook(const CameraRigWorld& World, const AimByCamera& Aims, world::EntityId Camera) {
+    return World.GetResource<world::FixedTime>().HasTimeMoved() || Aims.contains(Camera);
+}
+
 template <typename RigComponent>
 [[nodiscard]] RigLook StepLook(
     const CameraRigWorld& World,
@@ -113,7 +117,7 @@ void StepThirdPersonCamera(
         Run.OrbitPitchDeg = Rig.StartPitchDeg;
         Run.CurrentArmLengthM = Rig.ArmLengthM;
         Run.ShoulderFraction = 1.0f;
-        Run.HasStarted = true;
+        Run.HasStarted = KeepsLook(World, Aims, Camera);
     }
     const RigLook Look =
         StepLook(World, Aims, Camera, Rig, Followed, {.YawDeg = Run.OrbitYawDeg, .PitchDeg = Run.OrbitPitchDeg});
@@ -164,7 +168,7 @@ void StepFirstPersonCamera(
     if (!Run.HasStarted) {
         Run.YawDeg = Rig.StartYawDeg;
         Run.PitchDeg = Rig.StartPitchDeg;
-        Run.HasStarted = true;
+        Run.HasStarted = KeepsLook(World, Aims, Camera);
     }
     const RigLook Look = StepLook(World, Aims, Camera, Rig, Followed, {.YawDeg = Run.YawDeg, .PitchDeg = Run.PitchDeg});
     Run.YawDeg = Look.YawDeg;

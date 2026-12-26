@@ -317,20 +317,21 @@ TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[ag
     CHECK(UndoSummary() == "1 spawned entities removed");
     const core::Json Tuning{{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
     Yard.Run("tuning_patch", Tuning, Yard.Person);
-    CHECK(UndoSummary() == "tuning 'spring_bone' restored");
+    CHECK(UndoSummary() == "tuning 'spring_bone.reference_rate_hz' restored");
 
     // One step of several kinds lists them all.
     Yard.Undo.BeginGroup(Yard.Person);
     Yard.Run("tuning_patch", Tuning, Yard.Person);
     Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
     Yard.Undo.EndGroup(Yard.Person);
-    CHECK(UndoSummary() == "1 entities put back; tuning 'spring_bone' restored; 1 prefab files restored");
+    CHECK(
+        UndoSummary() == "1 entities put back; tuning 'spring_bone.reference_rate_hz' restored; 1 prefab files restored"
+    );
 }
 
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
-    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(LampUuid));
-    Yard.Undo.BeginGroup(Yard.Person, {Lamp});
+    Yard.Undo.BeginGroup(Yard.Person, {std::string(LampUuid), "spring_bone"});
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
 
@@ -338,6 +339,8 @@ TEST_CASE("An AI cannot edit an entity while the person drags one of its values"
     CHECK(Yard.RefusalOf("entity_patch", Patch, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("prefab_create", {{"uuid", PostUuid}, {"path", "game://prefabs/a.prefab.json"}}, Yard.Chat)
+              .contains("dragging"));
+    CHECK(Yard.RefusalOf("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"enabled", false}}}}, Yard.Chat)
               .contains("dragging"));
     CHECK(Yard.RefusalOf("edit_undo", core::Json::MakeObject(), Yard.Chat).contains("not yours"));
     REQUIRE(Yard.Undo.GetSteps().size() == 1u);  // the drag; a refused command leaves no step
@@ -534,7 +537,10 @@ TEST_CASE("scene_changes lists each unsaved change and who made it", "[agent][un
     CHECK(ByName.at("Pole")["state"] == "changed");
     CHECK(
         ByName.at("Pole")["changes"] ==
-        core::Json{{{"what", "name"}, {"by", "agent"}}, {{"what", "Transform.position"}, {"by", "person"}}}
+        core::Json{
+            {{"what", "name"}, {"by", "agent"}},
+            {{"what", "Transform.position"}, {"by", "person"}, {"in_file", "[0.0,0.0,0.0]"}, {"now", "[1.0,0.0,0.0]"}}
+        }
     );
     CHECK(ByName.at("Lamp")["state"] == "deleted");
     CHECK(ByName.at("Lamp")["changes"][0]["by"] == "person");

@@ -29,6 +29,9 @@ constexpr std::array ModuleLists{
     ModuleList{.Key = "update", .Kind = ParticleSectionKind::Update},
 };
 
+// In the patch of a new emitter: the name of the one it starts as a copy of.
+constexpr std::string_view CopyOfKey = "copy_of";
+
 // What a section holds when it is added: its required values, and those its example sets apart from the defaults.
 [[nodiscard]] Json StartingValues(ParticleSectionKind Kind, std::string_view Name) {
     const ParticleSection* const Section = FindParticleSection(Kind, Name);
@@ -153,7 +156,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
     return {};
 }
 
-[[nodiscard]] Json MakeEmitter(std::string_view Name) {
+[[nodiscard]] Json MakeEmitter(std::string_view Name, bool Glows) {
     Json Emitter{
         {"name", Name},
         {"max_particles", 256},
@@ -165,6 +168,10 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         Json Module = StartingValues(ParticleSectionKind::Init, Type);
         Module["type"] = Type;
         Emitter["init"].PushBack(std::move(Module));
+    }
+    if (Glows) {
+        constexpr f64 SeenAtNightNits = 1000.0;
+        Emitter["render"]["emissive_nits"] = SeenAtNightNits;
     }
     return Emitter;
 }
@@ -183,7 +190,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         }
     }
     for (const auto& [Key, Value] : Patch.Members()) {
-        if (Key == "render" || Key == "init" || Key == "update") {
+        if (Key == "render" || Key == "init" || Key == "update" || Key == CopyOfKey) {
             continue;
         }
         if (Key == "spawn" && Value.IsObject()) {
@@ -195,6 +202,22 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         }
     }
     return {};
+}
+
+[[nodiscard]] core::Result<Json> StartEmitter(const Json& Root, std::string_view Name, const Json& Patch) {
+    const std::string Copied = Patch.StringOr(CopyOfKey);
+    if (Copied.empty()) {
+        const core::Result<ParticleEffectDescription> Effect = ParseParticleEffect(Root, {});
+        return MakeEmitter(Name, Effect && GivesLight(*Effect));
+    }
+    const Json& Emitters = Root["emitters"];
+    const usize Index = FindNamed(Emitters, "name", Copied);
+    if (Index == Emitters.Size()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no emitter '{}' to copy", Copied));
+    }
+    Json Copy = Emitters[Index];
+    Copy["name"] = Name;
+    return Copy;
 }
 
 [[nodiscard]] core::Result<void> PatchEmitters(Json& Root, const Json& Patch) {
@@ -216,7 +239,11 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
             return Object;
         }
         if (!Exists) {
-            Emitters.PushBack(MakeEmitter(Name));
+            core::Result<Json> Started = StartEmitter(Root, Name, Change);
+            if (!Started) {
+                return core::Fail(std::move(Started).error());
+            }
+            Emitters.PushBack(*std::move(Started));
         }
         if (core::Result<void> Patched = PatchEmitter(Emitters[Index], Change); !Patched) {
             return core::Fail(std::move(Patched).error().WithContext(std::format("emitter '{}'", Name)));

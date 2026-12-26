@@ -232,6 +232,41 @@ void SceneEditSet::RecordDiscarded(const core::Uuid& EntityUuid) {
     Entities.erase(EntityUuid);
 }
 
+void SceneEditSet::ForgetUnchanged(const World& Saved, const core::Uuid& EntityUuid) {
+    const auto Found = Entities.find(EntityUuid);
+    const EntityId InFile = Saved.FindEntityByUuid(EntityUuid);
+    if (Found == Entities.end() || Found->second.Spawned || Found->second.Destroyed || !Saved.IsAlive(InFile)) {
+        return;
+    }
+    EntityEdits& Edits = Found->second;
+    const core::Json Whole = Saved.SerializeEntity(InFile, core::FieldFilter::Saved);
+    const core::Json& Components = Whole["components"];
+    if (const core::Json* const Name = Edits.Header.Find("name"); Name != nullptr && *Name == Whole["name"]) {
+        Edits.Header.Erase("name");
+    }
+    std::erase_if(Edits.RemovedComponents, [&Components](const std::string& Component) {
+        return !Components.Contains(Component);
+    });
+    std::erase_if(Edits.ChangedFields, [&Components](auto& Changed) {
+        const core::Json* const InComponent = Components.Find(Changed.first);
+        if (InComponent == nullptr) {
+            return false;
+        }
+        core::Json Kept = core::Json::MakeObject();
+        for (const auto& [Field, Value] : Changed.second.Members()) {
+            if (const core::Json* const Before = InComponent->Find(Field); Before == nullptr || *Before != Value) {
+                Kept[Field] = Value;
+            }
+        }
+        Changed.second = std::move(Kept);
+        return Changed.second.IsEmpty();
+    });
+    if (Edits.IsEmpty()) {
+        Entities.erase(Found);
+    }
+    ++RecordCount;
+}
+
 const SceneEditSet::EntityEdits* SceneEditSet::FindEntityEdits(const core::Uuid& EntityUuid) const {
     const auto Found = Entities.find(EntityUuid);
     return Found != Entities.end() ? &Found->second : nullptr;

@@ -433,4 +433,55 @@ TEST_CASE("plana::editor the arrow keys walk the Outliner and Ctrl+A selects all
     CHECK(Test.IsSelected(CrateUuid));
 }
 
-#endif  // PLANA_BUILD_EDITOR
+namespace {
+
+// A slab whose top is at half a metre, a crate three metres up and an outfit part that follows the crate.
+[[nodiscard]] core::Json MakeCrateYard() {
+    const core::Json Box{{"mesh_asset_path", "engine://primitives/box"}};
+    return {
+        {"schema_version", 5},
+        {"scene_name", "yard"},
+        {"entities",
+         {MakeEntity(GroupUuid, "slab", {{"Transform", {{"scale", {10.0, 1.0, 10.0}}}}, {"Mesh", Box}}),
+          MakeEntity(CrateUuid, "crate", {{"Transform", {{"position", {1.0, 3.0, 0.0}}}}, {"Mesh", Box}}),
+          MakeEntity(
+              LampUuid,
+              "lamp",
+              {{"Mesh", Box}, {"SkinnedMesh", core::Json::MakeObject()}, {"LeaderPose", {{"leader", CrateUuid}}}}
+          )}},
+    };
+}
+
+}  // namespace
+
+TEST_CASE("plana::editor End puts the selection on the floor and H hides it", "[editor][viewport]") {
+    YardShell Test(MakeCrateYard());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("Editor");
+    }
+    const world::World& World = Test.Yard.GetWorld();
+    const world::EntityId Crate = Test.Yard.Find(CrateUuid);
+    Test.Session.SelectEntity(Crate);
+    Test.Step(2);
+
+    Test.Press(KeyCode::End);
+    CHECK(World.Get<world::TransformComponent>(Crate).Position.Y == Approx(1.0).margin(0.001));
+
+    Test.Press(KeyCode::KeyH);
+    CHECK_FALSE(world::IsShown(World, Crate));
+    Test.Press(KeyCode::KeyH);
+    CHECK(world::IsShown(World, Crate));
+}
+
+TEST_CASE("plana::editor Deleting an entity says that a field still names it", "[editor][links]") {
+    YardShell Test(MakeCrateYard());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("Editor");
+    }
+    Test.Session.SelectEntity(Test.Yard.Find(CrateUuid));
+    Test.Step(2);
+    Test.Press(KeyCode::Delete);
+    CHECK(Says(Test, "fields still pointing to it: 1"));
+}
+
+#endif

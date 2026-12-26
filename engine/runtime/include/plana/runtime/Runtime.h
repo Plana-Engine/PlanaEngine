@@ -221,6 +221,10 @@ struct RewindTimeline {
     f64 PreviousTickSec = 0.0;
     std::optional<f64> NextTickSec;
     bool Seeking = false;
+    // The play went on past the longest recording, so its last part is not kept.
+    bool PastRecording = false;
+    // The game loaded a scene since Play began: only what came after it is here.
+    bool SinceSceneLoad = false;
 };
 
 struct RecordedChange {
@@ -322,12 +326,17 @@ public:
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
     void PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept;
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
+    // Looks along an axis of the world without perspective, with Pivot in the middle; turning the camera ends it.
+    void ViewAlong(const core::Vec3& Direction, const core::WorldPosition64& Pivot) noexcept;
+    void ViewInPerspective() noexcept;
     void ZoomViewerCamera(f32 WheelSteps) noexcept;
     void ScaleViewerCameraSpeed(f32 WheelSteps) noexcept;
     void PanViewerCamera(core::Vec2 MousePixels) noexcept;
     void OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    // A game that looks with the mouse takes it without a click first, while this is on.
+    void SetMouseLockedWithoutClick(bool WithoutClick) noexcept;
     // The input_bindings context the first player's input is read in.
     [[nodiscard]] core::StringId GetInputContext() const;
 
@@ -366,8 +375,12 @@ public:
     );
     // The scene as its file has it now, without the unsaved edits; empty when no file is loaded.
     [[nodiscard]] core::Result<void> ReadSavedScene(world::World& Out) const;
+    // The same, kept until a file is written or loaded; null when the scene file cannot be read.
+    [[nodiscard]] const world::World* FindSavedScene() const;
     // OnlyEntities and the edits SaveScene has to save with them.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
+    // Saving the scene also writes the prefab files its edited instances come from. No entities = all.
+    [[nodiscard]] std::vector<std::string> ListPrefabFilesOfSave(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Goes from the open scene's edits to these: the world gets only what differs, so what the game did stays.
@@ -402,7 +415,10 @@ public:
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
     u32 PollHotReload();
+    // Reads every watched file again and tries the assets that did not cook once more.
     void RequestFullReload() noexcept;
+    // How many files the requested reload took in, once it ran.
+    [[nodiscard]] std::optional<u32> TakeFullReloadCount() noexcept;
     // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
     [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();

@@ -1135,9 +1135,11 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     {
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.EditorExecutablePath = PLANA_TEST_CLI_PATH;
+        ToolsConfig.StartPaused = true;
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        Session.BringContentBrowserToFront();
 
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
         while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {

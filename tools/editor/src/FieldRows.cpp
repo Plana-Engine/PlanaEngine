@@ -40,7 +40,9 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("Checked", &EditorFieldItem::Checked)
             .Field("IsOptional", &EditorFieldItem::IsOptional)
             .Field("IsSet", &EditorFieldItem::IsSet)
+            .Field("CanReset", &EditorFieldItem::CanReset)
             .Field("Fraction", &EditorFieldItem::Fraction)
+            .Field("Endless", &EditorFieldItem::Endless)
             .Field("Drawing", &EditorFieldItem::Drawing)
             .Field("Options", &EditorFieldItem::Options)
             .Field("Selected", &EditorFieldItem::Selected)
@@ -56,6 +58,12 @@ constexpr std::array<core::StringId, 4> AxisActions = {
     "editor.field_y"_id,
     "editor.field_z"_id,
     "editor.field_w"_id,
+};
+constexpr std::array<core::StringId, 4> AxisDrags = {
+    "editor.field_drag_x"_id,
+    "editor.field_drag_y"_id,
+    "editor.field_drag_z"_id,
+    "editor.field_drag_w"_id,
 };
 
 // A field is as wide as this many characters; a longer number would lose its end, and with it an exponent.
@@ -87,6 +95,17 @@ std::string ShowJsonNumber(const core::Json& Value, bool Single) {
         return ShowNumber(Value.AsF32().value_or(0.0f));
     }
     return ShortenNumber(std::format("{}", Value.AsF64().value_or(0.0)));
+}
+
+// A file by its name alone, because a list is too narrow for paths; two files of one name keep theirs.
+std::string ShowOption(std::span<const core::EnumEntry> Options, std::string_view Option) {
+    const auto NameOf = [](std::string_view Path) {
+        return Path.contains("://") ? Path.substr(Path.rfind('/') + 1u) : Path;
+    };
+    const std::ptrdiff_t Alike = std::ranges::count_if(Options, [&](const core::EnumEntry& Other) {
+        return NameOf(Other.Name) == NameOf(Option);
+    });
+    return std::string(Alike > 1 ? Option : NameOf(Option));
 }
 
 bool IsNumberKind(core::FieldKind Kind) {
@@ -146,6 +165,10 @@ usize VectorSize(core::FieldKind Kind) {
             return 0;
     }
     return 0;
+}
+
+bool IsAngle(const core::FieldDescriptor& Field) {
+    return Field.Kind == core::FieldKind::Quaternion || Field.JsonKey.ends_with("_deg");
 }
 
 struct Limits {
@@ -326,7 +349,10 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
                 if (Option.Name == Item.Value) {
                     Item.Selected = static_cast<u32>(Item.Options.size());
                 }
-                Item.Options.push_back(Option.Name);
+                Item.Options.push_back(ShowOption(Field.EnumOptions, Option.Name));
+            }
+            if (Item.Value.contains("://")) {
+                Item.Tip += (Item.Tip.empty() ? "" : "\n") + Item.Value;
             }
             return Item;
         case core::FieldKind::String:
@@ -749,6 +775,21 @@ void FieldRows::WriteKeys() {
     }
 }
 
+void FieldRows::OfferReset(usize First, const core::Json& StartValues) {
+    for (usize Index = First; Index < Items.size(); ++Index) {
+        FieldRowSource& Source = Sources[Index];
+        if (Source.Kind != FieldRowKind::Field || Source.Path.size() != 1u) {
+            continue;
+        }
+        const core::Json* const Start = StartValues.Find(Source.Path.front());
+        core::Json StartValue = Start != nullptr ? *Start : core::Json();
+        if (StartValue != (Source.Unset ? core::Json() : Source.Current)) {
+            Source.StartValue = std::move(StartValue);
+            Items[Index].CanReset = true;
+        }
+    }
+}
+
 void FieldRows::KeepMatching(std::string_view Search) {
     if (Search.empty()) {
         return;
@@ -804,14 +845,32 @@ const FieldRowSource* FieldRows::Find(const ui::UiRequestedAction& Action) const
     return Action.Item.has_value() && *Action.Item < Sources.size() ? &Sources[*Action.Item] : nullptr;
 }
 
+namespace {
+
+[[nodiscard]] std::optional<usize> FindListIndex(const core::Json& Place, const std::string& Key) {
+    usize Index = 0;
+    const bool InList = Place.IsArray() &&
+        std::from_chars(Key.data(), Key.data() + Key.size(), Index).ec == std::errc{} && Index < Place.Size();
+    return InList ? std::optional(Index) : std::nullopt;
+}
+
+}  // namespace
+
+core::Json ReadAtPath(const core::Json& Values, const std::vector<std::string>& Path) {
+    const core::Json* Place = &Values;
+    for (const std::string& Key : Path) {
+        const std::optional<usize> Index = FindListIndex(*Place, Key);
+        Place = Index.has_value() ? &(*Place)[*Index] : &(*Place)[Key];
+    }
+    return *Place;
+}
+
 core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string>& Path, core::Json Value) {
     core::Json Patch{{Path.front(), Live[Path.front()]}};
     core::Json* Place = &Patch;
     for (const std::string& Key : Path) {
-        usize Index = 0;
-        const bool InList = Place->IsArray() &&
-            std::from_chars(Key.data(), Key.data() + Key.size(), Index).ec == std::errc{} && Index < Place->Size();
-        Place = InList ? &(*Place)[Index] : &(*Place)[Key];
+        const std::optional<usize> Index = FindListIndex(*Place, Key);
+        Place = Index.has_value() ? &(*Place)[*Index] : &(*Place)[Key];
     }
     *Place = std::move(Value);
     return Patch;
@@ -819,6 +878,36 @@ core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string
 
 bool IsAxisAction(core::StringId Action) noexcept {
     return std::ranges::contains(AxisActions, Action);
+}
+
+bool IsNumberDrag(core::StringId Action) noexcept {
+    return Action == "editor.field_drag"_id || std::ranges::contains(AxisDrags, Action);
+}
+
+std::optional<core::Json> ReadNumberDrag(
+    const core::FieldDescriptor& Field,
+    const core::Json& Start,
+    const ui::UiRequestedAction& Action
+) {
+    const bool Angle = IsAngle(Field);
+    // The row's slider is 200 pixels long, so a pixel is half a degree, or a hundredth of the number.
+    const f64 Moved = static_cast<f64>(Action.Input) - 0.5;
+    const auto Drag = [Angle, Moved](const core::Json& From) {
+        const f64 Number = From.AsF64().value_or(0.0);
+        const f64 PerDrag = Angle ? 100.0 : 2.0 * std::max(std::abs(Number), 1.0);
+        return Moved == 0.0 ? Number : std::round((Number + (Moved * PerDrag)) * 100.0) / 100.0;
+    };
+    if (IsNumberKind(Field.Kind) && Action.Action == "editor.field_drag"_id) {
+        const Limits Range = FindTypedLimits(Field);
+        return NumberValue(Field, std::clamp(Drag(Start), Range.Minimum, Range.Maximum));
+    }
+    const auto Part = static_cast<usize>(std::ranges::find(AxisDrags, Action.Action) - AxisDrags.begin());
+    if (!Start.IsArray() || Part >= Start.Size() || VectorSize(Field.Kind) == 0u) {
+        return std::nullopt;
+    }
+    core::Json Changed = Start;
+    Changed[Part] = core::Json(Drag(Start[Part]));
+    return Changed;
 }
 
 core::Json KeepOtherNumbers(const core::Json& Before, core::Json After) {
@@ -864,7 +953,29 @@ ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedActi
     return {};
 }
 
-std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
+namespace {
+
+// Up and Down in a number's field change it by one step.
+ui::UiRequestedAction ReadStepKeys(const core::FieldDescriptor& Field, ui::UiRequestedAction Action) {
+    const std::optional<f64> Number = ParseNumber(Action.Text);
+    const bool Up = Action.Input == ui::TextInputAbove;
+    if (!Number.has_value() || (!Up && Action.Input != ui::TextInputBelow)) {
+        return Action;
+    }
+    const f64 Step = IsWholeKind(Field.Kind) || IsAngle(Field) ? 1.0 : 0.1;
+    Action.Text = std::format("{}", std::round((*Number + (Up ? Step : -Step)) * 1.0e4) / 1.0e4);
+    Action.Input = ui::TextInputSubmitted;
+    return Action;
+}
+
+}  // namespace
+
+std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Asked) {
+    const bool OfNumber = Row.Field != nullptr && (IsNumberKind(Row.Field->Kind) || VectorSize(Row.Field->Kind) > 0u);
+    if (!OfNumber && (Asked.Input == ui::TextInputAbove || Asked.Input == ui::TextInputBelow) && !Asked.Text.empty()) {
+        return std::nullopt;
+    }
+    const ui::UiRequestedAction Action = OfNumber ? ReadStepKeys(*Row.Field, Asked) : Asked;
     if (Row.Kind == FieldRowKind::Keys) {
         const bool Gamepad = Action.Action == "editor.field_y"_id;
         if (Action.Input == 0.0f || (!Gamepad && Action.Action != "editor.field_x"_id)) {

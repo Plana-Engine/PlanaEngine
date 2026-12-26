@@ -73,7 +73,7 @@ constexpr const char* EditorScreen = R"({
       "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.play"}}},
     {"name": "play_tip", "components": {
       "Node": {"position_type": "Absolute", "left": "0px", "top": "100%", "width": "200px", "height": "40px"},
-      "Panel": {"style": "panel"}, "Tooltip": {}, "GlobalZIndex": {"value": 1},
+      "Panel": {"style": "panel"}, "Tooltip": {"delay_sec": 0}, "GlobalZIndex": {"value": 1},
       "ChildOf": {"parent": "play"}}},
 
     {"name": "tabs", "components": {
@@ -369,6 +369,41 @@ TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][toolt
     CHECK_FALSE(Test.Placed("play_tip").Shown);
 }
 
+TEST_CASE("A tooltip waits for the pointer to rest, and a disabled button has one too", "[ui][tooltip]") {
+    constexpr core::Vec2 OnPlay{1550.0f, 20.0f};
+    EditorScreenWorld Test;
+    Test.Ui.GetWorld().Get<ui::TooltipComponent>(Test.Find("play_tip")).DelaySec = 0.4f;
+    Test.Ui.GetWorld().Get<ui::ButtonComponent>(Test.Find("play")).Disabled = true;
+    Test.Point(OnPlay);
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+    for (i32 Frame = 0; Frame < 30; ++Frame) {
+        Test.Point(OnPlay);
+    }
+    CHECK(Test.Interaction("play") == ui::UiInteraction::None);
+    CHECK(Test.Placed("play_tip").Shown);
+    Test.Point(OnNothing);
+    Test.Point(OnPlay);
+    CHECK_FALSE(Test.Placed("play_tip").Shown);
+}
+
+TEST_CASE(
+    "A menu row is picked in one press, drag and release, and a menu closes behind another window",
+    "[ui][menu]"
+) {
+    EditorScreenWorld Test;
+    Test.Press(OnSceneMenu);
+    CHECK(Test.Open("scene_menu"));
+    Test.Point(OnSave, /*Down=*/true);
+    CHECK(Test.Release(OnSave).Actions == Actions{{.Action = "editor.save"_id}});
+    CHECK_FALSE(Test.Open("scene_menu"));
+
+    Test.Press(OnSceneMenu);
+    CHECK(Test.Release(OnSceneMenu).Actions.empty());
+    CHECK(Test.Open("scene_menu"));
+    Test.Keys(OnNothing, {.FocusLost = true});
+    CHECK_FALSE(Test.Open("scene_menu"));
+}
+
 TEST_CASE("Tabs show the selected page, which takes the room of the others", "[ui][tabs]") {
     EditorScreenWorld Test;
     CHECK(Test.Placed("page_hierarchy").Shown);
@@ -528,7 +563,7 @@ TEST_CASE("Editor widgets load only where they belong", "[ui][menu][tabs][splitt
     const auto Loads = [&](std::string_view Old, std::string_view New) {
         return Test.Ui.LoadScreen(ScreenPath, Edited(Old, New)).has_value();
     };
-    CHECK(Loads(R"("Tooltip": {},)", R"("Tooltip": {},)"));
+    CHECK(Loads(R"("Tooltip": {"delay_sec": 0},)", R"("Tooltip": {},)"));
     CHECK_FALSE(Loads(
         R"("Menu": {}, "ChildOf": {"parent": "bar"}}},
     {"name": "scene_popup")",

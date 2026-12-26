@@ -226,6 +226,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<CheckboxComponent, &CheckboxComponent::Checked>(&IsBool);
         case UiBindTarget::SliderValue:
             return Rule<SliderComponent, &SetSlider>(&IsNumber);
+        case UiBindTarget::SliderEndless:
+            return FieldRule<SliderComponent, &SliderComponent::Endless>(&IsBool);
         case UiBindTarget::DropdownSelected:
             return Rule<DropdownComponent, &SetDropdown>(&IsWholeNumber);
         case UiBindTarget::TextInputText:

@@ -11,6 +11,7 @@
 
 #include "plana/core/EnumNames.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/platform/Platform.h"
 
 namespace plana::editor {
 
@@ -51,7 +52,7 @@ std::string_view KeyLabel(platform::KeyCode Key) {
 bool IsShortcutKey(platform::KeyCode Key) {
     using platform::KeyCode;
     const bool Pointer = Key >= KeyCode::MouseLeft && Key <= KeyCode::GamepadDpadRight;
-    return !IsModifierKey(Key) && !Pointer && Key != KeyCode::CapsLock && Key != KeyCode::Count;
+    return !platform::IsModifierKey(Key) && !Pointer && Key != KeyCode::CapsLock && Key != KeyCode::Count;
 }
 
 struct HeldModifiers {
@@ -60,26 +61,33 @@ struct HeldModifiers {
     bool Alt = false;
 };
 
-HeldModifiers FindHeldModifiers(const platform::InputFrame& Input) {
+HeldModifiers FindModifiers(const platform::KeySet& Down) {
     using platform::KeyCode;
     return {
-        .Ctrl = Input.IsKeyDown(KeyCode::LeftControl) || Input.IsKeyDown(KeyCode::RightControl),
-        .Shift = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift),
-        .Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt),
+        .Ctrl = Down.Contains(KeyCode::LeftControl) || Down.Contains(KeyCode::RightControl),
+        .Shift = Down.Contains(KeyCode::LeftShift) || Down.Contains(KeyCode::RightShift),
+        .Alt = Down.Contains(KeyCode::LeftAlt) || Down.Contains(KeyCode::RightAlt),
     };
 }
 
+const platform::KeySet& KeysAtPress(const platform::InputFrame& Input) {
+    return Input.KeysDownAtPress.has_value() ? *Input.KeysDownAtPress : Input.KeysDown;
+}
+
+// Any key that has the letter of Key on it.
+bool ContainsLabel(const platform::KeySet& Keys, platform::KeyCode Key) {
+    return std::ranges::any_of(core::EnumValues<platform::KeyCode>, [&](platform::KeyCode Place) {
+        return Keys.Contains(Place) && platform::ReadKeyLabel(Place) == Key;
+    });
+}
+
 // Exact modifiers, so F5 does not fire while Ctrl is held.
-bool ModifiersMatch(const platform::InputFrame& Input, KeyChord Chord) {
-    const HeldModifiers Held = FindHeldModifiers(Input);
+bool ModifiersMatch(const platform::KeySet& Down, KeyChord Chord) {
+    const HeldModifiers Held = FindModifiers(Down);
     return Held.Ctrl == Chord.Ctrl && Held.Shift == Chord.Shift && Held.Alt == Chord.Alt;
 }
 
 }  // namespace
-
-bool IsModifierKey(platform::KeyCode Key) noexcept {
-    return Key >= platform::KeyCode::LeftShift && Key <= platform::KeyCode::RightAlt;
-}
 
 std::string KeyChordLabel(KeyChord Chord) {
     std::string Label;
@@ -122,8 +130,13 @@ std::optional<KeyChord> ParseKeyChord(std::string_view Label) {
 std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input) {
     for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
         if (IsShortcutKey(Key) && Input.WasKeyPressed(Key)) {
-            const HeldModifiers Held = FindHeldModifiers(Input);
-            return KeyChord{.Key = Key, .Ctrl = Held.Ctrl, .Shift = Held.Shift, .Alt = Held.Alt};
+            const HeldModifiers Held = FindModifiers(KeysAtPress(Input));
+            return KeyChord{
+                .Key = platform::ReadKeyLabel(Key),
+                .Ctrl = Held.Ctrl,
+                .Shift = Held.Shift,
+                .Alt = Held.Alt
+            };
         }
     }
     return std::nullopt;
@@ -163,11 +176,11 @@ bool IsTextFieldChord(KeyChord Chord, bool HoldsText, bool HasUndoneTyping) {
 }
 
 bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
-    return Input.IsKeyDown(Chord.Key) && ModifiersMatch(Input, Chord);
+    return ContainsLabel(Input.KeysDown, Chord.Key) && ModifiersMatch(Input.KeysDown, Chord);
 }
 
 bool WasChordPressed(const platform::InputFrame& Input, KeyChord Chord) {
-    return Input.WasKeyPressed(Chord.Key) && ModifiersMatch(Input, Chord);
+    return ContainsLabel(Input.KeysPressed, Chord.Key) && ModifiersMatch(KeysAtPress(Input), Chord);
 }
 
 bool WasUnusableKeyPressed(const platform::InputFrame& Input) {

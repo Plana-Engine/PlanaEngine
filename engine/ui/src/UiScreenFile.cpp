@@ -186,8 +186,9 @@ core::Result<void> CheckTextInput(const core::Json& Entity, const EntityTree& Tr
     if (!Has<TextInputComponent>(Entity)) {
         return {};
     }
-    if (TextOf(FieldsOf<NodeComponent>(Entity)["overflow_x"]) != "Scroll") {
-        return Refuse(R"(a 'TextInput' scrolls sideways to its caret: its Node has "overflow_x": "Scroll")");
+    const bool OneLine = FieldsOf<TextInputComponent>(Entity)["multi_line"] != true;
+    if (OneLine && TextOf(FieldsOf<NodeComponent>(Entity)["overflow_x"]) != "Scroll") {
+        return Refuse(R"(a one-line 'TextInput' scrolls sideways to its caret: its Node has "overflow_x": "Scroll")");
     }
     const std::vector<const core::Json*> Texts = Tree.ChildrenWith<TextComponent>(Entity);
     if (Texts.size() != 1) {
@@ -199,12 +200,15 @@ core::Result<void> CheckTextInput(const core::Json& Entity, const EntityTree& Tr
             )
         );
     }
+    if (!OneLine) {
+        return {};
+    }
     if (TextOf(FieldsOf<TextLayoutComponent>(*Texts.front())["line_break"]) != "NoWrap") {
-        return Refuse(R"(a 'TextInput''s Text is one line: "TextLayout": {"line_break": "NoWrap"})");
+        return Refuse(R"(a one-line 'TextInput''s Text is one line: "TextLayout": {"line_break": "NoWrap"})");
     }
     if (FieldsOf<NodeComponent>(*Texts.front())["flex_shrink_factor"].AsF64() != 0.0) {
         return Refuse(
-            R"(a 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "flex_shrink_factor": 0)"
+            R"(a one-line 'TextInput''s Text keeps its whole line wide so the field can scroll: its Node has "flex_shrink_factor": 0)"
         );
     }
     return {};
@@ -713,6 +717,10 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             }
             const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]));
             if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
+                continue;
+            }
+            // An endless slider has no track or thumb to draw.
+            if (Rule.Component == SliderComponent::DescribeType().Name && (*Fields)["endless"] == true) {
                 continue;
             }
             if (core::Result<void> Checked = CheckStyleName(*Fields, Rule, Styles); !Checked) {

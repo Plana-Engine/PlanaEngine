@@ -11,7 +11,7 @@
 // this.
 
 #include <array>
-#include <deque>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -30,9 +30,11 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EditorLayout.h"
 #include "EntityLinkPicker.h"
 #include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
+#include "FileImports.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
 #include "OutputLogPanel.h"
@@ -69,6 +71,9 @@ struct EditorSession::ImplState {
         : Config(std::move(InConfig)) {}
 
     const EditorConfig Config;
+    // As it was last written.
+    EditorLayout Layout;
+    f64 NextLayoutCheckInSec = 0.0;
     EditorContext Editor;
     bool Initialized = false;
     u64 InputCallbackId = 0;
@@ -89,6 +94,9 @@ struct EditorSession::ImplState {
     void ShowNotice(const ValueNotice& Notice);
     bool PointerDown = false;
     bool PointerDragging = false;
+    // What the dragged number was on each entity the drag edits.
+    std::map<core::Uuid, core::Json> DragStarts;
+    [[nodiscard]] std::optional<core::Json> ReadDrag(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
     // Undo in the middle of a drag takes the drag back; the pointer then does nothing until it is released.
     bool PointerDragCancelled = false;
     // The gizmo over the selected entity, and what it moves in while snapping.
@@ -98,6 +106,23 @@ struct EditorSession::ImplState {
     // Set while a drag that began on the 3D view moves the viewer camera.
     std::optional<core::WorldPosition64> OrbitPivot;
     bool PanningCamera = false;
+    // The last press on the 3D view that took no handle; a drag from it draws a box and selects what is inside.
+    struct ViewportPress {
+        core::Vec2 Pointer{0.0f, 0.0f};
+        std::chrono::steady_clock::time_point At;
+        // Selected already, and kept by a drag with Ctrl or Shift.
+        std::vector<world::EntityId> Kept;
+        bool Held = false;
+        bool Moved = false;
+    };
+    ViewportPress LastPress;
+    void SelectInBox(const ViewportView& View);
+    [[nodiscard]] world::EntityId ChooseAlongRay(std::span<const world::EntityId> Hits, bool SamePlace) const;
+    void ViewAlongAxis(const core::Vec3& Direction);
+    void ViewFromSelected();
+    void MoveSelectedToView();
+    // Each selected entity down to the surface under it, or up to the one it is sunk in.
+    void SnapSelectedToFloor();
     bool SnapOn = false;
     GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
     struct DraggedEntity {
@@ -135,8 +160,16 @@ struct EditorSession::ImplState {
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
     bool HadWindowFocus = true;
+    // The last frame that a person or an AI needed at full speed.
+    std::chrono::steady_clock::time_point ActiveAt = std::chrono::steady_clock::now();
+    u64 CommandsRunWhenActive = 0;
     f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
+    bool PersonPlays = false;
+    EditorPlayState ShownPlay = EditorPlayState::Editing;
+    // Of the open window from its usual place, in the shell's units, and where the pointer holds it.
+    core::Vec2 WindowOffset{0.0f, 0.0f};
+    std::optional<core::Vec2> WindowGrab;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
     // Where the 3D view was laid out in the shell; nothing while it is not shown.
@@ -148,20 +181,25 @@ struct EditorSession::ImplState {
     std::string VariantBase;
     // The Editor started for that scene, until it has opened it; then this one closes.
     std::optional<u32> Handoff;
-    // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
-    std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
+    struct ShellMenu {
+        // The list that shows its rows.
+        core::StringId List;
+        // Its name in the command search; none for a right click's menu, whose rows another menu has too.
+        const char* Name = "";
+        std::vector<EditorMenuItem> EditorShellResource::* Shown = nullptr;
+        std::vector<ShellMenuRow> (ImplState::*ListRows)() = nullptr;
+        std::vector<ShellMenuRow> Rows{};
+    };
+    // Each frame's rows answer the next frame's clicks.
+    std::vector<ShellMenu> Menus = ListMenus();
     bool MenuOpen = false;
+    u64 EditsInReflections = 0;
     // A menu was open when the frame's keys came, so they are not shortcuts.
     bool MenuTakesKeys = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     using ActionHandler = std::function<void(const ui::UiRequestedAction&)>;
     // What answers each action of the shell's screens. A screen that names any other action does not load.
     std::unordered_map<core::StringId, ActionHandler, core::StringIdHasher> ActionHandlers;
-    // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
-    std::deque<std::string> ImportQueue;
-    // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
-    bool ImportConfirmed = false;
     // What the unsaved changes dialog holds back until the person saves or gives them up, and what that would lose.
     std::function<void()> AfterUnsaved;
     agent::WorkLostBy UnsavedStep = agent::WorkLostBy::Quitting;
@@ -173,6 +211,7 @@ struct EditorSession::ImplState {
     PreferencesPanel PreferencesWindow{Editor};
     HelpPanel HelpWindow{Editor};
     DialogPanel Dialog{Editor};
+    FileImports Imports{Editor, Dialog};
     EntityLinkPicker EntityLinks{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     // Of AiChatPanel::ListAgents, for the new chat the person is asked about; none keeps the one there is.
@@ -202,10 +241,22 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
     }};
 
+    // What the next start brings back (EditorSessionLayout.cpp).
+    [[nodiscard]] std::filesystem::path GetLayoutFile() const;
+    void RestoreLayout();
+    void RememberLayout();
+    // The scenes of this game opened before the one that is open.
+    [[nodiscard]] std::vector<std::string> ListRecentScenes() const;
+
     // Frame hooks (EditorApp.cpp).
     void OnBeforeRender(const runtime::FrameContext& FrameContext);
     [[nodiscard]] AiChatContextInfo MakeChatContext() const;
     void OnInputStage(const runtime::FrameContext& Frame);
+
+    // Where unsaved edits wait for a run after a crash; nothing while they are not kept.
+    std::optional<std::filesystem::path> UnsavedEditsDirectory;
+    void KeepUnsavedEdits(std::chrono::steady_clock::time_point Now);
+    [[nodiscard]] std::string_view GetUnsavedEditsGame() const;
 
     // Scene files and reopening in another game (EditorSessionScenes.cpp).
     [[nodiscard]] std::string_view GetActiveGameName() const noexcept;
@@ -261,6 +312,8 @@ struct EditorSession::ImplState {
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;
+    // Draws less often behind another window while nothing goes on, so that a build there has the computer.
+    void RestInBackground();
     void StepOneTick();
     void RewindTo(f64 TimeSec);
     void StepBackOneTick();
@@ -298,6 +351,10 @@ struct EditorSession::ImplState {
     // Says after the status text how many edits were refused, and why.
     void AddRefused(const SelectedEdits& Edits);
     void DuplicateSelected();
+    void SelectNone();
+    // The selected instance of a prefab, when it can become plain entities.
+    [[nodiscard]] world::EntityId FindUnpackable() const;
+    void UnpackSelected();
     // Runs a command that makes entities and selects what it made.
     void SelectNewEntities(
         std::string_view CommandName,
@@ -324,6 +381,7 @@ struct EditorSession::ImplState {
     struct CreateKind;
     [[nodiscard]] static std::span<const CreateKind> ListCreateKinds();
     [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
+    [[nodiscard]] ShellMenuRow NewParticleEffectRow();
     // Puts it on what the middle of the 3D view shows, or for a camera where the view is from, and selects it.
     void CreateEntity(const CreateKind& Kind);
     // Where a new entity goes for a point of the 3D view, on the grid while snapping is on.
@@ -338,8 +396,18 @@ struct EditorSession::ImplState {
 
     // Shell menus (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
+    // Every menu of the shell: a new one is one line here.
+    [[nodiscard]] static std::vector<ShellMenu> ListMenus();
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
+    // What can be done with the selected entities: part of the Edit menu, and the Outliner's right click.
+    [[nodiscard]] std::vector<ShellMenuRow> ListSelectedRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListContentRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListHelpRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListVisualizationRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListShowRows();
+    // The name of what is being dragged, beside the pointer.
+    void ShowDragged(EditorShellResource& State) const;
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
@@ -369,6 +437,7 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::optional<std::string> CompleteDialogPath() const;
     // The failed step leaves its dialog open, with what was typed.
     void KeepDialog(EditorDialog Kind, std::string Error);
+    void ShowPicker(EditorDialogResource& State, std::string Title, std::string_view Confirm);
     void ShowDialogError(EditorDialogResource& State) const;
     void ShowDialogPath(EditorDialogResource& State) const;
     [[nodiscard]] std::string DescribeDialogTarget() const;
@@ -390,7 +459,6 @@ struct EditorSession::ImplState {
     // again by itself.
     void AskAboutLeftoverEdits();
     void ListLeftover(EditorDialogResource& State) const;
-    void DescribeImport(EditorDialogResource& State) const;
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
@@ -398,10 +466,9 @@ struct EditorSession::ImplState {
     [[nodiscard]] bool CanLoadScene() const;
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
-    // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.
+    // Opens the files the window was given or asks to import them, one after the other.
     void UpdateImports();
     [[nodiscard]] bool OpenDroppedFile(std::string File);
-    [[nodiscard]] bool CanImportFront() const;
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
@@ -435,17 +502,20 @@ struct EditorSession::ImplState {
     };
     [[nodiscard]] ShownFieldRows GetShownFieldRows() const;
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
-    void BeginPointerDrag(std::vector<core::Uuid> Held);
+    void BeginPointerDrag(std::vector<std::string> Held);
     void EndPointerDrag();
     // False when the drag had changed nothing yet, so there is nothing to undo.
     [[nodiscard]] bool CancelPointerDrag();
 
     // The particle effect that is open by itself (EditorSessionParticles.cpp).
-    // Reads the open effect for this frame; false while something else is open.
+    // Reads the open effect for this frame.
     void ReadOpenEffect();
     // The effect's values as Details shows them.
     void UpdateEffectRows();
     void PatchEffect(core::Json Patch);
+    void DeleteEmitter();
+    [[nodiscard]] core::Result<void> RenameEmitter(const std::string& NewName);
+    void MakeParticleEffect(const std::string& Path);
     void RunEffectButton(const FieldRowSource& Row);
     // What can be added to the selected emitter and the effect, for the Add dialog.
     [[nodiscard]] std::vector<DialogChoice> ListEffectAdditions();
@@ -453,9 +523,8 @@ struct EditorSession::ImplState {
     void ShowOnlyEmitters(const std::vector<std::string>& Names);
     // The eye of an emitter's row.
     void ToggleEmitter(const std::string& Name);
-    // Plays the effect from its start for a recording of a few seconds.
-    // A new emitter, selected so that Details shows it.
-    void AddEmitter();
+    // A new emitter or a copy of the one named, selected so that Details shows it.
+    void AddEmitter(std::string_view CopyOf = {});
     void RecordEffect();
 
     // Pictures and videos of what the 3D Viewport shows (EditorSessionCapture.cpp).
@@ -469,6 +538,7 @@ struct EditorSession::ImplState {
     // The 3D view (EditorSessionViewport.cpp).
     // Spawns the prefab or the effect dropped on the 3D view where the pointer let go of it.
     void DropFileOnViewport(const std::string& Path);
+    void PlaceFile(const std::string& Path, const std::optional<core::WorldPosition64>& Place);
     // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
     // shell its texture.
     void PlaceViewport();
@@ -477,6 +547,7 @@ struct EditorSession::ImplState {
     void UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec);
     // True when the pointer is on the 3D view and no shell menu covers it.
     [[nodiscard]] bool IsPointerOnViewport() const;
+    void MoveOpenWindow();
     void UpdateViewportFocus(const platform::InputFrame& Input);
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;

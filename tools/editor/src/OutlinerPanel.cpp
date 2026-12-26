@@ -392,6 +392,9 @@ void OutlinerPanel::WalkRows(const platform::InputFrame& Input, f64 DeltaSec) {
 void OutlinerPanel::SelectRow(usize Row, const platform::InputFrame& Keys) {
     const world::EntityId Picked =
         Editor.RuntimePtr->GetWorld().Resolve(Editor.Shell.GetResource<EditorOutlinerResource>().Entities[Row].Target);
+    if (Keys.IsKeyDown(platform::KeyCode::MouseRight) && Editor.Selection.Contains(Picked)) {
+        return;  // the menu is for everything selected
+    }
     const SelectionChange Change = ReadSelectionChange(Keys);
     if (Change == SelectionChange::Toggle) {
         Editor.Selection.Toggle(Picked);
@@ -434,15 +437,16 @@ void OutlinerPanel::ShowNewScene() {
     RootOpened = false;
 }
 
-void OutlinerPanel::ToggleVisibility(const EditorEntityItem& Row) {
+void OutlinerPanel::ToggleVisibility(world::EntityId Entity) {
     world::World& WorldRef = Editor.RuntimePtr->GetWorld();
-    const world::EntityId Entity = WorldRef.Resolve(Row.Target);
     if (!WorldRef.IsAlive(Entity)) {
         return;
     }
     const bool Show = IsHiddenItself(WorldRef, Entity);
     if (!Show && !world::IsShown(WorldRef, Entity)) {
-        Editor.ShowStatus(Editor.Translate("editor.status.hidden_by_parent", {{"name", Row.Name}}));
+        Editor.ShowStatus(
+            Editor.Translate("editor.status.hidden_by_parent", {{"name", EntityLabel(WorldRef, Entity)}})
+        );
         return;
     }
     if (!Editor.Selection.Contains(Entity)) {
