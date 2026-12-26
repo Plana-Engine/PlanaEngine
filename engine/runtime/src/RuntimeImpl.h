@@ -357,7 +357,6 @@ struct Runtime::Impl {
         bool SceneOnTheWay = false;
         // On the host.
         std::set<core::Uuid> SteeredByPlayers;
-        std::set<core::Uuid> WarnedNotReplicated;
         // Over a real network even a machine without a window plays no faster than the others.
         bool RunsInRealTime = false;
         std::chrono::steady_clock::time_point NextFrame;

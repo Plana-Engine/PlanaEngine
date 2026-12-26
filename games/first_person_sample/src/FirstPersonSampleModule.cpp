@@ -242,7 +242,7 @@ void SpawnBall(
     World.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
 }
 
-// The balls push the crates, so the host makes them, also for a shot that another machine fired.
+// Also for the shots that another machine fired.
 void LaunchProjectiles(LaunchWorld& World) {
     const std::vector<LauncherBalls> Balls = AgeProjectiles(World, World.GetResource<world::FixedTime>().DeltaSec);
 
@@ -342,7 +342,7 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Describe("Direction of the last shot")
             .ReadOnlyNotSaved()
             .Field("ShotsLaunched", &ProjectileLauncherComponent::ShotsLaunched)
-            .Describe("Shots the host has made a ball for; it catches up with ShotsFired")
+            .Describe("Shots that a ball was made for; it catches up with ShotsFired")
             .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
@@ -412,15 +412,12 @@ void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Systems.Add(
         {.Name = "first_person_sample.launch_projectiles",
          .Stage = world::SystemStage::PrePhysics,
-         .After = {"first_person_sample.fire_projectiles"},
-         .Machines = world::RunsOn::HostOnly},
+         .After = {"first_person_sample.fire_projectiles"}},
         LaunchProjectiles
     );
 
     Systems.Add(
-        {.Name = "first_person_sample.record_projectile_hits",
-         .Stage = world::SystemStage::PostPhysics,
-         .Machines = world::RunsOn::HostOnly},
+        {.Name = "first_person_sample.record_projectile_hits", .Stage = world::SystemStage::PostPhysics},
         RecordProjectileHits
     );
 

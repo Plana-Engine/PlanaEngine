@@ -11,6 +11,12 @@
 
 namespace plana::gameplay {
 
+namespace {
+
+constexpr core::Replicated OwnerDecides{.DecidedBy = core::FieldDecider::Owner};
+
+}  // namespace
+
 const core::TypeDescriptor& InteractionActionItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionActionItem>("One affordance an interactable offers to interactors")
@@ -123,7 +129,7 @@ const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
             "Actions already taken this tick and live slot reservations of an Interactable (runtime only)"
         )
             .Field("ActionsTakenThisTick", &InteractableRuntimeComponent::ActionsTakenThisTick)
-            .Field("Slots", &InteractableRuntimeComponent::Slots)
+            .Field("Slots", &InteractableRuntimeComponent::Slots, core::Replicated{})
             .Build();
     return Descriptor;
 }
@@ -174,7 +180,7 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
         core::TypeBuilder<InteractorRuntimeComponent>(
             "Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)"
         )
-            .Field("Candidate", &InteractorRuntimeComponent::Candidate)
+            .Field("Candidate", &InteractorRuntimeComponent::Candidate, OwnerDecides)
             .Field("Focused", &InteractorRuntimeComponent::Focused)
             .Field("Options", &InteractorRuntimeComponent::Options)
             .Field("SelectedIndex", &InteractorRuntimeComponent::SelectedIndex)
@@ -190,6 +196,11 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
             .Field("ActivePlayer", &InteractorRuntimeComponent::ActivePlayer)
             .Field("ActiveInputAction", &InteractorRuntimeComponent::ActiveInputAction)
             .Field("ActiveToggleMode", &InteractorRuntimeComponent::ActiveToggleMode)
+            .Field("CompletedCount", &InteractorRuntimeComponent::CompletedCount, OwnerDecides)
+            .Field("CompletedTarget", &InteractorRuntimeComponent::CompletedTarget, OwnerDecides)
+            .Field("CompletedAction", &InteractorRuntimeComponent::CompletedAction, OwnerDecides)
+            .Field("CompletedSlot", &InteractorRuntimeComponent::CompletedSlot, OwnerDecides)
+            .Field("AnnouncedCount", &InteractorRuntimeComponent::AnnouncedCount)
             .Build();
     return Descriptor;
 }

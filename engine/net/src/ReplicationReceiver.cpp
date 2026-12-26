@@ -81,10 +81,7 @@ std::vector<ReplicationReceiver::Entry> ReplicationReceiver::ReadEntries(
         Entry& Read = Entries.emplace_back();
         Read.NetId = static_cast<u32>(Reader.ReadUnsigned(std::numeric_limits<u32>::max()));
         Read.IsRemoval = Reader.ReadBool();
-        if (Read.IsRemoval) {
-            continue;
-        }
-        if (Reader.ReadBool()) {
+        if (!Read.IsRemoval && Reader.ReadBool()) {
             Read.Announcement = ReadAnnouncement(Reader);
         }
         while (Reader.ReadBool()) {
@@ -102,13 +99,15 @@ std::vector<ReplicationReceiver::Entry> ReplicationReceiver::ReadEntries(
 
 void ReplicationReceiver::Take(Entry Received, u32 PacketNumber, u64 Tick) {
     if (Received.IsRemoval) {
-        EndedByPacket.emplace(Received.NetId, PacketNumber);
-        if (const auto Found = Items.find(Received.NetId); Found != Items.end()) {
-            if (Found->second.Announcement) {
-                Removed.push_back(Found->second.Announcement->Id);
-            }
-            Items.erase(Found);
+        const bool IsNews = EndedByPacket.emplace(Received.NetId, PacketNumber).second;
+        const auto Found = Items.find(Received.NetId);
+        if (!IsNews || Found == Items.end()) {
+            return;
         }
+        for (ReceivedField& Field : Received.Fields) {
+            TakeField(Found->second, std::move(Field), Tick);
+        }
+        Found->second.IsLeaving = true;
         return;
     }
     if (EndedByPacket.contains(Received.NetId)) {
@@ -137,7 +136,6 @@ void ReplicationReceiver::TakeField(ReceivedItem& Item, ReceivedField Received, 
     if (Known == Item.Fields.end()) {
         Item.Fields.push_back(std::move(Received));
     } else if (Known->PacketNumber < Received.PacketNumber) {
-        Received.WasApplied = Known->WasApplied;
         *Known = std::move(Received);
     }
 }
@@ -151,10 +149,6 @@ void ReplicationReceiver::AdvancePlayback() noexcept {
     PlaybackTick += std::abs(Behind) > LargestDriftTicks
         ? Behind
         : std::clamp(Behind * CorrectionRate, -LargestCorrectionPerTick, LargestCorrectionPerTick);
-}
-
-std::vector<core::Uuid> ReplicationReceiver::TakeRemoved() noexcept {
-    return std::exchange(Removed, {});
 }
 
 }  // namespace plana::net

@@ -6,7 +6,6 @@
     {
       "name": "Crate",
       "components": {
-        "Replicated": {},
         "Transform": {},
         "Collider": {
           "surface": "Wood"

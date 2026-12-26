@@ -66,6 +66,8 @@ void ReplicationSender::WriteRemovals() {
         Header.WriteBool(true);
         Header.WriteUnsigned(*Removal);
         Header.WriteBool(true);
+        const FieldBits& Farewell = Farewells.at(*Removal);
+        Header.Append(Farewell.Bytes, Farewell.BitCount);
         if (!HasRoomFor(Header.GetBitCount())) {
             return;
         }
@@ -183,6 +185,8 @@ void ReplicationSender::NoteDelivery(const StateDelivery& Delivery) {
     for (const SentRecord& Record : Found->second) {
         if (!Delivery.Arrived) {
             NoteLost(Record);
+        } else if (Record.Kind == RecordKind::Removal) {
+            Farewells.erase(Record.NetId);
         } else if (Record.Kind == RecordKind::Announcement) {
             if (const auto Item = SentItems.find(Record.NetId); Item != SentItems.end()) {
                 Item->second.AnnouncementArrived = true;
@@ -210,8 +214,9 @@ void ReplicationSender::NoteLost(const SentRecord& Record) {
     }
 }
 
-void ReplicationSender::Remove(u32 NetId) {
+void ReplicationSender::Remove(u32 NetId, const FieldBits& Farewell) {
     if (SentItems.erase(NetId) != 0u) {
+        Farewells.emplace(NetId, Farewell);
         RemovalsToSend.insert(NetId);
     }
 }

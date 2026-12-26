@@ -47,6 +47,9 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
         core::TypeBuilder<RigidBodyComponent>("Jolt double-precision rigid body simulation component")
             .Requires<ColliderComponent, world::TransformComponent>()
             .MarkRootOnly()
+            .MarkMovesEntity([](const RigidBodyComponent& Body) {
+                return Body.MotionKind != BodyMotionKind::Static;
+            })
             .Field("MotionKind", &RigidBodyComponent::MotionKind)
             .Describe("Static, Kinematic, or Dynamic simulation behavior")
             .Field("MassKg", &RigidBodyComponent::MassKg)

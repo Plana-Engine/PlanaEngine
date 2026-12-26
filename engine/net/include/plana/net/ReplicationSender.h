@@ -26,8 +26,8 @@ public:
     void Send(const std::map<u32, SharedItem>& Items, u64 Tick, NetConnection& Connection);
     void NoteDelivery(const StateDelivery& Delivery);
 
-    // The entity is gone.
-    void Remove(u32 NetId);
+    // The entity is gone. Farewell is what WorldReplication::WriteFarewell wrote: the values it ended with.
+    void Remove(u32 NetId, const FieldBits& Farewell);
     // The entity lives on, but this machine has nothing more to say about it.
     void Forget(u32 NetId) {
         SentItems.erase(NetId);
@@ -77,6 +77,8 @@ private:
     u32 SceneSerial = 0;
     std::unordered_map<u32, SentItem> SentItems;
     std::set<u32> RemovalsToSend;
+    // Of the removals that have not arrived yet.
+    std::map<u32, FieldBits> Farewells;
     std::map<u32, std::vector<SentRecord>> InFlight;
     // Where the next send starts, so that every item has its turn when they do not all fit.
     u32 NextNetId = 0;
