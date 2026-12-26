@@ -43,10 +43,7 @@
               "easing": "EaseOut",
               "opacity": 0.0,
               "time_sec": 0,
-              "translation_pixels": [
-                -240,
-                0
-              ]
+              "translation_pixels": [-240, 0]
             },
             {
               "time_sec": 0.3

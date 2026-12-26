@@ -6,10 +6,10 @@
     {
       "name": "PlanterPeriwinkle",
       "components": {
+        "Transform": {},
         "Mesh": {
           "mesh_asset_path": "game://models/weather_showcase/planter_periwinkle/planter_periwinkle.glb"
-        },
-        "Transform": {}
+        }
       }
     }
   ]

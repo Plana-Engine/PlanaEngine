@@ -7,6 +7,7 @@
       "name": "Lumen",
       "components": {
         "Animator": {},
+        "Transform": {},
         "AnimationGraphPlayer": {
           "graph": "game://animation_graphs/hero_lumen.animgraph.json"
         },
@@ -19,8 +20,7 @@
         },
         "SpringBone": {
           "wind_scale": 0.8
-        },
-        "Transform": {}
+        }
       }
     }
   ]

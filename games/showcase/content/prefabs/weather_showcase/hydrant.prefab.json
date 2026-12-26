@@ -6,10 +6,10 @@
     {
       "name": "Hydrant",
       "components": {
+        "Transform": {},
         "Mesh": {
           "mesh_asset_path": "game://models/weather_showcase/hydrant/hydrant.glb"
-        },
-        "Transform": {}
+        }
       }
     }
   ]

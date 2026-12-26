@@ -6,11 +6,11 @@
     {
       "name": "Weather",
       "components": {
+        "Transform": {},
         "Weather": {
-          "kind": "Rain",
-          "change_sec": 5.0
-        },
-        "Transform": {}
+          "change_sec": 5.0,
+          "kind": "Rain"
+        }
       }
     }
   ]

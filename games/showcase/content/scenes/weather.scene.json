@@ -10,11 +10,7 @@
           "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "position": [
-            -8,
-            0,
-            0
-          ]
+          "position": [-8, 0, 0]
         }
       }
     },
@@ -25,11 +21,7 @@
           "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "position": [
-            -4,
-            0,
-            0
-          ]
+          "position": [-4, 0, 0]
         }
       }
     },
@@ -40,11 +32,7 @@
           "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "position": [
-            0,
-            0,
-            0
-          ]
+          "position": [0, 0, 0]
         }
       }
     },
@@ -55,11 +43,7 @@
           "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "position": [
-            4,
-            0,
-            0
-          ]
+          "position": [4, 0, 0]
         }
       }
     },
@@ -70,11 +54,7 @@
           "path": "game://prefabs/weather_showcase/workshop.prefab.json"
         },
         "Transform": {
-          "position": [
-            8,
-            0,
-            0
-          ]
+          "position": [8, 0, 0]
         }
       }
     },
@@ -85,21 +65,17 @@
           "path": "game://prefabs/material_showcase/row_end.prefab.json"
         },
         "Transform": {
-          "position": [
-            8,
-            0,
-            0
-          ]
+          "position": [8, 0, 0]
         }
       }
     },
     {
       "name": "Yard",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "game://prefabs/material_showcase/yard.prefab.json"
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -109,21 +85,17 @@
           "path": "game://prefabs/weather_showcase/sky.prefab.json"
         },
         "Transform": {
-          "rotation": [
-            -13,
-            68,
-            0
-          ]
+          "rotation": [-13, 68, 0]
         }
       }
     },
     {
       "name": "Weather",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "game://prefabs/weather_showcase/weather.prefab.json"
-        },
-        "Transform": {}
+        }
       }
     },
     {
@@ -133,11 +105,7 @@
           "path": "game://prefabs/weather_showcase/shelter.prefab.json"
         },
         "Transform": {
-          "position": [
-            -3.4,
-            -0.14,
-            6.1
-          ]
+          "position": [-3.4, -0.14, 6.1]
         }
       }
     },
@@ -148,16 +116,8 @@
           "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "scale": [
-            4.4,
-            0.12,
-            2.2
-          ],
-          "position": [
-            -3.4,
-            2.36,
-            6.1
-          ]
+          "position": [-3.4, 2.36, 6.1],
+          "scale": [4.4, 0.12, 2.2]
         }
       }
     },
@@ -168,16 +128,8 @@
           "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "scale": [
-            4.2,
-            2.4,
-            0.06
-          ],
-          "position": [
-            -3.4,
-            1.06,
-            5.25
-          ]
+          "position": [-3.4, 1.06, 5.25],
+          "scale": [4.2, 2.4, 0.06]
         }
       }
     },
@@ -188,16 +140,8 @@
           "path": "game://prefabs/weather_showcase/cover.prefab.json"
         },
         "Transform": {
-          "scale": [
-            0.06,
-            2.4,
-            1.7
-          ],
-          "position": [
-            -5.5,
-            1.06,
-            6.1
-          ]
+          "position": [-5.5, 1.06, 6.1],
+          "scale": [0.06, 2.4, 1.7]
         }
       }
     },
@@ -208,11 +152,7 @@
           "path": "game://prefabs/weather_showcase/lamp.prefab.json"
         },
         "Transform": {
-          "position": [
-            0.35,
-            -0.14,
-            5.6
-          ]
+          "position": [0.35, -0.14, 5.6]
         }
       }
     },
@@ -223,11 +163,7 @@
           "path": "game://prefabs/weather_showcase/lamp.prefab.json"
         },
         "Transform": {
-          "position": [
-            7.4,
-            -0.14,
-            5.6
-          ]
+          "position": [7.4, -0.14, 5.6]
         }
       }
     },
@@ -238,16 +174,8 @@
           "path": "game://prefabs/weather_showcase/planter_calathea.prefab.json"
         },
         "Transform": {
-          "position": [
-            1.6,
-            -0.14,
-            5.6
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ]
+          "position": [1.6, -0.14, 5.6],
+          "rotation": [0, 0, 0]
         }
       }
     },
@@ -258,11 +186,7 @@
           "path": "game://prefabs/weather_showcase/planter_periwinkle.prefab.json"
         },
         "Transform": {
-          "position": [
-            3.05,
-            -0.14,
-            5.6
-          ]
+          "position": [3.05, -0.14, 5.6]
         }
       }
     },
@@ -273,16 +197,8 @@
           "path": "game://prefabs/weather_showcase/planter_pachira.prefab.json"
         },
         "Transform": {
-          "position": [
-            4.3,
-            -0.14,
-            5.55
-          ],
-          "rotation": [
-            0,
-            30,
-            0
-          ]
+          "position": [4.3, -0.14, 5.55],
+          "rotation": [0, 30, 0]
         }
       }
     },
@@ -293,16 +209,8 @@
           "path": "game://prefabs/weather_showcase/hydrant.prefab.json"
         },
         "Transform": {
-          "position": [
-            5.6,
-            -0.14,
-            5.9
-          ],
-          "rotation": [
-            0,
-            -20,
-            0
-          ]
+          "position": [5.6, -0.14, 5.9],
+          "rotation": [0, -20, 0]
         }
       }
     },
@@ -313,16 +221,8 @@
           "path": "game://prefabs/weather_showcase/flora.prefab.json"
         },
         "Transform": {
-          "position": [
-            -0.75,
-            -0.14,
-            7.5
-          ],
-          "rotation": [
-            0,
-            186,
-            0
-          ]
+          "position": [-0.75, -0.14, 7.5],
+          "rotation": [0, 186, 0]
         }
       }
     },
@@ -333,26 +233,18 @@
           "path": "game://prefabs/weather_showcase/lumen.prefab.json"
         },
         "Transform": {
-          "position": [
-            -2.7,
-            -0.14,
-            6.2
-          ],
-          "rotation": [
-            0,
-            165,
-            0
-          ]
+          "position": [-2.7, -0.14, 6.2],
+          "rotation": [0, 165, 0]
         }
       }
     },
     {
       "name": "Camera",
       "components": {
+        "Transform": {},
         "Prefab": {
           "path": "game://prefabs/weather_showcase/camera.prefab.json"
-        },
-        "Transform": {}
+        }
       }
     }
   ]
