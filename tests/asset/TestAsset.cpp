@@ -19,7 +19,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
-#include "TestRecordedWarnings.h"
+#include "TestRecordedLog.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
@@ -449,7 +449,7 @@ TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", 
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     const std::string Missing = Files.AddToManifest("missing");
     const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
     CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
@@ -477,7 +477,7 @@ TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     MeshHeaderBinaryDescription MeshHdr{};
     MeshHdr.TotalVertexCount = 3u;
     MeshHdr.TotalIndexCount = 3u;
@@ -549,7 +549,7 @@ TEST_CASE("A broken cooked texture or material logs why it does not load", "[ass
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     TextureHeaderBinaryDescription TextureHdr{};
     TextureHdr.Width = 2u;
     TextureHdr.Height = 2u;
@@ -583,7 +583,7 @@ TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
     using plana::core::BytesOf;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
     SkeletonJointBinaryDescription Joint{};
     const auto WriteSkeleton = [&](const std::string& Name) {
@@ -629,7 +629,7 @@ TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
     using plana::core::BytesOfArray;
     CookedFiles Files;
     AssetManager& Assets = Files.Assets;
-    plana::test::RecordedWarnings Warnings(plana::core::LogCategory::Asset);
+    plana::test::RecordedLog Warnings(plana::core::LogCategory::Asset);
     AnimationHeaderBinaryDescription AnimationHdr{
         .DurationSec = 1.0f,
         .ChannelCount = 1u,

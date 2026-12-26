@@ -11,7 +11,7 @@
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
-#include "TestRecordedWarnings.h"
+#include "TestRecordedLog.h"
 #include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -514,7 +514,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 
     {
         const test::ScopedConsoleSilence ConsoleSilence;
-        test::RecordedWarnings Warnings(core::LogCategory::Animation);
+        test::RecordedLog Warnings(core::LogCategory::Animation);
         GraphPlayer.CustomStateName = "RunOverride"_id;
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
