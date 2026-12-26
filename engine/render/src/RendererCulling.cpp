@@ -119,6 +119,13 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
     }
 }
 
+// The filter reads up to three texels away, the normal bias moves the point as SampleShadowCascadePcf does.
+f32 Renderer::ImplState::CascadeReadReachM(f32 CascadeSideM, u32 Cascade) const noexcept {
+    const f32 TexelM = CascadeSideM / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
+    const f32 FilterTexels = (3.0f * std::max(1.0f, ActiveScene.PostProcess.Advanced.SunShadowFilterScale)) + 1.0f;
+    return (TexelM * FilterTexels) + (ActiveScene.Environment.ShadowNormalBiasM * static_cast<f32>(1u << Cascade));
+}
+
 void Renderer::ImplState::RecordViewCulling(
     rhi::CommandList& PassCommand,
     const FrameState& F,
@@ -148,14 +155,24 @@ void Renderer::ImplState::RecordViewCulling(
         );
     }
     for (u32 Cascade = 0; Cascade < F.ActiveCascadeCount; ++Cascade) {
-        std::array<core::Vec4, 6> Planes = ExtractFrustumPlanesZo(F.CascadeMatrices[Cascade]);
+        ViewPlanes Planes = ExtractFrustumPlanesZo(F.CascadeMatrices[Cascade]);
+        u32 Filter = interop::CullFilterShadowCasters;
         // Casters between the sun and the cascade still throw their shadow into it, so nothing is cut at its near side.
-        Planes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+        if (Cascade == 0u) {
+            Planes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+        } else {
+            Planes[4] = InsetsToFinerCascade(
+                Planes,
+                ExtractFrustumPlanesZo(F.CascadeMatrices[Cascade - 1u]),
+                CascadeReadReachM(Planes[0].w + Planes[1].w, Cascade)
+            );
+            Filter |= interop::CullFilterOutsideFinerCascade;
+        }
         CullCasters(
             interop::IndirectViewShadowCascade0 + Cascade,
             interop::IndirectViewShadedCascade0 + Cascade,
             Planes,
-            interop::CullFilterShadowCasters
+            Filter
         );
     }
     for (u32 Tile = 0; Tile < Shadows.LocalShadowViews.size(); ++Tile) {

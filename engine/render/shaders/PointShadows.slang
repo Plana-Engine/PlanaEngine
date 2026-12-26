@@ -2,14 +2,7 @@ float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
-    float ViewDistance = length(P);
-    uint CascadeIndex = Globals.CascadeCount;
-    for (uint Index = 0u; Index < Globals.CascadeCount; ++Index) {
-        if (ViewDistance < Globals.CascadeEndDistances[Index]) {
-            CascadeIndex = Index;
-            break;
-        }
-    }
+    const uint CascadeIndex = FinestSunCascade(Globals, P);
     if (CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }

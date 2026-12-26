@@ -36,6 +36,10 @@ static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 
 // Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
 static const f32 PointShadowGuardTexels = 5.0f;
+// From the middle (0) to the side (1) of a sun cascade's map: where it starts to blend into the next one, and where
+// only the next one is left.
+static const f32 SunCascadeBlendStart = 0.90f;
+static const f32 SunCascadeBlendEnd = 0.98f;
 
 // The air of the Earth (S. Hillaire, EGSR 2020), in kilometers. The colors of the Rayleigh scattering and the ozone
 // are averages over the wavelengths that each channel sees. The usual values are those of 680, 550 and 440 nm, which
@@ -208,7 +212,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
         Mat4(1.0f),
     };
-    Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
+    f32 SunShadowEndM = 85.0f;
     Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};

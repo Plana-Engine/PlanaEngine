@@ -11,6 +11,7 @@ static const uint CullFilterWithoutToon = 128u;
 static const uint CullFilterWithoutLightSources = 256u;
 static const uint CullFilterDepthOnlyCasters = 512u;
 static const uint CullFilterShadedCasters = 1024u;
+static const uint CullFilterOutsideFinerCascade = 8192u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
@@ -21,9 +22,24 @@ static const uint CullFilterShadedCasters = 1024u;
 bool IsSphereInFrustum(float4 Sphere) {
     [unroll]
     for (int PlaneIndex = 0; PlaneIndex < 6; ++PlaneIndex) {
+        if (PlaneIndex == 4 && (Push.FilterFlags & CullFilterOutsideFinerCascade) != 0u) {
+            continue;
+        }
         float4 Plane = Push.FrustumPlanes[PlaneIndex];
         float SignedDistance = dot(Plane.xyz, Sphere.xyz) + Plane.w;
         if (SignedDistance < -Sphere.w) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Both cascades have the same axes, so the sides of the finer one are those of this one, moved in.
+bool IsSphereInFinerCascade(float4 Sphere) {
+    [unroll]
+    for (int Side = 0; Side < 4; ++Side) {
+        const float4 Plane = Push.FrustumPlanes[Side];
+        if (dot(Plane.xyz, Sphere.xyz) + Plane.w - Push.FrustumPlanes[4][Side] < Sphere.w) {
             return false;
         }
     }
@@ -92,6 +108,11 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     if (Push.CullingEnabled != 0u && !IsSphereInFrustum(Instance.BoundingSphere)) {
+        return;
+    }
+
+    if (Push.CullingEnabled != 0u && (Push.FilterFlags & CullFilterOutsideFinerCascade) != 0u &&
+        IsSphereInFinerCascade(Instance.BoundingSphere)) {
         return;
     }
 

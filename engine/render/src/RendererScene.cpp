@@ -172,7 +172,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     }
 
     Globals.CascadeViewProj = F.CascadeMatrices;
-    Globals.CascadeEndDistances = F.CascadeSplits;
+    Globals.SunShadowEndM = F.CascadeSplits.w;
     Globals.CascadeCount = F.ActiveCascadeCount;
     Globals.ShadowArrayBindless = Shadows.ShadowArray.GetIndexForGpuTable();
     for (u32 Cascade = 0; Cascade < MaxShadowCascades; ++Cascade) {

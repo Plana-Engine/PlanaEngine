@@ -331,6 +331,7 @@ struct Renderer::ImplState {
     void FillToonGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
     void AddCullPasses(FrameState& F);
+    [[nodiscard]] f32 CascadeReadReachM(f32 CascadeSideM, u32 Cascade) const noexcept;
     void RecordViewCulling(rhi::CommandList& PassCommand, const FrameState& F, CullPushConstants Push);
     void AddShadowPasses(FrameState& F);
 

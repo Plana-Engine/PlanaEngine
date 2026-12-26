@@ -386,34 +386,18 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
         return 1.0;
     }
 
-    float ViewDistance = length(CameraRelativePosition);
-    uint CascadeIndex = Globals.CascadeCount - 1u;
-    if (ViewDistance < Globals.CascadeEndDistances.x) {
-        CascadeIndex = 0u;
-    } else if (Globals.CascadeCount > 1u && ViewDistance < Globals.CascadeEndDistances.y) {
-        CascadeIndex = 1u;
-    } else if (Globals.CascadeCount > 2u && ViewDistance < Globals.CascadeEndDistances.z) {
-        CascadeIndex = 2u;
-    } else if (Globals.CascadeCount > 3u && ViewDistance < Globals.CascadeEndDistances.w) {
-        CascadeIndex = 3u;
-    } else {
-        return 1.0;
-    }
-
-    const float SplitEnd = Globals.CascadeEndDistances[CascadeIndex];
-    const float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeEndDistances[CascadeIndex - 1u];
-    const float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
-    const float OwnShare =
-        (CascadeIndex + 1u < Globals.CascadeCount) ? saturate((SplitEnd - ViewDistance) / BlendBand) : 1.0;
     // One loop, not two calls: the shadow filter is a large part of what a lit shader takes to compile.
-    const uint LastCascade = (OwnShare < 1.0) ? CascadeIndex + 1u : CascadeIndex;
     float Shadow = 0.0;
-    for (uint Cascade = CascadeIndex; Cascade <= LastCascade; ++Cascade) {
-        Shadow += SampleShadowCascadePcf(Globals, Cascade, CameraRelativePosition, GeomNormal, LightDirection,
-                                         ReceiverCharacter) *
-                  ((Cascade == CascadeIndex) ? OwnShare : 1.0 - OwnShare);
+    float Left = 1.0;
+    for (uint Cascade = 0u; Cascade < Globals.CascadeCount && Left > 0.0; ++Cascade) {
+        const float Share = Left * SunCascadeShare(Globals, Cascade, CameraRelativePosition);
+        if (Share > 0.0) {
+            Shadow += Share * SampleShadowCascadePcf(Globals, Cascade, CameraRelativePosition, GeomNormal,
+                                                     LightDirection, ReceiverCharacter);
+            Left -= Share;
+        }
     }
-    return Shadow;
+    return Shadow + Left;
 }
 
 // Traced where the frame has rays and this surface is the one in the depth image, otherwise from the shadow maps.
@@ -996,16 +980,9 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         FinalHdr =
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
     } else if (Mode == VisualizationModeCsmCascades) {
-        float ViewDistance = length(Input.CameraRelativePosition);
-        if (ViewDistance < Globals.CascadeEndDistances.x) {
-            FinalHdr *= float3(1.2, 0.6, 0.6);
-        } else if (ViewDistance < Globals.CascadeEndDistances.y) {
-            FinalHdr *= float3(0.6, 1.2, 0.6);
-        } else if (ViewDistance < Globals.CascadeEndDistances.z) {
-            FinalHdr *= float3(0.6, 0.8, 1.3);
-        } else {
-            FinalHdr *= float3(1.2, 1.1, 0.5);
-        }
+        const float3 CascadeTints[4] = {float3(1.2, 0.6, 0.6), float3(0.6, 1.2, 0.6), float3(0.6, 0.8, 1.3),
+                                        float3(1.2, 1.1, 0.5)};
+        FinalHdr *= CascadeTints[min(FinestSunCascade(Globals, Input.CameraRelativePosition), 3u)];
     } else if (Mode == VisualizationModeUnlit) {
         FinalHdr = MaterialBaseColor + Emissive;
     } else if (Mode == VisualizationModeBaseColor) {

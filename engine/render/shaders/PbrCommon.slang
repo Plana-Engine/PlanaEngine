@@ -149,6 +149,30 @@ public bool IsRectLocalLight(GpuLocalLight Light) {
     return Light.RadianceAndType.w == LocalLightRect;
 }
 
+// How much of the sun's shadow at a point comes from one cascade, of what the finer ones leave over. Whatever reads the
+// cascades goes through them from the finest on by this share: the culling leaves a caster out of a cascade when no point
+// that reads this cascade can lie in the caster's shadow.
+public float SunCascadeShare(GpuSceneGlobals Globals, uint Cascade, float3 P) {
+    if (length(P) >= Globals.SunShadowEndM) {
+        return 0.0;
+    }
+    const float2 Place = abs(mul(Globals.CascadeViewProj[Cascade], float4(P, 1.0)).xy);
+    const float FromMiddle = max(Place.x, Place.y);
+    if (Cascade + 1u == Globals.CascadeCount) {
+        return FromMiddle < 1.0 ? 1.0 : 0.0;
+    }
+    return saturate((SunCascadeBlendEnd - FromMiddle) / (SunCascadeBlendEnd - SunCascadeBlendStart));
+}
+
+// The finest cascade that has a share of the point; CascadeCount for none.
+public uint FinestSunCascade(GpuSceneGlobals Globals, float3 P) {
+    uint Cascade = 0u;
+    while (Cascade < Globals.CascadeCount && SunCascadeShare(Globals, Cascade, P) <= 0.0) {
+        ++Cascade;
+    }
+    return Cascade;
+}
+
 public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShadowCount) {
     float FirstTile = Light.SpotParams.w;
     if (FirstTile < 0.0 || LocalShadowCount == 0u) {

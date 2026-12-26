@@ -208,6 +208,24 @@ inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewPr
     return Planes;
 }
 
+using ViewPlanes = std::array<core::Vec4, 6>;
+
+// How far the four side planes of a cascade move in to where the finer cascade starts to blend into it. ReachM is how
+// far beside itself a point still reads the map.
+[[nodiscard]] inline core::Vec4 InsetsToFinerCascade(
+    const ViewPlanes& Planes,
+    const ViewPlanes& FinerPlanes,
+    f32 ReachM
+) noexcept {
+    const f32 FinerHalfSideM = 0.5f * (FinerPlanes[0].w + FinerPlanes[1].w);
+    core::Vec4 Insets{((1.0f - SunCascadeBlendStart) * FinerHalfSideM) + ReachM};
+    for (i32 Side = 0; Side < 4; ++Side) {
+        const auto Index = static_cast<usize>(Side);
+        Insets[Side] += Planes[Index].w - FinerPlanes[Index].w;
+    }
+    return Insets;
+}
+
 inline void ComputeCascadedShadowMatrices(
     const CameraData& Camera,
     const core::Vec3& SafeSunDirection,

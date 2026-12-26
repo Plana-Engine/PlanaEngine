@@ -77,6 +77,9 @@ inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterWithoutLightSources = 256u;
 inline constexpr u32 CullFilterDepthOnlyCasters = 512u;
 inline constexpr u32 CullFilterShadedCasters = 1024u;
+// Leaves out what lies wholly inside the finer cascade. FrustumPlanes[4], which a cascade does not use, then says how far
+// the first four planes move in to that cascade's sides.
+inline constexpr u32 CullFilterOutsideFinerCascade = 8192u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
 inline constexpr u32 IndirectViewMain0 = 4u;
