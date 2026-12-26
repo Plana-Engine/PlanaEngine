@@ -1710,7 +1710,7 @@ namespace {
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
         Drawn.IblIntensity = Drawn.SunIntensity;
-        Drawn.SunColor *= Air.Colors.Sunlight *
+        Drawn.SunColor *= Air.Colors.SunlightFactor *
             render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
     }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);

@@ -154,9 +154,9 @@ SkyAtmospherePushConstants MakeSkyPush(
         .MultiScatteringBindless = Ibl.SkyMultiScattering.BindlessIndex,
         .SkyTableBindless = Ibl.SkyTable.BindlessIndex,
         .AirTableBindless = Ibl.AirTable.BindlessIndex,
-        .ZenithFactor = core::Vec4{Colors.Zenith, 0.0f},
-        .HorizonFactor = core::Vec4{Colors.Horizon, 0.0f},
-        .TowardSunFactor = core::Vec4{Colors.TowardSun, 0.0f},
+        .ZenithFactor = core::Vec4{Colors.ZenithFactor, 0.0f},
+        .HorizonFactor = core::Vec4{Colors.HorizonFactor, 0.0f},
+        .TowardSunFactor = core::Vec4{Colors.TowardSunFactor, 0.0f},
     };
 }
 
@@ -350,7 +350,7 @@ GpuClouds Renderer::ImplState::MakeClouds(
         return static_cast<f32>(Tiles - std::floor(Tiles));
     };
     const auto SunAt = [&](f32 HeightKm) {
-        return Atmosphere.Colors.Sunlight *
+        return Atmosphere.Colors.SunlightFactor *
             LightThroughAtmosphere(Atmosphere.HazeScale, GroundRadiusKm + HeightKm, SunDirection.y);
     };
     return GpuClouds{

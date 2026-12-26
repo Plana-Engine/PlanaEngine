@@ -55,10 +55,10 @@ enum class VisualizationMode : u32 {
 
 // What the colors of the sky and the sunlight are multiplied by, for a painted look. 1 leaves them as in nature.
 struct RenderSkyColorFactors {
-    core::Vec3 Zenith{1.0f};
-    core::Vec3 Horizon{1.0f};
-    core::Vec3 TowardSun{1.0f};
-    core::Vec3 Sunlight{1.0f};
+    core::Vec3 ZenithFactor{1.0f};
+    core::Vec3 HorizonFactor{1.0f};
+    core::Vec3 TowardSunFactor{1.0f};
+    core::Vec3 SunlightFactor{1.0f};
 
     [[nodiscard]] bool operator==(const RenderSkyColorFactors&) const = default;
 };

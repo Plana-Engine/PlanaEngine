@@ -130,15 +130,15 @@ TEST_CASE("The air dims and reddens the light of a low sun and hides a sun below
 TEST_CASE("The colors of a painted sky blend with the height of the sun", "[render][sky]") {
     render_extract::SkyColorsComponent Colors;
     CHECK(Colors.AtSunHeight(core::Degrees{12.0f}) == render::RenderSkyColorFactors{});
-    Colors.HighSun.Zenith = {1.0f, 1.0f, 3.0f};
-    Colors.LowSun.Zenith = {2.0f, 1.0f, 1.0f};
-    Colors.SetSun.Zenith = {1.0f, 0.5f, 1.0f};
+    Colors.HighSun.ZenithFactor = {1.0f, 1.0f, 3.0f};
+    Colors.LowSun.ZenithFactor = {2.0f, 1.0f, 1.0f};
+    Colors.SetSun.ZenithFactor = {1.0f, 0.5f, 1.0f};
     const auto ZenithAt = [&Colors](f32 ElevationDeg) {
-        return Colors.AtSunHeight(core::Degrees{ElevationDeg}).Zenith;
+        return Colors.AtSunHeight(core::Degrees{ElevationDeg}).ZenithFactor;
     };
-    CHECK(ZenithAt(90.0f) == Colors.HighSun.Zenith);
-    CHECK(ZenithAt(3.0f) == Colors.LowSun.Zenith);
-    CHECK(ZenithAt(-40.0f) == Colors.SetSun.Zenith);
+    CHECK(ZenithAt(90.0f) == Colors.HighSun.ZenithFactor);
+    CHECK(ZenithAt(3.0f) == Colors.LowSun.ZenithFactor);
+    CHECK(ZenithAt(-40.0f) == Colors.SetSun.ZenithFactor);
     core::Vec3 Previous = ZenithAt(-10.0f);
     for (i32 Step = -99; Step < 350; ++Step) {
         const core::Vec3 Now = ZenithAt(0.1f * static_cast<f32>(Step));
@@ -163,8 +163,8 @@ TEST_CASE("A painted sky keeps its natural colors at 1 and turns blue with a blu
     };
     CHECK(test::MeanAbsoluteDifference(DrawWith({}), Natural) < 0.0005);
     render_extract::SkyColorsComponent Blue;
-    Blue.HighSun.Zenith = {0.5f, 0.7f, 1.0f};
-    Blue.HighSun.Horizon = {0.5f, 0.7f, 1.0f};
+    Blue.HighSun.ZenithFactor = {0.5f, 0.7f, 1.0f};
+    Blue.HighSun.HorizonFactor = {0.5f, 0.7f, 1.0f};
     const render::ImageRgba8 Painted = DrawWith(Blue);
     const std::array<i32, 3> Before = PixelAt(Natural, Natural.Width / 2u, 8u);
     const std::array<i32, 3> After = PixelAt(Painted, Painted.Width / 2u, 8u);

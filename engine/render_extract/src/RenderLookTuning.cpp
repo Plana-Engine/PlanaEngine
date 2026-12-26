@@ -1148,29 +1148,29 @@ const core::TypeDescriptor& SkyColorsComponent::DescribeType() {
         )
             .Requires<SkyAtmosphereComponent>()
             .MarkRootOnly()
-            .Field("HighSun.Zenith", &Self::HighSun, &Factors::Zenith)
+            .Field("HighSun.ZenithFactor", &Self::HighSun, &Factors::ZenithFactor)
             .Range(0.0, 8.0)
-            .Field("HighSun.Horizon", &Self::HighSun, &Factors::Horizon)
+            .Field("HighSun.HorizonFactor", &Self::HighSun, &Factors::HorizonFactor)
             .Range(0.0, 8.0)
-            .Field("HighSun.TowardSun", &Self::HighSun, &Factors::TowardSun)
+            .Field("HighSun.TowardSunFactor", &Self::HighSun, &Factors::TowardSunFactor)
             .Range(0.0, 8.0)
-            .Field("HighSun.Sunlight", &Self::HighSun, &Factors::Sunlight)
+            .Field("HighSun.SunlightFactor", &Self::HighSun, &Factors::SunlightFactor)
             .Range(0.0, 8.0)
-            .Field("LowSun.Zenith", &Self::LowSun, &Factors::Zenith)
+            .Field("LowSun.ZenithFactor", &Self::LowSun, &Factors::ZenithFactor)
             .Range(0.0, 8.0)
-            .Field("LowSun.Horizon", &Self::LowSun, &Factors::Horizon)
+            .Field("LowSun.HorizonFactor", &Self::LowSun, &Factors::HorizonFactor)
             .Range(0.0, 8.0)
-            .Field("LowSun.TowardSun", &Self::LowSun, &Factors::TowardSun)
+            .Field("LowSun.TowardSunFactor", &Self::LowSun, &Factors::TowardSunFactor)
             .Range(0.0, 8.0)
-            .Field("LowSun.Sunlight", &Self::LowSun, &Factors::Sunlight)
+            .Field("LowSun.SunlightFactor", &Self::LowSun, &Factors::SunlightFactor)
             .Range(0.0, 8.0)
-            .Field("SetSun.Zenith", &Self::SetSun, &Factors::Zenith)
+            .Field("SetSun.ZenithFactor", &Self::SetSun, &Factors::ZenithFactor)
             .Range(0.0, 8.0)
-            .Field("SetSun.Horizon", &Self::SetSun, &Factors::Horizon)
+            .Field("SetSun.HorizonFactor", &Self::SetSun, &Factors::HorizonFactor)
             .Range(0.0, 8.0)
-            .Field("SetSun.TowardSun", &Self::SetSun, &Factors::TowardSun)
+            .Field("SetSun.TowardSunFactor", &Self::SetSun, &Factors::TowardSunFactor)
             .Range(0.0, 8.0)
-            .Field("SetSun.Sunlight", &Self::SetSun, &Factors::Sunlight)
+            .Field("SetSun.SunlightFactor", &Self::SetSun, &Factors::SunlightFactor)
             .Range(0.0, 8.0)
             .Build();
     return Descriptor;
@@ -1186,10 +1186,10 @@ render::RenderSkyColorFactors SkyColorsComponent::AtSunHeight(core::Degrees Elev
     const f32 Share =
         AboveLow ? glm::smoothstep(LowDeg, HighDeg, Elevation.Value) : glm::smoothstep(SetDeg, LowDeg, Elevation.Value);
     return {
-        .Zenith = glm::mix(From.Zenith, To.Zenith, Share),
-        .Horizon = glm::mix(From.Horizon, To.Horizon, Share),
-        .TowardSun = glm::mix(From.TowardSun, To.TowardSun, Share),
-        .Sunlight = glm::mix(From.Sunlight, To.Sunlight, Share),
+        .ZenithFactor = glm::mix(From.ZenithFactor, To.ZenithFactor, Share),
+        .HorizonFactor = glm::mix(From.HorizonFactor, To.HorizonFactor, Share),
+        .TowardSunFactor = glm::mix(From.TowardSunFactor, To.TowardSunFactor, Share),
+        .SunlightFactor = glm::mix(From.SunlightFactor, To.SunlightFactor, Share),
     };
 }
 
