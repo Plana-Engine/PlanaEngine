@@ -238,7 +238,7 @@ std::span<const GpuSubmeshDrawSlice> GpuAssetCache::ResolveCookedMesh(
 
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveCookedMesh");
     MeshEntry.LastUseMark = Impl->UseMark;
-    EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
+    Impl->EnsureLoading(Assets, MeshEntry.CpuLease, WaitIfLoading, [&] {
         return WaitIfLoading ? Assets.LoadMeshSync(MeshLogicalPath.GetText())
                              : Assets.LoadMeshAsync(MeshLogicalPath.GetText());
     });
