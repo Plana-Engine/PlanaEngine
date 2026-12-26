@@ -32,7 +32,8 @@ namespace plana::cooker {
 namespace {
 
 constexpr f32 VmdFramesPerSecond = 30.0f;
-constexpr u32 MostFrames = 24u * 60u * 60u * 30u;
+constexpr u32 SecPerDay = 86400u;
+constexpr u32 MostFrames = SecPerDay * static_cast<u32>(VmdFramesPerSecond);
 constexpr usize VmdBoneNameBytes = 15;
 constexpr usize VmdIkNameBytes = 20;
 constexpr usize MaxReducedSpan = 120;
