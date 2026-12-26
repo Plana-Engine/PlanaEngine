@@ -4428,6 +4428,10 @@
               "to": "Text.args.release"
             },
             {
+              "from": "EditorShell.pause_keys",
+              "to": "Text.args.pause"
+            },
+            {
               "from": "EditorShell.stop_keys",
               "to": "Text.args.stop"
             }
@@ -4561,6 +4565,10 @@
             {
               "from": "EditorShell.release_keys",
               "to": "Text.args.release"
+            },
+            {
+              "from": "EditorShell.pause_keys",
+              "to": "Text.args.pause"
             },
             {
               "from": "EditorShell.stop_keys",

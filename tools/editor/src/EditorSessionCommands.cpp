@@ -161,6 +161,10 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
 
 void EditorSession::ImplState::StepBackOneTick() {
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
+    if (Rewind.PastRecording) {
+        Editor.ShowStatus(Editor.Translate("editor.timeline.full"));
+        return;
+    }
     if (CurrentPlayState() != EditorPlayState::Paused || Rewind.CurrentSec <= 0.0) {
         Editor.ShowStatus(Editor.Translate("editor.status.nothing_to_step_back"));
         return;
@@ -181,6 +185,8 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         .Busy = Rewind.Seeking,
         .Note = Rewind.Seeking                 ? "editor.timeline.rewinding"
             : Rewind.LengthSec <= 0.0          ? "editor.timeline.empty"
+            : Rewind.PastRecording             ? "editor.timeline.full"
+            : Rewind.SinceSceneLoad            ? "editor.timeline.since_load"
             : Play == EditorPlayState::Playing ? "editor.timeline.recording"
                                                : "editor.timeline.paused",
     };
@@ -270,6 +276,7 @@ void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request
 
 void EditorSession::ImplState::ShowWindow(EditorWindow Window) {
     Editor.OpenWindow = Window;
+    WindowOffset = {0.0f, 0.0f};
     PreferencesWindow.Reset();
     ProjectSettings.StopWaitingForKey();
     if (Window == EditorWindow::None) {
@@ -363,9 +370,12 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
                 Editor.ShowStatus(Editor.Translate("editor.status.wait_for_rewind"));
                 return;
             }
-            if (CurrentPlayState() == EditorPlayState::Editing) {
-                // Wherever the last click was, the game gets input with a click on it, and the same key stops it.
-                ViewportFocused = false;
+            if (Editor.RuntimePtr->IsSimulationPaused()) {
+                FinishTyping();
+                ViewportFocused = true;
+                if (CurrentPlayState() == EditorPlayState::Editing && Editor.RuntimePtr->GetLoadedScenePath().empty()) {
+                    Editor.ShowStatus(Editor.Translate("editor.status.plays_unsaved"));
+                }
             }
             SetPaused(!Editor.RuntimePtr->IsSimulationPaused());
             return;

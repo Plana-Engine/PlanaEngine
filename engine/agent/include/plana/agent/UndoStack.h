@@ -217,11 +217,12 @@ class UndoStack {
 public:
     static constexpr usize MaxSteps = 1000;
 
-    u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
+    // Held: what no one else may edit meanwhile: entities by UUID, tunings by name, materials and effects by path.
+    u64 BeginGroup(const EditSource& Source, std::vector<std::string> Held = {});
     void EndGroup(const EditSource& Source);
     [[nodiscard]] bool HasOpenGroup(const EditSource& Source) const;
     [[nodiscard]] bool IsStillRecordedByOther(const UndoStep& Step, const EditSource& Source) const;
-    [[nodiscard]] bool IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const;
+    [[nodiscard]] bool IsHeldByOther(std::string_view Edited, const EditSource& Source) const;
 
     [[nodiscard]] UndoStep& RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime);
     [[nodiscard]] UndoStep* TryGetOpenStep(const EditSource& Source);
@@ -263,7 +264,7 @@ private:
     struct OpenGroup {
         EditSource Source;
         u64 Id = 0;
-        std::vector<core::Uuid> HeldEntities;
+        std::vector<std::string> Held;
     };
 
     // Puts a step the person is still making on top again, over what an agent changed elsewhere meanwhile.

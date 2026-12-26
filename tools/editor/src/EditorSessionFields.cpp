@@ -105,10 +105,12 @@ void EditorSession::ImplState::EditField(
     const std::function<std::optional<core::Json>(const FieldRowSource&)>& ReadEdit
 ) {
     std::vector<std::pair<FieldRowSource, core::Json>> Edits;
-    std::vector<core::Uuid> Entities;
+    std::vector<std::string> Held;
     for (FieldRowSource& Edited : Details.ListEditedRows(Row)) {
-        if (Edited.Entity.has_value()) {
-            Entities.push_back(*Edited.Entity);
+        if (Edited.OwnerKind == FieldOwnerKind::Particle) {
+            Held.push_back(Effect.Path);
+        } else {
+            Held.push_back(Edited.Entity.has_value() ? Edited.Entity->ToString() : Edited.Owner);
         }
         std::optional<core::Json> Value = ReadEdit(Edited);
         const core::Json Before = Edited.Unset ? core::Json() : ParticlePanel::ReadShown(Edited);
@@ -120,7 +122,7 @@ void EditorSession::ImplState::EditField(
         return;
     }
     if (ByDrag) {
-        BeginPointerDrag(std::move(Entities));
+        BeginPointerDrag(std::move(Held));
     }
     Editor.RunAsOneStep([&] {
         for (auto& [Edited, Value] : Edits) {
@@ -285,7 +287,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
     }
 }
 
-void EditorSession::ImplState::BeginPointerDrag(std::vector<core::Uuid> Held) {
+void EditorSession::ImplState::BeginPointerDrag(std::vector<std::string> Held) {
     if (PointerDragging) {
         return;
     }

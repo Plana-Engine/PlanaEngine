@@ -329,8 +329,7 @@ TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[ag
 
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
-    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(LampUuid));
-    Yard.Undo.BeginGroup(Yard.Person, {Lamp});
+    Yard.Undo.BeginGroup(Yard.Person, {std::string(LampUuid), "spring_bone"});
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
 
@@ -338,6 +337,8 @@ TEST_CASE("An AI cannot edit an entity while the person drags one of its values"
     CHECK(Yard.RefusalOf("entity_patch", Patch, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat).contains("dragging"));
     CHECK(Yard.RefusalOf("prefab_create", {{"uuid", PostUuid}, {"path", "game://prefabs/a.prefab.json"}}, Yard.Chat)
+              .contains("dragging"));
+    CHECK(Yard.RefusalOf("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"enabled", false}}}}, Yard.Chat)
               .contains("dragging"));
     CHECK(Yard.RefusalOf("edit_undo", core::Json::MakeObject(), Yard.Chat).contains("not yours"));
     REQUIRE(Yard.Undo.GetSteps().size() == 1u);  // the drag; a refused command leaves no step

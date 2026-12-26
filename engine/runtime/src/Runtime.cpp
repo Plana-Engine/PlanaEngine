@@ -107,14 +107,17 @@ void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
         }
         return;
     }
-    if (!RigWantsLock || Input.ForGame || !FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    const bool Clicked = Input.WasKeyPressed(platform::KeyCode::MouseLeft);
+    if (!RigWantsLock || Input.ForGame || !FreeCameraEnabled || (!Clicked && !MouseLockedWithoutClick)) {
         return;
     }
     if (!PlatformRef.LockMouse()) {
         return;
     }
-    Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
-    TakenKeys.Add(platform::KeyCode::MouseLeft);
+    if (Clicked) {
+        Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
+        TakenKeys.Add(platform::KeyCode::MouseLeft);
+    }
 }
 
 // So the view can keep turning past the edge of the monitor, and the pointer is back where it was after it.
@@ -128,6 +131,10 @@ void Runtime::Impl::UpdateFlightMouseLock(const platform::InputFrame& Devices) {
     } else if (!Flies && PlatformRef.IsMouseLocked()) {
         PlatformRef.UnlockMouse();
     }
+}
+
+void Runtime::SetMouseLockedWithoutClick(bool WithoutClick) noexcept {
+    Self->MouseLockedWithoutClick = WithoutClick;
 }
 
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {

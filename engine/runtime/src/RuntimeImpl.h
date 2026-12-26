@@ -238,6 +238,7 @@ struct Runtime::Impl {
     void LeaveViewerCameraPlace();
     void MoveViewerCameraTo(std::string_view ScenePath);
     bool SimulationInputSuppressed = false;
+    bool MouseLockedWithoutClick = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;
     std::optional<u32> FullReloadCount;

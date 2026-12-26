@@ -132,7 +132,10 @@ void Runtime::Impl::SendUiAction(const gameplay::UiActionRequest& Request) {
 
 void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     PointerOverUi = false;
-    if (ViewerCamera.Enabled || ((SimulationInputSuppressed || IsSceneLoading()) && !Input.ForGame)) {
+    // A paused play takes no clicks: they would wait and all act when it goes on.
+    const bool PausedByEditor = SimulationPaused && !Input.Injected;
+    const bool TakesNoInput = SimulationInputSuppressed || PausedByEditor || IsSceneLoading();
+    if (ViewerCamera.Enabled || (TakesNoInput && !Input.ForGame)) {
         Ui->HandleInput(ui::UiInput{});
         UiTakesAllInput = false;
         SetUiTextInput({});

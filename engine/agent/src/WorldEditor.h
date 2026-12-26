@@ -103,6 +103,7 @@ private:
     );
     [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckNotHeld(std::string_view Edited, std::string_view ShownName) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;

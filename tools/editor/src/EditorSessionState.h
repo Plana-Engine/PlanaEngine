@@ -160,6 +160,9 @@ struct EditorSession::ImplState {
     bool HadWindowFocus = true;
     f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
+    // Of the open window from its usual place, in the shell's units, and where the pointer holds it.
+    core::Vec2 WindowOffset{0.0f, 0.0f};
+    std::optional<core::Vec2> WindowGrab;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
     // Where the 3D view was laid out in the shell; nothing while it is not shown.
@@ -479,7 +482,7 @@ struct EditorSession::ImplState {
     };
     [[nodiscard]] ShownFieldRows GetShownFieldRows() const;
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
-    void BeginPointerDrag(std::vector<core::Uuid> Held);
+    void BeginPointerDrag(std::vector<std::string> Held);
     void EndPointerDrag();
     // False when the drag had changed nothing yet, so there is nothing to undo.
     [[nodiscard]] bool CancelPointerDrag();
@@ -522,6 +525,7 @@ struct EditorSession::ImplState {
     void UpdateGitStatus(EditorShellResource& State, f64 FrameDeltaSec);
     // True when the pointer is on the 3D view and no shell menu covers it.
     [[nodiscard]] bool IsPointerOnViewport() const;
+    void MoveOpenWindow();
     void UpdateViewportFocus(const platform::InputFrame& Input);
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;

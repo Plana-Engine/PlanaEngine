@@ -441,6 +441,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         UpdateMenus(State);
     }
     ShowDragged(State);
+    MoveOpenWindow();
     ReadOpenEffect();
     if (Effect.IsOpen()) {
         Outliner.Update(Effect);

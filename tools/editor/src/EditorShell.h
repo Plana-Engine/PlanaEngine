@@ -125,6 +125,9 @@ struct EditorShellResource {
     std::string ViewportFrame = "editor_view_editing";
     std::string HelpKeys;
     std::string ReleaseKeys;
+    std::string PauseKeys;
+    std::string WindowLeft = "0px";
+    std::string WindowTop = "0px";
     std::string ImmersiveKeys;
     bool Immersive = false;
     // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.

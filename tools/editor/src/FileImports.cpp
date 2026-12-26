@@ -79,15 +79,13 @@ std::string FileImports::MakeTarget(const std::string& SourcePath) const {
     }
     const std::string Usual = agent::MakeDefaultImportTarget(SourcePath, *Kind);
     const auto Folder = Folders.find(*Kind);
-    const std::string Wanted =
-        Folder != Folders.end() ? Folder->second + Usual.substr(Usual.rfind('/') + 1u) : Usual;
+    const std::string Wanted = Folder != Folders.end() ? Folder->second + Usual.substr(Usual.rfind('/') + 1u) : Usual;
     if (!Wanted.ends_with("/imported")) {
         return Wanted;
     }
     // A name without Latin letters says nothing about the file, so it never means to replace one.
     std::string Free = Wanted;
-    for (u32 Number = 2; Editor.RuntimePtr->GetVfs().Exists(agent::MakeImportedAssetPath(SourcePath, Free));
-         ++Number) {
+    for (u32 Number = 2; Editor.RuntimePtr->GetVfs().Exists(agent::MakeImportedAssetPath(SourcePath, Free)); ++Number) {
         Free = std::format("{}_{}", Wanted, Number);
     }
     return Free;
@@ -96,9 +94,7 @@ std::string FileImports::MakeTarget(const std::string& SourcePath) const {
 bool FileImports::ReplacesFile() const {
     const std::string& Source = GetFront();
     return !IsInGame(Source) &&
-        Editor.RuntimePtr->GetVfs().Exists(
-            agent::MakeImportedAssetPath(Source, CompleteTarget(Dialog.Text, Source))
-        );
+        Editor.RuntimePtr->GetVfs().Exists(agent::MakeImportedAssetPath(Source, CompleteTarget(Dialog.Text, Source)));
 }
 
 void FileImports::AskAboutFront() {
@@ -155,9 +151,8 @@ void FileImports::Update() {
     const std::string Asset = Imported.StringOr("asset");
     const std::string Prefab = Imported.StringOr("prefab");
     Editor.ShowStatus(
-        Prefab.empty()
-            ? Editor.Translate("editor.status.imported", {{"path", Asset}})
-            : Editor.Translate("editor.status.imported_prefab", {{"path", Asset}, {"prefab", Prefab}})
+        Prefab.empty() ? Editor.Translate("editor.status.imported", {{"path", Asset}})
+                       : Editor.Translate("editor.status.imported_prefab", {{"path", Asset}, {"prefab", Prefab}})
     );
     DropFront();
     Dialog.Kind = EditorDialog::None;
@@ -204,10 +199,7 @@ void FileImports::Describe(EditorDialogResource& State) const {
         ));
         State.ShowField = true;
         if (*Kind == agent::AssetImportKind::Model) {
-            Line(
-                Editor.Translate("editor.dialog.import_prefab_note", {{"folder", "game://prefabs/"}}),
-                "editor_muted"
-            );
+            Line(Editor.Translate("editor.dialog.import_prefab_note", {{"folder", "game://prefabs/"}}), "editor_muted");
         }
         if (!Running.has_value() && ReplacesFile()) {
             Line(Editor.Translate("editor.dialog.import_replaces"), "editor_question");

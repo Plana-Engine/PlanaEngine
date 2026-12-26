@@ -519,7 +519,8 @@ const core::TypeDescriptor& AssetImportParams::DescribeType() {
             .Field("Target", &AssetImportParams::Target)
             .Describe(
                 "game://<folder>/<name> without an extension (folders: models; materials, ui, particles, "
-                "skies or lights for images; audio or music for sounds; videos); default: the usual folder and the file name"
+                "skies or lights for images; audio or music for sounds; videos); default: the usual folder and the "
+                "file name"
             )
             .Field("Replace", &AssetImportParams::Replace)
             .Describe("Overwrite the files of an earlier import; the model's prefab stays as it is")

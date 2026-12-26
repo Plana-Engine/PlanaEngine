@@ -221,6 +221,10 @@ struct RewindTimeline {
     f64 PreviousTickSec = 0.0;
     std::optional<f64> NextTickSec;
     bool Seeking = false;
+    // The play went on past the longest recording, so its last part is not kept.
+    bool PastRecording = false;
+    // The game loaded a scene since Play began: only what came after it is here.
+    bool SinceSceneLoad = false;
 };
 
 struct RecordedChange {
@@ -331,6 +335,8 @@ public:
     void OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
+    // A game that looks with the mouse takes it without a click first, while this is on.
+    void SetMouseLockedWithoutClick(bool WithoutClick) noexcept;
     // The input_bindings context the first player's input is read in.
     [[nodiscard]] core::StringId GetInputContext() const;
 

@@ -302,10 +302,10 @@ void EditorSession::ImplState::BeginGizmoDrag(
         .World = Pose,
         .Entities = ListDraggedEntities(),
     };
-    std::vector<core::Uuid> Held;
+    std::vector<std::string> Held;
     Held.reserve(GizmoStart.Entities.size());
     for (const DraggedEntity& Dragged : GizmoStart.Entities) {
-        Held.push_back(Editor.RuntimePtr->GetWorld().GetUuid(Dragged.Entity));
+        Held.push_back(Editor.RuntimePtr->GetWorld().GetUuid(Dragged.Entity).ToString());
     }
     Gizmo.BeginDrag(View, Pose, Handles, Handle, Pointer);
     BeginPointerDrag(std::move(Held));

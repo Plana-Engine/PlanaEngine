@@ -354,6 +354,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || Dialog.IsOpen() || EditorChordHeld;
     Editor.RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
+    Editor.RuntimePtr->SetMouseLockedWithoutClick(GameHasInput());
     Editor.RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     Editor.RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     MarkUndrawnEntities(Editor.RuntimePtr->GetWorld(), ListMarkedEntities(), Editor.RuntimePtr->FindOpenPrefabRoot());

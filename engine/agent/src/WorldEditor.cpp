@@ -335,17 +335,21 @@ core::Result<void> WorldEditor::CheckHoldsEntities() const {
 
 core::Result<void> WorldEditor::CheckNotHeld(world::EntityId Entity) const {
     const world::World& SourceWorld = GetWorld();
-    if (!Undo.IsHeldByOther(SourceWorld.GetUuid(Entity), Source)) {
+    const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+    const std::string Id = SourceWorld.GetUuid(Entity).ToString();
+    return CheckNotHeld(Id, std::format("entity '{}' ({})", Name != nullptr ? Name->Name : std::string(), Id));
+}
+
+core::Result<void> WorldEditor::CheckNotHeld(std::string_view Edited, std::string_view ShownName) const {
+    if (!Undo.IsHeldByOther(Edited, Source)) {
         return {};
     }
-    const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "the person is dragging a value of entity '{}' ({}) in the Editor right now, so nothing changed; try again "
-            "when they let go",
-            Name != nullptr ? Name->Name : std::string(),
-            SourceWorld.GetUuid(Entity).ToString()
+            "the person is dragging a value of {} in the Editor right now, so nothing changed; try again when they let "
+            "go",
+            ShownName
         )
     );
 }
@@ -1090,6 +1094,9 @@ core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const
         }
         return Fields;
     };
+    if (core::Result<void> Free = CheckNotHeld(Domain, std::format("tuning '{}'", Domain)); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const core::Json Before = ReadFields();
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Patch);
     if (!Patched) {
@@ -1102,6 +1109,9 @@ core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
+    if (core::Result<void> Free = CheckNotHeld(Path, std::format("material '{}'", Path)); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const core::Json Before = runtime::DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
@@ -1141,6 +1151,9 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
     core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, AskedPath);
     if (!Path) {
         return Path;
+    }
+    if (core::Result<void> Free = CheckNotHeld(*Path, std::format("effect '{}'", *Path)); !Free) {
+        return core::Fail(std::move(Free).error());
     }
     const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Before) {

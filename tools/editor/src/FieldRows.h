@@ -178,10 +178,10 @@ class TypedAngles {
 public:
     void Remember(const FieldRowSource& Row, const core::Json& Typed);
     void Show(FieldRowSource& Row) const;
-
-private:
+    // Names the field across frames, whose rows are made anew.
     [[nodiscard]] static std::string KeyOf(const FieldRowSource& Row);
 
+private:
     std::map<std::string, core::Json, std::less<>> Angles;
 };
 

@@ -1064,7 +1064,8 @@ world::EntityId FollowPointer(
     } else if (!Input.PointerDown) {
         StopHold(World, Held);
     }
-    return Input.PointerDown && !Input.PointerReleased ? Held : world::EntityId{};
+    // A tap that began and ended in this frame shows as pressed for the frame, so whoever looks at it sees it.
+    return (Input.PointerDown && !Input.PointerReleased) || Input.PointerPressed ? Held : world::EntityId{};
 }
 
 void WriteInteractions(FocusWorld& World, world::EntityId Held, world::EntityId Pointed) {
