@@ -9,6 +9,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/ParticlePlayback.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
@@ -202,7 +203,7 @@ TEST_CASE("The preview of an effect plays it again when an edit makes it end", "
         for (core::Json& Emitter : Edited["emitters"].Elements()) {
             Emitter["spawn"] = {{"rate_per_sec", Rate}, {"burst_count", Burst}};
         }
-        REQUIRE(Engine.EditParticleEffect("game://fountain.particle.json", Edited));
+        REQUIRE(Engine.GetParticleEffectEdits().Edit("game://fountain.particle.json", Edited));
     };
     Emit(30.0, 0u);
     CHECK(ShownPlayback() == core::ParticlePlayback::Continuous);

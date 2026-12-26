@@ -11,6 +11,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -107,7 +108,7 @@ core::Result<core::Json> HandleParticleInspect(EditorCommandRegistry& Commands, 
     if (!Path) {
         return core::Fail(Path.error());
     }
-    const core::Result<runtime::ParticleEffectState> State = Commands.GetRuntime().ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> State = Commands.GetRuntime().GetParticleEffectEdits().Read(*Path);
     if (!State) {
         return core::Fail(State.error());
     }
@@ -115,10 +116,10 @@ core::Result<core::Json> HandleParticleInspect(EditorCommandRegistry& Commands, 
         {"path", *Path},
         {"unsaved", State->Unsaved},
         {"hidden_emitters", State->HiddenEmitters},
-        {"effect", runtime::Runtime::KeyParticleEffectByName(State->Root)},
+        {"effect", runtime::ParticleEffectEdits::KeyByName(State->Root)},
     };
     if (Params.IncludeSchema) {
-        Response["schema"] = runtime::Runtime::DescribeParticleEffectValues();
+        Response["schema"] = runtime::ParticleEffectEdits::DescribeValues();
     }
     return Response;
 }
@@ -150,7 +151,7 @@ core::Result<core::Json> HandleParticleSave(EditorCommandRegistry& Commands, con
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    if (core::Result<void> Saved = TargetRuntime.SaveParticleEffect(*Path, Target); !Saved) {
+    if (core::Result<void> Saved = TargetRuntime.GetParticleEffectEdits().Save(*Path, Target); !Saved) {
         return core::Fail(std::move(Saved).error());
     }
     return core::Json{{"path", Target}, {"saved", true}};
@@ -162,7 +163,7 @@ core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, con
     if (!Path) {
         return core::Fail(Path.error());
     }
-    const core::Result<runtime::ParticleEffectState> State = TargetRuntime.ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> State = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!State) {
         return core::Fail(State.error());
     }
@@ -177,10 +178,10 @@ core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, con
     if (!Missing.empty()) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no emitter '{}' in '{}'", Missing.front(), *Path));
     }
-    if (core::Result<void> Shown = TargetRuntime.HideParticleEmitters(*Path, Hidden); !Shown) {
+    if (core::Result<void> Shown = TargetRuntime.GetParticleEffectEdits().HideEmitters(*Path, Hidden); !Shown) {
         return core::Fail(std::move(Shown).error());
     }
-    TargetRuntime.RestartParticleEffects();
+    TargetRuntime.GetParticleEffectEdits().RestartAll();
     return core::Json{{"path", *Path}, {"hidden_emitters", Hidden}};
 }
 
