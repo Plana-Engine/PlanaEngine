@@ -15,6 +15,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/Math.h"
+#include "plana/core/SrgbTransfer.h"
 
 namespace plana::cooker {
 
@@ -26,12 +27,11 @@ core::Vec3 SrgbTexelToLinear(const DecodedImageRgba& Image, core::Vec2 Uv) {
         return std::min(static_cast<u32>(Fraction * static_cast<f32>(Size)), Size - 1u);
     };
     const usize Texel = (static_cast<usize>(Wrap(Uv.y, Image.Height)) * Image.Width + Wrap(Uv.x, Image.Width)) * 4u;
-    core::Vec3 Linear{0.0f};
-    for (i32 Channel = 0; Channel < 3; ++Channel) {
-        const f32 Value = static_cast<f32>(Image.PixelsRgba8[Texel + static_cast<usize>(Channel)]) / 255.0f;
-        Linear[Channel] = Value <= 0.04045f ? Value / 12.92f : std::pow((Value + 0.055f) / 1.055f, 2.4f);
-    }
-    return Linear;
+    return core::Vec3{
+        core::SrgbByteToLinear(Image.PixelsRgba8[Texel]),
+        core::SrgbByteToLinear(Image.PixelsRgba8[Texel + 1u]),
+        core::SrgbByteToLinear(Image.PixelsRgba8[Texel + 2u]),
+    };
 }
 
 constexpr core::Vec3 LuminanceWeights{0.2126f, 0.7152f, 0.0722f};
