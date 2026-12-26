@@ -31,6 +31,11 @@ public:
     // True once nothing is loading. An asset that failed to load is not waited for.
     [[nodiscard]] bool Update();
 
+    // The materials' own shaders, as far as the materials are loaded.
+    [[nodiscard]] const std::vector<std::string>& GetCustomShaders() const noexcept {
+        return CustomShaders;
+    }
+
     [[nodiscard]] u32 GetCount() const noexcept {
         return static_cast<u32>(Loading.size() + Loaded.size());
     }
@@ -57,6 +62,7 @@ private:
     std::set<std::string, std::less<>> SeenPaths;
     std::vector<Lease> Loading;
     std::vector<Lease> Loaded;
+    std::vector<std::string> CustomShaders;
 };
 
 }  // namespace plana::runtime

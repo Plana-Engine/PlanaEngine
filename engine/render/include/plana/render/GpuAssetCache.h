@@ -86,7 +86,7 @@ public:
     ) const noexcept;
     // Puts triangles in the index buffer for good and returns the place of the first index.
     [[nodiscard]] std::optional<u32> UploadIndices(std::span<const u32> Indices);
-    [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
+    u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
@@ -97,7 +97,7 @@ public:
     [[nodiscard]] std::span<const f32> FindMeshDefaultMorphWeights(core::StringId MeshLogicalPath) const noexcept;
 
     // Empty until the mesh is on the GPU. Valid until the same mesh is resolved again.
-    [[nodiscard]] std::span<const GpuSubmeshDrawSlice> ResolveCookedMesh(
+    std::span<const GpuSubmeshDrawSlice> ResolveCookedMesh(
         asset::AssetManager& Assets,
         core::StringId MeshLogicalPath,
         core::StringId MaterialOverridePath,

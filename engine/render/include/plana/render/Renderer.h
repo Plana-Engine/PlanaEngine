@@ -140,9 +140,12 @@ public:
     void SetRenderScene(RenderScene Scene);
     // Frames show the sky alone until the next SetRenderScene.
     void ClearRenderScene();
-    // Loads and uploads what the scene draws with, as much as one frame affords, makes the pipelines of its materials'
-    // own shaders and draws nothing. True once all of it is on the GPU; an asset that fails to load is not waited for.
+    // Loads and uploads what the scene draws with, as much as one frame affords, and draws nothing. True once all of it
+    // is on the GPU; an asset that fails to load is not waited for.
     [[nodiscard]] bool PrepareSceneAssets(const RenderScene& Scene);
+    // Makes the pipelines of materials' own shaders on other threads. True once all of them are there; one that fails
+    // is not waited for. A shader that was not prepared holds up the frame that first draws with it.
+    [[nodiscard]] bool PrepareCustomSurfaces(std::span<const std::string> ShaderPaths);
     [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
@@ -185,7 +188,7 @@ public:
 
     [[nodiscard]] std::string GetShaderDirectory() const;
     ShaderReloadResult ReloadShaders();
-    // The content paths of those drawn since the renderer started.
+    // The content paths of those with pipelines.
     [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 
     [[nodiscard]] core::Json Inspect() const;

@@ -4,11 +4,13 @@
 // one struct per group of GPU resources.
 
 #include <bit>
+#include <memory>
 
 #include "FrameRingBuffer.h"
 #include "GpuArena.h"
 #include "RendererPassHelpers.h"
 #include "SampledTexture.h"
+#include "plana/core/JobSystem.h"
 
 namespace plana::render {
 
@@ -26,6 +28,16 @@ inline constexpr u32 ScreenReflectionTargetCount = 6;
 [[nodiscard]] constexpr u32 RecentReflectionIndex(u64 FrameIndex) noexcept {
     return FirstRecentReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
 }
+
+// Custom surface shaders on their way to the first draw: another thread loads them, then their pipelines are made.
+struct CustomSurfaceLoad {
+    bool HasDebugViews = false;
+    std::vector<std::string> ShaderPaths;
+    LoadedCustomSurfaces Loaded;
+    // Unset while the shaders are loaded.
+    std::optional<CustomSurfacePipelineBuild> Build;
+    core::JobHandle Loading;
+};
 
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;

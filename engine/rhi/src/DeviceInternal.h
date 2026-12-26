@@ -249,6 +249,8 @@ struct DeviceImplState {
 
     VkPipelineCache PipelineCache = VK_NULL_HANDLE;
     usize LoadedPipelineCacheBytes = 0;
+    // Guards the file and SavedPipelineCacheBytes.
+    std::mutex PipelineCacheFileMutex;
     usize SavedPipelineCacheBytes = 0;
 
     HandleTable<BufferHandle, BufferObject> Buffers;

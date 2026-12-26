@@ -54,6 +54,8 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return core::Fail(std::move(ShadersFound).error().WithContext("shaders"));
     }
 
+    Impl->CustomSurfaceLoader.Initialize(1);
+
     Impl->CreateSharedSamplers();
 
     const u32 InitialWidth = (Config.EnableSwapchain && Impl->RhiDevice.GetSwapchainWidth() > 0)
@@ -88,6 +90,8 @@ void Renderer::Shutdown() {
     Impl->RhiDevice.WaitIdle();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
+    Impl->CustomSurfaceLoader.Shutdown();
+    Impl->CustomSurfacesInWork.reset();
     Impl->ShaderFiles.Shutdown();
     // The device frees every GPU object that is left, so the handles only have to be forgotten.
     Impl->RhiDevice.Shutdown();
@@ -133,6 +137,14 @@ bool Renderer::PrepareSceneAssets(const RenderScene& Scene) {
     Impl->AssetCache.BeginFrameUploads();
     Impl->ResolveSceneAssets(Scene);
     return !Impl->AssetCache.HasAssetsLeft();
+}
+
+bool Renderer::PrepareCustomSurfaces(std::span<const std::string> ShaderPaths) {
+    PLANA_PROFILE_SCOPE("Renderer::PrepareCustomSurfaces");
+    if (IsInitialized() && Impl->AdvanceCustomSurfaces()) {
+        Impl->StartCustomSurfaces(ShaderPaths);
+    }
+    return Impl->CustomSurfacesInWork == nullptr;
 }
 
 const CameraData& Renderer::GetRenderCamera() const noexcept {
@@ -413,6 +425,8 @@ ShaderReloadResult Renderer::ReloadShaders() {
         return Result;
     }
     ++Impl->ShaderReloadAttempts;
+    // They are made of the shaders that are replaced here.
+    Impl->FinishCustomSurfaces();
 
     const std::vector<u64> PreviousCode = Impl->Shaders.CodeHashes;
     if (const core::Result<u32> Updated =

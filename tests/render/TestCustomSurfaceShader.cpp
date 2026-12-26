@@ -128,12 +128,8 @@ public struct CustomSurface : ISurfaceMaterial {
         return test::ValueOf(Renderer.Inspect()["shader_hot_reload"]["custom_surface_shaders"].AsU64());
     };
     CHECK(CountShaders() == 0u);
-    render::RenderScene Upcoming;
-    Upcoming.Objects.push_back({.MaterialOverridePath = "game://materials/pulse"_id});
-    for (i32 Frame = 0; Frame < 5000 && !Renderer.PrepareSceneAssets(Upcoming); ++Frame) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    CHECK(CountShaders() == 1u);
+    CHECK_FALSE(Renderer.PrepareCustomSurfaces(std::vector<std::string>{"game://shaders/PulseSurface.slang"}));
+    CHECK(CountShaders() == 0u);
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
@@ -194,6 +190,91 @@ public struct CustomSurface : ISurfaceMaterial {
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "The shaders of a scene's materials are there before its first picture",
+    "[render][shader][cooker][loading]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_loading");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const auto WriteSurface = [&](const std::string& Name, std::string_view Shader) {
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(GameContentRoot / "shaders" / (Name + ".slang"), Shader);
+        WriteTextFile(
+            MaterialFile,
+            std::format(R"({{"schema_version": 1, "custom_shader": "game://shaders/{}.slang"}})", Name)
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                platform::PathToUtf8(GameContentRoot / "cooked"),
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    WriteSurface("plain", R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        return DefaultSurfaceMaterial().EvaluateSurface(Input);
+    }
+};
+)");
+    WriteSurface("broken", "this is not Slang");
+    WriteTextFile(GameContentRoot / "scenes" / "surfaces.scene.json", R"({
+        "schema_version": 5,
+        "scene_name": "surfaces",
+        "entities": [
+            {"name": "Camera", "components": {
+                "Prefab": {"path": "engine://prefabs/default_sandbox/main_camera.prefab.json"},
+                "Transform": {"position": [0.0, 1.0, 6.0]}
+            }},
+            {"name": "Plain", "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"material_asset_path": "game://materials/plain"},
+                "Transform": {"position": [-1.0, 1.0, 0.0]}
+            }},
+            {"name": "Broken", "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"material_asset_path": "game://materials/broken"},
+                "Transform": {"position": [1.0, 1.0, 0.0]}
+            }}
+        ]
+    })");
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-loading", "game://scenes/surfaces.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    Config.DeterministicClock = false;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface loading test");
+    }
+    const auto CountShaders = [&Engine] {
+        return Engine.TryGetRenderer()->ListCustomSurfaceShaders().size();
+    };
+    const auto IsShown = [&Engine] {
+        return test::ValueOf(Engine.InspectEngineState("runtime"))["scene_loading"]["stage"] == "Shown";
+    };
+    REQUIRE(Engine.StepFrame());
+    // The frames of the loading go on while the shaders are compiled.
+    CHECK(CountShaders() == 0u);
+    CHECK(Engine.GetStats().SimTicksExecuted == 0u);
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+    while (!IsShown() && std::chrono::steady_clock::now() < Deadline) {
+        CHECK((CountShaders() == 2u || Engine.GetStats().SimTicksExecuted == 0u));
+        REQUIRE(Engine.StepFrame());
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(IsShown());
+    CHECK(CountShaders() == 2u);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
 

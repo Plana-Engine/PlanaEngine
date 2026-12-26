@@ -1,7 +1,10 @@
 #include <array>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "DeviceInternal.h"
@@ -272,16 +275,16 @@ struct GraphicsPipelineArrays {
 
 [[nodiscard]] std::optional<PipelineObject> MakeGraphicsPipeline(
     DeviceImplState& State,
-    const GraphicsPipelineDescription& Description
+    const GraphicsPipelineDescription& Description,
+    const std::optional<ShaderObject>& VertexShader,
+    const std::optional<ShaderObject>& FragmentShader
 ) {
     if (Description.Wireframe && !State.Properties.SupportsWireframe) {
         PLANA_LOG_WARN("Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
         return {};
     }
 
-    const ShaderObject* VertexShader = State.Shaders.Find(Description.VertexShader);
-    const ShaderObject* FragmentShader = State.Shaders.Find(Description.FragmentShader);
-    if (VertexShader == nullptr || (Description.FragmentShader.IsValid() && FragmentShader == nullptr)) {
+    if (!VertexShader || (Description.FragmentShader.IsValid() && !FragmentShader)) {
         PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
@@ -298,7 +301,8 @@ struct GraphicsPipelineArrays {
         PLANA_LOG_ERROR("vkCreatePipelineLayout failed for '{}'", Description.DebugName);
         return {};
     }
-    GraphicsPipelineArrays Arrays = MakePipelineArrays(Description, *VertexShader, FragmentShader);
+    GraphicsPipelineArrays Arrays =
+        MakePipelineArrays(Description, *VertexShader, FragmentShader ? &*FragmentShader : nullptr);
     Pipeline.Pipeline = CreateNativeGraphicsPipeline(State, Description, std::move(Arrays), Pipeline.Layout);
     if (Pipeline.Pipeline == VK_NULL_HANDLE) {
         PLANA_LOG_ERROR("vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
@@ -311,10 +315,10 @@ struct GraphicsPipelineArrays {
 
 [[nodiscard]] std::optional<PipelineObject> MakeComputePipeline(
     DeviceImplState& State,
-    const ComputePipelineDescription& Description
+    const ComputePipelineDescription& Description,
+    const std::optional<ShaderObject>& ComputeShader
 ) {
-    const ShaderObject* ComputeShader = State.Shaders.Find(Description.ComputeShader);
-    if (ComputeShader == nullptr) {
+    if (!ComputeShader) {
         PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
@@ -367,6 +371,7 @@ void SavePipelineCache(DeviceImplState& State) {
     if (State.Config.PipelineCacheFile.empty()) {
         return;
     }
+    const std::scoped_lock Lock(State.PipelineCacheFileMutex);
     usize SizeBytes = 0;
     if (vkGetPipelineCacheData(State.LogicalDevice, State.PipelineCache, &SizeBytes, nullptr) != VK_SUCCESS ||
         SizeBytes == State.SavedPipelineCacheBytes) {
@@ -407,37 +412,114 @@ core::Result<void> CreatePipelineCache(DeviceImplState& State) {
     return {};
 }
 
-PipelineHandles Device::CreatePipelines(
+struct PipelineBuild::ImplState {
+    struct GraphicsWork {
+        GraphicsPipelineDescription Description;
+        std::optional<ShaderObject> VertexShader;
+        std::optional<ShaderObject> FragmentShader;
+        std::optional<PipelineObject> Made;
+    };
+    struct ComputeWork {
+        ComputePipelineDescription Description;
+        std::optional<ShaderObject> Shader;
+        std::optional<PipelineObject> Made;
+    };
+
+    explicit ImplState(DeviceImplState& InDevice)
+        : Device(InDevice) {}
+    ImplState(const ImplState&) = delete;
+    ImplState& operator=(const ImplState&) = delete;
+
+    ~ImplState() {
+        Jobs.Shutdown();
+        const auto DestroyMade = [this](const auto& Works) {
+            for (const auto& Work : Works) {
+                if (Work.Made) {
+                    DestroyObject(Device, *Work.Made);
+                }
+            }
+        };
+        DestroyMade(Graphics);
+        DestroyMade(Compute);
+    }
+
+    void Start() {
+        Jobs.Initialize();
+        Done = Jobs.Dispatch([this] {
+            const u32 Count = static_cast<u32>(Graphics.size() + Compute.size());
+            Jobs.ParallelFor(Count, 1, [this](u32 Index) {
+                if (Index < Graphics.size()) {
+                    GraphicsWork& Work = Graphics[Index];
+                    Work.Made = MakeGraphicsPipeline(Device, Work.Description, Work.VertexShader, Work.FragmentShader);
+                } else {
+                    ComputeWork& Work = Compute[Index - Graphics.size()];
+                    Work.Made = MakeComputePipeline(Device, Work.Description, Work.Shader);
+                }
+            });
+            SavePipelineCache(Device);
+        });
+    }
+
+    DeviceImplState& Device;
+    std::vector<GraphicsWork> Graphics;
+    std::vector<ComputeWork> Compute;
+    core::JobSystem Jobs;
+    core::JobHandle Done;
+};
+
+PipelineBuild::PipelineBuild(std::unique_ptr<ImplState> InImpl)
+    : Impl(std::move(InImpl)) {}
+
+PipelineBuild::~PipelineBuild() = default;
+PipelineBuild::PipelineBuild(PipelineBuild&&) noexcept = default;
+PipelineBuild& PipelineBuild::operator=(PipelineBuild&&) noexcept = default;
+
+bool PipelineBuild::IsDone() const noexcept {
+    return Impl->Done.IsComplete();
+}
+
+PipelineBuild Device::StartPipelines(
     std::span<const GraphicsPipelineDescription> Graphics,
     std::span<const ComputePipelineDescription> Compute
 ) {
-    PipelineHandles Handles{
-        .Graphics = std::vector<GraphicsPipelineHandle>(Graphics.size()),
-        .Compute = std::vector<ComputePipelineHandle>(Compute.size()),
+    auto Build = std::make_unique<PipelineBuild::ImplState>(*Impl);
+    // The threads get copies: this thread goes on adding shaders to the table.
+    const auto CopyShader = [this](ShaderHandle Handle) -> std::optional<ShaderObject> {
+        const ShaderObject* const Shader = Impl->Shaders.Find(Handle);
+        return Shader != nullptr ? std::optional(*Shader) : std::nullopt;
     };
-    if (!IsInitialized()) {
+    for (const GraphicsPipelineDescription& Description : Graphics) {
+        Build->Graphics.push_back({
+            .Description = Description,
+            .VertexShader = CopyShader(Description.VertexShader),
+            .FragmentShader = CopyShader(Description.FragmentShader),
+        });
+    }
+    for (const ComputePipelineDescription& Description : Compute) {
+        Build->Compute.push_back({.Description = Description, .Shader = CopyShader(Description.ComputeShader)});
+    }
+    if (IsInitialized() && !(Graphics.empty() && Compute.empty())) {
+        Build->Start();
+    }
+    return PipelineBuild(std::move(Build));
+}
+
+PipelineHandles Device::FinishPipelines(PipelineBuild Build) {
+    PipelineBuild::ImplState& Finished = *Build.Impl;
+    Finished.Jobs.Wait(Finished.Done);
+    const auto Keep = [](auto& Works, auto& Table) {
+        std::vector<decltype(Table.Add({}))> Handles;
+        Handles.reserve(Works.size());
+        for (auto& Work : Works) {
+            const std::optional<PipelineObject> Made = std::exchange(Work.Made, std::nullopt);
+            Handles.push_back(Made ? Table.Add(*Made) : decltype(Table.Add({})){});
+        }
         return Handles;
-    }
-    std::vector<std::optional<PipelineObject>> Made(Graphics.size() + Compute.size());
-    core::JobSystem Jobs;
-    Jobs.Initialize();
-    Jobs.ParallelFor(static_cast<u32>(Made.size()), 1, [&](u32 Index) {
-        Made[Index] = Index < Graphics.size() ? MakeGraphicsPipeline(*Impl, Graphics[Index])
-                                              : MakeComputePipeline(*Impl, Compute[Index - Graphics.size()]);
-    });
-    SavePipelineCache(*Impl);
-    for (usize Index = 0; Index < Made.size(); ++Index) {
-        const std::optional<PipelineObject>& Pipeline = Made[Index];
-        if (!Pipeline) {
-            continue;
-        }
-        if (Index < Graphics.size()) {
-            Handles.Graphics[Index] = Impl->GraphicsPipelines.Add(*Pipeline);
-        } else {
-            Handles.Compute[Index - Graphics.size()] = Impl->ComputePipelines.Add(*Pipeline);
-        }
-    }
-    return Handles;
+    };
+    return {
+        .Graphics = Keep(Finished.Graphics, Impl->GraphicsPipelines),
+        .Compute = Keep(Finished.Compute, Impl->ComputePipelines),
+    };
 }
 
 void Device::DestroyGraphicsPipeline(GraphicsPipelineHandle Handle) {

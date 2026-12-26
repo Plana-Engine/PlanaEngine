@@ -640,6 +640,10 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         .PushConstantBytes = 8,
         .DebugName = "InlineComputePipe",
     };
+    {
+        // Nobody finishes it, so it frees what it made.
+        const plana::rhi::PipelineBuild Dropped = Device.StartPipelines({}, {&InlinePipe, 1});
+    }
     const plana::rhi::PipelineHandles Pipes = Device.CreatePipelines(
         std::vector{plana::rhi::GraphicsPipelineDescription{.DebugName = "NoVertexShader"}},
         std::vector{plana::rhi::ComputePipelineDescription{.DebugName = "NoShader"}, InlinePipe}
