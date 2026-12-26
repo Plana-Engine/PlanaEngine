@@ -389,6 +389,7 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
     void WatchTuningFiles();
     [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] std::optional<ui::UiImageInfo> ResolveUiImage(std::string_view Path);
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterGameAndSystems(

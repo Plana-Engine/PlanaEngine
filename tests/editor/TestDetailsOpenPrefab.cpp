@@ -11,7 +11,6 @@
 #include <string_view>
 #include <thread>
 
-#include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -52,16 +51,14 @@ TEST_CASE("The Details panel opens the prefab of the selected instance", "[edito
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-details-open-prefab-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.GameContentRootDirectory = (Folder.Path / "game").string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 1280;
     Config.Window.Height = 720;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Details prefab test");
-    }
+    REQUIRE(Engine.Initialize(Config));
     {
         agent::EditorCommandRegistry Commands(Engine);
         editor::EditorSession Session;

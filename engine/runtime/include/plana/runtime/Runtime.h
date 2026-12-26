@@ -68,6 +68,7 @@ class AnimationEngine;
 
 namespace plana::ui {
 class UiWorld;
+struct UiImageInfo;
 struct UiInput;
 struct UiInputUse;
 }  // namespace plana::ui
@@ -474,6 +475,10 @@ public:
     [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
     [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
+    // Without a renderer it knows the picture's size and has no texture.
+    [[nodiscard]] std::optional<ui::UiImageInfo> ResolveUiImage(std::string_view Path);
+    // The renderer's target, or the window without one.
+    [[nodiscard]] core::Vec2 GetDisplaySizePixels() const noexcept;
     // Reads every JSON file below engine:// and game:// and changes nothing.
     [[nodiscard]] ContentCheck CheckContent() const;
 
