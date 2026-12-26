@@ -1087,9 +1087,6 @@ bool AnimationEngine::CanRunItems(AnimationStage Stage) const {
 
 void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) const {
     PLANA_PROFILE_SCOPE("AnimationEngine::RunStage");
-    for (EvaluationWorkItem& Item : Impl->Tick.Items) {
-        Impl->BindWorkItem(TargetWorld, Item);
-    }
     void (*PerItem)(EvaluationWorkItem&) = nullptr;
     switch (Stage) {
         case AnimationStage::Prepare:
@@ -1118,8 +1115,10 @@ void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetW
     }
     const auto RunRange = [&](u32 Begin, u32 End) {
         for (u32 Index = Begin; Index < End; ++Index) {
-            if (!Impl->Tick.Items[Index].Gone) {
-                PerItem(Impl->Tick.Items[Index]);
+            EvaluationWorkItem& Item = Impl->Tick.Items[Index];
+            Impl->BindWorkItem(TargetWorld, Item);
+            if (!Item.Gone) {
+                PerItem(Item);
             }
         }
     };
@@ -1199,7 +1198,7 @@ void AnimationEngine::Finish(
         if (Item.Gone || !Evaluated) {
             continue;
         }
-        Impl->Tick.Step.EvaluatedJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.size());
+        Impl->Tick.Step.EvaluatedJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.Get().size());
         for (AnimationNotifyMessage Notify : Item.State->LocalNotifies) {
             Notify.Source = TargetWorld.MakeRef(Item.Entity);
             TargetWorld.WriteMessage(Notify);
@@ -1268,7 +1267,8 @@ void PoseFromLimbs(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
-    MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    std::vector<core::Mat4>& SkinningMatrices = MeshRun.SkinningMatrices.Edit();
+    SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
     for (usize Joint = 0; Joint < JointCount; ++Joint) {
         const i32 Parent = Skeleton.Joints[Joint].ParentIndex;
         const core::Mat4 ParentModel =
@@ -1283,7 +1283,7 @@ void PoseFromLimbs(
         } else {
             Model = ParentModel * Local.ToMatrix();
         }
-        MeshRun.SkinningMatrices[Joint] = Model * Skeleton.Joints[Joint].InverseBindMatrix;
+        SkinningMatrices[Joint] = Model * Skeleton.Joints[Joint].InverseBindMatrix;
     }
 }
 
@@ -1591,7 +1591,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
         Out["skeleton_path"] = EffectiveState->SkeletonPath;
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
-        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
+        Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.Get().size() : 0U;
         Out["inertialization_active"] = Run->Inertialization.Active;
         AdjustmentsToJson(*Run, Out);
         Out["motion_matching"] = MotionMatchingToJson(

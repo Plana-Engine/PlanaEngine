@@ -371,7 +371,6 @@ struct ShadowState {
 
 struct FrameBufferState {
     FrameRingBuffer Globals{"SceneGlobals"};
-    FrameRingBuffer BonePalette{"BonePalette"};
     FrameRingBuffer ActiveMorphs{"ActiveMorphs"};
     FrameRingBuffer ToneCurve{"ToneCurve"};
     std::array<GraphBuffer, FrameRingSlots> InstanceBuffers{};
@@ -538,7 +537,20 @@ struct RaySceneState {
     std::vector<rhi::AccelerationStructureInstance> Instances;
 };
 
+// The bones of one tick on the GPU.
+struct TickPaletteBuffer {
+    std::shared_ptr<const BonePaletteList> Palettes;
+    GraphBuffer Matrices;
+    // The CPU writes into the memory the GPU reads, so nothing new is written while a frame may still read it.
+    std::optional<u32> ReadByRingSlot;  // the last frame that read them, until it is finished
+};
+
 struct DeformState {
+    // A frame blends between two ticks, and so did the frame before it.
+    static constexpr usize PalettesPerFrame = 4;
+    std::array<TickPaletteBuffer, PalettesPerFrame * FrameRingSlots> TickPalettes;
+    GraphBuffer BonePalette;  // blended: the current poses, then the previous ones
+    FrameRingBuffer Jobs{"DeformJobs"};
     GraphBuffer DeformedVertexBuffer;
 };
 
@@ -596,17 +608,6 @@ struct CameraHistoryState {
     u64 CameraCuts = 0;
 };
 
-// The bones of one character that is drawn this frame, and where they go in the bone buffer.
-struct DrawnBonePalette {
-    std::span<const core::Mat4> Current;
-    std::span<const core::Mat4> Previous;  // empty when the last frame did not draw this pose
-    u32 Offset = 0;
-
-    [[nodiscard]] u32 PreviousOffset() const noexcept {
-        return Previous.empty() ? Offset : Offset + static_cast<u32>(Current.size());
-    }
-};
-
 struct FrameState {
     bool DoCapture{false};
     bool CaptureViewport{false};
@@ -622,11 +623,9 @@ struct FrameState {
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
-    std::vector<DeformPushConstants> DeformJobs{};
+    std::vector<GpuDeformJob> DeformJobs{};
     u32 DeformedVertexCount = 0;
     bool RaysHitCharacters = false;
-    std::vector<DrawnBonePalette> BonePalettes{};
-    u32 BoneMatrixCount = 0;
     std::vector<ExplicitDraw> TransparentDraws{};
     std::vector<ExplicitDraw> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};
