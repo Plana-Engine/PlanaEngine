@@ -601,6 +601,36 @@ TEST_CASE("A dark closed room under a bright sky is dark from the first frames",
     Rooms.ShutdownCleanly();
 }
 
+TEST_CASE("Fog takes its surrounding light from the probes of its room", "[render][gi][volumetrics]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    // The lamp is in the first room. The second one, with the camera, is dark.
+    const auto LumaInFog = [&Rooms](f64 CameraRoomX, bool GiEnabled) {
+        render::RenderScene Scene = MakeTwoRooms(CameraRoomX, GiEnabled);
+        Scene.Volumetrics.Enabled = true;
+        Scene.Volumetrics.DensityPerM = 0.5f;
+        Scene.Volumetrics.LocalLightScatterScale = 0.0f;
+        Scene.Volumetrics.AmbientRadianceNits = core::Vec3{0.5f};
+        return Rooms.CeilingLuma(std::move(Scene));
+    };
+    const double WithoutProbes = LumaInFog(6.2, false);
+    const double DarkRoom = LumaInFog(6.2, true);
+    const double LitRoom = LumaInFog(0.0, true);
+    INFO("without probes=" << WithoutProbes << " dark room=" << DarkRoom << " lit room=" << LitRoom);
+    CHECK(WithoutProbes > 0.1);
+    CHECK(DarkRoom < 0.01);
+    CHECK(LitRoom > 0.02);
+    Rooms.ShutdownCleanly();
+}
+
 TEST_CASE("The edges of a dark closed room do not reflect the sky outside", "[render][gi][reflections]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     MaterialRooms Rooms;

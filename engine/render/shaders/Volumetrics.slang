@@ -20,6 +20,7 @@ static const uint FogFlagXyJitter = 1u << 2u;
 
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
+#include "ProbeGi.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -92,7 +93,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
-// The light of the sky that reaches the fog from all around, on average.
+// The light of the sky that reaches the fog from all around, on average, where no probes know better.
 float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
     if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
         return Fog.AmbientAndJitter.rgb;
@@ -123,7 +124,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     float G = Fog.HeightFog.w;
 
     float Density = FogDensityAt(Fog, P);
-    float3 Lighting = SkyLightInFog(Globals, Fog);
+    float3 Lighting = BlendGiLightInAir(Globals, P, SkyLightInFog(Globals, Fog));
 
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunScale = Fog.LightScales.x * Globals.SunDirectionAndIntensity.w;
