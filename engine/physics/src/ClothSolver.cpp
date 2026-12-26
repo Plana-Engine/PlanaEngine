@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cfloat>
 #include <cmath>
 #include <mutex>
 #include <ranges>
@@ -26,6 +25,9 @@ constexpr u32 SolverIterations = 6;
 // How far a vertex may leave its place on the bones, as a share of the cloth it hangs by.
 constexpr f32 FreedomShare = 0.5f;
 constexpr f32 MaxFreedomM = 0.25f;
+// How far a vertex may sink towards the body, where other clothes are.
+constexpr f32 MaxSinkM = 0.01f;
+constexpr f32 SinkStopRadiusM = 0.4f;
 
 [[nodiscard]] core::Vec3 BindPositionM(const asset::ClothVertexBinary& Vertex) noexcept {
     return core::Vec3{Vertex.PositionM[0], Vertex.PositionM[1], Vertex.PositionM[2]};
@@ -113,7 +115,7 @@ struct ClothShape {
             IsSewn ? 0.0f : InverseVertexMass
         );
         JPH::SoftBodySharedSettings::Skinned
-            Skinned(Index, std::min(Vertex.HangingLengthM * FreedomShare, MaxFreedomM), FLT_MAX, 0.0f);
+            Skinned(Index, std::min(Vertex.HangingLengthM * FreedomShare, MaxFreedomM), MaxSinkM, SinkStopRadiusM);
         // Jolt reads the weights up to the first 0.
         usize Used = 0;
         for (const auto& [Joint, Weight] : std::views::zip(Vertex.Skin.JointIndices, Vertex.Skin.WeightsUnorm16)) {

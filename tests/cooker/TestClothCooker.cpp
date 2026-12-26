@@ -1,6 +1,9 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <map>
+#include <utility>
 #include <vector>
 
 #include "TestSkirt.h"
@@ -79,5 +82,43 @@ TEST_CASE("A lining and a pocket follow the cloth beside them", "[cooker][cloth]
         if (Skirt.Vertices[Vertex].Position[1] < test::Skirt::TopM) {
             CHECK(Skirt.Skin[Vertex].JointIndices[0] >= FirstClothJoint);
         }
+    }
+}
+
+TEST_CASE("Triangles on the cloth are split flat and without gaps", "[cooker][cloth]") {
+    test::Skirt Skirt(6);
+    const asset::ClothAssetData Cloth = Skirt.Cook();
+    cooker::RawMeshCookInput Mesh;
+    Mesh.Vertices = Skirt.Vertices;
+    Mesh.SkinVertices = Skirt.Skin;
+    Mesh.Indices = Skirt.Indices;
+    Mesh.Submeshes = {{.FirstIndex = 0, .IndexCount = static_cast<u32>(Mesh.Indices.size()), .MaterialSlot = 0}};
+    const auto AreaM2 = [&Mesh] {
+        f32 Sum = 0.0f;
+        for (usize First = 0; First < Mesh.Indices.size(); First += 3) {
+            const auto At = [&](usize Corner) {
+                const std::array<f32, 3>& Place = Mesh.Vertices[Mesh.Indices[First + Corner]].Position;
+                return core::Vec3{Place[0], Place[1], Place[2]};
+            };
+            Sum += 0.5f * glm::length(glm::cross(At(1) - At(0), At(2) - At(0)));
+        }
+        return Sum;
+    };
+    const f32 BeforeM2 = AreaM2();
+    const auto FirstClothJoint = static_cast<u32>(Skirt.Skeleton.Joints.size());
+    cooker::SplitAlongCloth(Cloth, FirstClothJoint, Mesh);
+    CHECK(Mesh.Vertices.size() > 4u * Skirt.Vertices.size());
+    CHECK(AreaM2() == Catch::Approx(BeforeM2).epsilon(1e-4));
+    CHECK(Mesh.Submeshes.front().IndexCount == Mesh.Indices.size());
+
+    std::map<std::pair<u32, u32>, u32> TrianglesOnSide;
+    for (usize At = 0; At < Mesh.Indices.size(); ++At) {
+        const u32 From = Mesh.Indices[At];
+        const u32 To = Mesh.Indices[At % 3u == 2u ? At - 2u : At + 1u];
+        ++TrianglesOnSide[std::minmax(From, To)];
+    }
+    for (const auto& [Side, Count] : TrianglesOnSide) {
+        const f32 HeightM = Mesh.Vertices[Side.first].Position[1];
+        CHECK((Count == 2u || HeightM == test::Skirt::TopM || HeightM == Catch::Approx(test::Skirt::HemM)));
     }
 }

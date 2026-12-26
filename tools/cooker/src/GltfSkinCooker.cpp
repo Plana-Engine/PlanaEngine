@@ -396,6 +396,11 @@ void GltfCookJob::MakeCloth(asset::SkeletonAssetData& InOutSkeleton) {
         }
     }
     InOutSkeleton.Cloth = CookCloth(InOutSkeleton, CookedAvatar, SkinnedMeshes);
+    for (RawMeshCookInput& Mesh : RawMeshes) {
+        if (!Mesh.SkinVertices.empty()) {
+            SplitAlongCloth(InOutSkeleton.Cloth, static_cast<u32>(InOutSkeleton.Joints.size()), Mesh);
+        }
+    }
 }
 
 core::Result<void> GltfCookJob::SaveSkeleton(const asset::SkeletonAssetData& Skeleton) {
