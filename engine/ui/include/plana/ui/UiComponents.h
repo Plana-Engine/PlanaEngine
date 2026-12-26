@@ -642,6 +642,7 @@ enum class UiBindTarget : u8 {
     Visibility,
     CheckboxChecked,
     SliderValue,
+    SliderEndless,
     DropdownSelected,
     TextInputText,
     WorldAnchor,
