@@ -1,7 +1,0 @@
-Skies
-=====
-
-scripts/content/generate_cloud_towers.py generates cloud_towers.png without any source.
-Each folder has the license of its own sky beside it.
-
-License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/

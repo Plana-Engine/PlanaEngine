@@ -3,10 +3,8 @@ import PbrCommon;
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
 [[vk::push_constant]] ConstantBuffer<SkyAtmospherePushConstants> Push;
-[[vk::push_constant]] ConstantBuffer<SkyCubePushConstants> CubePush;
 
 #include "SkyAtmosphere.slang"
-#include "SkyClouds.slang"
 
 struct FullscreenOutput {
     float4 Position : SV_Position;
@@ -124,14 +122,6 @@ void ScatterAlongRay(float RadiusKm, float3 Direction, float CosLight, float Cos
     }
 }
 
-// The painted look of the sky, the same in both tables, so that far things still fade into the sky behind them.
-float3 ColorFactor(float3 Direction, float CosToLight) {
-    const float Height = saturate(Direction.y);
-    const float3 Around = lerp(Push.HorizonFactor.rgb, Push.ZenithFactor.rgb, sqrt(Height));
-    const float Toward = saturate(0.5 + 0.5 * CosToLight);
-    return lerp(Around, Push.TowardSunFactor.rgb, Toward * Toward * Toward * Toward * (1.0 - Height));
-}
-
 [shader("fragment")]
 float4 SkyTableMain(FullscreenOutput Input) : SV_Target0 {
     const float RadiusKm = Push.CameraRadiusKm;
@@ -150,7 +140,7 @@ float4 SkyTableMain(FullscreenOutput Input) : SV_Target0 {
                  (LightAt(GroundRadiusKm, CosGround) * saturate(CosGround) +
                   Pi * MultiScatteringAt(GroundRadiusKm, CosGround));
     }
-    return float4(Light * ColorFactor(Direction, CosToLight), 1.0);
+    return float4(Light, 1.0);
 }
 
 [shader("fragment")]
@@ -167,55 +157,11 @@ float4 AirTableMain(FullscreenOutput Input) : SV_Target0 {
     float3 Throughput;
     ScatterAlongRay(RadiusKm, Direction, CosLight, CosToLight, Reach * Reach * AirTableReachKm, 4u + Slice / 2u, Light,
                     Throughput);
-    Light *= ColorFactor(Direction, CosToLight);
     return float4(Light, dot(Throughput, float3(1.0, 1.0, 1.0) / 3.0));
 }
 
 [shader("fragment")]
 float4 SkyCubeMain(FullscreenOutput Input) : SV_Target0 {
-    const float3 Direction = CubeFaceUvToDirection(CubePush.FaceIndex, Input.Uv);
-    const float PixelAngle = 2.0 * ddx(Input.Uv.x);
-    const float4 Clouds =
-        CloudsBefore(CubePush.Clouds, CubePush.SkyTableBindless, CubePush.CameraRadiusKm, Direction,
-                     CubePush.LightDirection.xyz, PixelAngle);
-    const float3 Sky = SampleSkyTable(CubePush.SkyTableBindless, CubePush.CameraRadiusKm, Direction,
-                                      CubePush.LightDirection.xyz);
-    return float4(Sky * Clouds.a + Clouds.rgb, 1.0);
-}
-
-float2 RandomSlope(uint2 Cell, uint Seed) {
-    uint Hash = Cell.x * 0x9E3779B1u ^ Cell.y * 0x85EBCA77u ^ Seed * 0xC2B2AE3Du;
-    Hash = (Hash ^ (Hash >> 15u)) * 0x2C1B3C6Du;
-    Hash = (Hash ^ (Hash >> 12u)) * 0x297A2D39u;
-    Hash ^= Hash >> 15u;
-    const float Angle = float(Hash & 0xFFFFu) / 65536.0 * 2.0 * Pi;
-    return float2(cos(Angle), sin(Angle));
-}
-
-// Gradient noise that repeats after Cells.
-float RepeatingNoise(float2 Uv, uint Cells, uint Seed) {
-    const float2 Place = Uv * float(Cells);
-    const uint2 Cell = uint2(Place);
-    const float2 Inside = Place - float2(Cell);
-    const float2 Blend = Inside * Inside * Inside * (Inside * (Inside * 6.0 - 15.0) + 10.0);
-    float Sum = 0.0;
-    for (uint Corner = 0u; Corner < 4u; ++Corner) {
-        const uint2 Step = uint2(Corner & 1u, Corner >> 1u);
-        const float2 Weight = lerp(1.0 - Blend, Blend, float2(Step));
-        Sum += Weight.x * Weight.y * dot(RandomSlope((Cell + Step) % Cells, Seed), Inside - float2(Step));
-    }
-    return Sum;
-}
-
-// A smaller mip leaves out the octaves that it cannot show.
-[shader("fragment")]
-float4 CloudNoiseMain(FullscreenOutput Input) : SV_Target0 {
-    const float2 Bend = float2(RepeatingNoise(Input.Uv, 4u, 90u), RepeatingNoise(Input.Uv, 4u, 91u)) * 0.08;
-    float Noise = 0.5;
-    float Amplitude = 0.42;
-    for (uint Octave = 0u; Octave < Push.NoiseOctaves; ++Octave) {
-        Noise += Amplitude * RepeatingNoise(frac(Input.Uv + Bend), 6u << Octave, Octave);
-        Amplitude *= 0.55;
-    }
-    return float4(Noise, 0.0, 0.0, 1.0);
+    const float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
+    return float4(SampleSkyTable(Push.SkyTableBindless, Push.CameraRadiusKm, Direction, Push.LightDirection.xyz), 1.0);
 }

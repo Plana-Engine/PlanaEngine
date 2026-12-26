@@ -132,17 +132,6 @@ struct SkyAtmosphereComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A painted look for the sky of SkyAtmosphereComponent, one set of factors for each height of the sun.
-struct SkyColorsComponent {
-    render::RenderSkyColorFactors HighSun{};
-    render::RenderSkyColorFactors LowSun{};
-    render::RenderSkyColorFactors SetSun{};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-
-    [[nodiscard]] render::RenderSkyColorFactors AtSunHeight(core::Degrees Elevation) const noexcept;
-};
-
 struct CubeLutStrip {
     u32 Size = 0;
     std::vector<u8> StripRgba8;

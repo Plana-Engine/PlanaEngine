@@ -171,9 +171,6 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
         Globals.SkyTableBindless = Ibl.SkyTable.BindlessIndex;
         Globals.CameraRadiusKm = *Ibl.TablesRadiusKm;
         Globals.SunColorAndIblIntensity.w /= SkyTableLight;
-        if (Ibl.BakedFrom && Ibl.CloudNoise.IsValid()) {
-            Globals.Clouds = MakeClouds(Environment, F.SafeSun, Ibl.BakedFrom->Clouds.TowersBindless);
-        }
         if (IsAirVisible(F.Camera)) {
             Globals.AirTableBindless = Ibl.AirTable.BindlessIndex;
         }

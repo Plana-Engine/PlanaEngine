@@ -226,12 +226,6 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureSkyCubes(SkyCubes& Cubes, const SkyCubeSizes& Sizes);
     void DrawSkyRefreshStep(rhi::CommandList& Command, const SkyCubes& Cubes, const SkyRefresh& Refresh);
     [[nodiscard]] bool IsAirVisible(const CameraData& Camera) const;
-    [[nodiscard]] GpuClouds MakeClouds(
-        const RenderEnvironmentSettings& Environment,
-        const core::Vec3& SunDirection,
-        u32 TowersBindless
-    ) const;
-    void BakeCloudNoiseIfNeeded(rhi::CommandList& Command);
     void BakeSkyTables(
         rhi::CommandList& Command,
         const IblBakeInputs& Inputs,

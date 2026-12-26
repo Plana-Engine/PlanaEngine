@@ -129,34 +129,6 @@ TEST_CASE("Weather reaches the render scene, and a scene without it draws none",
     CHECK(glm::length(Stormy.Wind.VelocityMps) > glm::length(Calm.Wind.VelocityMps));
 }
 
-TEST_CASE("Clouds drift on a calm day, faster in wind, and do not jump at the start", "[weather][runtime]") {
-    WeatherGame Game(WeatherKind::Clear);
-    const auto DriftInOneSec = [&Game] {
-        const core::Vec3 Before = Game.Now().CloudTravelM;
-        Game.Step(TicksPerSec);
-        return Before.z - Game.Now().CloudTravelM.z;
-    };
-    const f32 CalmM = DriftInOneSec();
-    CHECK(CalmM > 1.0f);
-    // The start does not wrap, which would show as a jump of a closed sky.
-    CHECK(Game.Now().CloudTravelM.z < 0.0f);
-    CHECK(Game.Now().CloudTravelM.z > -100.0f);
-    Game.TurnTo(WeatherKind::Storm, 0.0f);
-    Game.Step(1);
-    CHECK(DriftInOneSec() > CalmM + 1.0f);
-}
-
-TEST_CASE("A computed sky closes only when its clouds do, and any other sky bit by bit", "[weather][render]") {
-    render::RenderEnvironmentSettings Sky{.SunIntensity = 100.0f, .CloudCover = 0.5f, .CloudTransmittance = 0.2f};
-    CHECK(Sky.GetSunIntensityBelowClouds() == Approx(50.0f));
-    Sky.SkyAtmosphere = render::RenderSkyAtmosphereSettings{};
-    CHECK(Sky.GetSunIntensityBelowClouds() == 100.0f);
-    CHECK(Sky.GetDaylightBelowClouds() == 1.0f);
-    Sky.CloudCover = 1.0f;
-    CHECK(Sky.GetSunIntensityBelowClouds() == 0.0f);
-    CHECK(Sky.GetDaylightBelowClouds() == Approx(0.2f));
-}
-
 TEST_CASE("Weather and its lightning come back the same after a rewind", "[weather][runtime][rewind]") {
     WeatherGame Game(WeatherKind::Storm);
     Game.TurnTo(WeatherKind::Snow, 4.0f);

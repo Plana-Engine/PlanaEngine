@@ -174,8 +174,6 @@ const core::TypeDescriptor& WeatherRuntimeComponent::DescribeType() {
             .Field("RainTravelM", &Self::RainTravelM)
             .Field("SnowTravelM", &Self::SnowTravelM)
             .Field("AirTravelM", &Self::AirTravelM)
-            .Field("CloudTravelM", &Self::CloudTravelM)
-            .Field("CloudVelocityMps", &Self::CloudVelocityMps)
             .Field("RainVelocityMps", &Self::RainVelocityMps)
             .Field("SnowVelocityMps", &Self::SnowVelocityMps)
             .Field("WindVelocityMps", &Self::WindVelocityMps)

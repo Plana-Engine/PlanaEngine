@@ -56,9 +56,8 @@ float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
     if (Seen <= 0.0) {
         return 1.0;
     }
-    // Closed clouds hang lower than single ones, so the same wind carries them past faster.
-    static const float UndersideHeightKm = 1.5;
-    const float2 Place = (Direction.xz / (Direction.y + 0.12) - Globals.CloudTravelKm.xy / UndersideHeightKm) * 1.1;
+    const float Drift = Globals.PatternOriginAndTime.w * 0.01;
+    const float2 Place = Direction.xz / (Direction.y + 0.12) * 1.1 + float2(Drift, 0.4 * Drift);
     const float2 Bent = Place + 0.9 * float2(CloudNoise(Place * 0.8 + 7.0), CloudNoise(Place * 0.8 + 31.0));
     float Height = 0.0;
     float Share = 0.52;
