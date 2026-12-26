@@ -473,9 +473,8 @@ void Renderer::ImplState::AppendSliceInstance(
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
-        const u32 FirstVertex = F.DeformedVertexCount;
         if (IsSeenThisFrame(F, Instance.BoundingSphere, (Flags & interop::InstanceFlagCastShadow) != 0u)) {
-            Instance.DeformedVertexBase = FirstVertex;
+            Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(
                 F,
                 Slice,
@@ -486,10 +485,6 @@ void Renderer::ImplState::AppendSliceInstance(
         } else {
             // It keeps its place among the instances but draws nothing, as its vertices are not up to date.
             Instance.IndexCount = 0u;
-        }
-        if (F.RaysHitCharacters) {
-            // The ray scene is built again for vertices that moved, so none may depend on the level or on what is seen.
-            F.DeformedVertexCount = FirstVertex + Slice.Lods[0].DeformedVertexCount;
         }
     }
     Instance.Flags = Flags;

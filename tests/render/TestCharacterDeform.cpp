@@ -441,6 +441,50 @@ TEST_CASE("A character that changes its level of detail builds no ray mesh of th
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("A character that disappears makes no other build its ray mesh again", "[render][skinning][reflections]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character ray mesh test");
+    }
+    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so no ray mesh is built");
+    }
+    const auto DrawAndCountBuilt = [&Stage](const render::RenderScene& Scene) {
+        Stage.DrawFrames(Scene, 1);
+        return Stage.TargetRenderer.GetLastFrameStats().RayMeshesBuilt;
+    };
+    const auto PositionOf = [](u32 Index) {
+        return core::WorldPosition64{static_cast<f64>(Index) - 1.5, 0.0, 5.0};
+    };
+    const auto PoseOf = [](u32 Index) {
+        return BentPose(static_cast<f32>(Index) * 0.4f);
+    };
+    render::RenderScene Four = ColumnStage::MakeMirrorScene();
+    render::RenderScene WithoutFirst = ColumnStage::MakeMirrorScene();
+    render::RenderScene Expected = ColumnStage::MakeMirrorScene();
+    for (u32 Index = 0; Index < 4u; ++Index) {
+        ColumnStage::AddDeformed(Four, PositionOf(Index), PoseOf(Index));
+        if (Index > 0u) {
+            ColumnStage::AddDeformed(WithoutFirst, PositionOf(Index), PoseOf(Index));
+            Stage.AddExpected(Expected, PositionOf(Index), PoseOf(Index));
+            WithoutFirst.Objects.back().ForcedLodLevel = Index % 2u;
+            Expected.Objects.back().ForcedLodLevel = Index % 2u;
+        }
+        Four.Objects.back().ForcedLodLevel = Index % 2u;
+    }
+    constexpr u32 FirstBuildFrames = 4;
+    Stage.DrawFrames(Four, FirstBuildFrames);
+    CHECK(DrawAndCountBuilt(Four) == 0u);
+    CHECK(DrawAndCountBuilt(WithoutFirst) == 0u);
+    CHECK(DrawAndCountBuilt(Four) == 0u);
+    constexpr u32 SettleFrames = 64;
+    const render::ImageRgba8 Image = Stage.Draw(WithoutFirst, SettleFrames);
+    CHECK(DifferentShare(Image, Stage.Draw(Expected, SettleFrames)) <= EdgePixelShare);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("A mirror keeps showing a character when a new mesh moves only the index buffer", "[render][reflections]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     ColumnStage Stage;
