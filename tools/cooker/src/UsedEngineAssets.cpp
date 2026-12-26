@@ -72,6 +72,7 @@ struct GameFile {
     bool IsCode = false;
 };
 
+// Without the cooked assets, which can be gigabytes.
 [[nodiscard]] core::Result<std::vector<GameFile>> ReadGameFiles(const GameFolders& Folders) {
     std::vector<GameFile> Read;
     const std::vector<platform::PakSource> Sources{
@@ -85,7 +86,7 @@ struct GameFile {
         }
         for (const auto& [LogicalPath, File] : *Files) {
             const bool IsCode = LogicalPath.ends_with(".cpp") || LogicalPath.ends_with(".h");
-            if (!IsCode && !LogicalPath.ends_with(".json") && !LogicalPath.ends_with(".passet")) {
+            if (!IsCode && !LogicalPath.ends_with(".json")) {
                 continue;
             }
             core::Result<std::string> Text = platform::ReadFileText(File);
@@ -117,9 +118,6 @@ struct GameFile {
 [[nodiscard]] core::Result<void> CheckNames(const ContentFolder& Engine, std::span<const GameFile> Files) {
     std::string Problems;
     for (const GameFile& File : Files) {
-        if (File.LogicalPath.ends_with(".passet")) {
-            continue;
-        }
         for (const AssetName& Found : FindQuotedNames(File.Text)) {
             if (!IsAsset(Engine, Found.Name)) {
                 Problems += std::format("\n  {}: '{}' is no asset that games can use", File.LogicalPath, Found.Name);
@@ -146,6 +144,21 @@ struct GameFile {
     return platform::ListPakFiles(
         {.Alias = "engine", .Directory = PathToUtf8(Engine.Folder), .SkipFolders = {"local", "cooked", "editor"}}
     );
+}
+
+[[nodiscard]] core::Result<void> AddNamesInCookedAssets(const fs::path& Content, AssetFollower& Follower) {
+    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Content / "cooked"));
+    if (!Manifest) {
+        return core::Fail(Manifest.error());
+    }
+    for (const std::string& CookedPath : ListCookedPaths(*Manifest)) {
+        const core::Result<std::string> Text = platform::ReadFileText(Content / Utf8ToPath(CookedPath));
+        if (!Text) {
+            return core::Fail(Text.error());
+        }
+        Follower.AddNames(*Text);
+    }
+    return {};
 }
 
 // Prefabs.h names engine prefabs as functions: prefabs::engine::preview_stage::Floor().
@@ -281,6 +294,9 @@ core::Result<UsedEngineAssets> FindUsedEngineAssets(const GameFolders& Folders) 
     }
     for (const GameFile& File : *Files) {
         Follower.AddNames(File.Text);
+    }
+    if (core::Result<void> Added = AddNamesInCookedAssets(Folders.GameContent, Follower); !Added) {
+        return core::Fail(std::move(Added).error());
     }
     if (core::Result<void> Added = AddCalledPrefabs(*Engine, *Files, Follower); !Added) {
         return core::Fail(std::move(Added).error());

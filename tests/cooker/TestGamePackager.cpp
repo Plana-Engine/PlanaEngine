@@ -293,6 +293,36 @@ TEST_CASE("A package holds the cooked engine assets that the game names, and wha
 #endif
 }
 
+TEST_CASE("Only the cooked game assets of now say which engine assets a game uses", "[cooker][pak]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_package_cooked_names_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    const std::vector<TestAsset> Assets{
+        {.Key = "engine://ui/input_prompts/xbox/a", .CookedText = ""},
+        {.Key = "engine://materials/rust", .CookedText = ""},
+        {.Key = "engine://materials/moss", .CookedText = ""},
+    };
+    WriteCookedAssets(Bin / "content", Assets);
+    const std::filesystem::path GameContent = Bin / "games" / "demo" / "content";
+    const std::array GameAssets{
+        TestAsset{.Key = "game://models/gate/mesh_0", .CookedText = "\x01 engine://materials/rust\x02"}
+    };
+    WriteCookedAssets(GameContent, GameAssets);
+    WriteTestFile(GameContent / "cooked" / "older_build.passet", "engine://materials/moss");
+    REQUIRE(PackageTestGame(Temporary.Path));
+    CHECK(PackedCookedAssets(Temporary.Path, Assets) == std::vector<std::string>{Assets[0].Key, Assets[1].Key});
+
+    // The check in every build does not read them: together they can be larger than the memory.
+    std::filesystem::remove(GameContent / "cooked" / "asset0.passet");
+    const std::string Game = GameContent.parent_path().string();
+    const std::string EngineContent = (Bin / "content").string();
+    const std::array<std::string_view, 4> Args{"--check-game", Game, "--input", EngineContent};
+    CHECK(plana::cooker::RunCookerCli(Args) == 0);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("A package leaves out the engine files that need an asset the game does not use", "[cooker][pak]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_package_files_test");

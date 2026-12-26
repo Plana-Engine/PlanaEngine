@@ -1,9 +1,11 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,6 +52,7 @@ enum class CookedFileWrite : u8 {
     SkippedUpToDate,  // a file of the same size is already there and Force is off
 };
 
+// The caller lists the file in the manifest within MinUnlistedAge, or it is removed again.
 [[nodiscard]] core::Result<CookedFileWrite> WriteCookedFile(
     const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
@@ -66,7 +69,17 @@ enum class CookedFileWrite : u8 {
 // "cooked/<file>" of an entry in the manifest's "assets".
 [[nodiscard]] std::string CookedPathOf(const core::Json& ManifestAsset);
 
-// The only way to change the manifest: reads it, applies Change and writes it while no other cooker process can.
+[[nodiscard]] std::set<std::string> ListCookedPaths(const core::Json& Manifest);
+
+// Held by the one process that changes the manifest of OutputDirectory or removes files there.
+[[nodiscard]] std::filesystem::path ManifestLockFile(const std::filesystem::path& OutputDirectory);
+
+// How long a cooked file stays after the manifest stopped listing it: a running engine may still read it, and a cook
+// writes its files before it lists them.
+inline constexpr std::chrono::hours MinUnlistedAge{1};
+
+// The only way to change the manifest: reads it, applies Change and writes it while no other cooker process can. Once
+// in MinUnlistedAge it also removes the cooked files that the manifest has not listed for that long.
 [[nodiscard]] core::Result<void> UpdateManifest(
     const std::filesystem::path& OutputDirectory,
     const std::function<void(core::Json& Manifest)>& Change
