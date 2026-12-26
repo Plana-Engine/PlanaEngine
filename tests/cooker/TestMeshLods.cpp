@@ -58,6 +58,18 @@ TEST_CASE("The error of a mesh level counts light and texture that change on a f
     CHECK(CoarsestLevel(Warped).SimplifyErrorRelative > 0.01f);
 }
 
+TEST_CASE("A mesh with all its texture coordinates on one point gets simpler levels too", "[cooker][lod]") {
+    cooker::RawMeshCookInput FlatColor = FlatGrid();
+    // Bent, so that the simplifier has to weigh errors.
+    for (asset::PbrStaticVertex& Vertex : FlatColor.Vertices) {
+        Vertex.Position[1] = 0.05f * std::sin(Vertex.Position[0] * 3.0f) * std::sin(Vertex.Position[2] * 3.0f);
+        Vertex.Uv0 = {0.3f, 0.7f};
+    }
+    const asset::MeshLodSliceBinary Level = CoarsestLevel(FlatColor);
+    CHECK(Level.IndexCount <= FlatColor.Indices.size() / 8u);
+    CHECK(Level.SimplifyErrorRelative < 0.02f);
+}
+
 TEST_CASE("Mesh levels keep every vertex that a morph target moves", "[cooker][lod]") {
     cooker::RawMeshCookInput Face = FlatGrid();
     Face.VertexFlags = asset::MeshVertexFlags::HasMorphTargets;
