@@ -100,6 +100,24 @@ TEST_CASE(
     CHECK(Log.CountTicksForSimTime(60.0) == 7u);
 }
 
+TEST_CASE("Stepping through a recorded play meets every tick, whatever its length", "[runtime][rewind]") {
+    runtime::InputTickLog Log;
+    Log.Reset(0);
+    const platform::ResolvedInputActions Idle{};
+    for (const f64 TickSec : {0.25, 0.25, 0.5, 0.5}) {
+        REQUIRE(Log.Append(Idle, TickSec));
+    }
+    CHECK(Log.FindPreviousTickSec(1.5) == Catch::Approx(1.0));
+    CHECK(Log.FindPreviousTickSec(1.0) == Catch::Approx(0.5));
+    CHECK(Log.FindPreviousTickSec(0.5) == Catch::Approx(0.25));
+    CHECK(Log.FindPreviousTickSec(0.25) == Catch::Approx(0.0));
+    CHECK(Log.FindPreviousTickSec(0.0) == Catch::Approx(0.0));
+    CHECK(test::ValueOf(Log.FindNextTickSec(0.0)) == Catch::Approx(0.25));
+    CHECK(test::ValueOf(Log.FindNextTickSec(0.5)) == Catch::Approx(1.0));
+    CHECK(test::ValueOf(Log.FindNextTickSec(1.0)) == Catch::Approx(1.5));
+    CHECK_FALSE(Log.FindNextTickSec(1.5).has_value());
+}
+
 TEST_CASE("Input tick log lists when each action was held or pressed, in game time", "[runtime][rewind]") {
     runtime::InputTickLog Log;
     Log.Reset(0);

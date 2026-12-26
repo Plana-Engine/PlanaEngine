@@ -49,6 +49,16 @@ std::atomic<u64> TemporaryFileCounter{1};
     return Ec;
 }
 
+std::tm ToLocalTime(std::time_t Time) {
+    std::tm Local{};
+#if defined(_WIN32)
+    localtime_s(&Local, &Time);
+#else
+    localtime_r(&Time, &Local);
+#endif
+    return Local;
+}
+
 }  // namespace
 
 std::filesystem::path Utf8ToPath(std::string_view Utf8) {
@@ -62,13 +72,7 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 }
 
 std::string LocalTimeStampForFileName() {
-    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm Local{};
-#if defined(_WIN32)
-    localtime_s(&Local, &Now);
-#else
-    localtime_r(&Now, &Local);
-#endif
+    const std::tm Local = ToLocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
     return std::format(
         "{:04}{:02}{:02}_{:02}{:02}{:02}",
         Local.tm_year + 1900,
@@ -78,6 +82,11 @@ std::string LocalTimeStampForFileName() {
         Local.tm_min,
         Local.tm_sec
     );
+}
+
+std::string ShowLocalTimeOfDay(u64 UnixNs) {
+    const std::tm Local = ToLocalTime(static_cast<std::time_t>(UnixNs / 1'000'000'000u));
+    return std::format("{:02}:{:02}:{:02}", Local.tm_hour, Local.tm_min, Local.tm_sec);
 }
 
 std::optional<FileStamp> ReadFileStamp(const std::filesystem::directory_entry& Entry) {

@@ -293,6 +293,14 @@ core::Result<void> GltfCookJob::DecodeRequestedImages() {
     return {};
 }
 
+core::Result<const DecodedImageRgba*> GltfCookJob::FindDecodedImage(usize GltfTextureIndex) const {
+    const core::Result<std::optional<usize>> Image = FindTextureImage(GltfTextureIndex);
+    if (!Image) {
+        return core::Fail(Image.error());
+    }
+    return Image->has_value() ? &DecodedImages.at(**Image) : nullptr;
+}
+
 core::Result<WrittenCook> GltfCookJob::CookRequestedTexture(const TextureRequest& Request) const {
     const auto FindImage = [this](const std::optional<usize>& Image) {
         return Image.has_value() ? &DecodedImages.at(*Image) : nullptr;
@@ -700,6 +708,9 @@ core::Result<void> GltfCookJob::SaveMaterial(const asset::MaterialAssetData& Mat
     CookedMaterials.push_back({
         .LogicalPath = MaterialData.LogicalPath,
         .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
+        .AlphaCutoff = MaterialData.Description.AlphaMode == asset::MaterialAlphaMode::Mask
+            ? std::optional{MaterialData.Description.AlphaCutoff}
+            : std::nullopt,
     });
     return {};
 }

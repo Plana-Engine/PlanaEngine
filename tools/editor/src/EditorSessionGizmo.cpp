@@ -29,6 +29,14 @@ core::Mat3 RotationAndScale(const core::Quat& Rotation, const core::Vec3& Scale)
     return Matrix;
 }
 
+// Out of a scale of 0 no factor leads, so there the factor counts from 1.
+core::Vec3 Grow(core::Vec3 Scale, const core::Vec3& Growth) noexcept {
+    for (i32 Axis = 0; Axis < 3; ++Axis) {
+        Scale[Axis] = Scale[Axis] == 0.0f ? Growth[Axis] - 1.0f : Scale[Axis] * Growth[Axis];
+    }
+    return Scale;
+}
+
 // The space the entity's Transform is written in: its parent's, or its socket's on the parent; the world's without one.
 core::Mat3 FindParentSpace(const world::World& World, world::EntityId Entity) {
     const auto* const ChildOf = World.TryGet<world::ChildOfComponent>(Entity);
@@ -42,8 +50,8 @@ core::Mat3 FindParentSpace(const world::World& World, world::EntityId Entity) {
     return Socket != nullptr && Socket->Found ? Space * RotationAndScale(Socket->Rotation, Socket->Scale) : Space;
 }
 
-constexpr std::array<f32, 6> MoveStepsM = {0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f};
-constexpr std::array<f32, 5> RotateStepsDeg = {5.0f, 10.0f, 15.0f, 45.0f, 90.0f};
+constexpr std::array<f32, 8> MoveStepsM = {0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 5.0f, 10.0f};
+constexpr std::array<f32, 6> RotateStepsDeg = {5.0f, 10.0f, 15.0f, 30.0f, 45.0f, 90.0f};
 constexpr std::array<f32, 4> ScaleSteps = {0.05f, 0.1f, 0.25f, 0.5f};
 
 }  // namespace
@@ -107,6 +115,11 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         const bool Snapping = SnapOn !=
             (Input.IsKeyDown(platform::KeyCode::LeftControl) || Input.IsKeyDown(platform::KeyCode::RightControl));
         if (const std::optional<GizmoPose> Next = Gizmo.DragTo(*View, *Pointer, Snapping ? Snap : GizmoSnap{})) {
+            if (std::exchange(GizmoStart.DuplicatesFirst, false)) {
+                DuplicateSelected();
+                GizmoStart.Active = Editor.Selection.GetActive();
+                GizmoStart.Entities = ListDraggedEntities();
+            }
             DragSelectedTo(*Next);
         }
         return;
@@ -123,6 +136,8 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     }
     if (Pose.has_value() && HoveredHandle.has_value()) {
         BeginGizmoDrag(*View, *Pose, *HoveredHandle, *Pointer);
+        GizmoStart.DuplicatesFirst =
+            Input.IsKeyDown(platform::KeyCode::LeftAlt) || Input.IsKeyDown(platform::KeyCode::RightAlt);
         return;
     }
     world::World& World = Editor.RuntimePtr->GetWorld();
@@ -145,27 +160,18 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     } else if (Clicked.IsValid()) {
         Editor.Selection.Add(Clicked);
     }
-    Outliner.SelectFirstEntity(false);
 }
 
-void EditorSession::ImplState::BeginGizmoDrag(
-    const ViewportView& View,
-    const GizmoPose& Pose,
-    GizmoHandle Handle,
-    core::Vec2 Pointer
-) {
+std::vector<EditorSession::ImplState::DraggedEntity> EditorSession::ImplState::ListDraggedEntities() const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
-    GizmoStart =
-        GizmoDragStart{.Active = Editor.Selection.GetActive(), .Mode = Handles.Mode, .World = Pose, .Entities = {}};
-    std::vector<core::Uuid> Held;
+    std::vector<DraggedEntity> Entities;
     for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
         const auto* const Local = World.TryGet<world::TransformComponent>(Entity);
         const auto* const Global = World.TryGet<world::GlobalTransformComponent>(Entity);
         if (Local == nullptr || Global == nullptr) {
             continue;
         }
-        Held.push_back(World.GetUuid(Entity));
-        GizmoStart.Entities.push_back(
+        Entities.push_back(
             DraggedEntity{
                 .Entity = Entity,
                 .World = {.Position = Global->Position, .Rotation = Global->Rotation, .Scale = Global->Scale},
@@ -174,6 +180,26 @@ void EditorSession::ImplState::BeginGizmoDrag(
                 .Sent = {},
             }
         );
+    }
+    return Entities;
+}
+
+void EditorSession::ImplState::BeginGizmoDrag(
+    const ViewportView& View,
+    const GizmoPose& Pose,
+    GizmoHandle Handle,
+    core::Vec2 Pointer
+) {
+    GizmoStart = GizmoDragStart{
+        .Active = Editor.Selection.GetActive(),
+        .Mode = Handles.Mode,
+        .World = Pose,
+        .Entities = ListDraggedEntities(),
+    };
+    std::vector<core::Uuid> Held;
+    Held.reserve(GizmoStart.Entities.size());
+    for (const DraggedEntity& Dragged : GizmoStart.Entities) {
+        Held.push_back(Editor.RuntimePtr->GetWorld().GetUuid(Dragged.Entity));
     }
     Gizmo.BeginDrag(View, Pose, Handles, Handle, Pointer);
     BeginPointerDrag(std::move(Held));
@@ -206,11 +232,15 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
                 Changed["rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
                 break;
             }
-            case GizmoMode::Scale:
+            case GizmoMode::Scale: {
                 // The gizmo only multiplies, so its factor is the same in the parent's space.
-                MovedM = core::DVec3{0.0};
-                Changed["scale"] = ToJsonArray(Start.Scale * (Pose.Scale / Pivot.Scale));
+                Changed["scale"] = ToJsonArray(Grow(Start.Scale, Pose.Growth));
+                // The others move away from the gizmo as they grow, so what is built of them stays together.
+                const core::DVec3 FromPivot = Dragged.World.Position.OffsetFrom(Pivot.Position);
+                const glm::dquat Axes{Pivot.Rotation};
+                MovedM = (Axes * ((glm::inverse(Axes) * FromPivot) * core::DVec3{Pose.Growth})) - FromPivot;
                 break;
+            }
         }
         if (MovedM != core::DVec3{0.0} || GizmoStart.Mode == GizmoMode::Move) {
             if (glm::determinant(Dragged.ParentSpace) == 0.0f) {
@@ -269,7 +299,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListSnapRows() {
         return std::format("{:.0f}°", Step);
     });
     AddRows("editor.item.snap_scale", ScaleSteps, Snap.Scale, [](f32 Step) {
-        return std::format("{:.2f}", Step);
+        return std::format("{:.0f}%", Step * 100.0f);
     });
     return Rows;
 }

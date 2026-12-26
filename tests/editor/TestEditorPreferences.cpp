@@ -158,6 +158,24 @@ TEST_CASE("A key belongs to one Editor shortcut at most", "[editor][preferences]
     CHECK(Keys.ToJson().IsEmpty());
 }
 
+TEST_CASE("Resetting a shortcut gives the key it took back to its owner", "[editor][preferences]") {
+    editor::EditorKeymap Keys;
+    const usize Save = RowOf("save_scene");
+    const usize Undo = RowOf("undo");
+    const editor::KeyChord UndoKey = Keys.GetChord(Undo);
+    CHECK(Keys.SetChord(Save, UndoKey).LostKey == Undo);
+    CHECK(Keys.ResetChord(Save).Refused.empty());
+    CHECK(Keys.GetChord(Undo) == UndoKey);
+    CHECK(Keys.ToJson().IsEmpty());
+
+    // The owner chose another key meanwhile and keeps it.
+    const editor::KeyChord Other{.Key = KeyCode::F12, .Ctrl = true};
+    CHECK(Keys.SetChord(Save, UndoKey).LostKey == Undo);
+    CHECK(Keys.SetChord(Undo, Other).Refused.empty());
+    CHECK(Keys.ResetChord(Save).Refused.empty());
+    CHECK(Keys.GetChord(Undo) == Other);
+}
+
 TEST_CASE("Editor shortcuts refuse keys that would lock a person out or take plain typing", "[editor][preferences]") {
     editor::EditorKeymap Keys;
     const usize Release = RowOf("release_game_input");
@@ -352,6 +370,26 @@ TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed mi
     test::SaveTestImage("editor_preferences_idle_time", Shot);
     TypeMinutes("45", "0");
     CHECK_FALSE(SavedMinutes().has_value());
+}
+
+TEST_CASE("Preferences that cannot be read are kept beside the new ones", "[editor][preferences]") {
+    const test::ScopedTemporaryDirectory Folder("editor_preferences_broken");
+    const std::filesystem::path File = Folder.Path / "editor_preferences.json";
+    std::ofstream(File) << R"({"shortcuts": {"save_scene": "F4")";
+    PreferencesTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor preferences test");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .PreferencesFile = platform::PathToUtf8(File)}
+    ));
+    REQUIRE(Test.Engine.StepFrames(1) == 1u);
+    CHECK(Test.Session.GetStatusText().contains("editor_preferences.json.broken"));
+    CHECK_FALSE(std::filesystem::exists(File));
+    std::filesystem::path Kept = File;
+    Kept += ".broken";
+    CHECK(test::ValueOf(platform::ReadFileText(Kept)).contains("F4"));
 }
 
 TEST_CASE("The Editor follows the system language until a person picks one", "[editor][shell]") {

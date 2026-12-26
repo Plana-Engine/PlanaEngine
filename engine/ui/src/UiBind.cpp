@@ -210,6 +210,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<TextComponent, &TextComponent::Style>(&IsText);
         case UiBindTarget::PanelStyle:
             return FieldRule<PanelComponent, &PanelComponent::Style>(&IsText);
+        case UiBindTarget::ButtonStyle:
+            return FieldRule<ButtonComponent, &ButtonComponent::Style>(&IsText);
         case UiBindTarget::Image:
             return FieldRule<ImageNodeComponent, &ImageNodeComponent::Image>(&IsText);
         case UiBindTarget::Visibility:

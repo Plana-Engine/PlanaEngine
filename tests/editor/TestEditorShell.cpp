@@ -520,6 +520,7 @@ TEST_CASE("plana::editor Escape closes an open menu before the window under it",
     Test.OpenProjectSettings();
     Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
     REQUIRE(Test.Session.FindShellNode("menu_file_popup").has_value());
+    Test.Session.SelectEntity(Test.Engine.GetWorld().GetAliveEntitiesSorted().front());
     const world::EntityId Selected = Test.Session.GetSelectedEntity();
 
     // Not a shortcut while the menu is open.
@@ -540,6 +541,7 @@ TEST_CASE("plana::editor a click in a window does not reach the 3D view behind i
     }
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity(Test.Engine.GetWorld().GetAliveEntitiesSorted().front());
     const world::EntityId Selected = Test.Session.GetSelectedEntity();
     REQUIRE(Selected.IsValid());
     using enum platform::KeyCode;
@@ -834,7 +836,7 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
     REQUIRE(Entities.size() > 2u);
-    CHECK(Test.Session.GetSelectedEntity() == Entities.front());
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 
     // Rows are 22 px tall from the list's top.
     const ui::UiNodeRect Rows = Test.Node("outliner_rows");
@@ -987,6 +989,26 @@ TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "
     CHECK(Test.Node("log_line").MinPixels.y == Test.Node("output_log_rows").MinPixels.y);
 
     Test.Click(ShellTestEditor::Center(Test.Node("output_log_clear")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
+}
+
+TEST_CASE("plana::editor Output Log finds lines by their words", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
+    PLANA_LOG_WARN("the probe crate fell over");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("output_log_search")));
+    Test.Engine.GetPlatform().InjectTextInput("crate probe");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("log_line").has_value());
+    Test.Engine.GetPlatform().InjectTextInput(" nothing");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
 }

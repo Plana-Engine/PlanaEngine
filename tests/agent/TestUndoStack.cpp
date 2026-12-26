@@ -22,6 +22,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -236,6 +237,42 @@ TEST_CASE("An edit the person makes during an AI reply stays between the reply's
     Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
     CHECK(Yard.GetX(PostUuid) == 2.0);
     CHECK(Yard.GetX(LampUuid) == 5.0);
+}
+
+TEST_CASE("Undo and redo answer with whose edit it was, what changed and what came back", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat);
+    const core::Json Undone = Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Undone["by"] == "agent");
+    CHECK_FALSE(Undone["changes"].IsEmpty());
+    CHECK(Undone["revived_uuids"].Size() == 2u);
+
+    const core::Json Redone = Yard.Run("edit_redo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Redone["revived_uuids"].IsEmpty());
+
+    Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    Yard.Move(PostUuid, 4.0, Yard.Chat);
+    CHECK(Yard.RefusalOf("edit_redo", core::Json::MakeObject(), Yard.Person).contains("the AI made a new edit"));
+}
+
+TEST_CASE("A patch that changes nothing makes no undo step and no blank name is taken", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run("entity_patch", {{"uuid", PostUuid}, {"set_name", " Post "}}, Yard.Person);
+    CHECK(Yard.Undo.GetSteps().empty());
+    CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
+    CHECK(Yard.RefusalOf("entity_patch", {{"uuid", PostUuid}, {"set_name", "  "}}, Yard.Person).contains("blank"));
+}
+
+TEST_CASE("An entity of the scene does not go under one that the game made", "[agent][undo]") {
+    YardEditor Yard;
+    const world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Player = World.Find<gameplay::PlayerComponent>();
+    REQUIRE(World.IsSpawnedAtRuntime(Player));
+    const core::Json Attach{
+        {"uuid", PostUuid},
+        {"components", {{"ChildOf", {{"parent", World.GetUuid(Player).ToString()}}}}},
+    };
+    CHECK(Yard.RefusalOf("entity_patch", Attach, Yard.Person).contains("the game made that parent"));
 }
 
 TEST_CASE("Undoing every kind of edit and redoing it gives the same world both ways", "[agent][undo]") {

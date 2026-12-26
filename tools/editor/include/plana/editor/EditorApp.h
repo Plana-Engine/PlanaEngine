@@ -100,6 +100,8 @@ public:
     // Where a node of the Editor shell (engine://editor/ui/shell.ui.json) is on screen, by its name; nothing while
     // it is hidden (a closed menu, a tab that is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
+    // The status bar's text.
+    [[nodiscard]] std::string GetStatusText() const;
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;

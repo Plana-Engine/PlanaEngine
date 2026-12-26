@@ -113,6 +113,19 @@ void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
     TakenKeys.Add(platform::KeyCode::MouseLeft);
 }
 
+// So the view can keep turning past the edge of the monitor, and the pointer is back where it was after it.
+void Runtime::Impl::UpdateFlightMouseLock(const platform::InputFrame& Devices) {
+    platform::Platform& PlatformRef = PlatformLayer;
+    const bool Flies =
+        FreeCameraEnabled && Config.Mode != RuntimeMode::Headless && Devices.IsKeyDown(platform::KeyCode::MouseRight);
+    if (Flies && !PlatformRef.IsMouseLocked()) {
+        // The camera also turns without the lock.
+        [[maybe_unused]] const bool Locked = PlatformRef.LockMouse();
+    } else if (!Flies && PlatformRef.IsMouseLocked()) {
+        PlatformRef.UnlockMouse();
+    }
+}
+
 void Runtime::SetSimulationInputSuppressed(bool Suppressed) noexcept {
     Self->SimulationInputSuppressed = Suppressed;
 }

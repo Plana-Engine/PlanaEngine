@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SkeletonJointOrder.h"
+#include "plana/cooker/BodyShapes.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -146,6 +147,8 @@ private:
         std::string& OutLogicalPath
     );
     [[nodiscard]] core::Result<void> DecodeRequestedImages();
+    // Null for a texture without an image of its own.
+    [[nodiscard]] core::Result<const DecodedImageRgba*> FindDecodedImage(usize GltfTextureIndex) const;
     [[nodiscard]] core::Result<void> CookRequestedTextures();
     [[nodiscard]] core::Result<WrittenCook> CookRequestedTexture(const TextureRequest& Request) const;
     // Optional `<model file>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
@@ -181,6 +184,12 @@ private:
     [[nodiscard]] core::Result<void> CookMeshes();
     [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
+    // How much of each triangle the alpha cutout leaves.
+    [[nodiscard]] core::Result<std::vector<f32>> DrawnShares(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices
+    );
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<void> AddEmission(
@@ -256,11 +265,14 @@ private:
     struct CookedGltfMaterial {
         std::string LogicalPath;
         bool IsToon = false;
+        // The base color alpha below which nothing is drawn. Absent when the material cuts nothing away.
+        std::optional<f32> AlphaCutoff;
     };
     std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;
 
     std::vector<CookedGltfMesh> CookedMeshes;
+    std::vector<BodyPoint> BodyPoints;
 
     // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
