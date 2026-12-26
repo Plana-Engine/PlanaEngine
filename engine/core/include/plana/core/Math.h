@@ -150,6 +150,44 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return std::isfinite(glm::dot(Rotation, Rotation)) ? NormalizeOrIdentity(Rotation) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
+// Where a line crosses the plane of a triangle: Origin + Direction * Along, which is A + (B - A) * U + (C - A) * V.
+struct TrianglePlaneHit {
+    f32 Along = 0.0f;
+    f32 U = 0.0f;
+    f32 V = 0.0f;
+    // Positive where the line meets the counterclockwise side.
+    f32 Determinant = 0.0f;
+
+    [[nodiscard]] bool IsInside() const noexcept {
+        return Determinant != 0.0f && U >= 0.0f && V >= 0.0f && U + V <= 1.0f;
+    }
+};
+
+// Moller-Trumbore.
+[[nodiscard]] inline TrianglePlaneHit CrossTriangle(
+    const Vec3& Origin,
+    const Vec3& Direction,
+    const Vec3& A,
+    const Vec3& B,
+    const Vec3& C
+) noexcept {
+    const Vec3 Edge1 = B - A;
+    const Vec3 Edge2 = C - A;
+    const Vec3 P = glm::cross(Direction, Edge2);
+    const f32 Determinant = glm::dot(Edge1, P);
+    if (Determinant == 0.0f) {
+        return {};
+    }
+    const Vec3 FromA = Origin - A;
+    const Vec3 Q = glm::cross(FromA, Edge1);
+    return {
+        .Along = glm::dot(Edge2, Q) / Determinant,
+        .U = glm::dot(FromA, P) / Determinant,
+        .V = glm::dot(Direction, Q) / Determinant,
+        .Determinant = Determinant,
+    };
+}
+
 [[nodiscard]] inline Quat ShortestArcRotation(const Vec3& FromUnit, const Vec3& ToUnit) noexcept {
     const f32 CosAngle = glm::dot(FromUnit, ToUnit);
     if (CosAngle <= -1.0f + 1e-6f) {

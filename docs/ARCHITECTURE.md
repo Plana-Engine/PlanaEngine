@@ -43,6 +43,7 @@ flowchart TD
         Navigation["navigation"]
         Physics["physics"]
         Anim["anim"]
+        Cloth["cloth"]
         Water["water"]
         Landscape["landscape"]
         Weather["weather"]
@@ -71,9 +72,10 @@ flowchart TD
     Launcher --> Platform
     Runtime --> Gameplay & RenderExtract & UI & Audio & Video & Net
     Gameplay --> AI & Anim & Water & Weather
-    RenderExtract --> Render & Water & Landscape & Weather & Anim & Particles
+    RenderExtract --> Render & Water & Landscape & Weather & Cloth & Particles
     AI --> Navigation --> Physics
     Water & Landscape --> Physics
+    Cloth --> Physics & Anim
     Physics & Anim --> World & Asset
     Anim --> Weather
     Weather --> World
@@ -104,6 +106,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
 | `plana::physics` | Jolt, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
 | `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
+| `plana::cloth` | Coats and skirts that hang around the body | `core`, `asset`, `world`, `physics`, `anim` |
 | `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
@@ -114,8 +117,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::landscape` | Look of terrain, and the grass and flowers on it | `core`, `world`, `physics` |
 | `plana::weather` | The scene's weather: its blend from one kind to another, wet and snowy ground, lightning | `core`, `world` |
 | `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water`, `weather` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water`, `landscape`, `weather` |
-| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `net` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `cloth`, `water`, `landscape`, `weather` |
+| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `cloth`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `net` |
 | `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `audio`, `world`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |

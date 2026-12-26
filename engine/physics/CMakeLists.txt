@@ -1,6 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Physics)
 add_library(plana_physics STATIC
     src/CharacterPhysics.cpp
+    src/ClothSolver.cpp
     src/JoltJobSystemAdapter.cpp
     src/PhysicsBodySync.cpp
     src/PhysicsComponents.cpp
