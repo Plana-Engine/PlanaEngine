@@ -84,8 +84,8 @@ TEST_CASE("Up and Down in a number's field change it by one step", "[editor][fie
         const editor::FieldRowSource Row{.Field = &Field, .Current = core::Json(1.0)};
         return editor::ReadFieldEdit(Row, {.Action = "editor.field_text"_id, .Input = Key, .Text = std::move(Text)});
     };
-    CHECK(test::ValueOf(Press(Real, "1.5", ui::TextInputAbove)).AsF64().value_or(0.0) == Catch::Approx(1.6));
-    CHECK(test::ValueOf(Press(Real, "0", ui::TextInputBelow)).AsF64().value_or(0.0) == Catch::Approx(-0.1));
+    CHECK(test::ValueOf(test::ValueOf(Press(Real, "1.5", ui::TextInputAbove)).AsF64()) == Catch::Approx(1.6));
+    CHECK(test::ValueOf(test::ValueOf(Press(Real, "0", ui::TextInputBelow)).AsF64()) == Catch::Approx(-0.1));
     CHECK(Press(Whole, "3", ui::TextInputAbove) == core::Json(4u));
 }
 

@@ -4,6 +4,7 @@
 #if defined(PLANA_BUILD_EDITOR)
 #include <optional>
 
+#include "TestValueOf.h"
 #include "TransformGizmo.h"
 #include "ViewportView.h"
 #include "plana/core/Math.h"
@@ -156,11 +157,11 @@ TEST_CASE("A gizmo ring turns with a pointer that goes around it, over the top a
     };
     editor::TransformGizmo Gizmo;
     Gizmo.BeginDrag(View, {}, Rotate, editor::GizmoHandle::AxisZ, OnRing(45.0f));
-    for (f32 Turned = 10.0f; Turned <= 450.0f; Turned += 10.0f) {
+    for (u32 Step = 1; Step <= 45u; ++Step) {
+        const f32 Turned = static_cast<f32>(Step) * 10.0f;
         INFO(Turned);
-        const std::optional<editor::GizmoPose> Pose = Gizmo.DragTo(View, OnRing(45.0f + Turned), {});
-        REQUIRE(Pose.has_value());
+        const editor::GizmoPose Pose = test::ValueOf(Gizmo.DragTo(View, OnRing(45.0f + Turned), {}));
         const core::Quat Wanted = glm::angleAxis(glm::radians(Turned), core::Vec3{0.0f, 0.0f, 1.0f});
-        CHECK(std::abs(glm::dot(Pose.value_or(editor::GizmoPose{}).Rotation, Wanted)) > 0.9999f);
+        CHECK(std::abs(glm::dot(Pose.Rotation, Wanted)) > 0.9999f);
     }
 }
