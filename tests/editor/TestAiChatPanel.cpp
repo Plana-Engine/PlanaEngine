@@ -224,7 +224,7 @@ TEST_CASE("The AI chat takes several lines and brings sent messages back with Up
     CHECK(Editor.Rect("chat_input").SizePixels.y > OneLine + 8.0f);
     Editor.Enter();
     Editor.StepUntil([&] {
-        return Editor.Reached("first\\nsecond");
+        return Editor.Reached("first\nsecond");
     });
     Editor.Say("another");
     Editor.StepUntil([&] {
@@ -243,12 +243,16 @@ TEST_CASE("A file dropped on the AI chat goes into the message, not to Import", 
     Editor.Open();
     Editor.Click("chat_input");
     Editor.Type("look at this");
+    const ui::UiNodeRect Input = Editor.Rect("chat_input");
+    platform::InputFrame Pointer{};
+    Pointer.PointerPosition = Input.MinPixels + (Input.SizePixels * 0.5f);
+    Editor.Yard.GetEngine().GetPlatform().InjectInput(Pointer);
     Editor.Yard.GetEngine().GetPlatform().InjectOpenedFile("/art/rock.png");
     Editor.Step(2);
     CHECK_FALSE(Editor.HasDialog());
     Editor.Enter();
     Editor.StepUntil([&] {
-        return Editor.Reached("look at this\\n/art/rock.png");
+        return Editor.Reached("look at this\n/art/rock.png");
     });
 }
 

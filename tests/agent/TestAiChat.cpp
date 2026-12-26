@@ -311,7 +311,8 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(Replies.size() == 1u);
     CHECK(
         Replies[0].Text ==
-        "Echo: [Plana Editor instructions] Be brief.\n\n[Plana Editor] scene=engine://scenes/a.scene.json\n\n"
+        "Echo: [Plana Editor instructions] Be brief.\n[Plana Editor instructions end]\n\n[Plana Editor] "
+        "scene=engine://scenes/a.scene.json\n\n"
         "블럭을 쌓아 줘"
     );
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);

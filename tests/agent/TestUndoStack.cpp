@@ -537,7 +537,10 @@ TEST_CASE("scene_changes lists each unsaved change and who made it", "[agent][un
     CHECK(ByName.at("Pole")["state"] == "changed");
     CHECK(
         ByName.at("Pole")["changes"] ==
-        core::Json{{{"what", "name"}, {"by", "agent"}}, {{"what", "Transform.position"}, {"by", "person"}}}
+        core::Json{
+            {{"what", "name"}, {"by", "agent"}},
+            {{"what", "Transform.position"}, {"by", "person"}, {"in_file", "[0.0,0.0,0.0]"}, {"now", "[1.0,0.0,0.0]"}}
+        }
     );
     CHECK(ByName.at("Lamp")["state"] == "deleted");
     CHECK(ByName.at("Lamp")["changes"][0]["by"] == "person");

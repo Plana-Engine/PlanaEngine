@@ -435,7 +435,7 @@ TEST_CASE("plana::editor the arrow keys walk the Outliner and Ctrl+A selects all
 
 namespace {
 
-// A slab whose top is at half a metre, a crate three metres up and an animation that names the crate.
+// A slab whose top is at half a metre, a crate three metres up and an outfit part that follows the crate.
 [[nodiscard]] core::Json MakeCrateYard() {
     const core::Json Box{{"mesh_asset_path", "engine://primitives/box"}};
     return {
@@ -444,7 +444,11 @@ namespace {
         {"entities",
          {MakeEntity(GroupUuid, "slab", {{"Transform", {{"scale", {10.0, 1.0, 10.0}}}}, {"Mesh", Box}}),
           MakeEntity(CrateUuid, "crate", {{"Transform", {{"position", {1.0, 3.0, 0.0}}}}, {"Mesh", Box}}),
-          MakeEntity(LampUuid, "lamp", {{"LeaderPose", {{"leader", CrateUuid}}}})}},
+          MakeEntity(
+              LampUuid,
+              "lamp",
+              {{"Mesh", Box}, {"SkinnedMesh", core::Json::MakeObject()}, {"LeaderPose", {{"leader", CrateUuid}}}}
+          )}},
     };
 }
 

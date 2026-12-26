@@ -496,7 +496,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
     };
     constexpr std::string_view ModelKey = "game://models/props/rock/rock.gltf";
     constexpr const char* SceneFile = "scenes/yard.scene.json";
-    constexpr const char* PrefabFile = "prefabs/rock.prefab.json";
+    constexpr const char* PrefabFile = "prefabs/props/rock.prefab.json";
     std::filesystem::create_directories(Fixture.GameRoot.Path / "scenes");
 
     Export(Exported.Path, 1.0f);
@@ -512,7 +512,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
         };
         REQUIRE(Import(Commands, Exported.Path / "rock.gltf", "game://models/props/rock"));
         const plana::core::Json Spawned =
-            Run("prefab_spawn", {{"prefab", "game://prefabs/rock.prefab.json"}, {"position", {4.0, 0.5, -2.0}}});
+            Run("prefab_spawn", {{"prefab", "game://prefabs/props/rock.prefab.json"}, {"position", {4.0, 0.5, -2.0}}});
         const std::string* const RootText = Spawned["uuid"].AsString();
         REQUIRE(RootText != nullptr);
         Rock = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));

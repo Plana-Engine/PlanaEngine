@@ -235,10 +235,9 @@ TEST_CASE("A value set back to the file's is no unsaved change", "[agent][unsave
         Game.MoveTo(Yard::PostUuid, 0.0);
     }
     SECTION("renamed back") {
-        const std::string Name = Game.Do("entity_get", {{"uuid", Yard::PostUuid}}).StringOr("name");
         Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", "Pole"}});
         CHECK(Game.HasEdits());
-        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", Name}});
+        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", "Post"}});
     }
     SECTION("undone after a save, then redone") {
         Game.MoveTo(Yard::PostUuid, 1.0);

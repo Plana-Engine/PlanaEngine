@@ -307,7 +307,7 @@ TEST_CASE("particle_patch renames and copies an emitter, and a new one glows lik
     );
 
     const core::Json Effect = Game.Run("particle_inspect")["effect"];
-    CHECK(Effect["emitter_order"] == core::Json::MakeArray({"sparks", "fumes", "sparks_2", "dust"}));
+    CHECK(Effect["emitter_order"] == core::Json::MakeArray({"sparks", "fumes", "dust", "sparks_2"}));
     CHECK(Effect["emitters"]["sparks_2"] == Effect["emitters"]["sparks"]);
     CHECK(test::ValueOf(Effect["emitters"]["dust"]["render"]["emissive_nits"].AsF64()) > 0.0);
     CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"x", {{"copy_of", "fog"}}}}}}}}).contains("fog"));
