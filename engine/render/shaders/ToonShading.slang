@@ -467,6 +467,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
     }
 
+    const bool IsFabric = (Material.ToonFlags & ToonFlagFabricSheen) != 0u && !IsFaceLike;
+    const float FabricSmoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
+    if (IsFabric) {
+        // Through the hard step of the ramp, fine folds on glossy cloth tear the shade into blots.
+        N = normalize(lerp(N, S.GeomN, 0.5 * FabricSmoothness));
+    }
+
     float NdotL = dot(N, S.L);
     float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.GetShadingShift() * 0.5);
     if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
@@ -572,8 +579,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }
 
-    const bool IsFabric = (Material.ToonFlags & ToonFlagFabricSheen) != 0u && !IsFaceLike;
-    const float FabricSmoothness = 1.0 - smoothstep(0.35, 0.8, S.Roughness);
     const float RoughFabric = IsFabric ? Globals.GetFabricRoughnessLookBlend() * (1.0 - FabricSmoothness) : 0.0;
 
     float RampLit = smoothstep(0.45, 0.55, FormRampU);

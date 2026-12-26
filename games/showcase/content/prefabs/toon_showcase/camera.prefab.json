@@ -34,7 +34,7 @@
               "color": [1, 0.96, 0.9],
               "ev100": 14.9,
               "height": 34,
-              "illuminance_lux": 90000,
+              "illuminance_lux": 125000,
               "side": -62,
               "sky_luminance_nits": 26000,
               "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr",
@@ -42,7 +42,7 @@
             },
             {
               "name": "sunset",
-              "color": [1, 0.58, 0.32],
+              "color": [1, 0.66, 0.5],
               "ev100": 11.4,
               "height": 26,
               "illuminance_lux": 9000,
