@@ -36,7 +36,9 @@ struct SpringBoneTuningParams {
     f32 GravityScale = 1.0f;
     f32 DragScale = 1.0f;
     f32 HitRadiusScale = 1.0f;
+    f32 ContactAngleScale = 3.0f;
     f32 SideShareFraction = 0.85f;
+    f32 BodyFollowFraction = 1.0f;
 
     f32 InertiaClampSpeedMps = 15.0f;
     f32 InertiaClampTurnRateDegPerSec = 1500.0f;
@@ -69,6 +71,19 @@ struct SpringBoneSimJoint {
     u32 DrivenColliderCount = 0;
     u32 SideBegin = 0;
     u32 SideCount = 0;
+    i32 ParentSimIndex = -1;
+    u32 NearBodyBegin = 0;
+    u32 NearBodyCount = 0;
+};
+
+// A body collider right beside a joint's tail in the bind pose. When it moves outward, it pushes the tail's rest pose
+// along to keep the gap they have in the bind pose.
+struct SpringBoneNearBody {
+    u32 ColliderIndex = 0;
+    f32 Weight = 0.0f;
+    f32 BindGap = 0.0f;
+    core::Vec3 BindTail{0.0f, 0.0f, 0.0f};
+    core::Vec3 Outward{0.0f, 0.0f, 0.0f};
 };
 
 struct SpringBoneRigNode {
@@ -99,6 +114,7 @@ struct SpringBoneRig {
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<u32> TailPaths;
     std::vector<u32> SideJoints;
+    std::vector<SpringBoneNearBody> NearBodies;
     std::vector<u32> AnchorJoints;
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
@@ -115,6 +131,9 @@ struct SpringBoneSimState {
     std::vector<SpringBoneModelCollider> PreviousModelColliders;
     std::vector<core::Vec3> PreviousAnchorPositions;
     std::vector<core::Quat> PreviousAnchorRotations;
+    std::vector<core::Vec3> OwnBodyShifts;
+    std::vector<core::Vec3> BodyFollowShifts;
+    std::vector<core::Quat> BodyFollowTurns;
     std::vector<SpringBoneModelCollider> ModelColliders;
     core::WorldPosition64 PreviousEntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat PreviousEntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};

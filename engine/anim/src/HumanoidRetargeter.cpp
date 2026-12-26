@@ -75,27 +75,6 @@ void SampleMorphWeightChannels(
     return core::Vec3{BindMatrices[static_cast<usize>(Hips)][3]};
 }
 
-[[nodiscard]] core::Quat ComputeArmSpread(asset::HumanoidBoneId Bone, f32 SpreadDeg) {
-    using enum asset::HumanoidBoneId;
-    const auto IsInArm = [Bone](
-                             asset::HumanoidBoneId UpperArm,
-                             asset::HumanoidBoneId LowerArm,
-                             asset::HumanoidBoneId Hand,
-                             asset::HumanoidBoneId FirstFingerBone,
-                             asset::HumanoidBoneId LastFingerBone
-                         ) {
-        return Bone == UpperArm || Bone == LowerArm || Bone == Hand ||
-            (Bone >= FirstFingerBone && Bone <= LastFingerBone);
-    };
-    if (IsInArm(LeftUpperArm, LeftLowerArm, LeftHand, LeftThumbMetacarpal, LeftLittleDistal)) {
-        return glm::angleAxis(glm::radians(SpreadDeg), core::Axis::Forward);
-    }
-    if (IsInArm(RightUpperArm, RightLowerArm, RightHand, RightThumbMetacarpal, RightLittleDistal)) {
-        return glm::angleAxis(glm::radians(-SpreadDeg), core::Axis::Forward);
-    }
-    return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-}
-
 }  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
@@ -139,12 +118,10 @@ RetargetRigPair BuildRetargetRigPair(
         Destination.IsHips = (static_cast<asset::HumanoidBoneId>(BoneIndex) == asset::HumanoidBoneId::Hips);
         Destination.SourceJointIndex = SourceMap.JointIndex;
         Destination.SourceInverseTPoseModelRotation = glm::normalize(glm::inverse(SourceMap.TPoseModelRotation));
-        Destination.TargetTPoseModelRotation = glm::normalize(
-            ComputeArmSpread(static_cast<asset::HumanoidBoneId>(BoneIndex), TargetAvatar.ArmSpreadDeg) *
-            TargetMap.TPoseModelRotation
-        );
+        Destination.TargetTPoseModelRotation = glm::normalize(TargetMap.TPoseModelRotation);
     }
 
+    Pair.ArmClearance = BuildArmClearanceRig(TargetSkeleton, TargetAvatar);
     return Pair;
 }
 
@@ -175,6 +152,7 @@ void SampleClipRetargeted(
     const usize TargetJointCount = TargetSkeleton.Joints.size();
     InitializeBindPose(TargetSkeleton, OutLocalPoses);
 
+    Scratch.TargetModelPositionsM.resize(TargetJointCount);
     Scratch.TargetModelRotations.assign(TargetJointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.TargetModelScales.assign(TargetJointCount, core::Vec3{1.0f, 1.0f, 1.0f});
 
@@ -217,7 +195,13 @@ void SampleClipRetargeted(
         } else {
             Scratch.TargetModelRotations[JIndex] = glm::normalize(ParentModelRotation * OutLocalPoses[JIndex].Rotation);
         }
+        const core::Vec3& TranslationM = OutLocalPoses[JIndex].Translation;
+        Scratch.TargetModelPositionsM[JIndex] = HasParent
+            ? Scratch.TargetModelPositionsM[static_cast<usize>(TargetJoint.ParentIndex)] +
+                ParentModelRotation * (ParentModelScale * TranslationM)
+            : TranslationM;
     }
+    KeepArmsOutOfBody(OptionalRigPair->ArmClearance, Scratch, OutLocalPoses);
 }
 
 }  // namespace plana::anim

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SkeletonJointOrder.h"
+#include "plana/cooker/BodyShapes.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -231,6 +232,7 @@ private:
     std::string DefaultMaterialPath;
 
     std::vector<CookedGltfMesh> CookedMeshes;
+    std::vector<BodyPoint> BodyPoints;
 
     // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;

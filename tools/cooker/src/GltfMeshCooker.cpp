@@ -680,6 +680,7 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         if (Work.Skin != nullptr && !Work.Skin->JointToModel.empty()) {
             MoveToModelSpace(Work.Skin->JointToModel, SkinVertices, Vertices, Morph.TargetMajorDeltas);
         }
+        AppendBodyPoints(Vertices, SkinVertices, Indices, BodyPoints);
         Append(Mesh.SkinVertices, SkinVertices);
     }
     Append(Mesh.Vertices, Vertices);
