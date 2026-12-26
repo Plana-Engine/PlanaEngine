@@ -9,11 +9,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "ColorModel.h"
 #include "FieldRows.h"
 #include "FilePathText.h"
 #include "HelpTopics.h"
+#include "InputRows.h"
 #include "Shortcuts.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -252,6 +254,43 @@ TEST_CASE("One wrong name in a key list keeps the other keys", "[editor][input]"
     CHECK(TypeKeys("Jmp") == Jump.Current);
     CHECK(TypeKeys("") == core::Json::MakeArray({"GamepadSouth"}));
     CHECK(editor::CheckTypedValue(Jump, Type("W", "editor.field_x"_id)).Key.empty());
+}
+
+TEST_CASE("A quick shortcut counts with the modifiers held when its key went down", "[editor][input]") {
+    using platform::KeyCode;
+    constexpr editor::KeyChord Save{.Key = KeyCode::KeyS, .Ctrl = true};
+    platform::InputFrame Frame{};
+    Frame.RecordKeyEvent(KeyCode::KeyS, true);
+    CHECK_FALSE(editor::WasChordPressed(Frame, Save));
+    // Within one slow frame Ctrl and S went down and up again.
+    Frame.KeysDownAtPress.emplace();
+    Frame.KeysDownAtPress->Add(KeyCode::LeftControl);
+    Frame.KeysDownAtPress->Add(KeyCode::KeyS);
+    CHECK(editor::WasChordPressed(Frame, Save));
+}
+
+TEST_CASE("A field offers the way back only while it holds another value", "[editor][fields]") {
+    const core::FieldDescriptor Radius{.JsonKey = "radius_m", .CppName = "RadiusM", .Kind = core::FieldKind::Float32};
+    editor::FieldRows Rows;
+    Rows.AddValue(editor::FieldRowSource{.Field = &Radius, .Path = {"radius_m"}, .Current = 0.5});
+    Rows.OfferReset(0u, core::Json{{"radius_m", 0.5}});
+    CHECK_FALSE(Rows.Items[0].CanReset);
+    Rows.OfferReset(0u, core::Json{{"radius_m", 2}});
+    CHECK(Rows.Items[0].CanReset);
+    CHECK(Rows.Sources[0].StartValue == core::Json(2));
+}
+
+TEST_CASE("A key given to one input action names the others of its context that it works", "[editor][input]") {
+    const core::Json Crouches = core::Json::MakeArray({"KeyC"});
+    const core::Json Jumps = core::Json::MakeArray({"Space", "GamepadSouth"});
+    const core::Json Bindings{
+        {"contexts",
+         {{"game", {{"actions", {{"crouch", Crouches}, {"jump", Jumps}}}}},
+          {"menu", {{"actions", {{"accept", Jumps}}}}}}},
+    };
+    const std::vector<std::string> Crouch{"contexts", "game", "actions", "crouch"};
+    CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("Space")) == "jump");
+    CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("KeyC")).empty());
 }
 
 #endif

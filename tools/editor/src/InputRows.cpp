@@ -289,7 +289,8 @@ std::string ListKeyUses(const core::Json& Bindings, const std::vector<std::strin
     std::string Text;
     for (const std::vector<std::string>& Use : Found) {
         if (Use != Path) {
-            Text += (Text.empty() ? "" : ", ") + Use.back();
+            const std::string Owner = Use[ContextDepth] == "actions" ? std::string{} : Use[Use.size() - 2u] + "/";
+            Text += (Text.empty() ? "" : ", ") + Owner + Use.back();
         }
     }
     return Text;

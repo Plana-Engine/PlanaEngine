@@ -146,7 +146,7 @@ While it does, every key, F1 and Esc too, is the game's, and the Editor takes on
 # Making things with the AI
 
 - Pick an agent in AI Chat, press Connect, and write what you want in your own words.
-- After the first time, the chat connects by itself when the Editor starts.
+- An Editor started from the engine's repository connects by itself.
 - The AI knows the open scene and the selected entity, so "make this a bit brighter" works.
 - When something looks wrong while you play, stopping and asking right away is the fastest way.
 - When the AI asks for permission, answer with the buttons in the chat.
