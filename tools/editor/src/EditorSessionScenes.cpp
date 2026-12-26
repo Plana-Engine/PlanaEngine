@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -22,37 +23,12 @@ namespace plana::editor {
 
 namespace {
 
-[[nodiscard]] std::string DescribeSavedScene(const EditorShell& Shell, std::string_view Path, const core::Json& Saved) {
-    std::string Text = Shell.Translate("editor.status.saved", {{"name", std::format("'{}'", Path)}});
-    if (const usize Skipped = Saved["skipped_uuids"].Size(); Skipped > 0u) {
-        Text += "; " + Shell.Translate("editor.status.save_skipped", {{"count", Skipped}});
-    }
-    const core::Json* const Prefabs = Saved.Find("prefabs");
-    if (Prefabs == nullptr) {
-        return Text;
-    }
-    for (const core::Json& Prefab : Prefabs->Elements()) {
-        const core::Json* const Live = Prefab.Find("live_instances");
-        const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
-        Text +=
-            Shell.Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("path")}, {"count", LiveCount}});
-        const core::Json* const Overruled = Prefab.Find("overruled_values");
-        if (const u32 Count = Overruled != nullptr ? Overruled->AsU32().value_or(0u) : 0u; Count > 0u) {
-            Text += "; " + Shell.Translate("editor.status.save_overruled", {{"count", Count}});
-        }
-    }
-    return Text;
-}
-
-[[nodiscard]] std::vector<core::Uuid> ReadUuids(const core::Json& Texts) {
-    std::vector<core::Uuid> Ids;
-    for (const core::Json& Text : Texts.Elements()) {
-        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Text.AsString())) {
-            Ids.push_back(*Id);
-        }
-    }
-    return Ids;
-}
+constexpr std::array<std::string_view, 4> SceneDirectories = {
+    "engine://scenes",
+    "game://scenes",
+    "engine://local/scenes",
+    "game://local/scenes",
+};
 
 }  // namespace
 
@@ -156,7 +132,6 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
     Handoff = Process;
     HandoffCandidateScene = ScenePath;
     HandoffCandidateModule = Module;
-    Dialog.Error.clear();
     OpenDialog(EditorDialog::Handoff);
     PLANA_LOG_INFO(
         "Scene '{}' needs game module '{}': opening the Editor in '{}', then closing this one",
@@ -182,16 +157,13 @@ void EditorSession::ImplState::UpdateHandoff() {
     if (std::filesystem::remove(Mark, Error)) {
         Handoff.reset();
         Dialog.Kind = EditorDialog::None;
-        AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
-            Editor.RuntimePtr->GetPlatform().RequestQuit();
-        });
+        AskToQuit();
     } else if (platform::WaitForProcessExit(*Handoff, std::chrono::milliseconds(0))) {
         ShowHandoffFailure(Editor.Translate("editor.handoff.program_ended"));
     }
 }
 
 void EditorSession::ImplState::AskToReopenInGame(const std::string& ScenePath, std::string Module) {
-    Dialog.Error.clear();
     HandoffCandidateScene = ScenePath;
     HandoffCandidateModule = std::move(Module);
     OpenDialog(EditorDialog::Handoff);
@@ -208,14 +180,19 @@ void EditorSession::ImplState::PickScene(const std::string& ScenePath) {
     });
 }
 
+bool EditorSession::ImplState::IsLoadableScenePath(std::string_view Path) {
+    return std::ranges::any_of(SceneDirectories, [Path](std::string_view Directory) {
+        return Path.starts_with(Directory) && Path.substr(Directory.size()).starts_with('/');
+    });
+}
+
 std::vector<std::string> EditorSession::ImplState::ListLoadableScenes() const {
     if (Editor.RuntimePtr == nullptr) {
         return {};
     }
     const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();
     std::vector<std::string> Scenes;
-    for (const std::string_view Directory :
-         {"engine://scenes", "game://scenes", "engine://local/scenes", "game://local/scenes"}) {
+    for (const std::string_view Directory : SceneDirectories) {
         for (std::string& ScenePath : Vfs.ListFiles(Directory, SceneFileSuffix, true)) {
             Scenes.push_back(std::move(ScenePath));
         }
@@ -279,8 +256,9 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     if (ChatPanel == nullptr || !ChatPanel->IsSwapReady()) {
         return;
     }
+    const world::DebugDrawParams Shown = Editor.RuntimePtr->GetWorld().GetTuning<world::DebugDrawParams>();
     if (ChatPanel->SwapGameCode()) {
-        ShowDefaultEditorGuides(*Editor.RuntimePtr);
+        ShowEditorGuides(*Editor.RuntimePtr, Shown.PlayerStarts, Shown.Cameras);
     }
 }
 
@@ -345,13 +323,13 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
 void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     PauseIfEditorStart();
     Editor.Selection.Clear();
-    Outliner.SelectFirstEntity(true);
-    Editor.StatusBanner = Editor.Translate("editor.status.loaded", {{"path", Path}});
+    Outliner.ShowNewScene();
+    Editor.ShowStatus(Editor.Translate("editor.status.loaded", {{"path", Path}}));
     if (Editor.RuntimePtr->IsSceneGameModuleMismatched()) {
-        Editor.StatusBanner = Editor.Translate(
+        Editor.ShowStatus(Editor.Translate(
             "editor.status.loaded_without_module",
             {{"path", Path}, {"module", Editor.RuntimePtr->GetWorld().GetRequiredGameModule()}}
-        );
+        ));
     }
 }
 
@@ -368,7 +346,13 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
     if (!Saved) {
         return core::Fail(Saved.error());
     }
-    return DescribeSavedScene(Editor.Shell, Path, *Saved);
+    return Editor.DescribeSaved(std::format("'{}'", Path), *Saved);
+}
+
+// Settings and materials have their files, so a scene without one does not hold them back.
+bool EditorSession::ImplState::HasOnlySettingsToSave() const {
+    const agent::UnsavedWork Work = agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting);
+    return Work.Scenes.empty() && !Work.IsEmpty();
 }
 
 std::string EditorSession::ImplState::MakeNewScenePath() const {
@@ -395,7 +379,7 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
     } else if (core::Result<void> Opened = OpenSavedEffect(LeftPath, Path); !Opened) {
         return Opened;
     }
-    SaveAllButTheScene(DescribeSavedScene(Editor.Shell, Path, *Saved));
+    SaveAllButTheScene(Editor.DescribeSaved(std::format("'{}'", Path), *Saved));
     return {};
 }
 
@@ -417,24 +401,24 @@ core::Result<void> EditorSession::ImplState::OpenSavedEffect(const std::string& 
 }
 
 void EditorSession::ImplState::SaveAll() {
-    if (const core::Result<std::string> Scene = SaveLoadedScene()) {
-        SaveAllButTheScene(*Scene);
-    } else {
-        Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Scene.error().Message}});
-    }
+    SaveAllButTheScene(SaveLoadedScene());
 }
 
-void EditorSession::ImplState::SaveAllButTheScene(std::string_view SceneText) {
+void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string>& Scene) {
     std::string EffectText;
+    std::string Warning;
     for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
-        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
-            Editor.StatusBanner = Editor.Translate("editor.status.save_failed", {{"reason", Saved.error().Message}});
-            return;
+        // An effect that is open by itself is the scene, whose reason is told already.
+        if (!Scene && Path == Editor.RuntimePtr->GetLoadedScenePath()) {
+            continue;
         }
-        EffectText += std::format(" + '{}'", Path);
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}})) {
+            EffectText += std::format(" + '{}'", Path);
+        } else if (Warning.empty()) {
+            Warning = std::format("{} ({})", Path, Saved.error().Message);
+        }
     }
 
-    std::string Warning;
     const auto SaveEach = [&](std::string_view Command, const char* Param, const std::vector<std::string>& Names) {
         u32 Count = 0;
         for (const std::string& Name : Names) {
@@ -450,16 +434,23 @@ void EditorSession::ImplState::SaveAllButTheScene(std::string_view SceneText) {
     const u32 Tunings = SaveEach("tuning_save", "domain", Work.Tunings);
     const u32 Materials = SaveEach("material_save", "path", Work.Materials);
 
-    ++SavedOperationsCount;
-    Editor.StatusBanner = std::format("{}{}", SceneText, EffectText);
+    if (Scene && Warning.empty()) {
+        ++SavedOperationsCount;
+        Editor.ShowStatus(*Scene);
+    } else {
+        Editor.ShowError(
+            Scene ? *Scene : Editor.Translate("editor.status.save_failed", {{"reason", Scene.error().Message}})
+        );
+    }
+    Editor.AddStatus(EffectText);
     if (Tunings > 0u) {
-        Editor.StatusBanner += Editor.Translate("editor.status.saved_tuning", {{"count", Tunings}});
+        Editor.AddStatus(Editor.Translate("editor.status.saved_tuning", {{"count", Tunings}}));
     }
     if (Materials > 0u) {
-        Editor.StatusBanner += Editor.Translate("editor.status.saved_materials", {{"count", Materials}});
+        Editor.AddStatus(Editor.Translate("editor.status.saved_materials", {{"count", Materials}}));
     }
     if (!Warning.empty()) {
-        Editor.StatusBanner += Editor.Translate("editor.status.save_warning", {{"reason", Warning}});
+        Editor.AddStatus(Editor.Translate("editor.status.save_warning", {{"reason", Warning}}));
     }
 }
 

@@ -6,6 +6,7 @@
 #include <format>
 #include <system_error>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/SrgbTransfer.h"
 
 namespace plana::editor {
@@ -94,9 +95,15 @@ std::string ToHexText(const PickedColor& Color, bool WithAlpha) {
     return Text;
 }
 
-std::optional<PickedColor> ReadHexText(std::string_view Text, const PickedColor& Color) {
-    if (Text.starts_with('#')) {
-        Text.remove_prefix(1);
+std::optional<PickedColor> ReadHexText(std::string_view Typed, const PickedColor& Color) {
+    Typed = core::TrimAscii(Typed);
+    if (Typed.starts_with('#')) {
+        Typed.remove_prefix(1);
+    }
+    std::string Text(Typed);
+    if (Text.size() == 3u) {
+        // #f80 is short for #ff8800.
+        Text = {Text[0], Text[0], Text[1], Text[1], Text[2], Text[2]};
     }
     u32 Digits = 0;
     const auto [End, Error] = std::from_chars(Text.data(), Text.data() + Text.size(), Digits, 16);

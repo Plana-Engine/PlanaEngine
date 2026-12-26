@@ -19,7 +19,9 @@ What a person changed and what the AI changed land in the same history and are u
 - Viewport: the game view in the middle.
   A green border means playing, an orange one paused.
 - Outliner: the entities of the scene.
-  The eye icon hides and shows them.
+  The eye icon hides and shows them, in the game too.
+  The arrow keys move the selection after a click on the list, and {keys:select_all} selects everything in it.
+  {keys:copy_selected} and {keys:paste_copied} copy entities, also into another scene.
 - Details: edits the component values of the selected entity.
 - Env.
   Mixer: sets everything that lights the open scene in one place, such as the sun, sky, fog and toon shading, and is saved with the scene.
@@ -45,7 +47,7 @@ Open a closed panel again from the Window menu.
 
 - Hold the right mouse button in the viewport and move the mouse to look around.
 - Hold the right mouse button and fly with W, A, S and D.
-  The mouse wheel changes the fly speed meanwhile.
+  E goes up, Q goes down and Shift is faster. The mouse wheel changes the fly speed meanwhile.
 - The mouse wheel moves the camera forward and back.
 - Hold the middle mouse button and move the mouse to slide the camera without turning it.
 - Hold Alt and the left mouse button and move the mouse to turn around the selected entity.

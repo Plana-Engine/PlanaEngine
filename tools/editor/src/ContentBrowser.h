@@ -62,8 +62,8 @@ struct EditorContentResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Where the 3D view's ray through (NdcX, NdcY) hits a drawn surface, or a few meters ahead when it hits nothing;
-// nothing without a renderer. Dropped prefabs and the Create menu's entities go there.
+// Where the 3D view's ray through (NdcX, NdcY) hits a drawn surface, or the ground or a few meters ahead
+// when it hits nothing; nothing without a renderer. Dropped prefabs and the Create menu's entities go there.
 [[nodiscard]] std::optional<core::WorldPosition64> FindViewportPoint(
     runtime::Runtime& TargetRuntime,
     f32 NdcX,
@@ -110,12 +110,14 @@ public:
     [[nodiscard]] const std::string& GetPicked() const noexcept {
         return Picked;
     }
+    void RetryThumbnails() {
+        Thumbnails.RetryFailed();
+    }
     void ForgetPick() noexcept {
         Picked.clear();
     }
-    // Spawns the prefab or the effect where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters
-    // ahead.
-    void SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY);
+    // The uuid of what was made; nothing when it was refused, which the page says.
+    [[nodiscard]] std::optional<core::Uuid> SpawnAt(const std::string& Path, const core::WorldPosition64& Point);
 
 private:
     struct FileScan;

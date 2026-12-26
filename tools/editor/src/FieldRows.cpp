@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -61,6 +62,9 @@ constexpr std::array<core::StringId, 4> AxisActions = {
 std::string ShortenNumber(std::string Exact) {
     constexpr usize FieldCharacters = 10;
     const std::optional<f64> Value = ParseNumber(Exact);
+    if (Value.has_value() && Exact.contains('e') && std::abs(*Value) >= 1.0 && std::abs(*Value) < 1e15) {
+        return std::format("{:.0f}", *Value);
+    }
     if (Exact.size() <= FieldCharacters || !Value.has_value()) {
         return Exact;
     }
@@ -144,27 +148,57 @@ usize VectorSize(core::FieldKind Kind) {
     return 0;
 }
 
+struct Limits {
+    f64 Minimum = std::numeric_limits<f64>::lowest();
+    f64 Maximum = std::numeric_limits<f64>::max();
+};
+
+// What a number of the field's kind can hold, within the field's own limits.
+Limits FindTypedLimits(const core::FieldDescriptor& Field) {
+    Limits Range;
+    switch (Field.Kind) {
+        case core::FieldKind::Int32:
+            Range = {.Minimum = std::numeric_limits<i32>::min(), .Maximum = std::numeric_limits<i32>::max()};
+            break;
+        case core::FieldKind::UInt32:
+            Range = {.Minimum = 0.0, .Maximum = std::numeric_limits<u32>::max()};
+            break;
+        case core::FieldKind::Int64:
+            // The largest f64 below 2^63; the one below 2^64 follows.
+            Range = {.Minimum = -9223372036854774784.0, .Maximum = 9223372036854774784.0};
+            break;
+        case core::FieldKind::UInt64:
+            Range = {.Minimum = 0.0, .Maximum = 18446744073709549568.0};
+            break;
+        case core::FieldKind::Float32:
+            Range = {.Minimum = std::numeric_limits<f32>::lowest(), .Maximum = std::numeric_limits<f32>::max()};
+            break;
+        default:
+            break;
+    }
+    return {
+        .Minimum = std::max(Range.Minimum, Field.Minimum.value_or(Range.Minimum)),
+        .Maximum = std::min(Range.Maximum, Field.Maximum.value_or(Range.Maximum)),
+    };
+}
+
 // A number stored as the field's kind: whole kinds round, and a value outside the field's limits is refused.
 std::optional<core::Json> NumberValue(const core::FieldDescriptor& Field, f64 Value) {
     if (IsWholeKind(Field.Kind)) {
         Value = std::round(Value);
     }
-    if (!core::FieldDescriptor::CheckLimits(Field.Minimum, Field.Maximum, core::Json(Value))) {
+    const Limits Range = FindTypedLimits(Field);
+    if (!(Value >= Range.Minimum && Value <= Range.Maximum)) {
         return std::nullopt;
     }
     if (Field.Kind == core::FieldKind::UInt32 || Field.Kind == core::FieldKind::UInt64) {
-        return Value < 0.0 ? std::nullopt : std::optional<core::Json>(core::Json(static_cast<u64>(Value)));
+        return core::Json(static_cast<u64>(Value));
     }
     if (IsWholeKind(Field.Kind)) {
         return core::Json(static_cast<i64>(Value));
     }
     return core::Json(Value);
 }
-
-struct Limits {
-    f64 Minimum = 0.0;
-    f64 Maximum = 0.0;
-};
 
 // What a number field's slider spans: the values people usually pick, else the field's limits when it has both.
 std::optional<Limits> FindSliderLimits(const core::FieldDescriptor& Field) {
@@ -175,6 +209,17 @@ std::optional<Limits> FindSliderLimits(const core::FieldDescriptor& Field) {
         return std::nullopt;
     }
     return Limits{.Minimum = *Field.Minimum, .Maximum = *Field.Maximum};
+}
+
+// Rounded to about a thousandth of the span, so a drag writes 0.732 and not every digit of the pointer's place.
+f64 SliderNumber(const Limits& Range, f32 Fraction) {
+    const f64 Span = Range.Maximum - Range.Minimum;
+    const f64 PerUnit = std::pow(10.0, 3.0 - std::ceil(std::log10(Span)));
+    const f64 Number = Range.Minimum + (static_cast<f64>(Fraction) * Span);
+    // Dividing by a whole number keeps 0.3 from becoming 0.30000000000000004.
+    const f64 Rounded = PerUnit >= 1.0 ? std::round(Number * std::round(PerUnit)) / std::round(PerUnit)
+                                       : std::round(Number * PerUnit) / PerUnit;
+    return std::clamp(Rounded, Range.Minimum, Range.Maximum);
 }
 
 // The part of "Group.Field" before the dot; empty for a plain field.
@@ -582,6 +627,36 @@ void FieldRowSource::ReadField(const core::FieldDescriptor& Shown, const void* I
     }
 }
 
+std::string TypedAngles::KeyOf(const FieldRowSource& Row) {
+    std::string Key = std::format("{} {}", Row.Entity.value_or(core::Uuid{}).ToString(), Row.Owner);
+    for (const std::string& Step : Row.Path) {
+        Key += " " + Step;
+    }
+    return Key;
+}
+
+void TypedAngles::Remember(const FieldRowSource& Row, const core::Json& Typed) {
+    if (Row.Field != nullptr && Row.Field->Kind == core::FieldKind::Quaternion) {
+        Angles.insert_or_assign(KeyOf(Row), Typed);
+    }
+}
+
+void TypedAngles::Show(FieldRowSource& Row) const {
+    if (Row.Field == nullptr || Row.Field->Kind != core::FieldKind::Quaternion) {
+        return;
+    }
+    const auto Found = Angles.find(KeyOf(Row));
+    if (Found == Angles.end()) {
+        return;
+    }
+    const core::Result<core::Quat> Typed = core::FieldCodec<core::Quat>::FromJson(Found->second);
+    const core::Result<core::Quat> Held = core::FieldCodec<core::Quat>::FromJson(Row.Current);
+    constexpr f32 SameRotationDot = 0.9999999f;
+    if (Typed && Held && std::abs(glm::dot(*Typed, *Held)) > SameRotationDot) {
+        Row.Current = Found->second;
+    }
+}
+
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
     std::vector<std::string> Path = Section.Path;
     Path.push_back(Field.JsonKey);
@@ -593,6 +668,9 @@ void FieldRows::AddField(const FieldSection& Section, const core::FieldDescripto
         .Path = std::move(Path),
     };
     Source.ReadField(Field, Instance);
+    if (Section.Angles != nullptr) {
+        Section.Angles->Show(Source);
+    }
     const bool Unset = Source.Unset;
     EditorFieldItem& Item = AddValue(std::move(Source));
     Item.IsOptional = Field.ValueWhenSet.has_value();
@@ -625,7 +703,10 @@ bool IsShownField(const core::FieldDescriptor& Field) {
 }
 
 bool MatchesSearch(std::string_view Text, std::string_view Search) {
-    return Search.empty() || core::ToLowerAscii(Text).contains(core::ToLowerAscii(Search));
+    const std::string Lower = core::ToLowerAscii(Text);
+    return std::ranges::all_of(std::views::split(core::ToLowerAscii(Search), ' '), [&Lower](const auto& Word) {
+        return Lower.contains(std::string_view(Word));
+    });
 }
 
 void FieldRows::WriteKeys() {
@@ -679,7 +760,11 @@ void FieldRows::KeepMatching(std::string_view Search) {
             ExactName = std::string_view(Source.Owner).substr(Source.Owner.rfind('/') + 1u);
         }
         const bool Matches = MatchesSearch(Items[Index].Label, Search) || MatchesSearch(ExactName, Search) ||
-            MatchesSearch(SpaceWords(ExactName), Search) || MatchesSearch(Items[Index].Note, Search);
+            MatchesSearch(SpaceWords(ExactName), Search) || MatchesSearch(Items[Index].Note, Search) ||
+            (Source.Kind == FieldRowKind::Keys &&
+             (MatchesSearch(Items[Index].X, Search) || MatchesSearch(Items[Index].Y, Search))) ||
+            (Source.Kind == FieldRowKind::Button && !Kept.Sources.empty() &&
+             Kept.Sources.back().OwnerKind == Source.OwnerKind && Kept.Sources.back().Owner == Source.Owner);
         const std::optional<usize> Depth = DepthOf(Source.Kind);
         if (Depth.has_value()) {
             std::ranges::fill(std::span(Pending).subspan(*Depth), std::nullopt);
@@ -733,6 +818,40 @@ core::Json KeepOtherNumbers(const core::Json& Before, core::Json After) {
     return After;
 }
 
+ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
+    const bool Axis = IsAxisAction(Action.Action);
+    if (Row.Kind == FieldRowKind::Keys && Axis && Action.Input != ui::TextInputTyped) {
+        std::string Unknown = ListUnknownKeys(Action.Text);
+        return Unknown.empty() ? ValueNotice{}
+                               : ValueNotice{.Key = "editor.value.unknown_keys", .Names = std::move(Unknown)};
+    }
+    if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr || Row.Unset || Action.Input == ui::TextInputTyped ||
+        (!Axis && Action.Action != "editor.field_text"_id)) {
+        return {};
+    }
+    const core::FieldDescriptor& Field = *Row.Field;
+    if (!Axis && !IsNumberKind(Field.Kind)) {
+        const bool Listed = Field.Kind == core::FieldKind::Array || Field.Kind == core::FieldKind::Object;
+        return Listed && !core::Json::Parse(Action.Text) ? ValueNotice{.Key = "editor.value.not_json"} : ValueNotice{};
+    }
+    const std::optional<f64> Number = ParseNumber(Action.Text);
+    if (!Number.has_value()) {
+        return {.Key = "editor.value.not_a_number"};
+    }
+    if (Axis) {
+        return {};
+    }
+    if (!NumberValue(Field, *Number).has_value()) {
+        const Limits Range = FindTypedLimits(Field);
+        return *Number < Range.Minimum ? ValueNotice{.Key = "editor.value.at_least", .Low = Range.Minimum}
+                                       : ValueNotice{.Key = "editor.value.at_most", .High = Range.Maximum};
+    }
+    if (IsWholeKind(Field.Kind) && std::round(*Number) != *Number) {
+        return {.Key = "editor.value.rounded"};
+    }
+    return {};
+}
+
 std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
     if (Row.Kind == FieldRowKind::Keys) {
         const bool Gamepad = Action.Action == "editor.field_y"_id;
@@ -741,7 +860,8 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
         }
         const platform::InputDeviceKind Device =
             Gamepad ? platform::InputDeviceKind::Gamepad : platform::InputDeviceKind::KeyboardMouse;
-        return ReplaceDeviceKeys(Row.Current, Device, Action.Text);
+        const std::string Known = KeepKnownKeys(Action.Text);
+        return Known.empty() && !Action.Text.empty() ? Row.Current : ReplaceDeviceKeys(Row.Current, Device, Known);
     }
     if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr) {
         return std::nullopt;
@@ -765,9 +885,7 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
     }
     if (Action.Action == "editor.field_slider"_id) {
         const std::optional<Limits> Range = FindSliderLimits(Field);
-        return Range.has_value()
-            ? NumberValue(Field, Range->Minimum + (static_cast<f64>(Action.Input) * (Range->Maximum - Range->Minimum)))
-            : std::nullopt;
+        return Range.has_value() ? NumberValue(Field, SliderNumber(*Range, Action.Input)) : std::nullopt;
     }
     if (Action.Action == "editor.field_enum"_id) {
         const auto Index = static_cast<usize>(std::max(Action.Input, 0.0f));

@@ -77,6 +77,7 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     if (Viewer.FovY.has_value()) {
         Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
     }
+    Scene.Camera.FarPlane = std::max(Scene.Camera.FarPlane, Viewer.ReachM);
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 

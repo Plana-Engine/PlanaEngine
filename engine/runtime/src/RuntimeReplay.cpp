@@ -665,9 +665,14 @@ RewindTimeline Runtime::GetRewindTimeline() const {
     const Impl::ReplayState& Replay = Self->Replay;
     const f64 PlayedSec = Self->Recording.GetPlayedSec();
     const bool Seeking = Replay.Phase == ReplayPhase::Rewinding;
+    const f64 CurrentSec = Seeking ? Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec;
+    const PlayRecording* const Timeline = HasRewindTimeline() ? Self->Rewind.Recorded.get() : nullptr;
+    const InputTickLog& Ticks = Timeline != nullptr ? Timeline->Ticks : Self->Recording.Recorded.Ticks;
     return RewindTimeline{
-        .LengthSec = HasRewindTimeline() ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
-        .CurrentSec = Seeking ? Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec,
+        .LengthSec = Timeline != nullptr ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
+        .CurrentSec = CurrentSec,
+        .PreviousTickSec = Ticks.FindPreviousTickSec(CurrentSec),
+        .NextTickSec = Ticks.FindNextTickSec(CurrentSec),
         .Seeking = Seeking,
     };
 }

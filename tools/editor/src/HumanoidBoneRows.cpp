@@ -181,10 +181,10 @@ void HumanoidBoneRows::SaveJoint(const core::Json& Joint) {
     if (!Saved) {
         return;
     }
-    Editor.StatusBanner = Editor.Translate(
+    Editor.ShowStatus(Editor.Translate(
         InspectedModel.starts_with("engine://") ? "editor.bones.saved_engine" : "editor.bones.saved_game",
         {{"file", Saved->StringOr("file")}}
-    );
+    ));
     InspectedModel.clear();
 }
 

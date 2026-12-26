@@ -63,10 +63,19 @@
         },
         "TextInput": {
           "max_characters": 256,
-          "style": "editor_field"
+          "style": "editor_field",
+          "clear_on_cancel": true
         },
         "UiAction": {
           "name": "editor.outliner_search"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorOutliner.search",
+              "to": "TextInput.text"
+            }
+          ]
         }
       }
     },

@@ -7,6 +7,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -126,6 +127,8 @@ struct FieldSections {
 
 // The component, tuning or material a section shows. Section names it in FieldSections, Label is the header's text,
 // Owner the component or tuning name or the material path an edit goes to, and Entity the component's entity.
+class TypedAngles;
+
 struct FieldSection {
     std::string Section;
     std::string Label;
@@ -136,6 +139,7 @@ struct FieldSection {
     std::vector<std::string> Path;
     // The header has a button that takes the component off the entity.
     bool Removable = false;
+    const TypedAngles* Angles = nullptr;
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
@@ -164,6 +168,19 @@ struct FieldRowSource {
     [[nodiscard]] bool HasLifeKeys() const noexcept;
     // Both are the row of one field, whatever it holds now.
     [[nodiscard]] bool IsSameField(const FieldRowSource& Other) const noexcept;
+};
+
+// The angles a person typed into rotations. A rotation alone reads back as other angles that mean the same (100, 0, 0
+// as 80, 180, 180), so these are shown for as long as the rotation is still theirs.
+class TypedAngles {
+public:
+    void Remember(const FieldRowSource& Row, const core::Json& Angles);
+    void Show(FieldRowSource& Row) const;
+
+private:
+    [[nodiscard]] static std::string KeyOf(const FieldRowSource& Row);
+
+    std::map<std::string, core::Json, std::less<>> Angles;
 };
 
 // The actions of the row files.
@@ -236,6 +253,8 @@ struct FieldRows {
 [[nodiscard]] bool IsShownField(const core::FieldDescriptor& Field);
 
 // A row file of engine://editor/ui/field_rows/, for EditorFieldItem::Template.
+// The height of the row files (engine://editor/ui/field_rows/).
+inline constexpr f32 FieldRowPixels = 24.0f;
 [[nodiscard]] std::string FieldRowFile(std::string_view Kind);
 
 // Three digits are finer than a pointer can aim, and keep saved numbers short.
@@ -269,6 +288,15 @@ struct NameAndUnit {
 [[nodiscard]] bool IsAxisAction(core::StringId Action) noexcept;
 // After with null for every number it shares with Before, which entity_patch reads as "as it is".
 [[nodiscard]] core::Json KeepOtherNumbers(const core::Json& Before, core::Json After);
+// Why a typed value was not taken as it stands; Low, High and Names are the {low}, {high} and {names} of the text
+// of Key.
+struct ValueNotice {
+    std::string_view Key;
+    f64 Low = 0.0;
+    f64 High = 0.0;
+    std::string Names;
+};
+[[nodiscard]] ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
 // The field's new value that Action asks for, or nothing: a text field applies its text when editing ends, and text
 // that is not a value of the field's kind is ignored.
 [[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);

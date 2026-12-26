@@ -302,7 +302,7 @@ void Runtime::LatchViewerFrameInput(
     const platform::InputFrame& Devices,
     const FrameClock& Clock
 ) {
-    UpdateMouseLock(Input);
+    UpdateFlightMouseLock(Devices);
     UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled) {
         ApplyFreeCameraInput(Devices, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));

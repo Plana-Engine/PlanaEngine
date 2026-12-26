@@ -431,10 +431,7 @@ core::Result<void> Runtime::ReplaceWorldFromSceneJson(
     }
 
     Self->ResetAfterWorldReplacement();
-    if (Self->ViewerCamera.ScenePath != LogicalPath) {
-        Self->ViewerCamera.Placed = false;
-        Self->ViewerCamera.ScenePath = std::string(LogicalPath);
-    }
+    Self->MoveViewerCameraTo(LogicalPath);
     if (Self->WatchedSceneLogicalPath != LogicalPath) {
         Self->StopWatchingScene();
     }
@@ -1193,6 +1190,16 @@ core::Result<void> Runtime::SaveScene(
     if (IsParticleEffectFile(Self->WatchedSceneLogicalPath)) {
         return SaveParticleEffect(Self->WatchedSceneLogicalPath, LogicalOrPhysicalPath);
     }
+    // Before anything is written: the prefab files of changed instances go first.
+    if (IsPrefabFile(LogicalOrPhysicalPath) != IsPrefabFile(Self->WatchedSceneLogicalPath)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "a scene is saved as .scene.json and a prefab as .prefab.json, so '{}' has the wrong name",
+                LogicalOrPhysicalPath
+            )
+        );
+    }
     if (const auto Problem = Self->FileProblems.find(Self->WatchedSceneLogicalPath);
         Problem != Self->FileProblems.end() && IsLoadedSceneFile(LogicalOrPhysicalPath) &&
         Self->Vfs.Exists(LogicalOrPhysicalPath)) {
@@ -1428,6 +1435,26 @@ core::Result<void> Runtime::ChangeSceneEditsTo(const world::SceneEditSet& Edits)
     return {};
 }
 
+void Runtime::Impl::LeaveViewerCameraPlace() {
+    if (ViewerCamera.Placed && !ViewerCameraScene.empty()) {
+        ViewerCameraPlaces.insert_or_assign(ViewerCameraScene, ViewerCamera.Pose);
+    }
+}
+
+void Runtime::Impl::MoveViewerCameraTo(std::string_view ScenePath) {
+    if (ViewerCameraScene == ScenePath) {
+        return;
+    }
+    LeaveViewerCameraPlace();
+    ViewerCameraScene = std::string(ScenePath);
+    const auto Known = ViewerCameraPlaces.find(ScenePath);
+    ViewerCamera.Placed = Known != ViewerCameraPlaces.end();
+    if (ViewerCamera.Placed) {
+        ViewerCamera.Pose = Known->second;
+        ++ViewerCamera.CutSerial;
+    }
+}
+
 const world::SceneEditSet* Runtime::TryGetEditsOfLeftScene() const noexcept {
     return HasPlayLeftItsScene() ? &Self->PlayStart.SceneEdits : nullptr;
 }
@@ -1436,8 +1463,8 @@ void Runtime::ContinueSceneIn(std::string_view LogicalPath, std::span<const core
     if (Self->PlayStart.Started && Self->PlayStart.ScenePath == Self->WatchedSceneLogicalPath) {
         Self->PlayStart.ScenePath = std::string(LogicalPath);
     }
-    if (Self->ViewerCamera.ScenePath == Self->WatchedSceneLogicalPath) {
-        Self->ViewerCamera.ScenePath = std::string(LogicalPath);
+    if (Self->ViewerCameraScene == Self->WatchedSceneLogicalPath) {
+        Self->ViewerCameraScene = std::string(LogicalPath);
     }
     Self->StopWatchingScene();
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
@@ -1485,6 +1512,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
     Self->PlayStart = {};
+    Self->LeaveViewerCameraPlace();
+    Self->ViewerCameraScene.clear();
 }
 
 void Runtime::ResetRuntimeSession() {
@@ -1777,6 +1806,7 @@ std::vector<HotReloadLibrary> Runtime::Impl::ListHotReloadLibraries() {
                 if (core::Result<void> Reloaded = RefreshCachedPrefab(Path, Root); !Reloaded) {
                     return Reloaded;
                 }
+                SceneEdits.NoteFilesWritten();
                 world::SceneEditSet Unsaved = SceneEdits;
                 return ReapplyInstanceEdits(world::TakeInstanceEdits(ActiveWorld, Vfs, Unsaved));
             },
@@ -1821,6 +1851,9 @@ core::Result<void> Runtime::ReloadLoadedScene(std::string FileText) {
     if (core::Result<void> Reloaded = Reload(); !Reloaded) {
         Self->LastLoadedSceneText = std::move(PreviousText);
         return Reloaded;
+    }
+    if (Self->LastLoadedSceneText != PreviousText) {
+        Self->SceneEdits.NoteFilesWritten();
     }
     CheckSceneGameModuleRequirement();
     return {};

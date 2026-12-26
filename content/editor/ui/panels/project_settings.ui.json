@@ -119,6 +119,7 @@
         },
         "TextInput": {
           "max_characters": 256,
+          "clear_on_cancel": true,
           "style": "editor_field"
         },
         "UiAction": {

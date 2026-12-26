@@ -9,6 +9,7 @@
 
 #include "UiSystems.h"
 #include "UiWriteKey.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/Profiler.h"
 #include "plana/ui/UiStyle.h"
 #include "plana/world/Components.h"
@@ -44,6 +45,31 @@ u32 PreviousCharacter(std::string_view Text, u32 Byte) {
     return Byte;
 }
 
+bool IsWordByte(char Byte) {
+    return core::IsAsciiLetterOrDigit(Byte) || Byte == '_' || static_cast<u8>(Byte) >= 0x80u;
+}
+
+// Over what separates words, then to the end of the word.
+u32 NextWord(std::string_view Text, u32 Byte) {
+    while (Byte < Text.size() && !IsWordByte(Text[Byte])) {
+        ++Byte;
+    }
+    while (Byte < Text.size() && IsWordByte(Text[Byte])) {
+        ++Byte;
+    }
+    return Byte;
+}
+
+u32 PreviousWord(std::string_view Text, u32 Byte) {
+    while (Byte > 0 && !IsWordByte(Text[Byte - 1u])) {
+        --Byte;
+    }
+    while (Byte > 0 && IsWordByte(Text[Byte - 1u])) {
+        --Byte;
+    }
+    return Byte;
+}
+
 u32 CountCharacters(std::string_view Text) {
     return static_cast<u32>(std::ranges::count_if(Text, [](char Byte) {
         return !IsContinuationByte(Byte);
@@ -74,10 +100,34 @@ std::string OneLine(std::string_view Text, u32 Limit) {
     return Out;
 }
 
+constexpr f64 DoubleClickSec = 0.4;
+constexpr f32 DragStartPixels = 3.0f;
+constexpr f64 TypingRunPauseSec = 1.0;
+constexpr usize MaxUndoStates = 200;
+
 struct Editor {
     TextInputComponent& Field;
     TextInputRuntimeComponent& State;
     bool Changed = false;
+    bool Restored = false;
+
+    [[nodiscard]] TextInputState Capture() const {
+        return {.Text = Field.Text, .CaretByte = State.CaretByte, .AnchorByte = State.AnchorByte};
+    }
+
+    void Restore(std::vector<TextInputState>& From, std::vector<TextInputState>& To) {
+        if (From.empty()) {
+            return;
+        }
+        To.push_back(Capture());
+        TextInputState Kept = std::move(From.back());
+        From.pop_back();
+        Field.Text = std::move(Kept.Text);
+        State.CaretByte = Kept.CaretByte;
+        State.AnchorByte = Kept.AnchorByte;
+        Changed = true;
+        Restored = true;
+    }
 
     [[nodiscard]] u32 SelectionMin() const {
         return std::min(State.CaretByte, State.AnchorByte);
@@ -191,7 +241,17 @@ u32 CaretByteAt(TextInputWorld& World, world::EntityId Field, const TextInputCom
     );
 }
 
+void ForgetEdits(TextInputRuntimeComponent& State) {
+    State.UndoStates.clear();
+    State.RedoStates.clear();
+    State.InTypingRun = false;
+}
+
 void StartEditing(TextInputRuntimeComponent& State, u32 Caret, f64 Now) {
+    if (!State.Editing) {
+        ForgetEdits(State);
+    }
+    State.InTypingRun = false;
     State.Typed = State.Typed && State.Editing;
     State.Editing = true;
     State.CaretByte = Caret;
@@ -235,18 +295,20 @@ enum class EditEnd : u8 {
 EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view ClipboardText, UiInputUse& Use) {
     const std::string_view Text = Edit.Field.Text;
     const u32 Caret = Edit.State.CaretByte;
+    const u32 Previous = Press.ByWord ? PreviousWord(Text, Caret) : PreviousCharacter(Text, Caret);
+    const u32 Next = Press.ByWord ? NextWord(Text, Caret) : NextCharacter(Text, Caret);
     switch (Press.Key) {
         case UiEditKey::Backspace:
-            Edit.EraseSelectionOr(PreviousCharacter(Text, Caret), Caret);
+            Edit.EraseSelectionOr(Previous, Caret);
             break;
         case UiEditKey::Delete:
-            Edit.EraseSelectionOr(Caret, NextCharacter(Text, Caret));
+            Edit.EraseSelectionOr(Caret, Next);
             break;
         case UiEditKey::Left:
-            Edit.Move(PreviousCharacter(Text, Caret), Press.Extend, false);
+            Edit.Move(Previous, Press.Extend, false);
             break;
         case UiEditKey::Right:
-            Edit.Move(NextCharacter(Text, Caret), Press.Extend, true);
+            Edit.Move(Next, Press.Extend, true);
             break;
         case UiEditKey::Home:
             Edit.Place(0, Press.Extend);
@@ -269,6 +331,13 @@ EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view Clipbo
             break;
         case UiEditKey::Paste:
             Edit.Insert(ClipboardText);
+            break;
+        case UiEditKey::Undo:
+            Edit.Restore(Edit.State.UndoStates, Edit.State.RedoStates);
+            break;
+        case UiEditKey::Redo:
+            Edit.Restore(Edit.State.RedoStates, Edit.State.UndoStates);
+            Edit.Place(Edit.State.CaretByte, false);
             break;
         case UiEditKey::Submit:
             return EditEnd::Done;
@@ -302,9 +371,14 @@ EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     return EditEnd::StillEditing;
 }
 
+// With the syllable the IME has not finished yet, as the field shows it.
 void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputUse& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Field); Action != nullptr) {
-        Use.Actions.push_back(MakeAction(World, Field, Action->Name, Value, World.Get<TextInputComponent>(Field).Text));
+        std::string Text = World.Get<TextInputComponent>(Field).Text;
+        if (const auto& State = World.Get<TextInputRuntimeComponent>(Field); !State.Composition.empty()) {
+            Text.insert(std::min(static_cast<usize>(State.CaretByte), Text.size()), State.Composition);
+        }
+        Use.Actions.push_back(MakeAction(World, Field, Action->Name, Value, std::move(Text)));
     }
 }
 
@@ -343,6 +417,25 @@ void LeaveField(
     StopEditing(State);
 }
 
+void KeepForUndo(const Editor& Edit, TextInputState Before, const UiInput& Input, f64 Now) {
+    TextInputRuntimeComponent& State = Edit.State;
+    if (!Edit.Changed || Edit.Restored) {
+        State.InTypingRun = State.InTypingRun && !Edit.Restored && Before.CaretByte == State.CaretByte;
+        return;
+    }
+    const bool Typing = Input.EditPresses.empty() && !Input.TypedText.empty() && Before.CaretByte == Before.AnchorByte;
+    const bool GoesOn = Typing && State.InTypingRun && Now - State.CaretMovedSec < TypingRunPauseSec;
+    State.InTypingRun = Typing;
+    State.RedoStates.clear();
+    if (GoesOn) {
+        return;
+    }
+    if (State.UndoStates.size() == MaxUndoStates) {
+        State.UndoStates.erase(State.UndoStates.begin());
+    }
+    State.UndoStates.push_back(std::move(Before));
+}
+
 EditEnd EditField(
     TextInputWorld& World,
     world::EntityId Entity,
@@ -352,17 +445,30 @@ EditEnd EditField(
 ) {
     Editor Edit{.Field = Field, .State = State};
     const auto CaretBefore = std::tuple(State.CaretByte, State.AnchorByte, State.Composition);
+    TextInputState Before = Edit.Capture();
     const EditEnd End = ApplyEdits(Edit, World.GetResource<UiInput>(), Use);
+    KeepForUndo(Edit, std::move(Before), World.GetResource<UiInput>(), World.GetResource<UiTime>().ElapsedSec);
     if (Edit.Changed || CaretBefore != std::tie(State.CaretByte, State.AnchorByte, State.Composition)) {
         State.CaretMovedSec = World.GetResource<UiTime>().ElapsedSec;
     }
-    if (Edit.Changed) {
-        State.Typed = true;
+    if (Edit.Changed || State.Composition != std::get<2>(CaretBefore)) {
+        State.Typed = State.Typed || Edit.Changed;
         AskAction(World, Entity, TextInputTyped, Use);
     }
     if (End == EditEnd::Done) {
         KeepComposition(World, Entity, Field, State, Use);
         AskAction(World, Entity, TextInputSubmitted, Use);
+        if (Field.ClearOnSubmit) {
+            Field.Text.clear();
+            State.Typed = false;
+            StartEditing(State, 0u, World.GetResource<UiTime>().ElapsedSec);
+            ForgetEdits(State);
+            return EditEnd::StillEditing;
+        }
+    }
+    if (End == EditEnd::Cancelled && Field.ClearOnCancel && !Field.Text.empty()) {
+        Field.Text.clear();
+        AskAction(World, Entity, TextInputTyped, Use);
     }
     if (End == EditEnd::ToNextField || End == EditEnd::ToFieldBefore) {
         LeaveField(World, Entity, false, Field, State, Use);
@@ -385,9 +491,28 @@ void PlaceCaretWithPointer(
     const UiInteraction Pointer = Interaction != nullptr ? Interaction->Value : UiInteraction::None;
     if (Pointer != UiInteraction::None && Input.PointerPressed) {
         KeepComposition(World, Entity, Field, State, Use);
-        StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
+        const bool WasEditing = State.Editing;
+        const u32 Anchor = State.AnchorByte;
+        const bool Twice = WasEditing && Now - State.PressedSec < DoubleClickSec;
+        const u32 Caret = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
+        StartEditing(State, Caret, Now);
         State.ByPointer = true;
-    } else if (Pointer == UiInteraction::Pressed && Input.PointerDown && State.Editing) {
+        State.PressedSec = Now;
+        State.PressedPixels = Input.PointerPixels.x;
+        if (WasEditing && Input.PointerExtends) {
+            State.AnchorByte = std::min(Anchor, static_cast<u32>(Field.Text.size()));
+        } else if (Twice) {
+            State.AnchorByte = PreviousWord(Field.Text, Caret);
+            State.CaretByte = NextWord(Field.Text, State.AnchorByte);
+        } else if (!WasEditing && Field.SelectOnClick) {
+            State.AnchorByte = 0;
+            State.CaretByte = static_cast<u32>(Field.Text.size());
+        }
+    } else if (
+        Pointer == UiInteraction::Pressed && Input.PointerDown && State.Editing &&
+        std::abs(Input.PointerPixels.x - State.PressedPixels) >= DragStartPixels
+    ) {
+        State.PressedPixels = -DragStartPixels;
         State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
         State.CaretMovedSec = Now;
     }

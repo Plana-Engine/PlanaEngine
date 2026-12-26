@@ -17,14 +17,21 @@ namespace {
 struct EditKeyName {
     platform::KeyCode Key{};
     bool Control = false;
+    bool Shift = false;
     ui::UiEditKey Edit{};
 };
 
-constexpr std::array<EditKeyName, 13> EditKeyNames = {{
+constexpr std::array<EditKeyName, 19> EditKeyNames = {{
+    {.Key = platform::KeyCode::Insert, .Control = true, .Edit = ui::UiEditKey::Copy},
+    {.Key = platform::KeyCode::Insert, .Shift = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::Delete, .Shift = true, .Edit = ui::UiEditKey::Cut},
     {.Key = platform::KeyCode::KeyA, .Control = true, .Edit = ui::UiEditKey::SelectAll},
     {.Key = platform::KeyCode::KeyC, .Control = true, .Edit = ui::UiEditKey::Copy},
     {.Key = platform::KeyCode::KeyX, .Control = true, .Edit = ui::UiEditKey::Cut},
     {.Key = platform::KeyCode::KeyV, .Control = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::KeyZ, .Control = true, .Shift = true, .Edit = ui::UiEditKey::Redo},
+    {.Key = platform::KeyCode::KeyZ, .Control = true, .Edit = ui::UiEditKey::Undo},
+    {.Key = platform::KeyCode::KeyY, .Control = true, .Edit = ui::UiEditKey::Redo},
     {.Key = platform::KeyCode::Backspace, .Edit = ui::UiEditKey::Backspace},
     {.Key = platform::KeyCode::Delete, .Edit = ui::UiEditKey::Delete},
     {.Key = platform::KeyCode::Left, .Edit = ui::UiEditKey::Left},
@@ -42,8 +49,12 @@ std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Pre
         const bool Shortcut = Press.Control || Press.Alt;
         const bool Ignored = (Named.Edit == ui::UiEditKey::Submit && (Shortcut || Press.Shift)) ||
             (Named.Edit == ui::UiEditKey::NextField && Shortcut);
-        if (Named.Key == Press.Key && (!Named.Control || Press.Control) && !Ignored) {
-            return ui::UiEditPress{.Key = Named.Edit, .Extend = Press.Shift};
+        if (Named.Key == Press.Key && (!Named.Control || Press.Control) && (!Named.Shift || Press.Shift) && !Ignored) {
+            return ui::UiEditPress{
+                .Key = Named.Edit,
+                .Extend = Press.Shift,
+                .ByWord = Press.Control && !Named.Control,
+            };
         }
     }
     return std::nullopt;
@@ -76,6 +87,7 @@ ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::opt
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft) && !Input.FocusLost,
+        .PointerExtends = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift),
         .WheelSteps = PointerPixels.has_value() ? Input.ScrollDelta : 0.0f,
     };
 }

@@ -9,6 +9,7 @@
 #include "EditorPreferences.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::editor {
 
@@ -100,6 +101,13 @@ void PreferencesPanel::Start(std::filesystem::path InFile, std::vector<std::stri
     OsLanguages = std::move(InOsLanguages);
     Read();
     ShowLanguage();
+    if (!BrokenFile.empty()) {
+        Editor.ShowStatus(DescribeBrokenFile());
+    }
+}
+
+std::string PreferencesPanel::DescribeBrokenFile() const {
+    return Editor.Translate("editor.preferences.broken_file", {{"path", BrokenFile}});
 }
 
 void PreferencesPanel::Read() {
@@ -109,10 +117,23 @@ void PreferencesPanel::Read() {
     const core::Result<EditorPreferences> Read = ReadEditorPreferences(File);
     if (!Read) {
         PLANA_LOG_WARN("Editor preferences are not read: {}", Read.error().Message);
+        if (Read.error().Code == core::ErrorCode::InvalidData) {
+            SetBrokenFileAside();
+        }
         return;
     }
     Editor.Preferences = *Read;
     ShowLanguage();
+}
+
+void PreferencesPanel::SetBrokenFileAside() {
+    std::filesystem::path Aside = File;
+    Aside += ".broken";
+    std::error_code Error;
+    std::filesystem::rename(File, Aside, Error);
+    if (!Error) {
+        BrokenFile = platform::PathToUtf8(Aside);
+    }
 }
 
 void PreferencesPanel::ShowLanguage() {
@@ -178,11 +199,16 @@ void PreferencesPanel::Save() {
 
 void PreferencesPanel::Reset() {
     CapturingKey.reset();
+    KeysBeforeReset.reset();
     Note.clear();
 }
 
 void PreferencesPanel::ChangeKey(usize Row, KeyChord Chord) {
-    const KeyChange Change = Editor.Preferences.Keys.SetChord(Row, Chord);
+    KeysBeforeReset.reset();
+    ShowKeyChange(Row, Chord, Editor.Preferences.Keys.SetChord(Row, Chord));
+}
+
+void PreferencesPanel::ShowKeyChange(usize Row, KeyChord Chord, const KeyChange& Change) {
     if (!Change.Refused.empty()) {
         Note = Editor.Translate(
             Change.Refused,
@@ -210,10 +236,14 @@ bool PreferencesPanel::TakeCapturedKey(const platform::InputFrame& Keys, bool Le
     }
     const std::optional<KeyChord> Pressed = FindPressedChord(Keys);
     if (!Pressed.has_value()) {
+        if (WasUnusableKeyPressed(Keys)) {
+            Note = Editor.Translate("editor.preferences.key_unusable");
+        }
         return true;
     }
     const usize Row = *CapturingKey;
     CapturingKey.reset();
+    Note.clear();
     // Escape alone cancels; it can be nobody's key.
     if (*Pressed != KeyChord{.Key = platform::KeyCode::Escape}) {
         ChangeKey(Row, *Pressed);
@@ -224,7 +254,7 @@ bool PreferencesPanel::TakeCapturedKey(const platform::InputFrame& Keys, bool Le
 void PreferencesPanel::Update() {
     auto& State = Editor.Shell.GetResource<EditorPreferencesResource>();
     State.Shown = Editor.OpenWindow == EditorWindow::Preferences;
-    State.Note = Note;
+    State.Note = Note.empty() && !BrokenFile.empty() ? DescribeBrokenFile() : Note;
     State.PreferenceRows.clear();
     State.KeyRows.clear();
     ShownKeyRows.clear();
@@ -281,9 +311,16 @@ void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
         Search = Action.Text;
     } else if (Action.Action == "editor.key_reset_all"_id) {
         CapturingKey.reset();
-        Editor.Preferences.Keys.ResetAll();
-        Note = Editor.Translate("editor.preferences.keys_reset");
+        if (KeysBeforeReset.has_value()) {
+            Editor.Preferences.Keys = *std::exchange(KeysBeforeReset, std::nullopt);
+            Note = Editor.Translate("editor.preferences.keys_restored");
+        } else {
+            KeysBeforeReset = Editor.Preferences.Keys;
+            Editor.Preferences.Keys.ResetAll();
+            Note = Editor.Translate("editor.preferences.keys_reset");
+        }
         Save();
+        return;
     }
     const std::optional<usize> Target =
         Action.Item.has_value() && *Action.Item < ShownKeyRows.size() ? ShownKeyRows[*Action.Item] : std::nullopt;
@@ -300,7 +337,8 @@ void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
         ChangeKey(Row, KeyChord{});
     } else if (Action.Action == "editor.key_reset"_id) {
         CapturingKey.reset();
-        ChangeKey(Row, EditorShortcuts[Row].Chord);
+        KeysBeforeReset.reset();
+        ShowKeyChange(Row, EditorShortcuts[Row].Chord, Editor.Preferences.Keys.ResetChord(Row));
     }
 }
 

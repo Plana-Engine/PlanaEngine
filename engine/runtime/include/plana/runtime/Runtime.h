@@ -224,6 +224,9 @@ struct RepeatedChange;
 struct RewindTimeline {
     f64 LengthSec = 0.0;
     f64 CurrentSec = 0.0;
+    // Where one recorded tick back and forward lead; a slowed play has shorter ticks. No next one at the end.
+    f64 PreviousTickSec = 0.0;
+    std::optional<f64> NextTickSec;
     bool Seeking = false;
 };
 
@@ -724,6 +727,7 @@ private:
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    void UpdateFlightMouseLock(const platform::InputFrame& Devices);
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;

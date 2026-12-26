@@ -82,6 +82,11 @@ struct YardShell {
         PressKey(Yard.GetEngine().GetPlatform(), Key, Held);
         Step(2);
     }
+    // Enter in the text field being typed in.
+    void Submit() {
+        Yard.GetEngine().GetPlatform().InjectTextEditKey(platform::KeyCode::Enter);
+        Step(2);
+    }
     void Type(std::string_view Text) {
         Yard.GetEngine().GetPlatform().InjectTextInput(Text);
         Step(2);
@@ -101,6 +106,13 @@ struct YardShell {
     }
     [[nodiscard]] core::WorldPosition64 PlaceOf(world::EntityId Entity) const {
         return Yard.GetWorld().Get<world::GlobalTransformComponent>(Entity).Position;
+    }
+    [[nodiscard]] usize CountEntities() const {
+        usize Count = 0;
+        Yard.GetWorld().Each<world::NameComponent>([&Count](world::EntityId, const world::NameComponent&) {
+            ++Count;
+        });
+        return Count;
     }
     [[nodiscard]] bool IsSelected(std::string_view Uuid) const {
         return std::ranges::contains(Session.GetSelectedEntities(), Yard.Find(Uuid));

@@ -208,6 +208,7 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
         }
     }
     Record.Destroyed = std::move(Whole);
+    Record.DestroyedSlot = Entity.Index;
     if (const auto Instance = world::FindPrefabInstanceOf(SourceWorld, Entity); Instance && Instance->Root != Entity) {
         Record.PrefabLocalUuid = Instance->LocalUuid;
     }
@@ -569,12 +570,13 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
 // A despawn takes the children along, also those put under the entity after the step.
 void UndoStep::RemoveWithDescendants(runtime::Runtime& TargetRuntime, world::EntityId Root, UndoResult& Result) const {
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Root)) {
+    const std::vector<world::EntityId> Members = TargetWorld.CollectWithDescendants(Root);
+    for (const world::EntityId Member : Members) {
         const bool OfStep = std::ranges::contains(Entities, TargetWorld.GetUuid(Member), &EntityBefore::Id);
         if (!OfStep && world::IsPrefabInstanceMember(TargetWorld, Member)) {
             continue;
         }
-        TargetRuntime.GetSceneEdits().RecordDestroyed(TargetWorld, Member);
+        world::RecordDestroyedWith(TargetRuntime.GetSceneEdits(), TargetWorld, Member, Members);
         if (!OfStep) {
             const auto* const Name = std::as_const(TargetWorld).TryGet<world::NameComponent>(Member);
             Result.Problems.push_back(
@@ -604,10 +606,15 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
             RemoveWithDescendants(TargetRuntime, Replacement, Result);
         }
     }
-    for (const EntityBefore& Before : std::views::reverse(Entities)) {
+    std::vector<const EntityBefore*> Gone;
+    for (const EntityBefore& Before : Entities) {
         if (!Before.Destroyed.IsNull()) {
-            SpawnDestroyedAgain(TargetWorld, Before, Result);
+            Gone.push_back(&Before);
         }
+    }
+    std::ranges::sort(Gone, {}, &EntityBefore::DestroyedSlot);
+    for (const EntityBefore* const Before : Gone) {
+        SpawnDestroyedAgain(TargetWorld, *Before, Result);
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
         if (Before.Existed) {
@@ -777,6 +784,12 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
             Result.Problems.push_back(std::format("Particle effect '{}': {}", Path, Reverted.error().Message));
         }
     }
+    const world::World& RestoredWorld = TargetRuntime.GetWorld();
+    for (const EntityBefore& Before : Entities) {
+        if (!Before.Destroyed.IsNull() && RestoredWorld.IsAlive(RestoredWorld.FindEntityByUuid(Before.Id))) {
+            Result.Revived.push_back(Before.Id);
+        }
+    }
     return Inverse;
 }
 
@@ -836,8 +849,15 @@ void UndoStack::MoveOpenStepToTop(u64 Group, const runtime::Runtime& SourceRunti
     std::rotate(Mine, std::next(Mine), Steps.end());
 }
 
+void UndoStack::DropRedo(const EditSource& By) {
+    if (!Undone.empty()) {
+        AgentDroppedRedo = By.GetKind() == EditSource::Kind::Agent;
+        Undone.clear();
+    }
+}
+
 UndoStep& UndoStack::RecordStep(const EditSource& Source, const runtime::Runtime& SourceRuntime) {
-    Undone.clear();
+    DropRedo(Source);
     const auto Recording = std::ranges::find(OpenGroups, Source, &OpenGroup::Source);
     if (Source.GetKind() == EditSource::Kind::Human && Recording != OpenGroups.end()) {
         MoveOpenStepToTop(Recording->Id, SourceRuntime);
@@ -856,6 +876,19 @@ bool UndoStack::HasStepOf(u64 Group) const {
     return std::ranges::contains(Steps, Group, &UndoStep::GetGroup);
 }
 
+bool UndoStack::HasLaterEditOver(u64 Group) const {
+    for (auto Mine = Steps.begin(); Mine != Steps.end(); ++Mine) {
+        const bool Covered =
+            Mine->GetGroup() == Group && std::any_of(Mine + 1, Steps.end(), [&](const UndoStep& Later) {
+                return Later.GetGroup() != Group && Later.SharesTargetWith(*Mine);
+            });
+        if (Covered) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const EditSource* UndoStack::FindLastEditor(
     const runtime::Runtime& TargetRuntime,
     const core::Uuid& Entity,
@@ -871,6 +904,7 @@ const EditSource* UndoStack::FindLastEditor(
 }
 
 UndoResult UndoStack::Undo(runtime::Runtime& TargetRuntime) {
+    AgentDroppedRedo = false;
     return RestoreNewest(Steps, Undone, TargetRuntime);
 }
 
@@ -894,7 +928,7 @@ UndoResult UndoStack::Revert(usize Index, runtime::Runtime& TargetRuntime, const
     const auto Open = std::ranges::find(OpenGroups, By, &OpenGroup::Source);
     Inverse.Source = By;
     Inverse.Group = Open != OpenGroups.end() ? Open->Id : ++LastGroup;
-    Undone.clear();
+    DropRedo(By);
     if (Steps.size() == MaxSteps) {
         Steps.erase(Steps.begin());
     }

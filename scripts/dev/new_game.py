@@ -13,6 +13,7 @@ target, executable, system names, required_game_module); its plana_project.json 
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,11 +23,33 @@ TEMPLATE_NAME = "template_3d"
 TEMPLATE_CLASS_PREFIX = "Template3d"
 TEMPLATE_DISPLAY_NAME = "빈 게임"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+WINDOWS_DEVICES = {"con", "prn", "aux", "nul", *(f"{port}{number}" for port in ("com", "lpt") for number in range(1, 10))}
+CPP_KEYWORDS = set(
+    """
+    alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl
+    concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete
+    do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable
+    namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast
+    requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw
+    true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq
+    """.split()
+)
 
 
 def class_prefix(name: str) -> str:
     """snake_case -> PascalCase, the way the module class is named (template_3d -> Template3d)."""
     return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
+
+
+def explain_reserved(name: str) -> str | None:
+    """Why no game can have this name, although it is spelled right."""
+    if name in CPP_KEYWORDS:
+        return "is a C++ keyword, and the name becomes a C++ namespace"
+    if name in WINDOWS_DEVICES:
+        return "is the name of a Windows device, so Windows makes no folder of that name"
+    if any((REPO_ROOT / folder / name).is_dir() for folder in ("engine", "tools")):
+        return f"is taken: plana_{name} is a part of the engine"
+    return None
 
 
 def renamed(text: str, name: str, display_name: str) -> str:
@@ -57,6 +80,9 @@ def create_game(games_root: Path, orders_root: Path, name: str, display_name: st
     folder."""
     if not NAME_PATTERN.match(name) or name == TEMPLATE_NAME:
         raise ValueError(f"'{name}' must be a new snake_case name (it becomes a folder, a C++ namespace and an exe)")
+    reserved = explain_reserved(name)
+    if reserved is not None:
+        raise ValueError(f"'{name}' {reserved}")
     template = games_root / TEMPLATE_NAME
     target = games_root / name
     if target.exists():
@@ -67,7 +93,9 @@ def create_game(games_root: Path, orders_root: Path, name: str, display_name: st
             continue
         destination = target / renamed(relative.as_posix(), name, display_name)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        text = renamed(source.read_text(encoding="utf-8"), name, display_name)
+        is_json = source.suffix == ".json"
+        shown_name = json.dumps(display_name, ensure_ascii=False)[1:-1] if is_json else display_name
+        text = renamed(source.read_text(encoding="utf-8"), name, shown_name)
         if relative.as_posix() == "plana_project.json":
             text = re.sub(r'"description": ".*"', '"description": ""', text)
         destination.write_text(text, encoding="utf-8", newline="\n")

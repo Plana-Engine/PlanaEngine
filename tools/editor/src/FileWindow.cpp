@@ -7,6 +7,7 @@
 
 #include "EditorShell.h"
 #include "EntityRows.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/editor/SceneHandoff.h"
@@ -85,15 +86,20 @@ core::Result<void> FileWindows::Open(
 
 core::Result<void> FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
     const std::string& Path = Engine.GetLoadedScenePath();
-    if (Path == ShownPath) {
+    const bool Unsaved = !agent::FindUnsavedWork(Engine, agent::WorkLostBy::OpeningAnotherScene).IsEmpty();
+    if (Path == ShownPath && Unsaved == ShownUnsaved) {
         return {};
     }
+    const bool NewFile = Path != ShownPath;
     ShownPath = Path;
+    ShownUnsaved = Unsaved;
+    const std::string Name(std::string_view(Path).substr(Path.find_last_of('/') + 1u));
+    const std::string Shown = Name.empty() ? Shell.Translate("editor.outliner.no_scene") : Name;
+    Engine.GetPlatform().SetWindowTitle(std::format("{}{} - Plana Editor", Shown, Unsaved ? UnsavedMark : ""));
+    if (!NewFile) {
+        return {};
+    }
     LoadedMark.reset();
-    const std::string_view Name = FileName(Path);
-    Engine.GetPlatform().SetWindowTitle(
-        Name.empty() ? std::string("Plana Editor") : std::format("{} - Plana Editor", Name)
-    );
     if (!Engine.IsPreviewStageShown()) {
         return {};
     }

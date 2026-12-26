@@ -203,6 +203,10 @@ struct Runtime::Impl {
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;
+    std::string ViewerCameraScene;
+    std::map<std::string, world::TransformComponent, std::less<>> ViewerCameraPlaces;  // by scene path
+    void LeaveViewerCameraPlace();
+    void MoveViewerCameraTo(std::string_view ScenePath);
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;

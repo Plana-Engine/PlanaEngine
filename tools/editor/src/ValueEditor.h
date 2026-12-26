@@ -6,7 +6,9 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ColorModel.h"
@@ -55,6 +57,11 @@ struct LifeKey {
 
 class ValueEditor {
 public:
+    struct ShownRange {
+        f32 Bottom = 0.0f;
+        f32 Top = 1.0f;
+    };
+    [[nodiscard]] static ShownRange RangeOf(std::span<const LifeKey> Keys);
     [[nodiscard]] static ShellPanel DescribePanel();
     static constexpr std::array Actions = {
         "editor.value_close"_id,
@@ -69,6 +76,13 @@ public:
     // Opens on the value of Opened, or closes when it is already open on it.
     void Toggle(const FieldRowSource& Opened);
     void Close();
+    [[nodiscard]] bool CanRemoveKey() const noexcept {
+        return Keys.size() > 1u;
+    }
+    // Why the last edit gave another value than asked for, once.
+    [[nodiscard]] ValueNotice TakeNotice() {
+        return std::exchange(Notice, ValueNotice{});
+    }
     [[nodiscard]] const std::optional<FieldRowSource>& GetRow() const noexcept {
         return Row;
     }
@@ -91,10 +105,6 @@ private:
         Alpha,
         Key,
     };
-    struct ShownRange {
-        f32 Bottom = 0.0f;
-        f32 Top = 1.0f;
-    };
 
     [[nodiscard]] bool HasColor() const;
     [[nodiscard]] bool HasAlpha() const;
@@ -104,6 +114,7 @@ private:
     void SelectKey(usize Index);
     // The value with the picked color, or with the selected key at Life and Value.
     [[nodiscard]] std::optional<core::Json> ChangeColor(const PickedColor& Color);
+    [[nodiscard]] core::Json WriteLinear(const core::Vec4& Linear) const;
     [[nodiscard]] core::Json MoveKey(f64 Life, core::Json KeyValue) const;
     // Where the graph shows Key's handle, in display pixels.
     [[nodiscard]] core::Vec2 FindHandle(const ui::UiNodeRect& Graph, const LifeKey& Key) const;
@@ -119,6 +130,9 @@ private:
     // The color as it was when it was opened.
     std::optional<core::Vec4> Before;
     std::optional<Part> Dragged;
+    // Where a key was pressed, until the pointer moved away.
+    std::optional<core::Vec2> PressPixels;
+    ValueNotice Notice;
     // Where the pointer took the key hold, from the key's middle.
     core::Vec2 GrabOffset{0.0f, 0.0f};
     // The graph does not rescale while a key is dragged.

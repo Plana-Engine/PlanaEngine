@@ -1022,6 +1022,26 @@ TEST_CASE("plana::editor Output Log lists new log lines and Clear empties it", "
     CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
 }
 
+TEST_CASE("plana::editor Output Log finds lines by their words", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_output_log")));
+    PLANA_LOG_WARN("the probe crate fell over");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("output_log_search")));
+    Test.Engine.GetPlatform().InjectTextInput("crate probe");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("log_line").has_value());
+    Test.Engine.GetPlatform().InjectTextInput(" nothing");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.FindShellNode("log_line").has_value());
+}
+
 TEST_CASE("plana::editor Output Log shows a picked line in full", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
