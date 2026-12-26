@@ -20,6 +20,8 @@ struct SkinnedMeshRuntimeComponent {
     using RuntimeOf = SkinnedMeshComponent;
 
     bool ShowsLeaderPose = false;
+    // So small on screen that its fine motion cannot be seen.
+    bool LooksSmall = false;
     asset::HumanoidAvatarPtr Avatar;
     std::vector<JointLocalTransform> LocalPoses;
     std::vector<core::Mat4> ModelSpaceMatrices;

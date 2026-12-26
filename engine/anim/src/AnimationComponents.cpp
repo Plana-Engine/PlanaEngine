@@ -353,6 +353,7 @@ const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
             "weights, avatar"
         )
             .Field("ShowsLeaderPose", &SkinnedMeshRuntimeComponent::ShowsLeaderPose)
+            .Field("LooksSmall", &SkinnedMeshRuntimeComponent::LooksSmall)
             .Build();
     return Description;
 }

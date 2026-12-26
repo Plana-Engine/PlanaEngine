@@ -100,10 +100,12 @@ constexpr f32 TickSec = 1.0f / 60.0f;
 
 }  // namespace
 
-TEST_CASE("A visible character's cloth moves on its own and a hidden one's follows the bones", "[cloth]") {
+TEST_CASE("A visible character's cloth moves on its own, a hidden or tiny one's follows the bones", "[cloth]") {
     ClothStage Stage;
     const world::EntityId Shown = Stage.SpawnWearer();
     const world::EntityId Hidden = Stage.SpawnWearer();
+    const world::EntityId Tiny = Stage.SpawnWearer();
+    Stage.World.GetOrAdd<anim::SkinnedMeshRuntimeComponent>(anim::AnimationWrite, Tiny).LooksSmall = true;
     Stage.World.AddOrReplace<world::VisibilityComponent>(
         Hidden,
         world::VisibilityComponent{.Value = world::Visibility::Hidden}
@@ -112,6 +114,7 @@ TEST_CASE("A visible character's cloth moves on its own and a hidden one's follo
     Stage.Run(TickSec, 5);
     CHECK_FALSE(Stage.FollowsBones(Shown));
     CHECK(Stage.FollowsBones(Hidden));
+    CHECK(Stage.FollowsBones(Tiny));
 
     Stage.World.Get<anim::SpringBoneComponent>(Shown).Enabled = false;
     Stage.Run(TickSec);
