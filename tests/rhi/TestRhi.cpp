@@ -582,13 +582,20 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
 
     const plana::rhi::ShaderHandle CsShader =
         Device.CreateShader(CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
-    const plana::rhi::ComputePipelineHandle ComponentPipe = Device.CreateComputePipeline(
-        plana::rhi::ComputePipelineDescription{
-            .ComputeShader = CsShader,
-            .PushConstantBytes = 8,
-            .DebugName = "InlineComputePipe",
-        }
+    const plana::rhi::ComputePipelineDescription InlinePipe{
+        .ComputeShader = CsShader,
+        .PushConstantBytes = 8,
+        .DebugName = "InlineComputePipe",
+    };
+    const plana::rhi::PipelineHandles Pipes = Device.CreatePipelines(
+        std::vector{plana::rhi::GraphicsPipelineDescription{.DebugName = "NoVertexShader"}},
+        std::vector{plana::rhi::ComputePipelineDescription{.DebugName = "NoShader"}, InlinePipe}
     );
+    REQUIRE(Pipes.Graphics.size() == 1u);
+    CHECK_FALSE(Pipes.Graphics[0].IsValid());
+    REQUIRE(Pipes.Compute.size() == 2u);
+    CHECK_FALSE(Pipes.Compute[0].IsValid());
+    const plana::rhi::ComputePipelineHandle ComponentPipe = Pipes.Compute[1];
     REQUIRE(ComponentPipe.IsValid());
 
     constexpr plana::u32 ElementCount = 64;

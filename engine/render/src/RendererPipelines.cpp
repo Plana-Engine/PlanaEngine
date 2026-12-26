@@ -164,9 +164,8 @@ core::Result<u32> PipelineRegistry::Update(
     RendererShaders FreshShaders = InOutShaders;
     RendererPipelines FreshPipelines = InOutPipelines;
     const core::Result<void> ShadersMade = CreateChangedShaders(Device, Supported, Loaded, FreshShaders);
-    core::Result<u32> Made = ShadersMade
-        ? CreateChangedPipelines(Device, InOutShaders, FreshShaders, FreshPipelines)
-        : core::Fail(ShadersMade.error());
+    core::Result<u32> Made = ShadersMade ? CreateChangedPipelines(Device, InOutShaders, FreshShaders, FreshPipelines)
+                                         : core::Fail(ShadersMade.error());
     if (!Made) {
         DestroyReplaced(Device, FreshPipelines, InOutPipelines);
         DestroyReplaced(Device, FreshShaders, InOutShaders);
@@ -219,40 +218,53 @@ core::Result<u32> PipelineRegistry::CreateChangedPipelines(
     const RendererShaders& ShaderSet,
     RendererPipelines& InOutPipelines
 ) const {
-    u32 MadeCount = 0;
-    std::string Failures;
+    std::vector<const PipelineRecipe*> GraphicsRecipes;
+    std::vector<const PipelineRecipe*> ComputeRecipes;
+    std::vector<rhi::GraphicsPipelineDescription> Graphics;
+    std::vector<rhi::ComputePipelineDescription> Compute;
     for (const PipelineRecipe& Recipe : Pipelines) {
         if (!Meets(Device.GetProperties(), Recipe.Needs)) {
             continue;
         }
-        bool IsMade = false;
         if (Recipe.GraphicsSlot != nullptr) {
-            rhi::GraphicsPipelineHandle& Slot = InOutPipelines.*Recipe.GraphicsSlot;
             const rhi::GraphicsPipelineDescription Old = Recipe.MakeGraphicsDescription(Previous);
-            const rhi::GraphicsPipelineDescription New = Recipe.MakeGraphicsDescription(ShaderSet);
-            if (!Slot.IsValid() || Old.VertexShader != New.VertexShader || Old.FragmentShader != New.FragmentShader) {
-                Slot = Device.CreateGraphicsPipeline(New);
-                ++MadeCount;
+            rhi::GraphicsPipelineDescription New = Recipe.MakeGraphicsDescription(ShaderSet);
+            if (!(InOutPipelines.*Recipe.GraphicsSlot).IsValid() || Old.VertexShader != New.VertexShader ||
+                Old.FragmentShader != New.FragmentShader) {
+                GraphicsRecipes.push_back(&Recipe);
+                Graphics.push_back(std::move(New));
             }
-            IsMade = Slot.IsValid();
         } else if (Recipe.ComputeSlot != nullptr) {
-            rhi::ComputePipelineHandle& Slot = InOutPipelines.*Recipe.ComputeSlot;
-            const rhi::ComputePipelineDescription New = Recipe.MakeComputeDescription(ShaderSet);
-            if (!Slot.IsValid() || Recipe.MakeComputeDescription(Previous).ComputeShader != New.ComputeShader) {
-                Slot = Device.CreateComputePipeline(New);
-                ++MadeCount;
+            rhi::ComputePipelineDescription New = Recipe.MakeComputeDescription(ShaderSet);
+            if (!(InOutPipelines.*Recipe.ComputeSlot).IsValid() ||
+                Recipe.MakeComputeDescription(Previous).ComputeShader != New.ComputeShader) {
+                ComputeRecipes.push_back(&Recipe);
+                Compute.push_back(std::move(New));
             }
-            IsMade = Slot.IsValid();
         }
-        if (!IsMade) {
+    }
+    const rhi::PipelineHandles Made = Device.CreatePipelines(Graphics, Compute);
+
+    std::string Failures;
+    const auto Keep = [&Failures](const PipelineRecipe& Recipe, auto& OutHandle, auto Handle) {
+        OutHandle = Handle;
+        if (!Handle.IsValid()) {
             PLANA_LOG_ERROR("Pipeline creation failed: {}", Recipe.Name);
             Failures += std::format("pipeline creation failed: {}\n", Recipe.Name);
         }
+    };
+    for (usize Index = 0; Index < GraphicsRecipes.size(); ++Index) {
+        const PipelineRecipe& Recipe = *GraphicsRecipes[Index];
+        Keep(Recipe, InOutPipelines.*Recipe.GraphicsSlot, Made.Graphics[Index]);
+    }
+    for (usize Index = 0; Index < ComputeRecipes.size(); ++Index) {
+        const PipelineRecipe& Recipe = *ComputeRecipes[Index];
+        Keep(Recipe, InOutPipelines.*Recipe.ComputeSlot, Made.Compute[Index]);
     }
     if (!Failures.empty()) {
         return core::Fail(core::ErrorCode::DeviceLost, std::move(Failures));
     }
-    return MadeCount;
+    return static_cast<u32>(GraphicsRecipes.size() + ComputeRecipes.size());
 }
 
 core::Result<void> PipelineRegistry::CreateDebugViewPipelines(
@@ -260,7 +272,8 @@ core::Result<void> PipelineRegistry::CreateDebugViewPipelines(
     const RendererShaders& ShaderSet,
     RendererPipelines& OutPipelines
 ) const {
-    std::string Failures;
+    std::vector<const PipelineRecipe*> Recipes;
+    std::vector<rhi::GraphicsPipelineDescription> Descriptions;
     for (const PipelineRecipe& Recipe : Pipelines) {
         if (!Recipe.ShowsDebugViews || !Meets(Device.GetProperties(), Recipe.Needs)) {
             continue;
@@ -268,9 +281,16 @@ core::Result<void> PipelineRegistry::CreateDebugViewPipelines(
         rhi::GraphicsPipelineDescription Description = Recipe.MakeGraphicsDescription(ShaderSet);
         Description.FragmentConstants = PbrFragmentConstants(true);
         Description.DebugName += "WithDebugViews";
-        OutPipelines.*Recipe.GraphicsSlot = Device.CreateGraphicsPipeline(Description);
-        if (!(OutPipelines.*Recipe.GraphicsSlot).IsValid()) {
-            Failures += std::format("debug view pipeline creation failed: {}\n", Recipe.Name);
+        Recipes.push_back(&Recipe);
+        Descriptions.push_back(std::move(Description));
+    }
+    const rhi::PipelineHandles Made = Device.CreatePipelines(Descriptions, {});
+
+    std::string Failures;
+    for (usize Index = 0; Index < Recipes.size(); ++Index) {
+        OutPipelines.*Recipes[Index]->GraphicsSlot = Made.Graphics[Index];
+        if (!Made.Graphics[Index].IsValid()) {
+            Failures += std::format("debug view pipeline creation failed: {}\n", Recipes[Index]->Name);
         }
     }
     if (!Failures.empty()) {
