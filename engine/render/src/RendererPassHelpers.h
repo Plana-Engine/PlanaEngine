@@ -166,6 +166,7 @@ struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Opaque;
     CustomSurfacePassPipelines OpaqueWithoutToon;
     CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines DepthOnly;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;
     bool Failed = false;

@@ -116,6 +116,13 @@ namespace {
             "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
+    } else if (EntryPoint == "FragmentMainDepthOnly") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
+            "    CutHolesWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "}\n"
+        );
     } else if (EntryPoint == "FragmentMainNormalRoughness") {
         Combined.append(
             "[shader(\"fragment\")]\n"

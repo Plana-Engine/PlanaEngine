@@ -858,6 +858,64 @@ TEST_CASE("A sunken relief looks like the same surface that much lower", "[rende
     Engine.Shutdown();
 }
 
+TEST_CASE("A wall with a custom surface shader hides what stands behind it", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_wall");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "wall.material.json";
+    WriteTextFile(MaterialFile, R"({"schema_version": 1, "custom_shader": "engine://shaders/CeramicTile.slang"})");
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/wall"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-wall", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface wall test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"occlusion_culling_enabled", true}}));
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Wall = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Wall.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    auto WallTransform = World.Get<world::TransformComponent>(Wall);
+    WallTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    WallTransform.Scale = core::Vec3{20.0f, 20.0f, 0.2f};
+    World.Set(Wall, WallTransform);
+    World.Get<world::MaterialOverrideComponent>(Wall).MaterialAssetPath = core::MaterialPath("game://materials/wall");
+
+    const auto CountCulled = [&Engine] {
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Engine.TryGetRenderer()->GetLastFrameStats().OcclusionCulledInstances;
+    };
+    const u32 CulledBefore = CountCulled();
+    constexpr u32 HiddenBoxCount = 20u;
+    for (u32 Index = 0; Index < HiddenBoxCount; ++Index) {
+        const world::EntityId Box = World.Spawn("HiddenBox");
+        World.AddOrReplace<world::TransformComponent>(Box).Position =
+            core::WorldPosition64{-2.0 + 1.0 * (Index % 5u), 0.5 + 0.5 * (Index / 5u), -6.0};
+        World.AddOrReplace<world::MeshComponent>(Box).MeshAssetPath = core::MeshPath{"engine://primitives/box"};
+    }
+    CHECK(CountCulled() >= CulledBefore + HiddenBoxCount);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A hole a custom surface shader cuts shows what is behind it", "[render][shader][cooker][occlusion]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

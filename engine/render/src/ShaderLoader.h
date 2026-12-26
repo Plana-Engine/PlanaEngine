@@ -30,6 +30,7 @@ inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>
     "FragmentMain",
     "FragmentMainWithoutToon",
     "FragmentMainTransparent",
+    "FragmentMainDepthOnly",
     "FragmentMainNormalRoughness",
     "FragmentMainGlassNormalRoughness",
 });

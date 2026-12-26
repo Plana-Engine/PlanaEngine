@@ -372,9 +372,13 @@ struct Renderer::ImplState {
     void AddDepthPrepass(FrameState& F);
     void AddNormalRoughnessPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
-    // Custom surfaces whose shader failed to compile are drawn with the default one.
-    void DrawPrepassFailedSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
-    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void DrawPrepassCustomSurfaces(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const PbrPushConstants& Push,
+        CustomSurfacePassPipelines CustomSurfacePipelineSet::* Pass,
+        const PrepassPipelineSet& Default
+    );
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] bool WantsTracedShadows() const;

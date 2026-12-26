@@ -1204,6 +1204,21 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
     }
 }
 
+// For the depth of a surface whose own shader may cut holes. What only the light needs is compiled away.
+public void CutHolesWithSurface<TSurface : ISurfaceMaterial>(
+    PbrVertexOutput Input,
+    bool IsFrontFace,
+    TSurface SurfaceShader
+) {
+    GpuSceneGlobals Globals =
+        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuInstanceData Instance =
+        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+    GpuMaterialData Material =
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+    EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
+}
+
 float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,

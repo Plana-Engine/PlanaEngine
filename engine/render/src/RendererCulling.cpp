@@ -354,7 +354,13 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
                 MaskedPrepassOf(Pipelines),
                 interop::IndirectViewMain0
             );
-            DrawPrepassFailedSurfaces(PassCommand, F, Push);
+            DrawPrepassCustomSurfaces(
+                PassCommand,
+                F,
+                Push,
+                &CustomSurfacePipelineSet::DepthOnly,
+                MaskedPrepassOf(Pipelines)
+            );
             // With occlusion culling, the late prepass still adds depth.
             if (!F.RunOcclusionCulling && !F.NeedsNormalRoughness()) {
                 DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassHairStencilPipeline);
@@ -381,7 +387,7 @@ void Renderer::ImplState::AddNormalRoughnessPass(FrameState& F) {
             if (F.RunOcclusionCulling) {
                 DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, AtFinalDepth, interop::IndirectViewMainLate0);
             }
-            DrawPrepassCustomSurfaces(PassCommand, F, Push);
+            DrawPrepassCustomSurfaces(PassCommand, F, Push, &CustomSurfacePipelineSet::NormalRoughness, AtFinalDepth);
             DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassNormalRoughnessHairStencilPipeline);
         }
     );
