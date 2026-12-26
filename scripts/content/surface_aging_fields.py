@@ -183,10 +183,10 @@ def dirt_amount(canvas, heights_mm, is_wall, ground, ledge, fine, middle, broad,
         return 1.2 * hollow + 0.8 * wall_foot * (0.3 + 0.9 * middle) + trodden
     step_back = clamp01((canvas.shifted_down(heights_mm, 10.0) - heights_mm) / 6.0)
     marks = canvas.run_off(step_back * (middle > 0.35), heights_mm, 0.25 + 1.5 * lanes, 650.0, 0.22)
-    marks = (1.0 - np.exp(-1.3 * marks)) * (0.15 + 1.1 * lanes**1.5)
+    marks = (1.0 - np.exp(-1.3 * marks)) * (0.35 + 0.5 * lanes)
     sheltered = canvas.shifted_down(canvas.blur(step_back, 45.0, 90.0), 40.0)
     splashes = clamp01((fine - 1.0 + 0.5 * ground) / 0.08) + ground * (0.35 + 0.8 * middle) * (0.5 + 0.7 * broad)
-    veil = 0.42 * clamp01(0.3 * broad + 0.65 * lanes - 0.13) * (0.45 + 0.55 * fine)
+    veil = 0.42 * clamp01(0.55 * broad + 0.35 * middle + 0.2 * lanes - 0.13) * (0.55 + 0.45 * fine)
     soot = 1.1 * sheltered * (0.25 + 0.9 * middle)
     return (
         0.8 * hollow

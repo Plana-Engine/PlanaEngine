@@ -306,7 +306,8 @@ void Soil(SurfaceEvaluationInput Input, LayerNoise Noise, BakedAging Aging, floa
         // Porous walls hold more of it than paint and metal.
         const float Held = IsCoated(Input.Material.CustomParams.w) ? 2.8 : lerp(3.2, 2.1, Up);
         Film = saturate(Held * Aging.Dirt * smoothstep(0.0, 0.5, Dirt) * lerp(0.7, 1.2, Noise.Fine));
-        Crust = smoothstep(0.32, 0.8, Aging.Dirt + 0.3 * (Noise.Fine - 0.5)) * smoothstep(0.1, 0.6, Dirt);
+        // On smooth paint a film shows first, and only corners cake.
+        Crust = smoothstep(IsCoated(Input.Material.CustomParams.w) ? 0.42 : 0.32, 0.9, Aging.Dirt + 0.3 * (Noise.Fine - 0.5)) * smoothstep(0.1, 0.6, Dirt);
     }
     const float3 Stain = lerp(float3(1.0, 1.0, 1.0), float3(0.42, 0.35, 0.28), Film);
     const float3 DirtColor = DryDirtColor * lerp(0.45, 1.6, Spread(0.6 * Noise.Fine + 0.4 * Noise.Spots)) * lerp(1.0, 1.7, Up);
