@@ -13,6 +13,14 @@ struct CharacterJumpRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CharacterLaunchRequest {
+    world::EntityRef Target{};
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    bool KeepHorizontal = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct CharacterRootMotionRequest {
     world::EntityRef Target{};
     core::Vec3 WorldDeltaM{0.0f, 0.0f, 0.0f};
