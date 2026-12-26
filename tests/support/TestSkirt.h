@@ -35,8 +35,11 @@ struct Skirt {
             const core::Vec3 At{std::cos(Angle) * RadiusM, TopM, std::sin(Angle) * RadiusM};
             const auto Joint = static_cast<i32>(Skeleton.Joints.size());
             AddJoint("Strand" + std::to_string(Strand), Parent, At);
+            AddJoint("StrandEnd" + std::to_string(Strand), Joint, At - core::Vec3{0.0f, TopM - HemM, 0.0f});
             asset::SpringBoneSpringDescription& Spring = Avatar.SpringBones.Springs.emplace_back();
-            Spring.Joints.push_back({.JointName = Skeleton.Joints.back().Name, .JointIndex = Joint});
+            Spring.Joints.push_back(
+                {.JointName = Skeleton.Joints[static_cast<usize>(Joint)].Name, .JointIndex = Joint}
+            );
         }
         const u32 Columns = StrandCount * 4u;
         for (u32 Row = 0; Row < Rows; ++Row) {
@@ -46,7 +49,7 @@ struct Skirt {
                 const f32 Down = static_cast<f32>(Row) / static_cast<f32>(Rows - 1u);
                 const core::Vec3 At = Out * RadiusM + core::Vec3{0.0f, glm::mix(TopM, HemM, Down), 0.0f};
                 Vertices.push_back({.Position = {At.x, At.y, At.z}, .Normal = {Out.x, Out.y, Out.z}});
-                const auto Joint = Row == 0u ? 0u : 2u + ((Column + 2u) / 4u) % StrandCount;
+                const auto Joint = Row == 0u ? 0u : 2u + 2u * (((Column + 2u) / 4u) % StrandCount);
                 Skin.push_back({.JointIndices = {static_cast<u16>(Joint), 0, 0, 0}});
                 if (Row > 0u) {
                     const u32 Next = (Column + 1u) % Columns;

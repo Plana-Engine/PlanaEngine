@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <queue>
 #include <ranges>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -28,12 +30,6 @@ constexpr f32 TrimDistanceM = 0.06f;
 constexpr u32 NoVertex = std::numeric_limits<u32>::max();
 
 using Triangle = std::array<u32, 3>;
-
-struct Strands {
-    // Per joint: the strand that it is in and the bone that the strand hangs from.
-    std::vector<i32> StrandOfJoint;
-    std::vector<i32> BoneOfStrand;
-};
 
 // A point where mesh vertices meet.
 struct Point {
@@ -62,31 +58,57 @@ struct Surface {
     return Joint >= 0 && Ancestor >= 0;
 }
 
-// Hair is left to the spring bones.
-[[nodiscard]] Strands ListStrands(const asset::SkeletonAssetData& Skeleton, const asset::HumanoidAvatarData& Avatar) {
-    Strands Found{.StrandOfJoint = std::vector<i32>(Skeleton.Joints.size(), -1), .BoneOfStrand = {}};
-    const i32 Neck = Avatar.FindJointIndex(asset::HumanoidBoneId::Neck);
-    const i32 Head = Avatar.FindJointIndex(asset::HumanoidBoneId::Head);
+// A strand that points away from the body, such as a hood or a sleeve, does not hang.
+[[nodiscard]] bool HangsDown(const asset::SkeletonAssetData& Skeleton, i32 First, i32 Last) {
+    const auto IsChildOfLast = [Last](const asset::SkeletonJointDescription& Joint) {
+        return Joint.ParentIndex == Last;
+    };
+    const auto Child = std::ranges::find_if(Skeleton.Joints, IsChildOfLast);
+    const auto PlaceM = [](const asset::SkeletonJointDescription& Joint) {
+        return core::Vec3{glm::inverse(Joint.InverseBindMatrix)[3]};
+    };
+    const asset::SkeletonJointDescription& End =
+        Child != Skeleton.Joints.end() ? *Child : Skeleton.Joints[static_cast<usize>(Last)];
+    const core::Vec3 AlongM = PlaceM(End) - PlaceM(Skeleton.Joints[static_cast<usize>(First)]);
+    return -AlongM.y > 0.6f * glm::length(AlongM);
+}
+
+// The strand of each joint, -1 for none. Hair and sleeves are left to the spring bones.
+[[nodiscard]] std::vector<i32> ListStrands(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData& Avatar
+) {
+    std::vector<i32> StrandOfJoint(Skeleton.Joints.size(), -1);
+    using enum asset::HumanoidBoneId;
+    const auto IsHairOrSleeve = [&](i32 Joint) {
+        return std::ranges::any_of(
+            std::array{Neck, Head, LeftUpperArm, RightUpperArm},
+            [&](asset::HumanoidBoneId Bone) {
+                return IsBelow(Skeleton, Joint, Avatar.FindJointIndex(Bone));
+            }
+        );
+    };
+    i32 StrandCount = 0;
     for (const asset::SpringBoneSpringDescription& Spring : Avatar.SpringBones.Springs) {
         const i32 Root = Spring.Joints.empty() ? -1 : Spring.Joints.front().JointIndex;
-        if (Root < 0 || IsBelow(Skeleton, Root, Neck) || IsBelow(Skeleton, Root, Head)) {
+        if (Root < 0 || IsHairOrSleeve(Root) || !HangsDown(Skeleton, Root, Spring.Joints.back().JointIndex)) {
             continue;
         }
         for (const asset::SpringBoneJointDescription& Joint : Spring.Joints) {
-            Found.StrandOfJoint[static_cast<usize>(Joint.JointIndex)] = static_cast<i32>(Found.BoneOfStrand.size());
+            StrandOfJoint[static_cast<usize>(Joint.JointIndex)] = StrandCount;
         }
-        Found.BoneOfStrand.push_back(Skeleton.Joints[static_cast<usize>(Root)].ParentIndex);
+        ++StrandCount;
     }
-    return Found;
+    return StrandOfJoint;
 }
 
-void MeasureHanging(const Strands& Hanging, Point& InOut) {
+void MeasureHanging(const std::vector<i32>& StrandOfJoint, Point& InOut) {
     std::map<i32, f32> ShareOfStrand;
     for (usize Influence = 0; Influence < InOut.Skin.JointIndices.size(); ++Influence) {
         const usize Joint = InOut.Skin.JointIndices[Influence];
-        if (Joint < Hanging.StrandOfJoint.size() && Hanging.StrandOfJoint[Joint] >= 0) {
+        if (Joint < StrandOfJoint.size() && StrandOfJoint[Joint] >= 0) {
             const f32 Share = static_cast<f32>(InOut.Skin.WeightsUnorm16[Influence]) / 65535.0f;
-            ShareOfStrand[Hanging.StrandOfJoint[Joint]] += Share;
+            ShareOfStrand[StrandOfJoint[Joint]] += Share;
             InOut.HangingShare += Share;
         }
     }
@@ -99,7 +121,7 @@ void MeasureHanging(const Strands& Hanging, Point& InOut) {
     }
 }
 
-[[nodiscard]] Surface JoinMeshes(std::span<const ClothSourceMesh> Meshes, const Strands& Hanging) {
+[[nodiscard]] Surface JoinMeshes(std::span<const ClothSourceMesh> Meshes, const std::vector<i32>& StrandOfJoint) {
     Surface Joined;
     std::map<std::array<i32, 3>, u32> PointAt;
     for (const ClothSourceMesh& Mesh : Meshes) {
@@ -115,7 +137,7 @@ void MeasureHanging(const Strands& Hanging, Point& InOut) {
             );
             if (IsNew) {
                 Point& Added = Joined.Points.emplace_back(Point{.PositionM = PositionM, .Skin = Mesh.Skin[Vertex]});
-                MeasureHanging(Hanging, Added);
+                MeasureHanging(StrandOfJoint, Added);
             }
             Joined.Points[Place->second].Normal += ToVec3(Mesh.Vertices[Vertex].Normal);
             PointOfVertex.push_back(Place->second);
@@ -158,30 +180,21 @@ void MeasureHanging(const Strands& Hanging, Point& InOut) {
     return Parent;
 }
 
-// The bone that a piece hangs from when enough strands of that bone move it.
-[[nodiscard]] std::map<u32, i32> FindClothPieces(
-    const Surface& Joined,
-    const std::vector<u32>& PieceOfPoint,
-    const Strands& Hanging
-) {
-    std::map<std::pair<u32, i32>, std::vector<i32>> StrandsOnPiece;
+// The pieces that enough strands move.
+[[nodiscard]] std::set<u32> FindClothPieces(const Surface& Joined, const std::vector<u32>& PieceOfPoint) {
+    std::map<u32, std::set<i32>> StrandsOnPiece;
     for (usize At = 0; At < Joined.Points.size(); ++At) {
-        const i32 Strand = Joined.Points[At].MainStrand;
-        if (Strand >= 0) {
-            const i32 Bone = Hanging.BoneOfStrand[static_cast<usize>(Strand)];
-            std::vector<i32>& Seen = StrandsOnPiece[{PieceOfPoint[At], Bone}];
-            if (std::ranges::find(Seen, Strand) == Seen.end()) {
-                Seen.push_back(Strand);
-            }
+        if (Joined.Points[At].MainStrand >= 0) {
+            StrandsOnPiece[PieceOfPoint[At]].insert(Joined.Points[At].MainStrand);
         }
     }
-    std::map<u32, i32> BoneOfPiece;
-    for (const auto& [Where, Seen] : StrandsOnPiece) {
+    std::set<u32> Found;
+    for (const auto& [Piece, Seen] : StrandsOnPiece) {
         if (Seen.size() >= MinStrands) {
-            BoneOfPiece[Where.first] = Where.second;
+            Found.insert(Piece);
         }
     }
-    return BoneOfPiece;
+    return Found;
 }
 
 // Of two layers back to back, the one that faces the middle of the body only follows the other.
@@ -323,12 +336,12 @@ struct Binding {
 [[nodiscard]] asset::ClothAssetData BuildCloth(
     const Surface& Joined,
     const std::vector<u32>& PieceOfPoint,
-    const std::map<u32, i32>& BoneOfPiece,
+    const std::set<u32>& ClothPieces,
     const core::Vec3& MiddleM
 ) {
     std::vector<u32> HangingPoints;
     for (u32 At = 0; At < Joined.Points.size(); ++At) {
-        if (BoneOfPiece.contains(PieceOfPoint[At]) && Joined.Points[At].HangingShare > TouchedShare) {
+        if (ClothPieces.contains(PieceOfPoint[At]) && Joined.Points[At].HangingShare > TouchedShare) {
             HangingPoints.push_back(At);
         }
     }
@@ -345,7 +358,7 @@ struct Binding {
         const bool HasLining = std::ranges::any_of(Corners, [&](u32 At) {
             return IsLining[At];
         });
-        if (!BoneOfPiece.contains(PieceOfPoint[Corners[0]]) || !Hangs || HasLining) {
+        if (!ClothPieces.contains(PieceOfPoint[Corners[0]]) || !Hangs || HasLining) {
             continue;
         }
         for (const u32 At : Corners) {
@@ -376,20 +389,19 @@ asset::ClothAssetData CookCloth(
     const asset::HumanoidAvatarData& Avatar,
     std::span<const ClothSourceMesh> Meshes
 ) {
-    const Strands Hanging = ListStrands(Skeleton, Avatar);
-    if (Hanging.BoneOfStrand.size() < MinStrands) {
+    const std::vector<i32> StrandOfJoint = ListStrands(Skeleton, Avatar);
+    const i32 Hips = Avatar.FindJointIndex(asset::HumanoidBoneId::Hips);
+    if (Hips < 0 || std::ranges::max(StrandOfJoint) + 1 < static_cast<i32>(MinStrands)) {
         return {};
     }
-    const Surface Joined = JoinMeshes(Meshes, Hanging);
+    const Surface Joined = JoinMeshes(Meshes, StrandOfJoint);
     const std::vector<u32> PieceOfPoint = FindPieces(Joined);
-    const std::map<u32, i32> BoneOfPiece = FindClothPieces(Joined, PieceOfPoint, Hanging);
-    if (BoneOfPiece.empty()) {
+    const std::set<u32> ClothPieces = FindClothPieces(Joined, PieceOfPoint);
+    if (ClothPieces.empty()) {
         return {};
     }
-    std::vector<core::Mat4> BindMatrices;
-    asset::ComputeSkeletonBindModelMatrices(Skeleton, BindMatrices);
-    const auto Bone = static_cast<usize>(std::max(BoneOfPiece.begin()->second, 0));
-    asset::ClothAssetData Cloth = BuildCloth(Joined, PieceOfPoint, BoneOfPiece, core::Vec3{BindMatrices[Bone][3]});
+    const core::Mat4 HipsBind = glm::inverse(Skeleton.Joints[static_cast<usize>(Hips)].InverseBindMatrix);
+    asset::ClothAssetData Cloth = BuildCloth(Joined, PieceOfPoint, ClothPieces, core::Vec3{HipsBind[3]});
 
     const auto FirstJoint = static_cast<u32>(Skeleton.Joints.size());
     std::vector<std::optional<asset::SkinnedVertexBinary>> SkinOfPoint(Joined.Points.size());
@@ -398,7 +410,7 @@ asset::ClothAssetData CookCloth(
             continue;
         }
         const Binding Nearest = BindToNearest(Cloth, Joined.Points[At].PositionM, FirstJoint);
-        if (BoneOfPiece.contains(PieceOfPoint[At]) || Nearest.DistanceM < TrimDistanceM) {
+        if (ClothPieces.contains(PieceOfPoint[At]) || Nearest.DistanceM < TrimDistanceM) {
             SkinOfPoint[At] = Nearest.Skin;
         }
     }
