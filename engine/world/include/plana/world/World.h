@@ -57,8 +57,6 @@ public:
         : Owner(&InOwner) {}
 
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {});
-    // nullptr once the prefab is in the world, and for an entity that no queued spawn makes.
-    [[nodiscard]] const PrefabSpawnOptions* FindPendingSpawn(const EntityRef& Root) const noexcept;
     void Despawn(const CommandTarget& Target) {
         PendingDespawns.push_back(CheckTarget(Target));
     }

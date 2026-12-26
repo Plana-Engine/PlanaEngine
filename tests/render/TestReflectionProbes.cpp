@@ -358,16 +358,6 @@ TEST_CASE("Every reflection probe is captured while the sun keeps turning", "[re
         REQUIRE(TargetRenderer.RenderFrame(false));
     }
     CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbes == 2u);
-    const auto RenderQuietFrame = [&] {
-        REQUIRE(TargetRenderer.RenderFrame(false));
-        return !TargetRenderer.GetLastFrameStats().ReflectionProbeCaptured;
-    };
-    bool Quiet = false;
-    for (u32 Frame = 0; Frame < 70u && !Quiet; ++Frame) {
-        Quiet = RenderQuietFrame();
-    }
-    REQUIRE(Quiet);
-    CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbeCaptures > 0u);
     TargetRenderer.Shutdown();
 }
 

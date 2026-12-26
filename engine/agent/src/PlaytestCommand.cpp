@@ -428,6 +428,24 @@ private:
         if (core::Result<core::Json> Loaded = Call("scene_load", {{"path", Scene}}); !Loaded) {
             return core::Fail(std::move(Loaded).error());
         }
+        return ReloadScene.empty() ? core::Result<void>{} : ReturnToInitialGameState();
+    }
+
+    // A scene load keeps the game state the last run ended in.
+    [[nodiscard]] core::Result<void> ReturnToInitialGameState() {
+        const core::Result<core::Json> Game = Call("engine_state", {{"subsystem", "game"}});
+        if (!Game) {
+            return {};
+        }
+        const std::string Initial = Game->StringOr("initial_game_state");
+        const std::string Current = Game->StringOr("game_state");
+        if (Initial.empty() || Current.empty() || Current == Initial) {
+            return {};
+        }
+        const core::Json Request{{"type", "GameStateChangeRequest"}, {"fields", {{"next", Initial}}}};
+        if (core::Result<core::Json> Sent = Call("world_send_request", Request); !Sent) {
+            return core::Fail(std::move(Sent).error().WithContext("GameStateChangeRequest"));
+        }
         return {};
     }
 

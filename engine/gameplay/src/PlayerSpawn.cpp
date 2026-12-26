@@ -12,23 +12,12 @@ namespace plana::gameplay {
 
 namespace {
 
-// Of a player who joined in this tick, the character is still a queued spawn.
-[[nodiscard]] std::optional<core::WorldPosition64> FindCharacterPosition(
-    const PlayerStartWorld& World,
-    const PlayerComponent& Player
-) {
-    if (const auto* const Character = World.TryGet<world::TransformComponent>(Player.Controlled)) {
-        return Character->Position;
-    }
-    const world::PrefabSpawnOptions* const Spawn = World.GetCommands().FindPendingSpawn(Player.Controlled);
-    return Spawn != nullptr ? std::optional(Spawn->Position) : std::nullopt;
-}
-
 [[nodiscard]] bool IsStartTaken(PlayerStartWorld World, const world::TransformComponent& Start) {
     bool Taken = false;
     World.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
-        const std::optional<core::WorldPosition64> Character = FindCharacterPosition(World, Player);
-        Taken = Taken || (Character && Character->DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
+        const auto* const Character = World.TryGet<world::TransformComponent>(Player.Controlled);
+        Taken = Taken ||
+            (Character != nullptr && Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
     });
     return Taken;
 }

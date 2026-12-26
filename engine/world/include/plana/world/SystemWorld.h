@@ -53,9 +53,6 @@ public:
     EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
         return Target->SpawnPrefab(Prefab, std::move(Options));
     }
-    [[nodiscard]] const PrefabSpawnOptions* FindPendingSpawn(const EntityRef& Root) const noexcept {
-        return Target->FindPendingSpawn(Root);
-    }
     void Despawn(const CommandTarget& Entity) {
         Target->Despawn(Entity);
     }
@@ -238,7 +235,7 @@ public:
     template <typename ResourceType>
         requires(
             (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
-            CanRead<ResourceType> && !std::is_same_v<ResourceType, DebugDrawBuffer>
+            CanRead<ResourceType>
         )
     [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
     TryGetResource() const noexcept {

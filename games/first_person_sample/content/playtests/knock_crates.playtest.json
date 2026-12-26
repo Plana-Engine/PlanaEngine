@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "scene": "game://scenes/first_person_sample.scene.json",
   "title": "Crates: walk up to the stack and knock it with a ball",
   "goal": [
     {

@@ -333,7 +333,6 @@ struct UiClipRuntimeComponent {
 
     f64 StartSec = 0.0;
     bool Started = false;
-    bool Played = false;
     u32 PlayCount = 0;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};

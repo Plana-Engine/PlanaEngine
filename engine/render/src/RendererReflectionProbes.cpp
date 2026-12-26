@@ -285,11 +285,11 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
 
 void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     LastStats.ReflectionProbes = static_cast<u32>(Probes.CpuProbes.size());
-    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
     if (!Probes.Capture.Active) {
         return;
     }
     LastStats.ReflectionProbeCaptured = true;
+    LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
 
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
         const u32 FaceGlobalsBindless = Probes.FaceGlobals[Face].GetBindlessIndex(F.RingSlot);

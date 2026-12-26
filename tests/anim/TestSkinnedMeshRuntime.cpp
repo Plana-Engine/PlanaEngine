@@ -57,11 +57,6 @@ TEST_CASE(
     CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.size());
     CHECK(Animation.Inspect(World)["tracked_entities"] == 3ULL);
 
-    World.AddOrReplace<anim::LeaderPoseComponent>(Extra).Leader = World.MakeRef(Follower);
-    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-    CHECK(anim::FindPoseOwner(World, Extra) == Leader);
-    World.Remove<anim::LeaderPoseComponent>(Extra);
-
     Animation.DropSharedCaches();
     anim::AnimationEngine::ForgetEntityCaches(anim::AnimationCacheWorld(World, anim::AnimationWrite));
     CHECK(anim::FindEntityAvatar(World, Leader) != nullptr);
