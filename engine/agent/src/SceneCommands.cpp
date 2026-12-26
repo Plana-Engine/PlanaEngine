@@ -138,13 +138,8 @@ struct SceneReloadParams {
 };
 
 struct SceneClearParams {
-    std::string SceneName = "empty";
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>()
-                                                           .Field("SceneName", &SceneClearParams::SceneName)
-                                                           .Describe("Name of the new empty scene")
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneClearParams>().Build();
         return Descriptor;
     }
 };
@@ -395,15 +390,14 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
     };
 }
 
-core::Result<core::Json> HandleSceneClear(EditorCommandRegistry& Commands, const SceneClearParams& Params) {
+core::Result<core::Json> HandleSceneClear(EditorCommandRegistry& Commands, const SceneClearParams&) {
     if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
         return core::Fail(std::move(Kept).error());
     }
-    const std::string& NewName = Params.SceneName;
-    Commands.GetRuntime().ClearWorldScene(NewName);
+    Commands.GetRuntime().ClearWorldScene("empty");
     return core::Json{
         {"cleared", true},
-        {"scene_name", NewName},
+        {"scene_name", Commands.GetRuntime().GetWorld().GetSceneName()},
         {"alive_entities", Commands.GetRuntime().GetWorld().GetAliveEntityCount()},
     };
 }
@@ -414,8 +408,8 @@ std::vector<EditorCommand> ListSceneCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Control, &HandleSceneLoad>(
             "scene_load",
-            "Load a declarative .scene.json file via VFS and watch for hot-reload; it replaces the loaded one and "
-            "drops its unsaved edits. 'path' is a "
+            "Load a declarative .scene.json file via VFS and watch for hot-reload; it replaces the loaded one. "
+            "Unsaved edits are dropped, but an agent is refused while a person has some in the Editor. 'path' is a "
             "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
             "'game://scenes/<name>.scene.json'. A prefab ('game://prefabs/<name>.prefab.json') opens by itself "
             "on a preview stage (light, floor, camera) that is never saved: its parts are edited with the same "
@@ -465,8 +459,8 @@ std::vector<EditorCommand> ListSceneCommands(const world::World&) {
             "scene_reload",
             "Restart the loaded scene: read its .scene.json file from disk again and reset the "
             "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
-            "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
-            "when no scene file is loaded"
+            "are dropped, but an agent is refused while a person has some in the Editor; sim_stop goes back to "
+            "the start and keeps them. Live tuning_patch values stay. Fails when no scene file is loaded"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleSceneClear>(
             "scene_clear",

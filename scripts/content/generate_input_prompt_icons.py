@@ -15,6 +15,9 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from no_arguments import refuse_arguments  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_FOLDER = REPO_ROOT / "content" / "ui" / "input_prompts"
 FONT_PATH = REPO_ROOT / "content" / "fonts" / "pretendard" / "Pretendard-SemiBold.otf"
@@ -353,4 +356,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     sys.exit(main())

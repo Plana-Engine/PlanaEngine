@@ -801,7 +801,8 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
             )
         );
         CHECK(DottedCode == -32601);
-        CHECK(DottedError.find("'_'") != std::string::npos);
+        CHECK(DottedError.contains("known: sim_step, "));
+        CHECK_FALSE(DottedError.contains("scene_load"));
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
@@ -911,7 +912,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
             {"jsonrpc", "2.0"},
             {"id", 5},
             {"method", "world_query"},
-            {"params", {{"tag", Tag}, {"include_components", false}}},
+            {"params", {{"tag", Tag}, {"components", plana::core::Json::MakeArray()}}},
         });
         REQUIRE(ByTag["result"]["entities"].Size() == Expected);
         if (Expected == 1u) {
@@ -1103,7 +1104,8 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
     plana::agent::AgentIpcClient Client;
     Client.SetTokenDirectory(Tokens.Path.string());
     REQUIRE(Client.Connect(Server.GetBoundPort()));
-    const plana::core::Json World = RequireCall(Client, "world_query", {{"include_components", false}});
+    const plana::core::Json World =
+        RequireCall(Client, "world_query", {{"components", plana::core::Json::MakeArray()}});
     CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
     CHECK(Server.Inspect()["rejected_connections"] == 2);
 
@@ -1471,8 +1473,13 @@ TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agen
     CHECK(Invoke("entity_patch", {{"uuid", CrateUuid}, {"set_name", "Found"}}, Error));
     CHECK(Engine.GetWorld().FindEntityByName("Found").IsValid());
 
-    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "not-a-uuid"}}, Error));
-    CHECK(Error == "invalid 'uuid' format");
+    CHECK(Invoke("entity_inspect", {{"uuid", "Found"}}, Error));
+    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "Nobody"}}, Error));
+    CHECK(Error.contains("'Nobody' is neither a uuid nor the name of an entity"));
+    REQUIRE(Invoke("entity_spawn", {{"name", "Found"}}, Error));
+    CHECK_FALSE(Invoke("entity_despawn", {{"uuid", "Found"}}, Error));
+    CHECK(Error.contains("2 entities are named 'Found'"));
+    CHECK(Error.contains(CrateUuid));
     CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "018f3a10-0000-4000-8000-0000000000b9"}}, Error));
     CHECK(Error.find("no alive entity") != std::string::npos);
 
@@ -1753,10 +1760,10 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
              {"components", {{"Tag", {{"tag", "edited"}}}}}}
         );
         CHECK_FALSE(Fixture.Engine.GetSceneEdits().IsEmpty());
-        const plana::core::Json Cleared = Invoke("scene_clear", {{"scene_name", "blank"}});
+        const plana::core::Json Cleared = Invoke("scene_clear", plana::core::Json::MakeObject());
         CHECK(Cleared["cleared"] == true);
         CHECK(Cleared["alive_entities"] == 0u);
-        CHECK(Fixture.Engine.GetWorld().GetSceneName() == "blank");
+        CHECK(Fixture.Engine.GetWorld().GetSceneName() == "empty");
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
     }
 }

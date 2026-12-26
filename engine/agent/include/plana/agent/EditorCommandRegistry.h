@@ -96,6 +96,7 @@ struct EditorCommand {
     std::string_view Name;
     EditorCommandHandler Run = nullptr;
     std::string Description;
+    bool ForEditorOnly = false;
     core::Json InputSchema;
 };
 

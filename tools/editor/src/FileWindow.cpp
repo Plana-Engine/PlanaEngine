@@ -40,7 +40,6 @@ platform::ProcessLaunchRequest BuildFileWindowLaunch(
 ) {
     runtime::RuntimeConfig WindowConfig = Config;
     WindowConfig.AgentIpcPort = 0;
-    WindowConfig.InstanceName.clear();
     WindowConfig.Window.Maximized = false;
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = std::move(ExecutablePath),

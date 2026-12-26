@@ -357,7 +357,9 @@ struct RenderCaptureParams {
                 .Field("Path", &RenderCaptureParams::Path)
                 .Describe("PNG to write, e.g. 'capture/<name>.png'")
                 .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
+                .Describe("true puts the picture itself in the answer")
                 .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
+                .Describe("Left out: the mode shown now")
                 .Field("View", &RenderCaptureParams::View)
                 .Describe(
                     "Take this one capture from here without moving any camera (default: the active camera). Leaves "
@@ -382,7 +384,7 @@ struct RenderTurnaroundParams {
                 .Required()
                 .Describe("PNG to write, e.g. 'capture/<name>.png'")
                 .Field("Uuid", &RenderTurnaroundParams::Uuid)
-                .Describe("The entity to look at, with its children; empty is the open prefab")
+                .Describe("The entity to look at, with its children, by uuid or name; empty is the open prefab")
                 .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
                 .Describe("As in render_capture, e.g. WorldNormal or Roughness")
                 .Build();
@@ -452,6 +454,7 @@ struct CaptureRestoreParams {
                                                            .AtLeast(0.0)
                                                            .Describe(AtSecHelp)
                                                            .Field("LoadScene", &CaptureRestoreParams::LoadScene)
+                                                           .Describe("false keeps the scene that is already loaded")
                                                            .Build();
         return Descriptor;
     }
@@ -594,15 +597,7 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
         }
         return Root;
     }
-    const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
-    if (!Id.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected 8-4-4-4-12 hex)");
-    }
-    const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(*Id);
-    if (!Entity.IsValid()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", UuidText));
-    }
-    return Entity;
+    return ResolveTargetEntity(TargetRuntime.GetWorld(), UuidText);
 }
 
 core::Result<core::Json> HandleRenderCapture(EditorCommandRegistry& Commands, const RenderCaptureParams& Params) {

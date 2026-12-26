@@ -41,7 +41,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
             .Run =
                 [this] {
                     AskAboutUnsaved(agent::WorkLostBy::OpeningAnotherScene, [this] {
-                        if (!Editor.InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
+                        if (!Editor.InvokeAsPerson("scene_clear")) {
                             return;
                         }
                         PauseIfEditorStart();

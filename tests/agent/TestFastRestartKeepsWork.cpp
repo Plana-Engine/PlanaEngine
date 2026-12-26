@@ -37,7 +37,7 @@ TEST_CASE("A Fast Restart keeps the unsaved material looks", "[agent][unsaved_ed
 TEST_CASE("A Fast Restart keeps a new scene that has no file yet", "[agent][unsaved_edits]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("scene_clear", {{"scene_name", "new"}});
+    Game.Do("scene_clear");
     Game.Do("entity_spawn", {{"name", "Fence"}});
     const std::string File = (Game.GameRoot.Path / "fast_restart.json").string();
     const core::Result<void> Written = Game.GetEngine().WriteFastRestart(File);

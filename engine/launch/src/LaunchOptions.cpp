@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/ClosestName.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -130,6 +131,22 @@ using enum LaunchFlagGroup;
 
 constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
+        .Name = "--help",
+        .ValueName = "",
+        .Help = "Show this help (also -h)",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
+    },
+    LaunchFlag{
+        .Name = "-h",
+        .ValueName = "",
+        .Help = "",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = false,
+        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
+    },
+    LaunchFlag{
         .Name = "--window",
         .ValueName = "",
         .Help = "Open a window (default: headless, no window)",
@@ -215,7 +232,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--maximized",
         .ValueName = "",
-        .Help = "Open the window maximized",
+        .Help = "Open the window maximized. Needs --window or --editor",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
         .Apply = TurnOn<&LaunchOptions::Maximized>,
@@ -331,7 +348,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Name = "--frames",
         .ValueName = "<N>",
         .Help = "Run N frames and exit; 0 runs until the window closes\n"
-                "(default: 1 headless, 0 in a window or with --mcp, --rpc, --rpc-file)",
+                "(default: 1 headless, 0 in a window or with --agent-port, --mcp, --rpc, --rpc-file)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
@@ -401,24 +418,6 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
-        .Name = "--threads",
-        .ValueName = "<N>",
-        .Help = "Frame job worker threads (0 = the cores left after the main thread and asset loading)",
-        .Group = FramesAndDeterminism,
-        .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            return ReadNumber("--threads", Value, Options.WorkerThreads);
-        },
-    },
-    LaunchFlag{
-        .Name = "--instance",
-        .ValueName = "<NAME>",
-        .Help = "Instance name in logs and Inspect() (default plana-0)",
-        .Group = FramesAndDeterminism,
-        .DevelopmentOnly = false,
-        .Apply = SetText<&LaunchOptions::InstanceName>,
-    },
-    LaunchFlag{
         .Name = "--log-level",
         .ValueName = "<[CATEGORY=]LEVEL>",
         .Help = "Lowest log level kept: 'debug' for every category or 'Physics=debug'\n"
@@ -434,22 +433,6 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Group = ImageOutput,
         .DevelopmentOnly = true,
         .Apply = SetText<&LaunchOptions::CapturePath>,
-    },
-    LaunchFlag{
-        .Name = "--golden",
-        .ValueName = "<PNG>",
-        .Help = "Compare the last frame with a golden PNG; exit code 3 when it differs (renders)",
-        .Group = ImageOutput,
-        .DevelopmentOnly = true,
-        .Apply = SetText<&LaunchOptions::GoldenPath>,
-    },
-    LaunchFlag{
-        .Name = "--golden-diff",
-        .ValueName = "<PNG>",
-        .Help = "Save the --golden difference heatmap",
-        .Group = ImageOutput,
-        .DevelopmentOnly = true,
-        .Apply = SetText<&LaunchOptions::GoldenDiffPath>,
     },
     LaunchFlag{
         .Name = "--write-movie",
@@ -482,7 +465,8 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--agent-port",
         .ValueName = "<PORT>",
-        .Help = "Serve agent JSON-RPC on 127.0.0.1:<PORT> (0 = any free port)",
+        .Help = "Serve agent JSON-RPC on 127.0.0.1:<PORT> (0 = any free port); without a window and --frames it runs\n"
+                "until engine_quit, and the game moves only when sim_step asks",
         .Group = Agent,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
@@ -521,22 +505,6 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .DevelopmentOnly = true,
         .Apply = TurnOn<&LaunchOptions::RunMcpStdio>,
     },
-    LaunchFlag{
-        .Name = "--help",
-        .ValueName = "",
-        .Help = "Show this help (also -h)",
-        .Group = WindowAndRendering,
-        .DevelopmentOnly = false,
-        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
-    },
-    LaunchFlag{
-        .Name = "-h",
-        .ValueName = "",
-        .Help = "",
-        .Group = WindowAndRendering,
-        .DevelopmentOnly = false,
-        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
-    },
 });
 
 const LaunchFlag* FindFlag(std::string_view Name) {
@@ -564,6 +532,21 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
     std::unreachable();
 }
 
+std::string DescribeUnknownOption(std::string_view Name, LaunchBuild Build) {
+    std::vector<std::string_view> Known;
+    for (const LaunchFlag& Flag : LaunchFlagTable) {
+        if (!Flag.Help.empty() && (Build == LaunchBuild::Development || !Flag.DevelopmentOnly)) {
+            Known.push_back(Flag.Name);
+        }
+    }
+    const std::string_view Closest = core::FindClosestName(Name, Known);
+    return std::format(
+        "unknown option '{}'{} (--help lists every option)",
+        Name,
+        Closest.empty() ? std::string{} : std::format("; did you mean '{}'?", Closest)
+    );
+}
+
 core::Result<void> ResolveOptions(LaunchOptions& Options) {
     if (Options.CheckContent) {
         Options.Mode = runtime::RuntimeMode::Headless;
@@ -571,10 +554,16 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
         Options.SceneFilePath.clear();
         Options.UiScreenPath.clear();
     }
-    const bool WritesImages =
-        !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
+    const bool WritesImages = !Options.CapturePath.empty() || !Options.MovieDirectory.empty();
     if (WritesImages) {
         Options.Render = true;
+    }
+    const bool HasWindow = Options.Mode == runtime::RuntimeMode::Window;
+    if (!Options.UiScreenPath.empty() && !HasWindow && !Options.Render) {
+        return core::Fail(core::ErrorCode::Refused, "--ui-screen needs --window or --render to show the screen");
+    }
+    if (Options.Maximized && !HasWindow) {
+        return core::Fail(core::ErrorCode::Refused, "--maximized needs --window or --editor");
     }
     if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
         return core::Fail(
@@ -594,8 +583,8 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
         }
     }
     if (!Options.Frames.has_value() && Options.MovieDirectory.empty()) {
-        const bool RunsRequests =
-            Options.RunMcpStdio || !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
+        const bool RunsRequests = Options.RunMcpStdio || Options.AgentPort.has_value() ||
+            !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
         Options.Frames = (Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests) ? 1u : 0u;
     }
     if (Options.GetFrames() > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
@@ -616,7 +605,7 @@ core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, La
         const std::string_view Arg = Args[Index];
         const LaunchFlag* Flag = FindFlag(Arg);
         if (Flag == nullptr) {
-            return core::Fail(core::ErrorCode::NotFound, std::format("Unknown option '{}' (see --help)", Arg));
+            return core::Fail(core::ErrorCode::NotFound, DescribeUnknownOption(Arg, Build));
         }
         if (Flag->DevelopmentOnly && Build == LaunchBuild::Shipping) {
             return core::Fail(
@@ -753,7 +742,6 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     if (Options.TickRateHz > 0u) {
         Config.Project.FixedTickHz = Options.TickRateHz;
     }
-    Config.InstanceName = Options.InstanceName;
     Config.Mode = Options.Mode;
     // Without a picture the Editor is of no use to a person, so it does not start.
     Config.Graphics =
@@ -781,7 +769,6 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, const ru
     } else if (IsPlayedByPerson(Options)) {
         Config.RandomSeed = std::nullopt;
     }
-    Config.WorkerThreads = Options.WorkerThreads;
     Config.MaxFrames = Options.GetFrames() > 0 ? Options.GetFrames() + Options.WarmupFrames : 0u;
     Config.TimingWarmupFrames = Options.WarmupFrames;
     Config.DeterministicFrameDeltaSec = Options.FrameRateHz > 0u ? 1.0 / static_cast<f64>(Options.FrameRateHz) : 0.0;

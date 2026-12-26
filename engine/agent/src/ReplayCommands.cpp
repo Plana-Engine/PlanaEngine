@@ -96,9 +96,12 @@ struct ReplayPlayParams {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<ReplayPlayParams>()
                                                            .Field("Path", &ReplayPlayParams::Path)
                                                            .Required()
+                                                           .Describe("The .replay.json, .mp4 or .png file")
                                                            .Field("WatchLastSec", &ReplayPlayParams::WatchLastSec)
                                                            .AtLeast(0.0)
+                                                           .Describe("Left out: all of it; not with run_to_end")
                                                            .Field("RunToEnd", &ReplayPlayParams::RunToEnd)
+                                                           .Describe("true returns once the replay has ended")
                                                            .Build();
         return Descriptor;
     }
@@ -239,8 +242,8 @@ std::vector<EditorCommand> ListReplayCommands(const world::World&) {
             "replay_play",
             "Replay a .replay.json file or the play inside a recording (.mp4 or .png of render_record or the "
             "Editor's record button; sim_rewind with a time_sec of capture_read then shows any moment of it "
-            "with every entity's state): restore its start state (like scene_reload, unsaved scene "
-            "changes are dropped) and feed its recorded input tick by tick instead of live input. "
+            "with every entity's state): restore its start state (unsaved scene edits as in "
+            "scene_reload) and feed its recorded input tick by tick instead of live input. "
             "watch_last_sec: run everything before the last N seconds fast and play those at the play "
             "speed (default: play all). run_to_end: run the whole replay inside this call (no "
             "watching) and return the result. At the end the simulation pauses on the last recorded "

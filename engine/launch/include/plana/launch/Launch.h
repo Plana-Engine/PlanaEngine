@@ -59,13 +59,9 @@ struct LaunchOptions {
     u32 FrameRateHz = 0;
     u32 TickRateHz = 0;
     std::optional<u64> Seed;
-    u32 WorkerThreads = 0;
-    std::string InstanceName = "plana-0";
     std::vector<LogLevelOverride> LogLevels;
 
     std::string CapturePath;
-    std::string GoldenPath;
-    std::string GoldenDiffPath;
     std::string MovieDirectory;
     std::string ShaderCookDirectory;
     bool PrintInspectJson = false;

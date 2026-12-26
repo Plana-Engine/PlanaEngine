@@ -30,6 +30,12 @@ namespace plana::agent {
 
 namespace {
 
+// AI tools do not list it: render_turnaround shows them more.
+[[nodiscard]] EditorCommand ForEditorOnly(EditorCommand Command) {
+    Command.ForEditorOnly = true;
+    return Command;
+}
+
 struct LocalPointParams {
     core::WorldPosition64 Position{};
     std::optional<core::Quat> Rotation;
@@ -52,8 +58,10 @@ struct EntityLocalToWorldParams {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntityLocalToWorldParams>()
                                                            .Field("Uuid", &EntityLocalToWorldParams::Uuid)
                                                            .Required()
+                                                           .Describe("The anchor, by uuid or by a name only it has")
                                                            .Field("Points", &EntityLocalToWorldParams::Points)
                                                            .Required()
+                                                           .Describe("The points in the anchor's own space, meters")
                                                            .Build();
         return Descriptor;
     }
@@ -70,6 +78,7 @@ struct EntitySpawnParams {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<EntitySpawnParams>()
                 .Field("Name", &EntitySpawnParams::Name)
+                .Describe("The new entity's name")
                 .Field("Uuid", &EntitySpawnParams::Uuid)
                 .Describe("Empty picks a new random uuid")
                 .Field("Primitive", &EntitySpawnParams::Primitive)
@@ -79,7 +88,9 @@ struct EntitySpawnParams {
                     "(none on an entity with a parent); components changes their fields"
                 )
                 .Field("Components", &EntitySpawnParams::Components)
+                .Describe("The fields to set by component name; {} adds a component with its defaults")
                 .Field("LookAt", &EntitySpawnParams::LookAt)
+                .Describe("World position to face, in place of Transform.rotation")
                 .Build();
         return Descriptor;
     }
@@ -100,12 +111,15 @@ struct PrefabSpawnParams {
                 .Required()
                 .Describe("A prefab path such as game://prefabs/projectile_ball.prefab.json")
                 .Field("Name", &PrefabSpawnParams::Name)
+                .Describe("The root's name; empty keeps the prefab's")
                 .Field("Uuid", &PrefabSpawnParams::Uuid)
                 .Describe("The root's uuid; empty picks a new random one")
                 .Field("Parent", &PrefabSpawnParams::Parent)
                 .Describe("The parent entity, by name or uuid")
                 .Field("Position", &PrefabSpawnParams::Position)
+                .Describe("World position, or one relative to parent; left out keeps the prefab's")
                 .Field("LookAt", &PrefabSpawnParams::LookAt)
+                .Describe("World position the root faces; not with parent")
                 .Build();
         return Descriptor;
     }
@@ -120,9 +134,10 @@ struct PrefabCreateParams {
             core::TypeBuilder<PrefabCreateParams>()
                 .Field("Uuid", &PrefabCreateParams::Uuid)
                 .Required()
-                .Describe("The entity to save as a prefab, with its children")
+                .Describe("The entity to save as a prefab, with its children, by uuid or name")
                 .Field("Path", &PrefabCreateParams::Path)
                 .Required()
+                .Describe("The new prefab file")
                 .Build();
         return Descriptor;
     }
@@ -153,6 +168,7 @@ struct PrefabThumbnailParams {
         static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>()
                                                            .Field("Prefab", &PrefabThumbnailParams::Prefab)
                                                            .Required()
+                                                           .Describe("The prefab file")
                                                            .Field("Path", &PrefabThumbnailParams::Path)
                                                            .Required()
                                                            .Describe("Such as 'capture/thumbnails/<name>.png'")
@@ -170,8 +186,11 @@ struct EntityDuplicateParams {
             core::TypeBuilder<EntityDuplicateParams>()
                 .Field("Uuid", &EntityDuplicateParams::Uuid)
                 .Required()
+                .Describe("The entity, by uuid or by a name only it has")
                 .Field("WithUuids", &EntityDuplicateParams::WithUuids)
-                .Describe("More entities to copy together with it; their copies come back in root_uuids")
+                .Describe(
+                    "More entities to copy together with it, by uuid or name; their copies come back in root_uuids"
+                )
                 .Build();
         return Descriptor;
     }
@@ -190,7 +209,9 @@ struct EntityPatchParams {
             core::TypeBuilder<EntityPatchParams>()
                 .Field("Uuid", &EntityPatchParams::Uuid)
                 .Required()
+                .Describe("The entity, by uuid or by a name only it has")
                 .Field("SetName", &EntityPatchParams::SetName)
+                .Describe("The entity's new name")
                 .Field("Components", &EntityPatchParams::Components)
                 .Describe(
                     "Fields to change by component name; a component the entity "
@@ -199,6 +220,7 @@ struct EntityPatchParams {
                 .Field("RemoveComponents", &EntityPatchParams::RemoveComponents)
                 .Describe("Names of the components to take off the entity")
                 .Field("LookAt", &EntityPatchParams::LookAt)
+                .Describe("World position to face, in place of Transform.rotation")
                 .Field("KeepWorldTransform", &EntityPatchParams::KeepWorldTransform)
                 .Describe("When ChildOf is set or removed, writes the Transform that leaves the entity where it is")
                 .Build();
@@ -324,22 +346,16 @@ core::Result<core::Json> HandlePrefabThumbnail(EditorCommandRegistry& Commands, 
 
 core::Result<core::Json> HandlePrefabCreate(WorldEditor& Editor, const PrefabCreateParams& Params) {
     const world::World& WorldRef = Editor.GetWorld();
-    const core::Uuid RootUuid = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
-    if (!RootUuid.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "'uuid' must be the uuid of the entity to save as a prefab (with its children)"
-        );
+    const core::Result<world::EntityId> Root = ResolveTargetEntity(WorldRef, Params.Uuid);
+    if (!Root) {
+        return core::Fail(Root.error());
     }
+    const core::Uuid RootUuid = WorldRef.GetUuid(*Root);
     if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Params.Path); !Checked) {
         return core::Fail(std::move(Checked).error());
     }
-    const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
-    if (!WorldRef.IsAlive(Root)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", RootUuid.ToString()));
-    }
     const core::Result<world::EntityId> Instance =
-        Editor.SaveAsPrefab(Root, core::PrefabPath(core::PathText{Params.Path}));
+        Editor.SaveAsPrefab(*Root, core::PrefabPath(core::PathText{Params.Path}));
     if (!Instance) {
         return core::Fail(Instance.error());
     }
@@ -578,17 +594,19 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "written. Spawn it with prefab_spawn. For something with other parts and behavior, make a prefab of its "
             "own instead"
         ),
-        MakeCommand<EditorCommandKind::Control, &HandlePrefabThumbnail>(
-            "prefab_thumbnail",
-            "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
-            "active camera from the front, captures, then removes the instance and puts the camera "
-            "back. Meant for engine://editor/scenes/prefab_thumbnail.scene.json (a camera and a light only). "
-            "path is a logical VFS path such as 'capture/thumbnails/<name>.png'"
+        ForEditorOnly(
+            MakeCommand<EditorCommandKind::Control, &HandlePrefabThumbnail>(
+                "prefab_thumbnail",
+                "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
+                "active camera from the front, captures, then removes the instance and puts the camera "
+                "back. Meant for engine://editor/scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+                "path is a logical VFS path such as 'capture/thumbnails/<name>.png'"
+            )
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityPatch>(
             "entity_patch",
-            "Modify an existing entity by uuid (partial field patch; world_query finds the uuid by "
-            "name, its schemas [\"PointLight\"] a component's fields). Removing an entity is entity_despawn. Axes: "
+            "Modify an existing entity (partial field patch; world_query schemas [\"PointLight\"] shows a "
+            "component's fields). Removing an entity is entity_despawn. Axes: "
             "right-handed, +Y up, meters; "
             "every entity (cameras too) faces local -Z, "
             "right is local +X. look_at turns local -Z toward the point. In a list of numbers null keeps the number "
@@ -597,14 +615,14 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDuplicate>(
             "entity_duplicate",
-            "Copy an entity with its children by uuid, in the same place and under the same parent; links "
+            "Copy an entity with its children, in the same place and under the same parent; links "
             "between them point to the copies, and a copied prefab instance stays an instance. Entities that link to "
             "each other are copied in one call (with_uuids). Returns the "
             "copy's root, with every new uuid in entity_uuids"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandleEntityDespawn>(
             "entity_despawn",
-            "Despawn an entity by uuid, with its children (entities whose ChildOf chain leads to it); "
+            "Despawn an entity with its children (entities whose ChildOf chain leads to it); "
             "returns every removed uuid in despawned_uuids"
         ),
     };

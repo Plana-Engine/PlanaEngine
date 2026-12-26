@@ -241,12 +241,11 @@ TEST_CASE(
     OffscreenRenderer.Shutdown();
 
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
-    const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
     const std::string GameContentArg = plana::test::GetTestGameContentDirectory().string();
     const std::string_view AntiAliasingOff =
         R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}})";
-    const std::array<std::string_view, 16> CliArgs = {
+    const std::array<std::string_view, 14> CliArgs = {
         "--game-content-root",
         GameContentArg,
         "--scene",
@@ -257,8 +256,6 @@ TEST_CASE(
         "320",
         "--height",
         "240",
-        "--golden",
-        GoldenArg,
         "--capture",
         CaptureArg,
         "--rpc",
