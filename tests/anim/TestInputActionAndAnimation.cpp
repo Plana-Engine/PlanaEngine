@@ -650,6 +650,81 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 
+TEST_CASE("A leg passing through straight does not flip its thigh", "[anim][ik]") {
+    using namespace plana;
+    asset::SkeletonAssetData Leg;
+    for (i32 Joint = 0; Joint < 3; ++Joint) {
+        auto& Added = Leg.Joints.emplace_back();
+        Added.ParentIndex = Joint - 1;
+        Added.BindTranslation = core::Vec3{0.0f, Joint == 0 ? 1.0f : -0.45f, 0.0f};
+    }
+    core::Quat Previous{1.0f, 0.0f, 0.0f, 0.0f};
+    for (i32 Step = -20; Step <= 20; ++Step) {
+        // The animated knee goes from bent a little sideways, through straight, to the other side.
+        const f32 KneeRad = 0.005f * static_cast<f32>(Step);
+        std::vector<anim::JointLocalTransform> Pose(3);
+        for (usize Joint = 0; Joint < Pose.size(); ++Joint) {
+            Pose[Joint].Translation = Leg.Joints[Joint].BindTranslation;
+        }
+        Pose[0].Rotation = glm::angleAxis(-KneeRad * 0.5f, core::Axis::Forward);
+        Pose[1].Rotation = glm::angleAxis(KneeRad, core::Axis::Forward);
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        const anim::TwoBoneIkTarget Target{
+            .Enabled = true,
+            .RootJointIndex = 0,
+            .MidJointIndex = 1,
+            .EndJointIndex = 2,
+            .TargetModelPosition = core::Vec3{0.0f, 0.101f, 0.0f},
+            .PoleVectorModelDirection = core::Axis::Forward,
+            .Weight = 1.0f,
+        };
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
+        if (Step > -20) {
+            INFO("knee " << KneeRad << " rad");
+            CHECK(std::abs(glm::dot(Previous, Pose[0].Rotation)) > std::cos(glm::radians(10.0f)));
+        }
+        Previous = Pose[0].Rotation;
+    }
+}
+
+TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[anim][ik]") {
+    using namespace plana;
+    asset::SkeletonAssetData Leg;
+    for (i32 Joint = 0; Joint < 3; ++Joint) {
+        auto& Added = Leg.Joints.emplace_back();
+        Added.ParentIndex = Joint - 1;
+        Added.BindTranslation = core::Vec3{0.0f, Joint == 0 ? 1.0f : -0.45f, 0.0f};
+    }
+    const core::Quat TurnedOut = glm::angleAxis(glm::radians(-40.0f), core::Axis::Up);
+    for (const f32 KneeRad : {0.0f, 0.05f, 0.6f}) {
+        std::vector<anim::JointLocalTransform> Pose(3);
+        for (usize Joint = 0; Joint < Pose.size(); ++Joint) {
+            Pose[Joint].Translation = Leg.Joints[Joint].BindTranslation;
+        }
+        Pose[0].Rotation = TurnedOut * glm::angleAxis(KneeRad * 0.5f, core::Axis::Right);
+        Pose[1].Rotation = glm::angleAxis(-KneeRad, core::Axis::Right);
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        const anim::TwoBoneIkTarget Target{
+            .Enabled = true,
+            .RootJointIndex = 0,
+            .MidJointIndex = 1,
+            .EndJointIndex = 2,
+            .TargetModelPosition = core::Vec3{0.0f, 0.25f, 0.0f},
+            .KeepsPosedBend = true,
+        };
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        INFO("knee " << KneeRad << " rad");
+        CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
+        const core::Vec3 Knee{Model[1][3].x, 0.0f, Model[1][3].z};
+        CHECK(glm::dot(glm::normalize(Knee), TurnedOut * core::Axis::Forward) > 0.999f);
+    }
+}
+
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
 TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
     std::vector<std::string> Messages;

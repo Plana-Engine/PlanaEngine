@@ -113,7 +113,6 @@ struct FootPlacementComponent {
     f32 MaxPelvisDropM = 0.38f;
     f32 MaxPelvisRaiseM = 0.25f;
     f32 PelvisInterpPerSec = 14.0f;
-    core::Degrees KneeSwivelAngleDeg{4.0f};
     f32 MaxSpeedMps = 7.5f;
     f32 BlendOutPerSec = 10.0f;
 
@@ -152,6 +151,7 @@ struct LocomotionInputRuntimeComponent {
     f32 LocomotionSpeedMps = 0.0f;
     core::Vec2 LocalMoveVelocityXzMps{0.0f, 0.0f};
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
+    f32 AskedSpeedMps = 0.0f;
     core::GroundMoveLimits LocalMoveLimits{};
     // How far moving ground, a lift or a platform, has carried the entity so far.
     core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
