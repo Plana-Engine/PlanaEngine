@@ -65,17 +65,27 @@ struct MaterialSource {
     bool Instance = false;
 };
 
-[[nodiscard]] std::optional<MaterialSource> FindMaterialSource(runtime::Runtime& TargetRuntime, std::string_view Path) {
+[[nodiscard]] core::Result<MaterialSource> FindMaterialSource(
+    runtime::Runtime& TargetRuntime,
+    std::string_view Path,
+    std::string_view SourceName
+) {
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    if (Path.ends_with(".material.json")) {
-        return Vfs.Exists(Path) ? std::optional(MaterialSource{.File = std::string(Path), .Instance = true})
-                                : std::nullopt;
+    const bool Instance = Path.ends_with(".material.json");
+    const std::string_view File = Instance ? Path : Path.substr(0, std::min(Path.rfind('/'), Path.size()));
+    if (!Vfs.Exists(File) || (!Instance && TargetRuntime.GetAssetManager().FindCookedModel(File) == nullptr)) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("the file material '{}' is cooked from is not in the content folders", Path)
+        );
     }
-    const std::string_view Model = Path.substr(0, std::min(Path.rfind('/'), Path.size()));
-    if (TargetRuntime.GetAssetManager().FindCookedModel(Model) == nullptr || !Vfs.Exists(Model)) {
-        return std::nullopt;
+    if (!Instance && SourceName.empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("material '{}' has no glTF name for a .cook.json rule to match", Path)
+        );
     }
-    return MaterialSource{.File = std::string(Model)};
+    return MaterialSource{.File = std::string(File), .Instance = Instance};
 }
 
 // The rule to write this material's values into: its last `name` rule. None when a `match` rule comes after it, which
@@ -120,6 +130,15 @@ struct MaterialSource {
 
 }  // namespace
 
+core::Result<void> CheckMaterialCanBeSaved(
+    runtime::Runtime& TargetRuntime,
+    std::string_view MaterialPath,
+    std::string_view SourceName
+) {
+    const core::Result<MaterialSource> Source = FindMaterialSource(TargetRuntime, MaterialPath, SourceName);
+    return Source ? core::Result<void>() : core::Fail(Source.error());
+}
+
 core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
     if (!Current || !Current->contains(MaterialPath)) {
@@ -133,18 +152,9 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     if (!runtime::LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("material '{}' not found", MaterialPath));
     }
-    const std::optional<MaterialSource> Source = FindMaterialSource(TargetRuntime, MaterialPath);
-    if (!Source.has_value()) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format("the file material '{}' is cooked from is not in the content folders", MaterialPath)
-        );
-    }
-    if (!Source->Instance && SourceName.empty()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            std::format("material '{}' has no glTF name for a .cook.json rule to match", MaterialPath)
-        );
+    const core::Result<MaterialSource> Source = FindMaterialSource(TargetRuntime, MaterialPath, SourceName);
+    if (!Source) {
+        return core::Fail(Source.error());
     }
     const core::Json Values = asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
     // The rest of the rule may have changed in the file since it was cooked or saved here.

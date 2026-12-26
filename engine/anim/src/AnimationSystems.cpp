@@ -89,6 +89,8 @@ void Prepare(PrepareSystemWorld& World) {
             .WeatherWindMps = Weather.IsValid() ? World.Get<weather::WeatherRuntimeComponent>(Weather).WindVelocityMps
                                                 : core::Vec3{0.0f},
             .WaitForAssets = Time.Deterministic,
+            .TimeHasMoved = Time.HasTimeMoved(),
+            .HeldByTools = Time.IsPausedByTools() && !Time.PreviewsSequence,
         }
     );
 }

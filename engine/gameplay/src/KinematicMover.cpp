@@ -34,6 +34,8 @@ const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
             .MarkSavedInGame()
             .Field("RestPosition", &KinematicMoverRuntimeComponent::RestPosition)
             .Field("RestRotation", &KinematicMoverRuntimeComponent::RestRotation)
+            .Field("LeftPosition", &KinematicMoverRuntimeComponent::LeftPosition)
+            .Field("LeftRotation", &KinematicMoverRuntimeComponent::LeftRotation)
             .Field("FromPosition", &KinematicMoverRuntimeComponent::FromPosition)
             .Field("FromRotation", &KinematicMoverRuntimeComponent::FromRotation)
             .Field("ToPosition", &KinematicMoverRuntimeComponent::ToPosition)
@@ -95,6 +97,26 @@ void StartMove(
     Mover.Moving = true;
 }
 
+// Moves the rest pose, and a move under way, as far as the entity was moved by anyone else.
+void FollowPlacing(KinematicMoverRuntimeComponent& Mover, const world::TransformComponent& Transform) {
+    if (!Mover.HasRest) {
+        Mover.RestPosition = Transform.Position;
+        Mover.RestRotation = Transform.Rotation;
+        Mover.HasRest = true;
+    } else if (Transform.Position != Mover.LeftPosition || Transform.Rotation != Mover.LeftRotation) {
+        const core::DVec3 MovedM = Transform.Position.OffsetFrom(Mover.LeftPosition);
+        const core::Quat Turned = Transform.Rotation * glm::inverse(Mover.LeftRotation);
+        for (core::WorldPosition64* Position : {&Mover.RestPosition, &Mover.FromPosition, &Mover.ToPosition}) {
+            *Position = Position->Translated(MovedM);
+        }
+        for (core::Quat* Rotation : {&Mover.RestRotation, &Mover.FromRotation, &Mover.ToRotation}) {
+            *Rotation = core::SafeNormalizeQuat(Turned * *Rotation);
+        }
+    }
+    Mover.LeftPosition = Transform.Position;
+    Mover.LeftRotation = Transform.Rotation;
+}
+
 void StepKinematicMovers(KinematicMoverWorld& World) {
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
 
@@ -113,11 +135,7 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
             world::TransformComponent Transform,
             const KinematicMoverComponent& Authored,
             KinematicMoverRuntimeComponent& Mover) {
-            if (!Mover.HasRest) {
-                Mover.RestPosition = Transform.Position;
-                Mover.RestRotation = Transform.Rotation;
-                Mover.HasRest = true;
-            }
+            FollowPlacing(Mover, Transform);
             for (const auto& [Target, Move] : Moves) {
                 if (Target == Entity) {
                     StartMove(Mover, Transform, Move);
@@ -138,6 +156,8 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
             );
             Transform.Rotation = core::SlerpShortest(Mover.FromRotation, Mover.ToRotation, Mover.MoveProgressFraction);
             World.Set(Entity, Transform);
+            Mover.LeftPosition = Transform.Position;
+            Mover.LeftRotation = Transform.Rotation;
             if (Mover.MoveProgressFraction >= 1.0f) {
                 Mover.Moving = false;
                 World.WriteMessage(MoverReachedMessage{.Mover = World.MakeRef(Entity)});

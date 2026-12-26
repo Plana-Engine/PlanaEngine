@@ -515,6 +515,28 @@ std::string VirtualFileSystem::MountedLooseFilePath(std::string_view LogicalPath
     return Impl->LooseFilePath(LogicalPath, false);
 }
 
+std::optional<std::string> VirtualFileSystem::FindContentPath(std::string_view FilePath) const {
+    const std::filesystem::path Asked = Utf8ToPath(FilePath);
+    if (!Asked.is_absolute()) {
+        return std::nullopt;
+    }
+    // One folder can have several names: a link, a short 8.3 name or other letter case on Windows. Mounts keep the
+    // real one.
+    std::error_code Error;
+    const std::filesystem::path File = std::filesystem::weakly_canonical(Asked, Error);
+    std::shared_lock Lock(Impl->MountMutex);
+    for (const MountEntry& Mount : Impl->Mounts) {
+        if (Mount.Pak != nullptr || Mount.CookedOnly) {
+            continue;
+        }
+        const std::filesystem::path Inside = File.lexically_relative(Mount.PhysicalRoot);
+        if (!Inside.empty() && *Inside.begin() != "..") {
+            return std::format("{}://{}", Mount.Alias, PathToUtf8(Inside));
+        }
+    }
+    return std::nullopt;
+}
+
 std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysicalPath) const {
     return Impl->PathForWriting(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
 }

@@ -601,8 +601,8 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(2) == 2u);
     CheckView(editor::EditorPlayState::Playing);
 
-    // Pause (F8) keeps the game view and its crosshair.
-    test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8);
+    // The playing game has the input, so Shift+F8 pauses; the game view keeps its crosshair.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::F8, {platform::KeyCode::LeftShift});
     REQUIRE(Engine.StepFrames(2) == 2u);
     CheckView(editor::EditorPlayState::Paused);
 

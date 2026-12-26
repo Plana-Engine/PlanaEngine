@@ -101,6 +101,19 @@ struct LocaleTestWorld {
 
 }  // namespace
 
+TEST_CASE("A string table changed on disk shows once its language is read again", "[ui][text][locale]") {
+    LocaleTestWorld Test;
+    REQUIRE(Test.Ui.SetLanguage("en"));
+    const world::EntityId Title = Test.SpawnText("game.title");
+    Test.Update();
+    REQUIRE(Test.Shown(Title).String == "Song of the Forest");
+
+    Test.Files->insert_or_assign("game://localization/en.json", R"({"game.title": "Forest Song"})");
+    REQUIRE(Test.Ui.ReloadLanguage());
+    Test.Update();
+    CHECK(Test.Shown(Title).String == "Forest Song");
+}
+
 TEST_CASE("Switching the UI language resolves and shapes every text again", "[ui][text][locale]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     LocaleTestWorld Test;

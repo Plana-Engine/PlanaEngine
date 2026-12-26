@@ -128,6 +128,19 @@ struct PrefabCreateParams {
     }
 };
 
+struct PrefabUnpackParams {
+    std::string Uuid;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabUnpackParams>()
+                                                           .Field("Uuid", &PrefabUnpackParams::Uuid)
+                                                           .Required()
+                                                           .Describe("The top entity of the instance")
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 struct PrefabCreateVariantParams {
     std::string Base;
     std::string Path;
@@ -380,6 +393,18 @@ core::Result<core::Json> HandlePrefabCreate(WorldEditor& Editor, const PrefabCre
     };
 }
 
+core::Result<core::Json> HandlePrefabUnpack(WorldEditor& Editor, const PrefabUnpackParams& Params) {
+    const world::World& WorldRef = Editor.GetWorld();
+    const world::EntityId Root = WorldRef.FindEntityByUuid(core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{}));
+    if (!WorldRef.IsAlive(Root)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid '{}'", Params.Uuid));
+    }
+    if (core::Result<void> Unpacked = Editor.UnpackPrefab(Root); !Unpacked) {
+        return core::Fail(std::move(Unpacked).error());
+    }
+    return core::Json{{"uuid", Params.Uuid}, {"unpacked", true}};
+}
+
 core::Result<core::Json> HandlePrefabCreateVariant(WorldEditor& Editor, const PrefabCreateVariantParams& Params) {
     for (const std::string& Path : {Params.Base, Params.Path}) {
         if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path); !Checked) {
@@ -608,6 +633,11 @@ std::vector<EditorCommand> ListEntityCommands(const world::World& SourceWorld) {
             "instance, or links to entities outside the selection, are refused. Writes the file right away; the "
             "scene records the instance "
             "root for scene_save"
+        ),
+        MakeCommand<EditorCommandKind::Edit, &HandlePrefabUnpack>(
+            "prefab_unpack",
+            "Turn a prefab instance into plain entities of the scene: they keep their values and uuids, and later "
+            "changes of the prefab no longer reach them"
         ),
         MakeCommand<EditorCommandKind::Edit, &HandlePrefabCreateVariant>(
             "prefab_create_variant",

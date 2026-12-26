@@ -157,6 +157,13 @@ TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[a
     CHECK(
         StripAiChatContextLines("[Plana Editor instructions] Be brief.\n\n[Plana Editor] game=a\n\nhello") == "hello"
     );
+    CHECK(
+        StripAiChatContextLines(
+            "[Plana Editor instructions] Be brief.\nNo tables.\n[Plana Editor instructions end]\n\n[Plana Editor] "
+            "game=a\n\nhello"
+        ) == "hello"
+    );
+    CHECK(StripAiChatContextLines("[Plana Editor] game=a\n\n[Plana Editor notice] built\nin 3 s").empty());
     CHECK(StripAiChatContextLines("plain text") == "plain text");
     CHECK(StripAiChatContextLines("[Plana Editor] only a header").empty());
 }
@@ -304,7 +311,8 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(Replies.size() == 1u);
     CHECK(
         Replies[0].Text ==
-        "Echo: [Plana Editor instructions] Be brief.\n\n[Plana Editor] scene=engine://scenes/a.scene.json\n\n"
+        "Echo: [Plana Editor instructions] Be brief.\n[Plana Editor instructions end]\n\n[Plana Editor] "
+        "scene=engine://scenes/a.scene.json\n\n"
         "블럭을 쌓아 줘"
     );
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
@@ -655,7 +663,10 @@ TEST_CASE("What waited for an agent that did not start reaches it once it runs",
     REQUIRE_FALSE(Session.Start(Missing));
     Session.SendEngineNotice("build result");
     Session.QueuePersonMessages({"sent during the build"});
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::Status).back().Text == "Engine: build result");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).empty());
+    REQUIRE(Session.GetWaitingMessages().size() == 2u);
+    CHECK(Session.GetWaitingMessages()[0].Text == "build result");
+    CHECK_FALSE(Session.GetWaitingMessages()[0].FromPerson);
 
     REQUIRE(Session.Start(MakeFakeConfig()));
     REQUIRE(PollUntil(Session, [&] {
@@ -665,6 +676,64 @@ TEST_CASE("What waited for an agent that did not start reaches it once it runs",
     REQUIRE(Replies.size() == 2u);
     CHECK(Replies[0].Text.ends_with("build result"));
     CHECK(Replies[1].Text.ends_with("sent during the build"));
+    CHECK(std::ranges::contains(Session.GetEntries(), "Engine: build result", &AiChatEntry::Text));
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).size() == 1u);
+}
+
+TEST_CASE("A message sent during a reply joins the conversation after that reply", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    CHECK(Session.IsOpening());
+    Session.Send("wait for me");
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsAnswering();
+    }));
+    CHECK_FALSE(Session.IsOpening());
+    const plana::u64 Revision = Session.GetEntriesRevision();
+    Session.Send("then this");
+    CHECK(Session.GetEntriesRevision() != Revision);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).size() == 1u);
+
+    constexpr std::string_view Plan =
+        R"({"method":"session/update","params":{"update":{"sessionUpdate":"plan","entries":[)"
+        R"({"content":"Look","status":"completed"},{"content":"Build","status":"in_progress"}]}}})";
+    Session.ApplyOutputLine(Plan);
+    CHECK(Session.GetCurrentStep() == "Build");
+
+    Session.Interrupt();
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(Session.GetCurrentStep().empty());
+    const std::vector<AiChatEntry>& Entries = Session.GetEntries();
+    const auto Stopped = std::ranges::find(Entries, "Stopped", &AiChatEntry::Text);
+    const auto Second = std::ranges::find(Entries, "then this", &AiChatEntry::Text);
+    REQUIRE(Second != Entries.end());
+    CHECK(Stopped < Second);
+}
+
+TEST_CASE("The agent's own commands go out as typed", "[agent][ai_chat]") {
+    using plana::agent::IsAiChatCommand;
+    CHECK(IsAiChatCommand("/compact"));
+    CHECK(IsAiChatCommand("/compact keep the plan"));
+    CHECK_FALSE(IsAiChatCommand("/ or not"));
+    CHECK_FALSE(IsAiChatCommand("/home/me/rock.png"));
+    CHECK_FALSE(IsAiChatCommand("compact"));
+
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    Config.Instructions = "Be brief.\nNo tables.";
+    REQUIRE(Session.Start(Config));
+    Session.Send("/compact", "[Plana Editor] game=a");
+    Session.Send("hello", "[Plana Editor] game=a");
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 2u);
+    CHECK(Replies[0].Text.ends_with("/compact"));
+    CHECK_FALSE(Replies[0].Text.contains("[Plana Editor"));
+    CHECK(Replies[1].Text.contains("No tables."));
 }
 
 TEST_CASE("A permission question shows all that the tool would do", "[agent][ai_chat]") {

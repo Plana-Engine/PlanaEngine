@@ -84,6 +84,8 @@ public:
     // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Discard(std::span<const core::Uuid> Picked);
     [[nodiscard]] core::Result<world::EntityId> SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path);
+    // The instance's entities stay as they are, as the scene's own; the prefab no longer changes them.
+    [[nodiscard]] core::Result<void> UnpackPrefab(world::EntityId Root);
     [[nodiscard]] core::Result<void> CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path);
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
@@ -111,6 +113,7 @@ private:
     );
     [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckNotHeld(std::string_view Edited, std::string_view ShownName) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;

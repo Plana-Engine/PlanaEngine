@@ -285,6 +285,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.jpeg"
         "${CONTENT_DIR}/*.tga"
         "${CONTENT_DIR}/*.hdr"
+        "${CONTENT_DIR}/*.ies"
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"

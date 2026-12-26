@@ -36,16 +36,6 @@ bool IsLanguageCode(std::string_view Code) {
     });
 }
 
-std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
-    if (Purpose == UiPurpose::Editor) {
-        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
-    }
-    return {
-        std::format("engine://localization/engine_{}.json", Language),
-        std::format("game://localization/{}.json", Language)
-    };
-}
-
 core::Result<UiStrings> LoadLanguageStrings(
     const UiFileReader& ReadFile,
     UiPurpose Purpose,
@@ -556,6 +546,21 @@ UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
         }
     }
     return UiStartLanguage{.Language = std::string(Options.DefaultLanguage), .Source = UiLanguageSource::Default};
+}
+
+std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
+    if (Purpose == UiPurpose::Editor) {
+        return {std::format("{}{}.json", EditorStringTableFolder, Language)};
+    }
+    return {
+        std::format("engine://localization/engine_{}.json", Language),
+        std::format("game://localization/{}.json", Language)
+    };
+}
+
+core::Result<void> UiWorld::ReloadLanguage() {
+    const auto* const Locale = Self->Entities.TryGetResource<UiLocale>();
+    return SetLanguage(Locale != nullptr ? std::string(Locale->Language) : std::string());
 }
 
 core::Result<void> UiWorld::SetLanguage(std::string_view Language) {

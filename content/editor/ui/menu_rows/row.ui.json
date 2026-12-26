@@ -1,6 +1,6 @@
 {
   "schema_version": 5,
-  "screen": "editor_show_row",
+  "screen": "editor_menu_row",
   "entities": [
     {
       "name": "item",
@@ -61,7 +61,7 @@
           "style": "row"
         },
         "UiAction": {
-          "name": "editor.show"
+          "name": "editor.menu_row"
         },
         "UiBind": {
           "bindings": [

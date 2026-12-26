@@ -57,6 +57,7 @@ private:
     // Lines after this log sequence are shown, and the last sequence shown.
     u64 ClearedAfter = 0;
     std::optional<u64> ShownSequence;
+    std::optional<u64> FirstShown;
     u64 SeenSequence = 0;
     std::string Search;
     std::vector<std::string> ShownMessages;

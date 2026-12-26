@@ -1086,6 +1086,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .SliderRange(0.0, 10.0)
             .Field("Fog.LocalLightScatterScale", &Self::Fog, &render::RenderVolumetricSettings::LocalLightScatterScale)
             .Range(0.0, 100.0)
+            .SliderRange(0.0, 10.0)
             .Advanced()
             .Field("Fog.AmbientRadianceNits", &Self::Fog, &render::RenderVolumetricSettings::AmbientRadianceNits)
             .Advanced()

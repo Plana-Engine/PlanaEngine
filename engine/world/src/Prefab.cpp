@@ -332,6 +332,21 @@ core::Uuid MakePrefabInstanceUuid(
     );
 }
 
+core::Json MakePrefabInstanceComponents(
+    const World& ComponentSource,
+    const PrefabTemplate& Template,
+    const PrefabEntity& Entity,
+    const core::Uuid& InstanceRootUuid
+) {
+    core::Json Components = Entity.Components;
+    ForEachEntityLink(ComponentSource, Components, [&](std::string_view, std::string_view, core::Json& Slot) {
+        if (const std::optional<core::Uuid> Linked = ParseSetLink(Slot)) {
+            Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, *Linked).ToString();
+        }
+    });
+    return Components;
+}
+
 std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
@@ -340,17 +355,11 @@ std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     std::vector<PrefabInstanceEntity> Instance;
     Instance.reserve(Template.Entities.size());
     for (const PrefabEntity& Entity : Template.Entities) {
-        core::Json Components = Entity.Components;
-        ForEachEntityLink(ComponentSource, Components, [&](std::string_view, std::string_view, core::Json& Slot) {
-            if (const std::optional<core::Uuid> Linked = ParseSetLink(Slot)) {
-                Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, *Linked).ToString();
-            }
-        });
         Instance.push_back(
             PrefabInstanceEntity{
                 .Id = MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid),
                 .Name = Entity.Name,
-                .Components = std::move(Components),
+                .Components = MakePrefabInstanceComponents(ComponentSource, Template, Entity, InstanceRootUuid),
             }
         );
     }
@@ -681,7 +690,7 @@ std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId 
 
 std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
     std::vector<core::PrefabPath> Paths;
-    for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
+    for (const std::string_view Folder : {"engine://prefabs", "engine://local/prefabs", "game://prefabs"}) {
         for (std::string& Path : Vfs.ListFiles(Folder, core::PrefabFileSuffix, true)) {
             Paths.emplace_back(core::PathText{Path});
         }

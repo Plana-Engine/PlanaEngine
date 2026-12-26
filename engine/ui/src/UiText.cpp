@@ -576,6 +576,7 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
         const u32 End = Paragraph + 1 < Text.ParagraphStarts.size() ? Text.ParagraphStarts[Paragraph + 1]
                                                                     : static_cast<u32>(Text.Glyphs.size());
         BreakParagraph(Text.Glyphs, Text.ParagraphStarts[Paragraph], End, MaxWidthEm, Mode, Lines);
+        Lines.back().EndsParagraph = true;
     }
     return Lines;
 }
@@ -598,6 +599,10 @@ const std::string* FindKeyString(
     const UiLocale& Locale,
     UiTextService& Service
 ) {
+    if (Key.IsEmpty()) {
+        static const std::string Nothing;
+        return &Nothing;
+    }
     if (const auto Found = Table.Strings.find(Key); Found != Table.Strings.end()) {
         return &Found->second;
     }
@@ -759,7 +764,7 @@ bool PlaceGlyphs(
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
     bool AllFit = true;
     f32 WidestPixels = 0.0f;
-    f32 PenX = 0.0f;
+    usize LineEndByte = 0;
     Out.Glyphs.clear();
     Out.CaretStops.clear();
     for (u32 LineIndex = 0; LineIndex < Lines.size(); ++LineIndex) {
@@ -767,7 +772,7 @@ bool PlaceGlyphs(
         const f32 LineWidth = Line.WidthEm * Em;
         const f32 Baseline = FirstBaseline + static_cast<f32>(LineIndex) * LineHeight;
         WidestPixels = std::max(WidestPixels, LineWidth);
-        PenX = LineStartX(Placed.Justify, Placed.WidthPixels, LineWidth);
+        f32 PenX = LineStartX(Placed.Justify, Placed.WidthPixels, LineWidth);
         for (u32 Index = Line.First; Index < Line.End; ++Index) {
             const UiShapedGlyph& Glyph = Item.Shaped.Glyphs[Index];
             if (Glyph.ClusterStart) {
@@ -794,15 +799,13 @@ bool PlaceGlyphs(
             }
             PenX += Glyph.AdvanceEm * Em;
         }
-    }
-    if (!Lines.empty()) {
-        Out.CaretStops.push_back(
-            UiCaretStop{
-                .Byte = static_cast<u32>(Item.String.size()),
-                .XPixels = PenX,
-                .Line = static_cast<u32>(Lines.size() - 1),
-            }
-        );
+        if (Line.EndsParagraph) {
+            LineEndByte = std::min(Item.String.find('\n', LineEndByte), Item.String.size());
+            Out.CaretStops.push_back(
+                UiCaretStop{.Byte = static_cast<u32>(LineEndByte), .XPixels = PenX, .Line = LineIndex}
+            );
+            ++LineEndByte;
+        }
     }
     Out.SizePixels = core::Vec2{WidestPixels, static_cast<f32>(Lines.size()) * LineHeight};
     Out.LineCount = static_cast<u32>(Lines.size());
