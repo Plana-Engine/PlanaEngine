@@ -1,15 +1,63 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
+#include "plana/agent/AgentIpcClient.h"
+#include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/runtime/Runtime.h"
+
+namespace {
+
+[[nodiscard]] plana::u16 FindFreeAgentPort() {
+    const plana::test::ScopedTemporaryDirectory Tokens("plana_cli_free_port");
+    plana::runtime::Runtime Engine;
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentIpcServer Server(Commands, "test");
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = Tokens.Path.string()}));
+    return Server.GetBoundPort();
+}
+
+// Runs plana with an agent port, gives a client time to see frames go by, and asks it to quit.
+[[nodiscard]] plana::u64 CountFramesUntilQuit(std::vector<std::string> Args) {
+    using namespace std::chrono_literals;
+    const plana::u16 Port = FindFreeAgentPort();
+    Args.insert(Args.end(), {"--agent-port", std::to_string(Port)});
+    plana::i32 ExitCode = -1;
+    plana::u64 Frames = 0;
+    {
+        const std::jthread Plana([&Args, &ExitCode] {
+            const std::vector<std::string_view> Views(Args.begin(), Args.end());
+            ExitCode = plana::cli::RunCli(Views);
+        });
+        plana::agent::AgentIpcClient Client;
+        const auto Deadline = std::chrono::steady_clock::now() + 30s;
+        while (!Client.Connect(Port) && std::chrono::steady_clock::now() < Deadline) {
+            std::this_thread::sleep_for(20ms);
+        }
+        REQUIRE(Client.IsConnected());
+        std::this_thread::sleep_for(200ms);
+        const auto Perf = Client.Call("perf_inspect", plana::core::Json::MakeObject());
+        CHECK(Client.Call("engine_quit", plana::core::Json::MakeObject()));
+        REQUIRE(Perf);
+        Frames = (*Perf)["result"]["frames_executed"].AsU64().value_or(0);
+    }
+    CHECK(ExitCode == 0);
+    return Frames;
+}
+
+}  // namespace
 
 TEST_CASE("The plana entry point prints help and exits with code 0", "[cli]") {
     std::array<char, 6> Program = {'p', 'l', 'a', 'n', 'a', '\0'};
@@ -60,8 +108,8 @@ TEST_CASE("plana --rpc answers a request without an id and fails with code 5 whe
     CHECK(Run(R"([{"method":"engine_state"},{"method":"scene_open"}])") == 5);
 }
 
-TEST_CASE("plana --agent-port without a window ends after engine_quit", "[cli][agent]") {
+TEST_CASE("plana without a window runs until engine_quit with --agent-port and as a --host", "[cli][agent]") {
     const plana::test::ScopedConsoleSilence Silence;
-    const std::array<std::string_view, 4> Args = {"--agent-port", "0", "--rpc", R"({"method":"engine_quit"})"};
-    CHECK(plana::cli::RunCli(Args) == 0);
+    CHECK(CountFramesUntilQuit({}) == 0);
+    CHECK(CountFramesUntilQuit({"--host", "0"}) > 0);
 }

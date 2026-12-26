@@ -562,18 +562,22 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
     std::unreachable();
 }
 
+[[nodiscard]] std::string_view WithoutDashes(std::string_view Option) {
+    return Option.substr(std::min(Option.find_first_not_of('-'), Option.size()));
+}
+
 std::string DescribeUnknownOption(std::string_view Name, LaunchBuild Build) {
     std::vector<std::string_view> Known;
     for (const LaunchFlag& Flag : LaunchFlagTable) {
         if (!Flag.Help.empty() && (Build == LaunchBuild::Development || !Flag.DevelopmentOnly)) {
-            Known.push_back(Flag.Name);
+            Known.push_back(WithoutDashes(Flag.Name));
         }
     }
-    const std::string_view Closest = core::FindClosestName(Name, Known);
+    const std::string_view Closest = core::FindClosestName(WithoutDashes(Name), Known);
     return std::format(
         "unknown option '{}'{} (--help lists every option)",
         Name,
-        Closest.empty() ? std::string{} : std::format("; did you mean '{}'?", Closest)
+        Closest.empty() ? std::string{} : std::format("; did you mean '--{}'?", Closest)
     );
 }
 

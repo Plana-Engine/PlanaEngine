@@ -126,6 +126,7 @@ struct WorldQueryParams {
                 .Field("Tag", &WorldQueryParams::Tag)
                 .Describe("Only entities whose Tag component is this")
                 .Field("Uuid", &WorldQueryParams::Uuid)
+                .Describe("Only the entity with this uuid")
                 .Field("Components", &WorldQueryParams::Components)
                 .Describe("Show only these components of the matched entities; [] shows only uuid, name and tag")
                 .Field("Schemas", &WorldQueryParams::Schemas)
