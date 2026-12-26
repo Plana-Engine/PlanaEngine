@@ -665,7 +665,24 @@ i64 SearchBetterMotionFrame(
     return Playing.Frame;
 }
 
+const ResolvedClipRef& PlayingLandClip(const EvaluationWorkItem& Item) {
+    const i32 Moving = Item.Carried->LandingMovingClip;
+    return Moving >= 0 && std::cmp_less(Moving, Item.MovingLandClips.size())
+        ? Item.MovingLandClips[static_cast<usize>(Moving)]
+        : Item.LandClip;
+}
+
 }  // namespace
+
+bool LandClipStartsToFade(const EvaluationWorkItem& Item) {
+    const f32 LandingTimeSec = Item.Carried->LandingTimeSec;
+    const ResolvedClipRef& Clip = PlayingLandClip(Item);
+    if (LandingTimeSec < 0.0f || !Clip.Clip) {
+        return false;
+    }
+    const f32 FadeStartSec = Clip.Clip->DurationSec - Item.LandingSettings->LandBlendOutSec;
+    return LandingTimeSec >= FadeStartSec && LandingTimeSec - Item.PlaybackDeltaSec < FadeStartSec;
+}
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
@@ -679,7 +696,9 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
         ReadMotionRootHistory(Motion.History, Trajectory);
     }
-    const PlayingMotion Playing = AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
+    const PlayingMotion Playing = LandClipStartsToFade(Item)
+        ? PlayingMotion{}
+        : AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
     const std::optional<MotionCommitment>& Chosen = Motion.Commitment;
     const MotionGoal Goal = FindMotionGoal(*Item.Input);
     const bool OnTheWay = Playing.HasClip && KeepsMotionGoal(Item, Goal) && Chosen.has_value() &&
@@ -921,10 +940,7 @@ void BlendAirPose(EvaluationWorkItem& Item) {
 
 void BlendLandPose(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const ResolvedClipRef& Clip =
-        Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
-        ? Item.MovingLandClips[static_cast<usize>(Run.LandingMovingClip)]
-        : Item.LandClip;
+    const ResolvedClipRef& Clip = PlayingLandClip(Item);
     const std::optional<f32> Weight = Clip.Clip && Run.ActiveState == LocomotionAnimationState::Grounded
         ? LandPoseWeight(Run.LandingTimeSec, Clip.Clip->DurationSec, Item.LandingSettings->LandBlendOutSec)
         : std::nullopt;
@@ -934,6 +950,9 @@ void BlendLandPose(EvaluationWorkItem& Item) {
         return;
     }
     Item.State->LastLandingClipPath = Clip.Clip->LogicalPath;
+    if (*Weight > 0.5f) {
+        Run.PoseOutput.ClipContacts = {};
+    }
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
     BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
