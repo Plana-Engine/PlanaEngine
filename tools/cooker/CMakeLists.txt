@@ -82,7 +82,6 @@ target_link_libraries(plana_cooker_lib
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus
-        Microsoft::DirectXTex
 )
 
 add_executable(plana_cooker
