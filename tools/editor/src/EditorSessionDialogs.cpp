@@ -202,6 +202,8 @@ bool EditorSession::ImplState::StopsAiWork(agent::WorkLostBy Step) const {
 }
 
 void EditorSession::ImplState::AskToQuit() {
+    // The question would stay unseen in a minimized window.
+    Editor.RuntimePtr->GetPlatform().RaiseWindow();
     AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
         Editor.RuntimePtr->GetPlatform().RequestQuit();
     });

@@ -599,6 +599,10 @@ const std::string* FindKeyString(
     const UiLocale& Locale,
     UiTextService& Service
 ) {
+    if (Key.IsEmpty()) {
+        static const std::string Nothing;
+        return &Nothing;
+    }
     if (const auto Found = Table.Strings.find(Key); Found != Table.Strings.end()) {
         return &Found->second;
     }

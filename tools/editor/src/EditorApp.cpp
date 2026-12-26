@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -245,6 +246,22 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     ++BuiltFrames;
     KeepUnsavedEdits(std::chrono::steady_clock::now());
+    RestInBackground();
+}
+
+void EditorSession::ImplState::RestInBackground() {
+    constexpr std::chrono::seconds ActiveTime{10};
+    constexpr std::chrono::milliseconds Rest{50};
+    const auto Now = std::chrono::steady_clock::now();
+    const u64 CommandsRun = Editor.Commands->GetCommandsRun();
+    const bool AiWorks = ChatPanel != nullptr && ChatPanel->IsBusy();
+    if (HadWindowFocus || CurrentPlayState() == EditorPlayState::Playing || AiWorks || IsRecording() ||
+        std::exchange(CommandsRunWhenActive, CommandsRun) != CommandsRun) {
+        ActiveAt = Now;
+    }
+    if (Now - ActiveAt > ActiveTime) {
+        std::this_thread::sleep_for(Rest);
+    }
 }
 
 // A window that opened another file keeps that one's edits under its own name, so they come back with it.
@@ -626,6 +643,17 @@ bool EditorSession::IsViewportFocused() const noexcept {
 
 std::string EditorSession::GetStatusText() const {
     return Impl ? Impl->Editor.Shell.GetResource().Status : std::string();
+}
+
+void EditorSession::ShowOutcome(const core::Result<std::string>& Outcome) {
+    if (!Impl || !Impl->Initialized) {
+        return;
+    }
+    if (Outcome) {
+        Impl->Editor.ShowStatus(*Outcome);
+    } else {
+        Impl->Editor.ShowError(Outcome.error().Message);
+    }
 }
 
 std::optional<ui::UiNodeRect> EditorSession::FindShellNode(std::string_view Name) const {

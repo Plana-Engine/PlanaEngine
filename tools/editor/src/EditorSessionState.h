@@ -158,6 +158,9 @@ struct EditorSession::ImplState {
     // This run was started after a crash and its first frame has not come yet.
     bool ReturnsFromCrash = false;
     bool HadWindowFocus = true;
+    // The last frame that a person or an AI needed at full speed.
+    std::chrono::steady_clock::time_point ActiveAt = std::chrono::steady_clock::now();
+    u64 CommandsRunWhenActive = 0;
     f64 NextGitReadInSec = 0.0;
     bool ViewportFocused = false;
     bool PersonPlays = false;
@@ -307,6 +310,8 @@ struct EditorSession::ImplState {
     void ChangePlaySpeed(bool Faster);
     void PauseIfEditorStart();
     [[nodiscard]] EditorPlayState CurrentPlayState() const;
+    // Draws less often behind another window while nothing goes on, so that a build there has the computer.
+    void RestInBackground();
     void StepOneTick();
     void RewindTo(f64 TimeSec);
     void StepBackOneTick();

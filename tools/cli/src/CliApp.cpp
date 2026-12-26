@@ -25,6 +25,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
@@ -367,8 +368,14 @@ enum class ExitCode : i32 {
 
     u64 ScreenshotHookId = 0;
     if (Options.Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
-        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
-            SaveScreenshotOnKeyPress(EngineRuntime);
+        ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&] {
+            [[maybe_unused]] const std::optional<core::Result<std::string>> Outcome =
+                SaveScreenshotOnKeyPress(EngineRuntime);
+#if defined(PLANA_BUILD_EDITOR)
+            if (Outcome.has_value() && Editor != nullptr) {
+                Editor->ShowOutcome(*Outcome);
+            }
+#endif
         });
     }
 
@@ -404,6 +411,9 @@ enum class ExitCode : i32 {
         PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Options.CrashedProcess);
     }
 
+    if (Options.LaunchEditor) {
+        platform::SetCrashNotice("The Editor stopped because of an error.");
+    }
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, Options, GameModule, Project)) {
         return ExitCode::RuntimeFailed;

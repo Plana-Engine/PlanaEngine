@@ -191,6 +191,12 @@ std::optional<FrameContext> Runtime::Impl::BeginFrame(const FrameClock& Clock, S
         return std::nullopt;
     }
 
+    // A person who plugs headphones in comes back to the window after that.
+    const bool HasFocus = PlatformLayer.HasWindowFocus();
+    if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus);
+        HasFocus && !HadFocus && !Audio.IsDeviceRunning() && StartAudioDevice().has_value()) {
+        PLANA_LOG_INFO("Audio output: {}", Audio.IsDeviceRunning() ? "started" : "off");
+    }
     if (Config.Mode == RuntimeMode::Window &&
         (PlatformLayer.GetWindowWidth() == 0 || PlatformLayer.GetWindowHeight() == 0)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));

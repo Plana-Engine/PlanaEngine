@@ -265,6 +265,7 @@ struct Runtime::Impl {
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
+    bool HadWindowFocus = true;
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
@@ -590,6 +591,8 @@ struct Runtime::Impl {
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
     void RecordFrameImage();
+    // Success when the device runs already or this run has none.
+    [[nodiscard]] core::Result<void> StartAudioDevice();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 

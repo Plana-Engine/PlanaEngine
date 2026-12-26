@@ -186,13 +186,18 @@ core::Result<void> Runtime::Impl::StartSimulationServices(StartedServices& Start
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
     Started.AudioUp = true;
-    if (Config.Mode == RuntimeMode::Window && Config.EnableAudioDevice) {
-        const u32 Prefill = audio::ComputeTargetBufferedFrames(Config.GetFixedTimestepSec());
-        if (const core::Result<void> Device = Audio.StartDevice(Config.AudioDeviceRingFrames, Prefill); !Device) {
-            PLANA_LOG_WARN("No audio output, ticks follow the OS clock: {}", Device.error().Message);
-        }
+    if (const core::Result<void> Device = StartAudioDevice(); !Device) {
+        PLANA_LOG_WARN("No audio output, ticks follow the OS clock: {}", Device.error().Message);
     }
     return {};
+}
+
+core::Result<void> Runtime::Impl::StartAudioDevice() {
+    if (Config.Mode != RuntimeMode::Window || !Config.EnableAudioDevice || Audio.IsDeviceRunning()) {
+        return {};
+    }
+    const u32 Prefill = audio::ComputeTargetBufferedFrames(Config.GetFixedTimestepSec());
+    return Audio.StartDevice(Config.AudioDeviceRingFrames, Prefill);
 }
 
 core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs) {

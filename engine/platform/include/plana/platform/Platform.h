@@ -62,6 +62,10 @@ struct PlatformConfig {
     WindowDescription Window{};
 };
 
+// The letter that the person's keyboard layout has on a key; any other key as it is. Shortcuts go by the letter, and a
+// game's keys by their place.
+[[nodiscard]] KeyCode ReadKeyLabel(KeyCode Place) noexcept;
+
 class Platform {
 public:
     Platform();

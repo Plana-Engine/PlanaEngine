@@ -41,7 +41,7 @@ struct UndoSummary {
 struct UndoResult {
     u32 EntitiesRestored = 0;
     u32 EntitiesRemoved = 0;
-    std::vector<std::string> TuningDomainsRestored;
+    std::vector<std::string> TuningFieldsRestored;  // "render.exposure"
     bool MaterialsRestored = false;
     std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;

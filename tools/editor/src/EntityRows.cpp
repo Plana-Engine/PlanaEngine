@@ -31,6 +31,17 @@ bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity
     return false;
 }
 
+namespace {
+
+void MarkUnsaved(const EditorContext& Editor, EditorFieldItem& Item, bool ByAgent) {
+    Item.Label += ByAgent ? " * AI" : UnsavedMark;
+    Item.LabelStyle = "editor_question";
+    Item.Tip =
+        Editor.Translate(ByAgent ? "editor.details.not_saved_by_ai" : "editor.details.not_saved", {{"tip", Item.Tip}});
+}
+
+}  // namespace
+
 void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First) {
     const world::SceneEditSet& SceneEdits = std::as_const(*Editor.RuntimePtr).GetSceneEdits();
     for (usize Index = First; Index < Rows.Items.size(); ++Index) {
@@ -58,13 +69,24 @@ void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First
             Source.Field->JsonKey
         );
         const bool ByAgent = LastEditor != nullptr && LastEditor->GetKind() == agent::EditSource::Kind::Agent;
-        EditorFieldItem& Item = Rows.Items[Index];
-        Item.Label += ByAgent ? " * AI" : UnsavedMark;
-        Item.LabelStyle = "editor_question";
-        Item.Tip = Editor.Translate(
-            ByAgent ? "editor.details.not_saved_by_ai" : "editor.details.not_saved",
-            {{"tip", Item.Tip}}
-        );
+        MarkUnsaved(Editor, Rows.Items[Index], ByAgent);
+    }
+}
+
+void MarkUnsavedTuningFields(
+    const EditorContext& Editor,
+    FieldRows& Rows,
+    usize First,
+    const world::TuningSlot& Slot,
+    const core::Json& Unsaved
+) {
+    for (usize Index = First; Index < Rows.Items.size(); ++Index) {
+        const FieldRowSource& Source = Rows.Sources[Index];
+        const bool HoldsValue = Source.Kind == FieldRowKind::Field || Source.Kind == FieldRowKind::Keys;
+        if (HoldsValue && !Source.Path.empty() && Unsaved.Contains(Source.Path.front()) &&
+            (Source.Path.size() == 1u || ReadAtPath(Slot.Saved, Source.Path) != Source.Current)) {
+            MarkUnsaved(Editor, Rows.Items[Index], false);
+        }
     }
 }
 

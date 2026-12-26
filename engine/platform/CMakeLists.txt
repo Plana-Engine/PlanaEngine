@@ -42,5 +42,6 @@ if(WIN32)
             shell32
             dbghelp
             winhttp
+            wtsapi32
     )
 endif()

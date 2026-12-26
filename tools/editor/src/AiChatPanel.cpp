@@ -348,8 +348,6 @@ AiChatPanel::AiChatPanel(
     if (PendingRestartResult.has_value()) {
         LoadRestartedGame(*PendingRestartResult);
     }
-    LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
-
     if (CrashedProcess.has_value()) {
         EngineNotice = agent::BuildAiChatCrashMessage(platform::FindCrashReport(*CrashedProcess));
     }

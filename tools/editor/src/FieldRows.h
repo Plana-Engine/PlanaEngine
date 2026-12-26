@@ -274,6 +274,8 @@ struct NameAndUnit {
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);
 
+// The value at a row's place in its owner's JSON; null when there is none.
+[[nodiscard]] core::Json ReadAtPath(const core::Json& Values, const std::vector<std::string>& Path);
 // The tuning_patch fields that set the value at Path to Value; Live is the tuning's JSON now.
 [[nodiscard]] core::Json MakeTuningPatch(
     const core::Json& Live,

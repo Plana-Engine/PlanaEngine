@@ -20,5 +20,13 @@ inline constexpr std::string_view UnsavedMark = " *";
 [[nodiscard]] bool HasPrefabInstanceAbove(const world::World& WorldRef, world::EntityId Entity);
 // Marks the rows (from First on) of fields whose change is not saved yet, and says who made it.
 void MarkUnsavedFields(const EditorContext& Editor, FieldRows& Rows, usize First);
+// The same for the rows of one tuning. Unsaved: its changed fields.
+void MarkUnsavedTuningFields(
+    const EditorContext& Editor,
+    FieldRows& Rows,
+    usize First,
+    const world::TuningSlot& Slot,
+    const core::Json& Unsaved
+);
 
 }  // namespace plana::editor

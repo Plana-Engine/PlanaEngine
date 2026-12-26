@@ -230,6 +230,10 @@ struct TextInputFrame {
     }
 };
 
+[[nodiscard]] constexpr bool IsModifierKey(KeyCode Key) noexcept {
+    return Key >= KeyCode::LeftShift && Key <= KeyCode::RightAlt;
+}
+
 struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;
@@ -254,6 +258,9 @@ struct InputFrame {
     KeySet KeysDown;
     KeySet KeysPressed;
     KeySet KeysReleased;
+    // What was down when the last key of this frame that is no modifier was pressed: a quick Ctrl+S goes down and up
+    // within one slow frame.
+    std::optional<KeySet> KeysDownAtPress;
 
     // Each local player's own gamepad, while more than one person plays (Platform::SetLocalPlayers). Everything above
     // is what all devices do together: menus and a single player take any of them.

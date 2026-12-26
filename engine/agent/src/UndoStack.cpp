@@ -136,8 +136,8 @@ std::string UndoResult::Describe() const {
     if (EntitiesRemoved > 0u) {
         Done.push_back(std::format("{} spawned entities removed", EntitiesRemoved));
     }
-    for (const std::string& Domain : TuningDomainsRestored) {
-        Done.push_back(std::format("tuning '{}' restored", Domain));
+    for (const std::string& Field : TuningFieldsRestored) {
+        Done.push_back(std::format("tuning '{}' restored", Field));
     }
     if (MaterialsRestored) {
         Done.emplace_back("material looks restored");
@@ -841,7 +841,9 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
-            Result.TuningDomainsRestored.push_back(Domain);
+            for (const auto& [Key, Before] : Fields.Members()) {
+                Result.TuningFieldsRestored.push_back(std::format("{}.{}", Domain, Key));
+            }
         }
     }
     for (const auto& [Path, Fields] : LookFieldsBefore) {

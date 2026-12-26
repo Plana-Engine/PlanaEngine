@@ -77,6 +77,7 @@ struct EditorContext {
     void RunAsOneStep(const std::function<void()>& Edits);
     void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
     void SaveTuning(std::string_view Name);
+    void DiscardTuningEdits(std::string_view Name);
 
 private:
     [[nodiscard]] core::Json ReadComponent(const core::Uuid& Entity, const std::string& ComponentName) const;

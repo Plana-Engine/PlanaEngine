@@ -829,14 +829,32 @@ const FieldRowSource* FieldRows::Find(const ui::UiRequestedAction& Action) const
     return Action.Item.has_value() && *Action.Item < Sources.size() ? &Sources[*Action.Item] : nullptr;
 }
 
+namespace {
+
+[[nodiscard]] std::optional<usize> FindListIndex(const core::Json& Place, const std::string& Key) {
+    usize Index = 0;
+    const bool InList = Place.IsArray() &&
+        std::from_chars(Key.data(), Key.data() + Key.size(), Index).ec == std::errc{} && Index < Place.Size();
+    return InList ? std::optional(Index) : std::nullopt;
+}
+
+}  // namespace
+
+core::Json ReadAtPath(const core::Json& Values, const std::vector<std::string>& Path) {
+    const core::Json* Place = &Values;
+    for (const std::string& Key : Path) {
+        const std::optional<usize> Index = FindListIndex(*Place, Key);
+        Place = Index.has_value() ? &(*Place)[*Index] : &(*Place)[Key];
+    }
+    return *Place;
+}
+
 core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string>& Path, core::Json Value) {
     core::Json Patch{{Path.front(), Live[Path.front()]}};
     core::Json* Place = &Patch;
     for (const std::string& Key : Path) {
-        usize Index = 0;
-        const bool InList = Place->IsArray() &&
-            std::from_chars(Key.data(), Key.data() + Key.size(), Index).ec == std::errc{} && Index < Place->Size();
-        Place = InList ? &(*Place)[Index] : &(*Place)[Key];
+        const std::optional<usize> Index = FindListIndex(*Place, Key);
+        Place = Index.has_value() ? &(*Place)[*Index] : &(*Place)[Key];
     }
     *Place = std::move(Value);
     return Patch;

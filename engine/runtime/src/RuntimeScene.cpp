@@ -2003,6 +2003,18 @@ u32 Runtime::PollHotReload() {
     u32 Reloaded = 0;
     for (const platform::WatchedFileEvent& Event : Self->Watcher.PollChanges(ForceHash)) {
         if (Event.Removed) {
+            if (const world::TuningSlot* const Slot =
+                    world::FindTuningByFilePath(Self->ActiveWorld, Event.LogicalPath)) {
+                PLANA_LOG_WARN("'{}' is gone; its values are the defaults now", Event.LogicalPath);
+                const core::Json Nothing{
+                    {"schema_version", world::GetTuningFileSchemaVersion()},
+                    {"values", core::Json::MakeObject()},
+                };
+                if (const core::Result<void> Reset = Self->ReloadTuningFile(*Slot, Nothing); !Reset) {
+                    Self->NoteFileProblem(Event.LogicalPath, Reset.error().Message);
+                }
+                continue;
+            }
             Self->NoteFileProblem(Event.LogicalPath, "the file is gone; what was read of it is still shown");
             PLANA_LOG_WARN("'{}' is gone; what was read of it is still shown", Event.LogicalPath);
             continue;

@@ -8,6 +8,7 @@
 #include "FieldRows.h"
 #include "plana/agent/EditSource.h"
 #include "plana/world/Components.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::editor {
@@ -140,6 +141,21 @@ void EditorContext::EditTuning(const std::string& Name, const std::vector<std::s
     const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
     core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
     RunAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}});
+}
+
+void EditorContext::DiscardTuningEdits(std::string_view Name) {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::TuningSlot* const Slot = World.FindTuning(Name);
+    if (Slot == nullptr) {
+        return;
+    }
+    const core::Json Unsaved = world::FindUnsavedTuningFields(World, *Slot);
+    core::Json InFile = core::Json::MakeObject();
+    for (const auto& [Key, Value] : Unsaved.Members()) {
+        const core::Json* const Saved = Slot->Saved.Find(Key);
+        InFile[Key] = Saved != nullptr ? *Saved : Slot->Defaults[Key];
+    }
+    RunAsPerson("tuning_patch", {{"domain", std::string(Name)}, {"patch", std::move(InFile)}});
 }
 
 void EditorContext::SaveTuning(std::string_view Name) {

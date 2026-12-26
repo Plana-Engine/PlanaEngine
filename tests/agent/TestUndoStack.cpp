@@ -317,14 +317,16 @@ TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[ag
     CHECK(UndoSummary() == "1 spawned entities removed");
     const core::Json Tuning{{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
     Yard.Run("tuning_patch", Tuning, Yard.Person);
-    CHECK(UndoSummary() == "tuning 'spring_bone' restored");
+    CHECK(UndoSummary() == "tuning 'spring_bone.reference_rate_hz' restored");
 
     // One step of several kinds lists them all.
     Yard.Undo.BeginGroup(Yard.Person);
     Yard.Run("tuning_patch", Tuning, Yard.Person);
     Yard.Run("prefab_create", {{"uuid", LampUuid}, {"path", "game://prefabs/lamp.prefab.json"}}, Yard.Person);
     Yard.Undo.EndGroup(Yard.Person);
-    CHECK(UndoSummary() == "1 entities put back; tuning 'spring_bone' restored; 1 prefab files restored");
+    CHECK(
+        UndoSummary() == "1 entities put back; tuning 'spring_bone.reference_rate_hz' restored; 1 prefab files restored"
+    );
 }
 
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {

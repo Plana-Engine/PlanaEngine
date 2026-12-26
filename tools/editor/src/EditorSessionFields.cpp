@@ -261,7 +261,11 @@ void EditorSession::ImplState::UpdateOpenValue() {
 void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
     switch (Row.OwnerKind) {
         case FieldOwnerKind::Tuning:
-            Editor.SaveTuning(Row.Owner);
+            if (Row.Button == FieldButton::Reset) {
+                Editor.DiscardTuningEdits(Row.Owner);
+            } else {
+                Editor.SaveTuning(Row.Owner);
+            }
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {

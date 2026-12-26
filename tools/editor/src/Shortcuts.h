@@ -35,7 +35,6 @@ struct KeyChord {
 [[nodiscard]] std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input);
 // A key that types text or moves something by itself: no Ctrl or Alt, and not a function key.
 [[nodiscard]] bool IsPlainChord(KeyChord Chord);
-[[nodiscard]] bool IsModifierKey(platform::KeyCode Key) noexcept;
 // A chord that a text field with the focus uses itself; it has something to take back once it holds text.
 [[nodiscard]] bool IsTextFieldChord(KeyChord Chord, bool HoldsText, bool HasUndoneTyping);
 // True on the frame the chord is pressed. Exact modifiers: F5 does not fire while Ctrl is held.

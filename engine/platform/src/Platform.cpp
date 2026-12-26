@@ -313,6 +313,19 @@ constexpr AnalogKeyThresholds StickKey{.Press = 0.5f, .Release = 0.4f};
 
 }  // namespace
 
+KeyCode ReadKeyLabel(KeyCode Place) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Place <= KeyCode::KeyZ) {
+        const auto Scancode = static_cast<SDL_Scancode>(SDL_SCANCODE_A + static_cast<i32>(Place));
+        const SDL_Keycode Printed = SDL_GetKeyFromScancode(Scancode, SDL_KMOD_NONE, false);
+        if (Printed >= SDLK_A && Printed <= SDLK_Z) {
+            return static_cast<KeyCode>(Printed - SDLK_A);
+        }
+    }
+#endif
+    return Place;
+}
+
 namespace {
 
 // Frames of input that code made, waiting for the frame that takes them.
@@ -548,10 +561,10 @@ struct Platform::ImplState {
 
     void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
         const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
-        if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
+        if (const KeyCode Label = ReadKeyLabel(MappedKey); Down && TextInputOn && IsTextEditKey(Label)) {
             Text.Edits.push_back(
                 TextEdit{
-                    .Key = MappedKey,
+                    .Key = Label,
                     .Shift = (Key.mod & SDL_KMOD_SHIFT) != 0,
                     .Control = (Key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
                     .Alt = (Key.mod & SDL_KMOD_ALT) != 0,
@@ -562,6 +575,9 @@ struct Platform::ImplState {
             SetKeyboardMouseKey(MappedKey, Down);
             if (!Key.repeat) {
                 Frame.RecordKeyEvent(MappedKey, Down);
+                if (Down && !IsModifierKey(MappedKey)) {
+                    Frame.KeysDownAtPress = KeyboardMouseKeysDown;
+                }
             }
         }
     }
