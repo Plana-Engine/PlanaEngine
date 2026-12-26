@@ -91,7 +91,7 @@ TEST_CASE("The inner part of a finer cascade is where the insets of the next one
     }
 }
 
-TEST_CASE("Casters left out of the coarser sun cascades change no pixel", "[render][shadows]") {
+TEST_CASE("The sun cascades leave out what no pixel needs", "[render][shadows]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     render::Renderer TargetRenderer;
     render::RendererConfig Config{};
@@ -123,6 +123,12 @@ TEST_CASE("Casters left out of the coarser sun cascades change no pixel", "[rend
         }
         CHECK(plana::test::MeanAbsoluteDifference(Draw(Scene), Culled) > 0.002);
     }
+    render::RenderScene Dark = MakePillars(LowSun());
+    static_cast<void>(Draw(Dark));
+    CHECK(TargetRenderer.GetLastFrameStats().ShadowCascadesRendered == 4u);
+    Dark.Environment.SunIntensity = 0.0f;
+    static_cast<void>(Draw(Dark));
+    CHECK(TargetRenderer.GetLastFrameStats().ShadowCascadesRendered == 0u);
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);

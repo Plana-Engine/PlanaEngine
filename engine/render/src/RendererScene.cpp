@@ -343,6 +343,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.CascadeSplits,
         F.CascadeMatrices
     );
+    // Without a sun nothing reads the cascades.
+    if (ActiveScene.Environment.SunIntensity <= 0.0f) {
+        F.ActiveCascadeCount = 0u;
+    }
     Shadows.LastCascadeSplits = F.CascadeSplits;
     // The trace reads the previous frame's image.
     F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
