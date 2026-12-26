@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "haze",
+      "max_particles": 96,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [3.0, 5.0]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.9
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 80,
+          "speed_mps": {
+            "random": [0.13999999999999999, 0.35]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [1.54, 2.8600000000000003]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [0, 360]
+          },
+          "speed_deg_per_sec": {
+            "random": [-12, 12]
+          }
+        },
+        {
+          "type": "Color",
+          "color": [0.85, 0.9, 0.92, 0.01]
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "lighting": "Lit",
+        "sort_priority": 3,
+        "texture": "game://particles/water_showcase/textures/mist.png"
+      },
+      "spawn": {
+        "rate_per_sec": 5
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 0.8
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.6,
+          "strength_mps2": 0.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.45],
+              [1, 1.6]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 1, 1, 0]
+              ],
+              [
+                0.25,
+                [1, 1, 1, 1.0]
+              ],
+              [
+                0.6,
+                [1, 1, 1, 0.8]
+              ],
+              [
+                1,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
