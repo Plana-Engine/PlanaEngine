@@ -15,11 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { sample: normal, commit: 8d8409432 }
-          - { sample: larger, commit: 8b5d7c174 }
-          - { sample: large, commit: c7ad7a866 }
-          - { sample: net, commit: ac52ae9ea }
-          - { sample: header, commit: World.h }
+          - { sample: faults, commit: 8b5d7c174 }
     env:
       CACHE_PREFIX: tidy-cache-win-windows-debug-1
       PRESET: windows-debug
@@ -102,10 +98,7 @@ jobs:
       - name: Tidy
         shell: bash
         run: |
-          if [ "${{ matrix.commit }}" = World.h ]; then
-            files=engine/world/include/plana/world/World.h
-          else
-            files=$(git show --name-status --format= ${{ matrix.commit }} | awk '$1!="D"{print $NF}' | grep -E '^(engine|tools|tests|games)/.*\.(cpp|h)$' | while read f; do [ -f "$f" ] && echo "$f"; done)
-          fi
+          files="engine/net/src/ReplicationSender.cpp engine/net/src/UdpTransport.cpp tests/net/TestWorldReplication.cpp engine/platform/src/FolderWatcher.cpp engine/platform/src/Process.cpp"
+          git checkout 8b5d7c174 -- $files
           echo "$files" | wc -l
           time python -B scripts/check/check_changed_files.py --step tidy --skip-dependents --build-directory "build/$PRESET" -- $files
