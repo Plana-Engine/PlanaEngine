@@ -62,6 +62,14 @@
         },
         "UiAction": {
           "name": "editor.show"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.disabled",
+              "to": "Button.disabled"
+            }
+          ]
         }
       }
     },

@@ -78,7 +78,7 @@ u32 ChooseSliceLod(
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
-    u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
+    u32 InstanceFlags = Object.CastShadows ? interop::InstanceFlagCastShadow : 0u;
     InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
     InstanceFlags |= (ChosenLod & interop::InstanceLodLevelMask) << interop::InstanceLodLevelShift;
     if (Object.ShadingOverride != RenderShadingModelOverride::FromMaterial) {
@@ -511,7 +511,7 @@ void Renderer::ImplState::AppendSliceInstance(
     GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     if (UseSkinning || Morphs.Count > 0u) {
         Flags |= interop::InstanceFlagDeformed;
-        if (IsSeenThisFrame(F, Instance.BoundingSphere, (Flags & interop::InstanceFlagCastShadow) != 0u)) {
+        if (IsSeenThisFrame(F, Instance.BoundingSphere, Object.CastShadows && !Slice.AlphaBlend)) {
             Instance.DeformedVertexBase = F.DeformedVertexCount;
             AppendDeformJob(F, Slice, Lod, UseSkinning ? &Object : nullptr, Morphs);
         } else {

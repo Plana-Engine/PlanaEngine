@@ -140,11 +140,13 @@ void UnsavedEditsFile::OfferNext() {
         if (core::Result<Leftover> Kept = Read(Next); Kept) {
             Found = *std::move(Kept);
         } else {
-            PLANA_LOG_WARN(
-                "The last run's unsaved edits in '{}' cannot be read: {}",
-                platform::PathToUtf8(Next),
-                Kept.error().Message
-            );
+            // Under another name, so this run does not write over what a person may still repair.
+            std::filesystem::path Aside = Next;
+            Aside += ".unreadable";
+            std::error_code Error;
+            std::filesystem::rename(Next, Aside, Error);
+            Unreadable = platform::PathToUtf8(Error ? Next : Aside);
+            PLANA_LOG_WARN("The last run's unsaved edits in '{}' cannot be read: {}", Unreadable, Kept.error().Message);
         }
     }
     if (!Found.has_value()) {

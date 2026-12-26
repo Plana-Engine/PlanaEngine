@@ -105,6 +105,15 @@ struct RagdollLimbWorldPose {
     core::Quat WorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+struct JointCapsule {
+    usize Joint = 0;
+    core::Vec3 StartM{0.0f, 0.0f, 0.0f};
+    core::Vec3 EndM{0.0f, 0.0f, 0.0f};
+    f32 StartRadiusM = 0.0f;
+    f32 EndRadiusM = 0.0f;
+    bool FlatEnds = false;
+};
+
 struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> PoseA;
     std::vector<JointLocalTransform> PoseB;
@@ -116,8 +125,10 @@ struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> TransitionClipNow;
     std::vector<JointLocalTransform> SourceLocalPose;
     std::vector<core::Mat4> SourceModelMatrices;
+    std::vector<core::Vec3> TargetModelPositionsM;
     std::vector<core::Quat> TargetModelRotations;
     std::vector<core::Vec3> TargetModelScales;
+    std::vector<JointCapsule> TargetModelBody;
     std::vector<f32> BoneMask;
     std::vector<f32> JointHalfLifeSec;
     std::vector<f32> BlendWeights;

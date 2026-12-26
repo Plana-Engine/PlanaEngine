@@ -16,7 +16,7 @@ bool Renderer::ImplState::WantsTracedPanelShadows() const {
 }
 
 bool Renderer::ImplState::WantsRaysToHitCharacters() const {
-    const bool SunIsTraced = WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
+    const bool SunIsTraced = WantsTracedShadows() && ActiveScene.Environment.GetSunIntensityBelowClouds() > 0.0f;
     return RhiDevice.GetProperties().SupportsRayQuery &&
         (WantsScreenReflections() || SunIsTraced || WantsTracedPanelShadows());
 }

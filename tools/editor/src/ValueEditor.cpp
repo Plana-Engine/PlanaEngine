@@ -48,6 +48,7 @@ using core::Json;
 
 constexpr usize MaxKeys = 8;
 constexpr f32 SmallestLifeGap = 0.001f;
+constexpr f32 DragStartPixels = 3.0f;
 constexpr f32 GrabPixels = 9.0f;
 // Keeps the first and last key's handles inside the graph.
 constexpr f32 EdgePixels = 8.0f;
@@ -219,9 +220,10 @@ core::Vec4 ValueEditor::GetColor() const {
 }
 
 ValueEditor::ShownRange ValueEditor::FindRange() const {
-    if (HeldRange.has_value()) {
-        return *HeldRange;
-    }
+    return HeldRange.value_or(RangeOf(Keys));
+}
+
+ValueEditor::ShownRange ValueEditor::RangeOf(std::span<const LifeKey> Keys) {
     const auto [Lowest, Highest] = std::ranges::minmax(Keys, {}, [](const LifeKey& Key) {
         return Key.Value.x;
     });
@@ -236,7 +238,12 @@ ValueEditor::ShownRange ValueEditor::FindRange() const {
 
 void ValueEditor::SetValue(const Json& Shown) {
     Value = Shown;
+    const usize KeyCount = Keys.size();
     Keys = Row.has_value() && Row->HasLifeKeys() ? ReadLifeKeys(Shown) : std::vector<LifeKey>{};
+    if (Keys.size() != KeyCount) {
+        // Undo or the AI took a key away or added one, so the color from before may be another key's.
+        Before.reset();
+    }
     Selected = Keys.empty() ? 0u : std::min(Selected, Keys.size() - 1u);
     if (HasColor()) {
         Picked = PickLinear(GetColor(), Picked);
@@ -255,7 +262,11 @@ std::optional<Json> ValueEditor::ChangeColor(const PickedColor& Color) {
     if (const std::optional<f64> Limit = Row.has_value() ? Row->Field->Maximum : std::nullopt; Limit.has_value()) {
         Picked.Brightness = std::min(Picked.Brightness, static_cast<f32>(*Limit));
     }
-    Json Written = WriteColor(Picked.ToLinear(), HasAlpha());
+    return WriteLinear(Picked.ToLinear());
+}
+
+Json ValueEditor::WriteLinear(const core::Vec4& Linear) const {
+    Json Written = WriteColor(Linear, HasAlpha());
     return Keys.empty() ? std::move(Written) : MoveKey(Value[Selected][0u].AsF64().value_or(0.0), std::move(Written));
 }
 
@@ -294,6 +305,7 @@ std::optional<Json> ValueEditor::PressKeys(const EditorShell& Shell, core::Vec2 
     }
     const bool Color = HasColor();
     HeldRange = FindRange();
+    PressPixels = Pointer;
     std::optional<usize> Nearest;
     f32 NearestPixels = GrabPixels;
     for (usize Index = 0; Index < Keys.size(); ++Index) {
@@ -324,8 +336,10 @@ std::optional<Json> ValueEditor::PressKeys(const EditorShell& Shell, core::Vec2 
     GrabOffset = core::Vec2{0.0f, 0.0f};
     if (Keys.size() >= MaxKeys) {
         Dragged = Part::None;
+        Notice = {.Key = "editor.value.max_keys", .High = static_cast<f64>(MaxKeys)};
         return std::nullopt;
     }
+    PressPixels.reset();
     const LifeKey Added{.Life = Life, .Value = ValueAt(Keys, Life)};
     const auto After = std::ranges::find_if(Keys, [Life](const LifeKey& Key) {
         return Key.Life > Life;
@@ -352,11 +366,14 @@ std::optional<Json> ValueEditor::DragKey(const EditorShell& Shell, core::Vec2 Po
     if (!Rect.has_value() || Keys.empty() || !Row.has_value()) {
         return std::nullopt;
     }
-    const core::Vec2 Share = ShareOf(*Rect, Pointer - GrabOffset, core::Vec2{EdgePixels});
+    core::Vec2 Share = ShareOf(*Rect, Pointer - GrabOffset, core::Vec2{EdgePixels});
     if (HasColor()) {
         return MoveKey(RoundLife(Share.x), Value[Selected][1u]);
     }
     const ShownRange Range = FindRange();
+    if (Range.Bottom == 0.0f) {
+        Share.y = std::min(Share.y, 1.0f);
+    }
     f64 Number = KeepThreeDigits(static_cast<f64>(glm::mix(Range.Top, Range.Bottom, Share.y)));
     Number = std::max(Number, Row->Field->Minimum.value_or(Number));
     Number = std::min(Number, Row->Field->Maximum.value_or(Number));
@@ -386,6 +403,11 @@ std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell) {
         case Part::None:
             return std::nullopt;
         case Part::Key:
+            // A press only picks the key.
+            if (PressPixels.has_value() && glm::distance(*PressPixels, *Pointer) < DragStartPixels) {
+                return std::nullopt;
+            }
+            PressPixels.reset();
             return DragKey(Shell, *Pointer);
         case Part::Square: {
             const core::Vec2 Share = ShareIn("value_square");
@@ -415,7 +437,8 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
         return Fewer;
     }
     if (Action.Action == "editor.value_restore"_id && Before.has_value()) {
-        return ChangeColor(PickLinear(*Before, Picked));
+        Picked = PickLinear(*Before, Picked);
+        return WriteLinear(*Before);
     }
     // Input 0 is a keystroke; Enter (1) and leaving the field (2) both apply the text.
     if (Action.Input == 0.0f) {
@@ -423,24 +446,45 @@ std::optional<Json> ValueEditor::ReadEdit(const ui::UiRequestedAction& Action) {
     }
     if (Action.Action == "editor.value_hex"_id) {
         const std::optional<PickedColor> Named = ReadHexText(Action.Text, Picked);
+        if (!Named.has_value()) {
+            Notice = {.Key = "editor.value.not_a_color"};
+        }
         // Leaving the field as it was must not round the color to the text's digits.
         const bool Changed = Named.has_value() && ToHexText(*Named, true) != ToHexText(Picked, true);
         return Changed ? ChangeColor(*Named) : std::nullopt;
     }
     const std::optional<f64> Number = ParseNumber(Action.Text);
     if (!Number.has_value()) {
+        Notice = {.Key = "editor.value.not_a_number"};
         return std::nullopt;
     }
     if (Action.Action == "editor.value_brightness"_id) {
+        if (*Number == RoundTo(Picked.Brightness, 1000.0)) {
+            return std::nullopt;
+        }
         PickedColor Color = Picked;
         Color.Brightness = static_cast<f32>(*Number);
-        return ChangeColor(Color);
+        std::optional<Json> Changed = ChangeColor(Color);
+        if (Picked.Brightness != Color.Brightness) {
+            const f64 Kept = Picked.Brightness;
+            Notice = *Number > Kept ? ValueNotice{.Key = "editor.value.at_most", .High = Kept}
+                                    : ValueNotice{.Key = "editor.value.at_least", .Low = Kept};
+        }
+        return Changed;
     }
     if (Keys.empty()) {
         return std::nullopt;
     }
     if (Action.Action == "editor.value_life"_id) {
-        return MoveKey(*Number, Value[Selected][1u]);
+        Json Moved = MoveKey(*Number, Value[Selected][1u]);
+        if (const f64 Life = Moved[Selected][0u].AsF64().value_or(0.0); Life != *Number) {
+            Notice = {
+                .Key = *Number > Life ? "editor.value.at_most" : "editor.value.at_least",
+                .Low = Life,
+                .High = Life
+            };
+        }
+        return Moved;
     }
     if (Action.Action == "editor.value_number"_id) {
         return MoveKey(Value[Selected][0u].AsF64().value_or(0.0), *Number);
@@ -561,13 +605,11 @@ void DrawValuePreviews(std::string_view List, FieldRows& Rows, EditorShell& Shel
                 } else if (Source.IsColor()) {
                     AddGradient(Painter, {0.0f, 0.0f}, PreviewSize, Keys);
                 } else {
-                    const f32 Largest = std::ranges::max(Keys, {}, [](const LifeKey& Key) {
-                                            return std::abs(Key.Value.x);
-                                        }).Value.x;
+                    const ValueEditor::ShownRange Range = ValueEditor::RangeOf(Keys);
                     std::vector<core::Vec2> Points;
                     for (const LifeKey& Key : Keys) {
-                        const f32 Height = Largest != 0.0f ? Key.Value.x / std::abs(Largest) : 0.0f;
-                        Points.push_back(PointAt(PreviewSize, {0.0f, 2.0f}, {Key.Life, 1.0f - std::max(Height, 0.0f)}));
+                        const f32 Height = (Key.Value.x - Range.Bottom) / (Range.Top - Range.Bottom);
+                        Points.push_back(PointAt(PreviewSize, {0.0f, 2.0f}, {Key.Life, 1.0f - Height}));
                     }
                     AddCurve(Painter, Points, PreviewSize);
                 }

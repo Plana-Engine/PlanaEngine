@@ -584,6 +584,21 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     return BestMatch;
 }
 
+std::string World::MakeUniqueName(std::string_view Wanted) const {
+    if (!FindEntityByName(Wanted).IsValid()) {
+        return std::string(Wanted);
+    }
+    const usize BeforeNumber = Wanted.find_last_not_of("0123456789");
+    const bool Numbered = BeforeNumber != std::string_view::npos && BeforeNumber + 1u < Wanted.size() &&
+        BeforeNumber > 0u && Wanted[BeforeNumber] == ' ';
+    const std::string_view Base = Numbered ? Wanted.substr(0, BeforeNumber) : Wanted;
+    std::string Name;
+    for (u32 Number = 2; Name.empty() || FindEntityByName(Name).IsValid(); ++Number) {
+        Name = std::format("{} {}", Base, Number);
+    }
+    return Name;
+}
+
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);

@@ -196,18 +196,29 @@ struct SpringBoneSetDescription {
     [[nodiscard]] u32 TotalJointCount() const noexcept;
 };
 
+// A capsule on a bone, in the space of the bone's joint, that stands for the body and its clothes around it. It may be
+// thicker at one end, like a skirt.
+struct BodyShapeDescription {
+    HumanoidBoneId Bone = HumanoidBoneId::Invalid;
+    core::Vec3 StartM{0.0f, 0.0f, 0.0f};
+    core::Vec3 EndM{0.0f, 0.0f, 0.0f};
+    f32 StartRadiusM = 0.0f;
+    f32 EndRadiusM = 0.0f;
+    // The ends bulge only a little, so that a wide skirt does not reach far past its hem.
+    bool FlatEnds = false;
+};
+
 struct HumanoidAvatarData {
     std::string LogicalPath;
     std::string SkeletonLogicalPath;
     f32 ReferenceHipsHeightM = 0.94f;
     f32 TotalHeightM = 1.72f;
     bool TurnedToEngineForward = false;
-    // How far retargeted motion holds the arms away from the body, for hips or clothes wider than the clip's body.
-    f32 ArmSpreadDeg = 0.0f;
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
     std::vector<BoneSocketDescription> Sockets;
     std::vector<ExpressionBindingDescription> Expressions;
     SpringBoneSetDescription SpringBones;
+    std::vector<BodyShapeDescription> BodyShapes;
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;

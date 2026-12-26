@@ -81,11 +81,15 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 void ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_player"}, SpawnPlayer);
     Systems.Add(
-        {.Name = "third_person_sample.despawn_fallen_characters", .Stage = world::SystemStage::Input},
+        {.Name = "third_person_sample.despawn_fallen_characters",
+         .Stage = world::SystemStage::Input,
+         .Machines = world::RunsOn::HostOnly},
         DespawnFallenCharacters
     );
     Systems.Add(
-        {.Name = "third_person_sample.respawn_fallen_players", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "third_person_sample.respawn_fallen_players",
+         .Stage = world::SystemStage::PrePhysics,
+         .Machines = world::RunsOn::HostOnly},
         RespawnFallenPlayers
     );
 

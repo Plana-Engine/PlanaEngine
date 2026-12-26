@@ -110,6 +110,7 @@ core::Json Runtime::Impl::InspectGame() const {
 core::Json Runtime::Impl::InspectAudio() const {
     core::Json State = Audio.Inspect();
     State["sound_voices"] = Sounds.Inspect();
+    State["weather"] = WeatherPlayer.Inspect();
     if (const auto* Clock = ActiveWorld.TryGetResource<world::AudioClock>()) {
         State["clock"] = {
             {"frames", Clock->Frames},

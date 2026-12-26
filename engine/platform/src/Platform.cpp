@@ -30,6 +30,7 @@ namespace {
 #if !defined(PLANA_HEADLESS_ONLY)
 constexpr std::array TextEditKeys = {
     KeyCode::Backspace,
+    KeyCode::Insert,
     KeyCode::Delete,
     KeyCode::Left,
     KeyCode::Right,
@@ -42,6 +43,8 @@ constexpr std::array TextEditKeys = {
     KeyCode::KeyC,
     KeyCode::KeyV,
     KeyCode::KeyX,
+    KeyCode::KeyY,
+    KeyCode::KeyZ,
 };
 
 bool IsTextEditKey(KeyCode Key) {
@@ -348,6 +351,8 @@ private:
 }  // namespace
 
 struct Platform::ImplState {
+    // Copy and paste inside the process, where there is no system clipboard.
+    std::string HeadlessClipboard;
     explicit ImplState(PlatformConfig InConfig)
         : Config(std::move(InConfig)) {}
 
@@ -679,6 +684,8 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
 #else
     // Without this Windows draws the unfinished Hangul in its own box and sends no SDL_EVENT_TEXT_EDITING.
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    // The click that brings the window to the front also does what it points at.
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         return core::Fail(core::ErrorCode::DeviceLost, std::format("SDL video did not start: {}", SDL_GetError()));
     }
@@ -1320,15 +1327,17 @@ std::string Platform::GetClipboardText() const {
         return Copied;
     }
 #endif
-    return {};
+    return Impl->HeadlessClipboard;
 }
 
-void Platform::SetClipboardText([[maybe_unused]] const std::string& Text) noexcept {
+void Platform::SetClipboardText(const std::string& Text) {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlInitialized) {
         SDL_SetClipboardText(Text.c_str());
+        return;
     }
 #endif
+    Impl->HeadlessClipboard = Text;
 }
 
 core::Json Platform::Inspect() const {

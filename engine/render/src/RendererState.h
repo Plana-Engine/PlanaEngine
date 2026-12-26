@@ -53,6 +53,8 @@ struct Renderer::ImplState {
 
     WaterRippleState Ripples{};
 
+    WeatherState Weather{};
+
     SeaState Sea{};
 
     RenderTargetState Targets{};
@@ -451,6 +453,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadSeaShore(const RenderSea& Drawn);
     [[nodiscard]] GpuSeaShore MakeSeaShore(const RenderSea& Drawn, const RenderObject& Water) const;
     void AddSeaMeshPass(const FrameState& F);
+    [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
+    void AddSkyCoverPass(const FrameState& F);
+    void AddPrecipitationPasses(FrameState& F);
+    void AddPrecipitationPass(
+        FrameState& F,
+        const char* PassName,
+        const PrecipitationPushConstants& Settings,
+        u32 DropCount
+    );
+    void ReadSkyCover(RenderGraph::PassBuilder& Builder);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);
