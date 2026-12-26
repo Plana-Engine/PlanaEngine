@@ -188,6 +188,10 @@ struct Renderer::ImplState {
 
     [[nodiscard]] bool PrepareLocalShadows(const CameraData& Camera);
 
+    void AppendProbeShadowTiles(const CameraData& Camera);
+
+    void PlaceShadowViews(std::span<const LocalShadowTile> Tiles, std::vector<GpuLocalLight>& GpuLights);
+
     [[nodiscard]] static core::Mat4 BuildLocalShadowViewProj(
         const RenderLocalLight& Light,
         const GpuLocalLight& Gpu,
@@ -252,13 +256,12 @@ struct Renderer::ImplState {
 
     [[nodiscard]] u32 ComputeGiSettleStep(u32 QuietFrames) const;
 
-    void CaptureMostOutdatedProbe(
-        const CameraData& Camera,
-        u32 RingSlot,
-        std::span<const u32> Order,
-        std::span<const u32> SlotOfOrder,
-        const GpuSceneGlobals& Globals
-    );
+    // The probe that the frame before has chosen, unless the scene no longer has it.
+    [[nodiscard]] const RenderReflectionProbe* FindProbeToCapture() const;
+
+    void CaptureChosenProbe(const CameraData& Camera, u32 RingSlot, const GpuSceneGlobals& Globals);
+
+    void ChooseMostOutdatedProbe(std::span<const u32> Order, std::span<const u32> SlotOfOrder);
 
     void PlanReflectionProbeCapture(const CameraData& Camera, u32 SlotIndex, const core::Vec3& Center);
 

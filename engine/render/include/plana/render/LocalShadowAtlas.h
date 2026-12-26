@@ -30,6 +30,15 @@ struct LocalShadowTile {
     u32 AtlasResolution
 ) noexcept;
 
+// Behind the tiles that are there already, which keep their places. Those must not be smaller than the new ones.
+void AppendLocalShadowTiles(
+    std::span<const LocalShadowCandidate> Candidates,
+    u32 MaxLights,
+    u32 MaxTiles,
+    u32 AtlasResolution,
+    std::vector<LocalShadowTile>& Tiles
+);
+
 void AllocateLocalShadowTiles(
     std::span<const LocalShadowCandidate> Candidates,
     u32 MaxLights,
