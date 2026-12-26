@@ -122,6 +122,22 @@ TEST_CASE("A leg pushes the cloth out of its way", "[physics][cloth]") {
     CHECK(DeepestM < 0.01f);
 }
 
+TEST_CASE("Cloth stays outside the clothes under it", "[physics][cloth]") {
+    Worn Cloth;
+    auto Made = std::make_shared<asset::SkeletonAssetData>(*Cloth.Skeleton);
+    Made->Cloth.Underlay = {{.PositionM = {0.18f, 0.7f, 0.0f}, .GapM = 0.02f, .Normal = {1.0f, 0.0f, 0.0f}}};
+    Made->Cloth.Underlay.front().Skin = {.JointIndices = {1, 0, 0, 0}, .WeightsUnorm16 = {65535, 0, 0, 0}};
+    Cloth.Skeleton = Made;
+    const physics::ClothSolver Solver(Cloth.Skeleton, {});
+    Cloth.SkinningMatrices[1] = glm::translate(core::Mat4{1.0f}, core::Vec3{0.05f, 0.0f, 0.0f});
+    Cloth.Step(Solver, {}, 30);
+    f32 FarthestM = 0.0f;
+    for (usize Vertex = 0; Vertex < Cloth.Matrices.size(); ++Vertex) {
+        FarthestM = std::max(FarthestM, Cloth.PlaceM(Vertex).x);
+    }
+    CHECK(FarthestM > 0.23f);
+}
+
 TEST_CASE("Cloth goes on the same from a copied state", "[physics][cloth][determinism]") {
     Worn Cloth;
     const physics::ClothSolver Solver(Cloth.Skeleton, {});

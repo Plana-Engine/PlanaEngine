@@ -538,18 +538,14 @@ core::Result<SkeletonAssetData> ReadCookedSkeleton(
     ClothAssetData Cloth{
         .Vertices = Reader.OptionalArray<ClothVertexBinary>(ChunkClothVertices),
         .Indices = Reader.OptionalArray<u32>(ChunkClothIndices),
+        .Underlay = Reader.OptionalArray<ClothUnderlayBinary>(ChunkClothUnderlay),
     };
-    const auto NamesJoint = [&SkeletonHdr](u16 Joint) {
-        return Joint < SkeletonHdr.JointCount;
+    const auto FollowsSkeleton = [&SkeletonHdr](const auto& Point) {
+        return std::ranges::max(Point.Skin.JointIndices) < SkeletonHdr.JointCount;
     };
     Reader.Check(
-        std::ranges::all_of(
-            Cloth.Vertices,
-            [&NamesJoint](const ClothVertexBinary& Vertex) {
-                return std::ranges::all_of(Vertex.Skin.JointIndices, NamesJoint);
-            }
-        ),
-        "a cloth vertex names a joint past the skeleton"
+        std::ranges::all_of(Cloth.Vertices, FollowsSkeleton) && std::ranges::all_of(Cloth.Underlay, FollowsSkeleton),
+        "a cloth point names a joint past the skeleton"
     );
     Reader.Check(
         Cloth.Indices.size() % 3u == 0u &&

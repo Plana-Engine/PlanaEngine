@@ -27,6 +27,8 @@ constexpr f32 TouchedShare = 0.02f;
 constexpr f32 StrandShare = 0.3f;
 constexpr f32 LiningDistanceM = 0.03f;
 constexpr f32 TrimDistanceM = 0.06f;
+constexpr f32 UnderlayDepthM = 0.08f;
+constexpr f32 UnderlaySpacingM = 0.025f;
 constexpr u32 NoVertex = std::numeric_limits<u32>::max();
 
 using Triangle = std::array<u32, 3>;
@@ -383,6 +385,54 @@ namespace {
     return Cloth;
 }
 
+// What the cloth covers: points a little inside it whose surface faces it.
+[[nodiscard]] std::vector<asset::ClothUnderlayBinary> FindUnderlay(
+    const Surface& Joined,
+    const std::vector<std::optional<asset::SkinnedVertexBinary>>& SkinOfPoint,
+    const asset::ClothAssetData& Cloth
+) {
+    const auto FindGapM = [&Cloth](const Point& Under) {
+        f32 GapM = UnderlayDepthM;
+        for (usize First = 0; First < Cloth.Indices.size(); First += 3) {
+            const core::TrianglePlaneHit Hit = core::CrossTriangle(
+                Under.PositionM,
+                Under.Normal,
+                ToVec3(Cloth.Vertices[Cloth.Indices[First]].PositionM),
+                ToVec3(Cloth.Vertices[Cloth.Indices[First + 1]].PositionM),
+                ToVec3(Cloth.Vertices[Cloth.Indices[First + 2]].PositionM)
+            );
+            if (Hit.IsInside() && Hit.Along > 0.0f) {
+                GapM = std::min(GapM, Hit.Along);
+            }
+        }
+        return GapM;
+    };
+    std::map<std::array<i32, 3>, asset::ClothUnderlayBinary> NearestInCell;
+    for (usize At = 0; At < Joined.Points.size(); ++At) {
+        const Point& Under = Joined.Points[At];
+        const f32 GapM = SkinOfPoint[At] ? UnderlayDepthM : FindGapM(Under);
+        if (GapM >= UnderlayDepthM) {
+            continue;
+        }
+        const core::Vec3 Cell = glm::floor(Under.PositionM / UnderlaySpacingM);
+        const auto [Place, IsNew] =
+            NearestInCell.try_emplace({static_cast<i32>(Cell.x), static_cast<i32>(Cell.y), static_cast<i32>(Cell.z)});
+        if (IsNew || GapM < Place->second.GapM) {
+            Place->second = {
+                .PositionM = {Under.PositionM.x, Under.PositionM.y, Under.PositionM.z},
+                .GapM = GapM,
+                .Normal = {Under.Normal.x, Under.Normal.y, Under.Normal.z},
+                .Skin = Under.Skin,
+            };
+        }
+    }
+    std::vector<asset::ClothUnderlayBinary> Underlay;
+    for (const auto& [Cell, Nearest] : NearestInCell) {
+        Underlay.push_back(Nearest);
+    }
+    return Underlay;
+}
+
 }  // namespace
 
 asset::ClothAssetData CookCloth(
@@ -415,6 +465,7 @@ asset::ClothAssetData CookCloth(
             SkinOfPoint[At] = Nearest.Skin;
         }
     }
+    Cloth.Underlay = FindUnderlay(Joined, SkinOfPoint, Cloth);
     for (usize Mesh = 0; Mesh < Meshes.size(); ++Mesh) {
         for (usize Vertex = 0; Vertex < Meshes[Mesh].Skin.size(); ++Vertex) {
             if (const auto& Skin = SkinOfPoint[Joined.PointOfVertex[Mesh][Vertex]]) {

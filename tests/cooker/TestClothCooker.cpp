@@ -85,6 +85,31 @@ TEST_CASE("A lining and a pocket follow the cloth beside them", "[cooker][cloth]
     }
 }
 
+TEST_CASE("Cloth knows the clothes under it", "[cooker][cloth]") {
+    test::Skirt Skirt(6);
+    CHECK(Skirt.Cook().Underlay.empty());
+
+    test::Skirt Covered(6);
+    const auto OuterCount = static_cast<u32>(Covered.Vertices.size());
+    const std::vector<u32> OuterIndices = Covered.Indices;
+    for (u32 Vertex = 0; Vertex < OuterCount; ++Vertex) {
+        asset::PbrStaticVertex Inner = Covered.Vertices[Vertex];
+        Inner.Position[0] *= 0.9f;
+        Inner.Position[2] *= 0.9f;
+        Covered.Vertices.push_back(Inner);
+        Covered.Skin.push_back({.JointIndices = {0, 0, 0, 0}, .WeightsUnorm16 = {65535, 0, 0, 0}});
+    }
+    for (const u32 Corner : OuterIndices) {
+        Covered.Indices.push_back(OuterCount + Corner);
+    }
+    const asset::ClothAssetData Cloth = Covered.Cook();
+    CHECK(Cloth.Underlay.size() > OuterCount / 2u);
+    for (const asset::ClothUnderlayBinary& Under : Cloth.Underlay) {
+        CHECK(Under.GapM == Catch::Approx(test::Skirt::RadiusM * 0.1f).margin(0.003));
+        CHECK(Under.Skin.JointIndices[0] == 0u);
+    }
+}
+
 TEST_CASE("Triangles on the cloth are split flat and without gaps", "[cooker][cloth]") {
     test::Skirt Skirt(6);
     const asset::ClothAssetData Cloth = Skirt.Cook();

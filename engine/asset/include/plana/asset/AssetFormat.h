@@ -55,6 +55,7 @@ inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
 inline constexpr u32 ChunkSkeletonMmdRig = MakeFourCC('S', 'K', 'M', 'R');
 inline constexpr u32 ChunkClothVertices = MakeFourCC('C', 'L', 'V', 'T');
 inline constexpr u32 ChunkClothIndices = MakeFourCC('C', 'L', 'I', 'X');
+inline constexpr u32 ChunkClothUnderlay = MakeFourCC('C', 'L', 'U', 'L');
 inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
 inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
 inline constexpr u32 ChunkAnimationTimes = MakeFourCC('A', 'N', 'T', 'M');
@@ -192,6 +193,16 @@ struct ClothVertexBinary {
     SkinnedVertexBinary Skin{};
 };
 static_assert(sizeof(ClothVertexBinary) == 32, "ClothVertexBinary must be 32 bytes");
+
+// A point on the clothes or the skin under the cloth, in the skeleton's bind pose. The cloth stays outside it.
+struct ClothUnderlayBinary {
+    std::array<f32, 3> PositionM{0.0f, 0.0f, 0.0f};
+    f32 GapM = 0.0f;
+    std::array<f32, 3> Normal{0.0f, 1.0f, 0.0f};
+    f32 Padding0 = 0.0f;
+    SkinnedVertexBinary Skin{};
+};
+static_assert(sizeof(ClothUnderlayBinary) == 48, "ClothUnderlayBinary must be 48 bytes");
 
 struct MorphTargetBinaryDescription {
     u32 NameOffset = 0;

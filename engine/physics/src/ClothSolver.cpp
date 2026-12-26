@@ -28,6 +28,10 @@ constexpr f32 MaxFreedomM = 0.25f;
 // How far a vertex may sink towards the body, where other clothes are.
 constexpr f32 MaxSinkM = 0.01f;
 constexpr f32 SinkStopRadiusM = 0.4f;
+// The cloth stays this far off what is under it, or less where it lies closer in the bind pose.
+constexpr f32 UnderlayGapM = 0.012f;
+constexpr f32 UnderlayReachM = 0.12f;
+constexpr f32 DeepestUnderlayM = 0.06f;
 
 [[nodiscard]] core::Vec3 BindPositionM(const asset::ClothVertexBinary& Vertex) noexcept {
     return core::Vec3{Vertex.PositionM[0], Vertex.PositionM[1], Vertex.PositionM[2]};
@@ -96,13 +100,36 @@ public:
 
 struct ClothShape {
     JPH::Ref<JPH::SoftBodySharedSettings> Settings;
+    // The triangles that may come to lie over each point of the underlay.
+    std::vector<std::vector<u32>> FacesOverUnderlay;
     // From each triangle's axes in the bind pose to the model's.
     std::vector<core::Mat3> InverseTriangleAxes;
 };
 
+[[nodiscard]] std::vector<std::vector<u32>> ListFacesOverUnderlay(const asset::ClothAssetData& Cloth) {
+    std::vector<std::vector<u32>> Faces(Cloth.Underlay.size());
+    for (usize Index = 0; Index < Faces.size(); ++Index) {
+        const std::array<f32, 3>& Under = Cloth.Underlay[Index].PositionM;
+        for (u32 Face = 0; Face < Cloth.Indices.size() / 3u; ++Face) {
+            const auto CornerM = [&](u32 Corner) {
+                return BindPositionM(Cloth.Vertices[Cloth.Indices[Face * 3u + Corner]]);
+            };
+            const core::Vec3 MiddleM = (CornerM(0) + CornerM(1) + CornerM(2)) / 3.0f;
+            if (glm::distance(MiddleM, core::Vec3{Under[0], Under[1], Under[2]}) < UnderlayReachM) {
+                Faces[Index].push_back(Face);
+            }
+        }
+    }
+    return Faces;
+}
+
 [[nodiscard]] ClothShape MakeClothShape(const asset::SkeletonAssetData& Skeleton) {
     const asset::ClothAssetData& Cloth = Skeleton.Cloth;
-    ClothShape Shape{.Settings = new JPH::SoftBodySharedSettings, .InverseTriangleAxes = {}};
+    ClothShape Shape{
+        .Settings = new JPH::SoftBodySharedSettings,
+        .FacesOverUnderlay = ListFacesOverUnderlay(Cloth),
+        .InverseTriangleAxes = {}
+    };
     JPH::SoftBodySharedSettings& Settings = *Shape.Settings;
     const f32 InverseVertexMass = static_cast<f32>(Cloth.Vertices.size()) / ClothMassKg;
     for (u32 Index = 0; Index < Cloth.Vertices.size(); ++Index) {
@@ -259,6 +286,47 @@ struct ClothSolver::ImplState {
         FreeWorkers.push_back(std::move(Worker));
     }
 
+    void KeepOverUnderlay(const ClothStepInput& Input, ClothState& InOut) const {
+        const asset::ClothAssetData& Cloth = Skeleton->Cloth;
+        for (usize Index = 0; Index < Cloth.Underlay.size(); ++Index) {
+            const asset::ClothUnderlayBinary& Under = Cloth.Underlay[Index];
+            const core::Mat4 Placed = BlendJoints(Under.Skin, Input.SkinningMatrices);
+            const core::Vec4 BindM{Under.PositionM[0], Under.PositionM[1], Under.PositionM[2], 1.0f};
+            const core::Vec4 BindNormal{Under.Normal[0], Under.Normal[1], Under.Normal[2], 0.0f};
+            const core::Vec3 PlaceM = Input.EntityRotation * core::Vec3{Placed * BindM};
+            const core::Vec3 Out =
+                Input.EntityRotation * core::SafeNormalize(core::Vec3{Placed * BindNormal}, core::Axis::Up);
+            const f32 GapM = std::min(Under.GapM, UnderlayGapM);
+            for (const u32 Face : Shape.FacesOverUnderlay[Index]) {
+                const std::span Corners = std::span(Cloth.Indices).subspan(Face * 3u, 3u);
+                const core::TrianglePlaneHit Hit = core::CrossTriangle(
+                    PlaceM,
+                    Out,
+                    InOut.PositionsM[Corners[0]],
+                    InOut.PositionsM[Corners[1]],
+                    InOut.PositionsM[Corners[2]]
+                );
+                if (!Hit.IsInside() || Hit.Along >= GapM || Hit.Along < -DeepestUnderlayM) {
+                    continue;
+                }
+                std::array Shares{1.0f - Hit.U - Hit.V, Hit.U, Hit.V};
+                f32 Give = 0.0f;
+                for (usize Corner = 0; Corner < 3; ++Corner) {
+                    if (Cloth.Vertices[Corners[Corner]].HangingLengthM <= 0.0f) {
+                        Shares[Corner] = 0.0f;
+                    }
+                    Give += Shares[Corner] * Shares[Corner];
+                }
+                const f32 PushM = std::min((GapM - Hit.Along) / std::max(Give, 1e-3f), DeepestUnderlayM);
+                for (usize Corner = 0; Corner < 3; ++Corner) {
+                    core::Vec3& VelocityMps = InOut.VelocitiesMps[Corners[Corner]];
+                    InOut.PositionsM[Corners[Corner]] += Out * (PushM * Shares[Corner]);
+                    VelocityMps -= Out * (std::min(glm::dot(VelocityMps, Out), 0.0f) * Shares[Corner]);
+                }
+            }
+        }
+    }
+
     // Turns each vertex with the triangles around it, so that the surface between the vertices bends smoothly.
     void WriteMatrices(const ClothStepInput& Input, const ClothState& State, std::span<core::Mat4> Out) const {
         const asset::ClothAssetData& Cloth = Skeleton->Cloth;
@@ -366,6 +434,7 @@ void ClothSolver::Step(
         InOutState.PositionsM[Index] = FromJolt(Vertex.mPosition);
         InOutState.VelocitiesMps[Index] = FromJolt(Vertex.mVelocity);
     }
+    Impl->KeepOverUnderlay(Input, InOutState);
     InOutState.HeldBy.assign(Input.SkinningMatrices.begin(), Input.SkinningMatrices.end());
     InOutState.EntityRotation = Input.EntityRotation;
     Impl->GiveBack(std::move(Worker));
