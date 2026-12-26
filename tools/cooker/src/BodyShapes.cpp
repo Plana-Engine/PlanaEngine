@@ -215,7 +215,7 @@ private:
     ) {
         const core::Vec3 Along = glm::normalize(EndM - StartM);
         const core::Vec3 Across =
-            glm::normalize(glm::cross(Along, std::abs(Along.z) < 0.9f ? core::Vec3{0, 0, 1} : core::Vec3{0, 1, 0}));
+            glm::normalize(glm::cross(Along, std::abs(Along.z) < 0.9f ? core::Axis::Forward : core::Axis::Up));
         const core::Vec3 Other = glm::cross(Along, Across);
         const f32 RadiusM = MedianDistanceM(Surface, StartM, Along);
         return FitCapsule(Surface, {RadiusM, RadiusM}, 6, [&](const CapsuleNumbers& Numbers) {
