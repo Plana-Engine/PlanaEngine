@@ -121,11 +121,6 @@ std::span<const EditorSession::ImplState::CreateKind> EditorSession::ImplState::
          .AboveSurfaceM = 2.0,
          .PitchYawRollDeg = Afternoon,
          .UsedOnce = true},
-        {.Icon = "editor.icon.entity_environment",
-         .Label = "editor.item.environment",
-         .Name = "Environment",
-         .Component = "Environment",
-         .UsedOnce = true},
         {.Icon = "editor.icon.entity_camera",
          .Label = "editor.item.camera",
          .Name = "Camera",
@@ -137,6 +132,11 @@ std::span<const EditorSession::ImplState::CreateKind> EditorSession::ImplState::
          .Label = "editor.item.player_start",
          .Name = "Player Start",
          .Component = "PlayerStart"},
+        {.Icon = "editor.icon.entity_environment",
+         .Label = "editor.item.environment",
+         .Name = "Environment",
+         .Component = "Environment",
+         .UsedOnce = true},
     }};
     return Kinds;
 }
