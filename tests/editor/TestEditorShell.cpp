@@ -529,6 +529,7 @@ TEST_CASE("plana::editor Escape closes an open menu before the window under it",
     Test.OpenProjectSettings();
     Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
     REQUIRE(Test.Session.FindShellNode("menu_file_popup").has_value());
+    Test.Session.SelectEntity(Test.Engine.GetWorld().GetAliveEntitiesSorted().front());
     const world::EntityId Selected = Test.Session.GetSelectedEntity();
 
     // Not a shortcut while the menu is open.
@@ -549,6 +550,7 @@ TEST_CASE("plana::editor a click in a window does not reach the 3D view behind i
     }
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Session.SelectEntity(Test.Engine.GetWorld().GetAliveEntitiesSorted().front());
     const world::EntityId Selected = Test.Session.GetSelectedEntity();
     REQUIRE(Selected.IsValid());
     using enum platform::KeyCode;
@@ -857,7 +859,7 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const std::vector<world::EntityId> Entities = Test.Engine.GetWorld().GetAliveEntitiesSorted();
     REQUIRE(Entities.size() > 2u);
-    CHECK(Test.Session.GetSelectedEntity() == Entities.front());
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 
     // Rows are 22 px tall from the list's top.
     const ui::UiNodeRect Rows = Test.Node("outliner_rows");
