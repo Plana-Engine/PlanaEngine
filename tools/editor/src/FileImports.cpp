@@ -80,7 +80,7 @@ std::string FileImports::MakeTarget(const std::string& SourcePath) const {
     }
     const std::string Usual = agent::MakeDefaultImportTarget(SourcePath, *Kind);
     const auto Folder = Folders.find(*Kind);
-    const std::string Wanted = Folder != Folders.end() ? Folder->second + Usual.substr(Usual.rfind('/') + 1u) : Usual;
+    std::string Wanted = Folder != Folders.end() ? Folder->second + Usual.substr(Usual.rfind('/') + 1u) : Usual;
     if (!Wanted.ends_with("/imported")) {
         return Wanted;
     }

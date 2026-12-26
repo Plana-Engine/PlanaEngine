@@ -256,7 +256,7 @@ void ValueEditor::SetValue(const Json& Shown) {
 }
 
 std::string ValueEditor::NameColor() const {
-    return std::format("{} {}", TypedAngles::KeyOf(*Row), Selected);
+    return Row.has_value() ? std::format("{} {}", TypedAngles::KeyOf(*Row), Selected) : std::string();
 }
 
 void ValueEditor::SelectKey(usize Index) {

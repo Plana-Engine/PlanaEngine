@@ -102,7 +102,7 @@ std::string ShowOption(std::span<const core::EnumEntry> Options, std::string_vie
     const auto NameOf = [](std::string_view Path) {
         return Path.contains("://") ? Path.substr(Path.rfind('/') + 1u) : Path;
     };
-    const auto Alike = std::ranges::count_if(Options, [&](const core::EnumEntry& Other) {
+    const std::ptrdiff_t Alike = std::ranges::count_if(Options, [&](const core::EnumEntry& Other) {
         return NameOf(Other.Name) == NameOf(Option);
     });
     return std::string(Alike > 1 ? Option : NameOf(Option));
@@ -891,7 +891,8 @@ std::optional<core::Json> ReadNumberDrag(
 ) {
     const bool Angle = IsAngle(Field);
     // The row's slider is 200 pixels long, so a pixel is half a degree, or a hundredth of the number.
-    const auto Drag = [Angle, Moved = static_cast<f64>(Action.Input) - 0.5](const core::Json& From) {
+    const f64 Moved = static_cast<f64>(Action.Input) - 0.5;
+    const auto Drag = [Angle, Moved](const core::Json& From) {
         const f64 Number = From.AsF64().value_or(0.0);
         const f64 PerDrag = Angle ? 100.0 : 2.0 * std::max(std::abs(Number), 1.0);
         return Moved == 0.0 ? Number : std::round((Number + (Moved * PerDrag)) * 100.0) / 100.0;

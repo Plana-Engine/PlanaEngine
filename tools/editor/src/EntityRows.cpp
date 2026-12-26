@@ -30,8 +30,10 @@ std::string EntityLabel(const world::World& WorldRef, world::EntityId Entity) {
 core::Json ReadStartValues(const world::World& WorldRef, world::EntityId Entity, const world::IComponentPool& Pool) {
     core::Json Values = Pool.SerializeDefaultJson();
     const std::optional<world::PrefabInstanceInfo> Instance = world::FindPrefabInstanceOf(WorldRef, Entity);
-    const std::shared_ptr<const world::PrefabTemplate> Template =
-        Instance.has_value() ? WorldRef.GetPrefabs().Find(Instance->Prefab) : nullptr;
+    if (!Instance.has_value()) {
+        return Values;
+    }
+    const std::shared_ptr<const world::PrefabTemplate> Template = WorldRef.GetPrefabs().Find(Instance->Prefab);
     if (Template == nullptr) {
         return Values;
     }

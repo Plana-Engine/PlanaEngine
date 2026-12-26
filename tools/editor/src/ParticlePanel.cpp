@@ -279,7 +279,7 @@ void ParticlePanel::AddSectionRows(
                     !std::ranges::contains(Field.EnumOptions, Item.Value, &core::EnumEntry::Name)
                 ) {
                     Item.Selected = static_cast<u32>(Item.Options.size());
-                    Item.Options.push_back(std::string(FileName(Item.Value)));
+                    Item.Options.emplace_back(FileName(Item.Value));
                 }
                 break;
             }

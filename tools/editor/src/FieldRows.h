@@ -313,8 +313,8 @@ struct ValueNotice {
     std::string Names;
 };
 [[nodiscard]] ValueNotice CheckTypedValue(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
-// The field's new value that Action asks for, or nothing: a text field applies its text when editing ends, and text
+// The field's new value that Asked wants, or nothing: a text field applies its text when editing ends, and text
 // that is not a value of the field's kind is ignored.
-[[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
+[[nodiscard]] std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Asked);
 
 }  // namespace plana::editor

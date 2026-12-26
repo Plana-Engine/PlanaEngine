@@ -461,6 +461,16 @@ void EditorSession::ImplState::ShowOnlyTarget(EditorDialogResource& State) const
     }
 }
 
+void EditorSession::ImplState::ShowPicker(EditorDialogResource& State, std::string Title, std::string_view Confirm) {
+    State.Title = std::move(Title);
+    State.Confirm = Editor.Translate(Confirm);
+    State.ShowField = true;
+    State.Hint = "editor.dialog.search_hint";
+    State.ShowChoices = true;
+    Dialog.UpdateChoices(State);
+    State.ConfirmDisabled = !Dialog.HasMatches();
+}
+
 void EditorSession::ImplState::UpdateDialog() {
     auto& State = Editor.Shell.GetResource<EditorDialogResource>();
     State.Shown = Dialog.IsOpen();
@@ -537,46 +547,33 @@ void EditorSession::ImplState::UpdateDialog() {
             }
             break;
         case EditorDialog::PickAgent:
+            ShowPicker(State, Editor.Translate("editor.dialog.pick_agent"), "editor.dialog.choose");
+            break;
         case EditorDialog::PickChatMode:
-            State.Title = Editor.Translate(
-                Dialog.Kind == EditorDialog::PickAgent ? "editor.dialog.pick_agent" : "editor.dialog.pick_chat_mode"
-            );
-            State.ShowField = true;
-            State.Hint = "editor.dialog.search_hint";
-            State.ShowChoices = true;
-            Dialog.UpdateChoices(State);
-            State.Confirm = Editor.Translate("editor.dialog.choose");
-            State.ConfirmDisabled = !Dialog.HasMatches();
+            ShowPicker(State, Editor.Translate("editor.dialog.pick_chat_mode"), "editor.dialog.choose");
+            break;
+        case EditorDialog::SearchCommands:
+            ShowPicker(State, Editor.Translate("editor.dialog.search_commands"), "editor.dialog.run");
+            break;
+        case EditorDialog::PickJoint:
+            ShowPicker(State, Details.GetBoneRows().GetPickTitle(), "editor.dialog.pick");
             break;
         case EditorDialog::AddComponent:
-        case EditorDialog::PickJoint:
-        case EditorDialog::SearchCommands:
-            State.Title = Dialog.Kind == EditorDialog::SearchCommands
-                ? Editor.Translate("editor.dialog.search_commands")
-                : Dialog.Kind == EditorDialog::PickJoint ? Details.GetBoneRows().GetPickTitle()
-                : Effect.Path.empty()                    ? Editor.Translate("editor.dialog.add_component")
-                : Effect.SelectedEmitter.empty()
-                ? Editor.Translate("editor.dialog.add_to_effect")
-                : Editor.Translate("editor.dialog.add_to_emitter", {{"name", Effect.SelectedEmitter}});
-            State.ShowField = true;
-            State.Hint = "editor.dialog.search_hint";
-            State.ShowChoices = true;
-            Dialog.UpdateChoices(State);
-            State.Confirm = Editor.Translate(
-                Dialog.Kind == EditorDialog::AddComponent    ? "editor.dialog.add"
-                    : Dialog.Kind == EditorDialog::PickJoint ? "editor.dialog.pick"
-                                                             : "editor.dialog.run"
+            ShowPicker(
+                State,
+                Effect.Path.empty() ? Editor.Translate("editor.dialog.add_component")
+                    : Effect.SelectedEmitter.empty()
+                    ? Editor.Translate("editor.dialog.add_to_effect")
+                    : Editor.Translate("editor.dialog.add_to_emitter", {{"name", Effect.SelectedEmitter}}),
+                "editor.dialog.add"
             );
-            State.ConfirmDisabled = !Dialog.HasMatches();
             break;
         case EditorDialog::PickEntity:
-            State.Title = Editor.Translate("editor.dialog.pick_entity", {{"field", EntityLinks.GetFieldLabel()}});
-            State.ShowField = true;
-            State.Hint = "editor.dialog.search_hint";
-            State.ShowChoices = true;
-            Dialog.UpdateChoices(State);
-            State.Confirm = Editor.Translate("editor.dialog.pick");
-            State.ConfirmDisabled = !Dialog.HasMatches();
+            ShowPicker(
+                State,
+                Editor.Translate("editor.dialog.pick_entity", {{"field", EntityLinks.GetFieldLabel()}}),
+                "editor.dialog.pick"
+            );
             State.ShowDiscard = EntityLinks.IsLinked();
             State.Discard = "editor.dialog.clear_link";
             break;

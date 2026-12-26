@@ -437,6 +437,7 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::optional<std::string> CompleteDialogPath() const;
     // The failed step leaves its dialog open, with what was typed.
     void KeepDialog(EditorDialog Kind, std::string Error);
+    void ShowPicker(EditorDialogResource& State, std::string Title, std::string_view Confirm);
     void ShowDialogError(EditorDialogResource& State) const;
     void ShowDialogPath(EditorDialogResource& State) const;
     [[nodiscard]] std::string DescribeDialogTarget() const;
