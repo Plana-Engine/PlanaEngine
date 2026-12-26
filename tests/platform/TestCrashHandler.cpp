@@ -130,6 +130,8 @@ TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platfor
         {.Mode = "assert", .Reason = "failed PLANA_ASSERT/PLANA_VERIFY", .Frame = "CrashProbeFailVerify"},
         {.Mode = "abort", .Reason = "abort() called", .Frame = "plana_test_crash_probe!main"},
         {.Mode = "exception", .Reason = "uncaught C++ exception", .Frame = "CrashProbeThrow"},
+        {.Mode = "heap-corruption", .Reason = "heap corruption", .Frame = "CrashProbeBreakHeap"},
+        {.Mode = "stack-overflow", .Reason = "stack overflow", .Frame = "CrashProbeRecurse"},
     };
 #else
     const std::vector<CrashCase> Cases = {
@@ -137,6 +139,8 @@ TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platfor
         {.Mode = "assert", .Reason = "failed PLANA_ASSERT/PLANA_VERIFY", .Frame = "plana_test_crash_probe"},
         {.Mode = "abort", .Reason = "abort (SIGABRT)", .Frame = "plana_test_crash_probe"},
         {.Mode = "exception", .Reason = "uncaught C++ exception", .Frame = "plana_test_crash_probe"},
+        {.Mode = "heap-corruption", .Reason = "abort (SIGABRT)", .Frame = "plana_test_crash_probe"},
+        {.Mode = "stack-overflow", .Reason = "SIGSEGV", .Frame = "plana_test_crash_probe"},
     };
 #endif
     for (const CrashCase& Case : Cases) {
