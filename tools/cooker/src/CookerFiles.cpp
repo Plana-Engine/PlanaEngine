@@ -1,7 +1,6 @@
 #include "CookerFiles.h"
 
 #include <algorithm>
-#include <chrono>
 #include <format>
 #include <fstream>
 #include <optional>
@@ -21,26 +20,12 @@ namespace plana::cooker {
 
 namespace {
 
-// The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
-[[nodiscard]] core::Result<platform::ExclusiveFileLock> WaitForManifestLock(
-    const std::filesystem::path& OutputDirectory
-) {
+[[nodiscard]] std::filesystem::path ManifestLockFile(const std::filesystem::path& OutputDirectory) {
     // In the temporary folder: everything inside a cooked directory ships with the game.
     std::error_code Ec;
     const std::string Directory = PathToUtf8(std::filesystem::weakly_canonical(OutputDirectory, Ec));
-    const std::filesystem::path LockFile = std::filesystem::temp_directory_path(Ec) /
+    return std::filesystem::temp_directory_path(Ec) /
         std::format("plana_cook_{:016x}.lock", core::HashString64(Directory));
-    constexpr std::chrono::milliseconds RetryInterval{5};
-    constexpr std::chrono::seconds GiveUpAfter{60};
-    const std::chrono::steady_clock::time_point Deadline = std::chrono::steady_clock::now() + GiveUpAfter;
-    while (true) {
-        core::Result<platform::ExclusiveFileLock> Lock = platform::ExclusiveFileLock::TryAcquire(LockFile);
-        const bool HeldByAnother = !Lock && Lock.error().Code == core::ErrorCode::Refused;
-        if (!HeldByAnother || std::chrono::steady_clock::now() >= Deadline) {
-            return Lock;
-        }
-        std::this_thread::sleep_for(RetryInterval);
-    }
 }
 
 }  // namespace
@@ -167,7 +152,9 @@ core::Result<void> UpdateManifest(
     const std::filesystem::path& OutputDirectory,
     const std::function<void(core::Json& Manifest)>& Change
 ) {
-    const core::Result<platform::ExclusiveFileLock> Lock = WaitForManifestLock(OutputDirectory);
+    // The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
+    const core::Result<platform::ExclusiveFileLock> Lock =
+        platform::ExclusiveFileLock::Acquire(ManifestLockFile(OutputDirectory));
     if (!Lock) {
         return core::Fail(Lock.error().WithContext("failed locking manifest"));
     }
