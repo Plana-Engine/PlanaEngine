@@ -118,8 +118,8 @@ TEST_CASE("The air dims and reddens the light of a low sun and hides a sun below
     CHECK(LightAt(-2.0f) == core::Vec3{0.0f});
     // The disc sets bit by bit.
     f32 Previous = LightAt(0.5f).x;
-    for (f32 ElevationDeg = 0.45f; ElevationDeg > -0.6f; ElevationDeg -= 0.05f) {
-        const f32 Now = LightAt(ElevationDeg).x;
+    for (i32 Step = 9; Step > -12; --Step) {
+        const f32 Now = LightAt(0.05f * static_cast<f32>(Step)).x;
         CHECK(Now <= Previous);
         CHECK(Previous - Now < 0.02f);
         Previous = Now;

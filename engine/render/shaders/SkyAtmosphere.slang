@@ -13,9 +13,9 @@ AtmosphereMedium AtmosphereMediumAt(float HeightKm, float HazeScale) {
     AtmosphereMedium Medium;
     const float MieDensity = HazeScale * exp(-HeightKm / MieHeightKm);
     const float Ozone = max(0.0, 1.0 - abs(HeightKm - OzoneCenterKm) / OzoneHalfWidthKm);
-    Medium.Rayleigh = RayleighScatteringPerKm * exp(-HeightKm / RayleighHeightKm);
+    Medium.Rayleigh = RayleighScatteringPerKm() * exp(-HeightKm / RayleighHeightKm);
     Medium.Mie = MieScatteringPerKm * MieDensity;
-    Medium.Extinction = Medium.Rayleigh + MieExtinctionPerKm * MieDensity + OzoneAbsorptionPerKm * Ozone;
+    Medium.Extinction = Medium.Rayleigh + MieExtinctionPerKm * MieDensity + OzoneAbsorptionPerKm() * Ozone;
     return Medium;
 }
 
