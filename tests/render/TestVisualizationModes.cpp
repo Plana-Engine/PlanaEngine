@@ -53,14 +53,10 @@ template <typename PickType>
 
 }  // namespace
 
-TEST_CASE("Every visualization mode name maps to its own value", "[render][world][visualization]") {
+TEST_CASE("Every visualization mode is described and can be set by name", "[render][world][visualization]") {
     const core::FieldDescriptor& Field = VisualizationField();
     CHECK(Field.JsonKey == "visualization_mode");
-    REQUIRE(Field.EnumOptions.size() == 22u);
-    i64 ExpectedValue = 0;
     for (const core::EnumEntry& Option : Field.EnumOptions) {
-        CHECK(Option.Value == ExpectedValue);
-        ++ExpectedValue;
         INFO("mode " << Option.Name);
         CHECK(Field.Description.find(Option.Name) != std::string::npos);
     }

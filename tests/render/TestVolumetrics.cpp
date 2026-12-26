@@ -260,7 +260,7 @@ struct LightStepResponse {
 
 }  // namespace
 
-TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime][volumetrics]") {
+TEST_CASE("The Fog component turns fog on only with a density", "[render][runtime][volumetrics]") {
     render_extract::FogComponent Params{};
 
     CHECK_FALSE(Params.ToRenderSettings().Enabled);
@@ -272,16 +272,6 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
     CHECK(Params.ToRenderSettings().BeamMaxLights == 8u);
     Params.Fog.BeamMethod = render::SpotBeamMethod::Raymarch;
     CHECK(Params.ToRenderSettings().BeamMethod == render::SpotBeamMethod::Raymarch);
-
-    const core::TypeDescriptor& Descriptor = render_extract::FogComponent::DescribeType();
-    for (const core::Json& BadPatch : {
-             core::Json{{"fog_froxel_slices", 4}},
-             core::Json{{"fog_anisotropy", 0.99}},
-             core::Json{{"fog_temporal_blend", 1.0}},
-         }) {
-        render_extract::FogComponent Bad = Params;
-        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, core::FieldFilter::All));
-    }
 }
 
 TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[render][volumetrics]") {

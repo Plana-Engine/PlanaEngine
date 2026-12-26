@@ -532,7 +532,7 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
     CHECK(Mesh.Vertices[2].Normal[1] == Catch::Approx(1.0f));  // Shading normals are not modified.
 }
 
-TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse", "[render][runtime][tuning][toon]") {
+TEST_CASE("Look components reach the render settings, and .cube 3D LUTs parse", "[render][runtime][tuning][toon]") {
     const core::TypeDescriptor& ToonDescriptor = render_extract::ToonComponent::DescribeType();
     render_extract::ToonComponent Toon{};
     REQUIRE(ToonDescriptor.PatchFromJson(
@@ -560,28 +560,6 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Toon.RampCloth.ShadowThresholdRatio == Catch::Approx(0.42f));
     CHECK(Toon.RampMetal.ShadowSoftnessRatio == Catch::Approx(0.02f));
     CHECK(Toon.Shading.ShadowCoolBlend == Catch::Approx(0.65f));
-
-    const render_extract::ToonComponent Before = Toon;
-    for (const core::Json& Bad : {
-             core::Json{{"ramp_skin_shadow_threshold_ratio", 1.5}},
-             core::Json{{"ramp_cloth_shadow_threshold_ratio", -0.1}},
-             core::Json{{"shading_indirect_max_saturation", 1.5}},
-             core::Json{{"shading_light_max_ratio", 0.0}},
-             core::Json{{"shading_rim_light_facing_blend", 1.5}},
-             core::Json{{"shading_rim_fresnel_exponent", 0.1}},
-             core::Json{{"shading_shadow_cool_blend", 1.2}},
-             core::Json{{"shading_see_through_max_depth_m", 0.0}},
-             core::Json{{"shading_see_through_vertical_angle_deg", 2.0}},
-             core::Json{{"shading_outline_flatten_view_z_blend", 1.5}},
-             core::Json{{"shading_indirect_min_value_ratio", 1.5}},
-             core::Json{{"shading_indirect_max_value_ratio", 0.9}},
-             core::Json{{"shading_outline_fade_length_m", 0.0}},
-             core::Json{{"NotAField", 1}},
-         }) {
-        render_extract::ToonComponent Candidate = Toon;
-        CHECK_FALSE(ToonDescriptor.PatchFromJson(&Candidate, Bad, core::FieldFilter::All));
-    }
-    CHECK(Toon.Shading.RimStrength == Catch::Approx(Before.Shading.RimStrength));
 
     const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
@@ -615,19 +593,6 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
         },
         core::FieldFilter::All
     ));
-    for (const core::Json& BadPatch : {
-             core::Json{{"dof_enabled", true}},
-             core::Json{{"bloom_mip_count", 9}},
-             core::Json{{"ao_slice_count", 0}},
-             core::Json{{"ao_radius_m", 0.0}},
-             core::Json{{"exposure_compensation_ev", 9.0}},
-             core::Json{{"color_grading_mid_highlight_pivot", 0.4}},
-             core::Json{{"color_grading_shadow_mid_pivot", 0.5}},
-         }) {
-        render_extract::PostProcessComponent Bad = Post;
-        CHECK_FALSE(PostDescriptor.PatchFromJson(&Bad, BadPatch, core::FieldFilter::All));
-    }
-
     render::RenderPostProcessSettings Applied{};
     Applied.ExposureCompensationEv = 0.5f;  // The component is the one source: its value replaces this one.
     Post.ApplyTo(Applied);

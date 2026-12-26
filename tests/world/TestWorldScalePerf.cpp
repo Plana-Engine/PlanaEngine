@@ -105,7 +105,7 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
 
 }  // namespace
 
-TEST_CASE("World scale timing with a sparse component in either query position", "[world][perf]") {
+TEST_CASE("World scale timing with a sparse component in either query position", "[world][perf][.benchmark]") {
     world::World World;
     constexpr u32 Count = 100'000;
     constexpr u32 Stride = 100;

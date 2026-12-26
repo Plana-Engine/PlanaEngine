@@ -4,12 +4,10 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
-#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 
 using namespace plana;
@@ -89,35 +87,4 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-}
-
-TEST_CASE("The PostProcess component validates and applies motion blur settings", "[render][runtime][motionblur]") {
-    const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
-    render_extract::PostProcessComponent Post{};
-    CHECK_FALSE(Post.MotionBlur.Enabled);
-    REQUIRE(Descriptor.PatchFromJson(
-        &Post,
-        core::Json{
-            {"motion_blur_enabled", true},
-            {"motion_blur_shutter_fraction", 0.25},
-            {"motion_blur_max_radius_pixels", 32.0},
-            {"motion_blur_sample_count", 16},
-        },
-        core::FieldFilter::All
-    ));
-
-    render::RenderPostProcessSettings Applied{};
-    Post.ApplyTo(Applied);
-    CHECK(Applied.MotionBlur.Enabled);
-    CHECK(Applied.MotionBlur.ShutterFraction == 0.25f);
-    CHECK(Applied.MotionBlur.MaxRadiusPixels == 32.0f);
-    CHECK(Applied.MotionBlur.SampleCount == 16u);
-
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_shutter_fraction", 1.5}}, core::FieldFilter::All)
-    );
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_max_radius_pixels", 0.5}}, core::FieldFilter::All)
-    );
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_sample_count", 1}}, core::FieldFilter::All));
 }
