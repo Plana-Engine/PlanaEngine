@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -210,6 +211,43 @@ struct StripeView {
     return Sum;
 }
 
+// How many pixels visibly change from frame to frame while the camera stands still in front of slanted lines one or two
+// pixels wide.
+[[nodiscard]] u32 CountFlickeringPixelsOfSlantedLines(render::Renderer& TargetRenderer) {
+    constexpr u32 SettleFrames = 48;
+    constexpr u32 WatchedFrames = 16;
+    constexpr i32 VisibleChange = 12;
+    render::RenderScene Scene = MakeThinLine(0.0f, 1.0f);
+    render::RenderObject Line = Scene.Objects.back();
+    Scene.Objects.pop_back();
+    Line.Scale.x = 1.5f * PixelSizeOnWallM();
+    for (const f32 SlantDeg : {5.0f, 17.0f, 35.0f, 86.0f}) {
+        Line.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, SlantDeg});
+        Line.PreviousRotation = Line.Rotation;
+        Scene.Objects.push_back(Line);
+    }
+    std::vector<u8> Darkest(usize{ImageWidth} * ImageHeight, 255);
+    std::vector<u8> Brightest(usize{ImageWidth} * ImageHeight, 0);
+    for (u32 Frame = 0; Frame < SettleFrames + WatchedFrames; ++Frame) {
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+        if (Frame < SettleFrames) {
+            continue;
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        for (usize Pixel = 0; Pixel < Darkest.size(); ++Pixel) {
+            Darkest[Pixel] = std::min(Darkest[Pixel], Image.Pixels[Pixel * 4u]);
+            Brightest[Pixel] = std::max(Brightest[Pixel], Image.Pixels[Pixel * 4u]);
+        }
+    }
+    u32 Count = 0;
+    for (usize Pixel = 0; Pixel < Darkest.size(); ++Pixel) {
+        Count += Brightest[Pixel] - Darkest[Pixel] > VisibleChange ? 1u : 0u;
+    }
+    return Count;
+}
+
 constexpr f32 GratingPeriodPixels = 3.3f;
 constexpr f32 GratingBarPixels = 0.3f;
 constexpr f32 GratingBarTint = 0.2f;
@@ -315,5 +353,10 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", 
         CAPTURE(Faintest, Strongest, Darkened);
         CHECK(Faintest > Strongest * 0.2);
         CHECK(Darkened < Strongest * 0.5);
+    }
+    {
+        const u32 Flickering = CountFlickeringPixelsOfSlantedLines(TargetRenderer);
+        CAPTURE(Flickering);
+        CHECK(Flickering < 300u);
     }
 }
