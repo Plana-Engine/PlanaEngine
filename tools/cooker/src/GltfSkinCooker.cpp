@@ -151,6 +151,12 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
                 .Payload = core::BytesOfArray(Skeleton.Cloth.Indices),
             }
         );
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkClothUnderlay,
+                .Payload = core::BytesOfArray(Skeleton.Cloth.Underlay),
+            }
+        );
     }
 
     core::Result<asset::SerializedAssetContainer> Container =

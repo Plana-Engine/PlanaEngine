@@ -189,6 +189,7 @@ struct MmdRigData {
 struct ClothAssetData {
     std::vector<ClothVertexBinary> Vertices;
     std::vector<u32> Indices;
+    std::vector<ClothUnderlayBinary> Underlay;
 
     [[nodiscard]] bool IsEmpty() const noexcept {
         return Vertices.empty();
