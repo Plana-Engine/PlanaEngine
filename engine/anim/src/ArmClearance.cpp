@@ -35,17 +35,18 @@ constexpr f32 FlatEndBulgeRatio = 0.35f;
     std::span<const JointCapsule> Body,
     const core::Vec3& CenterM,
     f32 RadiusM,
+    f32 SoftnessM,
     const core::Vec3& Direction
 ) {
     f32 MovedM = 0.0f;
     for (i32 Step = 0; Step < SolveIterations; ++Step) {
         f32 DeepestM = 0.0f;
         for (const JointCapsule& Capsule : Body) {
-            DeepestM = std::max(DeepestM, DepthM(Capsule, CenterM + Direction * MovedM) + RadiusM + SoftContactM);
+            DeepestM = std::max(DeepestM, DepthM(Capsule, CenterM + Direction * MovedM) + RadiusM + SoftnessM);
         }
         MovedM += DeepestM;
     }
-    return MovedM < 2.0f * SoftContactM ? MovedM * MovedM / (4.0f * SoftContactM) : MovedM - SoftContactM;
+    return MovedM < 2.0f * SoftnessM ? MovedM * MovedM / (4.0f * SoftnessM) : MovedM - SoftnessM;
 }
 
 [[nodiscard]] core::Quat TurnBetween(const core::Vec3& From, const core::Vec3& To) {
@@ -156,6 +157,8 @@ void KeepArmsOutOfBody(
         const core::Vec3 ToOwnSide = glm::normalize(ShoulderM - ShouldersM[1 - Side]);
         core::Quat Swing{1.0f, 0.0f, 0.0f, 0.0f};
         for (i32 Iteration = 0; Iteration < SolveIterations; ++Iteration) {
+            // Soft pushes in every round would add up to a wide gap.
+            const f32 SoftnessM = Iteration == 0 ? SoftContactM : 0.0f;
             bool Moved = false;
             for (const JointSphere& Sphere : Arm.Spheres) {
                 const core::Vec3 ReachM = Swing * (ToModel(Sphere.Joint, Sphere.CenterM) - ShoulderM);
@@ -163,7 +166,7 @@ void KeepArmsOutOfBody(
                 const core::Vec3 FromHipsM = CenterM - HipsM;
                 const core::Vec3 Direction =
                     glm::normalize(FromHipsM - Up * glm::dot(FromHipsM, Up) + ToOwnSide * OwnSideBiasM);
-                const core::Vec3 PushM = Direction * PushOutM(Body, CenterM, Sphere.RadiusM, Direction);
+                const core::Vec3 PushM = Direction * PushOutM(Body, CenterM, Sphere.RadiusM, SoftnessM, Direction);
                 if (glm::dot(PushM, PushM) < 1e-8f || glm::dot(ReachM, ReachM) < 1e-6f) {
                     continue;
                 }
