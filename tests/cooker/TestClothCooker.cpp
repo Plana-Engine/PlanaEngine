@@ -86,8 +86,11 @@ TEST_CASE("A lining and a pocket follow the cloth beside them", "[cooker][cloth]
 }
 
 TEST_CASE("Cloth knows the clothes under it", "[cooker][cloth]") {
-    test::Skirt Skirt(6);
-    CHECK(Skirt.Cook().Underlay.empty());
+    // The waist lies on the cloth, not under it, however the skirt's corners round.
+    for (u32 StrandCount = 4; StrandCount <= 12; ++StrandCount) {
+        CAPTURE(StrandCount);
+        CHECK(test::Skirt(StrandCount).Cook().Underlay.empty());
+    }
 
     test::Skirt Covered(6);
     const auto OuterCount = static_cast<u32>(Covered.Vertices.size());

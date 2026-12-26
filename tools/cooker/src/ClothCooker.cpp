@@ -30,6 +30,8 @@ constexpr f32 LiningDistanceM = 0.03f;
 constexpr f32 TrimDistanceM = 0.06f;
 // Thin steps, such as the thickness of a hem or of a pocket, are one place of the cloth.
 constexpr f32 StepM = 0.02f;
+// The waist, sewn to the cloth, lies on it instead of under it. Rounding alone must not decide that.
+constexpr f32 TouchingM = 0.0005f;
 constexpr f32 UnderlayDepthM = 0.08f;
 constexpr f32 UnderlaySpacingM = 0.025f;
 constexpr u32 NoVertex = std::numeric_limits<u32>::max();
@@ -443,7 +445,7 @@ namespace {
                 ToVec3(Cloth.Vertices[Cloth.Indices[First + 1]].PositionM),
                 ToVec3(Cloth.Vertices[Cloth.Indices[First + 2]].PositionM)
             );
-            if (Hit.IsInside() && Hit.Along > 0.0f) {
+            if (Hit.IsInside() && Hit.Along > TouchingM) {
                 GapM = std::min(GapM, Hit.Along);
             }
         }
