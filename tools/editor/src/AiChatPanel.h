@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -9,10 +10,10 @@
 #include <utility>
 #include <vector>
 
+#include "AiChatUndo.h"
 #include "ShellPanel.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/AiAgentInstaller.h"
-#include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatReloadNotice.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
@@ -28,25 +29,19 @@ class GameLibrary;
 class Runtime;
 }  // namespace plana::runtime
 
+#include "plana/core/StringId.h"
+
 namespace plana::editor {
 
 class EditorShell;
-// One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
-// or error with details or a finished reply's steps (detail, detail_open: Title shown, Text once opened) or a
-// permission question (Title the question, up to four answer buttons). Style is the text style of the line or Title.
+// One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool
+// call, permission question or error with details or a finished reply's steps (detail, detail_open: Title shown, Text
+// once opened) or an answer button of the question above it (choice). Style is the text style of the line or Title.
 struct EditorChatItem {
     std::string Template;
     std::string Title;
     std::string Text;
     std::string Style = "editor_body";
-    std::string Choice0;
-    std::string Choice1;
-    std::string Choice2;
-    std::string Choice3;
-    bool ShowChoice0 = false;
-    bool ShowChoice1 = false;
-    bool ShowChoice2 = false;
-    bool ShowChoice3 = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -65,7 +60,7 @@ struct EditorChatResource {
     std::string StatusIconStyle = "editor_icon_muted";
     std::string Button = "editor.chat.connect";
     std::string ButtonTip = "editor.chat.connect_tip";
-    bool ShowButton = true;
+    bool ButtonDisabled = false;
     bool UndoDisabled = true;
     std::string UndoTip;
     bool ShowContext = false;
@@ -111,11 +106,31 @@ struct ClaimedAiChatDirectory {
 
 // The first of Preferred, Preferred_2, Preferred_3... that no other running Editor holds, so two Editors never share
 // undo checkpoints or a restart plan.
+// Preferred and its numbered copies, in the order that Editors take them.
+[[nodiscard]] std::vector<std::filesystem::path> ListAiChatStateDirectories(const std::filesystem::path& Preferred);
+// Refused while an Editor uses it.
+[[nodiscard]] core::Result<platform::ExclusiveFileLock> MarkAiChatStateDirectory(
+    const std::filesystem::path& Directory
+);
 [[nodiscard]] ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred);
+
+struct AiChatAgentChoice {
+    std::string Name;
+    bool Installed = false;
+    bool Selected = false;
+};
 
 class AiChatPanel {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.chat_mode"_id,
+        "editor.chat_button"_id,
+        "editor.chat_log"_id,
+        "editor.chat_input"_id,
+        "editor.chat_toggle"_id,
+        "editor.chat_choice"_id,
+    };
 
     static constexpr std::size_t MaxShownRows = 120;
 
@@ -154,11 +169,16 @@ public:
     [[nodiscard]] bool TakeRowToggled() noexcept {
         return std::exchange(RowToggled, false);
     }
-    // The files the next undo changes; empty when it changes none.
-    [[nodiscard]] std::vector<std::string> ListFilesToUndo();
+    [[nodiscard]] const AiChatUndo& GetUndo() const noexcept {
+        return Undo;
+    }
     void UndoLastReply();
     void Shutdown();
-    void StartNewChatAndFocus();
+    [[nodiscard]] std::vector<AiChatAgentChoice> ListAgents();
+    // A new chat would end a conversation, a reply or a build.
+    [[nodiscard]] bool HasConversation() const;
+    // With another agent when AgentIndex, one of ListAgents, is given.
+    void StartNewChat(std::optional<std::size_t> AgentIndex);
 
 private:
     void LoadAgents();
@@ -183,49 +203,38 @@ private:
     void ConnectIfWanted();
     // Sends Typed; false when it did not go out (no agent could start).
     [[nodiscard]] bool SendInput(const AiChatContextInfo& Info, std::string_view Typed);
-    void StartNewChat();
-    void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorChatResource& State);
-    enum class ChatRowKind : u8 { Entry, Steps, Omitted };
-    // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out.
+    enum class ChatRowKind : u8 { Entry, Choice, Steps, Omitted };
+    // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out. Choice:
+    // which answer of the entry.
     struct ChatRow {
         ChatRowKind Kind = ChatRowKind::Entry;
         std::size_t Index = 0;
+        std::size_t Choice = 0;
     };
     [[nodiscard]] std::vector<ChatRow> ListRows() const;
     [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
-    [[nodiscard]] EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Open) const;
+    [[nodiscard]] EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Toggled) const;
     void UpdateRows(EditorChatResource& State);
     void RequestRebuild(agent::RebuildRestartOptions Options, std::string_view Note);
+    // The AI's new code is waiting for its reply to end, being built or about to be taken over.
+    [[nodiscard]] bool IsRebuildPending() const noexcept {
+        return RestartRequested.has_value() || Rebuilding.has_value() || SwapBuild.has_value();
+    }
+    void CancelRebuild();
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuild();
     void FinishRebuild(agent::AiChatRebuildResult Build);
     // The chat says why when no restart could start, and the engine keeps running.
     void RestartEngine(agent::RebuildRestartOptions Options, f64 BuildSec);
-    [[nodiscard]] bool StartNextEngine(agent::RebuildRestartOptions Options, f64 BuildSec);
     void LoadRestartedGame(agent::AiChatRestart& Restart);
     void SendRestart(const AiChatContextInfo& Info);
     void SendEngineNotice(const AiChatContextInfo& Info);
+    void TellAgent(const std::string& Text);
     void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
-    void UpdateTurnRecording();
-    void BeginUndoTurn();
-    void EndUndoTurn();
-    void ForgetUndoTurns();
-    void SaveCodeCheckpoints();
-    // One reply that changed something: its world edits are the undo steps of Group, its files are in Code.
-    struct UndoTurn {
-        u64 Group = 0;
-        std::optional<agent::AiChatCodeCheckpoint> Code;
-    };
-    // False once its steps were undone with Ctrl+Z.
-    [[nodiscard]] bool HasWorldEdits(const UndoTurn& Turn) const;
-    // The newest reply with anything left to undo.
-    [[nodiscard]] UndoTurn* TryGetTurnToUndo();
-    // Someone edited after the reply, and edits undo newest first.
-    [[nodiscard]] bool IsUnderNewerEdit(const UndoTurn& Turn) const;
-    [[nodiscard]] std::string DescribeUndo(const UndoTurn& Turn) const;
+    void UpdateReplies();
 
     agent::EditorCommandRegistry& Commands;
     EditorShell& Shell;
@@ -241,11 +250,7 @@ private:
     // Chat entries: the open question which agent to use, and the progress of the wanted download.
     std::optional<std::size_t> AgentQuestion;
     std::optional<std::size_t> DownloadNote;
-    std::vector<UndoTurn> UndoTurns;
-    bool TurnOpen = false;
-    u64 OpenGroup = 0;
-    std::optional<agent::AiChatCodeCheckpoint> OpenCodeCheckpoint;
-    u64 NextCheckpointNumber = 1;
+    AiChatUndo Undo;
     std::string PendingNotice;
     u64 LogSequenceSeen = 0;
     agent::AiChatSession Chat;
@@ -265,7 +270,7 @@ private:
     std::string EngineNotice;
     agent::AiChatReloadNotice ReloadNotice;
     std::optional<agent::AiChatRestart> PendingRestart;
-    // Entry indexes whose tool details are opened, and finished turns whose steps are.
+    // Entry indexes whose details were opened (of an unanswered question: closed), and finished turns whose steps are.
     std::set<std::size_t> OpenDetails;
     std::set<std::size_t> OpenTurns;
     std::vector<ChatRow> ShownRows;

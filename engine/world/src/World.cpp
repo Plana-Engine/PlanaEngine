@@ -37,6 +37,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
+    RegisterComponent<FollowLagComponent>();
+    RegisterComponent<FollowLagRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
     RegisterComponent<VisibilityComponent>();
@@ -157,9 +159,13 @@ std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {
     if (!IsAlive(Entity)) {
         return {};
     }
-    std::vector<EntityId> Subtree{Entity};
-    AppendDescendants(Subtree);
-    return Subtree;
+    return CollectWithDescendants(std::span(&Entity, 1u));
+}
+
+std::vector<EntityId> World::CollectWithDescendants(std::span<const EntityId> Entities) const {
+    std::vector<EntityId> Subtrees(Entities.begin(), Entities.end());
+    AppendDescendants(Subtrees);
+    return Subtrees;
 }
 
 void World::AppendDescendants(std::vector<EntityId>& Entities) const {
@@ -347,6 +353,11 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
     return {};
 }
 
+bool TuningSlot::IsViewOption(std::string_view Key) const {
+    const core::FieldDescriptor* const Field = Descriptor->FindField(Key);
+    return Field != nullptr && core::HasFieldFlag(Field->Flags, core::FieldFlags::ViewOption);
+}
+
 const TuningSlot* World::FindTuning(std::string_view Name) const noexcept {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     return Found == Tunings.end() ? nullptr : &*Found;
@@ -382,13 +393,31 @@ core::Result<void> World::PatchTuning(std::string_view Name, const core::Json& V
 }
 
 core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json& Values) {
-    return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
+    core::Json Next = Values;
+    // How the person looks at the world is not what a file or a recording replaces.
+    if (const TuningSlot* const Slot = FindTuning(Name); Slot != nullptr && Next.IsObject()) {
+        const core::Json Live = TuningToJson(Name, core::FieldFilter::Saved);
+        for (const auto& [Key, Value] : Live.Members()) {
+            if (Slot->IsViewOption(Key) && !Next.Contains(Key)) {
+                Next[Key] = Value;
+            }
+        }
+    }
+    return WriteTuning(*this, Tunings, Name, Next, TuningWriteStart::Defaults);
 }
 
 void World::NoteTuningIsAsInFile(std::string_view Name) {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     if (Found != Tunings.end()) {
-        Found->Saved = TuningToJson(Name, core::FieldFilter::Saved);
+        Found->Saved = TuningToJson(Name, core::FieldFilter::InFile);
+        Found->FileError.clear();
+    }
+}
+
+void World::NoteTuningFileError(std::string_view Name, std::string Error) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found != Tunings.end()) {
+        Found->FileError = std::move(Error);
     }
 }
 

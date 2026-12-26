@@ -1,6 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/AiChatPanel.cpp
+    src/AiChatUndo.cpp
     src/ChangesPanel.cpp
     src/ColorModel.cpp
     src/ContentBrowser.cpp
@@ -11,6 +12,7 @@ add_library(plana_editor_lib STATIC
     src/EditorContext.cpp
     src/EditorKeymap.cpp
     src/EditorPreferences.cpp
+    src/EditorSessionActions.cpp
     src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
     src/EditorSessionDialogs.cpp

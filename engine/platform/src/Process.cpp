@@ -233,13 +233,13 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
     return Waited == WAIT_OBJECT_0;
 }
 
-void StopProcess(std::uint32_t ProcessIdentifier) {
-    HANDLE Process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, ProcessIdentifier);
+bool StopProcess(std::uint32_t ProcessIdentifier) {
+    HANDLE Process = OpenProcess(PROCESS_TERMINATE, FALSE, ProcessIdentifier);
     if (Process != nullptr) {
         TerminateProcess(Process, 1);
-        WaitForSingleObject(Process, 10000);
         CloseHandle(Process);
     }
+    return WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10));
 }
 
 std::string GetCurrentExecutablePath() {
@@ -271,7 +271,7 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
@@ -290,6 +290,9 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
     );
     if (!Started) {
         return core::Fail(Started.error());
+    }
+    if (OutProcess != nullptr) {
+        *OutProcess = static_cast<u32>(Started->dwProcessId);
     }
     CloseHandle(Started->hThread);
     CloseHandle(Started->hProcess);
@@ -330,10 +333,9 @@ bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::millisecon
     return true;
 }
 
-void StopProcess(std::uint32_t ProcessIdentifier) {
-    if (kill(static_cast<pid_t>(ProcessIdentifier), SIGKILL) == 0) {
-        static_cast<void>(WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10)));
-    }
+bool StopProcess(std::uint32_t ProcessIdentifier) {
+    kill(static_cast<pid_t>(ProcessIdentifier), SIGKILL);
+    return WaitForProcessExit(ProcessIdentifier, std::chrono::seconds(10));
 }
 
 std::string GetCurrentExecutablePath() {
@@ -369,7 +371,7 @@ std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vect
     return Argv;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
@@ -383,6 +385,9 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
             core::ErrorCode::IoFailed,
             std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc))
         );
+    }
+    if (OutProcess != nullptr) {
+        *OutProcess = static_cast<u32>(Child);
     }
     return {};
 }

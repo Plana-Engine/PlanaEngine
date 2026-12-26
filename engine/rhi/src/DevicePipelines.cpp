@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "DeviceInternal.h"
+#include "plana/core/Assert.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
@@ -15,11 +16,19 @@ namespace plana::rhi {
 
 namespace {
 
+constexpr u32 GuaranteedPushConstantBytes = 128u;
+
 [[nodiscard]] VkPipelineLayout CreateBindlessPipelineLayout(
     const DeviceImplState& State,
     VkShaderStageFlags Stages,
     u32 PushConstantBytes
 ) {
+    PLANA_ASSERT(
+        PushConstantBytes <= GuaranteedPushConstantBytes,
+        "{} bytes of push constants; Vulkan guarantees only {}",
+        PushConstantBytes,
+        GuaranteedPushConstantBytes
+    );
     VkPushConstantRange PushRange{};
     PushRange.stageFlags = Stages;
     PushRange.offset = 0;

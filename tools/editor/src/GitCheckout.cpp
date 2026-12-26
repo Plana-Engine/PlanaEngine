@@ -3,8 +3,8 @@
 #include <ranges>
 #include <string_view>
 #include <system_error>
-#include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
@@ -13,17 +13,9 @@ namespace plana::editor {
 
 namespace {
 
-[[nodiscard]] std::string_view Trim(std::string_view Text) {
-    constexpr std::string_view Spaces = " \t\r\n";
-    const usize First = Text.find_first_not_of(Spaces);
-    return First == std::string_view::npos ? std::string_view()
-                                           : Text.substr(First, Text.find_last_not_of(Spaces) - First + 1u);
-}
-
 // Empty when the file cannot be read.
 [[nodiscard]] std::string ReadTrimmed(const std::filesystem::path& File) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(File);
-    return Bytes ? std::string(Trim(std::string(Bytes->begin(), Bytes->end()))) : std::string();
+    return std::string(core::TrimAscii(platform::ReadFileText(File).value_or(std::string())));
 }
 
 // A worktree's and a submodule's .git is a file that names the real folder ("gitdir: <path>").
@@ -37,7 +29,7 @@ namespace {
         }
         constexpr std::string_view Prefix = "gitdir:";
         if (const std::string Text = ReadTrimmed(Git); Text.starts_with(Prefix)) {
-            return (Folder / platform::Utf8ToPath(Trim(std::string_view(Text).substr(Prefix.size()))))
+            return (Folder / platform::Utf8ToPath(core::TrimAscii(std::string_view(Text).substr(Prefix.size()))))
                 .lexically_normal();
         }
         if (Folder == Folder.parent_path()) {
@@ -51,14 +43,14 @@ namespace {
     const std::string Text = ReadTrimmed(Config);
     bool InOrigin = false;
     for (const auto Part : std::views::split(Text, '\n')) {
-        const std::string_view Line = Trim(std::string_view(Part));
+        const std::string_view Line = core::TrimAscii(std::string_view(Part));
         if (Line.starts_with('[')) {
             InOrigin = Line == "[remote \"origin\"]";
         } else if (
             const usize Equals = Line.find('=');
-            InOrigin && Equals != std::string_view::npos && Trim(Line.substr(0, Equals)) == "url"
+            InOrigin && Equals != std::string_view::npos && core::TrimAscii(Line.substr(0, Equals)) == "url"
         ) {
-            return std::string(Trim(Line.substr(Equals + 1u)));
+            return std::string(core::TrimAscii(Line.substr(Equals + 1u)));
         }
     }
     return {};

@@ -44,6 +44,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "a sequence";
         case AssetPathKind::WaterFlow:
             return "a water flow";
+        case AssetPathKind::SeaShore:
+            return "a sea shore";
     }
     return "a content";
 }
@@ -77,6 +79,7 @@ namespace {
         case AssetPathKind::ParticleEffect:
         case AssetPathKind::Scene:
         case AssetPathKind::WaterFlow:
+        case AssetPathKind::SeaShore:
             return {};
     }
     return {};

@@ -18,7 +18,9 @@
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/LevelFiles.h"
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/SeaShoreCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -42,6 +44,7 @@ std::string GetCookerUsageText() {
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
            "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
+           "                             or one .shore.json beach (when waves get to it, over a cooked terrain model)\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -49,6 +52,8 @@ std::string GetCookerUsageText() {
            "                             engine://music/<file> for audio, engine://motions/<file> for .vmd,\n"
            "                             engine://videos/<file> for a video,\n"
            "                             engine://textures/<file> for an image)\n"
+           "  --stamp <FILE>             Write <FILE> after the cook, and the files it read as a Makefile rule to "
+           "<FILE>.d\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)\n"
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
@@ -65,6 +70,9 @@ std::string GetCookerUsageText() {
            "  --check-engine <DIR>       The same for the C++ in engine/\n"
            "  --list-textures            .fbx only: print the image files it needs beside it as JSON, and cook "
            "nothing\n"
+           "  --list-level-files         Print as JSON the content files that each scene of games/<GAME>, the --input, "
+           "has "
+           "for itself\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -76,12 +84,13 @@ struct ValueArgument {
     std::string CookerCliOptions::* Target = nullptr;
 };
 
-constexpr std::array<ValueArgument, 11> ValueArguments{{
+constexpr std::array<ValueArgument, 12> ValueArguments{{
     {.Name = "--input", .Target = &CookerCliOptions::InputPath},
     {.Name = "-i", .Target = &CookerCliOptions::InputPath},
     {.Name = "--output", .Target = &CookerCliOptions::OutputCookedDirectory},
     {.Name = "-o", .Target = &CookerCliOptions::OutputCookedDirectory},
     {.Name = "--prefix", .Target = &CookerCliOptions::LogicalPrefix},
+    {.Name = "--stamp", .Target = &CookerCliOptions::StampPath},
     {.Name = "--model", .Target = &CookerCliOptions::ModelPath},
     {.Name = "--model-prefix", .Target = &CookerCliOptions::ModelPrefix},
     {.Name = "--package", .Target = &CookerCliOptions::PackageGame},
@@ -96,7 +105,7 @@ struct SwitchArgument {
     bool Value = true;
 };
 
-constexpr std::array<SwitchArgument, 8> SwitchArguments{{
+constexpr std::array<SwitchArgument, 9> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
@@ -104,6 +113,7 @@ constexpr std::array<SwitchArgument, 8> SwitchArguments{{
     {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
     {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
     {.Name = "--list-textures", .Target = &CookerCliOptions::ListTextures},
+    {.Name = "--list-level-files", .Target = &CookerCliOptions::ListLevelFiles},
     {.Name = "--json", .Target = &CookerCliOptions::PrintJson},
 }};
 
@@ -352,7 +362,8 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
 i32 RunMaterialCook(
     const CookerCliOptions& Options,
     const std::filesystem::path& InPath,
-    const CookWarnings& Warnings
+    const CookWarnings& Warnings,
+    std::vector<std::string>& OutSourceFiles
 ) {
     const core::Result<MaterialCookSummary> Cooked = CookMaterialFile(
         PathToUtf8(InPath),
@@ -364,6 +375,7 @@ i32 RunMaterialCook(
         return 1;
     }
     const MaterialCookSummary& Material = *Cooked;
+    OutSourceFiles = Material.ParentFiles;
     if (Options.PrintJson) {
         core::Json Report{
             {"ok", true},
@@ -378,6 +390,44 @@ i32 RunMaterialCook(
         PLANA_LOG_INFO("Material '{}' is already cooked from this source", Material.LogicalKey);
     } else {
         PLANA_LOG_INFO("Cooked material '{}' -> {}", Material.LogicalKey, Material.CookedRelativePath);
+    }
+    return 0;
+}
+
+i32 RunSeaShoreCook(
+    const CookerCliOptions& Options,
+    const std::filesystem::path& InPath,
+    const CookWarnings& Warnings
+) {
+    const core::Result<SeaShoreCookSummary> Cooked = CookSeaShoreFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        SeaShoreCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"ok", true},
+            {"sea_shore_key", Cooked->LogicalKey},
+            {"cooked_path", Cooked->CookedRelativePath},
+            {"manifest_path", Cooked->ManifestPath},
+            {"cell_count_x", Cooked->CellCountX},
+            {"cell_count_z", Cooked->CellCountZ},
+            {"level_count", Cooked->LevelCount},
+        };
+        PrintReport(std::move(Report), Warnings);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked sea shore '{}' -> {} ({} x {} cells, {} levels)",
+            Cooked->LogicalKey,
+            Cooked->CookedRelativePath,
+            Cooked->CellCountX,
+            Cooked->CellCountZ,
+            Cooked->LevelCount
+        );
     }
     return 0;
 }
@@ -461,6 +511,20 @@ i32 RunNameCheck(const CookerCliOptions& Options) {
     return 0;
 }
 
+i32 RunLevelFileList(const CookerCliOptions& Options) {
+    const core::Result<LevelFiles> Levels = FindLevelFiles(Utf8ToPath(Options.InputPath));
+    if (!Levels) {
+        std::cerr << "Error: " << Levels.error().Message << "\n";
+        return 1;
+    }
+    core::Json Report = core::Json::MakeObject();
+    for (const auto& [Level, Files] : *Levels) {
+        Report[Level] = Files;
+    }
+    std::cout << core::ToCanonicalJsonText(Report);
+    return 0;
+}
+
 struct GltfSource {
     std::filesystem::path File;
     std::string LogicalPrefix;
@@ -509,7 +573,12 @@ i32 ListTexturesOfFbx(const std::filesystem::path& File) {
     return 0;
 }
 
-i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& Sources, const CookWarnings& Warnings) {
+i32 RunGltfCook(
+    const CookerCliOptions& Options,
+    const std::vector<GltfSource>& Sources,
+    const CookWarnings& Warnings,
+    std::vector<std::string>& OutSourceFiles
+) {
     if (Sources.empty()) {
         std::cerr << "Error: No .gltf, .glb, .vrm or .fbx files found in " << Options.InputPath << "\n";
         return 1;
@@ -529,6 +598,8 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
             std::cerr << "Error cooking '" << PathToUtf8(Source.File) << "': " << Cooked.error().Message << "\n";
             return 1;
         }
+        OutSourceFiles.push_back(PathToUtf8(Source.File));
+        OutSourceFiles.insert(OutSourceFiles.end(), Cooked->CompanionFiles.begin(), Cooked->CompanionFiles.end());
         Total.MeshesCooked += Cooked->MeshesCooked;
         Total.TexturesCooked += Cooked->TexturesCooked;
         Total.MaterialsCooked += Cooked->MaterialsCooked;
@@ -573,7 +644,12 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
     return 0;
 }
 
-i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& File, const CookWarnings& Warnings) {
+i32 RunFileCook(
+    const CookerCliOptions& Options,
+    const std::filesystem::path& File,
+    const CookWarnings& Warnings,
+    std::vector<std::string>& OutSourceFiles
+) {
     const std::string Extension = PathToUtf8(File.extension());
     if (IsAudioSourceExtension(Extension)) {
         return RunAudioCook(Options, File, Warnings);
@@ -591,12 +667,20 @@ i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& Fi
         return ListTexturesOfFbx(File);
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
-        return RunMaterialCook(Options, File, Warnings);
+        return RunMaterialCook(Options, File, Warnings, OutSourceFiles);
     }
     if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
         return RunWaterFlowCook(Options, File, Warnings);
     }
-    return RunGltfCook(Options, {GltfSource{.File = File, .LogicalPrefix = Options.LogicalPrefix}}, Warnings);
+    if (IsSeaShoreFileName(PathToUtf8(File.filename()))) {
+        return RunSeaShoreCook(Options, File, Warnings);
+    }
+    return RunGltfCook(
+        Options,
+        {GltfSource{.File = File, .LogicalPrefix = Options.LogicalPrefix}},
+        Warnings,
+        OutSourceFiles
+    );
 }
 
 }  // namespace
@@ -623,18 +707,32 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     if (!Options.CheckedGame.empty() || !Options.CheckedEngine.empty()) {
         return RunNameCheck(Options);
     }
+    if (Options.ListLevelFiles) {
+        return RunLevelFileList(Options);
+    }
     if (!Options.PackageGame.empty()) {
         return RunPackage(Options);
     }
+    std::vector<std::string> SourceFiles;
+    i32 ExitCode = 0;
     if (std::filesystem::is_directory(Input, Ec)) {
         const core::Result<std::vector<GltfSource>> Sources = FindGltfSources(Input, Options.LogicalPrefix);
         if (!Sources) {
             std::cerr << "Error: " << Sources.error().Message << "\n";
             return 1;
         }
-        return RunGltfCook(Options, *Sources, Warnings);
+        ExitCode = RunGltfCook(Options, *Sources, Warnings, SourceFiles);
+    } else {
+        ExitCode = RunFileCook(Options, Input, Warnings, SourceFiles);
     }
-    return RunFileCook(Options, Input, Warnings);
+    if (ExitCode != 0 || Options.StampPath.empty()) {
+        return ExitCode;
+    }
+    if (const core::Result<void> Written = WriteCookStamp(Utf8ToPath(Options.StampPath), SourceFiles); !Written) {
+        std::cerr << "Error: " << Written.error().Message << "\n";
+        return 1;
+    }
+    return 0;
 }
 
 }  // namespace plana::cooker

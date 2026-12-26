@@ -7,7 +7,6 @@
       "name": "PlayerMannequin",
       "components": {
         "CharacterMoveInput": {},
-        "CourseRunner": {},
         "FallRespawn": {},
         "Transform": {},
         "AnimationGraphPlayer": {
@@ -17,9 +16,11 @@
           "transition_half_life_sec": 0.05
         },
         "CharacterController": {
+          "gravity_scale": 1.4,
           "ground_acceleration_mps2": 12.0,
           "ground_deceleration_mps2": 13.0,
           "jump_takeoff_delay_sec": 0.13,
+          "jump_velocity_mps": 4.8,
           "walk_speed_mps": 1.6
         },
         "CrouchPose": {

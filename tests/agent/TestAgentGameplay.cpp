@@ -5,9 +5,8 @@
 #include "PlayerInputGameModule.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
-#include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -48,7 +47,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"]["resources"].Contains("animation"));
+    CHECK(AllTuning["result"]["resources"].Contains("spring_bone"));
     CHECK(AllTuning["result"]["resources"].Contains("surface_materials"));
     CHECK(AllTuning["result"]["resources"].Contains("input_bindings"));
 
@@ -56,7 +55,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 0.5f}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 0.5f}}}}},
     });
     CHECK(BadPatch.Contains("error"));
 
@@ -64,14 +63,14 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 46.0f}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 46.0f}}}}},
     });
     REQUIRE(GoodPatch.Contains("result"));
-    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
+    CHECK(Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz == Catch::Approx(46.0f));
 
     for (const core::Json& RefusedParams : {
-             core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
-             core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
+             core::Json{{"domain", "spring_bone"}, {"reference_rate_hz", 47.0f}},
+             core::Json{{"domain", "spring_bone"}, {"patch", {{"values", {{"reference_rate_hz", 47.0f}}}}}},
              core::Json{{"domain", "surface_materials"}, {"patch", core::Json::MakeObject()}, {"profile", "default"}},
          }) {
         const core::Json Refused = Dispatcher.ExecuteRequest({
@@ -96,7 +95,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(AcceptedParams));
         CHECK(Accepted.Contains("result"));
     }
-    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
+    CHECK(Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz == Catch::Approx(46.0f));
 
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
@@ -148,15 +147,9 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
         });
     };
 
-    const auto WorldQuery = [&Call](const core::Json& Params) {
-        return Call("world_query", Params)["result"];
-    };
     const core::Json Game = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
-    const core::Json Course = test::ReadCourseState(WorldQuery);
-    REQUIRE(Course["runners"].Size() >= 1u);
-    CHECK(Course["runners"][0]["finished"] == false);
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -184,7 +177,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
              })},
             {"observe",
              {
-                 {"query", {{"with_components", {"CourseRunner"}}}},
+                 {"query", {{"with_components", {"CharacterController"}}}},
                  {"input", true},
                  {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
                  {"engine_state", {"physics"}},

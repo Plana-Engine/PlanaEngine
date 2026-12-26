@@ -171,6 +171,9 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
         return core::Fail(core::ErrorCode::NotFound, std::move(Message));
     }
     const EditSource* const OuterSource = std::exchange(RunningSource, &Source);
+    if (OuterSource == nullptr) {
+        StopAsked = false;
+    }
     const bool OwnGroup = !Undo.HasOpenGroup(Source);
     if (OwnGroup) {
         Undo.BeginGroup(Source);
@@ -190,6 +193,10 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     ++CommandsRun;
     CommandsFailed += Result ? 0u : 1u;
     return Result;
+}
+
+core::Result<runtime::FrameEnd> EditorCommandRegistry::StepFrame() {
+    return StopAsked ? runtime::FrameEnd::Quit : TargetRuntime.StepFrame();
 }
 
 core::Json EditorCommandRegistry::Inspect() const {

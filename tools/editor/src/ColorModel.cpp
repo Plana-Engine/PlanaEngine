@@ -6,17 +6,11 @@
 #include <format>
 #include <system_error>
 
+#include "plana/core/SrgbTransfer.h"
+
 namespace plana::editor {
 
 namespace {
-
-[[nodiscard]] f32 LinearToScreen(f32 Linear) noexcept {
-    return Linear <= 0.0031308f ? Linear * 12.92f : (1.055f * std::pow(Linear, 1.0f / 2.4f)) - 0.055f;
-}
-
-[[nodiscard]] f32 ScreenToLinear(f32 Shown) noexcept {
-    return Shown <= 0.04045f ? Shown / 12.92f : std::pow((Shown + 0.055f) / 1.055f, 2.4f);
-}
 
 [[nodiscard]] f32 LargestChannel(const core::Vec3& Color) noexcept {
     return std::max({Color.r, Color.g, Color.b});
@@ -59,9 +53,9 @@ core::Vec3 PickedColor::ToScreen() const noexcept {
 core::Vec4 PickedColor::ToLinear() const noexcept {
     const core::Vec3 Shown = ToScreen();
     return {
-        ScreenToLinear(Shown.r) * Brightness,
-        ScreenToLinear(Shown.g) * Brightness,
-        ScreenToLinear(Shown.b) * Brightness,
+        core::SrgbToLinear(Shown.r) * Brightness,
+        core::SrgbToLinear(Shown.g) * Brightness,
+        core::SrgbToLinear(Shown.b) * Brightness,
         Alpha,
     };
 }
@@ -83,7 +77,7 @@ PickedColor PickLinear(const core::Vec4& Linear, const PickedColor& Before) noex
 core::Vec4 ShowLinear(const core::Vec4& Linear) noexcept {
     const f32 Brightness = std::max(LargestChannel(core::Vec3(Linear)), 1.0f);
     const auto Channel = [Brightness](f32 Value) {
-        return LinearToScreen(std::max(Value, 0.0f) / Brightness);
+        return core::LinearToSrgb(std::max(Value, 0.0f) / Brightness);
     };
     return {Channel(Linear.r), Channel(Linear.g), Channel(Linear.b), std::clamp(Linear.a, 0.0f, 1.0f)};
 }

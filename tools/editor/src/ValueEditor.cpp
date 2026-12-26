@@ -35,20 +35,10 @@ const core::TypeDescriptor& EditorValueResource::DescribeType() {
 }
 
 ShellPanel ValueEditor::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.value_close"_id,
-        "editor.value_remove_key"_id,
-        "editor.value_restore"_id,
-        "editor.value_life"_id,
-        "editor.value_number"_id,
-        "editor.value_hex"_id,
-        "editor.value_brightness"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/value_editor.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorValueResource>,
-        .Actions = Actions,
     };
 }
 
@@ -278,24 +268,23 @@ Json ValueEditor::MoveKey(f64 Life, Json KeyValue) const {
     return Moved;
 }
 
-std::optional<ValueEditor::Part> ValueEditor::FindPart(const EditorShell& Shell, core::Vec2 Pointer) const {
+ValueEditor::Part ValueEditor::FindHeldPart(const EditorShell& Shell) {
     constexpr std::array<std::pair<std::string_view, Part>, 4> Parts = {{
         {"value_square", Part::Square},
         {"value_hue", Part::Hue},
         {"value_alpha", Part::Alpha},
         {"value_keys", Part::Key},
     }};
-    for (const auto& [Node, Held] : Parts) {
-        const std::optional<ui::UiNodeRect> Rect = Shell.FindNode(Node);
-        if (!Rect.has_value()) {
-            continue;
-        }
-        const core::Vec2 Share = ShareOf(*Rect, Pointer, {0.0f, 0.0f});
-        if (Share.x >= 0.0f && Share.x <= 1.0f && Share.y >= 0.0f && Share.y <= 1.0f) {
-            return Held;
-        }
-    }
-    return std::nullopt;
+    const auto Held = std::ranges::find_if(Parts, [&Shell](const auto& Node) {
+        return Shell.IsHeld(Node.first);
+    });
+    return Held != Parts.end() ? Held->second : Part::None;
+}
+
+core::Vec2 ValueEditor::FindHandle(const ui::UiNodeRect& Graph, const LifeKey& Key) const {
+    const ShownRange Range = FindRange();
+    const f32 Height = HasColor() ? 0.0f : (Key.Value.x - Range.Bottom) / (Range.Top - Range.Bottom);
+    return Graph.MinPixels + PointAt(Graph.SizePixels, core::Vec2{EdgePixels}, {Key.Life, 1.0f - Height});
 }
 
 std::optional<Json> ValueEditor::PressKeys(const EditorShell& Shell, core::Vec2 Pointer) {
@@ -304,19 +293,26 @@ std::optional<Json> ValueEditor::PressKeys(const EditorShell& Shell, core::Vec2 
         return std::nullopt;
     }
     const bool Color = HasColor();
-    const ShownRange Range = FindRange();
-    HeldRange = Range;
+    HeldRange = FindRange();
     std::optional<usize> Nearest;
     f32 NearestPixels = GrabPixels;
     for (usize Index = 0; Index < Keys.size(); ++Index) {
-        const f32 Height = Color ? 0.0f : (Keys[Index].Value.x - Range.Bottom) / (Range.Top - Range.Bottom);
-        const core::Vec2 Handle =
-            Rect->MinPixels + PointAt(Rect->SizePixels, core::Vec2{EdgePixels}, {Keys[Index].Life, 1.0f - Height});
-        const core::Vec2 Off = Pointer - Handle;
+        const core::Vec2 Off = Pointer - FindHandle(*Rect, Keys[Index]);
         if (const f32 Pixels = Color ? std::abs(Off.x) : glm::length(Off); Pixels <= NearestPixels) {
             Nearest = Index;
             NearestPixels = Pixels;
             GrabOffset = Off;
+        }
+    }
+    const f32 Life = std::clamp(ShareOf(*Rect, Pointer, core::Vec2{EdgePixels}).x, 0.0f, 1.0f);
+    if (!Nearest.has_value()) {
+        // Beside a key there is no room for another one.
+        const auto Beside = std::ranges::find_if(Keys, [Life](const LifeKey& Key) {
+            return std::abs(Key.Life - Life) < 2.0f * SmallestLifeGap;
+        });
+        if (Beside != Keys.end()) {
+            Nearest = static_cast<usize>(Beside - Keys.begin());
+            GrabOffset = Pointer - FindHandle(*Rect, *Beside);
         }
     }
     if (Nearest.has_value()) {
@@ -330,7 +326,6 @@ std::optional<Json> ValueEditor::PressKeys(const EditorShell& Shell, core::Vec2 
         Dragged = Part::None;
         return std::nullopt;
     }
-    const f32 Life = std::clamp(ShareOf(*Rect, Pointer, core::Vec2{EdgePixels}).x, 0.0f, 1.0f);
     const LifeKey Added{.Life = Life, .Value = ValueAt(Keys, Life)};
     const auto After = std::ranges::find_if(Keys, [Life](const LifeKey& Key) {
         return Key.Life > Life;
@@ -368,17 +363,17 @@ std::optional<Json> ValueEditor::DragKey(const EditorShell& Shell, core::Vec2 Po
     return MoveKey(RoundLife(Share.x), Number);
 }
 
-std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell, bool PointerDown) {
+std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell) {
     const std::optional<core::Vec2> Pointer = Shell.GetPointer();
-    const bool Pressed = !std::exchange(WasDown, PointerDown) && PointerDown;
-    if (!PointerDown || !Pointer.has_value() || !Row.has_value()) {
-        Dragged = Part::None;
+    const Part Held = Row.has_value() ? FindHeldPart(Shell) : Part::None;
+    if (Held == Part::None || !Pointer.has_value()) {
+        Dragged = std::nullopt;
         HeldRange.reset();
         return std::nullopt;
     }
-    if (Pressed) {
-        Dragged = FindPart(Shell, *Pointer).value_or(Part::None);
-        if (Dragged == Part::Key) {
+    if (!Dragged.has_value()) {
+        Dragged = Held;
+        if (Held == Part::Key) {
             return PressKeys(Shell, *Pointer);
         }
     }
@@ -387,7 +382,7 @@ std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell, bool Po
         return Rect.has_value() ? glm::clamp(ShareOf(*Rect, *Pointer, {0.0f, 0.0f}), 0.0f, 1.0f) : core::Vec2{0.0f};
     };
     PickedColor Color = Picked;
-    switch (Dragged) {
+    switch (*Dragged) {
         case Part::None:
             return std::nullopt;
         case Part::Key:

@@ -25,6 +25,7 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 
@@ -76,12 +77,12 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
 struct PanelRows {
     editor::EditorShell Shell;
     editor::ParticlePanel Panel{Shell};
-    core::Json Effect = runtime::Runtime::KeyParticleEffectByName(MakeFire());
+    core::Json Effect = runtime::ParticleEffectEdits::KeyByName(MakeFire());
     editor::FieldRows Rows;
 
     PanelRows() {
         Panel.Open(
-            runtime::Runtime::DescribeParticleEffectValues(),
+            runtime::ParticleEffectEdits::DescribeValues(),
             {"engine://particles/textures/leaf.png", "engine://particles/textures/soft_circle.png"}
         );
         Panel.AddRows(Effect, "flames", editor::FieldSections{.ShowAll = true}, Rows);
@@ -331,6 +332,9 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
         Test.Click(Test.MiddleOf("toolbar_undo"));
     }
     CHECK(Keys() == core::Json::MakeArray({{0.0, 0.5}, {0.4, 1.0}, {1.0, 0.2}}));
+    // Beside the last key, a press takes that key and adds none.
+    Test.Click(Graph.MinPixels + core::Vec2{Graph.SizePixels.x - 2.0f, 10.0f});
+    CHECK(Keys() == core::Json::MakeArray({{0.0, 0.5}, {0.4, 1.0}, {1.0, 0.2}}));
 
     // Saving writes the unsaved change and nothing else needs one.
     REQUIRE(Test.Commands.Invoke(
@@ -362,12 +366,12 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     std::ofstream(File) << core::ToCanonicalJsonText(MakeFire());
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK_FALSE(Test.Engine.GetPlatform().ShouldQuit());
-    CHECK(Test.Engine.ListUnsavedParticleEffects().size() == 1u);
+    CHECK(Test.Engine.GetParticleEffectEdits().ListUnsaved().size() == 1u);
     std::filesystem::copy_file(Saved, File, std::filesystem::copy_options::overwrite_existing);
 
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK(Test.Engine.GetPlatform().ShouldQuit());
-    CHECK(Test.Engine.ListUnsavedParticleEffects().empty());
+    CHECK(Test.Engine.GetParticleEffectEdits().ListUnsaved().empty());
 }
 
 TEST_CASE("The Editor keeps an open effect's emitters while its file cannot be read", "[editor][particles]") {

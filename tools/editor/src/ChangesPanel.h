@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -7,7 +8,10 @@
 
 #include "PanelRows.h"
 #include "ShellPanel.h"
+#include "plana/agent/UnsavedWork.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
@@ -19,8 +23,8 @@ struct EditorContext;
 struct EditorChangesResource {
     static constexpr std::string_view ResourceName = "EditorChanges";
 
-    // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
-    // changed, Third who did). None greys out Save All and Discard All.
+    // Changes: the tab's label with the count, and one row per entity, tuning, material and particle effect not saved
+    // yet (Label its name, Value what changed, Third who did). None greys out Save All and Discard All.
     std::string Tab;
     std::vector<EditorReportItem> Rows;
     std::string Note;
@@ -29,19 +33,22 @@ struct EditorChangesResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The Changes page of the bottom panel: what is not saved in the scene yet, one row per entity (scene_changes), each
-// saved (scene_save with uuids) or discarded (scene_discard) on its own, run as the person.
+// The Changes page of the bottom panel: what no file has yet, each row saved or discarded on its own, as the person.
 class ChangesPanel {
 public:
     explicit ChangesPanel(EditorContext& InEditor)
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.changes_save"_id,
+        "editor.changes_discard"_id,
+        "editor.changes_discard_all"_id,
+    };
 
     // Rewrites the tab's count, and the rows while the page is shown, when the unsaved changes changed.
     void Update(bool Shown);
-    // editor.changes_save, editor.changes_discard and editor.changes_discard_all; false for any other action.
-    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
+    void RunAction(const ui::UiRequestedAction& Action);
     // The entity of a row; nothing for a row that is gone.
     [[nodiscard]] std::optional<core::Uuid> FindEntity(const ui::UiRequestedAction& Action) const;
 
@@ -50,18 +57,29 @@ private:
         u64 SceneGeneration = 0;
         u64 RecordCount = 0;
         u64 FileRevision = 0;
-        usize Entities = 0;
-        usize UndoSteps = 0;
+        u64 CommandsRun = 0;
         std::string Language;
         bool operator==(const Snapshot&) const = default;
     };
 
+    enum class RowKind : u8 { Entity, Tuning, Material, ParticleEffect };
     struct Row {
+        RowKind Kind = RowKind::Entity;
         core::Uuid Entity{};
         std::string Name;
     };
 
+    [[nodiscard]] Snapshot TakeSnapshot() const;
+    [[nodiscard]] core::Result<void> ListEntities(EditorChangesResource& State);
+    void ListOthers(EditorChangesResource& State);
+    // Gives how many entities it saved or discarded, 0 for a row of another kind.
+    [[nodiscard]] core::Result<usize> SaveRow(const Row& Picked);
+    [[nodiscard]] core::Result<usize> DiscardRow(const Row& Picked);
+    void DiscardAll();
+
     EditorContext& Editor;
+    agent::UnsavedWork Work;
+    std::optional<Snapshot> CountedFor;
     std::vector<Row> Rows;
     std::optional<Snapshot> ShownFor;
 };

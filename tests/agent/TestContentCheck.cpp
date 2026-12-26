@@ -84,8 +84,55 @@ constexpr std::array WrongFiles = {
         .Text = R"({"schema_version": 1, "title": "Run", "stpes": []})",
         .Problem = "stpes"
     },
+    WrongFile{
+        .Path = "prefabs/crate.prefab.json",
+        .Text =
+            R"({"schema_version": 5, "entities": [{"name": "Crate", "components": {"Transform": {}, "Mesh": {"mesh_asset_path": "engine://primitives/Box"}}}]})",
+        .Problem = "'engine://primitives/Box'"
+    },
+    WrongFile{
+        .Path = "audio/step.soundcue.json",
+        .Text = R"({"schema_version": 1, "sounds": ["game://audio/setp.wav"]})",
+        .Problem = "'game://audio/setp.wav'"
+    },
+    WrongFile{
+        .Path = "prefabs/chest.prefab.json",
+        .Text =
+            R"({"schema_version": 5, "entities": [{"name": "Chest", "components": {"Transform": {}, "Interactable": {"actions": [{"slot": "frnt"}], "slots": [{"slot": "front"}]}}}]})",
+        .Problem = "unknown slot 'frnt' (known: front)"
+    },
+    WrongFile{
+        .Path = "scenes/cellar.scene.json",
+        .Text =
+            R"({"schema_version": 5, "entities": [{"name": "Lever", "components": {"Transform": {}, "Interactable": {"actions": [{"input_action": "interct"}]}}}]})",
+        .Problem = "unknown input action 'interct'"
+    },
+    WrongFile{
+        .Path = "ui/hint.ui.json",
+        .Text =
+            R"({"schema_version": 5, "screen": "hint", "entities": [{"name": "Key", "components": {"Node": {}, "ImageNode": {}, "InputPrompt": {"action": "interct"}}}]})",
+        .Problem = "'InputPrompt': unknown input action 'interct'"
+    },
+    WrongFile{
+        .Path = "ui/log.ui.json",
+        .Text =
+            R"({"schema_version": 5, "screen": "log", "entities": [{"name": "Log", "components": {"Node": {}, "ScrollPosition": {"bar": "scrol"}}}]})",
+        .Problem = "'ScrollPosition' bar 'scrol'"
+    },
     WrongFile{.Path = "notes.json", .Text = "{}", .Problem = "nothing in the engine reads this file"},
 };
+
+void CheckAllContent(const runtime::RuntimeConfig& Config, gameplay::IGameModule* Module) {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config, Module));
+    agent::EditorCommandRegistry Commands(Engine);
+    for (const runtime::ContentProblem& Problem : Commands.CheckContent().Problems) {
+        FAIL_CHECK(
+            (Module != nullptr ? Module->GetName() : "tests/content") << ": " << Problem.Path << ": " << Problem.Message
+        );
+    }
+    Engine.Shutdown();
+}
 
 }  // namespace
 
@@ -129,14 +176,9 @@ TEST_CASE("content_check names every wrong JSON file with its field, and keeps t
 
 TEST_CASE("Every JSON file of the engine and of every game passes content_check", "[games][content]") {
     const test::ScopedConsoleSilence Silence;
+    const runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-content");
     for (const std::unique_ptr<gameplay::IGameModule>& Module : games::CreateAllGameModules()) {
-        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-content");
-        runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config, Module.get()));
-        agent::EditorCommandRegistry Commands(Engine);
-        for (const runtime::ContentProblem& Problem : Commands.CheckContent().Problems) {
-            FAIL_CHECK(Module->GetName() << ": " << Problem.Path << ": " << Problem.Message);
-        }
-        Engine.Shutdown();
+        CheckAllContent(Config, Module.get());
     }
+    CheckAllContent(test::InTestGame(Config), nullptr);
 }

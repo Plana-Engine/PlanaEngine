@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "EditorShell.h"
+#include "EntityRows.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/editor/SceneHandoff.h"
@@ -52,6 +53,11 @@ platform::ProcessLaunchRequest BuildFileWindowLaunch(
     return Launch;
 }
 
+bool IsOpenInAWindow(const runtime::Runtime& Engine, std::string_view FilePath) {
+    const core::Result<platform::ExclusiveFileLock> Free = MarkAsOpen(Engine, FilePath);
+    return !Free && Free.error().Code == core::ErrorCode::Refused;
+}
+
 core::Result<void> FileWindows::Open(
     const runtime::Runtime& Engine,
     const std::string& Path,
@@ -65,7 +71,7 @@ core::Result<void> FileWindows::Open(
             Shell.Translate("editor.content.opening_already", {{"path", Path}})
         );
     }
-    if (const auto Free = MarkAsOpen(Engine, Path); !Free && Free.error().Code == core::ErrorCode::Refused) {
+    if (IsOpenInAWindow(Engine, Path)) {
         return core::Fail(core::ErrorCode::Refused, Shell.Translate("editor.content.open_already", {{"path", Path}}));
     }
     if (core::Result<void> Launched =
@@ -84,7 +90,7 @@ core::Result<void> FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
     }
     ShownPath = Path;
     LoadedMark.reset();
-    const std::string_view Name = std::string_view(Path).substr(Path.find_last_of('/') + 1u);
+    const std::string_view Name = FileName(Path);
     Engine.GetPlatform().SetWindowTitle(
         Name.empty() ? std::string("Plana Editor") : std::format("{} - Plana Editor", Name)
     );

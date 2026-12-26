@@ -32,6 +32,7 @@
 #include "plana/rhi/Device.h"
 #if defined(PLANA_BUILD_EDITOR)
 #include "plana/editor/EditorApp.h"
+#include "plana/editor/SceneHandoff.h"
 #endif
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -330,14 +331,12 @@ enum class ExitCode : i32 {
 }
 #endif
 
-// OutHandoff: the program the Editor asks to start in this one's place.
 [[nodiscard]] ExitCode RunStartedEngine(
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     std::span<const std::string> RpcCommands,
     [[maybe_unused]] runtime::GameLibrary* Library,
-    [[maybe_unused]] bool StoppedRestartedProcess,
-    [[maybe_unused]] std::optional<platform::ProcessLaunchRequest>& OutHandoff
+    [[maybe_unused]] bool StoppedRestartedProcess
 ) {
     agent::EditorCommandRegistry Commands(EngineRuntime);
     if (Options.CheckContent) {
@@ -380,7 +379,6 @@ enum class ExitCode : i32 {
     EngineRuntime.UnregisterFrameBoundaryHook(ScreenshotHookId);
 #if defined(PLANA_BUILD_EDITOR)
     if (Editor != nullptr) {
-        OutHandoff = Editor->TakePendingHandoff();
         Editor->Shutdown();
     }
 #endif
@@ -410,25 +408,26 @@ enum class ExitCode : i32 {
     bool StoppedRestartedProcess = false;
     if (Options.RestartedProcess.has_value() &&
         !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
-        platform::StopProcess(*Options.RestartedProcess);
-        StoppedRestartedProcess = true;
+        StoppedRestartedProcess = platform::StopProcess(*Options.RestartedProcess);
+        if (!StoppedRestartedProcess) {
+            PLANA_LOG_WARN(
+                "The restarted process {} has not ended; its agent port may be taken",
+                *Options.RestartedProcess
+            );
+        }
     }
 
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, Options, GameModule, Project)) {
         return ExitCode::RuntimeFailed;
     }
-    std::optional<platform::ProcessLaunchRequest> Handoff;
-    const ExitCode Exit =
-        RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess, Handoff);
-    EngineRuntime.Shutdown();
-
-    if (Handoff.has_value()) {
-        if (const core::Result<void> Launched = platform::LaunchProcess(*Handoff); !Launched) {
-            PLANA_LOG_ERROR("Scene handoff failed: {}", Launched.error().Message);
-            return ExitCode::RuntimeFailed;
-        }
+#if defined(PLANA_BUILD_EDITOR)
+    if (Options.ReplacedProcess.has_value()) {
+        editor::TakeOver(*Options.ReplacedProcess);
     }
+#endif
+    const ExitCode Exit = RunStartedEngine(EngineRuntime, Options, *RpcCommands, Library, StoppedRestartedProcess);
+    EngineRuntime.Shutdown();
     return Exit;
 }
 

@@ -2,11 +2,12 @@
 """Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
 MSVC folder, Test-ConfigureNeeded says when Ninja alone would build with old presets or cache entries, Test-ExeStale
-compares the recorded build of an executable with the sources it is built from, and ConvertTo-QuotedArguments keeps
-arguments with spaces whole. Windows only."""
+compares the recorded build of an executable with the sources it is built from, Set-RunningExecutablesAside lets a
+build replace an executable that runs, and ConvertTo-QuotedArguments keeps arguments with spaces whole. Windows only."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -131,6 +132,38 @@ class StartedProcessTest(unittest.TestCase):
                 "$Child.WaitForExit()"
             )
             self.assertEqual(json.loads(printed), ["--content-root", temporary, "--editor"])
+
+
+@unittest.skipUnless(sys.platform == "win32", "needs Windows PowerShell")
+class RunningEditorTest(unittest.TestCase):
+    def test_a_build_can_replace_an_executable_that_runs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            running, idle = (os.path.join(temporary, name) for name in ("plana.exe", "plana_tests.exe"))
+            for path in (running, idle):
+                shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "PING.EXE"), path)
+            process = subprocess.Popen([running, "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL)
+            try:
+                with self.assertRaises(PermissionError):
+                    open(running, "r+b").close()
+                run_helper(f"Set-RunningExecutablesAside -BinDirectory '{temporary}'")
+                with open(running, "wb") as handle:
+                    handle.write(b"the next build")
+                self.assertIsNone(process.poll())
+            finally:
+                process.kill()
+                process.wait()
+            self.assertEqual(len(os.listdir(temporary)), 3)
+            run_helper(f"Set-RunningExecutablesAside -BinDirectory '{temporary}'")
+            self.assertEqual(sorted(os.listdir(temporary)), ["plana.exe", "plana_tests.exe"])
+
+    def test_a_prefab_window_is_told_from_an_editor(self):
+        for arguments, expected in (
+            ("--editor --scene engine://scenes/default_sandbox.scene.json --maximized", "False"),
+            ("--editor --scene game://prefabs/door.prefab.json --width 1440", "True"),
+            ('--editor --scene "game://my effects/fire.particle.json" --width 1440', "True"),
+            ("--editor --scene game://scenes/prefab.json.scene.json", "False"),
+        ):
+            self.assertEqual(run_helper(f"Test-FileWindowCommandLine 'plana.exe {arguments}'"), expected, arguments)
 
 
 if __name__ == "__main__":

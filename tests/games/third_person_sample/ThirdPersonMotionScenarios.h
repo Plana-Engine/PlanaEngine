@@ -1,9 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <iterator>
 #include <map>
+#include <random>
 #include <string>
 
 #include "ThirdPersonSampleSession.h"
@@ -32,6 +34,35 @@ struct StickHold {
     core::Vec2 MoveAxis{0.0f, 0.0f};
     bool Sprint = false;
     bool Jump = false;
+};
+
+// A player's stick: it changes at any moment of a step. It turns back before the player leaves the open floor.
+class WanderingStick final {
+public:
+    static constexpr glm::dvec3 StartM{LaneXM, 0.05, LaneStartZM - 12.0};
+    static constexpr i32 InputCount = 16;
+
+    explicit WanderingStick(u32 Seed)
+        : Random(Seed) {}
+
+    [[nodiscard]] StickHold Next(const core::WorldPosition64& Player) {
+        constexpr f64 TurnBackDistanceM = 7.0;
+        const glm::dvec2 ToStartM{StartM.x - Player.X, StartM.z - Player.Z};
+        const f32 AngleRad = glm::radians(static_cast<f32>(Below(24) * 15));
+        const bool TooFar = glm::length(ToStartM) > TurnBackDistanceM;
+        const core::Vec2 Stick = TooFar ? core::Vec2{glm::normalize(glm::dvec2{ToStartM.x, -ToStartM.y})}
+                                        : std::sin(AngleRad) * StickRight + std::cos(AngleRad) * StickForward;
+        const bool LetGo = !TooFar && Below(6) == 0;
+        const i32 Ticks = 20 + Below(80);
+        return {.Ticks = Ticks, .MoveAxis = LetGo ? core::Vec2{0.0f, 0.0f} : Stick, .Sprint = Below(2) == 0};
+    }
+
+private:
+    [[nodiscard]] i32 Below(u32 Count) {
+        return static_cast<i32>(Random() % Count);
+    }
+
+    std::minstd_rand Random;
 };
 
 inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& Position, f32 YawDeg) {

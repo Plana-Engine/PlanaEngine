@@ -19,7 +19,6 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/AsciiText.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -29,11 +28,13 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/BuildInfo.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/EntityBounds.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -771,7 +772,7 @@ core::Result<core::Json> HandleRenderRecord(EditorCommandRegistry& Commands, con
         return core::Fail(std::move(Started).error());
     }
     while (Commands.GetRecorder().GetPhase() == SceneRecorderPhase::Recording) {
-        core::Result<runtime::FrameEnd> Ended = Commands.GetRuntime().StepFrame();
+        core::Result<runtime::FrameEnd> Ended = Commands.StepFrame();
         if (!Ended) {
             Commands.GetRecorder().Cancel();
             return core::Fail(std::move(Ended).error().WithContext("recording"));
@@ -827,7 +828,7 @@ core::Result<core::Json> HandleCaptureRestore(EditorCommandRegistry& Commands, c
         return core::Fail(std::move(Applied).error());
     }
 
-    const core::BuildInfo Build = core::GetBuildInfo();
+    const platform::BuildInfo Build = platform::GetBuildInfo();
     const core::Json& CapturedBuild = Metadata["build"];
     core::Json Response = std::move(Applied).value();
     Response["scene"] = ScenePath;
@@ -862,7 +863,7 @@ core::Result<void> EditorCommandRegistry::StartRecording(const std::string& Outp
     }
     core::Result<void> Started = Recorder->Start(Wanted);
     if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
-        TargetRuntime.RestartParticleEffects();
+        TargetRuntime.GetParticleEffectEdits().RestartAll();
     }
     return Started;
 }

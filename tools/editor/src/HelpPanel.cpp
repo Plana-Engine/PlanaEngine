@@ -20,16 +20,10 @@ const core::TypeDescriptor& EditorHelpResource::DescribeType() {
 }
 
 ShellPanel HelpPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.help_topic"_id,
-        "editor.preferences_open"_id,
-        "editor.window_close"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/help.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorHelpResource>,
-        .Actions = Actions,
     };
 }
 

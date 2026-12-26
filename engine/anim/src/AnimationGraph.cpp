@@ -39,6 +39,22 @@ void ReadPlaybackVariant(core::JsonObjectReader& Reader, MotionPlaybackVariant& 
     ReadPositive(Reader, "speed_scale", Out.SpeedScale);
 }
 
+void ReadClipCosts(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
+    Reader.ReadObject("clip_costs", [&Out](core::JsonObjectReader& Costs) {
+        Out.ClipCosts.assign(Out.Clips.size(), 0.0f);
+        for (const std::string& Clip : Costs.Keys()) {
+            f32 Cost = 0.0f;
+            ReadNonNegative(Costs, Clip, Cost);
+            const auto Found = std::ranges::find(Out.Clips, Clip);
+            if (Found == Out.Clips.end()) {
+                Costs.Fail(Clip, "must also be in clips");
+                return;
+            }
+            Out.ClipCosts[static_cast<usize>(Found - Out.Clips.begin())] = Cost;
+        }
+    });
+}
+
 void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
     Reader.Read("clips", Out.Clips);
     Reader.Read("turn_clips", Out.TurnClips);
@@ -47,13 +63,17 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
         })) {
         Reader.Fail("turn_clips", "every clip must also be in clips");
     }
+    ReadClipCosts(Reader, Out);
+    Reader.Read("clip_moves_capsule", Out.ClipMovesCapsule);
+    ReadPositive(Reader, "min_steer_sec", Out.MinSteerSec);
+    ReadFraction(Reader, "max_speed_change_ratio", Out.MaxSpeedChangeRatio);
     Reader.ReadArray("variants", Out.Variants, ReadPlaybackVariant);
     Reader.Read("predict_from_intent", Out.PredictFromIntent);
     Reader.Read("steady_gait_blend", Out.SteadyGaitBlend);
     Reader.Read("gait_from_speed", Out.GaitFromSpeed);
     Reader.Read("gait_flight_also_runs", Out.GaitFlightAlsoRuns);
     MotionFeatureWeights& Weights = Out.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 34> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 41> NonNegativeValues{{
         {"search_interval_sec", &Out.SearchIntervalSec},
         {"min_cost_improvement", &Out.MinCostImprovement},
         {"upper_body_jump_half_life_sec", &Out.UpperBodyJumpHalfLifeSec},
@@ -88,6 +108,13 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
         {"starting_speed_ratio", &Out.Phases.StartingSpeedRatio},
         {"resting_travel_m", &Out.RestingTravelM},
         {"footstep_margin_m", &Out.FootstepMarginM},
+        {"steer_deg_per_sec", &Out.SteerDegPerSec},
+        {"miss_goal_cost", &Out.Arrival.MissCost},
+        {"steer_cost_per_deg", &Out.Arrival.SteerCostPerDeg},
+        {"leave_arriving_clip_cost", &Out.Arrival.LeaveCost},
+        {"max_goal_turn_error_deg", &Out.Arrival.MaxTurnErrorDeg},
+        {"min_goal_speed_ratio", &Out.Arrival.MinSpeedRatio},
+        {"max_goal_speed_ratio", &Out.Arrival.MaxSpeedRatio},
     }};
     for (const auto& [Key, Value] : NonNegativeValues) {
         ReadNonNegative(Reader, Key, *Value);

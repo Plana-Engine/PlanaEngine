@@ -24,6 +24,12 @@ struct RendererShaders {
     rhi::ShaderHandle ShadowWithCasterFs{};
     rhi::ShaderHandle IblBakeVs{};
     rhi::ShaderHandle IblBakeFs{};
+    rhi::ShaderHandle SkyTablesVs{};
+    rhi::ShaderHandle SkyTransmittanceFs{};
+    rhi::ShaderHandle SkyMultiScatteringFs{};
+    rhi::ShaderHandle SkyTableFs{};
+    rhi::ShaderHandle AirTableFs{};
+    rhi::ShaderHandle SkyCubeFs{};
     rhi::ShaderHandle PbrVs{};
     rhi::ShaderHandle PbrFs{};
     rhi::ShaderHandle PbrWithoutToonFs{};
@@ -59,6 +65,7 @@ struct RendererShaders {
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
     rhi::ShaderHandle DeformMeshCs{};
+    rhi::ShaderHandle SeaMeshCs{};
     rhi::ShaderHandle SkyboxVs{};
     rhi::ShaderHandle SkyboxFs{};
     rhi::ShaderHandle HistogramBuildCs{};
@@ -116,6 +123,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
     rhi::ComputePipelineHandle DeformMeshPipeline{};
+    rhi::ComputePipelineHandle SeaMeshPipeline{};
     rhi::ComputePipelineHandle OcclusionCullPipeline{};
     rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
@@ -131,6 +139,11 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle LocalShadowWithCasterPipeline{};
     rhi::GraphicsPipelineHandle LocalShadowWithCasterDepthOnlyPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
+    rhi::GraphicsPipelineHandle SkyTransmittancePipeline{};
+    rhi::GraphicsPipelineHandle SkyMultiScatteringPipeline{};
+    rhi::GraphicsPipelineHandle SkyTablePipeline{};
+    rhi::GraphicsPipelineHandle AirTablePipeline{};
+    rhi::GraphicsPipelineHandle SkyCubePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};

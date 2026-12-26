@@ -17,6 +17,8 @@ namespace plana::rhi::shader_cache {
 struct SourceFile {
     std::string Path;
     u64 ContentHash = 0;
+
+    [[nodiscard]] bool operator==(const SourceFile&) const = default;
 };
 
 struct Entry {
@@ -49,11 +51,9 @@ private:
     std::string_view SlangBuildTag
 );
 
-[[nodiscard]] std::optional<Entry> Load(
-    const std::filesystem::path& Path,
-    const SourceFile& MainSource,
-    SourceTexts& Files
-);
+[[nodiscard]] std::optional<Entry> Load(const std::filesystem::path& Path);
+// Whether its sources still have the text it was compiled from.
+[[nodiscard]] bool IsCurrent(const Entry& Value, const SourceFile& MainSource, SourceTexts& Files);
 
 [[nodiscard]] core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value);
 

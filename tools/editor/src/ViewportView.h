@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <optional>
 
 #include "plana/core/Math.h"
@@ -7,6 +8,16 @@
 #include "plana/render/CameraData.h"
 
 namespace plana::editor {
+
+// Finer than a pointer can aim, and keeps saved numbers short.
+template <typename FloatType>
+[[nodiscard]] FloatType RoundForSaving(FloatType Value) noexcept {
+    constexpr auto PerUnit = static_cast<FloatType>(10000);
+    return std::round(Value * PerUnit) / PerUnit;
+}
+[[nodiscard]] inline core::WorldPosition64 RoundForSaving(const core::WorldPosition64& Position) noexcept {
+    return {RoundForSaving(Position.X), RoundForSaving(Position.Y), RoundForSaving(Position.Z)};
+}
 
 struct WorldRay {
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};

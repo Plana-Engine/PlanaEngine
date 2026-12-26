@@ -72,6 +72,41 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& FollowLagComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<FollowLagComponent>(
+            "Lets an entity trail softly behind what it follows: a child its ChildOf parent, a ThirdPersonCamera or "
+            "FixedAngleCamera its target. Only the position trails, turning is never delayed; a teleport, a camera cut "
+            "or something new to follow starts without a lag"
+        )
+            .Requires<TransformComponent>()
+            .Field("CatchUpRatePerSec", &FollowLagComponent::CatchUpRatePerSec)
+            .Describe(
+                "How fast it catches up; at a steady speed it trails by about speed / rate, so 5 m/s at 10 is 0.5 m"
+            )
+            .AtLeast(0.1)
+            .Field("MaxDistanceM", &FollowLagComponent::MaxDistanceM)
+            .Describe("It never trails by more than this, however fast the followed entity moves")
+            .AtLeast(0.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& FollowLagRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<FollowLagRuntimeComponent>("How far a FollowLag trails, now and one tick ago (runtime only)")
+            .Field("BehindM", &FollowLagRuntimeComponent::BehindM)
+            .Field("PreviousBehindM", &FollowLagRuntimeComponent::PreviousBehindM)
+            .Field("Followed", &FollowLagRuntimeComponent::Followed)
+            .Field("FollowedPoint", &FollowLagRuntimeComponent::FollowedPoint)
+            .Describe("Where the entity would be without the lag")
+            .Field("CutSerial", &FollowLagRuntimeComponent::CutSerial)
+            .Describe("Sum of the teleport and camera cut serials; the lag starts over when it changes")
+            .Field("FollowsNothing", &FollowLagRuntimeComponent::FollowsNothing)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BoneSocketRuntimeComponent>(
@@ -92,6 +127,7 @@ const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
             "saves leave it out (runtime only)"
         )
             .MarkRuntimeOnly()
+            .MarkSetWhenMade()
             .Build();
     return Description;
 }

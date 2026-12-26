@@ -72,15 +72,32 @@ u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noex
     return 0;
 }
 
-bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinaryDescription& OutDescription) noexcept {
-    if (Payload.size() < MaterialBinaryDescriptionFirstLayoutBytes ||
-        Payload.size() > sizeof(MaterialBinaryDescription)) {
-        return false;
+std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept {
+    switch (Slot) {
+        case MaterialTextureSlot::Albedo:
+            return "albedo";
+        case MaterialTextureSlot::Normal:
+            return "normal";
+        case MaterialTextureSlot::Orm:
+            return "orm";
+        case MaterialTextureSlot::Emissive:
+            return "emissive";
+        case MaterialTextureSlot::Custom:
+            return "custom";
+        case MaterialTextureSlot::CustomMask:
+            return "custom_mask";
+        case MaterialTextureSlot::Ramp:
+            return "ramp";
+        case MaterialTextureSlot::FaceSdf:
+            return "face_sdf";
+        case MaterialTextureSlot::MatCap:
+            return "matcap";
+        case MaterialTextureSlot::DetailNormal:
+            return "detail_normal";
+        case MaterialTextureSlot::ToonControl:
+            return "toon_control";
     }
-    auto Padded = std::bit_cast<std::array<u8, sizeof(MaterialBinaryDescription)>>(MaterialBinaryDescription{});
-    core::WriteBytes(Padded, 0, Payload);
-    OutDescription = std::bit_cast<MaterialBinaryDescription>(Padded);
-    return true;
+    return {};
 }
 
 std::string FourCCText(u32 FourCC) {
@@ -208,6 +225,19 @@ const AssetChunkEntry* FindChunkEntry(std::span<const AssetChunkEntry> Chunks, u
         }
     }
     return nullptr;
+}
+
+std::span<const u8> FindChunkBytes(
+    std::span<const u8> ContainerBytes,
+    const AssetContainerDirectory& Directory,
+    u32 ChunkId
+) noexcept {
+    const AssetChunkEntry* const Entry = FindChunkEntry(Directory.Chunks, ChunkId);
+    if (Entry == nullptr || Entry->OffsetBytes > ContainerBytes.size() ||
+        Entry->SizeBytes > ContainerBytes.size() - Entry->OffsetBytes) {
+        return {};
+    }
+    return ContainerBytes.subspan(static_cast<usize>(Entry->OffsetBytes), static_cast<usize>(Entry->SizeBytes));
 }
 
 }  // namespace plana::asset

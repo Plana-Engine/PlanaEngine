@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -328,6 +329,8 @@ struct ShaderCompiler::ImplState {
     Slang::ComPtr<slang::IGlobalSession> GlobalSession;
     std::string BuildTag;
     std::filesystem::path CacheDirectory;
+    // What this run read from the cache or put there, by its path: a reload reads none of it again.
+    std::map<std::filesystem::path, std::shared_ptr<const shader_cache::Entry>> Entries;
     bool Initialized = false;
     u64 CompiledCount = 0;
     u64 CacheHitCount = 0;
@@ -360,6 +363,7 @@ void ShaderCompiler::Shutdown() {
         return;
     }
     Impl->GlobalSession = nullptr;
+    Impl->Entries.clear();
     Impl->Initialized = false;
 }
 
@@ -441,8 +445,10 @@ struct PendingCompile {
     CompiledShaderBlob* Result = nullptr;
     std::string VirtualPath;
     std::string_view SourceText;
+    u64 SourceHash = 0;
     std::vector<std::string> SearchPaths;
     std::filesystem::path CachePath;
+    std::shared_ptr<const shader_cache::Entry> Entry;
 
     [[nodiscard]] auto ModuleKey() const {
         return std::tie(Request->ModuleName, VirtualPath, SourceText, SearchPaths);
@@ -647,7 +653,7 @@ struct CompileWorker {
     core::Result<void> Stored;
 };
 
-[[nodiscard]] core::Result<void> CompileInto(LoadedModule& Loaded, const PendingCompile& Compile) {
+[[nodiscard]] core::Result<void> CompileInto(LoadedModule& Loaded, PendingCompile& Compile) {
     CompiledShaderBlob& Result = *Compile.Result;
     Result.Diagnostics = Loaded.Diagnostics;
     if (Loaded.Module == nullptr) {
@@ -663,13 +669,14 @@ struct CompileWorker {
     if (Compile.CachePath.empty()) {
         return {};
     }
-    shader_cache::Entry Entry{
-        .Sources = {{.Path = Compile.VirtualPath, .ContentHash = shader_cache::HashText(Compile.SourceText)}},
+    auto Entry = std::make_shared<shader_cache::Entry>(shader_cache::Entry{
+        .Sources = {{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash}},
         .SpirvWords = Result.SpirvWords,
         .Reflection = Result.Reflection,
-    };
-    std::ranges::copy(Loaded.Imported.GetSources(), std::back_inserter(Entry.Sources));
-    return shader_cache::Store(Compile.CachePath, Entry);
+    });
+    std::ranges::copy(Loaded.Imported.GetSources(), std::back_inserter(Entry->Sources));
+    Compile.Entry = Entry;
+    return shader_cache::Store(Compile.CachePath, *Entry);
 }
 
 // Calls Body(Worker, Index) for every index below Count, each worker on its own thread.
@@ -699,9 +706,11 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileRequest> Requests) {
     std::vector<CompiledShaderBlob> Results(Requests.size());
     shader_cache::SourceTexts Files;
-    std::vector<std::optional<PendingCompile>> Missing(Requests.size());
+    std::vector<PendingCompile> Asked(Requests.size());
 
-    ForEachOnWorkers(HardwareThreads(), Requests.size(), [&](usize, usize Index) {
+    // More threads wait for each other in the allocator: 28 were 2.5 times slower than one in a Windows Debug build.
+    constexpr usize CacheReaders = 4;
+    ForEachOnWorkers(CacheReaders, Requests.size(), [&](usize, usize Index) {
         const ShaderCompileRequest& Request = Requests[Index];
         CompiledShaderBlob& Result = Results[Index];
         Result.Reflection.EntryPoint = Request.EntryPoint;
@@ -717,7 +726,9 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
             .SourceText = Request.SourceCode,
             .SearchPaths = Request.SearchPaths,
         };
-        if (Request.SourceCode.empty() && !Request.SourcePath.empty()) {
+        if (!Request.SourceCode.empty() || Request.SourcePath.empty()) {
+            Compile.SourceHash = shader_cache::HashText(Request.SourceCode);
+        } else {
             const shader_cache::SourceText* Source = Files.Find(Request.SourcePath);
             if (Source == nullptr) {
                 Result.Diagnostics = std::format("Failed to open shader source file '{}'", Request.SourcePath);
@@ -725,6 +736,7 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
                 return;
             }
             Compile.SourceText = Source->Content;
+            Compile.SourceHash = Source->Hash;
             if (const std::filesystem::path Folder = std::filesystem::path(Request.SourcePath).parent_path();
                 !Folder.empty()) {
                 Compile.SearchPaths.push_back(Folder.string());
@@ -732,24 +744,27 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
         }
         if (!Impl->CacheDirectory.empty()) {
             Compile.CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
-            const shader_cache::SourceFile MainSource{
-                .Path = Compile.VirtualPath,
-                .ContentHash = shader_cache::HashText(Compile.SourceText),
-            };
-            if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(Compile.CachePath, MainSource, Files)) {
-                Result.SpirvWords = std::move(Cached->SpirvWords);
-                Result.Reflection = std::move(Cached->Reflection);
-                Result.Success = true;
-                return;
+            if (const auto Known = Impl->Entries.find(Compile.CachePath); Known != Impl->Entries.end()) {
+                Compile.Entry = Known->second;
+            } else if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(Compile.CachePath)) {
+                Compile.Entry = std::make_shared<shader_cache::Entry>(std::move(*Cached));
             }
         }
-        Missing[Index] = std::move(Compile);
+        if (Compile.Entry != nullptr) {
+            const shader_cache::SourceFile MainSource{.Path = Compile.VirtualPath, .ContentHash = Compile.SourceHash};
+            if (shader_cache::IsCurrent(*Compile.Entry, MainSource, Files)) {
+                Result.SpirvWords = Compile.Entry->SpirvWords;
+                Result.Reflection = Compile.Entry->Reflection;
+                Result.Success = true;
+            }
+        }
+        Asked[Index] = std::move(Compile);
     });
 
-    std::vector<PendingCompile> Compiles;
-    for (std::optional<PendingCompile>& Compile : Missing) {
-        if (Compile) {
-            Compiles.push_back(std::move(*Compile));
+    std::vector<PendingCompile*> Compiles;
+    for (PendingCompile& Compile : Asked) {
+        if (Compile.Result != nullptr && !Compile.Result->Success) {
+            Compiles.push_back(&Compile);
         }
     }
     std::ranges::stable_sort(Compiles, {}, &PendingCompile::ModuleKey);
@@ -759,7 +774,7 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
         Workers.front().GlobalSession = Impl->GlobalSession;
     }
     ForEachOnWorkers(Workers.size(), Compiles.size(), [&](usize Worker, usize Index) {
-        const PendingCompile& Compile = Compiles[Index];
+        PendingCompile& Compile = *Compiles[Index];
         CompileWorker& State = Workers[Worker];
         if (State.GlobalSession == nullptr) {
             State.GlobalSession = CreateGlobalSession();
@@ -786,9 +801,14 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
             PLANA_LOG_WARN("Could not keep a compiled shader: {}", State.Stored.error().Message);
         }
     }
+    for (PendingCompile& Compile : Asked) {
+        if (Compile.Entry != nullptr) {
+            Impl->Entries.insert_or_assign(std::move(Compile.CachePath), std::move(Compile.Entry));
+        }
+    }
     const u64 Failed = static_cast<u64>(std::ranges::count(Results, false, &CompiledShaderBlob::Success));
-    const u64 Compiled = static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile& Compile) {
-        return Compile.Result->Success;
+    const u64 Compiled = static_cast<u64>(std::ranges::count_if(Compiles, [](const PendingCompile* Compile) {
+        return Compile->Result->Success;
     }));
     Impl->FailedCount += Failed;
     Impl->CompiledCount += Compiled;

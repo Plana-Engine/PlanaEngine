@@ -339,6 +339,87 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     Engine.Shutdown();
 }
 
+TEST_CASE("Baked aging decides where the layered surface wears", "[render][shader][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("baked_aging");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::string CookedDirectory = platform::PathToUtf8(GameContentRoot / "cooked");
+    const auto CookSurface = [&](const std::string& Name, u8 Mask) {
+        const std::filesystem::path TextureFile = GameContentRoot / "textures" / (Name + ".png");
+        const std::filesystem::path MaterialFile = GameContentRoot / "materials" / (Name + ".material.json");
+        const render::ImageRgba8 Texture{
+            .Width = 16u,
+            .Height = 16u,
+            .Pixels = std::vector<u8>(usize{16} * 16u * 4u, Mask)
+        };
+        std::filesystem::create_directories(TextureFile.parent_path());
+        REQUIRE(render::SavePng(TextureFile, Texture));
+        REQUIRE(
+            cooker::CookImageFile(
+                platform::PathToUtf8(TextureFile),
+                CookedDirectory,
+                "game://textures/" + Name,
+                true,
+                true
+            )
+        );
+        WriteTextFile(
+            MaterialFile,
+            R"({"schema_version": 1, "base_color": [0.6, 0.6, 0.6, 1.0], "roughness": 0.8,)"
+            R"( "custom_shader": "engine://shaders/LayeredSurface.slang",)"
+            R"( "custom_mask_texture": "game://textures/)" +
+                Name + R"("})"
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(MaterialFile),
+                CookedDirectory,
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookSurface("wears_first", 255u);
+    CookSurface("wears_last", 0u);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-baked-aging", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping baked aging test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    const auto CaptureWorn = [&](const core::MaterialPath& Path, f32 Wear) {
+        auto& Material = World.Get<world::MaterialOverrideComponent>(Box);
+        Material.MaterialAssetPath = Path;
+        Material.ShaderParams = core::Vec4{0.0f, 0.0f, Wear, 0.0f};
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const f64 CleanDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.0f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.0f)
+    );
+    const f64 WornDifference = plana::test::MeanAbsoluteDifference(
+        CaptureWorn(core::MaterialPath("game://materials/wears_first"), 0.5f),
+        CaptureWorn(core::MaterialPath("game://materials/wears_last"), 0.5f)
+    );
+    CAPTURE(CleanDifference, WornDifference);
+    CHECK(CleanDifference < 0.00001);
+    CHECK(WornDifference > 0.0002);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A transparent custom surface sees the scene behind it", "[render][shader][cooker]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

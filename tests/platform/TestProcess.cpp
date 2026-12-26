@@ -71,7 +71,7 @@ TEST_CASE("A program that does not exit by itself is stopped", "[platform][proce
     REQUIRE(Lines.size() == 1u);
     const auto Program = static_cast<std::uint32_t>(std::stoul(Lines.front()));
     CHECK_FALSE(platform::WaitForProcessExit(Program, std::chrono::milliseconds(1)));
-    platform::StopProcess(Program);
+    CHECK(platform::StopProcess(Program));
     CHECK(platform::WaitForProcessExit(Program, std::chrono::milliseconds(1)));
 }
 

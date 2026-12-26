@@ -5,6 +5,7 @@ add_library(plana_gameplay STATIC
     src/CameraRigTypes.cpp
     src/CameraShake.cpp
     src/CharacterSystems.cpp
+    src/FollowLag.cpp
     src/GameModule.cpp
     src/GameState.cpp
     src/Interaction.cpp

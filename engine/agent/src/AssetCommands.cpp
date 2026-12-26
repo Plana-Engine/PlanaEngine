@@ -176,6 +176,8 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
         // The skeleton leads to the humanoid avatar cooked with it.
         Components["SkinnedMesh"] = core::Json{{"skeleton_asset_path", std::format("{}/skeleton", Key)}};
         Components["Animator"] = core::Json::MakeObject();
+    } else {
+        Components["Collider"] = core::Json{{"shape", "StaticTriangleMesh"}, {"mesh_asset_path", Key}};
     }
     return core::Json{
         {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
@@ -608,7 +610,9 @@ std::vector<EditorCommand> ListAssetCommands(const world::World&) {
             "content_check",
             "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, "
             "behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and "
-            "return the wrong ones: the file, the field and the names it may have. Run it after writing such files; "
+            "return the wrong ones: the file, the field and the names it may have, or the engine:// and game:// paths "
+            "that "
+            "name no file. Run it after writing such files; "
             "the running scene does not change"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleContentReload>(

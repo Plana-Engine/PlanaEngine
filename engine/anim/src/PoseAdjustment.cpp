@@ -335,7 +335,6 @@ struct FootPlacementLeg {
     i32 Foot = -1;
     core::Vec3 TargetModel{0.0f};
     core::Vec3 NormalModel = core::Axis::Up;
-    f32 OutwardSign = 1.0f;
 };
 
 std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item) {
@@ -347,14 +346,12 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
          .Calf = Joints.LeftCalf,
          .Foot = Joints.LeftFoot,
          .TargetModel = {Foot.LeftFootTargetModelM.x, GroundM[0], Foot.LeftFootTargetModelM.z},
-         .NormalModel = Foot.LeftFootModelNormal,
-         .OutwardSign = 1.0f},
+         .NormalModel = Foot.LeftFootModelNormal},
         {.Thigh = Joints.RightThigh,
          .Calf = Joints.RightCalf,
          .Foot = Joints.RightFoot,
          .TargetModel = {Foot.RightFootTargetModelM.x, GroundM[1], Foot.RightFootTargetModelM.z},
-         .NormalModel = Foot.RightFootModelNormal,
-         .OutwardSign = -1.0f},
+         .NormalModel = Foot.RightFootModelNormal},
     }};
 }
 
@@ -450,8 +447,9 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         const f32 Held = std::exp2(-DeltaSec / Foot->PelvisRiseHalfLifeSec);
         OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
         Run.Locomotion.PelvisReachM = OffsetM;
+        const bool OnSteps = Frame.Grounded && !Run.Locomotion.Airborne;
         const f32 RiseM =
-            Frame.Grounded ? VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y)) : 0.0f;
+            OnSteps ? VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y)) : 0.0f;
         core::Vec3 Shown{0.0f, Run.Locomotion.PelvisOffsetM - RiseM, 0.0f};
         core::Vec3 Velocity{0.0f, Run.Locomotion.PelvisOffsetVelocityMps, 0.0f};
         DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, Foot->PelvisHalfLifeSec, DeltaSec);
@@ -473,7 +471,6 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - Foot.SoleHeightM);
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
-    const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
     SolveTwoBoneIk(
         *Item.Skeleton,
         Shown.LocalPoses,
@@ -485,8 +482,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetPosition,
-            .PoleVectorModelDirection = (core::Axis::Forward * std::cos(SwivelRad)) -
-                (core::Axis::Right * (std::sin(SwivelRad) * Leg.OutwardSign)),
+            .KeepsPosedBend = true,
             .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
@@ -546,6 +542,9 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             Item.MeshRun->ModelSpaceMatrices,
             Item.MeshRun->SkinningMatrices
         );
+    }
+    if (const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item); Frame.DeltaSec > 0.0f) {
+        Run.Locomotion.Airborne = !Frame.Grounded;
     }
     ApplyStrideWarpingStep(Item, VelocityMps);
 

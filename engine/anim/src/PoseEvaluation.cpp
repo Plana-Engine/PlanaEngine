@@ -67,7 +67,6 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
             Run.Inertialization,
             Scratch.PoseC
         );
-        Run.MotionMatching.OwnsTransition = true;
     }
     Item.PendingClipTransition = false;
     if (Run.PendingInertialization) {
@@ -80,7 +79,6 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         );
         Run.PreviousLocalPoses = Run.FrozenTransitionPose;
         Run.PendingInertialization = false;
-        Run.MotionMatching.OwnsTransition = false;
     }
     f32 HalfLifeSec = Animation.TransitionHalfLifeSec;
     if (Run.TurnAround.OwnsTransition && Item.Graph != nullptr) {
@@ -91,8 +89,8 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     HalfLifeSec = std::max(0.0f, HalfLifeSec);
     std::vector<f32>& JointHalfLifeSec = WorkerScratch().JointHalfLifeSec;
     JointHalfLifeSec.clear();
-    if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Run.MotionMatching.OwnsTransition &&
-        Item.MotionSettings != nullptr && Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
+    if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Item.MotionSettings != nullptr &&
+        Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
         BuildUpperBodyBoneMask(
             *Item.Skeleton,
             Item.State->Avatar.get(),
@@ -177,7 +175,6 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     Run.PoseOutput.ClipContacts = {false, false};
 
     State.LastBlendWeights2D.clear();
-    State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
     MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 1u);
@@ -467,6 +464,9 @@ void ForgetMotionBeforeTeleport(EvaluationWorkItem& Item) {
     Run.MotionMatching.Active = false;
     Run.MotionMatching.History = MotionRootHistory{};
     Run.MotionMatching.HasRootFollow = false;
+    Run.MotionMatching.LeftoverMps = core::Vec2{0.0f, 0.0f};
+    Run.MotionMatching.TravelMps = core::Vec2{0.0f, 0.0f};
+    Run.MotionMatching.Commitment.reset();
     if (Item.SpringRun != nullptr) {
         ResetSpringBoneSimulation(Item.SpringRun->Simulation);
     }

@@ -1115,6 +1115,28 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SkyAtmosphereComponent::DescribeType() {
+    using Self = SkyAtmosphereComponent;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "Draws the sky from the air of an Earth-like planet and the direction of the sun, which also colors the "
+            "sunlight. IlluminanceLux of the sun is then its light above the air (about 128000), and of the "
+            "Environment only GroundColor is used."
+        )
+            .Requires<world::EnvironmentComponent>()
+            .MarkRootOnly()
+            .Field("HazeScale", &Self::HazeScale)
+            .Range(0.0, 50.0)
+            .SliderRange(0.0, 10.0)
+            .Describe("How much dust and moisture the air holds: 1 = a clear day, 5 = hazy")
+            .Field("GroundHeightM", &Self::GroundHeightM)
+            .Range(0.0, 20000.0)
+            .SliderRange(0.0, 4000.0)
+            .Describe("Height of the world's y = 0 above the sea")
+            .Build();
+    return Descriptor;
+}
+
 render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
     render::RenderVolumetricSettings Settings = Fog;
     Settings.Enabled = Fog.Enabled && (Fog.DensityPerM > 0.0f || Fog.HeightDensityPerM > 0.0f);

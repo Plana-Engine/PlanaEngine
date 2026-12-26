@@ -3623,6 +3623,67 @@
       }
     },
     {
+      "name": "status_problems",
+      "components": {
+        "Button": {
+          "style": "editor_flat_tool"
+        },
+        "ChildOf": {
+          "parent": "status_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_right": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.output_log_problems"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.file_problems_shown",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_problems_label",
+      "components": {
+        "ChildOf": {
+          "parent": "status_problems"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_error"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.file_problems",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "status",
       "components": {
         "ChildOf": {

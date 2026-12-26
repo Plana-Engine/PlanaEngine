@@ -19,7 +19,7 @@ public:
     // The AI's own fixes can fail too; it is not woken forever while the person is away.
     static constexpr u32 MaxNoticesPerPersonMessage = 3;
 
-    // Failures: Runtime::GetReloadFailures. The text to send, or nothing: each failure is told once.
+    // Failures: Runtime::GetFileProblems. The text to send, or nothing: each failure is told once.
     [[nodiscard]] std::optional<std::string> Update(
         const std::map<std::string, std::string>& Failures,
         bool AgentIsIdle,

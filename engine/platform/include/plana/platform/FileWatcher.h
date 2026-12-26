@@ -17,6 +17,8 @@ struct WatchedFileEvent {
     std::string PhysicalPath;
     std::string Content;
     u64 Revision = 0;
+    // The file is gone; there is no content. It is told once, and again with its content when the file is back.
+    bool Removed = false;
 };
 
 class FileWatcher {

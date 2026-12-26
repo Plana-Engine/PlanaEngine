@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -86,6 +87,23 @@ TEST_CASE("A UI action reaches the game's systems once, on the next tick", "[gam
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Resumed(Engine) == 2u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A UiActionRequest with a name the game did not register warns with the names it has", "[gameplay][ui]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    MenuGameModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-ui-action-typo"), &Module));
+    test::RecordedLog Warnings(core::LogCategory::Gameplay);
+
+    Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "menu.resume"_id});
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Warnings.Count("UiActionRequest", "") == 0);
+
+    Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "menu.resum"_id});
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Warnings.Count("unknown UI action 'menu.resum'", "known: menu.resume") == 1);
     Engine.Shutdown();
 }
 

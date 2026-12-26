@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "release"))
@@ -113,7 +114,28 @@ class BuildReleaseTest(unittest.TestCase):
         toon = products["showcase_toon"]
         self.assertEqual((toon["display_name"], toon["description"]), ("Toon Showcase", "Anime"))
         self.assertEqual(toon["default_scene"], "game://scenes/toon.scene.json")
-        self.assertEqual(toon["packs"], ["showcase_program", "showcase"])
+        self.assertEqual(toon["packs"], ["showcase_program", "showcase", "showcase_toon"])
+
+    def test_a_level_brings_only_its_own_files_and_the_shared_ones(self) -> None:
+        game = GAME | {"name": "showcase", "executable": "plana_showcase"}
+        folder = "games/showcase/content"
+        own = {level: [f"scenes/{level}.scene.json", f"cooked/{level}.passet"] for level in ["ui", "toon"]}
+        write(self.root / "games/showcase/plana_project.json", json.dumps(game))
+        texts = {f"level.{level}{ending}": level for level in own for ending in ["", ".note"]}
+        write(self.root / folder / "localization/ko.json", json.dumps(texts))
+        for path in [name for names in own.values() for name in names]:
+            write(self.root / folder / path, "{}")
+        subprocess.run(["git", "add", folder], cwd=self.root, check=True)
+        write(self.folder / "bin/plana_showcase.exe", "program")
+        own["ui"].append("scenes/untracked.json")
+        with mock.patch.object(build_release, "list_level_files", return_value=own):
+            manifest = self.build("1")
+        packs = {pack["name"]: [file["path"] for file in pack["files"]] for pack in manifest["packs"]}
+        self.assertEqual(packs["showcase"], [f"{folder}/localization/ko.json"])
+        for level in own:
+            self.assertEqual(
+                packs[f"showcase_{level}"], [f"{folder}/cooked/{level}.passet", f"{folder}/scenes/{level}.scene.json"]
+            )
 
     def test_every_level_of_this_repository_has_its_texts(self) -> None:
         root = Path(__file__).resolve().parents[2]

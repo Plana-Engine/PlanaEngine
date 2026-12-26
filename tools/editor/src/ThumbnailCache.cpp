@@ -7,6 +7,8 @@
 #include <utility>
 
 #include "EditorShell.h"
+#include "EntityRows.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
@@ -50,7 +52,7 @@ constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 }  // namespace
 
 std::string DescribeFileName(std::string_view Path) {
-    std::string_view Name = Path.substr(Path.rfind('/') + 1u);
+    std::string_view Name = FileName(Path);
     for (const std::string_view Suffix : {core::PrefabFileSuffix, SceneFileSuffix, core::ParticleEffectFileSuffix}) {
         if (Name.ends_with(Suffix)) {
             Name.remove_suffix(Suffix.size());
@@ -67,8 +69,17 @@ ThumbnailCache::ThumbnailCache(
 )
     : Engine(InRuntime)
     , Sampler(InSampler)
-    , Executable(ExecutablePath.empty() ? platform::GetCurrentExecutablePath() : std::move(ExecutablePath))
+    , GivenExecutable(std::move(ExecutablePath))
     , Size(InSize) {}
+
+std::string ThumbnailCache::GetExecutablePath() const {
+    if (!GivenExecutable.empty()) {
+        return GivenExecutable;
+    }
+    return platform::PathToUtf8(
+        agent::FindRunningExecutable(platform::Utf8ToPath(platform::GetCurrentExecutablePath()))
+    );
+}
 
 ThumbnailCache::~ThumbnailCache() {
     RenderProcess.reset();
@@ -183,7 +194,7 @@ void ThumbnailCache::StartRender(Picture& Entry) {
     const core::Json Request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", Source.Command}, {"params", std::move(Params)}};
     const bool OtherGame = !Source.OtherExecutable.empty();
     platform::ProcessLaunchRequest Launch{
-        .ExecutablePath = OtherGame ? Source.OtherExecutable : Executable,
+        .ExecutablePath = OtherGame ? Source.OtherExecutable : GetExecutablePath(),
         .Arguments = {
             "--render",
             "--no-validation",

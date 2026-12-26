@@ -1,6 +1,8 @@
 #include "ShaderCache.h"
 
+#include <algorithm>
 #include <format>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -104,24 +106,19 @@ const SourceText* SourceTexts::Find(const std::string& Path) {
     return Found->second ? &*Found->second : nullptr;
 }
 
-std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource, SourceTexts& Files) {
+std::optional<Entry> Load(const std::filesystem::path& Path) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    if (!Bytes) {
-        return std::nullopt;
+    return Bytes ? ParseEntry(*Bytes) : std::nullopt;
+}
+
+bool IsCurrent(const Entry& Value, const SourceFile& MainSource, SourceTexts& Files) {
+    if (Value.Sources.empty() || Value.Sources.front() != MainSource) {
+        return false;
     }
-    std::optional<Entry> Parsed = ParseEntry(*Bytes);
-    if (!Parsed || Parsed->Sources.empty() || Parsed->Sources.front().Path != MainSource.Path ||
-        Parsed->Sources.front().ContentHash != MainSource.ContentHash) {
-        return std::nullopt;
-    }
-    for (usize Index = 1; Index < Parsed->Sources.size(); ++Index) {
-        const SourceFile& Source = Parsed->Sources[Index];
+    return std::ranges::all_of(Value.Sources | std::views::drop(1), [&Files](const SourceFile& Source) {
         const SourceText* Current = Files.Find(Source.Path);
-        if (Current == nullptr || Current->Hash != Source.ContentHash) {
-            return std::nullopt;
-        }
-    }
-    return Parsed;
+        return Current != nullptr && Current->Hash == Source.ContentHash;
+    });
 }
 
 core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value) {
