@@ -57,10 +57,6 @@ constexpr f32 MaxFreedomM = 0.25f;
     return {Column(0), Column(1), Column(2), Column(3)};
 }
 
-[[nodiscard]] JPH::Quat ToJolt(const core::Quat& Rotation) noexcept {
-    return JPH::Quat{Rotation.x, Rotation.y, Rotation.z, Rotation.w}.Normalized();
-}
-
 // The axes of a triangle: along its first side, across it and out of it.
 [[nodiscard]] core::Mat3 TriangleAxes(const core::Vec3& A, const core::Vec3& B, const core::Vec3& C) {
     const core::Vec3 Along = core::SafeNormalize(B - A, core::Axis::Right);
