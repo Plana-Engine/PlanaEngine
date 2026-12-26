@@ -75,7 +75,7 @@ u64 HashText(std::string_view Text) noexcept {
 
 std::filesystem::path EntryPath(
     const std::filesystem::path& Directory,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Request,
     std::string_view SlangBuildTag
 ) {
     std::string Key = std::format(

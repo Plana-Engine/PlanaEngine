@@ -212,7 +212,7 @@ private:
     void UpdateAttention(bool Shown);
     // Starts the selected agent; asks which one the person wants when its program is not on this PC.
     void StartChat();
-    [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindProgram(
+    [[nodiscard]] std::optional<platform::ProcessLaunchOptions> FindProgram(
         const agent::AiChatAgentConfig& Agent
     ) const;
     void AskWhichAgent();

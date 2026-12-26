@@ -29,7 +29,7 @@ std::string_view WindowNode(EditorWindow Window) {
 }  // namespace
 
 void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     const bool IsFile = Path.contains("://");
     if (!IsFile || !Pointer.has_value() || !IsPointerOnViewport() || !ViewportRect.has_value() ||
         ViewportRect->SizePixels.x <= 0.0f || ViewportRect->SizePixels.y <= 0.0f) {
@@ -136,7 +136,7 @@ bool EditorSession::ImplState::IsPointerOnWindow() const {
 // The empty parts of a window move it, so that it need not cover what is worked on.
 void EditorSession::ImplState::MoveOpenWindow() {
     EditorShellResource& State = Editor.Shell.GetResource();
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     if (Editor.OpenWindow == EditorWindow::None || !Pointer.has_value() ||
         !Editor.Shell.IsHeld(WindowNode(Editor.OpenWindow))) {
         WindowGrab.reset();

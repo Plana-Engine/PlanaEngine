@@ -113,7 +113,7 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 
 [[nodiscard]] std::vector<LoadedShader> CompileAll(
     rhi::ShaderCompiler& Compiler,
-    std::span<const rhi::ShaderCompileRequest> Requests
+    std::span<const rhi::ShaderCompileOptions> Requests
 ) {
     std::vector<rhi::CompiledShaderBlob> Blobs = Compiler.Compile(Requests);
     std::vector<LoadedShader> Shaders(Blobs.size());
@@ -138,7 +138,7 @@ float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace 
 }  // namespace
 
 std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
-    std::vector<rhi::ShaderCompileRequest> Requests;
+    std::vector<rhi::ShaderCompileOptions> Requests;
     Requests.reserve(Recipes.size());
     for (const ShaderRecipe& Recipe : Recipes) {
         Requests.push_back({
@@ -164,7 +164,7 @@ std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view Custo
         return FailAll(std::format("Custom shader '{}' was not found or is empty", CustomShaderPath));
     }
     const std::string Source = std::format("import PbrLit;\n{}{}", core::AsText(*Bytes), CustomSurfaceEntryPointSource);
-    std::vector<rhi::ShaderCompileRequest> Requests;
+    std::vector<rhi::ShaderCompileOptions> Requests;
     Requests.reserve(CustomSurfaceEntryPoints.size());
     for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
         Requests.push_back({

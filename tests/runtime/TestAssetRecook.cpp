@@ -46,6 +46,7 @@ TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][a
          {"models/rock.glb",
           "models/rock/rock.gltf",
           "ui/Icon.PNG",
+          "lights/lamp.ies",
           "materials/wet.stone.material.json",
           "water/stream.water.json",
           "water/beach.shore.json",

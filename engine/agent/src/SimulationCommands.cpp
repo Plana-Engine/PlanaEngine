@@ -575,7 +575,7 @@ core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, 
             return core::Fail(core::ErrorCode::Cancelled, "the engine stopped while the sequence loaded");
         }
     }
-    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
+    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.TryGetSequencePreview();
     if (!Preview.has_value()) {
         return core::Fail(core::ErrorCode::Internal, "the scene loaded again, which ended the preview");
     }

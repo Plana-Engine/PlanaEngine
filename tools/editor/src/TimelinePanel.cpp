@@ -176,8 +176,8 @@ void TimelinePanel::Update(const TimelineView& View, EditorTimelineResource& Sta
     WriteTracks(View.LengthSec > 0.0 ? Shown.Tracks : std::vector<TimelineTrack>{}, ViewStartSec, WindowSec, State);
 }
 
-std::optional<TimelineRequest> TimelinePanel::RunAction(const ui::UiRequestedAction& Action) {
-    using Kind = TimelineRequest::Kind;
+std::optional<TimelineAction> TimelinePanel::RunAction(const ui::UiRequestedAction& Action) {
+    using Kind = TimelineAction::Kind;
     static constexpr std::array<std::pair<core::StringId, Kind>, 5> Buttons = {{
         {"editor.timeline_to_start"_id, Kind::ToStart},
         {"editor.timeline_step_back"_id, Kind::StepBack},
@@ -203,13 +203,13 @@ std::optional<TimelineRequest> TimelinePanel::RunAction(const ui::UiRequestedAct
     }
     for (const auto& [Name, Button] : Buttons) {
         if (Action.Action == Name) {
-            return TimelineRequest{.Action = Button};
+            return TimelineAction{.Action = Button};
         }
     }
     return std::nullopt;
 }
 
-std::optional<TimelineRequest> TimelinePanel::TakeSeek() {
+std::optional<TimelineAction> TimelinePanel::TakeSeek() {
     if (Busy || !PendingSeekSec.has_value()) {
         return std::nullopt;
     }
@@ -217,7 +217,7 @@ std::optional<TimelineRequest> TimelinePanel::TakeSeek() {
     Busy = true;
     const f64 SeekSec = *PendingSeekSec;
     PendingSeekSec.reset();
-    return TimelineRequest{.Action = TimelineRequest::Kind::Seek, .SeekSec = SeekSec};
+    return TimelineAction{.Action = TimelineActionKind::Seek, .SeekSec = SeekSec};
 }
 
 void TimelinePanel::EndDrag() {

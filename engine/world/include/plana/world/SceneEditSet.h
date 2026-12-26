@@ -21,7 +21,7 @@ class World;
 // Not valid for an entry without a parent.
 [[nodiscard]] core::Uuid ReadParentUuid(const core::Json& FileEntry);
 
-enum class EntityEditKind : u8 { Changed, Spawned, Destroyed };
+enum class EntityEditKind : u8 { Changed, Spawned, Despawned };
 
 class SceneEditSet {
 public:
@@ -63,8 +63,8 @@ public:
     void RecordName(const World& SourceWorld, EntityId Entity);
     void RecordComponentRemoved(const World& SourceWorld, EntityId Entity, std::string_view Component);
     // Called while the entity is still alive.
-    void RecordDestroyed(const World& SourceWorld, EntityId Entity);
-    void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
+    void RecordDespawned(const World& SourceWorld, EntityId Entity);
+    void RecordDespawned(const core::Uuid& EntityUuid, std::string_view Name);
     void DiscardEntityEdits(const core::Uuid& EntityUuid);
     // Drops what the entity's edits set to the value Saved, the scene as its file has it, holds already.
     void ForgetUnchanged(const World& Saved, const core::Uuid& EntityUuid);

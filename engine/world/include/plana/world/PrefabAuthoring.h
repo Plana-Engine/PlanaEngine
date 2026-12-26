@@ -56,7 +56,7 @@ struct EntityCopies {
 [[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
 
 // Removed are all the entities that go with it: a part of an instance that goes as a whole is no change of its own.
-void RecordDestroyedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed);
+void RecordDespawnedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed);
 
 // A prefab file holds its parts, their parents and their links; an edit of a part it could not hold is refused.
 [[nodiscard]] core::Result<void> CheckPartStaysInInstance(

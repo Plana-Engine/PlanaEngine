@@ -392,7 +392,7 @@ std::optional<Json> ValueEditor::DragKey(const EditorShell& Shell, core::Vec2 Po
 }
 
 std::optional<Json> ValueEditor::FollowPointer(const EditorShell& Shell) {
-    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Shell.TryGetPointer();
     const Part Held = Row.has_value() ? FindHeldPart(Shell) : Part::None;
     if (Held == Part::None || !Pointer.has_value()) {
         Dragged = std::nullopt;

@@ -282,14 +282,14 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
     };
 }
 
-std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent) {
+std::optional<platform::ProcessLaunchOptions> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent) {
     for (const std::vector<std::string>& Command : Agent.Commands) {
         if (Command.empty()) {
             continue;
         }
         std::string Executable = platform::FindExecutableOnPath(Command.front());
         if (!Executable.empty()) {
-            return platform::ProcessLaunchRequest{
+            return platform::ProcessLaunchOptions{
                 .ExecutablePath = std::move(Executable),
                 .Arguments = std::vector<std::string>(Command.begin() + 1, Command.end()),
             };
@@ -871,9 +871,9 @@ struct AiChatSession::ImplState {
             SendRequest("authenticate", {{"methodId", Method->Id}}, {.Kind = PendingKind::Authenticate, .ModeId = {}});
             return;
         }
-        platform::ProcessLaunchRequest Request = Config->Program;
-        Request.Arguments.insert(Request.Arguments.end(), Arguments->begin(), Arguments->end());
-        if (const core::Result<void> Started = SignInProcess.Start(Request, Config->WorkingDirectory); !Started) {
+        platform::ProcessLaunchOptions Options = Config->Program;
+        Options.Arguments.insert(Options.Arguments.end(), Arguments->begin(), Arguments->end());
+        if (const core::Result<void> Started = SignInProcess.Start(Options, Config->WorkingDirectory); !Started) {
             AskAgainToSignIn(Started.error().Message);
             return;
         }
@@ -920,7 +920,7 @@ struct AiChatSession::ImplState {
         if (!SignInProcessRuns) {
             return;
         }
-        const std::optional<i32> ExitCode = SignInProcess.GetExitCode();
+        const std::optional<i32> ExitCode = SignInProcess.TryGetExitCode();
         if (!ExitCode.has_value()) {
             return;
         }
@@ -1337,7 +1337,7 @@ u32 AiChatSession::Poll() {
             }
         }
     }
-    if (const std::optional<i32> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
+    if (const std::optional<i32> ExitCode = Impl->Process.TryGetExitCode(); ExitCode.has_value()) {
         for (const std::string& Line : Impl->Process.TakeOutputLines()) {
             ApplyOutputLine(Line);
             ++Handled;

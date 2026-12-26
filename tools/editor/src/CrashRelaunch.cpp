@@ -40,7 +40,7 @@ void CrashRelaunch::Update(std::string_view ScenePath, TimePoint Now) {
     }
     ReadyScene = std::string(ScenePath);
     platform::SetCrashRelaunch(
-        platform::ProcessLaunchRequest{
+        platform::ProcessLaunchOptions{
             .ExecutablePath = platform::GetCurrentExecutablePath(),
             .Arguments = BuildCrashRelaunchArguments(
                 platform::GetCurrentProcessArguments(),

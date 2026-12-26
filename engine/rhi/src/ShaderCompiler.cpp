@@ -441,7 +441,7 @@ namespace {
 
 // A request whose compiled shader is not in the cache.
 struct PendingCompile {
-    const ShaderCompileRequest* Request = nullptr;
+    const ShaderCompileOptions* Request = nullptr;
     CompiledShaderBlob* Result = nullptr;
     std::string VirtualPath;
     std::string_view SourceText;
@@ -494,7 +494,7 @@ struct LoadedModule {
 [[nodiscard]] Slang::ComPtr<slang::IComponentType> LinkProgram(
     slang::ISession& Session,
     slang::IModule& Module,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Request,
     std::string& Diagnostics
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
@@ -543,7 +543,7 @@ struct LoadedModule {
 
 [[nodiscard]] bool ExtractSpirv(
     slang::IComponentType& LinkedProgram,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Request,
     CompiledShaderBlob& Result
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
@@ -605,7 +605,7 @@ void CollectVertexInputs(slang::VariableLayoutReflection* EntryPointParam, Shade
 
 void ReflectProgramLayout(
     slang::IComponentType& LinkedProgram,
-    const ShaderCompileRequest& Request,
+    const ShaderCompileOptions& Request,
     CompiledShaderBlob& Result
 ) {
     Slang::ComPtr<slang::IBlob> DiagnosticsBlob;
@@ -699,11 +699,11 @@ void ForEachOnWorkers(usize WorkerCount, usize Count, const Function& Body) {
 
 }  // namespace
 
-CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
+CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileOptions& Request) {
     return std::move(Compile(std::span(&Request, 1)).front());
 }
 
-std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileRequest> Requests) {
+std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCompileOptions> Requests) {
     std::vector<CompiledShaderBlob> Results(Requests.size());
     shader_cache::SourceTexts Files;
     std::vector<PendingCompile> Asked(Requests.size());
@@ -711,7 +711,7 @@ std::vector<CompiledShaderBlob> ShaderCompiler::Compile(std::span<const ShaderCo
     // More threads wait for each other in the allocator: 28 were 2.5 times slower than one in a Windows Debug build.
     constexpr usize CacheReaders = 4;
     ForEachOnWorkers(CacheReaders, Requests.size(), [&](usize, usize Index) {
-        const ShaderCompileRequest& Request = Requests[Index];
+        const ShaderCompileOptions& Request = Requests[Index];
         CompiledShaderBlob& Result = Results[Index];
         Result.Reflection.EntryPoint = Request.EntryPoint;
         Result.Reflection.Stage = Request.Stage;

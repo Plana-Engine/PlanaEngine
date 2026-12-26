@@ -200,7 +200,7 @@ EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownField
 }
 
 const FieldRowSource* EditorSession::ImplState::FindOpenValueRow() const {
-    const std::optional<FieldRowSource>& Open = OpenValue.GetRow();
+    const std::optional<FieldRowSource>& Open = OpenValue.TryGetRow();
     if (!Open.has_value()) {
         return nullptr;
     }

@@ -262,7 +262,7 @@ public:
     }
 
     void SetTieOrderSeed(std::optional<u64> Seed) noexcept;
-    [[nodiscard]] std::optional<u64> GetTieOrderSeed() const noexcept {
+    [[nodiscard]] std::optional<u64> TryGetTieOrderSeed() const noexcept {
         return TieOrderSeed;
     }
 

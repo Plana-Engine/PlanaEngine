@@ -102,7 +102,7 @@ TEST_CASE("Slang and C++ lay out the shared GPU structs alike", "[render][guardr
     )";
 
     const plana::rhi::CompiledShaderBlob Compiled = Compiler.Compile(
-        plana::rhi::ShaderCompileRequest{
+        plana::rhi::ShaderCompileOptions{
             .ModuleName = "GpuStructLayoutProbe",
             .SourceCode = ProbeSource,
             .EntryPoint = "LayoutProbeMain",

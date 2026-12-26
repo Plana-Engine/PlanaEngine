@@ -43,7 +43,7 @@ editor::GizmoPose Drag(
     CHECK(editor::TransformGizmo::FindHandle(View, Pose, Settings, From) == Expected);
     editor::TransformGizmo Gizmo;
     Gizmo.BeginDrag(View, Pose, Settings, Expected, From);
-    CHECK(Gizmo.GetDraggedHandle() == Expected);
+    CHECK(Gizmo.TryGetDraggedHandle() == Expected);
     const std::optional<editor::GizmoPose> Moved = Gizmo.DragTo(View, To, Snap);
     REQUIRE(Moved.has_value());
     return Moved.value_or(Pose);

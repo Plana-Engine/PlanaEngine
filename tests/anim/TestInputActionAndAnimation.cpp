@@ -735,7 +735,7 @@ TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[an
     }
 }
 
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
 TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
     std::vector<std::string> Messages;
     plana::core::SetAssertionHandler([&Messages](const plana::core::AssertionInfo& Info) {

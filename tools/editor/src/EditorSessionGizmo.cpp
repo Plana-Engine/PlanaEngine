@@ -117,7 +117,7 @@ std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
 }
 
 void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame& Input) {
-    const std::optional<core::Vec2> Pointer = Editor.Shell.GetPointer();
+    const std::optional<core::Vec2> Pointer = Editor.Shell.TryGetPointer();
     const std::optional<ViewportView> View = FindViewportView();
     const std::optional<GizmoPose> Pose = FindGizmoPose();
     HoveredHandle.reset();
@@ -136,7 +136,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         SelectInBox(*View);
         return;
     }
-    if (Gizmo.GetDraggedHandle().has_value()) {
+    if (Gizmo.TryGetDraggedHandle().has_value()) {
         const bool Snapping = SnapOn !=
             (Input.IsKeyDown(platform::KeyCode::LeftControl) || Input.IsKeyDown(platform::KeyCode::RightControl));
         if (const std::optional<GizmoPose> Next = Gizmo.DragTo(*View, *Pointer, Snapping ? Snap : GizmoSnap{})) {
@@ -210,7 +210,7 @@ world::EntityId EditorSession::ImplState::ChooseAlongRay(std::span<const world::
 }
 
 void EditorSession::ImplState::SelectInBox(const ViewportView& View) {
-    const core::Vec2 Pointer = Editor.Shell.GetPointer().value_or(LastPress.Pointer);
+    const core::Vec2 Pointer = Editor.Shell.TryGetPointer().value_or(LastPress.Pointer);
     LastPress.Moved = LastPress.Moved || glm::distance(Pointer, LastPress.Pointer) >= ClickSpreadPixels;
     if (!LastPress.Moved) {
         return;
@@ -372,7 +372,7 @@ void EditorSession::ImplState::BeginGizmoDrag(
 }
 
 void EditorSession::ImplState::EndGizmoDrag() {
-    if (Gizmo.GetDraggedHandle().has_value()) {
+    if (Gizmo.TryGetDraggedHandle().has_value()) {
         Gizmo.EndDrag();
         EndPointerDrag();
     }
@@ -432,11 +432,11 @@ void EditorSession::ImplState::DrawGizmo(core::UiDrawList& Out) const {
     const std::optional<ViewportView> View = FindViewportView();
     const std::optional<GizmoPose> Pose = FindGizmoPose();
     if (View.has_value() && Pose.has_value()) {
-        const std::optional<GizmoHandle> Dragged = Gizmo.GetDraggedHandle();
+        const std::optional<GizmoHandle> Dragged = Gizmo.TryGetDraggedHandle();
         TransformGizmo::Draw(Out, *View, *Pose, Handles, Dragged.has_value() ? Dragged : HoveredHandle);
     }
     if (View.has_value() && LastPress.Held && LastPress.Moved) {
-        DrawSelectionBox(Out, *View, LastPress.Pointer, Editor.Shell.GetPointer().value_or(LastPress.Pointer));
+        DrawSelectionBox(Out, *View, LastPress.Pointer, Editor.Shell.TryGetPointer().value_or(LastPress.Pointer));
     }
 }
 

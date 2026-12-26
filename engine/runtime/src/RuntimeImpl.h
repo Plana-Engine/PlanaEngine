@@ -446,7 +446,7 @@ struct Runtime::Impl {
     void SendUiAction(const gameplay::UiActionRequest& Request);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(const platform::TextInputRequest& Request);
+    void SetUiTextInput(const platform::TextInputState& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     // Returns the scene's own entities that hang under another part now.

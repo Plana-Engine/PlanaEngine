@@ -41,7 +41,7 @@ world::EntityId EditorSession::ImplState::FindTimelineSequence() const {
         World.TryGet<world::SequencePlayerComponent>(Active) != nullptr) {
         return Active;
     }
-    if (const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->GetSequencePreview()) {
+    if (const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->TryGetSequencePreview()) {
         return World.FindEntityByUuid(Preview->Player);
     }
     return World.Find<world::SequencePlayerComponent>();
@@ -52,7 +52,7 @@ TimelineView EditorSession::ImplState::DescribeSequenceTimeline(world::EntityId 
     if (!Sequence.has_value()) {
         return TimelineView{.Note = "editor.timeline.sequence_missing"};
     }
-    const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->GetSequencePreview();
+    const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->TryGetSequencePreview();
     const bool Shown = Preview.has_value() && Preview->Player == Editor.RuntimePtr->GetWorld().GetUuid(Player);
     TimelineView View{
         .LengthSec = Sequence->LengthSec,
@@ -76,7 +76,7 @@ TimelineView EditorSession::ImplState::DescribeSequenceTimeline(world::EntityId 
     return View;
 }
 
-void EditorSession::ImplState::RunSequenceRequest(world::EntityId Player, const TimelineRequest& Request) {
+void EditorSession::ImplState::RunSequenceAction(world::EntityId Player, const TimelineAction& Action) {
     const TimelineView Now = DescribeSequenceTimeline(Player);
     const f64 StepSec = Editor.RuntimePtr->GetConfig().GetFixedTimestepSec();
     const auto Show = [&](std::optional<f64> TimeSec, bool Playing) {
@@ -88,24 +88,24 @@ void EditorSession::ImplState::RunSequenceRequest(world::EntityId Player, const 
             Editor.RuntimePtr->PreviewSequence(Editor.RuntimePtr->GetWorld().GetUuid(Player), TimeSec, Playing)
         );
     };
-    switch (Request.Action) {
-        case TimelineRequest::Kind::Seek:
-            Show(Request.SeekSec, false);
+    switch (Action.Kind) {
+        case TimelineActionKind::Seek:
+            Show(Action.SeekSec, false);
             return;
-        case TimelineRequest::Kind::ToStart:
+        case TimelineActionKind::ToStart:
             Show(0.0, Now.Playing);
             return;
-        case TimelineRequest::Kind::StepBack:
+        case TimelineActionKind::StepBack:
             Show(Now.TimeSec - StepSec, false);
             return;
-        case TimelineRequest::Kind::PlayPause:
+        case TimelineActionKind::PlayPause:
             // At the end it plays from the start again.
             Show(Now.TimeSec >= Now.LengthSec ? std::optional(0.0) : std::nullopt, !Now.Playing);
             return;
-        case TimelineRequest::Kind::StepForward:
+        case TimelineActionKind::StepForward:
             Show(Now.TimeSec + StepSec, false);
             return;
-        case TimelineRequest::Kind::ToEnd:
+        case TimelineActionKind::ToEnd:
             Show(Now.LengthSec, false);
             return;
     }
@@ -115,7 +115,7 @@ bool EditorSession::ImplState::IsSequenceCameraUsed() const {
     if (!Timeline.IsCameraFollowed()) {
         return false;
     }
-    const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->GetSequencePreview();
+    const std::optional<runtime::SequencePreview> Preview = Editor.RuntimePtr->TryGetSequencePreview();
     if (!Preview.has_value()) {
         return false;
     }

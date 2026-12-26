@@ -119,7 +119,7 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
     }
     const std::filesystem::path& ExePath = *Found;
     const u32 ThisProcess = platform::GetCurrentProcessIdentifier();
-    platform::ProcessLaunchRequest Launch{
+    platform::ProcessLaunchOptions Launch{
         .ExecutablePath = platform::PathToUtf8(ExePath),
         .Arguments = BuildSceneHandoffArguments(Editor.RuntimePtr->GetConfig(), ScenePath),
     };

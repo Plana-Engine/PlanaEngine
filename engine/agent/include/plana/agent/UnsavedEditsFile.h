@@ -67,7 +67,7 @@ public:
     [[nodiscard]] std::string TakeUnreadable() noexcept {
         return std::exchange(Unreadable, {});
     }
-    [[nodiscard]] const std::optional<Leftover>& GetLeftover() const noexcept {
+    [[nodiscard]] const std::optional<Leftover>& TryGetLeftover() const noexcept {
         return Found;
     }
     // Opens the leftovers' scene with its edits, still unsaved. A failure keeps the leftovers. Others wait for the next

@@ -141,7 +141,7 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     Config.AgentIpcPort = 4711;
     Config.InstanceName = "main";
     Config.Window.Maximized = true;
-    const platform::ProcessLaunchRequest Launch =
+    const platform::ProcessLaunchOptions Launch =
         editor::BuildFileWindowLaunch(Config, std::string(CratePath), "plana");
     CHECK(Launch.ExecutablePath == "plana");
     const auto ValueAfter = [&Launch](std::string_view Option) {

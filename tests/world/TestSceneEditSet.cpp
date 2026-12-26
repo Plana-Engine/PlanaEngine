@@ -32,14 +32,14 @@ TEST_CASE("An entity replaced under its own uuid and then removed leaves the sce
 
     world::SceneEditSet Edits;
     const world::EntityId Original = World.SpawnWithUuid("Statue", StatueUuid);
-    Edits.RecordDestroyed(World, Original);
+    Edits.RecordDespawned(World, Original);
     World.Despawn(Original);
     const world::EntityId Replacement = World.SpawnWithUuid("Statue", StatueUuid);
     World.AddOrReplace<world::TransformComponent>(Replacement);
     Edits.RecordSpawn(World, Replacement);
 
     SECTION("removed: the file entry goes") {
-        Edits.RecordDestroyed(World, Replacement);
+        Edits.RecordDespawned(World, Replacement);
         core::Json Scene = MakeStatueScene(StatueUuid);
         const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Scene);
         CHECK(Scene["entities"].Size() == 0u);
@@ -59,7 +59,7 @@ TEST_CASE("An entity spawned and removed before a save never reaches the scene f
     const world::EntityId Brief = World.Spawn("Brief");
     World.AddOrReplace<world::TransformComponent>(Brief);
     Edits.RecordSpawn(World, Brief);
-    Edits.RecordDestroyed(World, Brief);
+    Edits.RecordDespawned(World, Brief);
 
     core::Json Scene = MakeStatueScene(core::Uuid::NewRandom());
     const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Scene);

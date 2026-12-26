@@ -418,7 +418,7 @@ void AiChatPanel::StartChat() {
         return;
     }
     const agent::AiChatAgentConfig& Agent = Agents[SelectedAgent];
-    std::optional<platform::ProcessLaunchRequest> Program = FindProgram(Agent);
+    std::optional<platform::ProcessLaunchOptions> Program = FindProgram(Agent);
     if (!Program.has_value()) {
         if (Agent.RegistryId.empty()) {
             Chat.AddNote(
@@ -472,8 +472,8 @@ void AiChatPanel::StartChat() {
     );
 }
 
-std::optional<platform::ProcessLaunchRequest> AiChatPanel::FindProgram(const agent::AiChatAgentConfig& Agent) const {
-    std::optional<platform::ProcessLaunchRequest> OnPath = agent::FindAiChatAgentOnPath(Agent);
+std::optional<platform::ProcessLaunchOptions> AiChatPanel::FindProgram(const agent::AiChatAgentConfig& Agent) const {
+    std::optional<platform::ProcessLaunchOptions> OnPath = agent::FindAiChatAgentOnPath(Agent);
     return OnPath.has_value() || Agent.RegistryId.empty() ? std::move(OnPath)
                                                           : Installer->FindInstalled(Agent.RegistryId);
 }
@@ -656,7 +656,7 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
         );
     }
     LogSequenceSeen = History.GetLastSequence();
-    if (Commands.GetUnsavedEditsFile().GetLeftover().has_value()) {
+    if (Commands.GetUnsavedEditsFile().TryGetLeftover().has_value()) {
         Header +=
             "\n[Plana Editor] unsaved edits from before a crash wait for the person's answer (Restore in the "
             "dialog, or scene_recover); edits made before that are not kept";
@@ -935,7 +935,7 @@ void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options, f64 BuildS
             );
         }
     }
-    platform::ProcessLaunchRequest NextEngine{
+    platform::ProcessLaunchOptions NextEngine{
         .ExecutablePath = platform::GetCurrentExecutablePath(),
         .Arguments = platform::GetCurrentProcessArguments(),
     };

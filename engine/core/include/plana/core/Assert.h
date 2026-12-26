@@ -75,7 +75,7 @@ inline AssertionAction ReportAssertionFailureFormatted(
         } \
     } while (false)
 
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
 #define PLANA_ASSERT(Expression, ...) PLANA_VERIFY(Expression __VA_OPT__(, ) __VA_ARGS__)
 #else
 #define PLANA_ASSERT(Expression, ...) \

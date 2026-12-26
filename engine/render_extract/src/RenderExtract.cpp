@@ -1550,7 +1550,7 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
 
 void ResolveFrameView(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (!Extractor.GetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
+    if (!Extractor.TryGetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
         return;
     }
     const world::DrawnCamera& Camera = World.GetResource<world::DrawnCamera>();
@@ -1645,7 +1645,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
 void ExtractForRenderer(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions()) {
+    if (const std::optional<RenderExtractOptions> Capture = Extractor.TryGetCaptureOptions()) {
         Extractor.KeepCapturedScene(ExtractWorldRenderScene(World, *Capture));
         return;
     }

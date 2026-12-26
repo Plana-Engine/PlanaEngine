@@ -563,7 +563,7 @@ public:
         std::optional<f64> TimeSec,
         bool Playing
     );
-    [[nodiscard]] std::optional<SequencePreview> GetSequencePreview() const;
+    [[nodiscard]] std::optional<SequencePreview> TryGetSequencePreview() const;
     // Empty when Player plays no sequence that loaded. The length grows until its clips and sounds are loaded.
     [[nodiscard]] std::optional<SequenceInfo> DescribeSequence(world::EntityId Player) const;
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
@@ -593,6 +593,6 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
     const std::optional<core::Vec2>& PointerPixels
 );
 // ToWindow scales the UI's pixels to the window's points.
-[[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputResult& Used, core::Vec2 ToWindow);
+[[nodiscard]] platform::TextInputState MakeTextInputState(const ui::UiInputResult& Used, core::Vec2 ToWindow);
 
 }  // namespace plana::runtime

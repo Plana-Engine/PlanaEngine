@@ -35,7 +35,7 @@ struct StandardHandles {
 );
 #else
 [[nodiscard]] std::vector<char*> BuildSpawnArgv(
-    const ProcessLaunchRequest& Request,
+    const ProcessLaunchOptions& Options,
     std::vector<std::string>& OutStorage
 );
 #endif

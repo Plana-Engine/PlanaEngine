@@ -163,7 +163,7 @@ core::Result<void> Runtime::PreviewSequence(const core::Uuid& Player, std::optio
     return {};
 }
 
-std::optional<SequencePreview> Runtime::GetSequencePreview() const {
+std::optional<SequencePreview> Runtime::TryGetSequencePreview() const {
     if (!Self->Preview.has_value()) {
         return std::nullopt;
     }

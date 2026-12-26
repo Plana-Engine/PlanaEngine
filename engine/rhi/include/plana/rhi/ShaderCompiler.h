@@ -70,7 +70,7 @@ struct ShaderReflection {
     [[nodiscard]] static core::Result<ShaderReflection> FromJson(const core::Json& Json);
 };
 
-struct ShaderCompileRequest {
+struct ShaderCompileOptions {
     std::string ModuleName = "ShaderModule";
     std::string SourcePath;
     std::string SourceCode;
@@ -103,9 +103,9 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    [[nodiscard]] CompiledShaderBlob Compile(const ShaderCompileRequest& Request);
+    [[nodiscard]] CompiledShaderBlob Compile(const ShaderCompileOptions& Request);
     // On all processor cores, each file read once. The results are in the order of the requests.
-    [[nodiscard]] std::vector<CompiledShaderBlob> Compile(std::span<const ShaderCompileRequest> Requests);
+    [[nodiscard]] std::vector<CompiledShaderBlob> Compile(std::span<const ShaderCompileOptions> Requests);
 
     [[nodiscard]] core::Json Inspect() const;
 

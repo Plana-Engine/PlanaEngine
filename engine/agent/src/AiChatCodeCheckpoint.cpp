@@ -34,7 +34,7 @@ constexpr std::chrono::seconds GitTimeout{30};
     std::stop_source Overdue;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
     core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
-        platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+        platform::ProcessLaunchOptions{.ExecutablePath = Git, .Arguments = Arguments},
         RepositoryRoot,
         Overdue.get_token(),
         [&] {

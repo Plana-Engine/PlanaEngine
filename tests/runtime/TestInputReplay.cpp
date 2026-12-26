@@ -298,7 +298,7 @@ TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][worl
     world::World World;
     const world::EntityId Entity = World.Spawn("replay-test-entity");
     Edits.RecordComponentRemoved(World, Entity, "Transform");
-    Edits.RecordDestroyed(World, Entity);
+    Edits.RecordDespawned(World, Entity);
     CHECK(Edits.GetRecordCount() == 2u);
     Edits.Clear();
     CHECK(Edits.GetRecordCount() == 2u);

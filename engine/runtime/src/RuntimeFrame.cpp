@@ -489,7 +489,7 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
         Time.PausedByGame = true;
     }
 
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     if (const std::string RuleErrors = ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
         PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
     }

@@ -335,7 +335,7 @@ core::Json Runtime::Impl::BuildSlowestRecentFrameJson() const {
 core::Json Runtime::Impl::BuildMemoryJson() const {
     constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
     core::Json Memory = core::Json::MakeObject();
-    if (const std::optional<u64> Process = platform::GetProcessMemoryBytes(); Process.has_value()) {
+    if (const std::optional<u64> Process = platform::TryGetProcessMemoryBytes(); Process.has_value()) {
         Memory["process_mb"] = static_cast<f64>(*Process) / BytesPerMegabyte;
     }
     if (Owner.IsGraphicsActive()) {

@@ -101,7 +101,7 @@ struct ProgramRun {
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::minutes(10);
     while (!Run.ExitCode.has_value() && std::chrono::steady_clock::now() < Deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        Run.ExitCode = Process.GetExitCode();
+        Run.ExitCode = Process.TryGetExitCode();
         TakeLines();
     }
     return Run;

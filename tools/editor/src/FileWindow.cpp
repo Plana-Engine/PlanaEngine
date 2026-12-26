@@ -61,7 +61,7 @@ void LeaveNote(const std::filesystem::path& Note) {
 
 }  // namespace
 
-platform::ProcessLaunchRequest BuildFileWindowLaunch(
+platform::ProcessLaunchOptions BuildFileWindowLaunch(
     const runtime::RuntimeConfig& Config,
     const std::string& Path,
     std::string ExecutablePath
@@ -69,7 +69,7 @@ platform::ProcessLaunchRequest BuildFileWindowLaunch(
     runtime::RuntimeConfig WindowConfig = Config;
     WindowConfig.AgentIpcPort = 0;
     WindowConfig.Window.Maximized = false;
-    platform::ProcessLaunchRequest Launch{
+    platform::ProcessLaunchOptions Launch{
         .ExecutablePath = std::move(ExecutablePath),
         .Arguments = BuildSceneHandoffArguments(WindowConfig, Path),
     };

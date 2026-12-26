@@ -30,7 +30,7 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 void SetCrashReportNote(std::string Note);
 
 // What to start once a crash is reported; nullopt: nothing. On Windows not started under a debugger.
-void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request);
+void SetCrashRelaunch(std::optional<ProcessLaunchOptions> Options);
 
 // What a message box says after a crash, before the report's path, while nothing is started again. Only on Windows, and
 // not under a debugger.

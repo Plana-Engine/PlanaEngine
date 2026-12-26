@@ -331,7 +331,7 @@ TEST_CASE("A component that is not there is reported with its entity and the cal
 }
 
 TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     std::vector<std::string> Messages;
     core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
         Messages.emplace_back(Info.Message);
@@ -352,7 +352,7 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     CHECK(Target.Has<world::TransformComponent>(Valid));
     CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Lonely));
     CHECK_FALSE(Target.Has<world::TransformComponent>(Lonely));
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     REQUIRE(Messages.size() == 1);
     CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
 #endif
