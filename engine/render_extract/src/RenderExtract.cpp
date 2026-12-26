@@ -1341,7 +1341,7 @@ void ExtractPoses(
     From.reserve(PoseOwners.size());
     To.reserve(PoseOwners.size());
     for (const world::EntityId Owner : PoseOwners) {
-        const world::SkinningPalette* const Latest = &anim::FindShownPose(Context.ActiveWorld, Owner)->SkinningMatrices;
+        const world::SkinningPalette* const Latest = cloth::FindShownPalette(Context.ActiveWorld, Owner);
         From.push_back(FindTickStartPalette(Context, Owner, Latest));
         To.push_back(Latest);
     }

@@ -77,10 +77,13 @@ core::Result<void> GltfCookJob::Run() {
     if (core::Result<void> Step = CookMaterials(); !Step) {
         return Step;
     }
-    if (core::Result<void> Step = CookMeshes(); !Step) {
+    if (core::Result<void> Step = ReadMeshes(); !Step) {
         return Step;
     }
     if (core::Result<void> Step = CookSkeletonAndAvatar(); !Step) {
+        return Step;
+    }
+    if (core::Result<void> Step = SaveMeshes(); !Step) {
         return Step;
     }
     if (core::Result<void> Step = CookAnimations(); !Step) {

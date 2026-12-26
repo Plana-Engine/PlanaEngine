@@ -831,7 +831,8 @@ struct AnimationEngine::ImplState {
         const bool SpringActive = PrepareSpringRig(SpringComponent, Cache.Skeleton, Cache, SpringRun);
 
         const auto* const Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        Run->OnlySeenSmall = Transform != nullptr && LooksSmall(*Transform, Cache.SkeletonSizeM) &&
+        Item.MeshRun->LooksSmall = Transform != nullptr && LooksSmall(*Transform, Cache.SkeletonSizeM);
+        Run->OnlySeenSmall = Item.MeshRun->LooksSmall &&
             CanThrottle(Entity, *Run, *Item.MeshRun, Item.Animator, Item.ClipPlayer, Item.Graph.get());
         const std::optional<f32> EvaluationSec = TakeEvaluationTime(Entity, *Run, Tick.DeltaSec);
         if (!EvaluationSec) {
