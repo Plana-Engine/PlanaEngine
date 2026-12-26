@@ -10,6 +10,8 @@
 #include "GameplayWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
+#include "TestConsoleSilence.h"
+#include "TestRecordedWarnings.h"
 #include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -510,8 +512,19 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     }
     CHECK(ThighDiff > 0.05f);
 
+    {
+        const test::ScopedConsoleSilence ConsoleSilence;
+        test::RecordedWarnings Warnings(core::LogCategory::Animation);
+        GraphPlayer.CustomStateName = "RunOverride"_id;
+        World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
+        CHECK(Warnings.Count("custom_state_name 'RunOverride'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("upper_body_action 'aim_rifel'", test::BlendSpaceGraph) == 1);
+        World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = {};
+    }
+
     GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/mpfb2_human.glb/anim_RunFwd");
-    GraphPlayer.CustomStateName = "RunOverride"_id;
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
