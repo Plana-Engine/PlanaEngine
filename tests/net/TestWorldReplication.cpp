@@ -443,7 +443,7 @@ TEST_CASE("Values that do not fit are refused and nothing sent at rest repeats",
     Game.Tick(30);
     const u64 BytesBefore = Game.Network.GetSentBytes();
     Game.Tick(60);
-    CHECK(Game.Network.GetSentBytes() - BytesBefore < 60u * 2u * 32u);
+    CHECK(Game.Network.GetSentBytes() - BytesBefore < u64{60} * 2u * 32u);
 }
 
 TEST_CASE("Machines with other types notice it", "[net][replication]") {
