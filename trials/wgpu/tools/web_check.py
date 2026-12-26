@@ -48,8 +48,12 @@ for name in sys.argv[3:]:
                 break
         print(name, json.dumps(state, ensure_ascii=False), flush=True)
         browser.save_screenshot(str(out / f"web-{name}.png"))
-        picture = browser.execute_async_script(READ_CANVAS)
-        (out / f"web-{name}-canvas.png").write_bytes(base64.b64decode(picture.split(",")[1]))
+        for mode in ("mode-gpu", "mode-cpu"):
+            browser.find_element("id", mode).click()
+            time.sleep(12)
+            print(name, mode, browser.execute_script("return JSON.stringify(self.trialNumbers)"), flush=True)
+            picture = browser.execute_async_script(READ_CANVAS)
+            (out / f"web-{name}-{mode}.png").write_bytes(base64.b64decode(picture.split(",")[1]))
         browser.quit()
     except Exception as problem:  # one browser must not stop the next
         print(name, "FAILED", repr(problem)[:800], flush=True)

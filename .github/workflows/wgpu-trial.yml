@@ -73,6 +73,7 @@ jobs:
             target/wasm32-unknown-unknown/release/trial.wasm
           mv web/trial_bg.wasm web/trial.wasm && cp web_index.html web/index.html
           python tools/web_check.py web out ${{ matrix.browsers }} 2>&1 | tee out/web.txt
+          python tools/log_pictures.py $(find out -name 'web-*-mode-*.png' -size +0)
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "out-${{ matrix.os }}", path: trials/wgpu/out }
