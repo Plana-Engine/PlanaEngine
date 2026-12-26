@@ -34,6 +34,7 @@ add_library(plana_cooker_lib STATIC
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
     src/GltfAnimationCooker.cpp
+    src/GltfBufferData.cpp
     src/GltfCooker.cpp
     src/GltfMaterialCooker.cpp
     src/GltfMeshCooker.cpp
