@@ -14,6 +14,7 @@
 
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Result.h"

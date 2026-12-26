@@ -32,6 +32,7 @@
 #include "plana/particles/ParticleEffect.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/TransparentOrder.h"
 #include "plana/render_extract/ParticleSystems.h"

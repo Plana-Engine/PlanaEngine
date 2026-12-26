@@ -221,6 +221,13 @@ struct TextInputFrame {
     std::vector<TextEditKeyPress> Presses;
 };
 
+// Gamepads SDL cannot name show Xbox images: the Xbox layout is the common PC gamepad layout.
+enum class GamepadFamily : u8 {
+    Xbox,
+    PlayStation,
+    Switch,
+};
+
 struct InputFrame {
     u64 Tick = 0;
     f32 DeltaSec = 0.0f;

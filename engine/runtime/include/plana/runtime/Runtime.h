@@ -18,8 +18,9 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
-#include "plana/render/Renderer.h"
-#include "plana/render_extract/RenderExtract.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render/MaterialOverrides.h"
+#include "plana/render_extract/RenderExtractOptions.h"
 #include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
@@ -42,6 +43,11 @@ struct ResolvedInputActions;
 namespace plana::asset {
 class AssetManager;
 }  // namespace plana::asset
+
+namespace plana::render {
+class Renderer;
+struct RenderScene;
+}  // namespace plana::render
 
 namespace plana::world {
 class World;

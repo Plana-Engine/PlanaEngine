@@ -16,6 +16,7 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"

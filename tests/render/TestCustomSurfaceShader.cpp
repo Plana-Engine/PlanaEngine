@@ -17,6 +17,7 @@
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"

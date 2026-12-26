@@ -12,6 +12,7 @@
 #include "plana/core/Json.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
+#include "plana/render/RenderGraph.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
 #include "plana/render_extract/RenderLookTuning.h"

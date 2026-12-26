@@ -17,6 +17,7 @@
 #include "plana/render/MotionHistory.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderExtractOptions.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemSchedulerFwd.h"
@@ -36,15 +37,6 @@ struct ViewerCameraState {
     world::FreeFlyCameraComponent Controls;
     std::optional<core::Degrees> FovY;  // unset: the game camera's
     u32 CutSerial = 0;
-};
-
-struct RenderExtractOptions {
-    bool CommitMotionHistory = false;
-    bool AgeDebugPrimitives = false;
-    bool WaitForAssets = false;
-    bool InterpolateBetweenTicks = false;
-    // Nothing moved since the last frame, so the same scene can be drawn over several frames without motion smear.
-    bool HoldStill = false;
 };
 
 struct RenderExtractConfig {

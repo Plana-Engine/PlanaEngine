@@ -10,14 +10,15 @@
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
-#include "plana/core/UiDrawList.h"
+#include "plana/core/UiTexture.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/render/GpuAssetCache.h"
-#include "plana/render/RenderGraph.h"
-#include "plana/render/RenderScene.h"
 
 namespace plana::asset {
 class AssetManager;
+}
+
+namespace plana::core {
+struct UiDrawList;
 }
 
 namespace plana::platform {
@@ -31,6 +32,11 @@ enum class FramePurpose : u8;
 }  // namespace plana::rhi
 
 namespace plana::render {
+
+class GpuAssetCache;
+class RenderGraph;
+struct CameraData;
+struct RenderScene;
 
 enum class FrameDraw : u8 {
     Drawn,
@@ -113,12 +119,6 @@ struct UiImageTextureInfo {
 enum class UiDrawLayer : u8 {
     Game,
     Tools,
-};
-
-// What a captured frame shows: the whole window with its tools, or only the game's view in it.
-enum class CaptureSource : u8 {
-    Window,
-    Viewport,
 };
 
 class Renderer {

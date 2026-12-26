@@ -9,6 +9,7 @@
 #include "GpuArena.h"
 #include "RendererPassHelpers.h"
 #include "SampledTexture.h"
+#include "plana/core/UiDrawList.h"
 
 namespace plana::render {
 

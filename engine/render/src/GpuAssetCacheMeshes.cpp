@@ -5,6 +5,9 @@
 #include <vector>
 
 #include "GpuAssetCacheState.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/AssetTypes.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 

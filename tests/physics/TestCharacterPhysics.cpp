@@ -12,6 +12,7 @@
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
 #include "TestRuntimeConfig.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"

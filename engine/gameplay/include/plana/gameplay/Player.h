@@ -8,7 +8,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
-#include "plana/platform/InputActionMap.h"
+#include "plana/platform/ResolvedInputActions.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 

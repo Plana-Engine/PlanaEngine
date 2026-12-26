@@ -12,6 +12,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Profiler.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"

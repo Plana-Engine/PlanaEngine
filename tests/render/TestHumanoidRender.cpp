@@ -17,6 +17,8 @@
 #include "plana/core/Log.h"
 #include "plana/core/PathText.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderGraph.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"

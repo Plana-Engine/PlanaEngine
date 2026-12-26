@@ -10,7 +10,6 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
-#include "plana/platform/InputPrompt.h"
 
 namespace plana::platform {
 

@@ -19,6 +19,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/PathText.h"
 #include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"

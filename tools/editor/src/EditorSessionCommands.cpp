@@ -11,6 +11,7 @@
 #include "ThumbnailCache.h"
 #include "ViewMenu.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/runtime/EntityBounds.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"

@@ -11,6 +11,12 @@
 
 namespace plana::render {
 
+// What a captured frame shows: the whole window with its tools, or only the game's view in it.
+enum class CaptureSource : u8 {
+    Window,
+    Viewport,
+};
+
 struct ImageRgba8 {
     u32 Width = 0;
     u32 Height = 0;

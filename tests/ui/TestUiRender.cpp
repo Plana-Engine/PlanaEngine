@@ -18,6 +18,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"

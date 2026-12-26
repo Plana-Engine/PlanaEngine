@@ -15,6 +15,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/platform/ResolvedInputActions.h"
 
 namespace plana::platform {
 
@@ -86,7 +87,6 @@ struct InputMoveBinding {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-inline constexpr core::StringId DefaultInputContext = "Default"_id;
 inline constexpr core::StringId FreeCameraInputContext = "FreeCamera"_id;
 inline constexpr core::StringId UiInputContext = "Ui"_id;
 inline constexpr core::StringId UiUpAction = "ui_up"_id;
@@ -95,9 +95,6 @@ inline constexpr core::StringId UiLeftAction = "ui_left"_id;
 inline constexpr core::StringId UiRightAction = "ui_right"_id;
 inline constexpr core::StringId UiConfirmAction = "ui_confirm"_id;
 inline constexpr core::StringId UiCancelAction = "ui_cancel"_id;
-
-template <typename ValueType>
-using InputNameMap = std::unordered_map<core::StringId, ValueType, core::StringIdHasher>;
 
 enum class InputMouseMode : u8 {
     FollowsCamera,
@@ -131,75 +128,6 @@ struct InputBindingsParams {
     [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId ContextName, core::StringId Action) const;
     // Fails with the actions there are when no context has Action.
     [[nodiscard]] core::Result<void> CheckActionName(core::StringId Action) const;
-};
-
-struct InputNameCatalog {
-    std::unordered_set<core::StringId, core::StringIdHasher> Actions;
-    std::unordered_set<core::StringId, core::StringIdHasher> Axes;
-};
-
-struct PointerState {
-    core::Vec2 Pixels{0.0f, 0.0f};
-    core::WorldPosition64 RayOrigin;
-    core::Vec3 RayDirection = core::Axis::Forward;
-    bool OverUi = false;
-
-    [[nodiscard]] bool operator==(const PointerState&) const = default;
-};
-
-struct ResolvedInputActions {
-    static constexpr std::string_view ResourceName = "ResolvedInputActions";
-
-    core::StringId ActiveContext = DefaultInputContext;
-    bool UiOverlayActive = false;
-    // False while the player is in another program or the window is minimized: a game that should wait pauses itself.
-    bool WindowFocused = true;
-
-    core::Vec2 MoveVector{0.0f, 0.0f};
-    core::Vec2 LookDelta{0.0f, 0.0f};
-
-    InputNameMap<bool> ActionDown;
-    InputNameMap<bool> ActionPressed;
-    InputNameMap<bool> ActionReleased;
-    InputNameMap<f32> Axes;
-
-    // Empty while the mouse is locked or outside the game's view, and for every player but the first.
-    std::optional<PointerState> Pointer;
-
-    std::shared_ptr<const InputNameCatalog> KnownNames;
-
-    // Whether any input context of the game defines the action; the reads below take a name none defines for a typo.
-    [[nodiscard]] bool HasAction(core::StringId Name) const {
-        return KnownNames != nullptr && KnownNames->Actions.contains(Name);
-    }
-
-    [[nodiscard]] bool IsActionDown(core::StringId Name) const {
-        CheckKnownAction(Name);
-        const auto It = ActionDown.find(Name);
-        return It != ActionDown.end() && It->second;
-    }
-
-    [[nodiscard]] bool WasActionPressed(core::StringId Name) const {
-        CheckKnownAction(Name);
-        const auto It = ActionPressed.find(Name);
-        return It != ActionPressed.end() && It->second;
-    }
-
-    [[nodiscard]] bool WasActionReleased(core::StringId Name) const {
-        CheckKnownAction(Name);
-        const auto It = ActionReleased.find(Name);
-        return It != ActionReleased.end() && It->second;
-    }
-
-    [[nodiscard]] f32 GetAxis(core::StringId Name, f32 DefaultValue = 0.0f) const {
-        CheckKnownAxis(Name);
-        const auto It = Axes.find(Name);
-        return (It != Axes.end()) ? It->second : DefaultValue;
-    }
-
-private:
-    void CheckKnownAction(core::StringId Name) const;
-    void CheckKnownAxis(core::StringId Name) const;
 };
 
 class InputActionMap {

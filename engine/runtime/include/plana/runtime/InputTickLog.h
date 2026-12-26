@@ -9,7 +9,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
-#include "plana/platform/InputActionMap.h"
+#include "plana/platform/ResolvedInputActions.h"
 
 namespace plana::runtime {
 

@@ -4,6 +4,7 @@
 
 #include "TestConsoleSilence.h"
 #include "plana/core/Json.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render_extract/PostProcessVolume.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"

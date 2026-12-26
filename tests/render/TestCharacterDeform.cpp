@@ -17,6 +17,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
+#include "plana/render/RenderGraph.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"

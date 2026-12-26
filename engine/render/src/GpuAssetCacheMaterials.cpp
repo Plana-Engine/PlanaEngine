@@ -5,6 +5,8 @@
 #include <string_view>
 
 #include "GpuAssetCacheState.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/AssetTypes.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"

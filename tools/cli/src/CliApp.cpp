@@ -28,6 +28,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/Renderer.h"
 #include "plana/render/ShaderCooking.h"
 #include "plana/rhi/Device.h"
 #if defined(PLANA_BUILD_EDITOR)

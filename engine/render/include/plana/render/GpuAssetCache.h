@@ -8,16 +8,26 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
-#include "plana/render/RenderScene.h"
-#include "plana/rhi/Device.h"
+#include "plana/render/MaterialOverrides.h"
+#include "plana/rhi/RhiTypes.h"
+
+namespace plana::asset {
+class AssetManager;
+struct MaterialBinaryDescription;
+}  // namespace plana::asset
+
+namespace plana::rhi {
+class Device;
+}
 
 namespace plana::render {
 
 class GraphBuffer;
+enum class RenderMeshKind : u8;
 struct GpuMaterialData;
 
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;

@@ -13,6 +13,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"

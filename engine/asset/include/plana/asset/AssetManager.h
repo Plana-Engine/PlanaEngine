@@ -9,11 +9,15 @@
 
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
+
+namespace plana::core {
+class JobHandle;
+class JobSystem;
+}  // namespace plana::core
 
 namespace plana::asset {
 

@@ -18,6 +18,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/RenderSettings.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"

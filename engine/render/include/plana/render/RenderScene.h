@@ -17,6 +17,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/render/CameraData.h"
+#include "plana/render/MaterialOverrides.h"
 #include "plana/render/RenderSettings.h"
 
 namespace plana::render {
@@ -335,8 +336,6 @@ struct RenderGiVolume {
     core::Vec3 HalfExtentsM{5.0f, 2.0f, 5.0f};
     f32 ProbeSpacingM = 1.0f;
 };
-
-using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
 struct RenderScene {
     u64 SimTick = 0;

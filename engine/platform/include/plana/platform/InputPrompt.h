@@ -17,13 +17,6 @@ enum class InputDeviceKind : u8 {
     Gamepad,
 };
 
-// Gamepads SDL cannot name show Xbox images: the Xbox layout is the common PC gamepad layout.
-enum class GamepadFamily : u8 {
-    Xbox,
-    PlayStation,
-    Switch,
-};
-
 [[nodiscard]] bool IsGamepadKey(KeyCode Key) noexcept;
 
 // The device the player used last: a gamepad button, stick or trigger push picks Gamepad; a key, mouse button, mouse

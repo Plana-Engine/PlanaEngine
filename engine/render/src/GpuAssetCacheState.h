@@ -12,10 +12,14 @@
 #include "../shaders/GpuTypes.slang"
 #include "GpuArena.h"
 #include "SampledTexture.h"
+#include "plana/asset/AssetFormat.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/asset/AssetTypes.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/TransparentStringHash.h"
 #include "plana/render/GpuAssetCache.h"
+#include "plana/render/RenderScene.h"
 
 namespace plana::render {
 
