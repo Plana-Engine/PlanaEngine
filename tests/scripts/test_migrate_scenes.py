@@ -76,6 +76,23 @@ class MigrateScenesTest(unittest.TestCase):
             migrated = json.loads(scene.read_text(encoding="utf-8"))
         self.assertEqual(migrated["entities"][0]["paths"], list(renamed.values()))
 
+    def test_names_a_cook_sidecar_after_its_whole_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            for file in ("hero.glb", "hero.cook.json", "noise.png", "noise.png.cook.json", "gone.cook.json"):
+                (folder / file).touch()
+            renamed = migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
+            self.assertEqual(renamed, folder / "hero.glb.cook.json")
+            self.assertFalse((folder / "hero.cook.json").exists())
+            self.assertIsNone(migrate_scenes.name_sidecar_after_its_file(folder / "hero.glb.cook.json"))
+            self.assertIsNone(migrate_scenes.name_sidecar_after_its_file(folder / "noise.png.cook.json"))
+            with self.assertRaises(ValueError):
+                migrate_scenes.name_sidecar_after_its_file(folder / "gone.cook.json")
+            (folder / "hero.cook.json").touch()
+            (folder / "hero.png").touch()
+            with self.assertRaises(ValueError):
+                migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
+
     def test_refuses_old_schema_versions(self):
         crate = {"components": {"Transform": {}}}
         migrate_scenes.check_schema_version({"entities": [crate]})

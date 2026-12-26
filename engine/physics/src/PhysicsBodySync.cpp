@@ -112,7 +112,7 @@ void AddMeshGeometry(
     if (Sim.Assets == nullptr) {
         return Geometry;
     }
-    const asset::CookedModelEntry* const Model = Sim.Assets->FindModelPrefab(MeshAssetPath);
+    const asset::CookedModelEntry* const Model = Sim.Assets->FindCookedModel(MeshAssetPath);
     if (Model == nullptr || Model->Nodes.empty()) {
         AddMeshGeometry(Sim, MeshAssetPath, core::Mat4{1.0f}, Geometry);
         return Geometry;

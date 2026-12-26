@@ -25,6 +25,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -95,8 +96,8 @@ struct YardRun {
     void MovePost(f64 X) {
         Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
     }
-    void SetLodDistance(f64 Meters) {
-        Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", Meters}}}});
+    void SetReferenceRate(f64 Hz) {
+        Run("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", Hz}}}});
     }
     void Keep() {
         Now += agent::UnsavedEditsFile::WriteInterval;
@@ -107,9 +108,9 @@ struct YardRun {
         const world::World& World = Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
-    [[nodiscard]] core::Json GetLodDistance() const {
-        const core::Json Tuning = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
-        return Tuning["lod_half_rate_distance_m"];
+    [[nodiscard]] core::Json GetReferenceRate() const {
+        const core::Json Tuning = Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved);
+        return Tuning["reference_rate_hz"];
     }
 };
 
@@ -139,7 +140,7 @@ TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsav
     REQUIRE(Next.Kept.GetLeftover().has_value());
     Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
-    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.GetParticleEffectEdits().Read(FirePath));
     CHECK(Effect.Unsaved);
     CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
 }
@@ -151,7 +152,7 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
         YardRun Crashed(Yard);
         Crashed.MovePost(3.0);
         Crashed.Run("entity_spawn", {{"name", "Fence"}});
-        Crashed.SetLodDistance(77.0);
+        Crashed.SetReferenceRate(77.0);
         Crashed.Keep();
         Edits = Crashed.Engine.GetSceneEdits().ToJson();
     }
@@ -168,16 +169,16 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
     CHECK(Restored["scene_path"] == YardPath);
     CHECK(Restored["edited_entities"] == 2);
     CHECK(Restored["skipped_edit_entities"].IsEmpty());
-    CHECK(Restored["tunings"] == core::Json::MakeArray({"animation"}));
+    CHECK(Restored["tunings"] == core::Json::MakeArray({"spring_bone"}));
     CHECK(Restored["problems"].IsEmpty());
     CHECK(Next.GetPostX() == 3.0);
-    CHECK(Next.GetLodDistance() == 77.0);
+    CHECK(Next.GetReferenceRate() == 77.0);
     CHECK(Next.Engine.GetSceneEdits().ToJson() == Edits);
 
     // A second crash loses nothing either.
     Next.Keep();
     CHECK(Yard.ReadKept()["scene_edits"] == Edits);
-    CHECK(Yard.ReadKept()["tunings"].Contains("animation"));
+    CHECK(Yard.ReadKept()["tunings"].Contains("spring_bone"));
     CHECK_FALSE(
         Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
     );
