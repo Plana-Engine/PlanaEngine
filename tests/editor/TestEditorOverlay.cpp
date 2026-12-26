@@ -418,7 +418,7 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
     Engine.SetSimulationPaused(false);
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Playing);
     REQUIRE(Engine.StepFrames(1) == 1);
-    CHECK_FALSE(Engine.GetWorld().IsAlive(Session.GetSelectedEntity()));
+    CHECK(Session.GetSelectedEntity() == Selected);
     REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Editing);
@@ -968,10 +968,10 @@ TEST_CASE("plana::editor AI chat downloads the AI that was picked and connects t
 
         // The registry names a file that is not there.
         StepUntil([&Session] {
-            return Session.FindShellNode("choice_0").has_value();
+            return Session.FindShellNode("choice").has_value();
         });
         REQUIRE(Engine.StepFrames(1) == 1);
-        Click("choice_0");
+        Click("choice");
         FinishDownload();
         CHECK_FALSE(Session.IsAiChatConnected());
 
@@ -1033,20 +1033,28 @@ TEST_CASE("plana::editor AI chat does not hand one agent's conversation to anoth
         REQUIRE(Session.IsAiChatConnected());
         REQUIRE(ReadSavedAiChatSessionId(StateDirectory) == "fake-session-1");
 
-        const plana::ui::UiNodeRect Button = plana::test::ValueOf(Session.FindShellNode("chat_agent"));
-        for (const bool Down : {true, false}) {
-            plana::platform::InputFrame Frame{};
-            Frame.PointerPosition = Button.MinPixels + (Button.SizePixels * 0.5f);
-            Frame.SetKeyDown(plana::platform::KeyCode::MouseLeft, Down);
-            Frame.RecordKeyEvent(plana::platform::KeyCode::MouseLeft, Down);
-            Engine.GetPlatform().InjectInput(Frame);
-            REQUIRE(Engine.StepFrames(1) == 1);
-        }
-        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice_0").has_value(); ++Attempt) {
+        const auto Click = [&Engine, &Session](std::string_view Node) {
+            const plana::ui::UiNodeRect Rect = plana::test::ValueOf(Session.FindShellNode(Node));
+            for (const bool Down : {true, false}) {
+                plana::platform::InputFrame Frame{};
+                Frame.PointerPosition = Rect.MinPixels + (Rect.SizePixels * 0.5f);
+                Frame.SetKeyDown(plana::platform::KeyCode::MouseLeft, Down);
+                Frame.RecordKeyEvent(plana::platform::KeyCode::MouseLeft, Down);
+                Engine.GetPlatform().InjectInput(Frame);
+                REQUIRE(Engine.StepFrames(1) == 1);
+            }
+            REQUIRE(Engine.StepFrames(2) == 2);
+        };
+        Click("chat_agent");
+        Engine.GetPlatform().InjectTextInput("codex");
+        REQUIRE(Engine.StepFrames(2) == 2);
+        Engine.GetPlatform().InjectTextEditKey(plana::platform::KeyCode::Enter);
+        REQUIRE(Engine.StepFrames(2) == 2);
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice").has_value(); ++Attempt) {
             REQUIRE(Engine.StepFrames(1) == 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-        REQUIRE(Session.FindShellNode("choice_0").has_value());
+        REQUIRE(Session.FindShellNode("choice").has_value());
         CHECK(ReadSavedAiChatSessionId(StateDirectory).empty());
         Session.Shutdown();
     }
@@ -1080,11 +1088,11 @@ TEST_CASE("plana::editor AI chat asks which AI to use and how to sign in", "[edi
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));
-        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice_0").has_value(); ++Attempt) {
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice").has_value(); ++Attempt) {
             REQUIRE(Engine.StepFrames(1) == 1);
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-        REQUIRE(Session.FindShellNode("choice_0").has_value());
+        REQUIRE(Session.FindShellNode("choice").has_value());
         CHECK_FALSE(Session.IsAiChatConnected());
         REQUIRE(Engine.StepFrames(2) == 2);
         plana::render::ImageRgba8 Capture{};

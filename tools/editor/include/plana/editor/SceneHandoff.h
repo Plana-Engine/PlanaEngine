@@ -1,10 +1,12 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::editor {
@@ -29,5 +31,10 @@ struct GameProjectScene {
     const runtime::RuntimeConfig& Config,
     std::string_view ScenePath
 );
+
+// A file that says that the Editor started to take Process's place is up.
+[[nodiscard]] std::filesystem::path GetTakeOverMark(u32 Process);
+// Leaves that mark and waits until Process has ended, whose agent port and chat this Editor goes on with.
+void TakeOver(u32 Process);
 
 }  // namespace plana::editor

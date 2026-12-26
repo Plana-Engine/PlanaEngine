@@ -1,5 +1,6 @@
 ﻿#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -323,7 +324,7 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         CHECK(Parsed->AgentPort == 19777);
     }
 
-    SECTION("engine-only Editor hands a game scene off and asks the runtime to quit") {
+    SECTION("engine-only Editor quits for a game scene only once the Editor of that game is up") {
         const plana::test::ScopedConsoleSilence ConsoleSilence;
         runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-editor-handoff");
         Config.Graphics = runtime::GraphicsMode::Enabled;
@@ -335,13 +336,11 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
 
         const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_handoff_test");
         std::filesystem::create_directories(TemporaryDirectory);
-        const std::filesystem::path FakeExe = TemporaryDirectory / "plana_third_person_sample.exe";
-        std::ofstream(FakeExe) << "stub";
         plana::core::Json Registry = {
             {"schema_version", 1},
             {"projects",
              {{{"name", "third_person_sample"},
-               {"executable", "plana_third_person_sample.exe"},
+               {"executable", PLANA_TEST_FAKE_ACP_AGENT_PATH},
                {"content_dir", (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string()}}}},
         };
         std::ofstream(TemporaryDirectory / "projects.json") << plana::core::ToCompactJsonText(Registry);
@@ -355,7 +354,6 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
         REQUIRE_FALSE(SameProcess);
         CHECK(SameProcess.error().Code == core::ErrorCode::Refused);
-        CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
         const std::vector<editor::GameProjectScene> Others = Session.ListOtherProjectScenes();
         const auto GameScene = std::ranges::find_if(Others, [](const editor::GameProjectScene& Other) {
@@ -368,15 +366,31 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
             Session.RequestSceneHandoff(GameScene->ScenePath, "no_such_game").error().Code == core::ErrorCode::NotFound
         );
         REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project));
-        const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
-        REQUIRE(Handoff.has_value());
-        const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
-        CHECK(std::filesystem::path(Request.ExecutablePath).filename() == "plana_third_person_sample.exe");
-        REQUIRE(Request.Arguments.size() >= 3u);
-        CHECK(Request.Arguments[0] == "--editor");
-        CHECK(Request.Arguments[2] == "game://scenes/third_person_sample.scene.json");
-        CHECK_FALSE(Session.TakePendingHandoff().has_value());
-        CHECK(Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested);
+        const auto AsksToQuit = [&Engine] {
+            return Engine.GetPlatform().PollEvents(0, 0.0f).QuitRequested;
+        };
+        const auto OffersToOpen = [&Session] {
+            return Session.FindShellNode("dialog_confirm").has_value();
+        };
+        REQUIRE(Engine.StepFrames(1) == 1u);
+        CHECK_FALSE(AsksToQuit());
+
+        // The stand-in ends without opening the scene, so this Editor stays and offers to try again.
+        const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!OffersToOpen() && std::chrono::steady_clock::now() < Deadline) {
+            REQUIRE(Engine.StepFrames(1) == 1u);
+        }
+        CHECK(OffersToOpen());
+        CHECK_FALSE(AsksToQuit());
+
+        // Once the other one says that it is up, this one closes.
+        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project));
+        const std::filesystem::path Mark = editor::GetTakeOverMark(platform::GetCurrentProcessIdentifier());
+        std::filesystem::create_directories(Mark.parent_path());
+        std::ofstream(Mark) << "";
+        CHECK(Engine.StepFrames(2) < 2u);
+        CHECK(AsksToQuit());
+        CHECK_FALSE(std::filesystem::exists(Mark));
 
         Session.Shutdown();
         Engine.Shutdown();

@@ -65,7 +65,7 @@ public:
     // Takes over what the row shows this frame.
     void SetValue(const core::Json& Shown);
     // The shown value the pointer asks for: a press on the panel starts a drag that lasts until the button is let go.
-    [[nodiscard]] std::optional<core::Json> FollowPointer(const EditorShell& Shell, bool PointerDown);
+    [[nodiscard]] std::optional<core::Json> FollowPointer(const EditorShell& Shell);
     // The shown value that Action, one of the panel's fields and buttons, asks for.
     [[nodiscard]] std::optional<core::Json> ReadEdit(const ui::UiRequestedAction& Action);
     // Fills the panel, or hides it when it is closed.
@@ -89,11 +89,13 @@ private:
     [[nodiscard]] bool HasAlpha() const;
     [[nodiscard]] core::Vec4 GetColor() const;
     [[nodiscard]] ShownRange FindRange() const;
-    [[nodiscard]] std::optional<Part> FindPart(const EditorShell& Shell, core::Vec2 Pointer) const;
+    [[nodiscard]] static Part FindHeldPart(const EditorShell& Shell);
     void SelectKey(usize Index);
     // The value with the picked color, or with the selected key at Life and Value.
     [[nodiscard]] std::optional<core::Json> ChangeColor(const PickedColor& Color);
     [[nodiscard]] core::Json MoveKey(f64 Life, core::Json KeyValue) const;
+    // Where the graph shows Key's handle, in display pixels.
+    [[nodiscard]] core::Vec2 FindHandle(const ui::UiNodeRect& Graph, const LifeKey& Key) const;
     [[nodiscard]] std::optional<core::Json> PressKeys(const EditorShell& Shell, core::Vec2 Pointer);
     [[nodiscard]] std::optional<core::Json> DragKey(const EditorShell& Shell, core::Vec2 Pointer) const;
 
@@ -105,8 +107,7 @@ private:
     PickedColor Picked;
     // The color as it was when it was opened.
     std::optional<core::Vec4> Before;
-    Part Dragged = Part::None;
-    bool WasDown = false;
+    std::optional<Part> Dragged;
     // Where the pointer took the key hold, from the key's middle.
     core::Vec2 GrabOffset{0.0f, 0.0f};
     // The graph does not rescale while a key is dragged.

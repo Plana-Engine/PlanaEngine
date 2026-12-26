@@ -84,7 +84,7 @@ struct ViewTestEditor {
 
 }  // namespace
 
-TEST_CASE("plana::editor keys pick how the view is drawn, one undo step each", "[editor][shell][undo]") {
+TEST_CASE("plana::editor keys pick how the view is drawn, without an undo step", "[editor][shell][undo]") {
     using platform::KeyCode;
     using render::VisualizationMode;
     ViewTestEditor Test;
@@ -105,8 +105,6 @@ TEST_CASE("plana::editor keys pick how the view is drawn, one undo step each", "
         CHECK(Test.GetMode() == Mode);
     }
     Test.Press(KeyCode::KeyZ, {KeyCode::LeftControl});
-    CHECK(Test.GetMode() == VisualizationMode::LightComplexity);
-    Test.Press(KeyCode::KeyY, {KeyCode::LeftControl});
     REQUIRE(Test.GetMode() == VisualizationMode::Lit);
 
     // F3 goes through the modes and comes back to the first.
@@ -119,7 +117,10 @@ TEST_CASE("plana::editor keys pick how the view is drawn, one undo step each", "
     CHECK(Seen.size() > Keys.size());
 }
 
-TEST_CASE("plana::editor F6 hides the debug drawing and brings the same one back", "[editor][shell]") {
+TEST_CASE(
+    "plana::editor F6 hides the debug drawing but not the guides, and brings the same one back",
+    "[editor][shell]"
+) {
     using platform::KeyCode;
     ViewTestEditor Test;
     if (!Test.Started) {
@@ -130,8 +131,8 @@ TEST_CASE("plana::editor F6 hides the debug drawing and brings the same one back
     REQUIRE_FALSE(Test.GetDebugDraw().HumanoidSkeleton);
 
     Test.Press(KeyCode::F6);
-    CHECK_FALSE(Test.GetDebugDraw().Cameras);
-    CHECK_FALSE(Test.GetDebugDraw().PlayerStarts);
+    CHECK(Test.GetDebugDraw().Cameras);
+    CHECK(Test.GetDebugDraw().PlayerStarts);
     CHECK_FALSE(Test.GetDebugDraw().PhysicsColliders);
 
     Test.Press(KeyCode::F6);

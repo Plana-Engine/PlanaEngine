@@ -8,6 +8,7 @@
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/ui/UiWorld.h"
 
 namespace plana::editor {
 
@@ -19,6 +20,9 @@ struct EditorOutputLogResource {
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
     std::vector<EditorReportItem> Rows;
     std::string Note;
+    // The whole text of the picked line, or of what is wrong with the files.
+    std::string Detail;
+    bool DetailShown = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -33,14 +37,17 @@ public:
 
     // Rewrites the page's rows when there are new lines.
     void Update();
-    // Shows only the lines that come after now.
-    void Clear();
+    // editor.output_log_clear, editor.output_log_pick and editor.output_log_problems; false for any other action.
+    [[nodiscard]] bool RunAction(const ui::UiRequestedAction& Action);
 
 private:
+    void ShowDetail(std::string Text);
+
     EditorContext& Editor;
     // Lines after this log sequence are shown, and the last sequence shown.
     u64 ClearedAfter = 0;
     std::optional<u64> ShownSequence;
+    std::vector<std::string> ShownMessages;
 };
 
 }  // namespace plana::editor

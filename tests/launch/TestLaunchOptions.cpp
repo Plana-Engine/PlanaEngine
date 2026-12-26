@@ -151,6 +151,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK_FALSE(Editor.Options.CrashedProcess.has_value());
         CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcess == std::optional<plana::u32>{4711});
         CHECK(Parse({"--editor", "--after-restart", "12"}).Options.RestartedProcess == std::optional<plana::u32>{12});
+        CHECK(Parse({"--editor", "--takes-over", "4711"}).Options.ReplacedProcess == std::optional<plana::u32>{4711});
         CHECK(plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options).SaveDirectory == "saves_a");
     }
     SECTION("image outputs render") {

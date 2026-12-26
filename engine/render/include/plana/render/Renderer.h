@@ -27,7 +27,8 @@ class VirtualFileSystem;
 
 namespace plana::rhi {
 class Device;
-}
+enum class FramePurpose : u8;
+}  // namespace plana::rhi
 
 namespace plana::render {
 
@@ -158,6 +159,8 @@ public:
         bool CaptureFrame = false,
         CaptureSource Source = CaptureSource::Window
     );
+    // A frame that the ones after it build on, drawn also while the window is minimized as a captured one is.
+    [[nodiscard]] core::Result<FrameDraw> RenderSettlingFrame();
 
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
@@ -180,6 +183,8 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
+    [[nodiscard]] core::Result<FrameDraw> DrawFrame(bool Capture, CaptureSource Source, rhi::FramePurpose Purpose);
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

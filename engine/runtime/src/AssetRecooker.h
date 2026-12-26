@@ -22,8 +22,8 @@ public:
     // Whether a file of the folder is cooked. The scan job calls it too.
     using IsCookedFunction = std::function<bool(std::string_view ContentPath)>;
 
-    // Files as they are now count as cooked: the build cooked them. ContentRoot is what names the folder in keys,
-    // engine:// or game://.
+    // Files changed since the last run count as changed; without a last run the build cooked them as they are.
+    // ContentRoot is what names the folder in keys, engine:// or game://.
     AssetRecooker(
         const std::filesystem::path& InContentDirectory,
         std::string_view InContentRoot,
@@ -44,6 +44,7 @@ public:
 private:
     struct SourceScan;
 
+    void KeepStamps();
     [[nodiscard]] std::optional<Outcome> FinishCook();
     [[nodiscard]] std::optional<Outcome> StartNextCook();
 
@@ -57,6 +58,8 @@ private:
     core::JobHandle ScanJob;
     std::set<std::string> Waiting;
     std::string CookingSource;
+    // The next run cooks them again.
+    std::set<std::string> FailedSources;
     std::optional<CookProcess> Cooking;
     u64 CookedCount = 0;
 };

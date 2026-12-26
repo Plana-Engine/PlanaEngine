@@ -38,14 +38,6 @@ const core::TypeDescriptor& EditorChatItem::DescribeType() {
                                                        .Field("Title", &EditorChatItem::Title)
                                                        .Field("Text", &EditorChatItem::Text)
                                                        .Field("Style", &EditorChatItem::Style)
-                                                       .Field("Choice0", &EditorChatItem::Choice0)
-                                                       .Field("Choice1", &EditorChatItem::Choice1)
-                                                       .Field("Choice2", &EditorChatItem::Choice2)
-                                                       .Field("Choice3", &EditorChatItem::Choice3)
-                                                       .Field("ShowChoice0", &EditorChatItem::ShowChoice0)
-                                                       .Field("ShowChoice1", &EditorChatItem::ShowChoice1)
-                                                       .Field("ShowChoice2", &EditorChatItem::ShowChoice2)
-                                                       .Field("ShowChoice3", &EditorChatItem::ShowChoice3)
                                                        .Build();
     return Descriptor;
 }
@@ -61,7 +53,7 @@ const core::TypeDescriptor& EditorChatResource::DescribeType() {
                                                        .Field("StatusIconStyle", &EditorChatResource::StatusIconStyle)
                                                        .Field("Button", &EditorChatResource::Button)
                                                        .Field("ButtonTip", &EditorChatResource::ButtonTip)
-                                                       .Field("ShowButton", &EditorChatResource::ShowButton)
+                                                       .Field("ButtonDisabled", &EditorChatResource::ButtonDisabled)
                                                        .Field("UndoDisabled", &EditorChatResource::UndoDisabled)
                                                        .Field("UndoTip", &EditorChatResource::UndoTip)
                                                        .Field("ShowContext", &EditorChatResource::ShowContext)
@@ -85,10 +77,7 @@ ShellPanel AiChatPanel::DescribePanel() {
         "editor.chat_log"_id,
         "editor.chat_input"_id,
         "editor.chat_toggle"_id,
-        "editor.chat_choice_0"_id,
-        "editor.chat_choice_1"_id,
-        "editor.chat_choice_2"_id,
-        "editor.chat_choice_3"_id,
+        "editor.chat_choice"_id,
     };
     return {
         .Screen = "engine://editor/ui/panels/ai_chat.ui.json",
@@ -127,18 +116,11 @@ constexpr std::string_view InstalledEngineInstructions =
     "the "
     "JSON files in content/ and games/*/content/, and never call engine_rebuild_restart.";
 
-// Who the chat's agent is among the agent sessions (EditSource).
-constexpr std::string_view AgentSessionId = "ai_chat";
-
 constexpr std::string_view MessageRow = "engine://editor/ui/chat_rows/message.ui.json";
 constexpr std::string_view DetailRow = "engine://editor/ui/chat_rows/detail.ui.json";
 constexpr std::string_view DetailOpenRow = "engine://editor/ui/chat_rows/detail_open.ui.json";
-constexpr std::string_view PermissionRow = "engine://editor/ui/chat_rows/permission.ui.json";
+constexpr std::string_view ChoiceRow = "engine://editor/ui/chat_rows/choice.ui.json";
 constexpr std::string_view InputField = "chat_input";
-// The replies whose file changes are kept for the Undo button.
-constexpr std::size_t MaxUndoTurns = 20;
-// A permission row has this many answer buttons.
-constexpr std::size_t MaxChoices = 4;
 
 [[nodiscard]] std::filesystem::path GetExecutableDirectory() {
     return platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory());
@@ -286,17 +268,26 @@ std::filesystem::path GetDefaultAiChatStateDirectory() {
     return GetExecutableDirectory() / "ai_chat";
 }
 
-ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred) {
+std::vector<std::filesystem::path> ListAiChatStateDirectories(const std::filesystem::path& Preferred) {
     constexpr u32 MaxEditors = 16;
-    for (u32 Number = 1; Number <= MaxEditors; ++Number) {
-        std::filesystem::path Directory = Preferred;
-        if (Number > 1) {
-            Directory += std::format("_{}", Number);
-        }
-        core::Result<platform::ExclusiveFileLock> Lock =
-            platform::ExclusiveFileLock::TryAcquire(Directory / "in_use.lock");
+    std::vector<std::filesystem::path> Directories{Preferred};
+    for (u32 Number = 2; Number <= MaxEditors; ++Number) {
+        Directories.push_back(Preferred);
+        Directories.back() += std::format("_{}", Number);
+    }
+    return Directories;
+}
+
+core::Result<platform::ExclusiveFileLock> MarkAiChatStateDirectory(const std::filesystem::path& Directory) {
+    return platform::ExclusiveFileLock::TryAcquire(Directory / "in_use.lock");
+}
+
+ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Preferred) {
+    const std::vector<std::filesystem::path> Directories = ListAiChatStateDirectories(Preferred);
+    for (const std::filesystem::path& Directory : Directories) {
+        core::Result<platform::ExclusiveFileLock> Lock = MarkAiChatStateDirectory(Directory);
         if (Lock) {
-            ClaimedAiChatDirectory Claimed{.Directory = std::move(Directory), .Lock = std::nullopt};
+            ClaimedAiChatDirectory Claimed{.Directory = Directory, .Lock = std::nullopt};
             Claimed.Lock.emplace(std::move(*Lock));
             return Claimed;
         }
@@ -307,7 +298,7 @@ ClaimedAiChatDirectory ClaimAiChatStateDirectory(const std::filesystem::path& Pr
     }
     PLANA_LOG_WARN(
         "AI chat: {} Editors already hold '{}' and its numbered copies",
-        MaxEditors,
+        Directories.size(),
         platform::PathToUtf8(Preferred)
     );
     return {.Directory = Preferred, .Lock = std::nullopt};
@@ -339,6 +330,7 @@ AiChatPanel::AiChatPanel(
                                     agent::MakeInternetAiAgentSource()
                                 )
       )
+    , Undo(InCommands, InShell, FindRepositoryRoot(GetExecutableDirectory()), GetUndoDirectory(StateDirectory))
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestart = agent::TakeAiChatRestart(GetRestartPath(StateDirectory));
@@ -353,25 +345,10 @@ AiChatPanel::AiChatPanel(
     }
     ContinueSavedChat = PendingRestart.has_value() || CrashedProcess.has_value();
     if (!ContinueSavedChat) {
-        std::error_code Error;
-        std::filesystem::remove_all(GetUndoDirectory(StateDirectory), Error);
+        Undo.Forget();
         return;
     }
-    for (agent::AiChatCodeCheckpoint& Checkpoint :
-         agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)))) {
-        UndoTurns.push_back(UndoTurn{.Code = std::move(Checkpoint)});
-    }
-    NextCheckpointNumber = 1u + static_cast<u64>(UndoTurns.size());
-    for (const UndoTurn& Turn : UndoTurns) {
-        if (!Turn.Code.has_value()) {
-            continue;
-        }
-        const std::string Name = platform::PathToUtf8(platform::Utf8ToPath(Turn.Code->StorageDirectory).filename());
-        if (Name.starts_with("turn_")) {
-            NextCheckpointNumber =
-                std::max<u64>(NextCheckpointNumber, std::strtoull(Name.c_str() + 5, nullptr, 10) + 1u);
-        }
-    }
+    Undo.ContinueSaved();
     std::ifstream NoticeStream(GetPendingNoticePath(StateDirectory));
     if (NoticeStream.is_open()) {
         std::stringstream Text;
@@ -393,7 +370,6 @@ bool AiChatPanel::IsConnected() const noexcept {
 
 void AiChatPanel::Shutdown() {
     Commands.GetRebuildRestartSwitch().SetAvailable(false);
-    Commands.GetUndoStack().EndGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
     Installer->Cancel();
     Chat.Stop();
     Commands.GetAgentSessionClaim().Release(SessionClaimId);
@@ -441,7 +417,7 @@ void AiChatPanel::StartChat() {
         return;
     }
     if (IpcServer == nullptr) {
-        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, std::string(AgentSessionId));
+        IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, std::string(AiChatSessionId));
         // Not announced: a session outside the chat that attached here would be taken for the chat.
         const agent::AgentIpcServerConfig ServerConfig{.Port = 0, .WriteTokenFile = false};
         if (const core::Result<void> Started = IpcServer->Start(ServerConfig); !Started) {
@@ -469,6 +445,7 @@ void AiChatPanel::StartChat() {
         PLANA_LOG_ERROR("AI chat: {}", Started.error().Message);
         return;
     }
+    Chat.SetHoldQueuedTurns(true);
     PLANA_LOG_INFO(
         "AI chat started with {} (agent port {}, repository '{}')",
         Config.Agent.DisplayName,
@@ -488,10 +465,9 @@ void AiChatPanel::AskWhichAgent() {
         return;
     }
     std::vector<agent::AiChatChoice> Choices;
+    Choices.reserve(Agents.size());
     for (const agent::AiChatAgentConfig& Agent : Agents) {
-        if (Choices.size() < MaxChoices) {
-            Choices.push_back({.Id = Agent.Id, .Name = Agent.DisplayName});
-        }
+        Choices.push_back({.Id = Agent.Id, .Name = Agent.DisplayName});
     }
     AgentQuestion = Chat.AddQuestion(Shell.Translate("editor.chat.which_agent"), std::move(Choices));
 }
@@ -620,7 +596,6 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
     }
     Chat.Send(Text, MakeContextHeader(Info));
     ReloadNotice.OnPersonMessage();
-    UpdateTurnRecording();
     return true;
 }
 
@@ -651,239 +626,71 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
     return Header;
 }
 
-void AiChatPanel::UpdateTurnRecording() {
-    for (const std::string& File : Commands.TakeFilesWrittenByPerson()) {
-        if (!OpenCodeCheckpoint.has_value()) {
-            continue;
-        }
-        if (const core::Result<void> Kept = agent::KeepPersonsFile(*OpenCodeCheckpoint, File); !Kept) {
-            PLANA_LOG_WARN("AI chat: {}", Kept.error().Message);
-        }
+void AiChatPanel::UpdateReplies() {
+    Undo.Update();
+    if (Undo.IsReplyOpen() && !Chat.IsAnswering()) {
+        Undo.EndReply();
     }
-    const bool Busy = Chat.IsBusy();
-    if (Busy && !TurnOpen) {
-        BeginUndoTurn();
-    } else if (!Busy && TurnOpen) {
-        EndUndoTurn();
+    if (!Chat.HasHeldTurn() || IsRebuildPending()) {
+        Undo.DropPreparedReply();
+    } else if (Undo.PrepareReply()) {
+        Undo.BeginReply();
+        Chat.SendHeldTurn();
     }
-}
-
-void AiChatPanel::BeginUndoTurn() {
-    TurnOpen = true;
-    OpenGroup = Commands.GetUndoStack().BeginGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
-    OpenCodeCheckpoint.reset();
-    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(GetExecutableDirectory());
-    if (RepositoryRoot.empty()) {
-        return;
-    }
-    const std::filesystem::path Storage =
-        GetUndoDirectory(StateDirectory) / std::format("turn_{}", NextCheckpointNumber++);
-    core::Result<agent::AiChatCodeCheckpoint> Checkpoint =
-        agent::BeginAiChatCodeCheckpoint(platform::PathToUtf8(RepositoryRoot), platform::PathToUtf8(Storage));
-    if (Checkpoint) {
-        OpenCodeCheckpoint = *std::move(Checkpoint);
-    } else {
-        PLANA_LOG_WARN("AI chat: file changes of this reply cannot be undone ({})", Checkpoint.error().Message);
-    }
-}
-
-void AiChatPanel::EndUndoTurn() {
-    TurnOpen = false;
-    Commands.GetUndoStack().EndGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
-    UndoTurn Turn{.Group = OpenGroup};
-    if (OpenCodeCheckpoint.has_value()) {
-        const core::Result<void> Finished = agent::FinishAiChatCodeCheckpoint(*OpenCodeCheckpoint);
-        if (Finished && (!OpenCodeCheckpoint->Changed.empty() || OpenCodeCheckpoint->HeadMoved)) {
-            Turn.Code = std::move(OpenCodeCheckpoint);
-        } else {
-            if (!Finished) {
-                PLANA_LOG_WARN("AI chat: file changes of this reply cannot be undone ({})", Finished.error().Message);
-            }
-            std::error_code FileError;
-            std::filesystem::remove_all(platform::Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
-        }
-        OpenCodeCheckpoint.reset();
-    }
-    if (!HasWorldEdits(Turn) && !Turn.Code.has_value()) {
-        return;
-    }
-    UndoTurns.push_back(std::move(Turn));
-    if (UndoTurns.size() > MaxUndoTurns) {
-        if (const std::optional<agent::AiChatCodeCheckpoint>& Oldest = UndoTurns.front().Code; Oldest.has_value()) {
-            std::error_code FileError;
-            std::filesystem::remove_all(platform::Utf8ToPath(Oldest->StorageDirectory), FileError);
-        }
-        UndoTurns.erase(UndoTurns.begin());
-    }
-    SaveCodeCheckpoints();
-}
-
-void AiChatPanel::SaveCodeCheckpoints() {
-    std::vector<agent::AiChatCodeCheckpoint> Checkpoints;
-    for (const UndoTurn& Turn : UndoTurns) {
-        if (Turn.Code.has_value()) {
-            Checkpoints.push_back(*Turn.Code);
-        }
-    }
-    if (const core::Result<void> Written =
-            agent::WriteAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)), Checkpoints);
-        !Written) {
-        PLANA_LOG_WARN("AI chat: {}", Written.error().Message);
-    }
-}
-
-bool AiChatPanel::HasWorldEdits(const UndoTurn& Turn) const {
-    return Commands.GetUndoStack().HasStepOf(Turn.Group);
-}
-
-AiChatPanel::UndoTurn* AiChatPanel::TryGetTurnToUndo() {
-    const auto Found = std::ranges::find_if(UndoTurns.rbegin(), UndoTurns.rend(), [this](const UndoTurn& Turn) {
-        return HasWorldEdits(Turn) || Turn.Code.has_value();
-    });
-    return Found != UndoTurns.rend() ? &*Found : nullptr;
-}
-
-std::vector<std::string> AiChatPanel::ListFilesToUndo() {
-    const UndoTurn* const Turn = TryGetTurnToUndo();
-    std::vector<std::string> Files;
-    if (Turn == nullptr || !Turn->Code.has_value() || Turn->Code->HeadMoved || IsUnderNewerEdit(*Turn)) {
-        return Files;
-    }
-    for (const agent::AiChatChangedFile& File : Turn->Code->Changed) {
-        Files.push_back(
-            File.Origin == agent::AiChatFileOrigin::Missing
-                ? Shell.Translate("editor.dialog.undo_reply_deletes", {{"path", File.Path}})
-                : File.Path
-        );
-    }
-    return Files;
-}
-
-bool AiChatPanel::IsUnderNewerEdit(const UndoTurn& Turn) const {
-    const agent::UndoStep* const Newest = Commands.GetUndoStack().TryGetNextUndo();
-    return HasWorldEdits(Turn) && Newest != nullptr && Newest->GetGroup() != Turn.Group;
-}
-
-std::string AiChatPanel::DescribeUndo(const UndoTurn& Turn) const {
-    if (IsUnderNewerEdit(Turn)) {
-        return Shell.Translate("editor.chat.undo_newer_edits");
-    }
-    u32 Entities = 0;
-    u32 TuningDomains = 0;
-    bool Materials = false;
-    u32 ParticleEffects = 0;
-    for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {
-        if (Step.GetGroup() == Turn.Group) {
-            const agent::UndoSummary Summary = Step.Summarize(*RuntimePtr);
-            Entities += Summary.EntityCount;
-            TuningDomains += Summary.TuningDomainCount;
-            Materials = Materials || Summary.ChangedMaterials;
-            ParticleEffects += Summary.ParticleEffectCount;
-        }
-    }
-    std::vector<std::string> Parts;
-    if (Entities > 0u) {
-        Parts.push_back(Shell.Translate("editor.chat.undo_entities", {{"count", Entities}}));
-    }
-    if (TuningDomains > 0u) {
-        Parts.push_back(Shell.Translate("editor.chat.undo_tuning", {{"count", TuningDomains}}));
-    }
-    if (Materials) {
-        Parts.push_back(Shell.Translate("editor.chat.undo_materials"));
-    }
-    if (ParticleEffects > 0u) {
-        Parts.push_back(Shell.Translate("editor.chat.undo_effects", {{"count", ParticleEffects}}));
-    }
-    if (Turn.Code.has_value()) {
-        Parts.push_back(
-            Turn.Code->HeadMoved ? Shell.Translate("editor.chat.undo_files_committed")
-                                 : Shell.Translate("editor.chat.undo_files", {{"count", Turn.Code->Changed.size()}})
-        );
-    }
-    std::string Text = Shell.Translate("editor.chat.undo_last");
-    for (std::size_t Index = 0; Index < Parts.size(); ++Index) {
-        Text += (Index == 0u ? " " : ", ") + Parts[Index];
-    }
-    return Text;
 }
 
 void AiChatPanel::UndoLastReply() {
-    UndoTurn* const Turn = TryGetTurnToUndo();
-    if (Turn == nullptr || Chat.IsBusy() || IsUnderNewerEdit(*Turn)) {
+    if (!Undo.CanUndo() || Chat.IsBusy()) {
         return;
     }
-
-    std::vector<std::string> Done;
-    std::vector<std::string> Problems;
-    while (HasWorldEdits(*Turn) && !IsUnderNewerEdit(*Turn)) {
-        const core::Result<core::Json> Undone =
-            Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human());
-        if (!Undone) {
-            Problems.push_back(Undone.error().Message);
-            break;
-        }
-        Done.push_back(Undone->StringOr("summary"));
-        for (const core::Json& Problem : (*Undone)["problems"].Elements()) {
-            Problems.push_back(*Problem.AsString());
-        }
-    }
-    if (HasWorldEdits(*Turn)) {
-        Problems.push_back(Shell.Translate("editor.chat.undo_blocked"));
-    }
-    bool NeedsRebuild = false;
-    if (Turn->Code.has_value()) {
-        const agent::AiChatCodeUndoResult Files = agent::UndoAiChatCodeCheckpoint(*Turn->Code);
-        for (const std::string& Path : Files.Restored) {
-            Done.push_back(Shell.Translate("editor.chat.file_restored", {{"path", Path}}));
-        }
-        for (const std::string& Path : Files.Skipped) {
-            Problems.push_back(Shell.Translate("editor.chat.file_changed_again", {{"path", Path}}));
-        }
-        Problems.insert(Problems.end(), Files.Problems.begin(), Files.Problems.end());
-        NeedsRebuild = Files.NeedsRebuild;
-        std::error_code FileError;
-        std::filesystem::remove_all(platform::Utf8ToPath(Turn->Code->StorageDirectory), FileError);
-        Turn->Code.reset();
-        SaveCodeCheckpoints();
-    }
-
-    std::string Summary = Done.empty() ? Shell.Translate("editor.chat.nothing_undone") : Done.front();
-    for (std::size_t Index = 1; Index < Done.size(); ++Index) {
-        Summary += "; " + Done[Index];
-    }
-    Chat.AddNote(agent::AiChatEntryKind::Status, Shell.Translate("editor.chat.undone", {{"summary", Summary}}));
-    for (const std::string& Problem : Problems) {
+    const UndoneAiChatReply Undone = Undo.Undo();
+    Chat.AddNote(agent::AiChatEntryKind::Status, Shell.Translate("editor.chat.undone", {{"summary", Undone.Summary}}));
+    std::string Notice = std::format("[Plana Editor] undo: the person undid your previous reply ({})", Undone.Summary);
+    for (const std::string& Problem : Undone.Problems) {
         Chat.AddNote(agent::AiChatEntryKind::Error, Problem);
-    }
-    std::string Notice = std::format("[Plana Editor] undo: the person undid your previous reply ({})", Summary);
-    for (const std::string& Problem : Problems) {
         Notice += std::format("\n[Plana Editor] undo problem: {}", Problem);
     }
-    PendingNotice = PendingNotice.empty() ? Notice : PendingNotice + "\n" + Notice;
+    TellAgent(Notice);
 
-    if (NeedsRebuild) {
+    if (Undone.NeedsRebuild) {
         RequestRebuild({}, "editor.chat.rebuild_after_undo");
     }
 }
 
-void AiChatPanel::ForgetUndoTurns() {
-    Commands.GetUndoStack().EndGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
-    UndoTurns.clear();
-    TurnOpen = false;
-    OpenCodeCheckpoint.reset();
-    std::error_code FileError;
-    std::filesystem::remove_all(GetUndoDirectory(StateDirectory), FileError);
+void AiChatPanel::TellAgent(const std::string& Text) {
+    PendingNotice += PendingNotice.empty() ? Text : "\n" + Text;
 }
 
-void AiChatPanel::StartNewChat() {
+std::vector<AiChatAgentChoice> AiChatPanel::ListAgents() {
     LoadAgents();
+    std::vector<AiChatAgentChoice> Choices;
+    Choices.reserve(Agents.size());
+    for (std::size_t Index = 0; Index < Agents.size(); ++Index) {
+        Choices.push_back({
+            .Name = Agents[Index].DisplayName,
+            .Installed = FindProgram(Agents[Index]).has_value(),
+            .Selected = Index == SelectedAgent,
+        });
+    }
+    return Choices;
+}
+
+bool AiChatPanel::HasConversation() const {
+    return IsRebuildPending() || Chat.IsBusy() || Undo.CanUndo() ||
+        std::ranges::contains(Chat.GetEntries(), agent::AiChatEntryKind::User, &agent::AiChatEntry::Kind);
+}
+
+void AiChatPanel::StartNewChat(std::optional<std::size_t> AgentIndex) {
+    LoadAgents();
+    CancelRebuild();
     StopDownload();
     AgentQuestion.reset();
     Chat.Stop();
     Chat.ClearEntries();
-    ForgetUndoTurns();
+    Undo.Forget();
     PendingNotice.clear();
     SavedSessionId.clear();
+    SelectedAgent = AgentIndex.value_or(SelectedAgent);
     if (!Agents.empty()) {
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
     }
@@ -891,19 +698,7 @@ void AiChatPanel::StartNewChat() {
     OpenTurns.clear();
     ShownEntriesRevision.reset();
     AutoConnectDone = false;  // the window stays connected: the new chat starts right away
-}
-
-void AiChatPanel::StartNewChatAndFocus() {
-    StartNewChat();
     FocusInput = true;
-}
-
-void AiChatPanel::SelectAgent(std::size_t Index) {
-    if (Index >= Agents.size() || Index == SelectedAgent) {
-        return;
-    }
-    SelectedAgent = Index;
-    StartNewChat();
 }
 
 void AiChatPanel::SaveSessionIdIfChanged() {
@@ -917,7 +712,6 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 
 void AiChatPanel::RequestRebuild(agent::RebuildRestartOptions Options, std::string_view Note) {
     RestartRequested = Options;
-    Chat.SetHoldQueuedTurns(true);
     Chat.AddNote(agent::AiChatEntryKind::Status, Shell.Translate(Note));
 }
 
@@ -926,13 +720,12 @@ void AiChatPanel::UpdateRebuildRestart() {
             Commands.GetRebuildRestartSwitch().TakeRequest()) {
         RequestRebuild(*Requested, "editor.chat.rebuild_waits");
     }
-    if (RestartRequested.has_value() && !Rebuilding.has_value() && !SwapBuild.has_value() && !Chat.IsAnswering()) {
+    if (RestartRequested.has_value() && !Rebuilding.has_value() && !SwapBuild.has_value() && !Undo.IsReplyOpen() &&
+        !Undo.IsWorking()) {
         const agent::RebuildRestartOptions Options = RestartRequested.value_or(agent::RebuildRestartOptions{});
         RestartRequested.reset();
         if (StartRebuild()) {
             Rebuilding = Options;
-        } else {
-            Chat.SetHoldQueuedTurns(false);
         }
     }
     if (Rebuilding.has_value()) {
@@ -940,6 +733,18 @@ void AiChatPanel::UpdateRebuildRestart() {
             FinishRebuild(*std::move(Built));
         }
     }
+}
+
+void AiChatPanel::CancelRebuild() {
+    if (!IsRebuildPending()) {
+        return;
+    }
+    Rebuild.Cancel();
+    RestartRequested.reset();
+    Rebuilding.reset();
+    SwapBuild.reset();
+    Chat.AddNote(agent::AiChatEntryKind::Status, Shell.Translate("editor.chat.rebuild_stopped"));
+    TellAgent("[Plana Editor] rebuild: the person stopped it, so the game still runs the code from before");
 }
 
 bool AiChatPanel::StartRebuild() {
@@ -974,12 +779,6 @@ void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
     }
 }
 
-void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options, f64 BuildSec) {
-    if (!StartNextEngine(Options, BuildSec)) {
-        Chat.SetHoldQueuedTurns(false);
-    }
-}
-
 bool AiChatPanel::SwapGameCode() {
     const agent::AiChatRebuildResult Build =
         std::exchange(SwapBuild, std::nullopt).value_or(agent::AiChatRebuildResult{});
@@ -1004,24 +803,25 @@ void AiChatPanel::SendEngineNotice(const AiChatContextInfo& Info) {
     if (EngineNotice.empty()) {
         return;
     }
-    const std::string Notice = std::exchange(EngineNotice, {});
-    FocusInput = true;
-    if (EnsureChatRuns()) {
-        Chat.SendEngineNotice(Notice, MakeContextHeader(Info), agent::AiChatNoticeOrder::BeforeWaitingMessages);
+    if (!Chat.IsRunning()) {
+        StartChat();
     }
-    Chat.SetHoldQueuedTurns(false);
-    UpdateTurnRecording();
+    Chat.SendEngineNotice(
+        std::exchange(EngineNotice, {}),
+        MakeContextHeader(Info),
+        agent::AiChatNoticeOrder::BeforeWaitingMessages
+    );
 }
 
 void AiChatPanel::SendReloadNotice(const AiChatContextInfo& Info) {
     const bool Idle = Chat.IsRunning() && !Chat.IsBusy();
     if (const std::optional<std::string> Notice =
-            ReloadNotice.Update(RuntimePtr->GetReloadFailures(), Idle, std::chrono::steady_clock::now())) {
+            ReloadNotice.Update(RuntimePtr->GetFileProblems(), Idle, std::chrono::steady_clock::now())) {
         Chat.SendEngineNotice(*Notice, MakeContextHeader(Info));
     }
 }
 
-bool AiChatPanel::StartNextEngine(agent::RebuildRestartOptions Options, f64 BuildSec) {
+void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options, f64 BuildSec) {
     agent::AiChatRestart Restart{
         .ScenePath = RuntimePtr->GetLoadedScenePath(),
         .FastRestartPath = {},
@@ -1052,6 +852,7 @@ bool AiChatPanel::StartNextEngine(agent::RebuildRestartOptions Options, f64 Buil
     SetArgument("--scene", Restart.FastRestartPath.empty() ? Restart.ScenePath : std::string());
     SetArgument("--ai-chat-dir", platform::PathToUtf8(StateDirectory));
     SetArgument("--after-crash", {});
+    SetArgument("--takes-over", {});
     SetArgument("--after-restart", std::to_string(platform::GetCurrentProcessIdentifier()));
     if (AgentPort != 0) {
         SetArgument("--agent-port", std::to_string(AgentPort));
@@ -1070,7 +871,7 @@ bool AiChatPanel::StartNextEngine(agent::RebuildRestartOptions Options, f64 Buil
             agent::AiChatEntryKind::Error,
             Shell.Translate("editor.chat.restart_failed", {{"reason", Started.error().Message}})
         );
-        return false;
+        return;
     }
     if (!PendingNotice.empty()) {
         std::error_code FileError;
@@ -1081,7 +882,6 @@ bool AiChatPanel::StartNextEngine(agent::RebuildRestartOptions Options, f64 Buil
     Chat.Stop();
     Commands.KeepUnsavedEditsForNextRun();
     RuntimePtr->GetPlatform().RequestQuit();
-    return true;
 }
 
 void AiChatPanel::LoadRestartedGame(agent::AiChatRestart& Restart) {
@@ -1122,16 +922,12 @@ void AiChatPanel::SendRestart(const AiChatContextInfo& Info) {
     }
     const agent::AiChatRestart Restart = *PendingRestart;
     PendingRestart.reset();
-    FocusInput = true;
-    if (!EnsureChatRuns()) {
-        return;
+    if (!Chat.IsRunning()) {
+        StartChat();
     }
     const std::string ContextHeader = MakeContextHeader(Info);
     Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Restart), ContextHeader);
-    for (const std::string& Message : Restart.PersonMessages) {
-        Chat.Send(Message, ContextHeader);
-    }
-    UpdateTurnRecording();
+    Chat.QueuePersonMessages(Restart.PersonMessages, ContextHeader);
 }
 
 std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
@@ -1149,6 +945,9 @@ std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
         const u32 Turn = Entries[Index].StepOfTurn;
         if (Turn == 0u) {
             Closed.push_back(ChatRow{.Kind = ChatRowKind::Entry, .Index = Index});
+            for (std::size_t Choice = 0; Choice < Entries[Index].Choices.size() && !Entries[Index].Answered; ++Choice) {
+                Closed.push_back(ChatRow{.Kind = ChatRowKind::Choice, .Index = Index, .Choice = Choice});
+            }
         } else if (Turn > LastTurn) {
             LastTurn = Turn;
             Closed.push_back(ChatRow{.Kind = ChatRowKind::Steps, .Index = Turn});
@@ -1208,13 +1007,21 @@ EditorChatItem AiChatPanel::MakeRow(const ChatRow& Source) const {
                 ),
                 .Style = "editor_muted",
             };
+        case ChatRowKind::Choice: {
+            return EditorChatItem{
+                .Template = std::string(ChoiceRow),
+                .Title = Entries[Source.Index].Choices[Source.Choice].Name,
+            };
+        }
         case ChatRowKind::Entry:
             break;
     }
     return MakeEntryRow(Entries[Source.Index], OpenDetails.contains(Source.Index));
 }
 
-EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool Open) const {
+EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool Toggled) const {
+    const bool Asks = Entry.Kind == agent::AiChatEntryKind::PermissionRequest && !Entry.Answered;
+    const bool Open = Toggled != Asks;
     EditorChatItem Row;
     const auto Detail = [&](std::string Title, std::string_view Style) {
         Row.Template = std::string(Open ? DetailOpenRow : DetailRow);
@@ -1255,24 +1062,17 @@ EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool O
                 Detail(Entry.Text, "editor_error");
             }
             break;
-        case agent::AiChatEntryKind::PermissionRequest:
+        case agent::AiChatEntryKind::PermissionRequest: {
+            const std::string Question = Shell.Translate("editor.chat.allow_question", {{"action", Entry.Text}});
+            Detail(
+                Entry.Answered ? std::format("{} {}", Question, Entry.AnswerName) : Question,
+                Entry.Answered ? "editor_muted" : "editor_question"
+            );
+            break;
+        }
         case agent::AiChatEntryKind::Question: {
-            const bool AsksPermission = Entry.Kind == agent::AiChatEntryKind::PermissionRequest;
-            Row.Template = std::string(PermissionRow);
-            Row.Title =
-                AsksPermission ? Shell.Translate("editor.chat.allow_question", {{"action", Entry.Text}}) : Entry.Text;
-            Row.Text = Entry.Answered ? Entry.AnswerName : Entry.Detail;
-            const std::array<std::string*, MaxChoices> Labels{&Row.Choice0, &Row.Choice1, &Row.Choice2, &Row.Choice3};
-            const std::array<bool*, MaxChoices> Shown{
-                &Row.ShowChoice0,
-                &Row.ShowChoice1,
-                &Row.ShowChoice2,
-                &Row.ShowChoice3,
-            };
-            for (std::size_t Choice = 0; Choice < MaxChoices && Choice < Entry.Choices.size(); ++Choice) {
-                *Labels[Choice] = Entry.Choices[Choice].Name;
-                *Shown[Choice] = !Entry.Answered;
-            }
+            Row.Text = Entry.Answered ? std::format("{} {}", Entry.Text, Entry.AnswerName) : Entry.Text;
+            Row.Style = Entry.Answered ? "editor_muted" : "editor_question";
             break;
         }
     }
@@ -1290,35 +1090,34 @@ void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
     State.Mode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
 
     State.StatusIconStyle = Chat.IsRunning() && !Chat.IsSigningIn() ? "editor_icon_play" : "editor_icon_muted";
-    State.ShowButton = false;
+    State.ButtonDisabled = false;
+    State.Button = "editor.chat.stop";
+    State.ButtonTip = "editor.chat.stop_tip";
     if (IsDownloading()) {
         State.Status = "editor.chat.downloading";
         State.StatusStyle = "editor_muted";
-        State.ShowButton = true;
-        State.Button = "editor.chat.stop";
         State.ButtonTip = "editor.chat.stop_download_tip";
     } else if (Chat.IsSigningIn()) {
         State.Status = "editor.chat.signing_in";
         State.StatusStyle = "editor_question";
-        State.ShowButton = true;
-        State.Button = "editor.chat.stop";
         State.ButtonTip = "editor.chat.stop_sign_in_tip";
     } else if (Chat.IsWaitingForPermission()) {
         State.Status = "editor.chat.waiting";
         State.StatusStyle = "editor_question";
+    } else if (IsRebuildPending() && !Chat.IsAnswering()) {
+        State.Status = "editor.chat.build_runs";
+        State.StatusStyle = "editor_muted";
+        State.ButtonTip = "editor.chat.stop_build_tip";
     } else if (Chat.IsBusy()) {
         State.Status = "editor.chat.working";
         State.StatusStyle = "editor_muted";
-        State.ShowButton = true;
-        State.Button = "editor.chat.stop";
-        State.ButtonTip = "editor.chat.stop_tip";
     } else if (Chat.IsRunning()) {
+        State.ButtonDisabled = true;
         State.Status = "editor.chat.connected";
         State.StatusStyle = "editor_body";
     } else {
         State.Status = "editor.chat.not_connected";
         State.StatusStyle = "editor_question";
-        State.ShowButton = true;
         State.Button = "editor.chat.connect";
         State.ButtonTip = "editor.chat.connect_tip";
     }
@@ -1329,9 +1128,8 @@ void AiChatPanel::UpdateToolbar(EditorChatResource& State) {
         State.ContextPercent = std::min<u64>(100u, (Context->UsedTokens * 100u) / Context->WindowTokens);
     }
 
-    const UndoTurn* const ToUndo = TryGetTurnToUndo();
-    State.UndoDisabled = ToUndo == nullptr || Chat.IsBusy() || IsUnderNewerEdit(*ToUndo);
-    State.UndoTip = ToUndo == nullptr ? Shell.Translate("editor.chat.undo_nothing") : DescribeUndo(*ToUndo);
+    State.UndoDisabled = !Undo.CanUndo() || Chat.IsBusy();
+    State.UndoTip = Undo.Describe();
 
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
     State.LogErrors = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Error) +
@@ -1367,7 +1165,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info) {
     SendRestart(Info);
     SendEngineNotice(Info);
     SendReloadNotice(Info);
-    UpdateTurnRecording();
+    UpdateReplies();
     UpdateRebuildRestart();
     ConnectIfWanted();
     UpdateDownload();
@@ -1378,21 +1176,13 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info) {
         UpdateRows(State);
     }
     if (Shown && FocusInput) {
-        Shell.EditText(InputField, {});
+        Shell.EditText(InputField, std::nullopt);
         FocusInput = false;
     }
 }
 
 void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatContextInfo& Info) {
-    static constexpr std::array<core::StringId, MaxChoices> ChoiceActions = {
-        "editor.chat_choice_0"_id,
-        "editor.chat_choice_1"_id,
-        "editor.chat_choice_2"_id,
-        "editor.chat_choice_3"_id,
-    };
-    if (Action.Action == "editor.chat_agent"_id && !Agents.empty()) {
-        SelectAgent((SelectedAgent + 1u) % Agents.size());
-    } else if (Action.Action == "editor.chat_mode"_id) {
+    if (Action.Action == "editor.chat_mode"_id) {
         const std::vector<agent::AiChatMode>& Modes = Chat.GetModes();
         const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
         if (!Modes.empty()) {
@@ -1401,24 +1191,25 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
             Chat.SetMode(Next->Id);
         }
     } else if (Action.Action == "editor.chat_button"_id) {
+        const bool StopsReply = Chat.IsAnswering() || (Chat.IsBusy() && !IsRebuildPending());
         if (IsDownloading()) {
             StopDownload();
         } else if (Chat.IsSigningIn()) {
             Chat.Stop();
-        } else if (Chat.IsBusy()) {
-            Chat.Interrupt();
+        } else if (IsRebuildPending() || StopsReply) {
+            CancelRebuild();
+            if (StopsReply) {
+                Chat.Interrupt();
+                Commands.StopRunningCommand();
+            }
         } else {
             ConnectOrDownload();
         }
-    } else if (Action.Action == "editor.chat_new"_id) {
-        StartNewChat();
     } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
     } else if (Action.Item.has_value() && *Action.Item < ShownRows.size()) {
         const ChatRow Row = ShownRows[*Action.Item];
-        const auto Choice = std::ranges::find(ChoiceActions, Action.Action);
-        const auto ChoiceIndex = static_cast<std::size_t>(std::distance(ChoiceActions.begin(), Choice));
         if (Action.Action == "editor.chat_toggle"_id && Row.Kind != ChatRowKind::Omitted) {
             std::set<std::size_t>& Opened = Row.Kind == ChatRowKind::Steps ? OpenTurns : OpenDetails;
             if (Opened.erase(Row.Index) == 0u) {
@@ -1426,11 +1217,9 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
             }
             ShownEntriesRevision.reset();
             RowToggled = true;
-        } else if (Choice != ChoiceActions.end() && Row.Kind == ChatRowKind::Entry) {
-            const std::vector<agent::AiChatChoice> Choices = Chat.GetEntries()[Row.Index].Choices;
-            if (ChoiceIndex < Choices.size()) {
-                AnswerEntry(Row.Index, Choices[ChoiceIndex]);
-            }
+        } else if (Action.Action == "editor.chat_choice"_id && Row.Kind == ChatRowKind::Choice) {
+            const agent::AiChatChoice Chosen = Chat.GetEntries()[Row.Index].Choices[Row.Choice];
+            AnswerEntry(Row.Index, Chosen);
         }
     }
 }

@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
@@ -27,7 +28,11 @@ struct WatchedFile {
     u64 LastContentHash = 0;
     u64 Revision = 0;
     bool CouldNotBeRead = false;
+    u32 MissingPolls = 0;
 };
+
+// Many programs save by replacing the file, so for a moment there is none.
+constexpr u32 PollsUntilRemoved = 3;
 
 // Without its folder, which several paths can reach, and without the letter case, which Windows ignores.
 [[nodiscard]] std::string FileNameOf(const std::filesystem::path& File) {
@@ -114,11 +119,26 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     for (WatchedFile& File : Impl->Files) {
         const bool ReadContent = ForceContentRead || File.CouldNotBeRead ||
             (!ChangedNames.empty() && ChangedNames.contains(FileNameOf(File.PhysicalPath)));
-        if (!ReadContent && !Changes.AnyFile) {
+        const bool MayBeReplaced = File.MissingPolls > 0 && File.MissingPolls < PollsUntilRemoved;
+        if (!ReadContent && !Changes.AnyFile && !MayBeReplaced) {
             continue;
         }
         const std::optional<FileStamp> Stamp = ReadFileStamp(File.PhysicalPath);
-        if (!Stamp || (*Stamp == File.LastStamp && !ReadContent)) {
+        if (!Stamp) {
+            File.MissingPolls = std::min(File.MissingPolls + 1u, PollsUntilRemoved + 1u);
+            if (File.MissingPolls == PollsUntilRemoved) {
+                Events.push_back(
+                    WatchedFileEvent{
+                        .LogicalPath = File.LogicalPath,
+                        .PhysicalPath = PathToUtf8(File.PhysicalPath),
+                        .Removed = true,
+                    }
+                );
+            }
+            continue;
+        }
+        const bool IsBack = std::exchange(File.MissingPolls, 0u) >= PollsUntilRemoved;
+        if (*Stamp == File.LastStamp && !ReadContent && !IsBack) {
             continue;
         }
         const bool WriterHasOnlyTruncatedIt = Stamp->SizeBytes == 0 && File.LastStamp.SizeBytes > 0;
@@ -134,7 +154,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
 
         const u64 NewHash = HashContent(*Content);
         File.LastStamp = *Stamp;
-        if (NewHash == File.LastContentHash) {
+        if (NewHash == File.LastContentHash && !IsBack) {
             continue;
         }
 

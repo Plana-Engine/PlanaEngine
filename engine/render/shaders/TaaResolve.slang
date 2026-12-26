@@ -266,6 +266,13 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     static const float HighlightMemory = 1.0;
     static const float WireMemory = 2.0;
     const int2 Pixel = int2(Input.Position.xy);
+    const float Reactive = Push.ReactiveBindless != 0xFFFFFFFFu
+        ? saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r)
+        : 0.0;
+    // A flying spark is as thin and bright as a line, but the next frame misses it because it has moved on. Haze in
+    // front of a line does not count.
+    static const float FaintestParticle = 0.02;
+    const bool HasParticle = Reactive > FaintestParticle;
     float LineMemory = 0.0;
     if (MovesTogether(Pixel, Velocity)) {
         const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
@@ -273,9 +280,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                                      .a;
         LineMemory = IsThinWire(Pixel) ? WireMemory : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
         if (LineMemory <= HighlightMemory) {
-            LineMemory = HasLightChanged(Pixel, PreviousUv) ? 0.0
-                : IsThinHighlight(Pixel)                    ? HighlightMemory
-                                                            : LineMemory;
+            LineMemory = HasLightChanged(Pixel, PreviousUv)  ? 0.0
+                : !HasParticle && IsThinHighlight(Pixel) ? HighlightMemory
+                                                         : LineMemory;
         }
     }
     float3 ClampedHistory =
@@ -289,11 +296,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     const float StillWeight = IsThinSurface(NearestSurface) ? ThinSurfaceCurrentWeight : max(Push.BlendFactor, 0.05);
     float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
-    if (Push.ReactiveBindless != 0xFFFFFFFFu) {
-        float Reactive =
-            saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
-        Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
-    }
+    Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, LineMemory);
 }

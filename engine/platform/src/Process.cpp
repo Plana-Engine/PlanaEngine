@@ -271,7 +271,7 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
@@ -290,6 +290,9 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
     );
     if (!Started) {
         return core::Fail(Started.error());
+    }
+    if (OutProcess != nullptr) {
+        *OutProcess = static_cast<u32>(Started->dwProcessId);
     }
     CloseHandle(Started->hThread);
     CloseHandle(Started->hProcess);
@@ -368,7 +371,7 @@ std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vect
     return Argv;
 }
 
-core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request, u32* OutProcess) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
@@ -382,6 +385,9 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
             core::ErrorCode::IoFailed,
             std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc))
         );
+    }
+    if (OutProcess != nullptr) {
+        *OutProcess = static_cast<u32>(Child);
     }
     return {};
 }

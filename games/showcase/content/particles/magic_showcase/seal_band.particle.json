@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "ink",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 4.15
+        },
+        {
+          "type": "Size",
+          "m": 2.05
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 11
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "facing": "Effect",
+        "sort_priority": -4,
+        "texture": "game://particles/textures/magic_showcase/seal_band_ink.png"
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.94],
+              [0.27, 1],
+              [0.8074698795180721, 1],
+              [0.8574698795180722, 0.965],
+              [1, 1.09]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.01, 0.015, 0.03, 0.62]
+              ],
+              [
+                0.86,
+                [0.01, 0.015, 0.03, 0.62]
+              ],
+              [
+                0.95,
+                [0.01, 0.015, 0.03, 0]
+              ],
+              [
+                1,
+                [0.01, 0.015, 0.03, 0]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "aligned": true,
+          "edge_color": [1.0, 0.78, 0.45],
+          "edge_nits": 0.0,
+          "edge_width": 0.025,
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
+          "amount": {
+            "over_life": [
+              [0, 0.97],
+              [0.27, 0],
+              [0.8674698795180722, 0],
+              [1, 0.55]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "band",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 4.15
+        },
+        {
+          "type": "Size",
+          "m": 2.05
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 11
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 62,
+        "facing": "Effect",
+        "sort_priority": 1,
+        "texture": "game://particles/textures/magic_showcase/seal_band.png"
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.94],
+              [0.27, 1],
+              [0.8074698795180721, 1],
+              [0.8574698795180722, 0.965],
+              [1, 1.09]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.92, 0.96, 1, 0.85]
+              ],
+              [
+                0.24300000000000002,
+                [0.92, 0.96, 1, 0.85]
+              ],
+              [
+                0.32,
+                [0.92, 0.96, 1, 1.25]
+              ],
+              [
+                0.45,
+                [0.92, 0.96, 1, 0.66]
+              ],
+              [
+                0.8174698795180722,
+                [0.92, 0.96, 1, 0.4]
+              ],
+              [
+                0.8554698795180722,
+                [0.92, 0.96, 1, 0.34]
+              ],
+              [
+                0.8674698795180722,
+                [0.92, 0.96, 1, 1.9]
+              ],
+              [
+                1,
+                [0.38, 0.72, 1, 0]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "aligned": true,
+          "edge_color": [1.0, 0.78, 0.45],
+          "edge_nits": 260,
+          "edge_width": 0.025,
+          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
+          "amount": {
+            "over_life": [
+              [0, 0.97],
+              [0.27, 0],
+              [0.8674698795180722, 0],
+              [1, 0.55]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "band_glow",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 4.15
+        },
+        {
+          "type": "Size",
+          "m": 2.9
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 2.2,
+        "facing": "Effect",
+        "sort_priority": 0,
+        "texture": "game://particles/textures/magic_showcase/glow.png"
+      },
+      "spawn": {
+        "burst_count": 1
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.13, 0.28, 1, 0]
+              ],
+              [
+                0.3,
+                [0.13, 0.28, 1, 1]
+              ],
+              [
+                0.85,
+                [0.13, 0.28, 1, 1]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rim_motes",
+      "max_particles": 150,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [0.9, 1.8]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 0.93,
+          "width_m": 0.06
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [0.02, 0.14]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [0.0025, 0.0055]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 300,
+        "sort_priority": 2,
+        "velocity_stretch_sec": 0.02
+      },
+      "spawn": {
+        "delay_sec": 0.3,
+        "duration_sec": 3.1,
+        "rate_per_sec": 46
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 0.7
+        },
+        {
+          "type": "Turbulence",
+          "scale_m": 0.5,
+          "strength_mps2": 0.5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [1, 0.62, 0.25, 0]
+              ],
+              [
+                0.15,
+                [1, 0.62, 0.25, 1]
+              ],
+              [
+                0.6,
+                [1, 0.42, 0.1, 0.7]
+              ],
+              [
+                1,
+                [1, 0.42, 0.1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "comet",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.1500000000000004
+        },
+        {
+          "type": "Size",
+          "m": 2.05
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 150
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 85,
+        "facing": "Effect",
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/seal_comet.png"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.95
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.92, 0.96, 1, 0]
+              ],
+              [
+                0.15,
+                [0.92, 0.96, 1, 0.8]
+              ],
+              [
+                0.8253968253968254,
+                [0.92, 0.96, 1, 1.6]
+              ],
+              [
+                1,
+                [0.92, 0.96, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "snap",
+      "max_particles": 1,
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.55
+        },
+        {
+          "type": "Size",
+          "m": 3.3
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "emissive_nits": 26,
+        "facing": "Effect",
+        "sort_priority": 2,
+        "texture": "game://particles/textures/magic_showcase/shockwave.png"
+      },
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 3.6
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [0, 0.5],
+              [0.35, 0.85],
+              [1, 1]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [0.85, 0.93, 1, 1]
+              ],
+              [
+                0.3,
+                [0.38, 0.72, 1, 0.7]
+              ],
+              [
+                1,
+                [0.13, 0.28, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -33,6 +33,8 @@ public:
         const std::filesystem::path& LogPath
     );
     [[nodiscard]] std::optional<AiChatRebuildResult> TakeResult();
+    // Ends the build that runs, if any; it has no result.
+    void Cancel();
 
 private:
     platform::ChildProcess Build;

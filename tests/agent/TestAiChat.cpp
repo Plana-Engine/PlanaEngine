@@ -437,6 +437,7 @@ TEST_CASE("AI chat holds queued turns until released and lists the person's ones
     REQUIRE(Replies.size() == 3u);
     CHECK(Replies[1].Text.ends_with("second"));
     CHECK(Session.GetQueuedPersonMessages().empty());
+    CHECK(Session.GetAnswerCount() == 3u);
 }
 
 TEST_CASE("A build result reaches the AI before the messages that waited for it", "[agent][ai_chat]") {
@@ -610,6 +611,68 @@ TEST_CASE(
     CHECK_FALSE(std::ranges::contains(Users, "earlier question", &AiChatEntry::Text));
     CHECK(Users.back().Text == "hello again");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text.ends_with("hello again"));
+}
+
+TEST_CASE("Stopping a reply leaves the messages after it in line", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    Session.Send("wait for me");
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsAnswering();
+    }));
+    Session.Send("then this");
+    Session.Interrupt();
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text.ends_with("then this"));
+}
+
+TEST_CASE("What waited for an agent that did not start reaches it once it runs", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Missing = MakeFakeConfig();
+    Missing.Program = {.ExecutablePath = "plana_no_such_agent_command", .Arguments = {}};
+    REQUIRE_FALSE(Session.Start(Missing));
+    Session.SendEngineNotice("build result");
+    Session.QueuePersonMessages({"sent during the build"});
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Status).back().Text == "Engine: build result");
+
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 2u);
+    CHECK(Replies[0].Text.ends_with("build result"));
+    CHECK(Replies[1].Text.ends_with("sent during the build"));
+}
+
+TEST_CASE("A permission question shows all that the tool would do", "[agent][ai_chat]") {
+    const std::string Command = "echo " + std::string(2000u, 'x');
+    plana::agent::AiChatSession Session;
+    const auto Ask = [&Session](plana::i32 Id, plana::core::Json ToolCall) {
+        Session.ApplyOutputLine(
+            plana::core::ToCompactJsonText(
+                {{"jsonrpc", "2.0"},
+                 {"id", Id},
+                 {"method", "session/request_permission"},
+                 {"params", {{"toolCall", std::move(ToolCall)}}}}
+            )
+        );
+        return Session.GetEntries().back().Detail;
+    };
+    CHECK(
+        Ask(1, {{"toolCallId", "a"}, {"rawInput", {{"command", Command}, {"timeout", 5}}}}) == Command + "\ntimeout: 5"
+    );
+
+    // The question names only the call; what it changes was told before.
+    Session.ApplyOutputLine(
+        R"({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call",)"
+        R"("toolCallId":"b","title":"Edit a.txt","status":"pending","rawInput":{"file_path":"a.txt"},"content":[)"
+        R"({"type":"diff","path":"a.txt","oldText":"same\nold\nend","newText":"same\nnew\nmore\nend"}]}}})"
+    );
+    CHECK(Ask(2, {{"toolCallId", "b"}}) == "a.txt\n- old\n+ new\n+ more");
+    CHECK(Session.GetEntries().back().Text == "Edit a.txt");
 }
 
 TEST_CASE("AI chat asks how to sign in and then sends what waited", "[agent][ai_chat]") {
@@ -921,6 +984,23 @@ TEST_CASE("A build after a failed one still knows that the running engine is out
     const RebuildRun GameOnly = RunRebuild(Rebuild, Directory.Path, "COMMAND ${CMAKE_COMMAND} -E echo game_code_built");
     CHECK(plana::test::ValueOf(GameOnly.Result).ExitCode == 0);
     CHECK(plana::test::ValueOf(GameOnly.Result).EngineChanged);
+}
+
+TEST_CASE("A build that the person stops ends at once and leaves the next one alone", "[agent][ai_chat]") {
+    const plana::test::ScopedTemporaryDirectory Directory("ai_chat_rebuild_stopped");
+    plana::agent::AiChatRebuild Rebuild(MakeRunningExecutable(Directory.Path));
+    const std::string Slow = "COMMAND ${CMAKE_COMMAND} -E sleep 1 COMMAND ${CMAKE_COMMAND} -E touch built";
+    CHECK(plana::test::ValueOf(RunRebuild(Rebuild, Directory.Path, Slow).Result).ExitCode == 0);
+    const std::filesystem::path Built = Directory.Path / "build" / "built";
+    REQUIRE(std::filesystem::remove(Built));
+
+    const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
+    REQUIRE(Rebuild.Start(RepositoryRoot, (Directory.Path / "build").string(), Directory.Path / "rebuild.log"));
+    Rebuild.Cancel();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    CHECK_FALSE(std::filesystem::exists(Built));
+    CHECK(plana::test::ValueOf(RunRebuild(Rebuild, Directory.Path, Slow).Result).ExitCode == 0);
+    CHECK(std::filesystem::exists(Built));
 }
 
 TEST_CASE("The AI reads what a swap of game code kept and lost", "[agent][ai_chat]") {

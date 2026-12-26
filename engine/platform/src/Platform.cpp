@@ -37,6 +37,7 @@ constexpr std::array TextEditKeys = {
     KeyCode::End,
     KeyCode::Enter,
     KeyCode::Escape,
+    KeyCode::Tab,
     KeyCode::KeyA,
     KeyCode::KeyC,
     KeyCode::KeyV,
@@ -306,6 +307,46 @@ constexpr AnalogKeyThresholds StickKey{.Press = 0.5f, .Release = 0.4f};
 
 }  // namespace
 
+namespace {
+
+// Frames of input that code made, waiting for the frame that takes them.
+class InjectedInput {
+public:
+    void Add(const InputFrame& Frame) {
+        std::scoped_lock Lock(Mutex);
+        Frames.push_back(Frame);
+    }
+    void Clear() {
+        std::scoped_lock Lock(Mutex);
+        Frames.clear();
+    }
+    // KeysDown is what was down before, and then what the frame holds down.
+    [[nodiscard]] std::optional<InputFrame> Take(u64 Tick, f32 DeltaSec, KeySet& KeysDown) {
+        std::scoped_lock Lock(Mutex);
+        if (Frames.empty()) {
+            return std::nullopt;
+        }
+        InputFrame Queued = Frames.front();
+        Frames.pop_front();
+        Queued.Tick = Tick;
+        Queued.DeltaSec = DeltaSec;
+        Queued.Injected = true;
+        Queued.AddKeyDownChanges(std::exchange(KeysDown, Queued.KeysDown));
+        for (u32 Player = 0; Player < MaxLocalPlayers; ++Player) {
+            GamepadFrame& Gamepad = Queued.PlayerGamepads[Player];
+            Gamepad.AddKeyDownChanges(std::exchange(PlayerKeysDown[Player], Gamepad.KeysDown));
+        }
+        return Queued;
+    }
+
+private:
+    std::mutex Mutex;
+    std::deque<InputFrame> Frames;
+    std::array<KeySet, MaxLocalPlayers> PlayerKeysDown;
+};
+
+}  // namespace
+
 struct Platform::ImplState {
     explicit ImplState(PlatformConfig InConfig)
         : Config(std::move(InConfig)) {}
@@ -324,12 +365,13 @@ struct Platform::ImplState {
     KeySet KeyboardMouseKeysDown;
     KeySet GamepadKeysDown;
     KeySet PreviousKeysDown;
-    std::array<KeySet, MaxLocalPlayers> PreviousPlayerKeysDown;
     std::optional<core::Vec2> PointerPosition;
     u32 LocalPlayers = 1;
 
-    mutable std::mutex InjectedMutex;
-    std::deque<InputFrame> InjectedFrames;
+    InjectedInput Devices;
+    InjectedInput Game;
+    // What the last injected game frame held down, until the devices play again.
+    std::optional<KeySet> GameKeysDown;
 
     TextInputFrame Text;
     bool TextInputOn = false;
@@ -353,25 +395,10 @@ struct Platform::ImplState {
     }
 
     [[nodiscard]] std::optional<InputFrame> TakeInjectedFrame(u64 Tick, f32 DeltaSec) {
-        std::scoped_lock Lock(InjectedMutex);
-        if (InjectedFrames.empty()) {
-            return std::nullopt;
-        }
-        InputFrame Queued = InjectedFrames.front();
-        InjectedFrames.pop_front();
-        Queued.Tick = Tick;
-        Queued.DeltaSec = DeltaSec;
-        Queued.Injected = true;
-        Queued.AddKeyDownChanges(PreviousKeysDown);
-        PreviousKeysDown = Queued.KeysDown;
-        for (u32 Player = 0; Player < MaxLocalPlayers; ++Player) {
-            GamepadFrame& Gamepad = Queued.PlayerGamepads[Player];
-            Gamepad.AddKeyDownChanges(PreviousPlayerKeysDown[Player]);
-            PreviousPlayerKeysDown[Player] = Gamepad.KeysDown;
-        }
-        if (Queued.QuitRequested) {
+        std::optional<InputFrame> Queued = Devices.Take(Tick, DeltaSec, PreviousKeysDown);
+        if (Queued.has_value() && Queued->QuitRequested) {
             CloseWindow();
-            Queued.QuitRequested = QuitRequested;
+            Queued->QuitRequested = QuitRequested;
         }
         return Queued;
     }
@@ -488,6 +515,7 @@ struct Platform::ImplState {
                     .Key = MappedKey,
                     .Shift = (Key.mod & SDL_KMOD_SHIFT) != 0,
                     .Control = (Key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
+                    .Alt = (Key.mod & SDL_KMOD_ALT) != 0,
                 }
             );
         }
@@ -734,10 +762,8 @@ void Platform::Shutdown() {
     }
 #endif
 
-    {
-        std::scoped_lock Lock(Impl->InjectedMutex);
-        Impl->InjectedFrames.clear();
-    }
+    Impl->Devices.Clear();
+    Impl->Game.Clear();
     Impl->MouseLocked = false;
     Impl->Initialized = false;
 }
@@ -791,6 +817,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
                     ReleaseHeldInput();
+                    Frame.FocusLost = true;
                     break;
 
                 // SDL also sends these for what was already connected at start.
@@ -884,8 +911,26 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 }
 
 void Platform::InjectInput(const InputFrame& Frame) {
-    std::scoped_lock Lock(Impl->InjectedMutex);
-    Impl->InjectedFrames.push_back(Frame);
+    Impl->Devices.Add(Frame);
+}
+
+void Platform::InjectGameInput(const InputFrame& Frame) {
+    Impl->Game.Add(Frame);
+}
+
+InputFrame Platform::TakeGameInput(const InputFrame& Devices) {
+    KeySet KeysDown = Impl->GameKeysDown.value_or(Devices.KeysDown.Without(Devices.KeysPressed));
+    if (std::optional<InputFrame> Injected = Impl->Game.Take(Devices.Tick, Devices.DeltaSec, KeysDown)) {
+        Injected->ForGame = true;
+        Injected->QuitRequested = Devices.QuitRequested;
+        Impl->GameKeysDown = KeysDown;
+        return *std::move(Injected);
+    }
+    InputFrame Own = Devices;
+    if (const std::optional<KeySet> Before = std::exchange(Impl->GameKeysDown, std::nullopt)) {
+        Own.AddKeyDownChanges(*Before);
+    }
+    return Own;
 }
 
 void Platform::SetLocalPlayers(u32 Count) {
