@@ -407,6 +407,8 @@ TEST_CASE("A machine that still loads the scene stays in the game and catches up
         return HasBothHeroes(Host) && HasBothHeroes(Guest);
     }));
 
+    // The guest waits this long between the first tick of the next scene and its second.
+    REQUIRE(Guest.Engine.PatchTuning("loading_screen", {{"show_after_sec", 0.0}, {"min_shown_sec", 1.0}}));
     const gameplay::SceneLoadRequest Yard{.Path = core::ScenePath::InGame("scenes/yard.scene.json")};
     Host.Engine.GetWorld().SendRequest(Yard);
     u32 HeldFrames = 0;
@@ -420,7 +422,7 @@ TEST_CASE("A machine that still loads the scene stays in the game and catches up
         },
         3600u
     ));
-    CHECK(HeldFrames > 1u);
+    CHECK(HeldFrames > 10u);
     CHECK(Guest.State().State == gameplay::MultiplayerState::Joined);
 
     const auto Walk = [&](Machine& Who, core::Vec2 Stick) {
