@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "scene": "game://scenes/third_person_sample.scene.json",
   "title": "Riser course: run and hop up the three risers to the goal",
   "goal": [
     {

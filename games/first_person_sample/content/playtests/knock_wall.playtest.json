@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "scene": "game://scenes/first_person_sample.scene.json",
   "title": "Shooting range: walk up to the block wall and knock it with a ball",
   "goal": [
     {
