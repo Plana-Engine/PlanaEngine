@@ -377,7 +377,7 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
 
     CHECK_FALSE(Game.Refusal("render_turnaround", {{"path", "../crate.png"}}).empty());
     CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}, {"uuid", core::Uuid::NewRandom().ToString()}})
-              .contains("no entity"));
+              .contains("no alive entity"));
     Game.Engine.ClearWorldScene("empty");
     CHECK(Game.Refusal("render_turnaround", {{"path", "capture/x.png"}}).contains("'uuid'"));
 }

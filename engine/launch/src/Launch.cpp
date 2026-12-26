@@ -28,7 +28,6 @@ i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runt
     const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
     if (!Parsed) {
         PLANA_LOG_ERROR("{}", Parsed.error().Message);
-        std::cerr << GetUsageText(LaunchBuild::Shipping);
         return 2;
     }
     if (Parsed->ShowHelp) {

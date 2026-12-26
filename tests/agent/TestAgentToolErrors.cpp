@@ -62,7 +62,11 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         CHECK(NotUuid == "SimStepParams.observe: SimObserveParams.entities: element 0: expected string");
         CHECK(
             ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"keys", {"NotAKey"}}}})}})) ==
-            "unknown KeyCode name 'NotAKey' in 'inputs.keys'"
+            "unknown KeyCode name 'NotAKey' in 'inputs.keys' (e.g. KeyW, Space, MouseLeft, GamepadSouth)"
+        );
+        CHECK(
+            ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"keys", {"W"}}}})}})) ==
+            "unknown KeyCode name 'W' in 'inputs.keys'; did you mean 'KeyW'?"
         );
         CHECK(StartsWith(
             ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"axes", {{"no_such_axis", 1.0f}}}}})}})),
@@ -109,7 +113,8 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         REQUIRE(Response.Contains("result"));
         const core::Json& Observed = Response["result"]["observe"];
         CHECK(Observed["entities"][0].Contains("error"));
-        CHECK(ErrorMessageOf(Observed["engine_state"]["no_such_subsystem"]) == "unknown subsystem 'no_such_subsystem'");
+        CHECK(ErrorMessageOf(Observed["engine_state"]["no_such_subsystem"])
+                  .starts_with("unknown subsystem 'no_such_subsystem' (known: all, agent, "));
         CHECK(ErrorMessageOf(Observed["query"]).starts_with("world_query: "));
         CHECK(ErrorMessageOf(Observed["capture"]).find("GPU rendering is inactive") != std::string::npos);
     }

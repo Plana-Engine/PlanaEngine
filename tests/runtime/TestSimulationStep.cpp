@@ -330,7 +330,7 @@ TEST_CASE(
     const Json Walk = Json::MakeArray({{{"move_axis", {0.0, 1.0}}, {"repeat", 60}}});
 
     const u64 FramesBefore = Engine.GetStats().FramesExecuted;
-    for (const Json& Params : {Json{{"inputs", Walk}}, Json{{"frames", 0}, {"inputs", Walk}}}) {
+    for (const Json& Params : {Json{{"frames", 1}, {"inputs", Walk}}, Json{{"frames", 0}, {"inputs", Walk}}}) {
         const core::Result<Json> Refused = Dispatcher.InvokeMethod("sim_step", Params);
         REQUIRE_FALSE(Refused.has_value());
         CHECK(Refused.error().Message.contains("'inputs' hold 60 frames"));
@@ -341,6 +341,13 @@ TEST_CASE(
     const auto* const Inputs = std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>();
     REQUIRE(Inputs != nullptr);
     CHECK(Inputs->Slots[0].MoveVector.y == 0.0f);
+
+    const core::Result<Json> OnlyInputs = Dispatcher.InvokeMethod("sim_step", {{"inputs", Walk}});
+    REQUIRE(OnlyInputs.has_value());
+    CHECK((*OnlyInputs)["frames_executed"] == 60u);
+    const core::Result<Json> Nothing = Dispatcher.InvokeMethod("sim_step", Json::MakeObject());
+    REQUIRE(Nothing.has_value());
+    CHECK((*Nothing)["frames_executed"] == 1u);
     Engine.Shutdown();
 }
 

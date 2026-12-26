@@ -5,6 +5,7 @@ add_library(plana_core STATIC
     src/BinaryCodec.cpp
     src/BitStream.cpp
     src/CanonicalJson.cpp
+    src/ClosestName.cpp
     src/FieldCodec.cpp
     src/FramePacer.cpp
     src/GameTimer.cpp

@@ -4,8 +4,7 @@
     Supports Up/Down arrow keys + Enter, mouse, and instant number keys (Esc quits).
 #>
 param(
-    [string]$Action = "",
-    [switch]$NonInteractive
+    [string]$Action = ""
 )
 
 $ErrorActionPreference = "Continue"
@@ -1136,18 +1135,6 @@ if ($Action -like "game:*") {
 if (-not [string]::IsNullOrWhiteSpace($Action)) {
     Write-Host "지원되는 -Action 값: editor, game:<프로젝트 이름>"
     exit 2
-}
-
-if ($NonInteractive) {
-    & $RenderMainHeader
-    $SnapshotItems = Get-MainMenuItems
-    foreach ($Item in $SnapshotItems) {
-        $IsEn = Test-ItemEnabled $Item
-        $RowColor = if ($IsEn) { "White" } else { "DarkGray" }
-        Write-Host ("  [{0}] {1}" -f $Item.Key, $Item.Label) -ForegroundColor $RowColor
-    }
-    & $RenderSandboxControls 76
-    exit 0
 }
 
 Initialize-LogSessionFiles
