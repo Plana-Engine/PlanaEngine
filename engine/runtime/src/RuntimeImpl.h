@@ -15,6 +15,7 @@
 #include "AssetRecooker.h"
 #include "AudioSystems.h"
 #include "PlayRecording.h"
+#include "SceneAssets.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
@@ -63,6 +64,28 @@ struct PendingSceneLoad {
     std::optional<gameplay::SceneLoadRequest> Request;
 };
 
+enum class SceneLoadStage : u8 {
+    // The first tick poses the characters and spawns what the scene file does not hold (the player's character), so
+    // until then there is nothing to draw.
+    AwaitsFirstTick,
+    AwaitsFirstPicture,
+    Shown,
+};
+
+struct SceneLoadingState {
+    SceneAssets Assets;
+    SceneLoadStage Stage = SceneLoadStage::AwaitsFirstTick;
+    bool WorldChanged = true;  // since its assets were last collected
+    u32 MovedTicks = 0;
+    core::Timer SinceLoaded;
+    f32 Progress = 0.0f;
+    std::string OpenScreen;  // the loading screen while it shows
+    std::optional<core::Timer> ScreenShown;
+    bool ScreenFailed = false;
+
+    void StartOver();
+};
+
 struct PendingSaveGame {
     std::vector<core::StringId> DeleteSlots;
     std::optional<core::StringId> SaveSlot;
@@ -103,10 +126,6 @@ struct Runtime::Impl {
     const RuntimeConfig Config;
     gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
-    bool ReleaseAssetsAfterNextFrame = false;
-    // Frames show the last picture until a new scene's first tick, which poses its characters and spawns what the scene
-    // file does not hold (the player's character).
-    bool SceneAwaitsTick = true;
     bool SceneStarted = false;
     // The edit count of the scene the navigation mesh was built from.
     u64 NavigationEditCount = 0;
@@ -231,6 +250,7 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     PendingSceneLoad SceneLoad;
+    SceneLoadingState SceneLoading{.Assets = SceneAssets(Vfs, Assets)};
     PendingSaveGame SaveGame;
     // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
     bool SaveSlotsAreRecorded = false;
@@ -491,6 +511,18 @@ struct Runtime::Impl {
     void SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result);
     void RepeatSaveSlotAnswers();
     void ApplyPendingSceneLoad();
+    [[nodiscard]] bool WaitsForSceneAssets() const noexcept;
+    [[nodiscard]] bool IsSceneLoading() const noexcept;
+    [[nodiscard]] bool HoldsSceneTicks();
+    [[nodiscard]] bool HoldsScenePicture();
+    [[nodiscard]] bool UpdateSceneAssets();
+    [[nodiscard]] bool IsFirstPictureReady();
+    void BeginSceneTick();
+    void WriteSceneReadyIfDue(f64 TickDeltaSec);
+    void NoteScenePictureShown();
+    [[nodiscard]] core::Result<void> RunLoadingFrame(const FrameContext& Context);
+    void OpenLoadingScreenIfDue();
+    void CloseLoadingScreen();
     void ApplyPendingUiScreens();
     void ApplyPendingGameQuit();
     void SetLocalPlayers(u32 Count);

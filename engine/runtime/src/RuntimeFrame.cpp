@@ -34,31 +34,6 @@ namespace plana::runtime {
 
 namespace {
 
-void CollectAssetPaths(const core::Json& Value, std::vector<std::string>& OutPaths) {
-    if (const std::string* Text = Value.AsString()) {
-        if (Text->starts_with("engine://") || Text->starts_with("game://")) {
-            OutPaths.push_back(*Text);
-        }
-    }
-    for (const core::Json& Element : Value.Elements()) {
-        CollectAssetPaths(Element, OutPaths);
-    }
-    for (const auto& [Key, Member] : Value.Members()) {
-        CollectAssetPaths(Member, OutPaths);
-    }
-}
-
-std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld) {
-    std::vector<std::string> Paths;
-    for (const world::EntityId Entity : SourceWorld.GetAliveEntitiesSorted()) {
-        CollectAssetPaths(SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved), Paths);
-    }
-    std::ranges::sort(Paths);
-    const auto [First, Last] = std::ranges::unique(Paths);
-    Paths.erase(First, Last);
-    return Paths;
-}
-
 // Keeps to the schedule, so a sleep that takes too long shortens the next one; a late frame moves the schedule.
 void WaitForRecordedFrame(FrameRecordingState& Recording) {
     std::this_thread::sleep_until(Recording.NextFrame);
@@ -326,7 +301,7 @@ void Runtime::Impl::LatchFrameInput(
         LatchViewerFrameInput(Input, Devices, Clock);
         return;
     }
-    const bool InputSuppressed = SimulationInputSuppressed && !Input.ForGame;
+    const bool InputSuppressed = (SimulationInputSuppressed || IsSceneLoading()) && !Input.ForGame;
     if (InputSuppressed) {
         Input.ClearControls();
         Latch.Reset();
@@ -378,6 +353,10 @@ core::Result<Runtime::Impl::FixedTicksResult> Runtime::Impl::RunFixedTicks(
     const FrameClock& Clock,
     StageTimes& Stages
 ) {
+    if (HoldsSceneTicks()) {
+        Stats.LastFrameTicks = 0;
+        return FixedTicksResult{};
+    }
     const bool Replaying = Replay.IsRunning();
     const TickPace Pace{
         .FastForward = Clock.Deterministic ? 1.0
@@ -409,6 +388,9 @@ core::Result<Runtime::Impl::FixedTicksResult> Runtime::Impl::RunFixedTicks(
         LastTickSec = *TickDeltaSec;
         ++TicksRun;
         RecordTickDuration(TickTimer.ElapsedMs(), Clock.Timed);
+        if (HoldsSceneTicks()) {
+            break;
+        }
     }
     Stats.LastFrameTicks = TicksRun;
     Stats.MaxFrameTicks = std::max(Stats.MaxFrameTicks, TicksRun);
@@ -471,7 +453,7 @@ core::Result<f64> Runtime::Impl::RunFixedTick(
         .DeltaSec = std::max(0.0, Config.GetFixedTimestepSec() * Speed),
         .Speed = Speed,
     };
-    SceneAwaitsTick = false;
+    BeginSceneTick();
     Context.SimTick = Stats.SimTicksExecuted;
     Context.Input.Tick = Context.SimTick;
     Context.Input.DeltaSec = static_cast<f32>(Config.GetFixedTimestepSec());
@@ -578,6 +560,7 @@ void Runtime::Impl::PublishTickResources(
     gameplay::PlayerInputs&& TickInputs
 ) {
     ActiveWorld.ClearMessages();
+    WriteSceneReadyIfDue(Time.DeltaSec);
     for (u32 Slot = 0; Slot < gameplay::MaxPlayerSlots; ++Slot) {
         if (std::optional<platform::ResolvedInputActions> Submitted =
                 std::exchange(SubmittedPlayerInputs[Slot], std::nullopt)) {
@@ -600,7 +583,8 @@ void Runtime::Impl::PublishTickResources(
             .Speed = Speed,
             .RealTime =
                 std::abs(Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 && !Time.ReplayCatchingUp,
-            .Deterministic = Clock.Deterministic,
+            // The first tick poses what it spawns, so it waits for the animations of those.
+            .Deterministic = Clock.Deterministic || IsSceneLoading(),
             .PausedByGame = Time.PausedByGame,
             .PreviewsSequence = PreviewPlays,
         }
@@ -712,11 +696,10 @@ void Runtime::Impl::RecordFrameImage() {
 }
 
 core::Result<void> Runtime::Impl::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
-    if (SceneAwaitsTick) {
-        RunFrameHooks(FrameHookPoint::BeforeRender, Context);
-        RecordFrameImage();
-        return {};
+    if (HoldsScenePicture()) {
+        return RunLoadingFrame(Context);
     }
+    CloseLoadingScreen();
     Stages.Restart();
     {
         PLANA_PROFILE_SCOPE("Stage::FrameUpdate");
@@ -739,7 +722,7 @@ core::Result<void> Runtime::Impl::RunFrameStages(const FrameContext& Context, St
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
-        const bool ReleaseUnusedAssets = std::exchange(ReleaseAssetsAfterNextFrame, false);
+        const bool ReleaseUnusedAssets = SceneLoading.Stage == SceneLoadStage::AwaitsFirstPicture;
         if (Owner.IsGraphicsActive()) {
             render::GpuAssetCache& Cache = RendererLayer->GetGpuAssetCache();
             if (ReleaseUnusedAssets) {
@@ -767,6 +750,7 @@ core::Result<void> Runtime::Impl::RunFrameStages(const FrameContext& Context, St
         if (ReleaseUnusedAssets) {
             Assets.CollectUnreferenced();
         }
+        NoteScenePictureShown();
     }
     Stages.Lap(world::SystemStage::Render);
     return {};

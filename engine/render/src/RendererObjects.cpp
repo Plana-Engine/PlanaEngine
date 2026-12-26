@@ -305,6 +305,50 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     return Slice;
 }
 
+void Renderer::ImplState::ResolveSceneAssets(const RenderScene& Scene) {
+    const auto LoadTexture = [this](const std::string& Path) {
+        AssetCache.ResolveTexture(*Assets, Path, false);
+    };
+    const auto MakePipelines = [this](const GpuSubmeshDrawSlice& Slice) {
+        ResolveCustomSurfacePipelines(AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex));
+    };
+    const core::WorldPosition64& Origin = Scene.Camera.WorldOrigin;
+    for (const RenderObject& Object : Scene.Objects) {
+        const MeshWinding Winding = MakeObjectFrame(Object, Origin, Origin).Winding;
+        if (Object.CookedMeshPath.IsEmpty()) {
+            MakePipelines(ResolveProceduralSlice(
+                Object.MeshKind,
+                Object.UseBindlessChecker,
+                Object.MaterialOverridePath.GetText(),
+                Winding,
+                false
+            ));
+            continue;
+        }
+        std::ranges::for_each(
+            AssetCache.ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Winding, false),
+            MakePipelines
+        );
+    }
+    for (const RenderParticleEmitter& Emitter : Scene.ParticleEmitters) {
+        if (!Emitter.MeshPath.empty()) {
+            ResolveParticleMeshSlices(Emitter);
+        }
+        LoadTexture(Emitter.TexturePath);
+        LoadTexture(Emitter.DissolveTexturePath);
+        LoadTexture(Emitter.DistortionTexturePath);
+        LoadTexture(Emitter.AlphaMaskPath);
+    }
+    for (const RenderLocalLight& Light : Scene.LocalLights) {
+        LoadTexture(Light.CookieTexturePath);
+        LoadTexture(Light.IesProfilePath);
+    }
+    for (const RenderDecal& Decal : Scene.Decals) {
+        LoadTexture(Decal.BaseColorTexturePath);
+    }
+    LoadTexture(Scene.Environment.SkyTexturePath);
+}
+
 ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     FrameState& F,
     const RenderObject& Object,
