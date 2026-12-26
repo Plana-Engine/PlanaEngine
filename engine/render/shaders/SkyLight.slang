@@ -73,7 +73,7 @@ float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
 
 // A closed sky glows where it meets the land, as light comes in below the edge of the clouds. Below the horizon the
 // picture of the sky stays, in the light that is left.
-float3 DimByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
+float3 DarkenByClouds(GpuSceneGlobals Globals, float3 Clear, float3 Direction) {
     const float Cover = Globals.CloudSunlightAndCover.w;
     if (Cover <= 0.0) {
         return Clear;
@@ -110,7 +110,7 @@ float3 SampleSkyIrradiance(GpuSceneGlobals Globals, float3 N) {
 float3 SampleSkyReflection(GpuSceneGlobals Globals, float3 Direction, float Lod) {
     const float Relief = lerp(CloudRelief(Globals, Direction), 1.0, saturate(0.5 * Lod));
     return Relief *
-           DimByClouds(Globals,
+           DarkenByClouds(Globals,
                        BindlessCubemaps[NonUniformResourceIndex(Globals.PrefilteredCubeBindless)]
                                .SampleLevel(Direction, Lod)
                                .rgb *
@@ -131,7 +131,7 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
         Clear = min(Sky, LargestSkyRadiance(Globals.SkyTableBindless, 16.0)) * IblIntensity;
     }
-    return DimByClouds(Globals, Clear, Direction);
+    return DarkenByClouds(Globals, Clear, Direction);
 }
 
 // What a drop of fog receives from all around, over pi.
