@@ -26,8 +26,9 @@ namespace plana::cooker {
 namespace {
 
 u8 LinearToUnormByte(f32 Value) noexcept {
-    const f32 Clamped = std::clamp(Value, 0.0f, 1.0f);
-    return static_cast<u8>(std::lround(Clamped * 255.0f));
+    const f32 Scaled = std::clamp(Value, 0.0f, 1.0f) * 255.0f;
+    const auto Whole = static_cast<u8>(Scaled);
+    return static_cast<u8>(Whole + (Scaled - static_cast<f32>(Whole) >= 0.5f ? 1u : 0u));
 }
 
 u16 Float32ToFloat16(f32 Value) noexcept {
@@ -60,31 +61,6 @@ u32 ComputeMipChainCount(u32 Width, u32 Height) noexcept {
         ++Count;
     }
     return Count;
-}
-
-core::Vec4 SampleNearestRgba8(
-    const DecodedImageRgba& Image,
-    u32 TargetX,
-    u32 TargetY,
-    u32 DestinationW,
-    u32 DestinationH
-) noexcept {
-    if (Image.Width == 0 || Image.Height == 0 || Image.PixelsRgba8.empty()) {
-        return core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-    }
-    const u32 SourceX = static_cast<u32>(
-        std::min<u64>(Image.Width - 1u, (static_cast<u64>(TargetX) * Image.Width) / std::max(1u, DestinationW))
-    );
-    const u32 SourceY = static_cast<u32>(
-        std::min<u64>(Image.Height - 1u, (static_cast<u64>(TargetY) * Image.Height) / std::max(1u, DestinationH))
-    );
-    const usize Offset = (static_cast<usize>(SourceY) * Image.Width + SourceX) * 4u;
-    return core::Vec4{
-        static_cast<f32>(Image.PixelsRgba8[Offset + 0]) / 255.0f,
-        static_cast<f32>(Image.PixelsRgba8[Offset + 1]) / 255.0f,
-        static_cast<f32>(Image.PixelsRgba8[Offset + 2]) / 255.0f,
-        static_cast<f32>(Image.PixelsRgba8[Offset + 3]) / 255.0f,
-    };
 }
 
 // The texels of the larger image under one texel of the smaller one, along one axis; the ends may be cut texels.
@@ -126,7 +102,22 @@ struct ImageSize {
 // count from the first component, four components a texel.
 template <typename ReadTexelType, typename WriteTexelType>
 void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTexel, WriteTexelType&& WriteTexel) {
+    const bool Halves = Source.Width == Next.Width * 2u && Source.Height == Next.Height * 2u;
+    const auto AverageHalvedRow = [&](u32 Y) {
+        for (u32 X = 0; X < Next.Width; ++X) {
+            const usize Upper = (static_cast<usize>(Y) * 2u * Source.Width + static_cast<usize>(X) * 2u) * 4u;
+            const usize Lower = Upper + static_cast<usize>(Source.Width) * 4u;
+            WriteTexel(
+                (static_cast<usize>(Y) * Next.Width + X) * 4u,
+                (ReadTexel(Upper) + ReadTexel(Upper + 4u) + ReadTexel(Lower) + ReadTexel(Lower + 4u)) / 4.0f
+            );
+        }
+    };
     const auto AverageRow = [&](u32 Y) {
+        if (Halves) {
+            AverageHalvedRow(Y);
+            return;
+        }
         const TexelSpan Rows = SpanUnderTexel(Y, Source.Height, Next.Height);
         for (u32 X = 0; X < Next.Width; ++X) {
             const TexelSpan Columns = SpanUnderTexel(X, Source.Width, Next.Width);
@@ -330,24 +321,29 @@ DecodedImageRgba CombineOrmImages(
     Out.IsHdrFloat = false;
     Out.PixelsRgba8.resize(static_cast<usize>(Width) * static_cast<usize>(Height) * 4u, 255u);
 
-    for (u32 PositionY = 0; PositionY < Height; ++PositionY) {
-        for (u32 PositionX = 0; PositionX < Width; ++PositionX) {
-            const f32 Occlusion = (OcclusionImage != nullptr && !OcclusionImage->PixelsRgba8.empty())
-                ? SampleNearestRgba8(*OcclusionImage, PositionX, PositionY, Width, Height).x
-                : 1.0f;
-            const core::Vec4 MrSample =
-                (MetallicRoughnessImage != nullptr && !MetallicRoughnessImage->PixelsRgba8.empty())
-                ? SampleNearestRgba8(*MetallicRoughnessImage, PositionX, PositionY, Width, Height)
-                : core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-
-            const usize Off = (static_cast<usize>(PositionY) * Width + PositionX) * 4u;
-            Out.PixelsRgba8[Off + 0] = LinearToUnormByte(Occlusion);
-            Out.PixelsRgba8[Off + 1] = LinearToUnormByte(MrSample.y);  // G = Roughness
-            Out.PixelsRgba8[Off + 2] = LinearToUnormByte(MrSample.z);  // B = Metallic
-            Out.PixelsRgba8[Off + 3] = 255u;
+    const auto CopyChannel = [&Out](const DecodedImageRgba* Image, usize Channel) {
+        if (Image == nullptr || Image->PixelsRgba8.empty()) {
+            return;
         }
-    }
-
+        std::vector<usize> SourceColumns(Out.Width);
+        for (u32 X = 0; X < Out.Width; ++X) {
+            SourceColumns[X] = static_cast<usize>(static_cast<u64>(X) * Image->Width / Out.Width) * 4u + Channel;
+        }
+        for (u32 Y = 0; Y < Out.Height; ++Y) {
+            const auto SourceY = static_cast<usize>(static_cast<u64>(Y) * Image->Height / Out.Height);
+            const u8* const SourceRow = Image->PixelsRgba8.data() + SourceY * Image->Width * 4u;
+            u8* const Row = Out.PixelsRgba8.data() + static_cast<usize>(Y) * Out.Width * 4u;
+            for (u32 X = 0; X < Out.Width; ++X) {
+                Row[static_cast<usize>(X) * 4u + Channel] = SourceRow[SourceColumns[X]];
+            }
+        }
+    };
+    constexpr usize OcclusionChannel = 0;
+    constexpr usize RoughnessChannel = 1;
+    constexpr usize MetallicChannel = 2;
+    CopyChannel(OcclusionImage, OcclusionChannel);
+    CopyChannel(MetallicRoughnessImage, RoughnessChannel);
+    CopyChannel(MetallicRoughnessImage, MetallicChannel);
     return Out;
 }
 
