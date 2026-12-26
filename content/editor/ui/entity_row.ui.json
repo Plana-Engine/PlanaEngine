@@ -364,7 +364,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "item.name",
+              "from": "item.text",
               "to": "Text.args.text"
             }
           ]
