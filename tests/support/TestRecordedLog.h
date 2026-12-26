@@ -11,24 +11,24 @@
 
 namespace plana::test {
 
-// The warnings of one log category while it lives; job threads log too, hence the lock.
-class RecordedWarnings final {
+// The lines of one log category and level while it lives; job threads log too, hence the lock.
+class RecordedLog final {
 public:
-    explicit RecordedWarnings(core::LogCategory Category) {
-        SinkId = core::Logger::AddSink([this, Category](const core::LogRecord& Record) {
-            if (Record.Category == Category && Record.Level == core::LogLevel::Warn) {
+    explicit RecordedLog(core::LogCategory Category, core::LogLevel Level = core::LogLevel::Warn) {
+        SinkId = core::Logger::AddSink([this, Category, Level](const core::LogRecord& Record) {
+            if (Record.Category == Category && Record.Level == Level) {
                 const std::scoped_lock Lock(Mutex);
                 Lines.emplace_back(Record.Message);
             }
         });
     }
-    ~RecordedWarnings() {
+    ~RecordedLog() {
         core::Logger::RemoveSink(SinkId);
     }
-    RecordedWarnings(const RecordedWarnings&) = delete;
-    RecordedWarnings& operator=(const RecordedWarnings&) = delete;
-    RecordedWarnings(RecordedWarnings&&) = delete;
-    RecordedWarnings& operator=(RecordedWarnings&&) = delete;
+    RecordedLog(const RecordedLog&) = delete;
+    RecordedLog& operator=(const RecordedLog&) = delete;
+    RecordedLog(RecordedLog&&) = delete;
+    RecordedLog& operator=(RecordedLog&&) = delete;
 
     [[nodiscard]] i64 Count(std::string_view Name, std::string_view Reason) {
         const std::scoped_lock Lock(Mutex);

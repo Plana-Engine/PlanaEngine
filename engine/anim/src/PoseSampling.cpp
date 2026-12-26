@@ -326,7 +326,7 @@ core::Vec3 ModelDeltaToJointLocalDelta(
     return (glm::inverse(ParentRotation) * ModelDelta) * SafeInverseScale(ParentScale);
 }
 
-core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept {
+core::Vec3 BindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept {
     if (Skeleton.Joints.empty() || TargetIndex >= Skeleton.Joints.size()) {
         return core::Vec3{0.0f, 0.0f, 0.0f};
     }
@@ -338,6 +338,16 @@ core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton
         ParentIndex = Parent.ParentIndex;
     }
     return Position;
+}
+
+std::optional<f32> MeasureLegLength(const asset::SkeletonAssetData& Skeleton, i32 Thigh, i32 Calf, i32 Foot) noexcept {
+    const usize Count = Skeleton.Joints.size();
+    if (!IsValidJointIndex(Thigh, Count) || !IsValidJointIndex(Calf, Count) || !IsValidJointIndex(Foot, Count)) {
+        return std::nullopt;
+    }
+    const core::Vec3 Knee = BindModelPosition(Skeleton, static_cast<usize>(Calf));
+    return glm::distance(BindModelPosition(Skeleton, static_cast<usize>(Thigh)), Knee) +
+        glm::distance(Knee, BindModelPosition(Skeleton, static_cast<usize>(Foot)));
 }
 
 f32 ExtractHipsYawFromPose(

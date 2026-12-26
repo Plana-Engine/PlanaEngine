@@ -14,12 +14,6 @@
       "ground_turn_friction_per_sec": 3.0,
       "turn_speed_deg_per_sec": 270.0,
       "walk_speed_mps": 1.25
-    },
-    "LocomotionLean": {
-      "enabled": false
-    },
-    "StrideWarping": {
-      "enabled": false
     }
   },
   "title": "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns"

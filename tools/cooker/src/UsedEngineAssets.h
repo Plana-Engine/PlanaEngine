@@ -25,9 +25,16 @@ struct GameFolders {
     const std::filesystem::path& EngineSource
 );
 
-// The cooked files ("cooked/<hash>.passet", as in the asset manifest) of the engine assets a game can load: those that
-// its content and C++ name, those that the named files and assets name in turn, and core::EngineCodeAssets. Fails like
-// CheckEngineNames.
-[[nodiscard]] core::Result<std::set<std::string>> FindUsedEngineAssets(const GameFolders& Folders);
+struct UsedEngineAssets {
+    // The cooked files ("cooked/<hash>.passet", as in the asset manifest) of the engine assets a game can load: those
+    // that its content and C++ name, those that the named files and assets name in turn, and core::EngineCodeAssets.
+    std::set<std::string> CookedPaths;
+    // The engine files ("engine://prefabs/...") that the game does not name and that need an asset not listed above:
+    // they could not load in its package.
+    std::set<std::string> FilesWithoutAssets;
+};
+
+// Fails like CheckEngineNames.
+[[nodiscard]] core::Result<UsedEngineAssets> FindUsedEngineAssets(const GameFolders& Folders);
 
 }  // namespace plana::cooker

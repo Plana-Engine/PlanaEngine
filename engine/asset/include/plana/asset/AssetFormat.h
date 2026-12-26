@@ -288,6 +288,7 @@ enum class MaterialTextureSlot : u8 {
     Orm,
     Emissive,
     Custom,
+    CustomMask,
     Ramp,
     FaceSdf,
     MatCap,

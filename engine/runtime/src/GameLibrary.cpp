@@ -1,7 +1,10 @@
 #include "plana/runtime/GameLibrary.h"
 
+#include <charconv>
+#include <chrono>
 #include <format>
 #include <optional>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -34,10 +37,14 @@ struct GameLibrary::LoadedCopy {
 
 namespace {
 
-void RemoveLeftoverCopies(const std::filesystem::path& CopiesFolder, const std::filesystem::path& FileName) {
+// Each copy's folder is named "<process>_<number>". A process that crashed leaves its copies behind.
+void RemoveLeftoverCopies(const std::filesystem::path& CopiesFolder) {
     std::error_code Ignored;
     for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(CopiesFolder, Ignored)) {
-        if (std::filesystem::remove(Entry.path() / FileName, Ignored)) {
+        const std::string Name = platform::PathToUtf8(Entry.path().filename());
+        u32 Process = 0;
+        const bool NamesProcess = std::from_chars(Name.data(), Name.data() + Name.size(), Process).ec == std::errc{};
+        if (NamesProcess && platform::WaitForProcessExit(Process, std::chrono::milliseconds(0))) {
             std::filesystem::remove_all(Entry.path(), Ignored);
         }
     }
@@ -90,7 +97,7 @@ core::Result<std::unique_ptr<GameLibrary::LoadedCopy>> GameLibrary::LoadCopy(con
 core::Result<GameLibrary> GameLibrary::Load(std::string_view FileName) {
     std::filesystem::path BuiltFile =
         platform::Utf8ToPath(platform::GetCurrentExecutablePath()).parent_path() / platform::Utf8ToPath(FileName);
-    RemoveLeftoverCopies(BuiltFile.parent_path() / "game_libraries", BuiltFile.filename());
+    RemoveLeftoverCopies(BuiltFile.parent_path() / "game_libraries");
     core::Result<std::unique_ptr<LoadedCopy>> Loaded = LoadCopy(BuiltFile);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error());

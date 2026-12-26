@@ -504,18 +504,16 @@ core::Result<CookedTexture> CookTextureFromBytes(
 namespace {
 
 [[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(const std::filesystem::path& ImagePath) {
-    const std::filesystem::path SidecarPath = SidecarPathOf(ImagePath);
-    std::error_code Ec;
-    if (!std::filesystem::exists(SidecarPath, Ec)) {
-        return TextureSemantic::BaseColorSrgb;
-    }
-    const core::Result<std::string> Text = platform::ReadFileText(SidecarPath);
+    const core::Result<std::optional<std::string>> Text = ReadSidecarOf(ImagePath);
     if (!Text) {
         return core::Fail(Text.error());
     }
-    const core::Result<ImageCookSidecar> Sidecar = ParseImageCookSidecar(*Text);
+    if (!*Text) {
+        return TextureSemantic::BaseColorSrgb;
+    }
+    const core::Result<ImageCookSidecar> Sidecar = ParseImageCookSidecar(**Text);
     if (!Sidecar) {
-        return core::Fail(Sidecar.error().WithContext(PathToUtf8(SidecarPath)));
+        return core::Fail(Sidecar.error().WithContext(PathToUtf8(SidecarPathOf(ImagePath))));
     }
     return Sidecar->UnrelatedChannels ? TextureSemantic::UnrelatedChannels : TextureSemantic::BaseColorSrgb;
 }
