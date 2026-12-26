@@ -125,7 +125,11 @@ else {
   try {
     const wasm = await get('./trial.wasm', '프로그램');
     await init({ module_or_path: wasm });
-    bytes = await get('./scene_web.bin', '장면');
+    // Some hosts refuse to serve .bin, so the same scene also lies there as base64 text.
+    bytes = await get('./scene_web.bin', '장면').catch(async () => {
+      const text = new TextDecoder().decode(await get('./scene_web.txt', '장면'));
+      return Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    });
     requestAnimationFrame(tick);
     await start(false);
   } catch (e) { say('불러오지 못했습니다.\n' + (e.message ?? e)); }

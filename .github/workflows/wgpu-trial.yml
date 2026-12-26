@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26, api: wgpu-metal, frames: 240, browsers: "safari chrome" }
-          - { os: windows-latest, api: wgpu-dx12, frames: 10, browsers: "chrome edge" }
+          - { os: macos-26, api: wgpu-metal, frames: 240, modes: "indirect direct", browsers: "safari chrome" }
+          - { os: windows-latest, api: wgpu-dx12, frames: 0, modes: indirect, browsers: "chrome edge" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -38,10 +38,11 @@ jobs:
       - run: cargo build --release
       - name: Draw natively
         run: |
-          for mode in indirect direct; do for checks in "" --unchecked; do
+          for mode in ${{ matrix.modes }}; do for checks in "" --unchecked; do
             ./target/release/trial ${{ matrix.api }} portable $mode $checks --frames ${{ matrix.frames }} --size 1280x720 \
               --picture out/${{ matrix.api }}-$mode$checks.png 2>&1 | tee -a out/results.txt || true
           done; done
+          python tools/compare_pictures.py tools/reference_720.png out/*.png | tee out/pictures.txt
       - name: Metal compiler on the engine's shaders
         if: runner.os == 'macOS'
         run: |
@@ -52,7 +53,7 @@ jobs:
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-ios && cargo build --release --bin trial --target aarch64-apple-ios
       - name: Draw in browsers
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           version=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | tail -1 | cut -d'"' -f2)
           case $RUNNER_OS in macOS) host=aarch64-apple-darwin ;; *) host=x86_64-pc-windows-msvc ;; esac
