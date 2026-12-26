@@ -214,7 +214,7 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
     const std::string Out = (Temporary.Path / "cooked").string();
     CheckFails(
         cooker::CookImageFile((Temporary.Path / "missing.png").string(), Out, "", true, false),
-        core::ErrorCode::IoFailed,
+        core::ErrorCode::NotFound,
         "cannot open image"
     );
     WriteFile(Temporary.Path / "bad.png", "not a png");
@@ -240,7 +240,7 @@ TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") 
     const std::string Out = (Temporary.Path / "cooked").string();
     CheckFails(
         cooker::CookAudioFile((Temporary.Path / "missing.wav").string(), Out),
-        core::ErrorCode::IoFailed,
+        core::ErrorCode::NotFound,
         "cannot open audio source"
     );
     CheckFails(
@@ -717,9 +717,9 @@ TEST_CASE("glTF and VMD cooking name a missing or unreadable input", "[cooker]")
 
     const std::string Vmd = (Temporary.Path / "dance.vmd").string();
     const std::string Model = (Temporary.Path / "model.gltf").string();
-    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::IoFailed, "cannot open motion");
+    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::NotFound, "cannot open motion");
     WriteFile(Temporary.Path / "dance.vmd", "Vocaloid Motion Data 0002");
-    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::IoFailed, "cannot open model");
+    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::NotFound, "cannot open model");
     CheckFails(
         cooker::CookVmdFile(Vmd, Model, Out, {.ModelPrefix = "models/m"}),
         core::ErrorCode::InvalidData,
