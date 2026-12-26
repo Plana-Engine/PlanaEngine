@@ -5,7 +5,15 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-25 22:00 KST (newest)
+## State of 2026-12-26 11:20 KST (newest)
+
+- `claude/physical-sky` 78dc58e8a: sky without clouds, main merged. Linux suite 1995/1995 on 233bb8539. The Windows suite runs
+  on 78dc58e8a; when it passes: push, pull request with squash auto-merge (the owner asked for it on 2026-12-26).
+- `claude/depth-first`: depth pass first, normals and roughness after it with an EQUAL test. Draft, neither built nor measured.
+- `claude/sky-atmosphere`: the same sky with clouds, kept for the cloud step.
+- Order: sky, geometry cost, then clouds and the look of the weather (pictures to the owner first).
+
+## State of 2026-12-25 22:00 KST
 
 - #1164 holds main 7b83b3d8 (head e79bc449a), auto-merge on.
 - `claude/graphics-quality` is the one combined pull request on that head: 63 commits, goldens recorded, all tests and
