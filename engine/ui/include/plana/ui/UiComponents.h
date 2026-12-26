@@ -376,6 +376,8 @@ struct InteractionRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     UiInteraction Value = UiInteraction::None;
+    // How long the pointer has rested on it, also on a disabled one; 0 while it is held.
+    f32 PointedSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -428,6 +430,9 @@ struct PopupComponent {
 };
 
 struct MenuComponent {
+    // Opens at the pointer on a right click on a list row beside or below it, instead of by a click on itself.
+    bool AtPointer = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -441,6 +446,8 @@ struct MenuRuntimeComponent {
 };
 
 struct TooltipComponent {
+    f32 DelaySec = 0.4f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

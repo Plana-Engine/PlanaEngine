@@ -691,6 +691,7 @@ const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
             .Field("Value", &InteractionRuntimeComponent::Value)
+            .Field("PointedSec", &InteractionRuntimeComponent::PointedSec)
             .Build();
     return Description;
 }
@@ -789,6 +790,8 @@ const core::TypeDescriptor& MenuComponent::DescribeType() {
         core::TypeBuilder<MenuComponent>("A Button that opens a list of Buttons, each with its own action")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Field("AtPointer", &MenuComponent::AtPointer)
+            .Describe("Opens at the pointer on a right click on a list row under its parent Node")
             .Build();
     return Description;
 }
@@ -804,9 +807,12 @@ const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& TooltipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TooltipComponent>(
-            "Shown while the pointer is on its parent Button, moved to stay inside the display"
+            "Shown while the pointer rests on its parent Button, moved to stay inside the display"
         )
             .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Field("DelaySec", &TooltipComponent::DelaySec)
+            .Describe("How long the pointer rests there first")
+            .AtLeast(0.0)
             .Build();
     return Description;
 }

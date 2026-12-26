@@ -94,6 +94,8 @@ ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::opt
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft) && !Input.FocusLost,
         .PointerExtends = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift),
+        .MenuPressed = Input.WasKeyPressed(KeyCode::MouseRight),
+        .FocusLost = Input.FocusLost,
         .WheelSteps = PointerPixels.has_value() ? Input.ScrollDelta : 0.0f,
     };
 }

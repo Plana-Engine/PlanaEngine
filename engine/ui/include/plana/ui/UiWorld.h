@@ -145,6 +145,10 @@ struct UiInput {
     bool PointerDown = false;
     bool PointerReleased = false;
     bool PointerExtends = false;
+    // The right button: opens the menu of the list row under the pointer.
+    bool MenuPressed = false;
+    // The window went behind another one: open menus close.
+    bool FocusLost = false;
     f32 WheelSteps = 0.0f;
     bool UpPressed = false;
     bool DownPressed = false;
@@ -189,6 +193,8 @@ struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
 
     bool PointerUsed = false;
+    // The payload of the DragSource being dragged; nothing while none is.
+    std::optional<std::string> Dragged;
     // A click here would go to the UI.
     bool PointerOverUi = false;
     bool WheelUsed = false;
