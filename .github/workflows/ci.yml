@@ -23,10 +23,10 @@ on:
 permissions:
   contents: read
 
-# GitHub sometimes stops sending in the middle of a fetch, which held one job of a merge queue run for 13 minutes. Below
-# 100 kB/s for a minute git gives up, and actions/checkout tries again, three times in all.
+# GitHub sometimes stops sending in the middle of a fetch, or sends 400 kB/s instead of 20 MB/s, which held one job for
+# 19 minutes. Below 1 MB/s for a minute git gives up, and actions/checkout tries again, three times in all.
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: '100000'
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
   GIT_HTTP_LOW_SPEED_TIME: '60'
 
 # One run per PR (or per ref for push). A new push to a PR cancels its older run. A main push run that is already
