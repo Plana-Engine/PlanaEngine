@@ -137,7 +137,7 @@ public:
 
     [[nodiscard]] TextInputFrame TakeTextInput();
     void InjectTextInput(std::string_view Typed);
-    void InjectTextEditKey(KeyCode Key);
+    void InjectTextEditKey(KeyCode Key, bool Shift = false);
     void SetTextInput(const TextInputRequest& Request) noexcept;
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
     void InjectOpenedFile(std::string_view Path);

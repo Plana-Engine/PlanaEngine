@@ -212,6 +212,32 @@ TEST_CASE("A new AI chat asks first, forgets the old conversation and keeps the 
     CHECK(Editor.CountInLog("session/load") == 0u);
 }
 
+TEST_CASE("The AI chat takes several lines and brings sent messages back with Up", "[editor][ai_chat]") {
+    ChatEditor Editor;
+    Editor.Open();
+    platform::Platform& Window = Editor.Yard.GetEngine().GetPlatform();
+    const f32 OneLine = Editor.Rect("chat_input").SizePixels.y;
+    Editor.Click("chat_input");
+    Editor.Type("first");
+    Window.InjectTextEditKey(KeyCode::Enter, true);
+    Editor.Type("second");
+    CHECK(Editor.Rect("chat_input").SizePixels.y > OneLine + 8.0f);
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.Reached("first\\nsecond");
+    });
+    Editor.Say("another");
+    Editor.StepUntil([&] {
+        return Editor.CountInLog("another") == 1u;
+    });
+    Window.InjectTextEditKey(KeyCode::Up);
+    Editor.Step(2);
+    Editor.Enter();
+    Editor.StepUntil([&] {
+        return Editor.CountInLog("another") == 2u;
+    });
+}
+
 TEST_CASE("The AI agent is chosen from a list and changes only after a yes", "[editor][ai_chat]") {
     ChatEditor Editor;
     Editor.Open();

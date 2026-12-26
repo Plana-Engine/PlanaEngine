@@ -222,6 +222,8 @@ private:
     void ConnectIfWanted();
     // Sends Typed; false when it did not go out (no agent could start).
     [[nodiscard]] bool SendInput(const AiChatContextInfo& Info, std::string_view Typed);
+    // The person's message sent before or after the one in the input field, as Up and Down in a terminal.
+    void RecallMessage(bool Before, const std::string& Typed);
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorChatResource& State);
     enum class ChatRowKind : u8 { Entry, Choice, Steps, Omitted };
@@ -281,6 +283,9 @@ private:
     std::string PickedModeId;
     bool ContinueSavedChat = false;
     bool FocusInput = false;
+    // The chat entry the input field shows again, and what was typed there before.
+    std::optional<std::size_t> RecalledEntry;
+    std::string TypedBeforeRecall;
     runtime::GameLibrary* Library = nullptr;
     std::optional<agent::RebuildRestartOptions> RestartRequested;
     // The build that runs now and what was asked for it.

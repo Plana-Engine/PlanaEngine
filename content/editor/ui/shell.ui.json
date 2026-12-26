@@ -3774,16 +3774,42 @@
     {
       "name": "status",
       "components": {
+        "Button": {},
+        "ScrollPosition": {},
         "ChildOf": {
           "parent": "status_bar"
         },
         "Node": {
+          "align_items": "Center",
           "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
-          "overflow_x": "Clip"
+          "overflow_x": "Scroll"
+        },
+        "TextInput": {
+          "max_characters": 65536,
+          "read_only": true,
+          "style": "editor_field"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.status",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status_value",
+      "components": {
+        "ChildOf": {
+          "parent": "status"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
           "style": "editor_muted"
         },
         "TextLayout": {
@@ -3791,10 +3817,6 @@
         },
         "UiBind": {
           "bindings": [
-            {
-              "from": "EditorShell.status",
-              "to": "Text.args.text"
-            },
             {
               "from": "EditorShell.status_style",
               "to": "Text.style"

@@ -373,7 +373,7 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
 
 const core::TypeDescriptor& TextInputComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextInputComponent>("A Button a person types one line of text into")
+        core::TypeBuilder<TextInputComponent>("A Button a person types text into")
             .Requires<ButtonComponent, ScrollPositionComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
             .Field("Text", &TextInputComponent::Text)
@@ -388,6 +388,10 @@ const core::TypeDescriptor& TextInputComponent::DescribeType() {
             .Describe("The first click selects all of the text, so typing replaces it, as in a number field")
             .Field("ClearOnSubmit", &TextInputComponent::ClearOnSubmit)
             .Describe("Submitting (Enter) empties it and typing goes on, as in a chat")
+            .Field("MultiLine", &TextInputComponent::MultiLine)
+            .Describe("Shift+Enter starts a new line; its Text child wraps when its TextLayout does")
+            .Field("ReadOnly", &TextInputComponent::ReadOnly)
+            .Describe("Its text can be selected and copied, but not changed")
             .Build();
     return Description;
 }

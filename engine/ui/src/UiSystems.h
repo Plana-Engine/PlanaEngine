@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -346,8 +347,9 @@ struct ScrollBarPlace {
     f32 Scale
 );
 
-[[nodiscard]] f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte);
-[[nodiscard]] u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels);
+// The last stop at or before Byte.
+[[nodiscard]] UiCaretStop FindCaretStop(std::span<const UiCaretStop> Stops, u32 Byte);
+[[nodiscard]] u32 NearestCaretByte(std::span<const UiCaretStop> Stops, f32 XPixels, u32 Line);
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddTextInputSystems(UiScheduler& Systems);

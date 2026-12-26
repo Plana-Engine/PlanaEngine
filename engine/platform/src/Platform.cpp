@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <deque>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -34,6 +35,8 @@ constexpr std::array TextEditKeys = {
     KeyCode::Delete,
     KeyCode::Left,
     KeyCode::Right,
+    KeyCode::Up,
+    KeyCode::Down,
     KeyCode::Home,
     KeyCode::End,
     KeyCode::Enter,
@@ -544,8 +547,8 @@ struct Platform::ImplState {
     void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
         const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
         if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
-            Text.Presses.push_back(
-                TextEditKeyPress{
+            Text.Edits.push_back(
+                TextEdit{
                     .Key = MappedKey,
                     .Shift = (Key.mod & SDL_KMOD_SHIFT) != 0,
                     .Control = (Key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0,
@@ -905,7 +908,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
                 case SDL_EVENT_TEXT_INPUT:
                     if (Impl->TextInputOn && Event.text.text != nullptr) {
-                        Impl->Text.Typed.append(Event.text.text);
+                        Impl->Text.Type(Event.text.text);
                     }
                     break;
 
@@ -1321,20 +1324,30 @@ void* Platform::GetNativeWindowHandle() const noexcept {
 }
 
 TextInputFrame Platform::TakeTextInput() {
-    TextInputFrame Taken = std::move(Impl->Text);
-    Impl->Text = TextInputFrame{.Typed = {}, .Composition = Taken.Composition, .Presses = {}};
+    std::vector<TextEdit>& Edits = Impl->Text.Edits;
+    // Enter, Tab and Escape may end the typing or go on in another field: what follows waits for the next frame.
+    const auto Leaves = [](const TextEdit& Edit) {
+        return Edit.Key == KeyCode::Enter || Edit.Key == KeyCode::Tab || Edit.Key == KeyCode::Escape;
+    };
+    const auto Leaving = std::ranges::find_if(Edits, Leaves);
+    const auto End = Leaving == Edits.end() ? Leaving : std::next(Leaving);
+    TextInputFrame Taken{
+        .Composition = End == Edits.end() ? Impl->Text.Composition : std::string(),
+        .Edits = {std::make_move_iterator(Edits.begin()), std::make_move_iterator(End)},
+    };
+    Edits.erase(Edits.begin(), End);
     return Taken;
 }
 
 void Platform::InjectTextInput(std::string_view Typed) {
     if (Impl->TextInputOn) {
-        Impl->Text.Typed.append(Typed);
+        Impl->Text.Type(Typed);
     }
 }
 
-void Platform::InjectTextEditKey(KeyCode Key) {
+void Platform::InjectTextEditKey(KeyCode Key, bool Shift) {
     if (Impl->TextInputOn) {
-        Impl->Text.Presses.push_back(TextEditKeyPress{.Key = Key});
+        Impl->Text.Edits.push_back(TextEdit{.Key = Key, .Shift = Shift});
     }
 }
 

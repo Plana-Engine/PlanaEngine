@@ -253,23 +253,41 @@
     {
       "name": "output_log_detail_text",
       "components": {
+        "Button": {},
+        "ScrollPosition": {},
         "ChildOf": {
           "parent": "output_log_detail"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "overflow_x": "Clip"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+        "TextInput": {
+          "max_characters": 65536,
+          "multi_line": true,
+          "read_only": true,
+          "style": "editor_field"
         },
         "UiBind": {
           "bindings": [
             {
               "from": "EditorOutputLog.detail",
-              "to": "Text.args.text"
+              "to": "TextInput.text"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "output_log_detail_text_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "output_log_detail_text"
+        },
+        "Text": {
+          "style": "editor_body"
         }
       }
     }

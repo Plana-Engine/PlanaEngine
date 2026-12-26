@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -579,6 +580,32 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
     ScrollsToEnd = true;
     ReloadNotice.OnPersonMessage();
     return true;
+}
+
+void AiChatPanel::RecallMessage(bool Before, const std::string& Typed) {
+    const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+    const auto IsMessage = [&Entries](std::size_t Index) {
+        return Entries[Index].Kind == agent::AiChatEntryKind::User;
+    };
+    const std::size_t From = std::min(RecalledEntry.value_or(Entries.size()), Entries.size());
+    if (Before) {
+        const auto Older = std::views::iota(std::size_t{0}, From) | std::views::reverse;
+        const auto Found = std::ranges::find_if(Older, IsMessage);
+        if (Found == Older.end()) {
+            return;
+        }
+        if (!RecalledEntry.has_value()) {
+            TypedBeforeRecall = Typed;
+        }
+        RecalledEntry = *Found;
+    } else if (RecalledEntry.has_value()) {
+        const auto Newer = std::views::iota(std::min(From + 1u, Entries.size()), Entries.size());
+        const auto Found = std::ranges::find_if(Newer, IsMessage);
+        RecalledEntry = Found != Newer.end() ? std::optional(*Found) : std::nullopt;
+    } else {
+        return;
+    }
+    Shell.EditText(InputField, RecalledEntry.has_value() ? Entries[*RecalledEntry].Text : TypedBeforeRecall);
 }
 
 std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
@@ -1227,9 +1254,14 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         }
     } else if (Action.Action == "editor.chat_log"_id) {
         Shell.SelectPage("page_output_log");
-    } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
-        if (!SendInput(Info, Action.Text)) {
-            Shell.EditText(InputField, Action.Text);
+    } else if (Action.Action == "editor.chat_input"_id) {
+        if (Action.Input == ui::TextInputAbove || Action.Input == ui::TextInputBelow) {
+            RecallMessage(Action.Input == ui::TextInputAbove, Action.Text);
+        } else if (Action.Input == ui::TextInputSubmitted) {
+            RecalledEntry.reset();
+            if (!SendInput(Info, Action.Text)) {
+                Shell.EditText(InputField, Action.Text);
+            }
         }
     } else if (Action.Item.has_value() && *Action.Item < ShownRows.size()) {
         const ChatRow Row = ShownRows[*Action.Item];

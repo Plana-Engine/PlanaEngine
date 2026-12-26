@@ -101,6 +101,8 @@ struct UiSafeArea {
 };
 
 enum class UiEditKey : u8 {
+    // Types UiEdit::Text.
+    Type,
     Backspace,
     Delete,
     Left,
@@ -113,19 +115,25 @@ enum class UiEditKey : u8 {
     Paste,
     Undo,
     Redo,
+    // Between the lines of a MultiLine field.
+    Up,
+    Down,
+    NewLine,
     Submit,
     Cancel,
     // Goes on in the next text field, or in the one before with Extend.
     NextField,
 };
 
-struct UiEditPress {
-    UiEditKey Key = UiEditKey::Left;
+struct UiEdit {
+    UiEditKey Key = UiEditKey::Type;
     bool Extend = false;
     // Moves or erases to the end of the word.
     bool ByWord = false;
 
-    bool operator==(const UiEditPress&) const = default;
+    std::string Text;
+
+    bool operator==(const UiEdit&) const = default;
 };
 
 struct UiInput {
@@ -146,9 +154,9 @@ struct UiInput {
     bool CancelPressed = false;
     // A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
     bool GamepadInUse = false;
-    std::string TypedText;
     std::string ComposingText;
-    std::vector<UiEditPress> EditPresses;
+    // In the order they came.
+    std::vector<UiEdit> Edits;
     std::string ClipboardText;
 };
 
@@ -163,6 +171,9 @@ inline constexpr f32 TextInputTyped = 0.0f;
 inline constexpr f32 TextInputSubmitted = 1.0f;
 // The field lost the focus after its text was changed.
 inline constexpr f32 TextInputLeft = 2.0f;
+// Up on the first line of a MultiLine field and Down on its last.
+inline constexpr f32 TextInputAbove = 3.0f;
+inline constexpr f32 TextInputBelow = 4.0f;
 
 struct UiRequestedAction {
     core::StringId Action;

@@ -513,6 +513,10 @@ struct TextInputComponent {
     bool SelectOnClick = false;
     // Submitting empties the field and typing goes on, as in a chat.
     bool ClearOnSubmit = false;
+    // Lines wrap and Shift+Enter starts a new one.
+    bool MultiLine = false;
+    // Its text can be selected and copied only.
+    bool ReadOnly = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -538,7 +542,7 @@ struct TextInputRuntimeComponent {
     f64 CaretMovedSec = 0.0;
     f64 PressedSec = -1.0;
     // The pointer that placed the caret, until it moves: what a click selected stays selected.
-    f32 PressedPixels = -1.0f;
+    core::Vec2 PressedPixels{-1.0f, -1.0f};
     // What the field held before each edit since editing began, and what an undo took back.
     std::vector<TextInputState> UndoStates;
     std::vector<TextInputState> RedoStates;
