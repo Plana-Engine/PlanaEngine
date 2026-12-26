@@ -108,9 +108,11 @@ ArmClearanceRig BuildArmClearanceRig(
         }
         std::vector<JointSphere>& Spheres = Rig.Arms[IsLeftArm ? 0 : 1].Spheres;
         const core::Vec3 MiddleM = (Shape.StartM + Shape.EndM) * 0.5f;
-        const f32 MiddleRadiusM = (Shape.StartRadiusM + Shape.EndRadiusM) * 0.5f;
+        const bool IsHand = Shape.Bone == HumanoidBoneId::LeftHand || Shape.Bone == HumanoidBoneId::RightHand;
+        // A sleeve gives way to the clothes it rests on, so only the middle of a forearm stays outside the body.
+        const f32 MiddleRadiusM = IsHand ? (Shape.StartRadiusM + Shape.EndRadiusM) * 0.5f : 0.0f;
         Spheres.push_back({.Joint = Joint, .CenterM = MiddleM, .RadiusM = MiddleRadiusM});
-        if (Shape.Bone == HumanoidBoneId::LeftHand || Shape.Bone == HumanoidBoneId::RightHand) {
+        if (IsHand) {
             Spheres.push_back({.Joint = Joint, .CenterM = Shape.StartM, .RadiusM = Shape.StartRadiusM});
             Spheres.push_back({.Joint = Joint, .CenterM = Shape.EndM, .RadiusM = Shape.EndRadiusM});
         }
