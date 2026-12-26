@@ -348,6 +348,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float OnCrown = 0.0;
     float CrownEdge = 0.0;
     float Split = 0.0;
+    float LengthBand = 0.0;
 
     if (HasFaceFrame) {
         HeadUp = normalize(cross(FaceRight, FaceForward));
@@ -372,6 +373,15 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         OnCrown = smoothstep(0.0, 0.12, dot(SphereNormal, HeadUp)) *
                   smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0));
         ToothLength = 0.015 + 0.19 * Tooth * lerp(0.15, 1.0, StrandNoise(Around * 13.0 + 128.0));
+
+        // Long hair hangs past the crown's ring, so it has a band of its own that slides with the light and the view.
+        const float Radius = max(Instance.FaceCenterAndRadius.w, 1e-3);
+        const float Along = length(HeadOffset) / Radius - 1.7 + dot(H, HeadUp) * 0.5;
+        const float BesideFace = 1.0 - smoothstep(0.1, 0.5, dot(HeadOffset, FaceForward) / Radius);
+        const float BandStart = CrownEdge * 2.0;
+        const float BandEnd = 0.06 + ToothLength * 2.8;
+        LengthBand = BesideFace * smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0)) *
+                     smoothstep(BandStart, BandStart + 0.06, Along) * (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
@@ -387,8 +397,9 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     // Nearly even toward the crown and toothed toward the tips, where TdotH1 grows.
     const float ToothedBand =
         OnCrown * smoothstep(CrownEdge, CrownEdge + 0.02, TdotH1) * (1.0 - smoothstep(ToothLength - 0.015, ToothLength + 0.015, TdotH1));
-    AngelRing = lerp(AngelRing, ToothedBand, Split);
-    float PolarityGate = lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL);
+    AngelRing = lerp(AngelRing, max(ToothedBand, LengthBand), Split);
+    // The back hangs away from the light and shines with the sky.
+    const float PolarityGate = max(lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL), 0.5 * LengthBand);
     return (ToonHighlightTint(S.BaseColor) * (AngelRing * Globals.ToonHairSpecularParams.x) +
             S.BaseColor * (Lobe2 * Globals.ToonHairSpecularParams2.x)) *
            (PolarityGate * Control.SpecularAndRimMask);
