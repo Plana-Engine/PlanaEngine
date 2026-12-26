@@ -21,7 +21,6 @@ import argparse
 import os
 
 import numpy as np
-
 from png_writer import write_png
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
