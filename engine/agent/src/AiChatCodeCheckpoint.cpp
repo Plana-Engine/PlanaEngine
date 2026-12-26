@@ -6,11 +6,8 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
-#include <optional>
 #include <set>
-#include <sstream>
-#include <thread>
+#include <stop_token>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -34,49 +31,29 @@ constexpr std::chrono::seconds GitTimeout{30};
         return core::Fail(core::ErrorCode::NotFound, "git is not on PATH");
     }
     Arguments.insert(Arguments.begin(), {"-c", "core.quotepath=off"});
-    platform::ChildProcess Process;
-    if (core::Result<void> Started = Process.Start(
-            platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
-            RepositoryRoot
-        );
-        !Started) {
-        return core::Fail(std::move(Started).error());
-    }
-    std::vector<std::string> OutLines;
-    std::vector<std::string> ErrorLines;
+    std::stop_source Overdue;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
-    std::optional<i32> ExitCode;
-    while (true) {
-        for (std::string& Line : Process.TakeOutputLines()) {
-            OutLines.push_back(std::move(Line));
+    core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
+        platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+        RepositoryRoot,
+        Overdue.get_token(),
+        [&] {
+            if (std::chrono::steady_clock::now() > Deadline) {
+                Overdue.request_stop();
+            }
         }
-        for (std::string& Line : Process.TakeErrorLines()) {
-            ErrorLines.push_back(std::move(Line));
-        }
-        ExitCode = Process.GetExitCode();
-        if (ExitCode.has_value()) {
-            break;
-        }
-        if (std::chrono::steady_clock::now() > Deadline) {
-            Process.Terminate();
-            return core::Fail(core::ErrorCode::Cancelled, "git did not finish in time");
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    );
+    if (!Finished) {
+        return core::Fail(std::move(Finished).error().WithContext(std::format("git {}", Arguments[2])));
     }
-    for (std::string& Line : Process.TakeOutputLines()) {
-        OutLines.push_back(std::move(Line));
-    }
-    if (*ExitCode != 0) {
+    if (Finished->ExitCode != 0) {
         std::string Message = std::format("git {} failed", Arguments[2]);
-        for (const std::string& Line : Process.TakeErrorLines()) {
-            ErrorLines.push_back(Line);
-        }
-        if (!ErrorLines.empty()) {
-            Message += ": " + ErrorLines.front();
+        if (!Finished->ErrorLines.empty()) {
+            Message += ": " + Finished->ErrorLines.front();
         }
         return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
     }
-    return OutLines;
+    return std::move(Finished->OutputLines);
 }
 
 [[nodiscard]] std::string UnquoteGitPath(std::string_view Text) {
@@ -445,13 +422,9 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
 
 std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory) {
     std::vector<AiChatCodeCheckpoint> Checkpoints;
-    std::ifstream Stream(platform::Utf8ToPath(Directory) / "checkpoints.json");
-    if (!Stream.is_open()) {
-        return Checkpoints;
-    }
-    std::stringstream Text;
-    Text << Stream.rdbuf();
-    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    const std::string Text =
+        platform::ReadFileText(platform::Utf8ToPath(Directory) / "checkpoints.json").value_or(std::string());
+    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
     if (!Root.IsObject() || !Root.Contains("checkpoints") || !Root["checkpoints"].IsArray()) {
         return Checkpoints;
     }

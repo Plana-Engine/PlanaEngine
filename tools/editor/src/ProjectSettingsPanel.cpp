@@ -9,7 +9,6 @@
 #include "EditorContext.h"
 #include "InputRows.h"
 #include "ValueEditor.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/EnumNames.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -46,23 +45,16 @@ constexpr std::array<EngineTuning, 7> EngineTunings = {{
     {.Category = "editor.project_category.input", .Name = platform::InputPromptParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
     {.Category = "editor.project_category.physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
-    {.Category = "editor.project_category.animation", .Name = anim::AnimationTuningParams::TuningName},
     {.Category = "editor.project_category.animation", .Name = anim::SpringBoneTuningParams::TuningName},
 }};
 
 }  // namespace
 
 ShellPanel ProjectSettingsPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.project_category"_id,
-        "editor.project_search"_id,
-        "editor.window_close"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/project_settings.ui.json",
         .Parent = "root",
         .RegisterResource = &RegisterPanelResource<EditorProjectSettingsResource>,
-        .Actions = Actions,
     };
 }
 

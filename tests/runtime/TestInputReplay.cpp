@@ -20,7 +20,7 @@
 #include "TestValueOf.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -360,7 +360,7 @@ TEST_CASE(
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
         CHECK(Recording["schema_version"] == 4);
         CHECK(Recording["ticks"].IsArray());
-        CHECK(Recording["tuning"].Contains("animation"));
+        CHECK(Recording["tuning"].Contains("spring_bone"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
         const std::string CrateUuid = test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1");
         const core::Result<world::SceneEditSet> InstanceEdits =
@@ -523,7 +523,7 @@ TEST_CASE(
     constexpr u64 Frames = 100;
     const auto Play = [](runtime::Runtime& Engine) {
         PlayScript(Engine, 50);
-        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", 12.0}}));
+        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", 12.0}}));
         PlayScript(Engine, 50);
         return Engine.ComputeSimulationStateHash();
     };
@@ -573,13 +573,13 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
-    const auto Distance = [&Engine] {
-        return Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM;
+    const auto ReferenceRate = [&Engine] {
+        return Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz;
     };
-    const f32 StartDistance = Distance();
+    const f32 StartRate = ReferenceRate();
 
     PlayScript(Engine, 10);
-    REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 12.0}}));
+    REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", StartRate + 12.0}}));
     PlayScript(Engine, 10);
     core::Result<core::Json> Built = Engine.BuildInputRecording();
     REQUIRE(Built);
@@ -587,21 +587,21 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
     CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
 
-    REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 30.0}}));
+    REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", StartRate + 30.0}}));
     REQUIRE(Engine.StartReplay(Recording, -1.0));
-    CHECK(Distance() == StartDistance);
+    CHECK(ReferenceRate() == StartRate);
     for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
         const u64 NextTick = Engine.InspectReplay()["tick"].AsU64().value_or(0);
         INFO("next replay tick " << NextTick);
         if (NextTick <= 10u) {
-            CHECK(Distance() == StartDistance);
+            CHECK(ReferenceRate() == StartRate);
         } else {
-            CHECK(Distance() == StartDistance + 12.0f);
+            CHECK(ReferenceRate() == StartRate + 12.0f);
         }
     }
     CHECK_FALSE(Engine.IsReplayActive());
-    CHECK(Distance() == StartDistance + 12.0f);
+    CHECK(ReferenceRate() == StartRate + 12.0f);
 
     core::Json Broken = Recording;
     Broken["repeated_changes"] = "none";
@@ -609,7 +609,7 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};
     CHECK_FALSE(Engine.StartReplay(Broken, -1.0));
-    CHECK(Distance() == StartDistance + 12.0f);
+    CHECK(ReferenceRate() == StartRate + 12.0f);
 }
 
 TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[runtime][replay][slow]") {
@@ -657,7 +657,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     runtime::Runtime& Engine = Session.Engine;
 
     PlayScript(Engine, 10);
-    REQUIRE(Engine.PatchTuning("animation", core::Json::MakeObject()));
+    REQUIRE(Engine.PatchTuning("spring_bone", core::Json::MakeObject()));
     const world::World& World = Engine.GetWorld();
     Engine.GetSceneEdits().RecordComponentRemoved(World, World.FindEntityByName("Crate1"), "Transform");
     PlayScript(Engine, 10);
@@ -671,7 +671,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     REQUIRE(Recording["start_tick"].IsNumber());
     CHECK(Changes[0]["tick"] == test::ValueOf(Recording["start_tick"].AsU64()) + 10u);
     REQUIRE(Recording["repeated_changes"].Size() == 1u);
-    CHECK(Recording["repeated_changes"][0]["domain"] == "animation");
+    CHECK(Recording["repeated_changes"][0]["domain"] == "spring_bone");
 
     core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
     REQUIRE(Started);
