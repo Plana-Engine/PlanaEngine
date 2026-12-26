@@ -99,7 +99,8 @@ float4 TowersBefore(GpuClouds Clouds, float RadiusKm, float3 Direction, float3 L
     const float Rim = min(Depth, 1.0) * exp(-Depth) * MiePhase(dot(Direction, LightDirection));
     const float3 Around = lerp(SkyLight.Below, 0.5 * (SkyLight.Above + SkyLight.Aside), 0.5 + 0.5 * Normal.y);
     const float3 Light = Sun * (Lit + Rim) + Around * lerp(0.6, 1.0, Open);
-    const float4 Air = SampleAirTable(Clouds.AirTableBindless, RadiusKm, Direction, LightDirection, CloudTowerDistanceKm);
+    const float4 Air = SampleAirTable(Clouds.AirTableBindless, RadiusKm, Direction, LightDirection,
+                                      CloudTowerDistanceKm);
     return float4((Light * Air.a + Air.rgb) * Hidden, 1.0 - Hidden);
 }
 
