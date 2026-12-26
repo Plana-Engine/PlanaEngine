@@ -55,10 +55,30 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
 constexpr std::array<std::string_view, 1> VideoFolders = {"videos"};
 
 constexpr std::array ImportKinds = {
-    ImportKindFiles{AssetImportKind::Model, "model", runtime::ModelExtensions, ModelFolders},
-    ImportKindFiles{AssetImportKind::Image, "image", ImageExtensions, ImageFolders},
-    ImportKindFiles{AssetImportKind::Sound, "sound", SoundExtensions, SoundFolders},
-    ImportKindFiles{AssetImportKind::Video, "video", VideoExtensions, VideoFolders},
+    ImportKindFiles{
+        .Kind = AssetImportKind::Model,
+        .Name = "model",
+        .Extensions = runtime::ModelExtensions,
+        .Folders = ModelFolders
+    },
+    ImportKindFiles{
+        .Kind = AssetImportKind::Image,
+        .Name = "image",
+        .Extensions = ImageExtensions,
+        .Folders = ImageFolders
+    },
+    ImportKindFiles{
+        .Kind = AssetImportKind::Sound,
+        .Name = "sound",
+        .Extensions = SoundExtensions,
+        .Folders = SoundFolders
+    },
+    ImportKindFiles{
+        .Kind = AssetImportKind::Video,
+        .Name = "video",
+        .Extensions = VideoExtensions,
+        .Folders = VideoFolders
+    },
 };
 
 [[nodiscard]] const ImportKindFiles& FilesOf(AssetImportKind Kind) noexcept {
@@ -225,6 +245,7 @@ private:
 };
 
 struct AssetImportJob {
+    AssetImportKind Kind{};
     std::string SourcePath;
     bool Replaces = false;
     std::string Key;
@@ -267,6 +288,7 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
         return core::Fail(core::ErrorCode::Unsupported, ExplainRefusedImport(Extension));
     }
     const AssetImportKind Kind = *Found;
+    Job.Kind = Kind;
     const std::string ManifestPhysical = Vfs.ResolveMountedWritePath(runtime::GameAssetManifestPath);
     if (ManifestPhysical.empty()) {
         return core::Fail(
@@ -446,7 +468,7 @@ struct AssetImport::State {
             return core::Fail(std::move(Loaded).error().WithContext("the cooked asset does not load"));
         }
         core::Json Result{
-            {"kind", AssetImportKindName(*FindAssetImportKind(Job.Key.substr(Job.Key.rfind('.'))))},
+            {"kind", AssetImportKindName(Job.Kind)},
             {"asset", Job.Key},
             {"files", Files},
         };
@@ -498,7 +520,7 @@ core::Result<AssetImport> AssetImport::Start(runtime::Runtime& TargetRuntime, co
 }
 
 std::optional<core::Result<core::Json>> AssetImport::TryFinish() {
-    std::optional<core::Result<core::Json>> Report = Self->Cook->TryGetReport();
+    std::optional<core::Result<core::Json>> Report = Self->Cook.has_value() ? Self->Cook->TryGetReport() : std::nullopt;
     if (!Report.has_value()) {
         return std::nullopt;
     }

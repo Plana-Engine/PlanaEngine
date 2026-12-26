@@ -85,7 +85,7 @@ TEST_CASE("Panels made too large for the window leave room for the 3D view", "[e
     if (!Shell.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor layout test");
     }
-    const ui::UiNodeRect View = test::ValueOf(Shell.Session.FindShellNode("viewport"));
+    const ui::UiNodeRect View = test::ValueOf(Shell.Session.FindShellNode("viewport_image"));
     CHECK(View.SizePixels.x >= 200.0f);
     CHECK(View.SizePixels.y >= 60.0f);
     const ui::UiNodeRect Right = test::ValueOf(Shell.Session.FindShellNode("right"));
