@@ -207,10 +207,19 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     ApplyUpperBodyLayer(Item, PlaybackDeltaSec);
 
     if (!Skeleton.MmdRig.IsEmpty()) {
+        std::span<const u32> SkippedAppends;
         if (Scratch.SampledRetargetedClip) {
             MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 0u);
+            SkippedAppends = State.AppendsAboveHumanoidBones;
         }
-        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Item.MeshRun->LocalPoses, MmdWorkerScratch(), &State.MmdStats);
+        SolveMmdRig(
+            Skeleton,
+            MmdIkEnabledScratch(),
+            SkippedAppends,
+            Item.MeshRun->LocalPoses,
+            MmdWorkerScratch(),
+            &State.MmdStats
+        );
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
     Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount + Run.MotionMatching.SourceSwitchCount;
