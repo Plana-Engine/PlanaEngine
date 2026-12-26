@@ -48,10 +48,10 @@ namespace {
         }
         REQUIRE(Client.IsConnected());
         std::this_thread::sleep_for(200ms);
-        const auto Perf = Client.Call("perf_inspect", plana::core::Json::MakeObject());
+        const auto Measured = Client.Call("perf_inspect", plana::core::Json::MakeObject());
         CHECK(Client.Call("engine_quit", plana::core::Json::MakeObject()));
-        REQUIRE(Perf);
-        Frames = (*Perf)["result"]["frames_executed"].AsU64().value_or(0);
+        REQUIRE(Measured);
+        Frames = (*Measured)["result"]["frames_executed"].AsU64().value_or(0);
     }
     CHECK(ExitCode == 0);
     return Frames;
