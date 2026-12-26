@@ -653,8 +653,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float FineStrand = 0.0;
-    float SkyShine = 0.0;
-    float3 ShineN = N;
     if (IsFabric) {
         float NdotV = saturate(dot(N, S.V));
         float SheenMask = Control.SpecularAndRimMask * Control.SubResponseMask;
@@ -668,21 +666,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit)) +
                    Fiber * smoothstep(-0.4, 1.0, NdotL)) * EdgeDarken;
         SurfaceColor += Fiber;
-        if (LookBlend * FabricSmoothness > 0.0 && Globals.ToonMatCapBindless != 0xFFFFFFFFu) {
-            // Fine folds would break the shine into blots, so it follows the large form.
-            ShineN = normalize(lerp(S.GeomN, N, 0.2));
-            const float3 Mirror = mul(Globals.CameraRelativeView, float4(reflect(-S.V, ShineN), 0.0)).xyz;
-            const float2 MatCapUv = float2(Mirror.x * 0.35 + 0.5, 0.5 - Mirror.y * 0.35);
-            const float Reflected =
-                dot(BindlessTextures[NonUniformResourceIndex(Globals.ToonMatCapBindless)]
-                        .SampleLevel(MatCapUv, 0.0)
-                        .rgb,
-                    float3(0.2126, 0.7152, 0.0722));
-            const float Fresnel = 0.05 + 0.4 * pow(1.0 - NdotV, 3.0);
-            const float DrawnShine =
-                0.12 * smoothstep(0.2, 0.85, Reflected) * smoothstep(0.5, 0.9, FabricSmoothness);
-            SkyShine = (Reflected * Reflected * Fresnel + DrawnShine) * FabricSmoothness * LookBlend * SheenMask * lerp(0.4, 1.0, RampLit);
-        }
     }
 
     if (Role == PartRoleHair && HasFaceFrame && Globals.GetHairFineStrandStrength() > 0.0) {
@@ -858,13 +841,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     // Past display white an edge loses the light's color, so it stops there.
     Rim *= DirectLight + AmbientLight * 0.5;
     Rim *= min(1.0, 1.15 * LightMax / max(max(Rim.r, max(Rim.g, Rim.b)), 1e-6));
-
-    if (SkyShine > 0.0) {
-        // Smooth cloth and leather mirror the sky, so their shine has its color and not that of the sun.
-        const float3 Mirrored = SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, reflect(-S.V, ShineN));
-        Rim += SkyShine * lerp(dot(Mirrored, Luma), Mirrored, 0.5) *
-               (dot(DirectLight + AmbientLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
-    }
 
     return Diffuse + Specular * (DirectLight + AmbientLight * 0.5) + Rim + Ambient +
            S.Emissive;
