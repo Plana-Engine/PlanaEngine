@@ -31,6 +31,7 @@ const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
         core::TypeBuilder<KinematicMoverRuntimeComponent>(
             "Where a kinematic mover rests and the move under way (runtime only)"
         )
+            .MarkSavedInGame()
             .Field("RestPosition", &KinematicMoverRuntimeComponent::RestPosition)
             .Field("RestRotation", &KinematicMoverRuntimeComponent::RestRotation)
             .Field("LeftPosition", &KinematicMoverRuntimeComponent::LeftPosition)

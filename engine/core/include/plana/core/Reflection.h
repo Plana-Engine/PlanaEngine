@@ -532,6 +532,8 @@ public:
     std::string Description;
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
+    // Runtime state a save game keeps; a scene file never holds it.
+    bool SavedInGame = false;
     bool RootOnly = false;
     // Says how the entity came to be, so no edit adds, changes or removes it.
     bool SetWhenMade = false;
@@ -591,6 +593,11 @@ public:
 
     TypeBuilder& MarkRuntimeOnly() {
         Descriptor.RuntimeOnly = true;
+        return *this;
+    }
+
+    TypeBuilder& MarkSavedInGame() {
+        Descriptor.SavedInGame = true;
         return *this;
     }
 
