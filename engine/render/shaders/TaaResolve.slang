@@ -144,20 +144,31 @@ float LoadToneLuminance(uint TextureIndex, int2 Pixel) {
                              .rgb);
 }
 
-// Whether this frame's pixel is on a line about a pixel wide: it and the next pixels along the line are brighter than
-// what lies on both sides. Noise is as bright and as thin, but does not go on along a line.
+// Of the tone luminance. In the dark, noise is many times as bright as what lies around it, but nobody sees it.
+static const float SmallestVisible = 0.002;
+
+static const int2 Ring[8] = {int2(1, 0),  int2(1, 1),   int2(0, 1),  int2(-1, 1),
+                             int2(-1, 0), int2(-1, -1), int2(0, -1), int2(1, -1)};
+
+// Whether this frame's pixel is on a line one or two pixels wide: it and the next pixels along the line are brighter
+// than what lies on both sides. Where a slanted line steps aside, the next pixel along it is a diagonal one. Noise is
+// as bright and as thin, but does not go on along a line.
 bool IsThinHighlight(int2 Pixel) {
-    static const int2 Across[4] = {int2(1, 0), int2(0, 1), int2(1, 1), int2(1, -1)};
-    static const int2 Along[4] = {int2(0, 1), int2(1, 0), int2(1, -1), int2(1, 1)};
     static const float BrighterRatio = 1.25;
-    const uint Current = Push.CurrentHdrBindless;
-    for (int Direction = 0; Direction < 4; ++Direction) {
-        const float Sides = max(LoadToneLuminance(Current, Pixel + Across[Direction]),
-                                LoadToneLuminance(Current, Pixel - Across[Direction]));
-        const float Line = min(LoadToneLuminance(Current, Pixel),
-                               min(LoadToneLuminance(Current, Pixel + Along[Direction]),
-                                   LoadToneLuminance(Current, Pixel - Along[Direction])));
-        if (Line > Sides * BrighterRatio) {
+    float Near[8];
+    float Far[8];
+    for (int Index = 0; Index < 8; ++Index) {
+        Near[Index] = LoadToneLuminance(Push.CurrentHdrBindless, Pixel + Ring[Index]);
+        Far[Index] = LoadToneLuminance(Push.CurrentHdrBindless, Pixel + 2 * Ring[Index]);
+    }
+    const float Center = LoadToneLuminance(Push.CurrentHdrBindless, Pixel);
+    for (int Along = 0; Along < 4; ++Along) {
+        const float Ahead = max(Near[Along], max(Near[(Along + 7) % 8], Near[Along + 1]));
+        const float Behind = max(Near[Along + 4], max(Near[Along + 3], Near[(Along + 5) % 8]));
+        const int Left = Along + 2;
+        const int Right = (Along + 6) % 8;
+        const float Sides = min(max(Near[Left], Far[Right]), max(Far[Left], Near[Right]));
+        if (min(Center, min(Ahead, Behind)) > Sides * BrighterRatio + SmallestVisible) {
             return true;
         }
     }
@@ -174,14 +185,29 @@ float DarkestAround(uint TextureIndex, int2 Pixel) {
     return Darkest;
 }
 
-// Whether the light on the surface changed. A line that this frame missed leaves the darker surface beside it as it
-// was, so only that surface is compared.
-bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
+bool IsOtherBrightness(float Now, float Before) {
     static const float LargestRatio = 1.5;
-    static const float SmallestVisible = 0.002;
-    const float Now = DarkestAround(Push.CurrentHdrBindless, Pixel);
-    const float Before = DarkestAround(Push.PreviousHistoryBindless, int2(PreviousUv / Push.InverseResolution));
     return max(Now, Before) > min(Now, Before) * LargestRatio + SmallestVisible;
+}
+
+// Whether the light on the surface changed. A line that this frame missed leaves the darker surface beside it as it
+// was, and most of what lies two pixels away. A changed light changes both.
+bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
+    static const int LargestCountBesideALine = 4;
+    const int2 PreviousPixel = int2(PreviousUv / Push.InverseResolution);
+    if (!IsOtherBrightness(DarkestAround(Push.CurrentHdrBindless, Pixel),
+                           DarkestAround(Push.PreviousHistoryBindless, PreviousPixel))) {
+        return false;
+    }
+    int Changed = 0;
+    for (int Index = 0; Index < 8; ++Index) {
+        const int2 Beside = 2 * Ring[Index];
+        Changed += IsOtherBrightness(LoadToneLuminance(Push.CurrentHdrBindless, Pixel + Beside),
+                                     LoadToneLuminance(Push.PreviousHistoryBindless, PreviousPixel + Beside))
+            ? 1
+            : 0;
+    }
+    return Changed > LargestCountBesideALine;
 }
 
 // Whether everything around the pixel moves with it, so its history belongs to the same surface.
@@ -210,7 +236,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         CurrentRgb = float3(0.0, 0.0, 0.0);
     }
 
-    if (Push.ResetHistory != 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
+    if (Push.HistoryFrames == 0u || Push.PreviousHistoryBindless == 0xFFFFFFFFu) {
         return float4(CurrentRgb, 0.0);
     }
 
@@ -292,9 +318,17 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    // A single frame hits only parts of a wire, so it needs more frames than a surface to look unbroken.
-    static const float ThinSurfaceCurrentWeight = 0.03;
-    const float StillWeight = IsThinSurface(NearestSurface) ? ThinSurfaceCurrentWeight : max(Push.BlendFactor, 0.05);
+    const float SurfaceCurrentWeight = max(Push.BlendFactor, 0.05);
+    // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. A
+    // young history is the mean of its frames, or its first one would show for long. A history that moves by parts of
+    // a texel wears a line away, the more so the longer it is kept.
+    static const float SettledThinWeight = 0.03;
+    static const float WearingMotionPixels = 0.25;
+    const float ThinWeight = max(SettledThinWeight, 1.0 / float(Push.HistoryFrames + 1u));
+    const float Wear = saturate(MotionLength / WearingMotionPixels);
+    const float StillWeight = IsThinSurface(NearestSurface) ? ThinWeight
+        : LineMemory > 0.0                                  ? lerp(ThinWeight, SurfaceCurrentWeight, Wear)
+                                                            : SurfaceCurrentWeight;
     // Leaves that pass in front of each other leave a trail, because a colorful surrounding hides that it is outdated.
     static const float OtherMotionCurrentWeight = 0.2;
     const float SurfaceWeight = AmongOtherMotion ? max(StillWeight, OtherMotionCurrentWeight) : StillWeight;
