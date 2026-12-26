@@ -8,5 +8,5 @@
   "metallic": 1.0,
   "normal_texture": "game://materials/library/old_planks/maps.glb/tex_1_normal",
   "orm_texture": "game://materials/library/old_planks/maps.glb/orm_mat_0",
-  "roughness": 1.0
+  "roughness": 0.85
 }

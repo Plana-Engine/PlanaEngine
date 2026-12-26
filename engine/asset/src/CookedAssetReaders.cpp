@@ -527,6 +527,7 @@ core::Result<MaterialAssetData> ReadCookedMaterial(
             Meta.Read("orm_path", Material.OrmTexturePath);
             Meta.Read("emissive_path", Material.EmissiveTexturePath);
             Meta.Read("custom_path", Material.CustomTexturePath);
+            Meta.Read("custom_mask_path", Material.CustomMaskTexturePath);
             Meta.Read("ramp_path", Material.RampTexturePath);
             Meta.Read("face_sdf_path", Material.FaceSdfTexturePath);
             Meta.Read("matcap_path", Material.MatCapTexturePath);

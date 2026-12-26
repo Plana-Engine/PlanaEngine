@@ -16,7 +16,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
+          "material_asset_path": "game://materials/material_showcase/paving.material.json",
           "uv_scale": [7, 2.4]
         },
         "Mesh": {
@@ -35,9 +35,9 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
-          "shader_params": [0, 0.1, 0.0, 0],
-          "uv_scale": [50, 50]
+          "material_asset_path": "game://materials/library/asphalt/clean.material.json",
+          "shader_params": [0, 0.16, 0.1, 0],
+          "uv_scale": [40, 40]
         },
         "Mesh": {
           "mesh_asset_path": "engine://primitives/box"
@@ -75,7 +75,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
+          "material_asset_path": "game://materials/material_showcase/paving.material.json",
           "shader_params": [0, 0.4, 0, 0],
           "uv_scale": [10, 0.2]
         },
@@ -115,7 +115,7 @@
           "parent": "Yard"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/library/concrete_paving/clean.material.json",
+          "material_asset_path": "game://materials/material_showcase/paving.material.json",
           "shader_params": [0, 0.4, 0, 0],
           "uv_scale": [10, 0.2]
         },
@@ -125,6 +125,26 @@
         "Transform": {
           "position": [25.45, 2.6, -0.6],
           "scale": [30, 0.12, 0.56]
+        }
+      }
+    },
+    {
+      "name": "RoadLine",
+      "components": {
+        "ChildOf": {
+          "parent": "Yard"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "game://materials/material_showcase/road_line.material.json",
+          "shader_params": [0, 0, 0, 0],
+          "uv_scale": [13.3333, 0.04]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0, -0.1395, 4.42],
+          "scale": [40, 0.006, 0.12]
         }
       }
     }

@@ -352,6 +352,7 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
                       &Material.Source->OrmTexturePath,
                       &Material.Source->EmissiveTexturePath,
                       &Material.Source->CustomTexturePath,
+                      &Material.Source->CustomMaskTexturePath,
                       &Material.Source->RampTexturePath,
                       &Material.Source->FaceSdfTexturePath,
                       &Material.Source->MatCapTexturePath,

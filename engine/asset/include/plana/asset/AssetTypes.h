@@ -129,6 +129,7 @@ struct MaterialAssetData {
     std::string OrmTexturePath;
     std::string EmissiveTexturePath;
     std::string CustomTexturePath;
+    std::string CustomMaskTexturePath;
     std::string RampTexturePath;
     std::string FaceSdfTexturePath;
     std::string MatCapTexturePath;

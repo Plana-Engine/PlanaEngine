@@ -61,6 +61,7 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.MatCapBindlessIndex = Resolve(CpuMaterial.MatCapTexturePath, NoTexture);
     Gpu.DetailNormalBindlessIndex = Resolve(CpuMaterial.DetailNormalTexturePath, NoTexture);
     Gpu.ToonControlBindlessIndex = Resolve(CpuMaterial.ToonControlTexturePath, NoTexture);
+    Gpu.CustomMaskBindlessIndex = Resolve(CpuMaterial.CustomMaskTexturePath, NoTexture);
 
     Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
     Gpu.EmissiveNitsAndNormalScale = core::Vec4{

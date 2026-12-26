@@ -82,6 +82,7 @@ TEST_CASE(
             "double_sided": true,
             "shading_model": "LitPbr",
             "albedo_texture": "game://textures/crystal",
+            "custom_mask_texture": "game://textures/crystal_aging",
             "custom_shader": "game://shaders/NeonBlock.slang"
         })"
     );
@@ -157,6 +158,7 @@ TEST_CASE(
     CHECK(Loaded->Description.DoubleSided == 1u);
     CHECK(Loaded->Description.ShadingModel == asset::ShadingModelId::LitPbr);
     CHECK(Loaded->AlbedoTexturePath == "game://textures/crystal");
+    CHECK(Loaded->CustomMaskTexturePath == "game://textures/crystal_aging");
     CHECK(Loaded->CustomShaderPath == "game://shaders/NeonBlock.slang");
 
     Assets.Shutdown();

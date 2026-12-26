@@ -30,7 +30,7 @@ inline constexpr std::string_view MaterialFileSuffix = ".material.json";
 inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
-inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
+inline constexpr std::array<std::string_view, 15> MaterialInstanceOwnKeys = {
     "schema_version",
     "parent",
     "custom_shader",
@@ -39,6 +39,7 @@ inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
     "orm_texture",
     "emissive_texture",
     "custom_texture",
+    "custom_mask_texture",
     "ramp_texture",
     "face_sdf_texture",
     "matcap_texture",
@@ -145,6 +146,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     ReadTexturePathField(Reader, "orm_texture", InOutMaterial.OrmTexturePath);
     ReadTexturePathField(Reader, "emissive_texture", InOutMaterial.EmissiveTexturePath);
     ReadTexturePathField(Reader, "custom_texture", InOutMaterial.CustomTexturePath);
+    ReadTexturePathField(Reader, "custom_mask_texture", InOutMaterial.CustomMaskTexturePath);
     ReadTexturePathField(Reader, "ramp_texture", InOutMaterial.RampTexturePath);
     ReadTexturePathField(Reader, "face_sdf_texture", InOutMaterial.FaceSdfTexturePath);
     ReadTexturePathField(Reader, "matcap_texture", InOutMaterial.MatCapTexturePath);

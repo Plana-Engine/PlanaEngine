@@ -150,6 +150,7 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
         {"orm_path", Material.OrmTexturePath},
         {"emissive_path", Material.EmissiveTexturePath},
         {"custom_path", Material.CustomTexturePath},
+        {"custom_mask_path", Material.CustomMaskTexturePath},
         {"ramp_path", Material.RampTexturePath},
         {"face_sdf_path", Material.FaceSdfTexturePath},
         {"matcap_path", Material.MatCapTexturePath},
