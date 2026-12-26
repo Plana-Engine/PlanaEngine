@@ -6,7 +6,8 @@ use crate::error::Result;
 use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::json::Json;
-use crate::{audio, bail, fbx, json_object, log, material, texture};
+use crate::{audio, bail, fbx, json_object, log, material, texture, vmd};
+use crate::vmd::VmdCookOptions;
 
 pub const USAGE: &str = include_str!("usage.txt");
 
@@ -205,6 +206,53 @@ fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
     Ok(cooked.parent_files)
 }
 
+fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
+    if options.model.is_empty() {
+        return Err("Error: --model <GLTF> is required for .vmd input".to_owned());
+    }
+    let vmd_options = VmdCookOptions {
+        key: options.prefix.clone(),
+        model_prefix: options.model_prefix.clone(),
+        force: options.force,
+        ..VmdCookOptions::default()
+    };
+    let motion = vmd::cook_vmd_file(file, Path::new(&options.model), Path::new(&options.output), &vmd_options)
+        .map_err(|error| cook_failure(file, &error))?;
+    let stats = motion.stats;
+    if options.print_json {
+        print_report(json_object! {
+            "ok": true,
+            "motion_key": motion.key,
+            "cooked_path": motion.file.cooked_path,
+            "duration_sec": motion.duration_sec,
+            "cut_times": motion.cut_times,
+            "bone_channels": stats.bone_channels,
+            "ik_channels": stats.ik_channels,
+            "camera_keys": stats.camera_keys,
+            "light_keys": stats.light_keys,
+            "unmatched_bones_cp932_hex": stats.unmatched_bones,
+            "unmatched_morphs_cp932_hex": stats.unmatched_morphs,
+            "baked_samples": stats.baked_samples,
+            "kept_samples": stats.kept_samples,
+            "skipped_up_to_date": motion.file.skipped_up_to_date,
+            "manifest_path": motion.file.manifest_path,
+        });
+    } else {
+        log::info(&format!(
+            "Cooked motion '{}' -> {} ({:.2} s, {} bone channels, {} cuts, {} unmatched bones, {} unmatched morphs{})",
+            motion.key,
+            motion.file.cooked_path,
+            motion.duration_sec,
+            stats.bone_channels,
+            motion.cut_times.len(),
+            stats.unmatched_bones.len(),
+            stats.unmatched_morphs.len(),
+            cached(&motion.file)
+        ));
+    }
+    Ok(())
+}
+
 struct ModelSource {
     file: PathBuf,
     prefix: String,
@@ -310,6 +358,7 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     let cooked = match extension.as_str() {
         ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
         ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => cook_image(options, file).map(|()| Vec::new()),
+        ".vmd" => return cook_vmd(options, file).map(|()| Vec::new()),
         _ if options.list_textures => {
             let textures = fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
             let found: Vec<String> = textures.found.iter().map(|texture| path_text(texture)).collect();

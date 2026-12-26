@@ -39,4 +39,5 @@ pub mod ufbx;
 #[allow(warnings, clippy::all, clippy::pedantic)]
 mod ufbx_sys;
 pub mod uuid;
+pub mod vmd;
 pub mod vrm;
