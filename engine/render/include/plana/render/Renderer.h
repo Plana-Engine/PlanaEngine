@@ -137,6 +137,11 @@ public:
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
 
     void SetRenderScene(RenderScene Scene);
+    // Frames show the sky alone until the next SetRenderScene.
+    void ClearRenderScene();
+    // Loads and uploads what the scene draws with, as much as one frame affords, makes the pipelines of its materials'
+    // own shaders and draws nothing. True once all of it is on the GPU; an asset that fails to load is not waited for.
+    [[nodiscard]] bool PrepareSceneAssets(const RenderScene& Scene);
     [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
