@@ -3,7 +3,7 @@
   "albedo_texture": "game://materials/library/metal/maps.glb/tex_0_albedo",
   "base_color": [0.46, 0.45, 0.43, 1.0],
   "custom_mask_texture": "game://materials/material_showcase/front_aging.png",
-  "custom_params": [0, 0, 0.02, 4.0],
+  "custom_params": [0, 0.06, 0.02, 4.0],
   "custom_shader": "engine://shaders/LayeredSurface.slang",
   "custom_texture": "game://materials/library/layer_noise.png",
   "metallic": 1.0,

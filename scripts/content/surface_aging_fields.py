@@ -12,6 +12,8 @@ ORDER_BEND = 0.31
 RUSTS = ("painted", "iron")
 # Bare metal has no paint to hold the rust back.
 BARE_METAL_BEND = 0.45
+# Models that stand side by side at this distance continue each other's damp foot.
+FOOT_PERIOD_MM = 4000.0
 
 
 def clamp01(values):
@@ -54,6 +56,19 @@ class Canvas:
             return np.pad(picture, ((rows, 0), (0, 0)), mode="edge")[:-rows]
         return np.pad(picture, ((0, rows), (0, 0)), mode="edge")[rows:]
 
+    def distance_from(self, things):
+        """Millimetres to the nearest texel that is set, along rows, columns and diagonals."""
+        steps = np.where(things, 0.0, 1e6)
+        for rows in (range(1, self.shape[0]), range(self.shape[0] - 2, -1, -1)):
+            for row in rows:
+                before = steps[row - rows.step]
+                beside = np.minimum(np.roll(before, 1), np.roll(before, -1)) + 1.41
+                steps[row] = np.minimum(steps[row], np.minimum(before + 1.0, beside))
+        for columns in (range(1, self.shape[1]), range(self.shape[1] - 2, -1, -1)):
+            for column in columns:
+                steps[:, column] = np.minimum(steps[:, column], steps[:, column - columns.step] + 1.0)
+        return steps * self.mm_per_texel
+
     def run_off(self, source, heights_mm, lanes, reach_mm, wander):
         """What flows down from the source; every step back under an edge drops most of it."""
         flowed = np.zeros(self.shape)
@@ -68,6 +83,21 @@ class Canvas:
             flowed[row] = carried
             previous = heights_mm[row]
         return flowed
+
+
+def damp_foot(canvas, right_mm, heights_mm, is_wall, up_mm, middle, fine):
+    """The damp, mossy band where things stand on the ground, 0 to 1. Its reach depends on the place along the wall
+    only, so that it goes on from the wall and the things before it to the floor."""
+    random = np.random.default_rng(SEED + 1)
+    wave = sum(
+        np.sin(2.0 * np.pi * (turns * right_mm / FOOT_PERIOD_MM + random.random())) / turns**0.6
+        for turns in range(1, 14)
+    )
+    reach = 50.0 + 330.0 * clamp01(0.5 + 0.28 * wave) ** 1.6
+    ragged = 0.45 + 0.6 * middle + 0.3 * fine
+    distance = np.maximum(up_mm, 0.0) if is_wall else canvas.distance_from(heights_mm > 40.0)
+    left = 1.0 - distance / (reach * ragged * (1.0 if is_wall else 1.3))
+    return clamp01(left) * (0.6 + 0.4 * fine)
 
 
 def cracks(canvas, seam):
@@ -105,7 +135,7 @@ def ranked(values):
 
 
 def aging_channels(chart, heights, owners, materials, metres_per_texel):
-    """Red: wear order, green: rusty run-off on walls and cracks in floors, blue: dirt."""
+    """Red: wear order, green: rusty run-off on walls and cracks in floors, blue: dirt and, over 0.5, the damp foot."""
     canvas = Canvas(heights.shape, metres_per_texel * 1000.0)
     heights_mm = np.where(np.isfinite(heights), heights * 1000.0, LOWEST_MM)
     is_wall = chart["view"] == "front"
@@ -140,10 +170,17 @@ def aging_channels(chart, heights, owners, materials, metres_per_texel):
     dirt = dirt_amount(canvas, heights_mm, is_wall, ground, ledge, fine, middle, broad, lanes)
     if is_wall:
         # Soot gets into the pores of brick and stone everywhere.
-        dirt = dirt + (material_of == "mineral") * (0.12 + 0.4 * broad * (0.4 + 0.7 * middle) + 0.1 * fine)
+        dirt = dirt + np.select(
+            [material_of == "mineral", material_of == "plaster"],
+            [0.12 + 0.4 * broad * (0.4 + 0.7 * middle) + 0.1 * fine, 0.3 * broad * middle + 0.05 * fine],
+            0.0,
+        )
     if chart["handle"] is not None:
         dirt = rub_with_hands(dirt, (right_mm, up_mm), chart["handle"], fine, middle)
-    return clamp01(np.stack([1.0 - (1.0 - order) ** ORDER_BEND, stain, 1.0 - np.exp(-1.25 * dirt)], axis=-1))
+    foot = damp_foot(canvas, right_mm, heights_mm, is_wall, up_mm, middle, fine)
+    # The upper half of the channel is the damp foot alone, the lower half all other dirt.
+    soiled = np.maximum(0.5 * (1.0 - np.exp(-1.25 * dirt)), np.where(foot > 0.02, 0.5 + 0.5 * foot, 0.0))
+    return clamp01(np.stack([1.0 - (1.0 - order) ** ORDER_BEND, stain, soiled], axis=-1))
 
 
 def wear_order(canvas, owners, materials, convex, seam, ledge, ground, fine, middle, broad):
@@ -157,6 +194,14 @@ def wear_order(canvas, owners, materials, convex, seam, ledge, ground, fine, mid
         members = [number for number, name in enumerate(materials) if name == material]
         here = np.isin(owners, members)
         if not here.any():
+            continue
+        if material == "plaster":
+            # It holds together: whole sheets come off, from corners and from the damp foot of the wall.
+            corners = clamp01(2.5 * canvas.blur(np.maximum(ledge, convex), 70.0))
+            sheets = canvas.noise(90.0, 1500.0, falloff=2.2)
+            pieces = canvas.noise(4.0 * canvas.mm_per_texel, 260.0, falloff=1.9)
+            fails = sheets + 0.35 * corners * sheets + 0.3 * ground + 0.2 * pieces
+            order[here] = ranked(fails[here])
             continue
         if material == "wood":
             weak = 0.5 * knocked + 0.7 * damp
