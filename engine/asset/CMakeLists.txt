@@ -9,6 +9,7 @@ add_library(plana_asset STATIC
     src/HumanoidRigNames.cpp
     src/HumanoidTypes.cpp
     src/MaterialRule.cpp
+    src/MeshGeometry.cpp
     src/MmdRig.cpp
     src/SeaShoreMap.cpp
     src/WaterFlowMap.cpp
