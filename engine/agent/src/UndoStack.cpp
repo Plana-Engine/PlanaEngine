@@ -123,6 +123,7 @@ UndoStep::UndoStep(EditSource InSource, u64 InGroup, const runtime::Runtime& Sou
     : Source(std::move(InSource))
     , Group(InGroup)
     , SceneGeneration(SourceRuntime.GetSceneGeneration())
+    , Opening(SourceRuntime.GetSceneEdits().GetOpening())
     , FileRevision(SourceRuntime.GetSceneEdits().GetFileRevision()) {}
 
 void UndoStep::BeforeSceneEditsChange(const runtime::Runtime& SourceRuntime, const core::Uuid& Id) {
@@ -261,21 +262,23 @@ bool UndoStep::IsEmpty() const noexcept {
 }
 
 bool UndoStep::IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept {
-    return SceneEditsBefore.GetOpening() == TargetRuntime.GetSceneEdits().GetOpening();
+    return Opening == TargetRuntime.GetSceneEdits().GetOpening();
 }
 
 bool UndoStep::WaitsForStop(const runtime::Runtime& TargetRuntime) const noexcept {
     const world::SceneEditSet* const Left = TargetRuntime.TryGetEditsOfLeftScene();
-    return Left != nullptr && ChangesScene() && SceneEditsBefore.GetOpening() == Left->GetOpening();
+    return Left != nullptr && ChangesScene() && Opening == Left->GetOpening();
 }
 
 bool UndoStep::CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept {
     return !Entities.empty() && SceneGeneration != TargetRuntime.GetSceneGeneration() &&
-        SceneEditsBefore.GetFileRevision() == TargetRuntime.GetSceneEdits().GetFileRevision();
+        FileRevision == TargetRuntime.GetSceneEdits().GetFileRevision();
 }
 
 void UndoStep::GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
-    if (const core::Result<void> Changed = TargetRuntime.ChangeSceneEditsTo(SceneEditsBefore); !Changed) {
+    world::SceneEditSet Earlier = TargetRuntime.GetSceneEdits();
+    Earlier.GoBackTo(SceneEditsBefore);
+    if (const core::Result<void> Changed = TargetRuntime.ChangeSceneEditsTo(Earlier); !Changed) {
         Result.Problems.push_back(std::format("The scene: {}", Changed.error().Message));
         return;
     }
@@ -302,18 +305,7 @@ bool UndoStep::SharesTargetWith(const UndoStep& Other) const {
     return SharesKey(TuningFieldsBefore, Other.TuningFieldsBefore) ||
         SharesKey(LookFieldsBefore, Other.LookFieldsBefore) ||
         SharesKey(ParticleEffectEdits, Other.ParticleEffectEdits) ||
-        SharesKey(PrefabFileEdits, Other.PrefabFileEdits) ||
-        std::ranges::any_of(Entities, [&Other](const EntityBefore& Mine) {
-               return std::ranges::contains(Other.Entities, Mine.Id, &EntityBefore::Id);
-           });
-}
-
-world::SceneEditSet UndoStep::WithoutThisStep(world::SceneEditSet Before) const {
-    for (const EntityBefore& Entity : Entities) {
-        const world::SceneEditSet::EntityEdits* const Mine = SceneEditsBefore.FindEntityEdits(Entity.Id);
-        Before.SetEntityEdits(Entity.Id, Mine != nullptr ? *Mine : world::SceneEditSet::EntityEdits{});
-    }
-    return Before;
+        SharesKey(PrefabFileEdits, Other.PrefabFileEdits) || SharesKey(SceneEditsBefore, Other.SceneEditsBefore);
 }
 
 bool UndoStep::Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const {
@@ -832,20 +824,15 @@ void UndoStack::MoveOpenStepToTop(u64 Group, const runtime::Runtime& SourceRunti
     if (Mine == Steps.end()) {
         return;
     }
-    const world::SceneEditSet& Now = SourceRuntime.GetSceneEdits();
     const auto Later = std::ranges::subrange(std::next(Mine), Steps.end());
     const bool Separate = std::ranges::all_of(Later, [&](const UndoStep& Step) {
         return Step.GetSource().GetKind() == EditSource::Kind::Agent && !Step.SharesTargetWith(*Mine) &&
             Step.SceneGeneration == Mine->SceneGeneration;
     });
     if (!Separate || Mine->SceneGeneration != SourceRuntime.GetSceneGeneration() ||
-        Mine->SceneEditsBefore.GetFileRevision() != Now.GetFileRevision()) {
+        Mine->FileRevision != SourceRuntime.GetSceneEdits().GetFileRevision()) {
         return;
     }
-    for (UndoStep& Step : Later) {
-        Step.SceneEditsBefore = Mine->WithoutThisStep(std::move(Step.SceneEditsBefore));
-    }
-    Mine->SceneEditsBefore = Mine->WithoutThisStep(Now);
     std::rotate(Mine, std::next(Mine), Steps.end());
 }
 

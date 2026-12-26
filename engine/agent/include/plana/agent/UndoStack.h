@@ -168,8 +168,6 @@ private:
     [[nodiscard]] bool CanGoBackByEdits(const runtime::Runtime& TargetRuntime) const noexcept;
     void GoBackByEdits(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     [[nodiscard]] bool SharesTargetWith(const UndoStep& Other) const;
-    // The scene edits of Before, but those of this step's entities as they were before this step.
-    [[nodiscard]] world::SceneEditSet WithoutThisStep(world::SceneEditSet Before) const;
     static void SpawnDestroyedAgain(world::World& TargetWorld, const EntityBefore& Before, UndoResult& Result);
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
@@ -195,6 +193,8 @@ private:
     EditSource Source;
     u64 Group = 0;
     u64 SceneGeneration = 0;
+    // Of the scene's edits when the step began.
+    u64 Opening = 0;
     u64 FileRevision = 0;
     std::vector<EntityBefore> Entities;
     // Of the entities the step changed; empty edits for one that had none.
