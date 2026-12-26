@@ -349,12 +349,14 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset $env:PRESET "-DPLANA_CLANG_TIDY_ON_COMPILE=$env:TIDY"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $objects = @(python scripts/ci/object_shard.py "build/$env:PRESET" $env:OBJECT_SHARD $env:SHARDS)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset $env:PRESET --target $objects
+          cmake --build --preset $env:PRESET --target $objects -- -k $env:KEEP_GOING
           exit $LASTEXITCODE
 
       - name: Build cache statistics
@@ -863,11 +865,13 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE="$TIDY"
           objects=$(python3 scripts/ci/object_shard.py "build/$PRESET" "$OBJECT_SHARD" "$SHARDS")
           # shellcheck disable=SC2086 # one target per line
-          cmake --build --preset "$PRESET" --target $objects
+          cmake --build --preset "$PRESET" --target $objects -- -k "$KEEP_GOING"
 
       - name: Build cache statistics
         if: ${{ !cancelled() }}
