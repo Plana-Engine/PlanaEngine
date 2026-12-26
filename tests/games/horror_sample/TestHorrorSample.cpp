@@ -41,6 +41,7 @@
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
 #include "plana/games/horror_sample/Noises.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/render/Renderer.h"
@@ -640,6 +641,41 @@ TEST_CASE("Horror Sample: a search walks to where the chaser lost the player, th
     CHECK(At(3) == std::vector<f64>{8.0, 0.0, 6.0});
     CHECK(At(4) == std::vector<f64>{6.0, 0.0, 4.0});
     CHECK(At(5) == At(1));
+}
+
+TEST_CASE("Horror Sample: the chaser patrols to where the points of a moved group stand", "[horror_sample]") {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    Session.StartRound();
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    std::vector<world::EntityId> Points;
+    World.Each<games::horror_sample::ChaserPatrolPointComponent>(
+        [&](world::EntityId Entity, const games::horror_sample::ChaserPatrolPointComponent&) {
+            Points.push_back(Entity);
+        }
+    );
+    REQUIRE_FALSE(Points.empty());
+    const world::EntityId Group = World.Spawn("PatrolGroup");
+    World.AddOrReplace<world::TransformComponent>(Group, world::TransformComponent{.Position = {100.0, 0.0, 0.0}});
+    std::vector<core::WorldPosition64> Places;
+    Places.reserve(Points.size());
+    for (const world::EntityId Point : Points) {
+        world::TransformComponent Local = World.Get<world::TransformComponent>(Point);
+        Places.push_back(Local.Position);
+        Local.Position = Local.Position.Translated(core::Vec3{-100.0f, 0.0f, 0.0f});
+        World.Set(Point, Local);
+        World.AddOrReplace<world::ChildOfComponent>(Point, world::ChildOfComponent{.Parent = World.MakeRef(Group)});
+    }
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, World.FindEntityByName("OfficeKeyItem")));
+    PressInteract(Session);
+    const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(World.FindEntityByName("Chaser"));
+    REQUIRE(Walk != nullptr);
+    INFO("walks to " << Walk->Destination.X << ", " << Walk->Destination.Z);
+    CHECK(std::ranges::any_of(Places, [&](const core::WorldPosition64& Place) {
+        return Place.DistanceTo(Walk->Destination) < 0.5;
+    }));
 }
 
 TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk there has stopped", "[horror_sample]") {

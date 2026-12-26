@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
@@ -43,7 +44,7 @@ UnsavedWork FindUnsavedWork(const runtime::Runtime& Source, WorkLostBy Step) {
     if (Step == WorkLostBy::LeavingOpenScene) {
         return Work;
     }
-    Work.ParticleEffects = Source.ListUnsavedParticleEffects();
+    Work.ParticleEffects = Source.GetParticleEffectEdits().ListUnsaved();
     if (Step == WorkLostBy::OpeningAnotherScene) {
         return Work;
     }

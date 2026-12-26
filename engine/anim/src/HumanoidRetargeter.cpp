@@ -96,6 +96,18 @@ void SampleMorphWeightChannels(
     return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
+[[nodiscard]] std::optional<f32> FindLegLength(
+    const asset::SkeletonAssetData& Skeleton,
+    const asset::HumanoidAvatarData& Avatar
+) {
+    return MeasureLegLength(
+        Skeleton,
+        Avatar.FindJointIndex(asset::HumanoidBoneId::LeftUpperLeg),
+        Avatar.FindJointIndex(asset::HumanoidBoneId::LeftLowerLeg),
+        Avatar.FindJointIndex(asset::HumanoidBoneId::LeftFoot)
+    );
+}
+
 }  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
@@ -116,7 +128,12 @@ RetargetRigPair BuildRetargetRigPair(
 
     const f32 SafeSourceHips = std::max(0.15f, SourceAvatar.ReferenceHipsHeightM);
     const f32 SafeTargetHips = std::max(0.15f, TargetAvatar.ReferenceHipsHeightM);
-    Pair.HipsHeightScale = std::clamp(SafeTargetHips / SafeSourceHips, 0.2f, 5.0f);
+    const std::optional<f32> SourceLegM =
+        OptionalSourceSkeleton != nullptr ? FindLegLength(*OptionalSourceSkeleton, SourceAvatar) : std::nullopt;
+    const std::optional<f32> TargetLegM = FindLegLength(TargetSkeleton, TargetAvatar);
+    if (SourceLegM && TargetLegM) {
+        Pair.LegLengthScale = std::clamp(*TargetLegM / *SourceLegM, 0.2f, 5.0f);
+    }
 
     Pair.TargetHipsBindModelPosition =
         FindHipsBindPosition(&TargetSkeleton, TargetAvatar).value_or(core::Vec3{0.0f, SafeTargetHips, 0.0f});
@@ -205,7 +222,7 @@ void SampleClipRetargeted(
             if (Map.IsHips) {
                 const core::Vec3 SourceHipsPosition{Scratch.SourceModelMatrices[SourceU][3]};
                 const core::Vec3 ScaledDelta = (SourceHipsPosition - OptionalRigPair->SourceHipsBindModelPosition) *
-                    OptionalRigPair->HipsHeightScale;
+                    OptionalRigPair->LegLengthScale;
                 const core::Vec3 DesiredModelPosition = OptionalRigPair->TargetHipsBindModelPosition + ScaledDelta;
                 if (!HasParent) {
                     OutLocalPoses[JIndex].Translation = DesiredModelPosition;

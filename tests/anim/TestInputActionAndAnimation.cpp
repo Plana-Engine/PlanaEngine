@@ -11,7 +11,7 @@
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
-#include "TestRecordedWarnings.h"
+#include "TestRecordedLog.h"
 #include "TestValueOf.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -515,7 +515,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 
     {
         const test::ScopedConsoleSilence ConsoleSilence;
-        test::RecordedWarnings Warnings(core::LogCategory::Animation);
+        test::RecordedLog Warnings(core::LogCategory::Animation);
         GraphPlayer.CustomStateName = "RunOverride"_id;
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
@@ -537,9 +537,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<plana::core::Mat4> ModelMatrices;
-    std::vector<plana::core::Mat4> SkinMatrices;
     anim::SampleAnimationClip(*SkeletonData, *IdleClip, 0.0f, true, LocalPoses);
-    anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
+    anim::ComputeModelMatrices(*SkeletonData, LocalPoses, ModelMatrices);
 
     const plana::core::Vec3 HipPosition{ModelMatrices[static_cast<usize>(ThighIndex)][3]};
     const plana::core::Vec3 DesiredFootPosition = HipPosition + plana::core::Vec3{0.04f, -0.62f, -0.22f};
@@ -553,7 +552,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
     IkTarget.Weight = 1.0f;
 
-    anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
+    anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, IkTarget);
     const plana::core::Vec3 SolvedFootPosition{ModelMatrices[static_cast<usize>(FootIndex)][3]};
     const f32 PositionError = glm::length(SolvedFootPosition - DesiredFootPosition);
     CHECK(PositionError < 2.0e-3f);
@@ -595,12 +594,11 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
 
         std::vector<anim::JointLocalTransform> LocalPoses;
         std::vector<plana::core::Mat4> ModelMatrices;
-        std::vector<plana::core::Mat4> SkinMatrices;
         anim::SampleAnimationClip(*SkeletonData, *WalkClip, 0.25f, true, LocalPoses);
         LocalPoses[Calf].Rotation = glm::normalize(
             LocalPoses[Calf].Rotation * glm::angleAxis(glm::radians(50.0f), plana::core::Vec3{1.0f, 0.0f, 0.0f})
         );
-        anim::ComputeModelAndSkinningMatrices(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices);
+        anim::ComputeModelMatrices(*SkeletonData, LocalPoses, ModelMatrices);
 
         const plana::core::Vec3 HipPosition{ModelMatrices[Thigh][3]};
         const plana::core::Vec3 PreBentKneePosition{ModelMatrices[Calf][3]};
@@ -622,14 +620,14 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
         IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
         IkTarget.Weight = 1.0f;
 
-        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
+        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, IkTarget);
         const plana::core::Vec3 SolvedKneeForward{ModelMatrices[Calf][3]};
         const plana::core::Vec3 SolvedFootForward{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootForward - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeForward.z < HipPosition.z - 0.05f);  // Forward is -Z.
 
         IkTarget.PoleVectorModelDirection = plana::core::Vec3{1.0f, 0.0f, 0.0f};
-        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
+        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, IkTarget);
         const plana::core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
         const plana::core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
@@ -683,8 +681,7 @@ TEST_CASE("A leg passing through straight does not flip its thigh", "[anim][ik]"
         Pose[0].Rotation = glm::angleAxis(-KneeRad * 0.5f, core::Axis::Forward);
         Pose[1].Rotation = glm::angleAxis(KneeRad, core::Axis::Forward);
         std::vector<core::Mat4> Model;
-        std::vector<core::Mat4> Skinning;
-        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        anim::ComputeModelMatrices(Leg, Pose, Model);
         const anim::TwoBoneIkTarget Target{
             .Enabled = true,
             .RootJointIndex = 0,
@@ -694,7 +691,7 @@ TEST_CASE("A leg passing through straight does not flip its thigh", "[anim][ik]"
             .PoleVectorModelDirection = core::Axis::Forward,
             .Weight = 1.0f,
         };
-        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Target);
         CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
         if (Step > -20) {
             INFO("knee " << KneeRad << " rad");
@@ -721,8 +718,7 @@ TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[an
         Pose[0].Rotation = TurnedOut * glm::angleAxis(KneeRad * 0.5f, core::Axis::Right);
         Pose[1].Rotation = glm::angleAxis(-KneeRad, core::Axis::Right);
         std::vector<core::Mat4> Model;
-        std::vector<core::Mat4> Skinning;
-        anim::ComputeModelAndSkinningMatrices(Leg, Pose, Model, Skinning);
+        anim::ComputeModelMatrices(Leg, Pose, Model);
         const anim::TwoBoneIkTarget Target{
             .Enabled = true,
             .RootJointIndex = 0,
@@ -731,7 +727,7 @@ TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[an
             .TargetModelPosition = core::Vec3{0.0f, 0.25f, 0.0f},
             .KeepsPosedBend = true,
         };
-        anim::SolveTwoBoneIk(Leg, Pose, Model, Skinning, Target);
+        anim::SolveTwoBoneIk(Leg, Pose, Model, Target);
         INFO("knee " << KneeRad << " rad");
         CHECK(glm::length(core::Vec3{Model[2][3]} - Target.TargetModelPosition) < 2.0e-3f);
         const core::Vec3 Knee{Model[1][3].x, 0.0f, Model[1][3].z};

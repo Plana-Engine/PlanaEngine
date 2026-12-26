@@ -130,15 +130,14 @@ anim::MotionShownPose ShownWalkerPose(
 ) {
     std::vector<anim::JointLocalTransform> Pose;
     std::vector<core::Mat4> Model;
-    std::vector<core::Mat4> Skinning;
     SampleWalker(Skeleton, Clip, TimeSec - DeltaSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     anim::MotionShownPose Shown;
     Shown.PreviousHipsM = core::Vec3{Model[1][3]};
     Shown.PreviousLeftFootM = core::Vec3{Model[2][3]};
     Shown.PreviousRightFootM = core::Vec3{Model[3][3]};
     SampleWalker(Skeleton, Clip, TimeSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     Shown.HipsModel = Model[1];
     Shown.LeftFootM = core::Vec3{Model[2][3]};
     Shown.RightFootM = core::Vec3{Model[3][3]};
@@ -686,12 +685,11 @@ TEST_CASE(
     std::vector<anim::JointLocalTransform> Pose;
     SampleWalker(Skeleton, WalkerClip{.SpeedMps = 1.5f, .TurnRateRadPerSec = 1.2f}, 2.0f, Pose);
     std::vector<core::Mat4> Model;
-    std::vector<core::Mat4> Skinning;
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     const anim::MotionRoot Root = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     CHECK(Root.YawRad == Approx(2.4f).margin(1e-4f));
     anim::RemoveMotionRoot(Skeleton, 1, Root, Model, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     CHECK(Model[1][3].x == Approx(0.0f).margin(1e-4f));
     CHECK(Model[1][3].y == Approx(0.9f).margin(1e-4f));
     CHECK(Model[1][3].z == Approx(0.0f).margin(1e-4f));
@@ -699,7 +697,7 @@ TEST_CASE(
     CHECK(After.YawRad == Approx(0.0f).margin(1e-4f));
 
     anim::ApplyMotionRoot(Skeleton, 1, Root, Model, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
+    anim::ComputeModelMatrices(Skeleton, Pose, Model);
     const anim::MotionRoot Applied = anim::ComputeMotionRoot(Model[1], core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     CHECK(glm::distance(Applied.PositionM, Root.PositionM) < 1e-4f);
     CHECK(Applied.YawRad == Approx(Root.YawRad).margin(1e-4f));
@@ -1106,9 +1104,9 @@ MatchedWalk RunMatchedWalk(
     const core::Json& Matching = Inspect["motion_matching"];
     CHECK(Matching["trajectory"]["positions_m"].Size() == 3u);
     CHECK(Matching["last_query"]["directions"].Size() == 3u);
-    CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
+    CHECK(Run->PoseOutput.PlaysRecordedGait == Run->MotionMatching.Active);
     CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
-    CHECK(Inspect["pose_output"].Contains("captured_turn_lean"));
+    CHECK(Inspect["pose_output"].Contains("plays_recorded_gait"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());

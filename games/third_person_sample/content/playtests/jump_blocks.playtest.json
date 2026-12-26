@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "scene": "game://scenes/third_person_sample.scene.json",
   "title": "Jump blocks: run to the blocks and hop onto the higher one",
   "goal": [
     {
