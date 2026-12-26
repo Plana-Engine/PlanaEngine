@@ -508,6 +508,7 @@ function(plana_add_game_project)
     else()
         plana_record_build(${_executable} ${_executable})
     endif()
+    plana_link_while_running(${_executable})
 
     set(_content_dir "")
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")

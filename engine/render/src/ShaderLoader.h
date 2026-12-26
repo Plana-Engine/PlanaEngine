@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,13 +64,11 @@ public:
     );
     void Shutdown();
 
-    [[nodiscard]] std::vector<u32> Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics);
+    // In the order of the recipes.
+    [[nodiscard]] std::vector<LoadedShader> Load(std::span<const ShaderRecipe> Recipes);
 
-    [[nodiscard]] std::vector<u32> LoadCustomSurface(
-        std::string_view CustomShaderPath,
-        std::string_view EntryPoint,
-        std::string& OutDiagnostics
-    );
+    // In the order of CustomSurfaceEntryPoints.
+    [[nodiscard]] std::vector<LoadedShader> LoadCustomSurface(std::string_view CustomShaderPath);
 
     [[nodiscard]] std::vector<u8> ReadDataFile(std::string_view FileName) const;
 
