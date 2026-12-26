@@ -22,6 +22,7 @@
         },
         "Toon": {
           "eyes_layers_blend": 1.0,
+          "hair_base_tint": [0.93, 0.88, 1.0],
           "hair_first_shade_tint": [0.52, 0.45, 0.76],
           "hair_second_shade_tint": [0.36, 0.3, 0.62],
           "hair_shine_fine_strand_strength": 0.35,
@@ -37,10 +38,10 @@
           "light_max_ratio": 0.86,
           "light_shade_sky_color_blend": 0.75,
           "light_skin_warming_ratio": 1.0,
-          "rim_black_surface_scale": 0.3,
+          "rim_black_surface_scale": 0.75,
           "rim_dark_strength": 0.0,
           "rim_shadow_side_scale": 0.9,
-          "rim_strength": 1.5,
+          "rim_strength": 1.9,
           "rim_width_pixels": 3.2,
           "shine_fabric_fiber_ratio": 0.2,
           "shine_fabric_rim_darkening_strength": 0.15,
@@ -48,7 +49,7 @@
           "shine_fabric_sheen_strength": 0.6,
           "shine_mat_cap_shadow_scale": 0.6,
           "shine_mat_cap_strength": 1.0,
-          "skin_first_shade_tint": [0.86, 0.7, 0.77],
+          "skin_first_shade_tint": [0.9, 0.7, 0.7],
           "skin_glow_strength": 0.12,
           "skin_second_shade_tint": [0.72, 0.56, 0.7]
         }
