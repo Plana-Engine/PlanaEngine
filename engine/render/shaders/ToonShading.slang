@@ -839,7 +839,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     if (SkyShine > 0.0) {
         // Smooth cloth and leather mirror the sky, so their shine has its color and not that of the sun.
-        Rim += SkyShine * SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, reflect(-S.V, N)) *
+        const float3 Mirrored = SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, reflect(-S.V, N));
+        Rim += SkyShine * lerp(dot(Mirrored, Luma), Mirrored, 0.5) *
                (dot(DirectLight + AmbientLight, Luma) / max(dot(AmbientLight, Luma), 1e-6));
     }
 
