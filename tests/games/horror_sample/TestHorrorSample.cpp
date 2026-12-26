@@ -660,6 +660,7 @@ TEST_CASE("Horror Sample: the chaser patrols to where the points of a moved grou
     const world::EntityId Group = World.Spawn("PatrolGroup");
     World.AddOrReplace<world::TransformComponent>(Group, world::TransformComponent{.Position = {100.0, 0.0, 0.0}});
     std::vector<core::WorldPosition64> Places;
+    Places.reserve(Points.size());
     for (const world::EntityId Point : Points) {
         world::TransformComponent Local = World.Get<world::TransformComponent>(Point);
         Places.push_back(Local.Position);

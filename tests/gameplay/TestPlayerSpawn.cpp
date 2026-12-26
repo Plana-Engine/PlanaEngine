@@ -166,6 +166,7 @@ TEST_CASE("Players who join in one tick start on different PlayerStarts", "[game
     }
     Scene.World.ApplyCommands();
     std::vector<f64> StoodAtX;
+    StoodAtX.reserve(Characters.size());
     for (const world::EntityRef& Character : Characters) {
         StoodAtX.push_back(Scene.World.Get<world::TransformComponent>(Scene.World.Resolve(Character)).Position.X);
     }
