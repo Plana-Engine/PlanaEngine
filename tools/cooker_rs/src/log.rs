@@ -10,7 +10,7 @@ pub fn warn(message: String) {
 }
 
 pub fn info(message: &str) {
-    println!("[INFO][Cooker] {message}");
+    eprintln!("[INFO][Cooker] {message}");
 }
 
 pub fn warnings() -> Vec<String> {

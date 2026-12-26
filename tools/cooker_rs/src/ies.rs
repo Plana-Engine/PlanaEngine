@@ -17,15 +17,50 @@ pub struct IesProfile {
     pub candela: Vec<f32>,
 }
 
+/// How much of the text's start is one number, as C++ `std::from_chars` reads it.
+fn number_length(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let digits = |at: usize| bytes[at.min(bytes.len())..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let sign = usize::from(bytes.first() == Some(&b'-'));
+    let starts_with = |name: &str| bytes[sign..].get(..name.len()).is_some_and(|b| b.eq_ignore_ascii_case(name.as_bytes()));
+    if let Some(name) = ["infinity", "inf", "nan"].into_iter().find(|name| starts_with(name)) {
+        return sign + name.len();
+    }
+    let whole = digits(sign);
+    let mut end = sign + whole;
+    let mut fraction = 0;
+    if bytes.get(end) == Some(&b'.') {
+        fraction = digits(end + 1);
+        end += usize::from(whole + fraction > 0) + fraction;
+    }
+    if whole + fraction == 0 {
+        return 0;
+    }
+    if bytes.get(end).is_some_and(|byte| byte.eq_ignore_ascii_case(&b'e')) {
+        let exponent_sign = usize::from(bytes.get(end + 1).is_some_and(|byte| b"+-".contains(byte)));
+        let exponent = digits(end + 1 + exponent_sign);
+        if exponent > 0 {
+            end += 1 + exponent_sign + exponent;
+        }
+    }
+    end
+}
+
 struct Numbers<'a>(&'a str);
 
 impl Numbers<'_> {
     fn next(&mut self) -> Option<f32> {
         self.0 = self.0.trim_start_matches([' ', '\t', '\r', '\n', ',']);
-        let end = self.0.find([' ', '\t', '\r', '\n', ',']).unwrap_or(self.0.len());
-        let (number, rest) = self.0.split_at(end);
+        let (number, rest) = self.0.split_at(number_length(self.0));
+        let value: f32 = number.parse().ok()?;
+        let digits = number.split(['e', 'E']).next().unwrap_or_default();
+        let too_large = value.is_infinite() && number.contains(|letter: char| letter.is_ascii_digit());
+        let too_small = value == 0.0 && digits.contains(|letter| ('1'..='9').contains(&letter));
+        if too_large || too_small {
+            return None;
+        }
         self.0 = rest;
-        number.parse().ok()
+        Some(value)
     }
 
     fn read(&mut self, count: usize) -> Option<Vec<f32>> {
