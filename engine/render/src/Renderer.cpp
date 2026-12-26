@@ -1,6 +1,8 @@
 #include "plana/render/Renderer.h"
 
 #include <algorithm>
+#include <iterator>
+#include <ranges>
 
 #include "RendererState.h"
 #include "plana/render/LocalLightOrder.h"
@@ -52,9 +54,11 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU buffers were not created");
     }
-    if (core::Result<void> Built = Impl->LoadShadersAndPipelines(); !Built) {
+    if (core::Result<u32> Built =
+            Impl->PipelineRecipes.Update(Impl->RhiDevice, Impl->ShaderFiles, Impl->Shaders, Impl->Pipelines);
+        !Built) {
         Shutdown();
-        return Built;
+        return core::Fail(std::move(Built).error());
     }
 
     Impl->Initialized = true;
@@ -69,7 +73,6 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 
 void Renderer::Shutdown() {
     Impl->RhiDevice.WaitIdle();
-    Impl->DestroySurfaceVariants();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
@@ -335,33 +338,37 @@ ShaderReloadResult Renderer::ReloadShaders() {
     }
     ++Impl->ShaderReloadAttempts;
 
-    RendererShaders FreshShaders;
-    RendererPipelines FreshPipelines;
-    core::Result<void> Built = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders);
-    if (Built) {
-        Built = Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines);
+    const std::vector<u64> PreviousCode = Impl->Shaders.CodeHashes;
+    if (const core::Result<u32> Updated =
+            Impl->PipelineRecipes.Update(Impl->RhiDevice, Impl->ShaderFiles, Impl->Shaders, Impl->Pipelines);
+        !Updated) {
+        Result.Diagnostics = Updated.error().Message;
+    } else {
+        Impl->LastShaderReloadPipelinesMade = *Updated;
+        if (Impl->Shaders.CodeHashes != PreviousCode) {
+            Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->DebugViewPipelines);
+            Impl->DebugViewPipelinesReady.reset();
+        }
+        Result.Diagnostics = Impl->ReloadCustomSurfacePipelines();
     }
-    if (!Built) {
-        Result.Diagnostics = std::move(Built).error().Message;
-        Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, FreshPipelines);
-        Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
-        Impl->LastShaderReloadOk = false;
-        Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
+    Result.Success = Result.Diagnostics.empty();
+    Impl->LastShaderReloadOk = Result.Success;
+    Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
+    if (!Result.Success) {
         PLANA_LOG_WARN("Shader Hot Reload failed; keeping the previous shaders");
         return Result;
     }
-
-    Impl->DestroySurfaceVariants();
-    Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->Pipelines);
-    Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, Impl->Shaders);
-    Impl->Shaders = FreshShaders;
-    Impl->Pipelines = FreshPipelines;
     ++Impl->ShaderReloadsApplied;
-    Impl->LastShaderReloadOk = true;
-    Impl->LastShaderReloadDiagnostics.clear();
-    PLANA_LOG_INFO("Shader Hot Reload applied ({} shaders)", Impl->PipelineRecipes.GetShaderRecipes().size());
-    Result.Success = true;
+    PLANA_LOG_INFO("Shader Hot Reload applied");
     return Result;
+}
+
+std::vector<std::string> Renderer::ListCustomSurfaceShaders() const {
+    std::vector<std::string> Paths;
+    for (const auto& Variants : Impl->CustomSurfacePipelines) {
+        std::ranges::copy(Variants | std::views::keys, std::back_inserter(Paths));
+    }
+    return Paths;
 }
 
 core::Json Renderer::Inspect() const {
@@ -438,6 +445,7 @@ core::Json Renderer::Inspect() const {
              {"applied", Impl->ShaderReloadsApplied},
              {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},
              {"last_diagnostics", Impl->LastShaderReloadDiagnostics},
+             {"last_pipelines_made", Impl->LastShaderReloadPipelinesMade},
              {"shader_recipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
              {"pipeline_recipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},
          }},

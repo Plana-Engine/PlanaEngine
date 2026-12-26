@@ -2,6 +2,7 @@
 
 #include <format>
 #include <span>
+#include <utility>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
@@ -64,14 +65,6 @@ struct FileHeader {
     return Parsed;
 }
 
-[[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    if (!Bytes) {
-        return std::nullopt;
-    }
-    return HashText(core::AsText(*Bytes));
-}
-
 }  // namespace
 
 u64 HashText(std::string_view Text) noexcept {
@@ -99,7 +92,19 @@ std::filesystem::path EntryPath(
     return Directory / std::format("{:016x}.shader", HashText(Key));
 }
 
-std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource) {
+const SourceText* SourceTexts::Find(const std::string& Path) {
+    const std::scoped_lock Lock(Mutex);
+    const auto [Found, IsNew] = Texts.try_emplace(Path);
+    if (IsNew) {
+        if (core::Result<std::string> Content = platform::ReadFileText(platform::Utf8ToPath(Path))) {
+            const u64 Hash = HashText(*Content);
+            Found->second = SourceText{.Content = std::move(*Content), .Hash = Hash};
+        }
+    }
+    return Found->second ? &*Found->second : nullptr;
+}
+
+std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource, SourceTexts& Files) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
     if (!Bytes) {
         return std::nullopt;
@@ -111,8 +116,8 @@ std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& M
     }
     for (usize Index = 1; Index < Parsed->Sources.size(); ++Index) {
         const SourceFile& Source = Parsed->Sources[Index];
-        const std::optional<u64> Current = HashFile(platform::Utf8ToPath(Source.Path));
-        if (!Current || *Current != Source.ContentHash) {
+        const SourceText* Current = Files.Find(Source.Path);
+        if (Current == nullptr || Current->Hash != Source.ContentHash) {
             return std::nullopt;
         }
     }

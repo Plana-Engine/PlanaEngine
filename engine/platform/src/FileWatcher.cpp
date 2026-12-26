@@ -4,12 +4,17 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
+#include <system_error>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/FolderWatcher.h"
 
 namespace plana::platform {
 
@@ -21,7 +26,13 @@ struct WatchedFile {
     FileStamp LastStamp;
     u64 LastContentHash = 0;
     u64 Revision = 0;
+    bool CouldNotBeRead = false;
 };
+
+// Without its folder, which several paths can reach, and without the letter case, which Windows ignores.
+[[nodiscard]] std::string FileNameOf(const std::filesystem::path& File) {
+    return core::ToLowerAscii(PathToUtf8(File.filename()));
+}
 
 [[nodiscard]] u64 HashContent(std::span<const u8> Content) {
     return core::HashString64(core::AsText(Content));
@@ -30,6 +41,7 @@ struct WatchedFile {
 }  // namespace
 
 struct FileWatcher::ImplState {
+    FolderWatcher Folders;
     std::vector<WatchedFile> Files;
     u64 TotalEventsEmitted = 0;
 };
@@ -39,13 +51,21 @@ FileWatcher::FileWatcher()
 
 FileWatcher::~FileWatcher() = default;
 
+void FileWatcher::WatchFolder(const std::filesystem::path& Folder) {
+    Impl->Folders.Watch(Folder);
+}
+
 core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath) {
     if (LogicalPath.empty() || PhysicalPath.empty()) {
         return core::Fail(core::ErrorCode::Internal, "a watched file needs a logical and a physical path");
     }
 
-    // The stamp is read first: a write that comes in between then still shows up as a change.
+    // The folder is watched and the stamp read first: a write that comes in between then still shows up as a change.
     const std::filesystem::path Target = Utf8ToPath(PhysicalPath);
+    if (std::error_code Ignored;
+        !Impl->Folders.IsWatching(Target) && std::filesystem::is_directory(Target.parent_path(), Ignored)) {
+        Impl->Folders.Watch(Target.parent_path());
+    }
     const std::optional<FileStamp> Stamp = ReadFileStamp(Target);
     if (!Stamp) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
@@ -77,6 +97,7 @@ void FileWatcher::UnwatchFile(std::string_view LogicalPath) {
 
 void FileWatcher::Clear() {
     Impl->Files.clear();
+    Impl->Folders.Clear();
 }
 
 usize FileWatcher::GetWatchedCount() const noexcept {
@@ -85,9 +106,19 @@ usize FileWatcher::GetWatchedCount() const noexcept {
 
 std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     std::vector<WatchedFileEvent> Events;
+    const FolderChanges Changes = Impl->Folders.TakeChanges();
+    std::set<std::string> ChangedNames;
+    for (const std::filesystem::path& Changed : Changes.Files) {
+        ChangedNames.insert(FileNameOf(Changed));
+    }
     for (WatchedFile& File : Impl->Files) {
+        const bool ReadContent = ForceContentRead || File.CouldNotBeRead ||
+            (!ChangedNames.empty() && ChangedNames.contains(FileNameOf(File.PhysicalPath)));
+        if (!ReadContent && !Changes.AnyFile) {
+            continue;
+        }
         const std::optional<FileStamp> Stamp = ReadFileStamp(File.PhysicalPath);
-        if (!Stamp || (*Stamp == File.LastStamp && !ForceContentRead)) {
+        if (!Stamp || (*Stamp == File.LastStamp && !ReadContent)) {
             continue;
         }
         const bool WriterHasOnlyTruncatedIt = Stamp->SizeBytes == 0 && File.LastStamp.SizeBytes > 0;
@@ -96,6 +127,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
         }
 
         const core::Result<std::vector<u8>> Content = ReadFileBytes(File.PhysicalPath);
+        File.CouldNotBeRead = !Content;
         if (!Content) {
             continue;
         }

@@ -267,8 +267,7 @@ void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
 
 void Runtime::PollHotReloadIfDue() {
     PLANA_PROFILE_SCOPE("Stage::Input");
-    const u32 PollIntervalMs =
-        Self->Config.HotReloadPollIntervalMs.value_or((Self->Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
+    const u32 PollIntervalMs = Self->Config.HotReloadPollIntervalMs.value_or(0u);
     if (!Self->FullReloadRequested && PollIntervalMs != 0u &&
         Self->HotReloadPollTimer.ElapsedMs() < static_cast<f64>(PollIntervalMs)) {
         return;

@@ -1433,6 +1433,14 @@ u32 Runtime::PollShaderHotReload() {
     if (Self->ShaderWatcher.GetWatchedCount() == 0u || !Self->RendererLayer) {
         return 0;
     }
+    for (const std::string& Path : Self->RendererLayer->ListCustomSurfaceShaders()) {
+        if (Self->ShaderWatcher.IsWatching(Path)) {
+            continue;
+        }
+        if (const std::string Physical = Self->Vfs.LooseFilePath(Path); !Physical.empty()) {
+            WatchForHotReload(Self->ShaderWatcher, Path, Physical);
+        }
+    }
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->ShaderWatcher.PollChanges(ForceHash);
     if (Events.empty()) {
@@ -1441,7 +1449,7 @@ u32 Runtime::PollShaderHotReload() {
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
     // A reload compiles every shader, so its result replaces the last one.
     std::erase_if(Self->ReloadFailures, [](const auto& Failure) {
-        return Failure.first.starts_with(ShaderPathPrefix);
+        return Failure.first.ends_with(".slang");
     });
     if (!Result.Success) {
         ReportReload(

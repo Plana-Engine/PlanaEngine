@@ -4,6 +4,7 @@ add_library(plana_platform STATIC
     src/FileSystem.cpp
     src/FileUtility.cpp
     src/FileWatcher.cpp
+    src/FolderWatcher.cpp
     src/GamepadSeats.cpp
     src/HttpDownload.cpp
     src/InputActionMap.cpp
