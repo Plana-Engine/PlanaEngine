@@ -172,7 +172,8 @@ if(NOT PLANA_SHIPPING)
 endif()
 
 # Decals, particle textures, materials and their images, light cookies, input prompt icons
-# (scripts/content/generate_input_prompt_icons.py), IES light profiles, HDR panoramas and the Editor's images.
+# (scripts/content/generate_input_prompt_icons.py), IES light profiles, cloud pictures, HDR panoramas
+# and the Editor's images.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
@@ -181,6 +182,7 @@ file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/co
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
+    "${CMAKE_SOURCE_DIR}/content/skies/*.png"
     "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr"
 )
 foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)

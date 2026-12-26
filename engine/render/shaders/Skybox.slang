@@ -8,6 +8,7 @@ import PbrCommon;
 
 #include "SkyLight.slang"
 #include "SkyAtmosphere.slang"
+#include "SkyClouds.slang"
 
 static const float SunDiscRadius = 0.00465;
 static const float SunDiscSolidAngle = Pi * SunDiscRadius * SunDiscRadius;
@@ -53,9 +54,16 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     float3 RayDirection = normalize(FarWorld.xyz / max(abs(FarWorld.w), 1e-6));
 
     float3 SkyColor;
+    float CloudOpening = 1.0;
     if (Globals.SkyTableBindless != 0xFFFFFFFFu) {
         const float3 LightDirection = normalize(Globals.SunDirectionAndIntensity.xyz);
-        SkyColor = SampleSkyTable(Globals.SkyTableBindless, Globals.CameraRadiusKm, RayDirection, LightDirection);
+        const float PixelAngle = 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
+        const float4 Clouds = CloudsBefore(Globals.Clouds, Globals.SkyTableBindless, Globals.CameraRadiusKm,
+                                           RayDirection, LightDirection, PixelAngle);
+        CloudOpening = Clouds.a;
+        SkyColor = SampleSkyTable(Globals.SkyTableBindless, Globals.CameraRadiusKm, RayDirection, LightDirection) *
+                       Clouds.a +
+                   Clouds.rgb;
     } else if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
         SkyColor =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(RayDirection, 0.0).rgb;
@@ -81,7 +89,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     Out.Color = float4(DarkenByClouds(Globals, SkyColor * Globals.SunColorAndIblIntensity.w, RayDirection), 1.0);
     Out.Color.rgb *= CloudRelief(Globals, RayDirection);
     if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
-        Out.Color.rgb += SunDisc(Globals, RayDirection) * (1.0 - Globals.CloudSunlightAndCover.w);
+        Out.Color.rgb += SunDisc(Globals, RayDirection) * (CloudOpening * (1.0 - Globals.CloudSunlightAndCover.w));
     }
     if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);

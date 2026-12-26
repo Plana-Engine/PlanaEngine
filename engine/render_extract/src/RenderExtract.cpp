@@ -1618,6 +1618,10 @@ void ExtractWeather(RenderExtractContext& Context) {
     Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
     // The picture shows a moment between the last two ticks.
     const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % render::interop::CloudPatternPeriodM ==
+        0u
+    );
     constexpr f32 LightningLuxAtOneKm = 9000.0f;
     const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
     const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
@@ -1628,6 +1632,7 @@ void ExtractWeather(RenderExtractContext& Context) {
         .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
         .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .CloudTravelM = Weather.CloudTravelM - (Weather.CloudVelocityMps * BehindSec),
         .RainVelocityMps = Weather.RainVelocityMps,
         .SnowVelocityMps = Weather.SnowVelocityMps,
         .WindVelocityMps = Weather.WindVelocityMps,
@@ -1677,6 +1682,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
+    TargetWorld.RegisterComponent<SkyColorsComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1807,14 +1813,18 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const auto* const Colors = Context.ActiveWorld.TryGet<SkyColorsComponent>(Entity);
+        const core::Degrees SunHeight =
+            core::ToDegrees(core::Radians{std::asin(std::clamp(Context.Scene.SunDirection.y, -1.0f, 1.0f))});
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
+            .Colors = Colors != nullptr ? Colors->AtSunHeight(SunHeight) : render::RenderSkyColorFactors{},
         };
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
         Drawn.IblIntensity = Drawn.SunIntensity;
-        Drawn.SunColor *=
+        Drawn.SunColor *= Air.Colors.SunlightFactor *
             render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
     }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
