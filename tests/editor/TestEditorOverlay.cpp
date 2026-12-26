@@ -142,6 +142,13 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
         std::error_code FsError;
         std::filesystem::remove_all(TemporaryDirectory, FsError);
         std::filesystem::create_directories(TemporaryDirectory / "scenes", FsError);
+        for (const std::string_view Folder : {"editor", "fonts", "localization", "ui"}) {
+            std::filesystem::copy(
+                plana::test::GetContentDirectory() / Folder,
+                TemporaryDirectory / Folder,
+                std::filesystem::copy_options::recursive
+            );
+        }
 
         plana::runtime::RuntimeConfig SaveConfig{};
         SaveConfig.InstanceName = "plana-editor-save-test";

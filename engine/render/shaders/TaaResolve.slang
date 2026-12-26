@@ -172,20 +172,24 @@ bool IsThinHighlight(int2 Pixel) {
     return false;
 }
 
-// Whether the light on the surface changed: most of what lies two pixels away, beside a line, has another brightness than
-// before. Where a line or the edge of a shadow passes, the jitter changes a few of them every frame.
+float DarkestAround(uint TextureIndex, int2 Pixel) {
+    float Darkest = 1.0;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            Darkest = min(Darkest, LoadToneLuminance(TextureIndex, Pixel + int2(Dx, Dy)));
+        }
+    }
+    return Darkest;
+}
+
+// Whether the light on the surface changed. A line that this frame missed leaves the darker surface beside it as it
+// was, so only that surface is compared.
 bool HasLightChanged(int2 Pixel, float2 PreviousUv) {
     static const float LargestRatio = 1.5;
     static const float SmallestVisible = 0.002;
-    static const int LargestCountAtAnEdge = 4;
-    const int2 PreviousPixel = int2(PreviousUv / Push.InverseResolution);
-    int Changed = 0;
-    for (int Index = 0; Index < 8; ++Index) {
-        const float Now = LoadToneLuminance(Push.CurrentHdrBindless, Pixel + 2 * Ring[Index]);
-        const float Before = LoadToneLuminance(Push.PreviousHistoryBindless, PreviousPixel + 2 * Ring[Index]);
-        Changed += max(Now, Before) > min(Now, Before) * LargestRatio + SmallestVisible ? 1 : 0;
-    }
-    return Changed > LargestCountAtAnEdge;
+    const float Now = DarkestAround(Push.CurrentHdrBindless, Pixel);
+    const float Before = DarkestAround(Push.PreviousHistoryBindless, int2(PreviousUv / Push.InverseResolution));
+    return max(Now, Before) > min(Now, Before) * LargestRatio + SmallestVisible;
 }
 
 // Whether everything around the pixel moves with it, so its history belongs to the same surface.
@@ -263,9 +267,13 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
         return float4(CurrentRgb, 0.0);
     }
+    const float Reactive = Push.ReactiveBindless == 0xFFFFFFFFu
+        ? 0.0
+        : saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
     // The clamp drops a line that this frame happened to miss, so a line keeps its history for as many frames as the
     // jitter needs to hit it again. Between the wires of a mesh a miss looks like a light that went out, so the first
-    // half of a wire's longer memory does not ask about the light.
+    // half of a wire's longer memory does not ask about the light. A spark is as thin as a line but flies on: particles
+    // write no velocity, so its memory would be a trail.
     static const float LineMemoryFrames = 16.0;
     static const float HighlightMemory = 1.0;
     static const float WireMemory = 2.0;
@@ -277,9 +285,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                                      .a;
         LineMemory = IsThinWire(Pixel) ? WireMemory : max(Remembered - 1.0 / LineMemoryFrames, 0.0);
         if (LineMemory <= HighlightMemory) {
-            LineMemory = HasLightChanged(Pixel, PreviousUv) ? 0.0
-                : IsThinHighlight(Pixel)                    ? HighlightMemory
-                                                            : LineMemory;
+            LineMemory = Reactive > 0.0 || HasLightChanged(Pixel, PreviousUv) ? 0.0
+                : IsThinHighlight(Pixel)                                      ? HighlightMemory
+                                                                              : LineMemory;
         }
     }
     float3 ClampedHistory =
@@ -288,17 +296,19 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken.
-    static const float ThinCurrentWeight = 0.03;
-    const bool Thin = LineMemory > 0.0 || IsThinSurface(NearestSurface);
-    const float StillWeight = Thin ? ThinCurrentWeight : max(Push.BlendFactor, 0.05);
+    const float SurfaceCurrentWeight = max(Push.BlendFactor, 0.05);
+    // A single frame hits only parts of a wire or line, so it needs more frames than a surface to look unbroken. The
+    // memory also covers the outlines of shapes, which must settle soon after a cut. A history that moves by parts of a
+    // texel wears a line away, the more so the longer it is kept.
+    static const float WireCurrentWeight = 0.03;
+    static const float LineCurrentWeight = 0.06;
+    static const float WearingMotionPixels = 0.25;
+    const float StillWeight = IsThinSurface(NearestSurface) ? WireCurrentWeight
+        : LineMemory > 0.0 ? lerp(LineCurrentWeight, SurfaceCurrentWeight, saturate(MotionLength / WearingMotionPixels))
+                           : SurfaceCurrentWeight;
     float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
-    if (Push.ReactiveBindless != 0xFFFFFFFFu) {
-        float Reactive =
-            saturate(BindlessTextures[NonUniformResourceIndex(Push.ReactiveBindless)].SampleLevel(Input.Uv, 0.0).r);
-        Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
-    }
+    Blend = lerp(Blend, 1.0, Reactive * Push.ReactiveCurrentWeight);
     float3 Resolved = lerp(ClampedHistory, CurrentRgb, Blend);
     return float4(Resolved, LineMemory);
 }
