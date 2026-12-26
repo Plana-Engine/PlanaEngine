@@ -142,22 +142,19 @@ BlockedPanels TraceMain(FullscreenOutput Input) {
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
-    const float3 ViewP = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    const float3 ViewP = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     BlockedPanels Result;
     Result.DiffuseAndPenumbra = 0.0;
     Result.Specular = 0.0;
     if (DeviceDepth < 1.0) {
         const float3 GeomN =
-            CameraRelativeFromViewPosition(Globals, ReconstructViewNormal(Uv, ViewP, Push.DepthInverseResolution));
-        const float3 P = CameraRelativeFromViewPosition(Globals, ViewP);
-        float4 Surface =
-            BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
-        if (Surface.a >= LightSourceRoughnessOffset) {
-            Surface.a -= LightSourceRoughnessOffset;
-        }
+            CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.DepthInverseResolution));
+        const float3 P = CameraRelativeFromScreenView(Globals, ViewP);
+        const PrepassSurface Surface = PrepassSurface.Unpack(
+            BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
         Result = TracePanels(Globals, Input.Position.xy, P, P + GeomN * RayStartOffsetM(ViewP.z),
-                             CameraRelativeFromViewPosition(Globals, TowardEye(ViewP)), normalize(Surface.xyz),
-                             Surface.a);
+                             CameraRelativeFromScreenView(Globals, TowardEye(ViewP)), normalize(Surface.Normal),
+                             Surface.Roughness);
     }
     const float PenumbraM = Result.DiffuseAndPenumbra.a;
     const float Share = QuadShare(PenumbraM, ViewP.z);

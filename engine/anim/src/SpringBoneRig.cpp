@@ -120,8 +120,8 @@ void CopyClampedJointParams(const asset::SpringBoneJointDescription& Source, Spr
         if (IsLast && !HasVirtualTail) {
             break;
         }
-        const bool Locked = Source.TurnsWithParent && Index == 0u && TurnsAsOnePiece;
-        if (Source.TurnsWithParent && !Locked) {
+        const bool TurnsAsRod = Source.TurnsWithParent && Index == 0u && TurnsAsOnePiece;
+        if (Source.TurnsWithParent && !TurnsAsRod) {
             continue;
         }
         if (OutRig.SimJoints.size() >= MaxJoints) {
@@ -143,7 +143,7 @@ void CopyClampedJointParams(const asset::SpringBoneJointDescription& Source, Spr
             Chain.begin() + static_cast<std::ptrdiff_t>(Index + 1u),
             Chain.begin() + static_cast<std::ptrdiff_t>(TailIndex + 1u)
         );
-        Destination.Locked = Locked;
+        Destination.TurnsAsRod = TurnsAsRod;
         Destination.VirtualTailLocal = EndsInVirtualTail ? Spring.EndTailLocalOffset : core::Vec3{0.0f, 0.0f, 0.0f};
         CopyClampedJointParams(Source, Destination);
         Destination.ColliderRefBegin = RefBegin;
@@ -166,7 +166,7 @@ void LinkSideJoints(
             const i32 JointIndex =
                 Source.SideJointNames.empty() ? -1 : ResolveRigJoint(Skeleton, Source.JointName, Source.JointIndex);
             const i32 SimIndex = JointIndex >= 0 ? SimIndexOfJoint[static_cast<usize>(JointIndex)] : -1;
-            if (SimIndex < 0 || OutRig.SimJoints[static_cast<usize>(SimIndex)].Locked) {
+            if (SimIndex < 0 || OutRig.SimJoints[static_cast<usize>(SimIndex)].TurnsAsRod) {
                 continue;
             }
             SpringBoneSimJoint& Joint = OutRig.SimJoints[static_cast<usize>(SimIndex)];
@@ -378,7 +378,7 @@ void FindNearBodies(
         const i32 AnchorJoint =
             Joint.AnchorIndex >= 0 ? static_cast<i32>(OutRig.AnchorJoints[static_cast<usize>(Joint.AnchorIndex)]) : -1;
         const core::Vec3 BindTail = TransformPoint(BindModel[TailFrameJoint(OutRig, Joint)], Joint.VirtualTailLocal);
-        for (u32 Ref = 0; Ref < Joint.ColliderRefCount && !Joint.Locked; ++Ref) {
+        for (u32 Ref = 0; Ref < Joint.ColliderRefCount && !Joint.TurnsAsRod; ++Ref) {
             const u32 ColliderIndex = OutRig.ColliderRefs[Joint.ColliderRefBegin + Ref];
             const SpringBoneRigCollider& Collider = OutRig.Colliders[ColliderIndex];
             if (DriverOfCollider[ColliderIndex] >= 0 || CarriesJoint(Skeleton, Collider.JointIndex, AnchorJoint)) {

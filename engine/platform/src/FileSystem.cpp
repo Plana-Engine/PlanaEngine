@@ -268,7 +268,7 @@ struct VirtualFileSystem::ImplState {
         return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
     }
 
-    core::Result<void> MountPakUnlocked(std::string_view PakPath, i32 Priority) {
+    core::Result<void> MountPakLocked(std::string_view PakPath, i32 Priority) {
         core::Result<PakIndex> Index = ReadPakIndex(PakPath);
         if (!Index) {
             return core::Fail(Index.error());
@@ -291,21 +291,21 @@ struct VirtualFileSystem::ImplState {
                 }
             );
         }
-        SortMountsUnlocked();
+        SortMountsLocked();
         return {};
     }
 
-    void MountContentOfUnlocked(const std::filesystem::path& Root, i32 Priority) {
+    void MountContentOfLocked(const std::filesystem::path& Root, i32 Priority) {
         std::error_code Ec;
-        MountUnlocked("engine", PathToUtf8(Root / "content"), Priority, true);
+        MountLocked("engine", PathToUtf8(Root / "content"), Priority, true);
         const std::filesystem::path GameContent = Root / "games" / Utf8ToPath(Config.GameProjectName) / "content";
         if (!Config.GameProjectName.empty() && std::filesystem::is_directory(GameContent, Ec)) {
-            MountUnlocked("game", PathToUtf8(GameContent), Priority, true);
+            MountLocked("game", PathToUtf8(GameContent), Priority, true);
         }
-        MountUnlocked("cooked", PathToUtf8(Root / "content" / "cooked"), Priority, true);
+        MountLocked("cooked", PathToUtf8(Root / "content" / "cooked"), Priority, true);
     }
 
-    void MountPackagesUnlocked() {
+    void MountPackagesLocked() {
         std::error_code Ec;
         std::vector<std::filesystem::path> PakFiles;
         for (const auto& Entry : std::filesystem::directory_iterator(ExecutableDirectory / PackageDataFolderName, Ec)) {
@@ -315,14 +315,14 @@ struct VirtualFileSystem::ImplState {
         }
         std::ranges::sort(PakFiles);
         for (const std::filesystem::path& PakFile : PakFiles) {
-            if (core::Result<void> Mounted = MountPakUnlocked(PathToUtf8(PakFile), MountPriority::Package); !Mounted) {
+            if (core::Result<void> Mounted = MountPakLocked(PathToUtf8(PakFile), MountPriority::Package); !Mounted) {
                 PLANA_LOG_ERROR("{}", Mounted.error().Message);
             }
         }
     }
 
     // Mounts what the folders above the executable hold and returns the repository root when the game runs from one.
-    std::filesystem::path MountSourceFoldersUnlocked() {
+    std::filesystem::path MountSourceFoldersLocked() {
         constexpr i32 SearchedLevels = 4;
         std::error_code Ec;
         std::filesystem::path RepoRoot;
@@ -331,14 +331,14 @@ struct VirtualFileSystem::ImplState {
             const bool IsRepoRoot = std::filesystem::exists(Folder / "CMakeLists.txt", Ec);
             const i32 Priority = IsRepoRoot ? MountPriority::SourceTree : MountPriority::AboveExecutable;
             if (std::filesystem::exists(Folder / "content", Ec)) {
-                MountContentOfUnlocked(Folder, Priority);
+                MountContentOfLocked(Folder, Priority);
                 if (IsRepoRoot && RepoRoot.empty()) {
                     RepoRoot = Folder;
                 }
             }
             const std::filesystem::path Shaders = Folder / "engine" / "render" / "shaders";
             if (std::filesystem::exists(Shaders, Ec)) {
-                MountUnlocked("shader", PathToUtf8(Shaders), Priority, false);
+                MountLocked("shader", PathToUtf8(Shaders), Priority, false);
             }
             if (Folder.parent_path() == Folder) {
                 break;
@@ -349,7 +349,7 @@ struct VirtualFileSystem::ImplState {
     }
 
     // A content folder that stands in for another hides its files. Its cooked files stay: only a build makes them.
-    void HideReplacedContentUnlocked() {
+    void HideReplacedContentLocked() {
         const auto Replaces = [](const MountEntry& Source, const MountEntry& Replaced) {
             if (Source.Alias != Replaced.Alias) {
                 return false;
@@ -385,13 +385,13 @@ struct VirtualFileSystem::ImplState {
         return (UserData.empty() ? ExecutableDirectory / Utf8ToPath(GameName) : Utf8ToPath(UserData)) / "saves";
     }
 
-    void SortMountsUnlocked() {
+    void SortMountsLocked() {
         std::ranges::stable_sort(Mounts, [](const MountEntry& Lhs, const MountEntry& Rhs) {
             return Lhs.Priority > Rhs.Priority;
         });
     }
 
-    void MountUnlocked(std::string_view Alias, std::string_view PhysicalDirectory, i32 Priority, bool Writable) {
+    void MountLocked(std::string_view Alias, std::string_view PhysicalDirectory, i32 Priority, bool Writable) {
         std::error_code Ec;
         const std::filesystem::path RawRoot = Utf8ToPath(PhysicalDirectory);
         std::filesystem::path NormalizedRoot = std::filesystem::weakly_canonical(RawRoot, Ec);
@@ -404,7 +404,7 @@ struct VirtualFileSystem::ImplState {
                 Existing.Priority = std::max(Existing.Priority, Priority);
                 Existing.Writable = Existing.Writable || Writable;
                 Existing.CookedOnly = false;
-                SortMountsUnlocked();
+                SortMountsLocked();
                 return;
             }
         }
@@ -417,7 +417,7 @@ struct VirtualFileSystem::ImplState {
                 .Writable = Writable,
             }
         );
-        SortMountsUnlocked();
+        SortMountsLocked();
     }
 };
 
@@ -453,29 +453,29 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     std::unique_lock Lock(Impl->MountMutex);
     Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
 
-    Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, MountPriority::BesideExecutable);
-    Impl->MountUnlocked(
+    Impl->MountContentOfLocked(Impl->ExecutableDirectory, MountPriority::BesideExecutable);
+    Impl->MountLocked(
         "shader",
         PathToUtf8(Impl->ExecutableDirectory / "shaders"),
         MountPriority::BesideExecutable,
         false
     );
-    Impl->MountPackagesUnlocked();
-    const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
+    Impl->MountPackagesLocked();
+    const std::filesystem::path RepoRoot = Impl->MountSourceFoldersLocked();
 
     if (!Config.CustomContentRoot.empty()) {
         const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
-        Impl->MountUnlocked("engine", PathToUtf8(Custom), MountPriority::ChosenByConfig, true);
-        Impl->MountUnlocked("cooked", PathToUtf8(Custom / "cooked"), MountPriority::ChosenByConfig, true);
+        Impl->MountLocked("engine", PathToUtf8(Custom), MountPriority::ChosenByConfig, true);
+        Impl->MountLocked("cooked", PathToUtf8(Custom / "cooked"), MountPriority::ChosenByConfig, true);
     }
     if (!Config.GameContentRoot.empty()) {
-        Impl->MountUnlocked("game", Config.GameContentRoot, MountPriority::ChosenByConfig, true);
+        Impl->MountLocked("game", Config.GameContentRoot, MountPriority::ChosenByConfig, true);
     }
-    Impl->HideReplacedContentUnlocked();
-    Impl->MountUnlocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
-    Impl->MountUnlocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
+    Impl->HideReplacedContentLocked();
+    Impl->MountLocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
+    Impl->MountLocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), MountPriority::ChosenByConfig, true);
     if (!RepoRoot.empty()) {
-        Impl->MountUnlocked("golden", PathToUtf8(RepoRoot / "tests" / "golden"), MountPriority::SourceTree, false);
+        Impl->MountLocked("golden", PathToUtf8(RepoRoot / "tests" / "golden"), MountPriority::SourceTree, false);
     }
 
     Impl->Initialized = true;
@@ -499,12 +499,12 @@ void VirtualFileSystem::MountDirectory(
     bool Writable
 ) {
     std::unique_lock Lock(Impl->MountMutex);
-    Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
+    Impl->MountLocked(Alias, PhysicalDirectory, Priority, Writable);
 }
 
 core::Result<void> VirtualFileSystem::MountPak(std::string_view PakFilePath, i32 Priority) {
     std::unique_lock Lock(Impl->MountMutex);
-    return Impl->MountPakUnlocked(PakFilePath, Priority);
+    return Impl->MountPakLocked(PakFilePath, Priority);
 }
 
 std::string VirtualFileSystem::LooseFilePath(std::string_view LogicalOrPhysicalPath) const {

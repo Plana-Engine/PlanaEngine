@@ -421,10 +421,10 @@ PipelineHandles Device::CreatePipelines(
     std::vector<std::optional<PipelineObject>> Made(Graphics.size() + Compute.size());
     core::JobSystem Jobs;
     Jobs.Initialize();
-    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Made.size()), 1, [&](u32 Index) {
+    Jobs.ParallelFor(static_cast<u32>(Made.size()), 1, [&](u32 Index) {
         Made[Index] = Index < Graphics.size() ? MakeGraphicsPipeline(*Impl, Graphics[Index])
                                               : MakeComputePipeline(*Impl, Compute[Index - Graphics.size()]);
-    }));
+    });
     SavePipelineCache(*Impl);
     for (usize Index = 0; Index < Made.size(); ++Index) {
         const std::optional<PipelineObject>& Pipeline = Made[Index];

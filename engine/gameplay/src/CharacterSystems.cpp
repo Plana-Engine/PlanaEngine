@@ -271,11 +271,11 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
             const anim::RootMotionDelta RootDelta = Run != nullptr ? Run->PendingRootMotion : anim::RootMotionDelta{};
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
-            if (RootDelta.TurnActive && Character != nullptr) {
+            if (RootDelta.HasClipTurn && Character != nullptr) {
                 ActiveWorld.SendRequest(
                     physics::CharacterAnimationTurnRequest{
                         .Target = ActiveWorld.MakeRef(Entity),
-                        .YawDeltaRad = RootDelta.TurnYawDeltaRad,
+                        .YawDeltaRad = RootDelta.ClipTurnYawDeltaRad,
                     }
                 );
             }

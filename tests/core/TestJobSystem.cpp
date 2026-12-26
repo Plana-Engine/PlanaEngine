@@ -17,17 +17,18 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
     REQUIRE(Jobs.IsInitialized());
     REQUIRE(Jobs.GetWorkerCount() == 4);
 
-    auto EmptyHandle = Jobs.ParallelFor(0, 64, [](plana::u32) {});
-    REQUIRE(EmptyHandle.IsComplete());
-    Jobs.Wait(EmptyHandle);
+    bool RanAnItem = false;
+    Jobs.ParallelFor(0, 64, [&RanAnItem](plana::u32) {
+        RanAnItem = true;
+    });
+    REQUIRE_FALSE(RanAnItem);
 
     constexpr plana::u32 ItemCount = 50'000;
     std::vector<plana::u32> Output(ItemCount, 0);
 
-    auto Handle = Jobs.ParallelFor(ItemCount, 128, [&Output](plana::u32 Index) {
+    Jobs.ParallelFor(ItemCount, 128, [&Output](plana::u32 Index) {
         Output[Index] = Index * 2 + 1;
     });
-    Jobs.Wait(Handle);
 
     for (plana::u32 Index = 0; Index < ItemCount; ++Index) {
         if (Output[Index] != Index * 2 + 1) {
@@ -51,7 +52,7 @@ TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[
     std::atomic<plana::u32> LeafSum{0};
 
     auto Root = Jobs.Dispatch([&]() {
-        auto Mid = Jobs.ParallelFor(32, 4, [&](plana::u32 Begin, plana::u32 End) {
+        Jobs.ParallelFor(32, 4, [&](plana::u32 Begin, plana::u32 End) {
             for (plana::u32 Index = Begin; Index < End; ++Index) {
                 auto Leaf = Jobs.Dispatch([&, Index]() {
                     LeafSum.fetch_add(Index + 1, std::memory_order_relaxed);
@@ -59,7 +60,6 @@ TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[
                 Jobs.Wait(Leaf);
             }
         });
-        Jobs.Wait(Mid);
     });
 
     Jobs.Wait(Root);
@@ -81,7 +81,7 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
     for (plana::u32 ProducerIndex = 0; ProducerIndex < ExternalProducers; ++ProducerIndex) {
         Producers.emplace_back([&, ProducerIndex]() {
             for (plana::u32 Iteration = 0; Iteration < IterationsPerProducer; ++Iteration) {
-                auto BatchHandle = Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
+                Jobs.ParallelFor(ItemsPerBatch, 16, [&](plana::u32 Begin, plana::u32 End) {
                     plana::u64 LocalSum = 0;
                     for (plana::u32 Index = Begin; Index < End; ++Index) {
                         if (((Index + ProducerIndex + Iteration) & 31u) == 0u) {
@@ -106,8 +106,6 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
 
                     GlobalAccumulator.fetch_add(LocalSum, std::memory_order_relaxed);
                 });
-
-                Jobs.Wait(BatchHandle);
             }
         });
     }
@@ -283,8 +281,7 @@ TEST_CASE("JobSystem counts a job finished before Wait sees its handle complete"
     Jobs.Initialize(4);
 
     for (plana::u32 Iteration = 0; Iteration < 500; ++Iteration) {
-        const plana::core::JobHandle Handle = Jobs.ParallelFor(4'096, 64, [](plana::u32) {});
-        Jobs.Wait(Handle);
+        Jobs.ParallelFor(4'096, 64, [](plana::u32) {});
         const plana::core::Json State = Jobs.Inspect();
         REQUIRE(State["in_flight_jobs"] == 0u);
         REQUIRE(State["total_dispatched"].IsNumber());
@@ -410,9 +407,9 @@ TEST_CASE("JobSystem Wait never runs a second pool's queued jobs", "[core][jobs]
     });
 
     std::atomic<plana::u32> FrameItems{0};
-    FrameJobs.Wait(FrameJobs.ParallelFor(64u, 1u, [&](plana::u32) {
+    FrameJobs.ParallelFor(64u, 1u, [&](plana::u32) {
         FrameItems.fetch_add(1, std::memory_order_relaxed);
-    }));
+    });
 
     CHECK(FrameItems.load(std::memory_order_relaxed) == 64u);
     CHECK_FALSE(QueuedRan.load(std::memory_order_acquire));

@@ -32,15 +32,15 @@ void SetLastStep(MotionTrajectoryQuery& Trajectory, f32 YawDeg, f32 LengthM) {
 }  // namespace
 
 TEST_CASE("The air pose fades in after its start and follows the vertical speed", "[anim][jump]") {
-    CHECK(SampleAirPose(-0.1f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == 0.0f);
-    CHECK(SampleAirPose(0.05f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == Approx(0.25f));
-    CHECK(SampleAirPose(0.5f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == 1.0f);
-    CHECK(SampleAirPose(1.0f, 0.2f, 5.0f, 5.0f, 6.0f).ClipShare == 0.0f);
-    CHECK(SampleAirPose(1.0f, 0.2f, 8.0f, 5.0f, 6.0f).ClipShare == 0.0f);
-    CHECK(SampleAirPose(1.0f, 0.2f, 0.0f, 5.0f, 6.0f).ClipShare == Approx(5.0f / 11.0f));
-    CHECK(SampleAirPose(1.0f, 0.2f, -0.5f, 5.0f, 6.0f).ClipShare == Approx(0.5f));
-    CHECK(SampleAirPose(1.0f, 0.2f, -6.0f, 5.0f, 6.0f).ClipShare == 1.0f);
-    CHECK(SampleAirPose(1.0f, 0.2f, -9.0f, 5.0f, 6.0f).ClipShare == 1.0f);
+    CHECK(ComputeAirPoseBlend(-0.1f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == 0.0f);
+    CHECK(ComputeAirPoseBlend(0.05f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == Approx(0.25f));
+    CHECK(ComputeAirPoseBlend(0.5f, 0.2f, 0.0f, 5.0f, 6.0f).Weight == 1.0f);
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, 5.0f, 5.0f, 6.0f).NormalizedClipTime == 0.0f);
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, 8.0f, 5.0f, 6.0f).NormalizedClipTime == 0.0f);
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, 0.0f, 5.0f, 6.0f).NormalizedClipTime == Approx(5.0f / 11.0f));
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, -0.5f, 5.0f, 6.0f).NormalizedClipTime == Approx(0.5f));
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, -6.0f, 5.0f, 6.0f).NormalizedClipTime == 1.0f);
+    CHECK(ComputeAirPoseBlend(1.0f, 0.2f, -9.0f, 5.0f, 6.0f).NormalizedClipTime == 1.0f);
 }
 
 TEST_CASE("The landing clip plays at full weight and fades out over its end", "[anim][jump]") {

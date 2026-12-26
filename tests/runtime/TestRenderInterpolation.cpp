@@ -732,10 +732,11 @@ namespace {
     auto& Skinned = World.AddOrReplace<anim::SkinnedMeshComponent>(Walker);
     Skinned.SkeletonAssetPath = core::SkeletonPath("engine://test_walker/skeleton");
     Skinned.AvatarAssetPath = core::AvatarPath("engine://test_walker/avatar");
-    World.AddOrReplace<anim::AnimatorComponent>(Walker).EnableRootMotion = true;
+    World.AddOrReplace<anim::AnimatorComponent>(Walker);
     auto& Player = World.AddOrReplace<anim::AnimationClipPlayerComponent>(Walker);
     Player.ClipAssetPath = core::AnimationClipPath("engine://test_walker/anim_walk");
     Player.Looping = false;
+    Player.ExtractRootMotion = true;
     return Walker;
 }
 

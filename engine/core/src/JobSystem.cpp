@@ -180,7 +180,7 @@ void JobSystem::Enqueue(u32 QueueNumber, JobItem Job) {
     QueuedJobs.fetch_add(1, std::memory_order_release);
 }
 
-JobHandle JobSystem::ParallelForRange(
+JobHandle JobSystem::DispatchRanges(
     u32 ItemCount,
     u32 GrainSize,
     std::function<void(u32 Begin, u32 End)> RangeFunction
