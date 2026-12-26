@@ -1,0 +1,249 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use plana_ecs::components::{
+    Camera, DepthOfField, DepthOfFieldRuntime, Name, Projection, RENDER_EXTRACT_WRITE, RenderExtractKey, Transform,
+};
+use plana_ecs::error::Result;
+use plana_ecs::log::capture;
+use plana_ecs::math::WorldPosition;
+use plana_ecs::pool::Open;
+use plana_ecs::reflect::FieldFilter;
+use plana_ecs::scheduler::Scheduler;
+use plana_ecs::system::{System, SystemStage};
+use plana_ecs::time::FixedTime;
+use plana_ecs::uuid::Uuid;
+use plana_ecs::view::{Comp, CompMut, each};
+use plana_ecs::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
+use plana_ecs::world::{Commands, GameResource, Request, Service, World};
+use plana_ecs::{Component, Reflect, resource, tuning};
+
+use crate::patch;
+
+struct Counter {
+    calls: Rc<Cell<u32>>,
+}
+impl Service for Counter {
+    const SERVICE_NAME: &'static str = "Counter";
+    type Key = Open;
+    type Saved = ();
+    fn capture(&self) -> Result<()> {
+        Ok(())
+    }
+    fn restore(&mut self, (): &()) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct NudgeRequest {
+    amount: i32,
+}
+impl Request for NudgeRequest {}
+
+fn nudge(
+    names: Comp<Name>,
+    mut transforms: CompMut<Transform>,
+    counter: SrvMut<Counter>,
+    time: Res<FixedTime>,
+    mut sender: Sender<NudgeRequest>,
+    random: TickRandom,
+) {
+    counter.calls.set(counter.calls.get() + 1);
+    assert_eq!(time.tick, 7);
+    each((names, &mut transforms), |_, (_, mut transform)| transform.edit(|place| place.position.y = 1.0));
+    sender.send(NudgeRequest { amount: 3 });
+    let id = Uuid { high: 1, low: 2 };
+    assert_eq!(random.stream(id, 0).next_u64(), random.stream(id, 0).next_u64());
+}
+
+#[test]
+fn a_system_reaches_what_its_parameters_name() {
+    let mut world = World::new(1);
+    let calls = Rc::new(Cell::new(0));
+    world.set_service(Counter { calls: calls.clone() });
+    world.set_resource(FixedTime { tick: 7, ..FixedTime::default() });
+    world.register_request::<NudgeRequest>();
+    let mover = world.spawn("mover");
+    world.insert(mover, Transform::default());
+    let mut scheduler = Scheduler::default();
+    scheduler.add(System::new("test.nudge", SystemStage::Input, nudge)).unwrap();
+    let take = |mut taker: Taker<NudgeRequest>| assert_eq!(taker.take()[0].amount, 3);
+    scheduler.add(System::new("test.take", SystemStage::Input, take)).unwrap();
+    scheduler.run_stage(SystemStage::Input, &mut world).unwrap();
+    assert_eq!((calls.get(), world.expect::<Transform>(mover).position.y), (1, 1.0));
+
+    let state = scheduler.inspect();
+    let entry = state.get("stages").get("Input").at(0);
+    assert_eq!(entry.get("reads").to_compact_text(), r#"["Name","FixedTime"]"#);
+    assert_eq!(entry.get("writes").to_compact_text(), r#"["Transform","Counter"]"#);
+}
+
+#[test]
+fn engine_state_is_written_by_a_system_with_the_key() {
+    let mut world = World::new(1);
+    let camera = world.spawn("camera");
+    world.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
+    let focus = |lenses: Comp<DepthOfField>, mut focused: CompMut<DepthOfFieldRuntime>| {
+        each((lenses, &mut focused), |_, (lens, focused)| focused.focus_distance_m = lens.focus_distance_m);
+    };
+    let system =
+        System::with_key::<RenderExtractKey, _>("lens", SystemStage::Extract, &RENDER_EXTRACT_WRITE, focus);
+    let mut scheduler = Scheduler::default();
+    scheduler.add(system).unwrap();
+    scheduler.run_stage(SystemStage::Extract, &mut world).unwrap();
+    assert_eq!(world.expect::<DepthOfFieldRuntime>(camera).focus_distance_m, 5.0);
+}
+
+#[test]
+fn commands_change_components_at_the_sync_point_with_their_engine_state() {
+    let mut world = World::new(1);
+    let camera = world.spawn("camera");
+    world.insert(camera, Transform::default());
+    world.insert(camera, Camera::default());
+    let edit = move |commands: Commands<(DepthOfField,)>, lenses: Comp<DepthOfField>| {
+        assert!(!lenses.contains(camera));
+        commands.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
+    };
+    let mut scheduler = Scheduler::default();
+    scheduler.add(System::new("test.lens", SystemStage::Input, edit)).unwrap();
+    scheduler.run_stage(SystemStage::Input, &mut world).unwrap();
+    assert_eq!(world.expect::<DepthOfField>(camera).focus_distance_m, 5.0);
+    assert!(world.has::<DepthOfFieldRuntime>(camera));
+    world.commands().remove::<DepthOfField, _>(camera);
+    world.apply_commands();
+    assert!(!world.has::<DepthOfField>(camera) && !world.has::<DepthOfFieldRuntime>(camera));
+
+    let commands = world.commands();
+    commands.insert(camera, DepthOfField::default());
+    commands.remove::<DepthOfField, _>(camera);
+    commands.remove::<Camera, _>(camera);
+    world.apply_commands();
+    assert!(!world.has::<Camera>(camera));
+}
+
+#[test]
+fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
+    let mut world = World::new(1);
+    let [first, second] = ["first", "second"].map(|name| world.spawn(name));
+    let commands = world.commands();
+    commands.insert(second, Projection::default());
+    commands.insert(first, Transform::at(1.0, 0.0, 0.0));
+    commands.insert(second, Camera::default());
+    commands.remove::<Transform, _>(first);
+    commands.insert(second, Transform::default());
+    commands.insert(first, Transform::at(2.0, 0.0, 0.0));
+    world.apply_commands();
+    assert!(world.has::<Projection>(second));
+    assert_eq!(world.expect::<Transform>(first).position.x, 2.0);
+    assert_eq!(world.pool_by_name("Transform").unwrap().members().dense(), [second, first]);
+}
+
+#[test]
+fn commands_do_not_reach_the_next_owner_of_a_slot() {
+    let mut world = World::new(1);
+    let gone = world.spawn("gone");
+    world.commands().insert(gone, Transform::default());
+    world.despawn(gone);
+    let live = world.spawn("live");
+    assert!(live.index == gone.index && live.generation != gone.generation);
+    world.commands().insert(live, Transform::at(3.0, 0.0, 0.0));
+    world.apply_commands();
+    assert_eq!(world.expect::<Transform>(live).position.x, 3.0);
+}
+
+#[test]
+fn commands_that_break_a_rule_change_nothing_and_are_reported() {
+    let mut world = World::new(1);
+    let [lonely, valid] = ["lonely", "valid"].map(|name| world.spawn(name));
+    world.commands().insert(lonely, Transform::default());
+    world.commands().insert(valid, Transform::default());
+    world.commands().insert(lonely, DepthOfField::default());
+    let ((), lines) = capture(|| world.apply_commands());
+    assert!(world.has::<Transform>(valid));
+    assert!(!world.has::<DepthOfField>(lonely) && !world.has::<Transform>(lonely));
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].1.contains("DepthOfField needs Camera"));
+}
+
+#[test]
+#[should_panic(expected = "Transform is added to an entity that is not alive")]
+fn a_component_is_not_added_to_an_entity_that_is_gone() {
+    let mut world = World::new(1);
+    let gone = world.spawn("gone");
+    world.despawn(gone);
+    world.insert(gone, Transform::default());
+}
+
+mod engine_side {
+    use super::*;
+    #[derive(Clone, Debug, Reflect)]
+    pub struct NameClash {}
+    resource!(NameClash, "NameClash");
+    impl GameResource for NameClash {}
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ClashParams {}
+    tuning!(ClashParams, "name_clash");
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ClashRequest {}
+    impl Request for ClashRequest {}
+}
+mod game_side {
+    use super::*;
+    #[derive(Clone, Debug, Reflect)]
+    pub struct NameClash {}
+    resource!(NameClash, "NameClash");
+    impl GameResource for NameClash {}
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ClashParams {}
+    tuning!(ClashParams, "name_clash");
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ClashRequest {}
+    impl Request for ClashRequest {}
+}
+
+#[test]
+#[should_panic(expected = "game resource name 'NameClash' ")]
+fn two_game_resources_of_one_name_are_refused() {
+    let mut world = World::new(1);
+    world.register_game_resource::<engine_side::NameClash>();
+    world.register_game_resource::<game_side::NameClash>();
+}
+#[test]
+#[should_panic(expected = "tuning name 'name_clash' ")]
+fn two_tunings_of_one_name_are_refused() {
+    let mut world = World::new(1);
+    world.register_tuning::<engine_side::ClashParams>(false);
+    world.register_tuning::<game_side::ClashParams>(true);
+}
+#[test]
+#[should_panic(expected = "request or message name 'ClashRequest' ")]
+fn two_requests_of_one_name_are_refused() {
+    let mut world = World::new(1);
+    world.register_request::<engine_side::ClashRequest>();
+    world.register_request::<game_side::ClashRequest>();
+}
+
+#[derive(Clone, Debug, Reflect, Component)]
+struct CountProbe {
+    amount: i32,
+}
+
+#[test]
+fn the_work_of_a_query_follows_the_smallest_pool() {
+    let mut world = World::new(1);
+    for index in 0..1000 {
+        let entity = world.spawn("");
+        world.insert(entity, Transform { position: WorldPosition::new(f64::from(index), 0.0, 0.0), ..Default::default() });
+        if index % 100 == 0 {
+            world.insert(entity, CountProbe { amount: index });
+        }
+    }
+    let before = world.visited_entity_count();
+    let mut found = 0;
+    each((world.comp::<Transform>(), world.comp::<CountProbe>()), |_, _| found += 1);
+    assert_eq!((found, world.visited_entity_count() - before), (10, 10));
+    let probe = world.spawn("probe");
+    patch(&mut world, probe, r#"{"Transform": {}}"#).unwrap();
+    assert!(world.entity_to_json(probe, FieldFilter::Saved).get("components").contains("Transform"));
+}

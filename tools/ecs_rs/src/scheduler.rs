@@ -408,7 +408,7 @@ impl<S: Stage> Scheduler<S> {
             |to: usize| edges.iter().find(|edge| edge.to == to && waiting.contains(&edge.from));
         let mut visited = Vec::new();
         let mut path = Vec::new();
-        let mut current = waiting[0];
+        let mut current = waiting[waiting.len() - 1];
         while !visited.contains(&current) {
             visited.push(current);
             let Some(edge) = comes_from(current) else { break };

@@ -137,3 +137,10 @@ impl World {
         self.set_service(TransformSyncCache::default());
     }
 }
+
+impl World {
+    /// Whether it is drawn; an entity without a Transform always is.
+    pub fn is_shown(&self, entity: EntityId) -> bool {
+        self.get::<GlobalVisibility>(entity).is_none_or(|global| global.visible)
+    }
+}

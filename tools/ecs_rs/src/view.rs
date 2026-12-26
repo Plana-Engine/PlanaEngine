@@ -106,7 +106,7 @@ impl<'w, T: Component> Join<'w> for Comp<'w, T> {
     }
 }
 
-impl<'w, T: Component> Join<'w> for &mut CompMut<'w, T> {
+impl<'w, 'c: 'w, T: Component> Join<'w> for &'w mut CompMut<'c, T> {
     type Kind = Write<T>;
     fn smallest(&self) -> Option<&'w Members> {
         self.pool.as_ref().map(|(members, ..)| *members)

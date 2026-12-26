@@ -14,7 +14,7 @@ pub trait Files {
     fn list(&self, folder: &str, suffix: &str) -> Vec<String>;
 
     fn read_json(&self, path: &str) -> Result<Json> {
-        Json::parse(&self.read(path)?).context(format!("'{path}'"))
+        Json::parse(&self.read(path)?).context(format!("'{path}' is not valid JSON"))
     }
 }
 
