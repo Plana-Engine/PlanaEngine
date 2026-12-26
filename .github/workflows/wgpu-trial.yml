@@ -38,22 +38,31 @@ jobs:
       - run: cargo build --release
       - name: Draw natively
         run: |
-          for mode in ${{ matrix.modes }}; do for checks in "" --unchecked; do
-            ./target/release/trial ${{ matrix.api }} portable $mode $checks --frames ${{ matrix.frames }} --size 1280x720 \
-              --picture out/${{ matrix.api }}-$mode$checks.png 2>&1 | tee -a out/results.txt || true
-          done; done
-          python tools/compare_pictures.py tools/reference_720.png out/*.png | tee out/pictures.txt
+          draw() { ./target/release/trial ${{ matrix.api }} portable "$1" --size 1280x720 --bricks "$2" --frames "$3" \
+            --picture "out/$1-$2.png" 2>&1 | tee -a out/results.txt || true; }
+          if [ $RUNNER_OS = macOS ]; then
+            draw indirect 1000000 240; draw direct 1000000 240
+            for bricks in 0 500 2000 4000; do draw indirect $bricks 60; draw direct $bricks 60; done
+            for bricks in 0 500 2000 4000; do
+              python tools/compare_pictures.py out/indirect-$bricks.png out/direct-$bricks.png
+            done
+          else
+            draw indirect 1000000 0; draw direct 1000000 0; draw indirect 0 0; draw direct 0 0
+            python tools/compare_pictures.py out/indirect-0.png out/direct-0.png
+          fi
+          python tools/compare_pictures.py tools/reference_720.png out/*-1000000.png
+          python tools/log_pictures.py out/*-1000000.png out/*-0.png
       - name: Metal compiler on the engine's shaders
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && contains(github.event.head_commit.message, '[everything]')
         run: |
           mkdir engine_metal && tar -C engine_metal -xzf survey/engine_shaders_metal.tar.gz
           xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
           python survey/metal_check.py engine_metal out/metal_compiler.txt
       - name: Build for iOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && contains(github.event.head_commit.message, '[everything]')
         run: rustup target add aarch64-apple-ios && cargo build --release --bin trial --target aarch64-apple-ios
       - name: Draw in browsers
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[everything]') }}
         run: |
           version=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | tail -1 | cut -d'"' -f2)
           case $RUNNER_OS in macOS) host=aarch64-apple-darwin ;; *) host=x86_64-pc-windows-msvc ;; esac

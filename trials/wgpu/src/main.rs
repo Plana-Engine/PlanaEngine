@@ -148,7 +148,11 @@ fn run_wgpu(o: &Options, scene: &Scene) -> (Times, Option<Vec<u8>>, String) {
     };
     let mut description = wgpu::InstanceDescriptor::new_without_display_handle();
     description.backends = backends;
-    description.flags = wgpu::InstanceFlags::empty();
+    // On Direct3D 12, wgpu fills in the first instance of an indirect draw only together with this check.
+    description.flags = match backends {
+        wgpu::Backends::DX12 => wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL,
+        _ => wgpu::InstanceFlags::empty(),
+    };
     let instance = wgpu::Instance::new(description);
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
