@@ -288,13 +288,17 @@ struct Renderer::ImplState {
         FrameState& F,
         const GpuSubmeshDrawSlice& Slice,
         u32 Lod,
-        const std::optional<DrawnBonePalette>& Bones,
+        const RenderObject* Posed,  // null when only morph targets move the mesh
         const ActiveMorphRange& Morphs
     ) const;
-    [[nodiscard]] DrawnBonePalette UseBonePalette(FrameState& F, const RenderObject& Object) const;
     [[nodiscard]] bool IsSeenThisFrame(const FrameState& F, const core::Vec4& Sphere, bool CastsShadow) const;
+    [[nodiscard]] bool EnsureRoomToGrow(GraphBuffer& Buffer, usize SizeBytes, const char* Name);
     [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
-    void AddDeformPass(FrameState& F);
+    [[nodiscard]] bool UploadDeformJobs(FrameState& F);
+    [[nodiscard]] bool UploadPoses(const RenderPoses& Poses);
+    [[nodiscard]] GraphBuffer& GetTickPalette(const std::shared_ptr<const BonePaletteList>& Palettes);
+    void AddBlendPosesPass(const RenderPoses& Poses, u32 OutputBase);
+    void AddDeformPass(const FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
         FrameState& F,
         const RenderObject& Object,
@@ -322,8 +326,7 @@ struct Renderer::ImplState {
     void ChooseDepthPasses(FrameState& F) const;
     [[nodiscard]] bool UploadDebugLines(FrameState& F);
     [[nodiscard]] bool UploadUiDrawLists(FrameState& F);
-    [[nodiscard]] bool UploadInstances(const FrameState& F);
-    [[nodiscard]] bool UploadBonePalettes(const FrameState& F);
+    [[nodiscard]] bool UploadInstances(FrameState& F);
     [[nodiscard]] core::Mat4 MakeJitteredViewProj(FrameState& F) const;
     void FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const;
     void FillEnvironmentGlobals(const FrameState& F, GpuSceneGlobals& Globals) const;
