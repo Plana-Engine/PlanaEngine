@@ -274,6 +274,19 @@ struct GpuSceneGlobals {
     u32 SceneBehindColorBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    // The sun's light on level ground above the clouds, over pi. w: the share of the sky that clouds hide.
+    Vec4 CloudSunlightAndCover = {0.0f, 0.0f, 0.0f, 0.0f};
+    Mat4 SkyCoverViewProj = Mat4(1.0f);
+    u32 SkyCoverBindless = InvalidBindlessIndex;
+    f32 SkyCoverWidthM = 1.0f;
+    f32 SkyCoverDepthM = 1.0f;
+    f32 CloudTransmittance = 1.0f;
+    // What the weather left on open ground, each from 0 to 1.
+    f32 GroundWetness = 0.0f;
+    f32 PuddleFill = 0.0f;
+    f32 SnowCover = 0.0f;
+    f32 RainMmPerHour = 0.0f;
 };
 
 struct GpuGiVolume {
@@ -522,7 +535,10 @@ struct GpuFogParams {
     f32 HistoryClampScale = 1.25f;
     u32 BeamShadowSegments = 8;
     u32 BeamShadowTaps = 4;
-    u32 Reserved0 = 0;
+    f32 WeatherCeilingM = 1000.0f;
+    // Fog and dust of the weather, lit by the sky. They fill the open air up to the ceiling and keep out of rooms.
+    Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how uneven it is, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
 };
 
@@ -882,6 +898,19 @@ struct WaterRipplesPushConstants {
     IVec2 WindowMoveCells = {0, 0};
     f32 DeltaSec = 1.0f / 60.0f;
     f32 Reserved0 = 0.0f;
+};
+
+struct PrecipitationPushConstants {
+    Vec4 TravelAndBoxM = {0.0f, 0.0f, 0.0f, 16.0f};
+    Vec4 VelocityAndStreakSec = {0.0f, -8.0f, 0.0f, 0.02f};
+    u32 GlobalsBufferBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 IsSnow = 0;
+    f32 RadiusM = 0.001f;
+    f32 Opacity = 1.0f;
+    f32 NearestM = 0.0f;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
 };
 
 struct ParticleRefractionPushConstants {

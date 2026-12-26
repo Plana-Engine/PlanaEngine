@@ -1398,6 +1398,35 @@ void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessCom
     }
 }
 
+void ExtractWeather(RenderExtractContext& Context) {
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::interop::WorldPatternPeriodM
+    );
+    const world::EntityId Entity = Context.ActiveWorld.Find<weather::WeatherRuntimeComponent>();
+    if (!Entity.IsValid()) {
+        return;
+    }
+    const auto& Weather = Context.ActiveWorld.Get<weather::WeatherRuntimeComponent>(Entity);
+    Context.Scene.Environment.CloudCover = Weather.Now.CloudCover;
+    Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittance;
+    // The picture shows a moment between the last two ticks.
+    const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    Context.Scene.Weather = render::RenderWeatherSettings{
+        .RainMmPerHour = Weather.Now.RainMmPerHour,
+        .SnowMmPerHour = Weather.Now.SnowMmPerHour,
+        .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
+        .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
+        .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .RainVelocityMps = Weather.RainVelocityMps,
+        .SnowVelocityMps = Weather.SnowVelocityMps,
+        .FogDensityPerM = Weather.Now.FogDensityPerM,
+        .DustDensityPerM = Weather.Now.DustDensityPerM,
+        .GroundWetness = Weather.GroundWetness,
+        .PuddleFill = Weather.PuddleFill,
+        .SnowCover = Weather.SnowCover,
+    };
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
@@ -1593,6 +1622,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
+    ExtractWeather(Context);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     Look.ApplyTo(Scene.PostProcess);

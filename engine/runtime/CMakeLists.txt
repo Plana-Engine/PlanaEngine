@@ -63,4 +63,5 @@ target_link_libraries(plana_runtime
         plana::navigation
         plana::ai
         plana::water
+        plana::weather
 )

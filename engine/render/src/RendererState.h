@@ -53,6 +53,8 @@ struct Renderer::ImplState {
 
     WaterRippleState Ripples{};
 
+    WeatherState Weather{};
+
     RenderTargetState Targets{};
 
     LookTextureState LookTextures{};
@@ -419,6 +421,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool UploadWaterContacts(std::span<const RenderWaterStep> Steps, u32 RingSlot);
     void MoveWaterRippleWindow(const core::WorldPosition64& Center);
     void AddWaterRipplePasses(const FrameState& F);
+    [[nodiscard]] bool PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals);
+    void AddSkyCoverPass(const FrameState& F);
+    void AddPrecipitationPasses(FrameState& F);
+    void AddPrecipitationPass(
+        FrameState& F,
+        const char* PassName,
+        const PrecipitationPushConstants& Settings,
+        u32 DropCount
+    );
+    void ReadSkyCover(RenderGraph::PassBuilder& Builder);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaPass(FrameState& F);

@@ -1,0 +1,139 @@
+#include "SkyCover.slang"
+
+uint HashCell(int2 Cell, uint Salt) {
+    const uint2 Wrapped = asuint(Cell);
+    uint State = Wrapped.x * 747796405u + Wrapped.y * 2891336453u + Salt * 1181783497u + 2246822519u;
+    State = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+    return (State >> 22u) ^ State;
+}
+
+float Hash01(uint Hash) {
+    return float(Hash >> 8u) * (1.0 / 16777216.0);
+}
+
+// Smooth noise from 0 to 1. A cell must divide the period of the world pattern, so that no seam shows where it wraps.
+float GroundNoise(float2 WrappedXzM, float CellM, uint Salt) {
+    const int CellsPerPeriod = int(float(WorldPatternPeriodM) / CellM + 0.5);
+    const float2 Position = WrappedXzM / CellM;
+    const int2 Cell = int2(floor(Position));
+    const float2 F = Position - float2(Cell);
+    const float2 S = F * F * F * (F * (F * 6.0 - 15.0) + 10.0);
+    float Corners[4];
+    [unroll]
+    for (int Index = 0; Index < 4; ++Index) {
+        const int2 Corner = Cell + int2(Index & 1, Index >> 1);
+        const int2 Tiled = ((Corner % CellsPerPeriod) + CellsPerPeriod) % CellsPerPeriod;
+        Corners[Index] = Hash01(HashCell(Tiled, Salt));
+    }
+    return lerp(lerp(Corners[0], Corners[1], S.x), lerp(Corners[2], Corners[3], S.x), S.y);
+}
+
+// Rings that drops make on standing water: the slope along x and z. Each cell gets a drop at its own time and place.
+float2 RainRingSlope(float2 WrappedXzM, float TimeSec, float RainMmPerHour) {
+    static const float CellM = 0.25;
+    static const float LifeSec = 0.7;
+    static const float MaxRadiusM = 0.12;
+    static const float WaveLengthM = 0.022;
+    const float DropShare = saturate(RainMmPerHour / 30.0) * 0.75 + 0.15;
+    float2 Slope = float2(0.0, 0.0);
+    [unroll]
+    for (uint Layer = 0u; Layer < 3u; ++Layer) {
+        const float2 Shifted = WrappedXzM + float(Layer) * float2(0.093, 0.171);
+        const int2 Cell = int2(floor(Shifted / CellM));
+        const float Phase = Hash01(HashCell(Cell, Layer));
+        const float Turn = TimeSec / LifeSec + Phase;
+        const uint Drop = HashCell(Cell, Layer + 8u + uint(Turn) * 16u);
+        if (Hash01(Drop) > DropShare) {
+            continue;
+        }
+        const float2 Center = (float2(Cell) + 0.5 +
+                               (float2(Hash01(HashCell(Cell, Drop)), Hash01(HashCell(Cell, Drop + 1u))) - 0.5) *
+                                   (1.0 - 2.0 * MaxRadiusM / CellM)) *
+                              CellM;
+        const float2 Away = Shifted - Center;
+        const float DistanceM = max(length(Away), 1e-4);
+        const float Age = frac(Turn);
+        const float FromFront = DistanceM - Age * MaxRadiusM;
+        const float Envelope = exp(-abs(FromFront) / (0.6 * WaveLengthM)) * (1.0 - Age) * (1.0 - Age);
+        Slope += Away / DistanceM * (sin(FromFront * (2.0 * Pi / WaveLengthM)) * Envelope * 0.35);
+    }
+    return Slope;
+}
+
+struct WeatheredSurface {
+    float Wetness; // as WetTheSurface takes it
+    float3 WaterNormal;
+    float Snow; // share of the surface under snow
+    float3 SnowNormal;
+};
+
+static const float3 SnowColor = float3(0.84, 0.87, 0.92);
+static const float SnowRoughness = 0.82;
+
+float3 SnowReliefNormal(float2 WrappedXzM, float3 GeomN, float PixelM) {
+    static const float2 CellsM = float2(0.5, 0.0625);
+    static const float2 HeightsM = float2(0.045, 0.0035);
+    float2 Slope = float2(0.0, 0.0);
+    [unroll]
+    for (uint Octave = 0u; Octave < 2u; ++Octave) {
+        const float CellM = CellsM[Octave];
+        const float Visible = saturate(2.0 - 2.0 * PixelM / CellM);
+        if (Visible > 0.0) {
+            const float StepM = CellM * 0.2;
+            const float Here = GroundNoise(WrappedXzM, CellM, 40u + Octave);
+            const float2 Rise = float2(GroundNoise(WrappedXzM + float2(StepM, 0.0), CellM, 40u + Octave),
+                                       GroundNoise(WrappedXzM + float2(0.0, StepM), CellM, 40u + Octave)) - Here;
+            Slope += Rise / StepM * (HeightsM[Octave] * Visible);
+        }
+    }
+    return normalize(GeomN - float3(Slope.x, 0.0, Slope.y));
+}
+
+// What the weather leaves on a surface at P. KeepsSnow is false for what moves by itself, such as a character.
+WeatheredSurface EvaluateWeatheredSurface(GpuSceneGlobals Globals, float3 P, float3 GeomN, float3 N, float PixelM,
+                                          bool KeepsSnow) {
+    WeatheredSurface Out;
+    Out.Wetness = 0.0;
+    Out.WaterNormal = float3(0.0, 1.0, 0.0);
+    Out.Snow = 0.0;
+    Out.SnowNormal = N;
+    const bool IsWet = Globals.GroundWetness > 0.0;
+    const bool IsSnowy = Globals.SnowCover > 0.0 && KeepsSnow && GeomN.y > 0.2;
+    if (!IsWet && !IsSnowy) {
+        return Out;
+    }
+    // From a little outside the surface, so that a wall does not count as its own roof.
+    const float Open = SampleSkyOpenness(Globals, P + GeomN * 0.12 + float3(0.0, 0.04, 0.0), 0.35);
+    if (Open <= 0.0) {
+        return Out;
+    }
+    const float2 WrappedXzM = (P + Globals.PatternOriginAndTime.xyz).xz;
+    if (IsWet) {
+        static const float RainedOnWetness = 0.85;
+        const float Upward = saturate(GeomN.y * 0.5 + 0.8);
+        Out.Wetness = Globals.GroundWetness * Open * RainedOnWetness * Upward;
+        if (Globals.PuddleFill > 0.0 && GeomN.y > 0.98 && Open > 0.6) {
+            const float Hollow = GroundNoise(WrappedXzM, 4.0, 1u) * 0.55 + GroundNoise(WrappedXzM, 1.0, 2u) * 0.3 +
+                                 GroundNoise(WrappedXzM, 0.25, 3u) * 0.15;
+            const float Shore = lerp(0.85, 0.57, Globals.PuddleFill);
+            Out.Wetness = lerp(Out.Wetness, 1.0, smoothstep(Shore - 0.05, Shore, Hollow));
+            if (Globals.RainMmPerHour > 0.0 && Hollow > Shore - 0.02) {
+                const float Visible = saturate(1.5 - PixelM / 0.012);
+                const float2 Slope =
+                    RainRingSlope(WrappedXzM, Globals.PatternOriginAndTime.w, Globals.RainMmPerHour) * Visible;
+                Out.WaterNormal = normalize(float3(-Slope.x, 1.0, -Slope.y));
+            }
+        }
+    }
+    if (IsSnowy) {
+        // Snow holds on what faces up, first in the hollows and last on the steep parts.
+        const float Upward = smoothstep(0.35, 0.8, lerp(GeomN.y, N.y, 0.35));
+        const float Bare = GroundNoise(WrappedXzM, 2.0, 4u) * 0.5 + GroundNoise(WrappedXzM, 0.25, 5u) * 0.35 +
+                           GroundNoise(WrappedXzM, 0.03125, 6u) * 0.15;
+        Out.Snow = smoothstep(0.0, 0.18, Globals.SnowCover * Upward * 1.25 - Bare) * smoothstep(0.35, 0.65, Open);
+        if (Out.Snow > 0.0) {
+            Out.SnowNormal = SnowReliefNormal(WrappedXzM, GeomN, PixelM);
+        }
+    }
+    return Out;
+}

@@ -73,6 +73,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddWaterRipplePasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);
+    AddSkyCoverPass(F);
     AddRayScenePass();
     AddProbeGiPasses(F);
     AddReflectionProbeCapturePasses(F);
@@ -86,6 +87,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddToonSeeThroughPass(F);
     AddVolumetricFogPasses(F);
     AddTransparentAndParticlePasses(F);
+    AddPrecipitationPasses(F);
     AddTaaPass(F);
     AddDepthOfFieldPass(F);
     AddMotionBlurPass(F);

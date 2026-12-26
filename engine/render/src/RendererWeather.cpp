@@ -1,0 +1,224 @@
+#include "RendererState.h"
+
+namespace plana::render {
+
+namespace {
+
+constexpr u32 SkyCoverTexels = 2048;
+constexpr f32 SkyCoverHalfWidthM = 64.0f;
+constexpr f32 SkyCoverAboveM = 150.0f;
+constexpr f32 SkyCoverBelowM = 100.0f;
+constexpr f64 SkyCoverStepM = 8.0;
+// Doors and other things that move change the cover without a word, so the map is drawn again this often.
+constexpr u64 SkyCoverMaxAgeFrames = 8;
+constexpr f32 MaxFallSlope = 0.6f;
+
+[[nodiscard]] core::Vec3 SkyCoverFallFor(const RenderWeatherSettings& Weather) {
+    const core::Vec3 Velocity =
+        Weather.SnowMmPerHour > Weather.RainMmPerHour ? Weather.SnowVelocityMps : Weather.RainVelocityMps;
+    core::Vec2 Slope{Velocity.x, Velocity.z};
+    Slope /= std::max(-Velocity.y, 0.1f);
+    if (const f32 Steepness = glm::length(Slope); Steepness > MaxFallSlope) {
+        Slope *= MaxFallSlope / Steepness;
+    }
+    return glm::normalize(core::Vec3{Slope.x, -1.0f, Slope.y});
+}
+
+[[nodiscard]] core::WorldPosition64 SkyCoverCenterFor(const core::WorldPosition64& Camera) {
+    const auto Snap = [](f64 Value) {
+        return std::floor((Value / SkyCoverStepM) + 0.5) * SkyCoverStepM;
+    };
+    return {Snap(Camera.X), Snap(Camera.Y), Snap(Camera.Z)};
+}
+
+struct DropLayer {
+    const char* PassName;
+    f32 BoxM;
+    u32 MostDrops;
+    f32 NearestM;
+};
+
+constexpr std::array<DropLayer, 2> DropLayers{{
+    {.PassName = "PrecipitationNearPass", .BoxM = 16.0f, .MostDrops = 12000, .NearestM = 0.3f},
+    {.PassName = "PrecipitationFarPass", .BoxM = 64.0f, .MostDrops = 24000, .NearestM = 7.0f},
+}};
+constexpr f32 MostRainMmPerHour = 40.0f;
+constexpr f32 MostSnowMmPerHour = 8.0f;
+
+[[nodiscard]] u32 DropCountFor(const DropLayer& Layer, f32 AmountMmPerHour, f32 MostMmPerHour) {
+    return static_cast<u32>(
+        static_cast<f32>(Layer.MostDrops) * std::sqrt(std::clamp(AmountMmPerHour / MostMmPerHour, 0.0f, 1.0f))
+    );
+}
+
+}  // namespace
+
+bool Renderer::ImplState::PrepareSkyCover(const FrameState& F, GpuSceneGlobals& Globals) {
+    if (!Weather.SkyCover.IsValid() &&
+        !Weather.SkyCover.Create(
+            RhiDevice,
+            rhi::TextureDescription{
+                .Width = SkyCoverTexels,
+                .Height = SkyCoverTexels,
+                .PixelFormat = rhi::Format::D32Float,
+                .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+                .DebugName = "SkyCover",
+            },
+            LinearClampSampler
+        )) {
+        PLANA_LOG_ERROR("The sky cover map could not be created");
+        return false;
+    }
+    const core::WorldPosition64 Center = SkyCoverCenterFor(F.Camera.WorldOrigin);
+    const core::Vec3 Fall = SkyCoverFallFor(ActiveScene.Weather);
+    constexpr f32 SameFallCosine = 0.9999f;
+    const bool Outdated = !Weather.SkyCoverDrawn || Center.OffsetFrom(Weather.SkyCoverCenter) != core::DVec3{0.0} ||
+        glm::dot(Fall, Weather.SkyCoverFall) < SameFallCosine || AssetCache.GetLastFrameUploadedBytes() > 0u ||
+        RenderedFrames - Weather.SkyCoverFrame >= SkyCoverMaxAgeFrames;
+    if (Outdated) {
+        Weather.DrawsSkyCover = true;
+        Weather.SkyCoverDrawn = true;
+        Weather.SkyCoverFrame = RenderedFrames;
+        Weather.SkyCoverCenter = Center;
+        Weather.SkyCoverFall = Fall;
+    }
+    const core::Vec3 CenterFromCamera = Weather.SkyCoverCenter.ToCameraRelative(F.Camera.WorldOrigin);
+    const core::Mat4 View =
+        glm::lookAtRH(CenterFromCamera, CenterFromCamera + Weather.SkyCoverFall, core::Axis::Forward);
+    const core::Mat4 Projection = glm::orthoRH_ZO(
+        -SkyCoverHalfWidthM,
+        SkyCoverHalfWidthM,
+        -SkyCoverHalfWidthM,
+        SkyCoverHalfWidthM,
+        -SkyCoverAboveM,
+        SkyCoverBelowM
+    );
+    Weather.SkyCoverViewProj = Projection * View;
+    Globals.SkyCoverViewProj = Weather.SkyCoverViewProj;
+    Globals.SkyCoverBindless = Weather.SkyCover.GetIndexForGpuTable();
+    Globals.SkyCoverWidthM = 2.0f * SkyCoverHalfWidthM;
+    Globals.SkyCoverDepthM = SkyCoverAboveM + SkyCoverBelowM;
+    return true;
+}
+
+bool Renderer::ImplState::PrepareWeather(const FrameState& F, GpuSceneGlobals& Globals) {
+    const RenderEnvironmentSettings& Environment = ActiveScene.Environment;
+    const f32 LevelSunlight =
+        Environment.SunIntensity * std::max(F.SafeSun.y, 0.0f) * std::numbers::inv_pi_v<f32>;
+    Globals.CloudSunlightAndCover = core::Vec4{Environment.SunColor * LevelSunlight, Environment.CloudCover};
+    Globals.CloudTransmittance = Environment.CloudTransmittance;
+    Globals.GroundWetness = ActiveScene.Weather.GroundWetness;
+    Globals.PuddleFill = ActiveScene.Weather.PuddleFill;
+    Globals.SnowCover = ActiveScene.Weather.SnowCover;
+    Globals.RainMmPerHour = ActiveScene.Weather.RainMmPerHour;
+
+    Weather.DrawsSkyCover = false;
+    if (!ActiveScene.Weather.StopsAtRoofs()) {
+        Weather.SkyCoverDrawn = false;
+        return true;
+    }
+    return PrepareSkyCover(F, Globals);
+}
+
+void Renderer::ImplState::ReadSkyCover(RenderGraph::PassBuilder& Builder) {
+    if (Weather.SkyCoverDrawn) {
+        Builder.ReadTexture(Weather.SkyCover);
+    }
+}
+
+void Renderer::ImplState::AddSkyCoverPass(const FrameState& F) {
+    if (!Weather.DrawsSkyCover) {
+        return;
+    }
+    Graph.AddPass(
+        "SkyCoverPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteClearedDepth(Weather.SkyCover);
+            ReadIndirectDraws(F, Builder);
+            ShadowPushConstants Push = ReadShadowGeometry(F, Builder);
+            Push.LightViewProj = Weather.SkyCoverViewProj;
+            return Push;
+        },
+        [this, &F](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
+            PassCommand.SetSceneViewport(SkyCoverTexels, SkyCoverTexels);
+            DrawIndirectView(
+                PassCommand,
+                F,
+                Pipelines.CsmShadowDepthOnlyPipeline,
+                Push,
+                interop::IndirectViewSkyCover
+            );
+            DrawIndirectView(PassCommand, F, Pipelines.CsmShadowPipeline, Push, interop::IndirectViewShadedSkyCover);
+        }
+    );
+}
+
+void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
+    if (F.Camera.Orthographic || F.RawVisualizationMode) {
+        return;
+    }
+    const RenderWeatherSettings& Falling = ActiveScene.Weather;
+    for (const DropLayer& Layer : DropLayers) {
+        AddPrecipitationPass(
+            F,
+            Layer.PassName,
+            PrecipitationPushConstants{
+                .TravelAndBoxM = core::Vec4{Falling.RainTravelM, Layer.BoxM},
+                .VelocityAndStreakSec = core::Vec4{Falling.RainVelocityMps, 1.0f / 48.0f},
+                .RadiusM = 0.0011f,
+                .Opacity = 0.5f,
+                .NearestM = Layer.NearestM,
+            },
+            DropCountFor(Layer, Falling.RainMmPerHour, MostRainMmPerHour)
+        );
+        AddPrecipitationPass(
+            F,
+            Layer.PassName,
+            PrecipitationPushConstants{
+                .TravelAndBoxM = core::Vec4{Falling.SnowTravelM, Layer.BoxM},
+                .VelocityAndStreakSec = core::Vec4{Falling.SnowVelocityMps, 1.0f / 100.0f},
+                .IsSnow = 1u,
+                .RadiusM = 0.006f,
+                .Opacity = 0.95f,
+                .NearestM = Layer.NearestM,
+            },
+            DropCountFor(Layer, Falling.SnowMmPerHour, MostSnowMmPerHour)
+        );
+    }
+}
+
+void Renderer::ImplState::AddPrecipitationPass(
+    FrameState& F,
+    const char* PassName,
+    const PrecipitationPushConstants& Settings,
+    u32 DropCount
+) {
+    if (DropCount == 0u) {
+        return;
+    }
+    Graph.AddPass(
+        PassName,
+        [&](RenderGraph::PassBuilder& Builder) {
+            PrecipitationPushConstants Push = Settings;
+            Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
+            Builder.WriteOverColor(*F.ResolvedHdr);
+            WriteReactive(F, Builder);
+            Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
+            ReadShadowMaps(F, Builder);
+            ReadSkyCover(Builder);
+            if (VolumetricFog.FogActive) {
+                Builder.ReadBuffer(VolumetricFog.FogIntegrated);
+            }
+            return Push;
+        },
+        [this, &F, DropCount](rhi::CommandList& PassCommand, const PrecipitationPushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
+            PassCommand.BindGraphicsPipeline(Pipelines.PrecipitationPipeline);
+            PassCommand.PushConstants(Pipelines.PrecipitationPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(DropCount * 6u, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
+}  // namespace plana::render

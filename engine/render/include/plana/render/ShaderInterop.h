@@ -92,7 +92,9 @@ inline constexpr u32 ProbeFaceViewCount = 6u;
 inline constexpr u32 IndirectViewMainLate0 = IndirectViewProbeFace0 + ProbeFaceViewCount;
 inline constexpr u32 IndirectViewShadedCascade0 = IndirectViewMainLate0 + MainViewCount;
 inline constexpr u32 IndirectViewShadedLocalShadow0 = IndirectViewShadedCascade0 + IndirectViewMain0;
-inline constexpr u32 IndirectViewCount = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 IndirectViewSkyCover = IndirectViewShadedLocalShadow0 + LocalShadowViewCount;
+inline constexpr u32 IndirectViewShadedSkyCover = IndirectViewSkyCover + 1u;
+inline constexpr u32 IndirectViewCount = IndirectViewShadedSkyCover + 1u;
 
 inline constexpr u32 GiRayGroupSize = 32u;
 inline constexpr u32 GiMaxRaysPerProbe = 256u;

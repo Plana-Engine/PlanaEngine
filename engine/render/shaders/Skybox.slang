@@ -5,6 +5,8 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<SkyboxPushConstants> Push;
 
+#include "SkyLight.slang"
+
 struct SkyboxVertexOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Uv : TEXCOORD0;
@@ -55,7 +57,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     }
 
     SkyboxFragmentOutput Out;
-    Out.Color = float4(SkyColor * Globals.SunColorAndIblIntensity.w, 1.0);
+    Out.Color = float4(DimByClouds(Globals, SkyColor * Globals.SunColorAndIblIntensity.w, RayDirection), 1.0);
     if (VisualizationModeHidesSky(Globals.VisualizationMode)) {
         Out.Color = float4(0.0, 0.0, 0.0, 1.0);
     }

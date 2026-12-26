@@ -39,6 +39,7 @@ uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
 
 #include "LocalLighting.slang"
 #include "Decals.slang"
+#include "WeatherSurface.slang"
 #include "ReflectionProbes.slang"
 #include "ProbeGi.slang"
 #include "ToonShading.slang"
@@ -700,10 +701,12 @@ struct SurfaceDecals {
     float WaterCoverage;
 };
 
+// Decals, then the weather on top of them.
 SurfaceDecals ApplyDecals(
     inout MaterialSurface Surface,
     PbrVertexOutput Input,
     GpuSceneGlobals Globals,
+    bool KeepsSnow,
     float3 PositionDx,
     float3 PositionDy
 ) {
@@ -711,13 +714,23 @@ SurfaceDecals ApplyDecals(
     Decals.Blend = NoDecals();
     Decals.WetDarkening = 1.0;
     Decals.WaterCoverage = 0.0;
-    if (Globals.DecalCount == 0u) {
-        return Decals;
+    if (Globals.DecalCount > 0u) {
+        Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
+                                      PositionDx, PositionDy);
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
+        Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
     }
-    Decals.Blend = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Surface.Frame.GeomN,
-                                  PositionDx, PositionDy);
-    Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, Decals.Blend.Color, Decals.Blend.Coverage);
-    Surface.Roughness = lerp(Surface.Roughness, Decals.Blend.Roughness, Decals.Blend.RoughnessWeight);
+    WeatheredSurface Weathered;
+    Weathered.Snow = 0.0;
+    if (max(Globals.GroundWetness, Globals.SnowCover) > 0.0 && !ShadesGlass) {
+        const float PixelM = max(length(PositionDx), length(PositionDy));
+        Weathered = EvaluateWeatheredSurface(Globals, Input.CameraRelativePosition, Surface.Frame.GeomN, Surface.N,
+                                             PixelM, KeepsSnow);
+        if (Weathered.Wetness > Decals.Blend.Wetness) {
+            Decals.Blend.Wetness = Weathered.Wetness;
+            Decals.Blend.WaterNormal = Weathered.WaterNormal;
+        }
+    }
     if (Decals.Blend.Wetness > 0.0) {
         const WetSurface Wet = WetTheSurface(Surface.N, Decals.Blend.WaterNormal, Surface.Roughness,
                                              Surface.Metallic, Decals.Blend.Wetness);
@@ -727,7 +740,23 @@ SurfaceDecals ApplyDecals(
         Decals.WetDarkening = Wet.Darkening;
         Decals.WaterCoverage = Wet.WaterCoverage;
     }
+    if (Weathered.Snow > 0.0) {
+        const float Snow = Weathered.Snow;
+        Surface.BaseColor.rgb = lerp(Surface.BaseColor.rgb, SnowColor, Snow);
+        Surface.Roughness = lerp(Surface.Roughness, SnowRoughness, Snow);
+        Surface.Metallic *= 1.0 - Snow;
+        Surface.Ao = lerp(Surface.Ao, 1.0, Snow);
+        Surface.N = normalize(lerp(Surface.N, Weathered.SnowNormal, Snow));
+        Decals.WaterCoverage *= 1.0 - Snow;
+        Decals.WetDarkening = lerp(Decals.WetDarkening, 1.0, Snow);
+        Decals.Blend.Color = lerp(Decals.Blend.Color, SnowColor, Snow);
+        Decals.Blend.Coverage = lerp(Decals.Blend.Coverage, 1.0, Snow);
+    }
     return Decals;
+}
+
+bool KeepsSnow(GpuInstanceData Instance) {
+    return (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) == 0u;
 }
 
 // ReadsScreenLight: the surface is the one in the depth and normal prepass, so the light that passes gathered for that
@@ -750,7 +779,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     MaterialSurface Evaluated =
         EvaluateMaterialSurface<TSurface>(Input, IsFrontFace, Globals, Instance, Material, SurfaceShader);
     float3 SurfaceBaseColor = Evaluated.BaseColor.rgb;
-    const SurfaceDecals AppliedDecals = ApplyDecals(Evaluated, Input, Globals, PositionDx, PositionDy);
+    const SurfaceDecals AppliedDecals =
+        ApplyDecals(Evaluated, Input, Globals, KeepsSnow(Instance), PositionDx, PositionDy);
     const DecalBlend Decals = AppliedDecals.Blend;
     const float WetDarkening = AppliedDecals.WetDarkening;
     const float WaterCoverage = AppliedDecals.WaterCoverage;
@@ -1104,7 +1134,7 @@ float4 EvaluateNormalRoughness<TSurface : ISurfaceMaterial>(
     if (Material.GetClearcoatFactor() > 0.0) {
         return float4(Surface.Frame.GeomN, Material.GetClearcoatRoughness());
     }
-    ApplyDecals(Surface, Input, Globals, PositionDx, PositionDy);
+    ApplyDecals(Surface, Input, Globals, KeepsSnow(Instance), PositionDx, PositionDy);
     return float4(Surface.N, Surface.Roughness);
 }
 

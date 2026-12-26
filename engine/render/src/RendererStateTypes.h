@@ -219,6 +219,16 @@ struct WaterRippleState {
     u64 LastTick = 0;
 };
 
+struct WeatherState {
+    GraphTexture SkyCover;
+    bool SkyCoverDrawn = false;
+    bool DrawsSkyCover = false;
+    u64 SkyCoverFrame = 0;
+    core::WorldPosition64 SkyCoverCenter{};
+    core::Vec3 SkyCoverFall{0.0f, -1.0f, 0.0f};
+    core::Mat4 SkyCoverViewProj{1.0f};
+};
+
 struct RenderTargetState {
     GraphTexture SceneColor;
     GraphTexture SceneDepth;

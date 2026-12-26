@@ -305,6 +305,7 @@ struct RenderScene {
     u64 CameraCutKey = 0;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
+    RenderWeatherSettings Weather{};
     // Lights, sky and particles arrive multiplied by this already; materials keep their nits.
     f32 CameraExposure = 1.0f;
     RenderPostProcessSettings PostProcess{};

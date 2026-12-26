@@ -13,12 +13,15 @@ static const uint FogFlagXyJitter = 1u << 2u;
 #include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
+[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
 [[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
 
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
+#include "SkyLight.slang"
+#include "WeatherSurface.slang"
 
 GpuSceneGlobals LoadGlobals() {
     return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -31,6 +34,30 @@ GpuFogParams LoadFogParams() {
 float FogDensityAt(GpuFogParams Fog, float3 P) {
     float HeightTerm = Fog.HeightFog.x * exp(min(-(P.y - Fog.HeightFog.y) * Fog.HeightFog.z, 16.0));
     return max(Fog.AlbedoAndDensity.w + HeightTerm, 0.0);
+}
+
+float WeatherDensityAt(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P) {
+    const float Density = Fog.WeatherAlbedoAndDensity.w;
+    if (Density <= 0.0) {
+        return 0.0;
+    }
+    const float3 Wrapped = P + Globals.PatternOriginAndTime.xyz - Fog.WeatherTravelM.xyz;
+    const float2 Across = Wrapped.xz + Wrapped.y * float2(0.35, 0.6);
+    const float Billows = GroundNoise(Across, 16.0, 20u) * 0.6 + GroundNoise(Across + Wrapped.y, 4.0, 21u) * 0.4;
+    return Density * lerp(1.0, 2.0 * Billows, Fog.WeatherTravelM.w) * SampleSkyOpenness(Globals, P, 0.8);
+}
+
+// The froxels end at some distance. Behind it the weather goes on evenly, up to its ceiling.
+float4 FadeIntoDistantWeather(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDirection, float NearM,
+                              float FarM, float4 Volume) {
+    const float Density = Fog.WeatherAlbedoAndDensity.w;
+    if (Density <= 0.0) {
+        return Volume;
+    }
+    const float CeilingM = Fog.WeatherCeilingM / max(RayDirection.y, 1e-3);
+    const float Transmittance = exp(-Density * max(min(FarM, CeilingM) - NearM, 0.0));
+    const float3 Glow = AverageSkyLight(Globals) * Fog.WeatherAlbedoAndDensity.rgb;
+    return float4(Volume.rgb + Glow * ((1.0 - Transmittance) * Volume.a), Volume.a * Transmittance);
 }
 
 float PhaseHenyeyGreenstein(float CosTheta, float G) {
@@ -142,6 +169,11 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
 
     float4 Current = float4(Lighting * Fog.AlbedoAndDensity.rgb * Density, Density);
+    const float WeatherDensity = WeatherDensityAt(Globals, Fog, P);
+    if (WeatherDensity > 0.0) {
+        const float3 WeatherLight = Lighting - Fog.AmbientAndJitter.rgb + AverageSkyLight(Globals);
+        Current += float4(WeatherLight * Fog.WeatherAlbedoAndDensity.rgb, 1.0) * WeatherDensity;
+    }
     if (!all(isfinite(Current))) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
@@ -288,12 +320,11 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
     return Sum * (StepLength * Light.SpotParams.z * Fog.LightScales.y) * Fog.AlbedoAndDensity.rgb;
 }
 
-float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
+float LoadViewDepth(GpuSceneGlobals Globals, float2 Uv) {
     float Near = Globals.CameraParams.x;
     float Far = Globals.CameraParams.y;
     float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
-    float ViewDepth = (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
-    return min(ViewDepth, Fog.DepthParams.y);
+    return (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
 }
 
 void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,
@@ -449,10 +480,18 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     GpuSceneGlobals Globals = LoadGlobals();
     GpuFogParams Fog = LoadFogParams();
 
-    float ViewDepth = LoadViewDepth(Globals, Fog, Input.Uv);
+    const float SceneDepth = LoadViewDepth(Globals, Input.Uv);
+    float ViewDepth = min(SceneDepth, Fog.DepthParams.y);
 
     float2 PixelPosition = Input.Position.xy;
     float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
+    if (SceneDepth > ViewDepth) {
+        float3 Direction;
+        float VolumeEndM;
+        PixelRay(Globals, Fog, PixelPosition, ViewDepth, Direction, VolumeEndM);
+        Volume = FadeIntoDistantWeather(Globals, Fog, Direction, VolumeEndM, VolumeEndM * (SceneDepth / ViewDepth),
+                                        Volume);
+    }
     float3 Scatter = max(Volume.rgb, float3(0.0, 0.0, 0.0));
     float Transmittance = saturate(Volume.a);
 

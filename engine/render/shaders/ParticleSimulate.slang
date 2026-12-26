@@ -25,6 +25,7 @@ static const uint SortThreadCount = SortLocalSize / 2u;
 
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
+#include "LightAtPoint.slang"
 #include "SixWayLight.slang"
 #include "SpriteAxes.slang"
 
@@ -187,44 +188,6 @@ float FlipbookFrame(GpuParticleEmitter Emitter, GpuParticleState State, float Li
     }
     float Frame = Start + State.OffsetAndAge.w * Emitter.Flipbook.x;
     return Skipped + Frame - floor(Frame / FrameCount) * FrameCount;
-}
-
-float3 SkyLight(GpuSceneGlobals Globals, float3 Direction) {
-    float3 Sky = Globals.SkyHorizonColor.rgb * 0.5;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        Sky = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(Direction, 0.0).rgb;
-    }
-    return Sky * Globals.SunColorAndIblIntensity.w;
-}
-
-// The local lights whose cluster P is in; none for a point behind the camera.
-uint2 LocalLightsNear(GpuSceneGlobals Globals, float3 P) {
-    if (Globals.LocalLightCount == 0u) {
-        return uint2(0u, 0u);
-    }
-    float4 Clip = mul(Globals.CameraRelativeViewProj, float4(P, 1.0));
-    if (Clip.w <= 1e-4) {
-        return uint2(0u, 0u);
-    }
-    float2 Ndc = Clip.xy / Clip.w;
-    float2 Pixel = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5) * Globals.ViewportSizeAndInverse.xy;
-    return LoadLocalLightCluster(Globals, Pixel, P);
-}
-
-float3 ParticleLight(float3 P) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    float3 SunIrradiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
-    float3 Light = SunIrradiance * SampleSunShadowAtPoint(Globals, P);
-    uint2 OffsetCount = LocalLightsNear(Globals, P);
-    for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
-        GpuLocalLight Local = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
-        float3 L;
-        float3 Irradiance;
-        if (EvaluateLocalLight(Local, P, L, Irradiance)) {
-            Light += Irradiance * SampleLocalShadowAtPoint(Globals, Local, P);
-        }
-    }
-    return Light * (0.5 / Pi) + SkyLight(Globals, float3(0.0, 1.0, 0.0));
 }
 
 float3 SurfaceAtPixel(GpuSceneGlobals Globals, float2 Pixel, out float DeviceDepth) {
@@ -448,7 +411,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Puff.Reserved2 = 0u;
         PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot] = Puff;
     } else if ((Flags & ParticleFlagLit) != 0u) {
-        Radiance += Color.rgb * ParticleLight(Position);
+        const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Radiance += Color.rgb * LightAtPoint(Globals, Position);
     }
     Particle.PositionAndSize = float4(Position, Size);
     Particle.RadianceAndOpacity = float4(Radiance, Color.a);
@@ -610,10 +574,10 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     for (uint Side = 0u; Side < 3u; ++Side) {
         float3 Axis = Sides.Axis[Side];
         Light.FromPositive[Side] =
-            SkyLight(Globals, Axis) *
+            SampleSkyIrradiance(Globals, Axis) *
             (SkyShare * PuffTransmittance(Emitter, Local, P, Axis, FarAwayMeters, SkyPathLength));
         Light.FromNegative[Side] =
-            SkyLight(Globals, -Axis) *
+            SampleSkyIrradiance(Globals, -Axis) *
             (SkyShare * PuffTransmittance(Emitter, Local, P, -Axis, FarAwayMeters, SkyPathLength));
         CornerLuminance += Luminance(Light.FromPositive[Side] + Light.FromNegative[Side]);
     }
@@ -813,7 +777,8 @@ RibbonPoint MakeRibbonPoint(GpuParticleEmitter Emitter, uint Local) {
         EvaluateColorGradient(Emitter, LifeFraction);
     float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
     if ((Emitter.Flags & ParticleFlagLit) != 0u) {
-        Radiance += Color.rgb * ParticleLight(Point.Position);
+        const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Radiance += Color.rgb * LightAtPoint(Globals, Point.Position);
     }
     Point.RadianceAndOpacity = float4(Radiance, max(Color.a, 0.0));
     Point.Coordinate = LifeFraction;

@@ -2,6 +2,17 @@
 
 namespace plana::render {
 
+namespace {
+
+constexpr f32 WeatherFroxelRangeM = 160.0f;
+constexpr f32 WeatherCeilingM = 400.0f;
+constexpr core::Vec3 FogDropAlbedo{0.98f, 0.98f, 0.98f};
+constexpr core::Vec3 BlownSandAlbedo{0.86f, 0.66f, 0.42f};
+constexpr f32 FogUnevenness = 0.35f;
+constexpr f32 BlownSandUnevenness = 0.85f;
+
+}  // namespace
+
 bool Renderer::ImplState::EnsureFogVolume(usize Cells) {
     const usize SizeBytes = Cells * sizeof(core::Vec4);
     if (VolumetricFog.FogIntegrated.GetSizeBytes() < SizeBytes) {
@@ -20,7 +31,7 @@ f32 Renderer::ImplState::FogLightChange(const RenderVolumetricSettings& Fog) {
     std::vector<f32> Signature;
     Signature.reserve(ActiveScene.LocalLights.size() + 1u);
     Signature.push_back(
-        std::max(Luma(ActiveScene.Environment.SunColor) * ActiveScene.Environment.SunIntensity, 0.0f) *
+        std::max(Luma(ActiveScene.Environment.SunColor) * ActiveScene.Environment.GetSunIntensityBelowClouds(), 0.0f) *
         Fog.SunScatterScale
     );
     for (const RenderLocalLight& Light : ActiveScene.LocalLights) {
@@ -45,7 +56,9 @@ f32 Renderer::ImplState::FogLightChange(const RenderVolumetricSettings& Fog) {
 bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH) {
     VolumetricFog.FogActive = false;
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
-    if (!Fog.Enabled || Camera.Orthographic || IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
+    const RenderWeatherSettings& Air = ActiveScene.Weather;
+    const f32 WeatherDensityPerM = Air.GetAirDensityPerM();
+    if ((!Fog.Enabled && WeatherDensityPerM <= 0.0f) || Camera.Orthographic || IsRawVisualizationMode(ActiveScene.PostProcess.VisualizationMode)) {
         VolumetricFog.FogHistoryValid = false;
         return true;
     }
@@ -57,7 +70,9 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         return false;
     }
     const f32 Near = std::max(Camera.NearPlane, 0.05f);
-    const f32 Far = std::max(std::min(Fog.MaxDistanceM, Camera.FarPlane), Near * 2.0f);
+    const f32 FroxelRangeM =
+        WeatherDensityPerM > 0.0f ? std::max(Fog.MaxDistanceM, WeatherFroxelRangeM) : Fog.MaxDistanceM;
+    const f32 Far = std::max(std::min(FroxelRangeM, Camera.FarPlane), Near * 2.0f);
     const core::Vec4 DepthParams{Near, Far, std::log1p(Far / FogEvenDepthM), FogEvenDepthM};
     const bool SameLayout = VolumetricFog.FogHistoryGrid == std::array<u32, 3>{GridX, GridY, GridZ} &&
         VolumetricFog.FogHistoryDepthParams == DepthParams;
@@ -82,9 +97,9 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     VolumetricFog.CpuFogParams.GridZ = GridZ;
     VolumetricFog.CpuFogParams.TilePixels = Tile;
     VolumetricFog.CpuFogParams.DepthParams = DepthParams;
-    VolumetricFog.CpuFogParams.AlbedoAndDensity = core::Vec4{Fog.Albedo, Fog.DensityPerM};
+    VolumetricFog.CpuFogParams.AlbedoAndDensity = core::Vec4{Fog.Albedo, Fog.Enabled ? Fog.DensityPerM : 0.0f};
     VolumetricFog.CpuFogParams.HeightFog = core::Vec4{
-        Fog.HeightDensityPerM,
+        Fog.Enabled ? Fog.HeightDensityPerM : 0.0f,
         static_cast<f32>(Fog.BaseHeightM - Camera.WorldOrigin.Y),
         Fog.HeightFalloffPerM,
         Fog.Anisotropy,
@@ -96,7 +111,17 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
         HistoryValid ? 1.0f : 0.0f,
     };
     VolumetricFog.CpuFogParams.AmbientAndJitter =
-        core::Vec4{Fog.AmbientRadianceNits, (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
+        core::Vec4{Fog.AmbientRadianceNits * ActiveScene.Environment.GetDaylightBelowClouds(), (Fog.TemporalBlend > 0.0f) ? HaltonSequence(JitterIndex, 2u) : 0.5f};
+    if (WeatherDensityPerM > 0.0f) {
+        const f32 DustShare = Air.DustDensityPerM / WeatherDensityPerM;
+        VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity =
+            core::Vec4{glm::mix(FogDropAlbedo, BlownSandAlbedo, DustShare), WeatherDensityPerM};
+        VolumetricFog.CpuFogParams.WeatherTravelM =
+            core::Vec4{Air.AirTravelM, glm::mix(FogUnevenness, BlownSandUnevenness, DustShare)};
+        VolumetricFog.CpuFogParams.WeatherCeilingM = WeatherCeilingM;
+    } else {
+        VolumetricFog.CpuFogParams.WeatherAlbedoAndDensity = core::Vec4{0.0f};
+    }
     VolumetricFog.CpuFogParams.BeamSteps = std::clamp(Fog.BeamSteps, 4u, 128u);
     VolumetricFog.CpuFogParams.Flags = static_cast<u32>(Fog.BeamMethod) & 3u;
     if (Fog.TemporalBlend > 0.0f) {
@@ -141,6 +166,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             VolumetricPushConstants Push = Shared;
             ReadShadowMaps(F, Builder);
+            ReadSkyCover(Builder);
             Push.RawBindless = Builder.WriteBuffer(VolumetricFog.FogRaw);
             return Push;
         }

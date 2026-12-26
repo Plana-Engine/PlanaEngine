@@ -61,12 +61,49 @@ struct RenderEnvironmentSettings {
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
     f32 SunIntensity = 0.0f;
     f32 IblIntensity = 1.0f;
+    // The share of the sky that clouds hide, and the share of the light that comes through them.
+    f32 CloudCover = 0.0f;
+    f32 CloudTransmittance = 1.0f;
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBiasM = 0.025f;
     u32 ShadowCascadeCount = 4;
     f32 ShadowCascadeSplitBlend = 0.65f;
     u32 ShadowMapResolution = 2048;
     f32 ContactShadowLengthM = 0.0f;
+
+    [[nodiscard]] f32 GetSunIntensityBelowClouds() const noexcept {
+        return SunIntensity * (1.0f - CloudCover);
+    }
+    // The share of a clear day's light that is left on level ground.
+    [[nodiscard]] f32 GetDaylightBelowClouds() const noexcept {
+        return glm::mix(1.0f, CloudTransmittance, CloudCover);
+    }
+};
+
+// The weather below the clouds.
+struct RenderWeatherSettings {
+    f32 RainMmPerHour = 0.0f;
+    f32 SnowMmPerHour = 0.0f;
+    // How far the drops, the flakes and the air have moved, wrapped to the period of the world pattern.
+    core::Vec3 RainTravelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 SnowTravelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 AirTravelM{0.0f, 0.0f, 0.0f};
+    core::Vec3 RainVelocityMps{0.0f, -8.0f, 0.0f};
+    core::Vec3 SnowVelocityMps{0.0f, -1.2f, 0.0f};
+    f32 FogDensityPerM = 0.0f;
+    f32 DustDensityPerM = 0.0f;
+    f32 GroundWetness = 0.0f;
+    f32 PuddleFill = 0.0f;
+    f32 SnowCover = 0.0f;
+
+    [[nodiscard]] f32 GetAirDensityPerM() const noexcept {
+        return FogDensityPerM + DustDensityPerM;
+    }
+    // Whether anything of it differs between open ground and a roofed place.
+    [[nodiscard]] bool StopsAtRoofs() const noexcept {
+        return RainMmPerHour > 0.0f || SnowMmPerHour > 0.0f || GetAirDensityPerM() > 0.0f || GroundWetness > 0.0f ||
+            SnowCover > 0.0f;
+    }
 };
 
 struct RenderDepthOfFieldSettings {

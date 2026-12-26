@@ -48,7 +48,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1328, "GpuSceneGlobals must be 1328 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1440, "GpuSceneGlobals must be 1440 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
 static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
@@ -69,7 +69,7 @@ static_assert(sizeof(DepthPyramidBuildPushConstants) == 48, "DepthPyramidBuildPu
 static_assert(sizeof(ShadowPushConstants) == 80, "ShadowPushConstants must be 80 bytes");
 static_assert(sizeof(IblBakePushConstants) == 96, "IblBakePushConstants must be 96 bytes");
 static_assert(sizeof(PbrPushConstants) == 32, "PbrPushConstants must be 32 bytes");
-static_assert(sizeof(GpuFogParams) == 512, "GpuFogParams must be 512 bytes");
+static_assert(sizeof(GpuFogParams) == 544, "GpuFogParams must be 544 bytes");
 static_assert(sizeof(GpuParticle) == 112, "GpuParticle must be 112 bytes");
 static_assert(sizeof(GpuParticlePuff) == 48, "GpuParticlePuff must be 48 bytes");
 static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
@@ -92,6 +92,7 @@ static_assert(sizeof(GiLookupPushConstants) == 56, "GiLookupPushConstants must b
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
 static_assert(sizeof(GpuWaterContact) == 48, "GpuWaterContact must be 48 bytes");
 static_assert(sizeof(WaterRipplesPushConstants) == 32, "WaterRipplesPushConstants must be 32 bytes");
+static_assert(sizeof(PrecipitationPushConstants) == 64, "PrecipitationPushConstants must be 64 bytes");
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 static_assert(sizeof(OverlayPushConstants) == 100, "OverlayPushConstants must match Overlay2D.slang");
 static_assert(

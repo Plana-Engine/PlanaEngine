@@ -33,6 +33,7 @@ enum class LogCategory : u8 {
     Navigation,
     Ai,
     Water,
+    Weather,
     World,
     Gameplay,
     Runtime,

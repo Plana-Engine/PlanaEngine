@@ -168,6 +168,18 @@ void Renderer::ImplState::RecordViewCulling(
         );
     }
 
+    if (Weather.DrawsSkyCover) {
+        std::array<core::Vec4, 6> Planes = ExtractFrustumPlanesZo(Weather.SkyCoverViewProj);
+        // What stands higher than the map reaches still keeps the rain off, so nothing is cut at its near side.
+        Planes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+        CullCasters(
+            interop::IndirectViewSkyCover,
+            interop::IndirectViewShadedSkyCover,
+            Planes,
+            interop::CullFilterShadowCasters | interop::CullFilterStaticOnly
+        );
+    }
+
     for (u32 MainView = 0; !F.RunOcclusionCulling && MainView < interop::MainViewCount; ++MainView) {
         if (F.MainViewHasInstances[MainView]) {
             CullView(interop::IndirectViewMain0 + MainView, F.CameraPlanes, MainViewCullFilter(MainView));

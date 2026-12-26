@@ -27,4 +27,5 @@ target_link_libraries(plana_render_extract
         plana::physics
         plana::anim
         plana::water
+        plana::weather
 )
