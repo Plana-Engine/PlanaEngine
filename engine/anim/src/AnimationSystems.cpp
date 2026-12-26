@@ -1,12 +1,13 @@
 #include "plana/anim/AnimationSystems.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
+#include <optional>
 #include <string>
 
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/weather/WeatherComponents.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/SystemScheduler.h"
@@ -44,7 +45,7 @@ using PrepareSystemWorld = world::SystemWorld<
         world::ChildOfComponent,
         world::FixedTime,
         world::ActiveCamera,
-        AnimationTuningParams,
+        world::ProjectionComponent,
         SpringBoneTuningParams,
         weather::WeatherRuntimeComponent,
         AnimationEngine>,
@@ -59,6 +60,24 @@ using PrepareSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
+[[nodiscard]] std::optional<AnimationViewer> FindViewer(PrepareSystemWorld& World) {
+    const auto* const Active = World.TryGetResource<world::ActiveCamera>();
+    const auto* const Transform =
+        Active != nullptr ? World.TryGet<world::GlobalTransformComponent>(Active->Entity) : nullptr;
+    if (Transform == nullptr) {
+        return std::nullopt;
+    }
+    const auto* const Found = World.TryGet<world::ProjectionComponent>(Active->Entity);
+    const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
+    if (Projection.Kind == world::ProjectionKind::Orthographic) {
+        return AnimationViewer{.Position = Transform->Position, .ViewHeightM = Projection.OrthographicHeightM};
+    }
+    return AnimationViewer{
+        .Position = Transform->Position,
+        .ViewHeightPerM = 2.0f * std::tan(glm::radians(Projection.FovYDeg.Value) * 0.5f),
+    };
+}
+
 void Prepare(PrepareSystemWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     if (!Time.IsPaused()) {
@@ -66,29 +85,15 @@ void Prepare(PrepareSystemWorld& World) {
             Run.PendingRootMotion = RootMotionDelta{};
         });
     }
-    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-    if (const auto* Active = World.TryGetResource<world::ActiveCamera>(); Active != nullptr) {
-        if (const auto* CameraTransform = World.TryGet<world::GlobalTransformComponent>(Active->Entity)) {
-            ViewerPosition = CameraTransform->Position;
-        }
-    }
     const world::EntityId Weather = World.Find<weather::WeatherRuntimeComponent>();
-    const AnimationTuningParams& Params = World.GetResource<AnimationTuningParams>();
     World.GetResource<AnimationEngine>().Prepare(
         World,
         World.GetResource<asset::AssetManager>(),
         AnimationPrepareOptions{
             .DeltaSec = Time.DeltaSec,
-            .ViewerPosition = ViewerPosition,
+            .Viewer = FindViewer(World),
             .WeatherWindMps = Weather.IsValid() ? World.Get<weather::WeatherRuntimeComponent>(Weather).WindVelocityMps
                                                 : core::Vec3{0.0f},
-            .Throttle =
-                {
-                    .Enabled = Params.EnableLodThrottling,
-                    .HalfRateDistanceM = Params.LodHalfRateDistanceM,
-                    .QuarterRateDistanceM =
-                        std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
-                },
             .WaitForAssets = Time.Deterministic,
         }
     );

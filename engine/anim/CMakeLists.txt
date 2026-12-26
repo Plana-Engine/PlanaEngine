@@ -4,7 +4,6 @@ add_library(plana_anim STATIC
     src/AnimationGraph.cpp
     src/AnimationEngine.cpp
     src/AnimationSystems.cpp
-    src/AnimationTuning.cpp
     src/ClipChannels.cpp
     src/HumanoidRetargeter.cpp
     src/FootPlacement.cpp

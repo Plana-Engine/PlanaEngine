@@ -52,15 +52,10 @@ const core::TypeDescriptor& EditorContentResource::DescribeType() {
 }
 
 ShellPanel ContentBrowserPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.content_engine"_id,
-        "editor.content_tile"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/content_browser.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorContentResource>,
-        .Actions = Actions,
     };
 }
 

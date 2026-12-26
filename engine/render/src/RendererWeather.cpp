@@ -224,7 +224,7 @@ void Renderer::ImplState::AddPrecipitationPasses(FrameState& F) {
             Layer.PassName,
             PrecipitationPushConstants{
                 .TravelAndBoxM = core::Vec4{Falling.AirTravelM, Layer.BoxM},
-                .VelocityAndStreakSec = core::Vec4{Falling.WindVelocityMps, 1.0f / 60.0f},
+                .VelocityAndStreakSec = core::Vec4{Falling.WindVelocityMps, 1.0f / 64.0f},
                 .Shape = PrecipitationSand,
                 .RadiusM = 0.0016f,
                 .Opacity = 0.7f,

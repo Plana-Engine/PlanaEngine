@@ -38,15 +38,10 @@ const core::TypeDescriptor& EditorProfilerResource::DescribeType() {
 }
 
 ShellPanel PerformancePanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.frame_bar"_id,
-        "editor.report_button"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/profiler.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorProfilerResource>,
-        .Actions = Actions,
     };
 }
 

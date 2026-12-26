@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -41,18 +42,18 @@ void BlendLocalPoses(
     std::vector<JointLocalTransform>& OutBlended
 );
 
-struct AnimationLodThrottleParams {
-    bool Enabled = false;
-    f32 HalfRateDistanceM = 28.0f;
-    f32 QuarterRateDistanceM = 55.0f;
+// Where the picture is seen from. The view is ViewHeightM + DistanceM * ViewHeightPerM high at a distance.
+struct AnimationViewer {
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    f32 ViewHeightM = 0.0f;
+    f32 ViewHeightPerM = 0.0f;
 };
 
 struct AnimationPrepareOptions {
     f32 DeltaSec = 0.0f;
-    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
+    std::optional<AnimationViewer> Viewer;
     // Swings hair and cloth on top of the wind of SpringBoneTuningParams.
     core::Vec3 WeatherWindMps{0.0f, 0.0f, 0.0f};
-    AnimationLodThrottleParams Throttle{};
     bool WaitForAssets = false;
 };
 

@@ -4,9 +4,7 @@
 #include <deque>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
-#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -16,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 
 namespace plana::agent {
@@ -307,13 +306,11 @@ std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChat
 
 core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath) {
     std::vector<AiChatAgentConfig> Agents = GetBuiltinAiChatAgents();
-    std::ifstream Stream{std::filesystem::path(AgentsFilePath)};
-    if (!Stream.is_open()) {
+    const core::Result<std::string> Text = platform::ReadFileText(platform::Utf8ToPath(AgentsFilePath));
+    if (!Text) {
         return Agents;
     }
-    std::stringstream Text;
-    Text << Stream.rdbuf();
-    const core::Result<core::Json> ParsedText = core::Json::Parse(Text.str());
+    const core::Result<core::Json> ParsedText = core::Json::Parse(*Text);
     if (!ParsedText) {
         return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
     }

@@ -29,17 +29,10 @@ const core::TypeDescriptor& EditorChangesResource::DescribeType() {
 }
 
 ShellPanel ChangesPanel::DescribePanel() {
-    static constexpr std::array Actions = {
-        "editor.changes_pick"_id,
-        "editor.changes_save"_id,
-        "editor.changes_discard"_id,
-        "editor.changes_discard_all"_id,
-    };
     return {
         .Screen = "engine://editor/ui/panels/changes.ui.json",
         .Parent = "tools",
         .RegisterResource = &RegisterPanelResource<EditorChangesResource>,
-        .Actions = Actions,
     };
 }
 
@@ -248,17 +241,14 @@ void ChangesPanel::DiscardAll() {
         : Editor.Translate("editor.changes.discard_failed", {{"reason", Done.error().Message}});
 }
 
-bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
+void ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
     if (Action.Action == "editor.changes_discard_all"_id) {
         DiscardAll();
-        return true;
+        return;
     }
     const bool Save = Action.Action == "editor.changes_save"_id;
-    if (!Save && Action.Action != "editor.changes_discard"_id) {
-        return false;
-    }
     if (!Action.Item.has_value() || *Action.Item >= Rows.size()) {
-        return true;
+        return;
     }
     const Row Picked = Rows[*Action.Item];
     const core::Result<usize> Changed = Save ? SaveRow(Picked) : DiscardRow(Picked);
@@ -267,13 +257,12 @@ bool ChangesPanel::RunAction(const ui::UiRequestedAction& Action) {
             Save ? "editor.status.save_failed" : "editor.changes.discard_failed",
             {{"reason", Changed.error().Message}}
         );
-        return true;
+        return;
     }
     const std::string Name = *Changed > 1u
         ? Editor.Translate("editor.changes.and_more", {{"name", Picked.Name}, {"count", *Changed - 1u}})
         : Picked.Name;
     Editor.StatusBanner = Editor.Translate(Save ? "editor.status.saved" : "editor.changes.discarded", {{"name", Name}});
-    return true;
 }
 
 }  // namespace plana::editor

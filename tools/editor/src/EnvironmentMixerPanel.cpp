@@ -51,7 +51,6 @@ ShellPanel EnvironmentMixerPanel::DescribePanel() {
         .Screen = "engine://editor/ui/panels/environment_mixer.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorEnvironmentMixerResource>,
-        .Actions = {},
     };
 }
 

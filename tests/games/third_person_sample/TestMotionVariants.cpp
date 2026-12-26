@@ -7,7 +7,7 @@
 #include "MotionVariant.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Json.h"
 #include "plana/physics/CharacterComponents.h"
 
@@ -75,7 +75,7 @@ TEST_CASE(
     CHECK(Error.find("title") != std::string::npos);
     CHECK_FALSE(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t", "tuning_patches": [{"domain": "animation"}]})"),
+            ParseText(R"({"title": "t", "tuning_patches": [{"domain": "spring_bone"}]})"),
             "no_fields",
             Variant,
             Error
@@ -104,7 +104,7 @@ TEST_CASE(
                                                 {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
                                             "Animator": {"transition_half_life_sec": 0.125},
                                             "CharacterController": {"turn_speed_deg_per_sec": 123.0}},
-                      "tuning_patches": [{"domain": "animation", "fields": {"lod_half_rate_distance_m": 21.0}}],
+                      "tuning_patches": [{"domain": "spring_bone", "fields": {"reference_rate_hz": 21.0}}],
                       "graph_patch": {"blend_weight_half_life_sec": 0.25}})"),
             "patched",
             Variant,
@@ -121,7 +121,7 @@ TEST_CASE(
         Session.Engine.GetAnimationEngine().GetAnimationGraphs().GetOrLoad(test::HybridGraph)->BlendWeightHalfLifeSec ==
         0.25f
     );
-    CHECK(World.GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == 21.0f);
+    CHECK(World.GetTuning<anim::SpringBoneTuningParams>().ReferenceRateHz == 21.0f);
 
     test::MotionVariant BadGraph = Variant;
     BadGraph.GraphPatch = ParseText(R"({"no_such_field": 1})");

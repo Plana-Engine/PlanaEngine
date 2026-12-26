@@ -502,7 +502,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
     REQUIRE(EngineRuntime.PatchTuning("surface_materials", {{"ice_friction", 0.07}}));
-    REQUIRE(EngineRuntime.PatchTuning("animation", {{"lod_half_rate_distance_m", 40.0}}));
+    REQUIRE(EngineRuntime.PatchTuning("spring_bone", {{"reference_rate_hz", 40.0}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -1223,7 +1223,7 @@ namespace {
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "tuning", Ec);
-    std::ofstream(TemporaryContent / "tuning" / "animation.json") << R"({"schema_version":1,"values":{}})";
+    std::ofstream(TemporaryContent / "tuning" / "spring_bone.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1235,8 +1235,8 @@ namespace {
     REQUIRE(Engine.Initialize(Config));
 
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":20.0}})"
     ));
     if (FullReload) {
         Engine.RequestFullReload();
@@ -1269,7 +1269,7 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Content("plana_corrected_config");
     std::filesystem::create_directories(Content.Path / "tuning");
-    std::ofstream(Content.Path / "tuning" / "animation.json") << "{ not json";
+    std::ofstream(Content.Path / "tuning" / "spring_bone.json") << "{ not json";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-corrected-config");
@@ -1277,12 +1277,12 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
     Config.EnableHotReload = true;
     REQUIRE(Engine.Initialize(Config));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://tuning/animation.json",
-        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
+        "engine://tuning/spring_bone.json",
+        R"({"schema_version":1,"values":{"reference_rate_hz":20.0}})"
     ));
     REQUIRE(Engine.StepFrame());
-    const plana::core::Json Values = Engine.GetWorld().TuningToJson("animation", plana::core::FieldFilter::Saved);
-    CHECK(Values["lod_half_rate_distance_m"] == 20.0);
+    const plana::core::Json Values = Engine.GetWorld().TuningToJson("spring_bone", plana::core::FieldFilter::Saved);
+    CHECK(Values["reference_rate_hz"] == 20.0);
     Engine.Shutdown();
 }
 
