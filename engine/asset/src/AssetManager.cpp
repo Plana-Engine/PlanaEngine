@@ -30,6 +30,7 @@ struct AssetManager::MovedKeysInUse {
     std::vector<std::string> Materials;
     std::vector<std::string> Skeletons;
     std::vector<std::string> Animations;
+    std::vector<std::string> Terrains;
 };
 
 // What a manifest named when it was last read: a key it stops naming goes away with the next read.
@@ -65,6 +66,7 @@ struct AssetManager::ImplState {
     AssetTable<MaterialAssetData, MaterialAssetHandle> Materials;
     AssetTable<SkeletonAssetData, SkeletonAssetHandle> Skeletons;
     AssetTable<AnimationAssetData, AnimationAssetHandle> Animations;
+    AssetTable<TerrainAssetData, TerrainAssetHandle> Terrains;
 
     mutable std::mutex JobsMutex;
     std::vector<core::JobHandle> ActiveJobs;
@@ -83,9 +85,11 @@ struct AssetManager::ImplState {
             return Self.Materials;
         } else if constexpr (std::is_same_v<HandleType, SkeletonAssetHandle>) {
             return Self.Skeletons;
-        } else {
-            static_assert(std::is_same_v<HandleType, AnimationAssetHandle>);
+        } else if constexpr (std::is_same_v<HandleType, AnimationAssetHandle>) {
             return Self.Animations;
+        } else {
+            static_assert(std::is_same_v<HandleType, TerrainAssetHandle>);
+            return Self.Terrains;
         }
     }
 
@@ -96,6 +100,7 @@ struct AssetManager::ImplState {
             .Materials = Materials.FreeMoved(Moved),
             .Skeletons = Skeletons.FreeMoved(Moved),
             .Animations = Animations.FreeMoved(Moved),
+            .Terrains = Terrains.FreeMoved(Moved),
         };
     }
 
@@ -398,6 +403,7 @@ void AssetManager::Shutdown() {
         Impl->Materials.Clear();
         Impl->Skeletons.Clear();
         Impl->Animations.Clear();
+        Impl->Terrains.Clear();
     }
 
     if (Impl->LeaseToken) {
@@ -471,6 +477,7 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         Impl->Materials.PurgeFailed();
         Impl->Skeletons.PurgeFailed();
         Impl->Animations.PurgeFailed();
+        Impl->Terrains.PurgeFailed();
     }
     LoadMoved(InUse);
     Impl->ManifestRevision.fetch_add(1, std::memory_order_release);
@@ -497,11 +504,13 @@ void AssetManager::LoadMoved(const MovedKeysInUse& InUse) {
     const auto Materials = LoadAll(InUse.Materials, &AssetManager::LoadMaterialAsync);
     const auto Skeletons = LoadAll(InUse.Skeletons, &AssetManager::LoadSkeletonAsync);
     const auto Animations = LoadAll(InUse.Animations, &AssetManager::LoadAnimationAsync);
+    const auto Terrains = LoadAll(InUse.Terrains, &AssetManager::LoadTerrainAsync);
     WaitAll(Meshes);
     WaitAll(Textures);
     WaitAll(Materials);
     WaitAll(Skeletons);
     WaitAll(Animations);
+    WaitAll(Terrains);
 }
 
 u64 AssetManager::GetManifestRevision() const noexcept {
@@ -753,6 +762,25 @@ AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const 
     return Impl->Animations.Get(Handle);
 }
 
+TerrainLease AssetManager::LoadTerrainAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Terrains, AssetKey, "terrain", &ReadCookedTerrain));
+}
+
+TerrainLease AssetManager::LoadTerrainSync(std::string_view AssetKey) {
+    TerrainLease Lease = LoadTerrainAsync(AssetKey);
+    Wait(Lease.Get());
+    return Lease;
+}
+
+TerrainLease AssetManager::RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Terrains, LogicalKey, std::move(Data)));
+}
+
+TerrainAssetPtr AssetManager::GetTerrain(TerrainAssetHandle Handle) const {
+    std::shared_lock Lock(Impl->TableMutex);
+    return Impl->Terrains.Get(Handle);
+}
+
 template <typename HandleType>
 void AssetManager::Wait(HandleType Handle) {
     Impl->WaitUntilLoaded(Impl->TableOf(Handle), Handle);
@@ -814,7 +842,7 @@ u32 AssetManager::CollectUnreferenced() {
     std::unique_lock Lock(Impl->TableMutex);
     return Impl->Meshes.CollectUnreferenced() + Impl->Textures.CollectUnreferenced() +
         Impl->Materials.CollectUnreferenced() + Impl->Skeletons.CollectUnreferenced() +
-        Impl->Animations.CollectUnreferenced();
+        Impl->Animations.CollectUnreferenced() + Impl->Terrains.CollectUnreferenced();
 }
 
 u32 AssetManager::GetPendingAsyncCount() const noexcept {
@@ -837,6 +865,7 @@ core::Json AssetManager::Inspect() const {
         {"alive_materials", Impl->Materials.CountAlive()},
         {"alive_skeletons", Impl->Skeletons.CountAlive()},
         {"alive_animations", Impl->Animations.CountAlive()},
+        {"alive_terrains", Impl->Terrains.CountAlive()},
         {"pending_async_loads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
         {"completed_async_loads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
         {"failed_loads", Impl->FailedLoads.load(std::memory_order_relaxed)},
@@ -902,5 +931,10 @@ template class AssetLease<AnimationAssetHandle>;
 template void AssetManager::Wait(AnimationAssetHandle);
 template AssetLoadState AssetManager::GetState(AnimationAssetHandle) const;
 template u32 AssetManager::GetRefCount(AnimationAssetHandle) const;
+
+template class AssetLease<TerrainAssetHandle>;
+template void AssetManager::Wait(TerrainAssetHandle);
+template AssetLoadState AssetManager::GetState(TerrainAssetHandle) const;
+template u32 AssetManager::GetRefCount(TerrainAssetHandle) const;
 
 }  // namespace plana::asset

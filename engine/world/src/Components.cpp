@@ -292,6 +292,17 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .SliderRange(-180.0, 180.0)
+            .Field("WindSpeedMps", &EnvironmentComponent::WindSpeedMps)
+            .Describe(
+                "Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still"
+            )
+            .AtLeast(0.0)
+            .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
+            .Describe("Where the wind blows to, turned about +Y (positive = left); 0 = toward -Z")
+            .SliderRange(-180.0, 180.0)
+            .Field("WindGustStrength", &EnvironmentComponent::WindGustStrength)
+            .Describe("How much gusts change the speed, as a share of it: 0 = steady")
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }

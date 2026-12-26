@@ -48,6 +48,7 @@ std::vector<rhi::VertexAttribute> ShadowVertexAttributes() {
     return {
         {.Location = 0, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 0},
         {.Location = 1, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 40},
+        {.Location = 2, .AttributeFormat = rhi::Format::RGB32Float, .OffsetBytes = 12},
     };
 }
 

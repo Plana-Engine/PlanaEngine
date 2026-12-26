@@ -126,6 +126,7 @@ TEST_CASE("Weather reaches the render scene, and a scene without it draws none",
     const render::RenderScene Calm = Game.Engine.BuildWorldRenderScene();
     CHECK(Calm.Environment.CloudCover == 0.0f);
     CHECK_FALSE(Calm.Weather.StopsAtRoofs());
+    CHECK(glm::length(Stormy.Wind.VelocityMps) > glm::length(Calm.Wind.VelocityMps));
 }
 
 TEST_CASE("Weather and its lightning come back the same after a rewind", "[weather][runtime][rewind]") {

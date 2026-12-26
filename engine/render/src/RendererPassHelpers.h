@@ -116,7 +116,7 @@ struct ExplicitDraw {
 };
 
 inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Instance) {
-    Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
+    Command.DrawIndexed(Instance.IndexCount, Instance.CopyCount, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
 
 [[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {

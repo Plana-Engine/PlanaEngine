@@ -61,6 +61,7 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
 
     LastStats.InstancesSubmitted = F.PbrInstanceCount;
     LastStats.TrianglesSubmitted = F.TotalPbrTriangles;
+    LastStats.MeshCopies = F.MeshCopiesDrawn;
     LastStats.ShadowCascadesRendered = F.ActiveCascadeCount;
     LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
     LastStats.ToonInstances = F.ToonInstanceCount;

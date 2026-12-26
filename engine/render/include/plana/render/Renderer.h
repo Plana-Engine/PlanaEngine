@@ -44,6 +44,7 @@ struct RenderFrameStats {
     u32 IndirectDrawMaxCount = 0;
     u32 ShadowCascadesRendered = 0;
     u32 TrianglesSubmitted = 0;
+    u32 MeshCopies = 0;
     u32 DebugLinesSubmitted = 0;
     u32 OverlayDrawCalls = 0;
     usize UploadedAssetBytes = 0;
