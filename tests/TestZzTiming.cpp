@@ -167,3 +167,51 @@ TEST_CASE("zz reload", "[.zz]") {
     E.Shutdown();
     fs::remove_all(Temp);
 }
+
+#include "TestPaths.h"
+#include "TestPlayerJoin.h"
+#include "plana/games/horror_sample/HorrorSampleModule.h"
+#include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+
+template <typename Module>
+static void TimeSwap(const char* Name, const char* Scene) {
+    Module Game;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "zz";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Window.Width = 640;
+    Config.Window.Height = 360;
+    Config.ContentRootDirectory = test::GetContentDirectory().string();
+    Config.InitialScenePath = Scene;
+    Config.EnableHotReload = true;
+    runtime::Runtime E;
+    auto T = C::now();
+    REQUIRE(E.Initialize(Config, &Game));
+    REQUIRE(E.StepFrame());
+    std::printf("ZZ swap_%s start %.0f\n", Name, Ms(T));
+    for (int I = 0; I < 10; ++I) {
+        REQUIRE(E.StepFrame());
+    }
+    for (int I = 0; I < 4; ++I) {
+        T = C::now();
+        REQUIRE(E.RebuildWorld());
+        const double Swap = Ms(T);
+        T = C::now();
+        REQUIRE(E.StepFrame());
+        const double First = Ms(T);
+        T = C::now();
+        REQUIRE(E.StepFrame());
+        std::printf("ZZ swap_%s swap %.1f first_frame %.1f next_frame %.1f\n", Name, Swap, First, Ms(T));
+    }
+    E.Shutdown();
+}
+
+TEST_CASE("zz swap", "[.zz]") {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    TimeSwap<games::third_person_sample::ThirdPersonSampleModule>(
+        "third_person",
+        "game://scenes/third_person_sample.scene.json"
+    );
+    TimeSwap<games::horror_sample::HorrorSampleModule>("horror", "game://scenes/horror_sample.scene.json");
+}
