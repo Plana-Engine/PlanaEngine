@@ -67,8 +67,10 @@ namespace {
 [[nodiscard]] constexpr u32 MainBucketCullFilter(u32 MainBucket) noexcept {
     const bool DoubleSided = (MainBucket & MainBucketDoubleSidedBit) != 0u;
     const bool Toon = (MainBucket & MainBucketToonBit) != 0u;
+    const bool AlphaMask = (MainBucket & MainBucketAlphaMaskBit) != 0u;
     return (DoubleSided ? CullFilterDoubleSided : CullFilterSingleSided) |
-        (Toon ? CullFilterToon : CullFilterWithoutToon);
+        (Toon ? CullFilterToon : CullFilterWithoutToon) |
+        (AlphaMask ? CullFilterAlphaMask : CullFilterWithoutAlphaMask);
 }
 
 [[nodiscard]] constexpr u32 InstanceCullGroups(u32 InstanceCount) noexcept {
@@ -279,14 +281,20 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverDepth(Targets.PrepassDepth);
-            if (F.NeedsNormalRoughness()) {
-                Builder.WriteOverColor(Targets.PrepassNormalRoughness);
-            }
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, IndirectBucketMainLate0);
-            DrawPrepassHairStencil(PassCommand, F, Push);
+            DrawPrepassViews(
+                PassCommand,
+                F,
+                Push,
+                SolidPrepassOf(Pipelines),
+                MaskedPrepassOf(Pipelines),
+                IndirectBucketMainLate0
+            );
+            if (!F.NeedsNormalRoughness()) {
+                DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassHairStencilPipeline);
+            }
         }
     );
 }
@@ -302,15 +310,16 @@ void Renderer::ImplState::DrawPrepassViews(
     rhi::CommandList& PassCommand,
     const FrameState& F,
     const PbrPushConstants& Push,
+    const PrepassPipelineSet& Solid,
+    const PrepassPipelineSet& Masked,
     u32 FirstView
 ) {
     PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-    const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
     for (u32 MainBucket = 0; MainBucket < MainBucketCount; ++MainBucket) {
         if (F.MainBucketHasInstances[MainBucket]) {
             const bool DoubleSided = (MainBucket & MainBucketDoubleSidedBit) != 0u;
-            const rhi::GraphicsPipelineHandle Pipeline =
-                DoubleSided ? PrepassPipelines.DoubleSided : PrepassPipelines.SingleSided;
+            const PrepassPipelineSet& Set = (MainBucket & MainBucketAlphaMaskBit) != 0u ? Masked : Solid;
+            const rhi::GraphicsPipelineHandle Pipeline = DoubleSided ? Set.DoubleSided : Set.SingleSided;
             DrawIndirectBucket(PassCommand, F, Pipeline, Push, FirstView + MainBucket);
         }
     }
@@ -320,10 +329,10 @@ void Renderer::ImplState::DrawPrepassViews(
 void Renderer::ImplState::DrawPrepassHairStencil(
     rhi::CommandList& PassCommand,
     const FrameState& F,
-    const PbrPushConstants& Push
+    const PbrPushConstants& Push,
+    rhi::GraphicsPipelineHandle Pipeline
 ) {
     if (F.RunSeeThrough) {
-        const rhi::GraphicsPipelineHandle Pipeline = SelectPrepassPipelines(F).HairStencil;
         DrawIndirectBucket(PassCommand, F, Pipeline, Push, IndirectBucketHairStencil);
     }
 }
@@ -334,18 +343,52 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
         "DepthStencilPrepass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedDepth(Targets.PrepassDepth);
-            if (F.NeedsNormalRoughness()) {
-                Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
-            }
             return ReadDepthOnlyGeometry(F, Builder);
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            DrawPrepassViews(PassCommand, F, Push, IndirectBucketMain0);
-            DrawPrepassCustomSurfaces(PassCommand, F, Push);
+            DrawPrepassViews(
+                PassCommand,
+                F,
+                Push,
+                SolidPrepassOf(Pipelines),
+                MaskedPrepassOf(Pipelines),
+                IndirectBucketMain0
+            );
+            DrawPrepassCustomSurfaces(
+                PassCommand,
+                F,
+                Push,
+                &CustomSurfacePipelineSet::DepthOnly,
+                MaskedPrepassOf(Pipelines)
+            );
             // With occlusion culling, the late prepass still adds depth.
-            if (!F.RunOcclusionCulling) {
-                DrawPrepassHairStencil(PassCommand, F, Push);
+            if (!F.RunOcclusionCulling && !F.NeedsNormalRoughness()) {
+                DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassHairStencilPipeline);
             }
+        }
+    );
+}
+
+// The depth is complete here, so the material shader runs once per pixel however many surfaces lie behind each other.
+void Renderer::ImplState::AddNormalRoughnessPass(FrameState& F) {
+    if (!F.NeedsNormalRoughness()) {
+        return;
+    }
+    Graph.AddPass(
+        "NormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(Targets.PrepassDepth);
+            Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
+            return ReadDepthOnlyGeometry(F, Builder);
+        },
+        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+            const PrepassPipelineSet AtFinalDepth = NormalRoughnessPrepassOf(Pipelines);
+            DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, AtFinalDepth, IndirectBucketMain0);
+            if (F.RunOcclusionCulling) {
+                DrawPrepassViews(PassCommand, F, Push, AtFinalDepth, AtFinalDepth, IndirectBucketMainLate0);
+            }
+            DrawPrepassCustomSurfaces(PassCommand, F, Push, &CustomSurfacePipelineSet::NormalRoughness, AtFinalDepth);
+            DrawPrepassHairStencil(PassCommand, F, Push, Pipelines.PrepassNormalRoughnessHairStencilPipeline);
         }
     );
 }
@@ -355,6 +398,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     if (F.RunOcclusionCulling) {
         AddOcclusionCullLatePasses(F);
     }
+    AddNormalRoughnessPass(F);
     AddToonHairDepthPass(F);
     AddToonFaceDepthPass(F);
 

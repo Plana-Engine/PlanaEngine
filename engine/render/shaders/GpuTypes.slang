@@ -185,6 +185,7 @@ static const u32 InstanceFlagToon = 262144u;
 static const u32 InstanceFlagLightSource = 524288u;
 // Shadow maps need its fragment shader: it has holes, or its character goes into the caster map.
 static const u32 InstanceFlagCasterNeedsFragment = 1048576u;
+static const u32 InstanceFlagAlphaMask = 2097152u;
 
 static const u32 MaterialFlagAlphaMask = 1u;
 static const u32 MaterialFlagDoubleSided = 2u;
@@ -211,9 +212,12 @@ static const u32 CullFilterWithoutLightSources = 256u;
 static const u32 CullFilterDepthOnlyCasters = 512u;
 static const u32 CullFilterFragmentCasters = 1024u;
 static const u32 CullFilterStopsRain = 2048u;
+static const u32 CullFilterAlphaMask = 4096u;
+static const u32 CullFilterWithoutAlphaMask = 8192u;
 
 static const u32 MainBucketDoubleSidedBit = 1u;
 static const u32 MainBucketToonBit = 2u;
+static const u32 MainBucketAlphaMaskBit = 4u;
 
 static const u32 OcclusionPhaseEarly = 0u;
 static const u32 OcclusionPhaseLate = 1u;

@@ -159,6 +159,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PbrWireframePipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassSolidSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassSolidDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassHairStencilPipeline{};

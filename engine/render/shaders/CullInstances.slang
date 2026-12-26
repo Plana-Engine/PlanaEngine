@@ -89,6 +89,14 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
+    if ((Push.FilterFlags & CullFilterAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterWithoutAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) != 0u) {
+        return;
+    }
+
     if (Push.CullingEnabled != 0u && !IsSphereInFrustum(Instance.BoundingSphere)) {
         return;
     }

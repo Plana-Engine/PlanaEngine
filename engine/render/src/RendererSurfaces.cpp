@@ -34,10 +34,23 @@ rhi::GraphicsPipelineDescription CustomLitDescription(bool Transparent, bool Has
     return Description;
 }
 
-rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription(rhi::Format DepthFormat) {
-    return rhi::GraphicsPipelineDescription{
+rhi::GraphicsPipelineDescription CustomDepthOnlyDescription() {
+    return {.DepthAttachmentFormat = rhi::Format::D32FloatS8Uint, .DepthWriteEnable = true};
+}
+
+rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription() {
+    return {
         .ColorAttachmentFormats = {PrepassNormalRoughnessFormat},
-        .DepthAttachmentFormat = DepthFormat,
+        .DepthAttachmentFormat = rhi::Format::D32FloatS8Uint,
+        .DepthWriteEnable = false,
+        .DepthCompare = rhi::CompareOp::Equal,
+    };
+}
+
+rhi::GraphicsPipelineDescription CustomGlassNormalRoughnessDescription() {
+    return {
+        .ColorAttachmentFormats = {PrepassNormalRoughnessFormat},
+        .DepthAttachmentFormat = rhi::Format::D32Float,
         .DepthWriteEnable = true,
     };
 }
@@ -121,7 +134,6 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
         Description.VertexAttributes = CustomSurfaceVertexAttributes();
         Description.VertexStrideBytes = sizeof(asset::PbrStaticVertex);
         Description.DepthTestEnable = true;
-        Description.DepthCompare = rhi::CompareOp::LessOrEqual;
         Description.PushConstantBytes = sizeof(PbrPushConstants);
         Description.Cull = rhi::CullMode::Back;
         Description.DebugName = std::format("CustomSurface{}Single({})", EntryPoint, ShaderPath);
@@ -135,16 +147,9 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
     Request(Set.Opaque, "FragmentMain", CustomLitDescription(false, HasDebugViews));
     Request(Set.OpaqueWithoutToon, "FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
     Request(Set.Transparent, "FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
-    Request(
-        Set.NormalRoughness,
-        "FragmentMainNormalRoughness",
-        CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint)
-    );
-    Request(
-        Set.GlassNormalRoughness,
-        "FragmentMainGlassNormalRoughness",
-        CustomNormalRoughnessDescription(rhi::Format::D32Float)
-    );
+    Request(Set.DepthOnly, "FragmentMainDepthOnly", CustomDepthOnlyDescription());
+    Request(Set.NormalRoughness, "FragmentMainNormalRoughness", CustomNormalRoughnessDescription());
+    Request(Set.GlassNormalRoughness, "FragmentMainGlassNormalRoughness", CustomGlassNormalRoughnessDescription());
     const rhi::PipelineHandles Made = RhiDevice.CreatePipelines(Descriptions, {});
     for (usize Index = 0; Index < Slots.size(); ++Index) {
         *Slots[Index] = Made.Graphics[Index];
@@ -183,7 +188,12 @@ std::string Renderer::ImplState::ReloadCustomSurfacePipelines() {
 
 void Renderer::ImplState::DestroyCustomSurfacePipelines(const CustomSurfacePipelineSet& Set) {
     for (const CustomSurfacePassPipelines& Pass :
-         {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
+         {Set.Opaque,
+          Set.OpaqueWithoutToon,
+          Set.Transparent,
+          Set.DepthOnly,
+          Set.NormalRoughness,
+          Set.GlassNormalRoughness}) {
         RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
         RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
         RhiDevice.DestroyShader(Pass.FragmentShader);
@@ -238,22 +248,21 @@ void Renderer::ImplState::ReadShadowMaps(const FrameState& F, RenderGraph::PassB
     }
 }
 
-// A custom shader decides its own mask, normal and roughness, so the prepass has to run it too.
+// A custom surface whose shader failed to compile is drawn with the default one.
 void Renderer::ImplState::DrawPrepassCustomSurfaces(
     rhi::CommandList& PassCommand,
     const FrameState& F,
-    const PbrPushConstants& Push
+    const PbrPushConstants& Push,
+    CustomSurfacePassPipelines CustomSurfacePipelineSet::* Pass,
+    const PrepassPipelineSet& Default
 ) {
     if (F.CustomOpaqueDraws.empty()) {
         return;
     }
     BindMeshBuffers(PassCommand);
-    const PrepassPipelineSet DefaultPipelines = SelectPrepassPipelines(F);
     for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
         const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
-        const rhi::GraphicsPipelineHandle Default =
-            Draw.DoubleSided ? DefaultPipelines.DoubleSided : DefaultPipelines.SingleSided;
-        const rhi::GraphicsPipelineHandle Pipeline = Custom != nullptr ? Custom->NormalRoughness.For(Draw) : Default;
+        const rhi::GraphicsPipelineHandle Pipeline = Custom != nullptr ? (Custom->*Pass).For(Draw) : Default.For(Draw);
         DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
     }
 }
@@ -341,12 +350,13 @@ void Renderer::ImplState::DrawOpaqueViews(
     const FrameState& F,
     const PbrPushConstants& Push
 ) {
-    const std::array<rhi::GraphicsPipelineHandle, MainBucketCount> MainBucketPipelines{
+    const std::array<rhi::GraphicsPipelineHandle, 4> MainBucketPipelines{
         F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
         F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
         F.SurfacePipelines->PbrSingleSidedPipeline,
         F.SurfacePipelines->PbrDoubleSidedPipeline,
     };
+    constexpr u32 LitPipelineBits = MainBucketDoubleSidedBit | MainBucketToonBit;
     const auto ForEachMainBucket = [&F](const auto& Draw) {
         for (u32 MainBucket = 0; MainBucket < MainBucketCount; ++MainBucket) {
             if (F.MainBucketHasInstances[MainBucket]) {
@@ -358,7 +368,7 @@ void Renderer::ImplState::DrawOpaqueViews(
         }
     };
     ForEachMainBucket([&](u32 MainBucket, u32 BucketIndex) {
-        DrawIndirectBucket(PassCommand, F, MainBucketPipelines[MainBucket], Push, BucketIndex);
+        DrawIndirectBucket(PassCommand, F, MainBucketPipelines[MainBucket & LitPipelineBits], Push, BucketIndex);
     });
     if (ActiveScene.PostProcess.VisualizationMode == VisualizationMode::Wireframe &&
         F.SurfacePipelines->PbrWireframePipeline.IsValid()) {

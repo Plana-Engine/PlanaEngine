@@ -102,6 +102,10 @@ PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFront
     return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
 }
 [shader("fragment")]
+void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    CutHolesWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
 float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
     return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
 }

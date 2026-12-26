@@ -127,7 +127,8 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     uint MainBucket = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainBucketDoubleSidedBit : 0u) |
-                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u);
+                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u) |
+                    ((Instance.Flags & InstanceFlagAlphaMask) != 0u ? MainBucketAlphaMaskBit : 0u);
     bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
     bool WasVisible = UintBuffers[NonUniformResourceIndex(Push.VisibilityBufferBindless)][InstanceIndex] != 0u;
 

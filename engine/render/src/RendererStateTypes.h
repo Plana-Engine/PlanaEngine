@@ -681,10 +681,9 @@ struct FrameState {
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
 
-    // Whether the depth prepass also writes the normal and the roughness of each surface.
+    // Whether a pass of this frame reads the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
-        // Custom surfaces enter the prepass with the shader that writes it.
-        return RunScreenReflections || RunRectLightVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
+        return RunScreenReflections || RunRectLightVisibility || RunGiLookup;
     }
 };
 
@@ -706,12 +705,6 @@ void SetViewShape(PushType& Push, const FrameState& F) {
 struct ActiveMorphRange {
     u32 Offset = 0u;
     u32 Count = 0u;
-};
-
-struct PrepassPipelineSet {
-    rhi::GraphicsPipelineHandle SingleSided{};
-    rhi::GraphicsPipelineHandle DoubleSided{};
-    rhi::GraphicsPipelineHandle HairStencil{};
 };
 
 }  // namespace plana::render

@@ -117,7 +117,35 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
 
 [[nodiscard]] constexpr u32 MainBucketOf(u32 InstanceFlags) noexcept {
     return ((InstanceFlags & InstanceFlagDoubleSided) != 0u ? MainBucketDoubleSidedBit : 0u) |
-        ((InstanceFlags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u);
+        ((InstanceFlags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u) |
+        ((InstanceFlags & InstanceFlagAlphaMask) != 0u ? MainBucketAlphaMaskBit : 0u);
+}
+
+struct PrepassPipelineSet {
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
+[[nodiscard]] inline PrepassPipelineSet SolidPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {
+        .SingleSided = Pipelines.PrepassSolidSingleSidedPipeline,
+        .DoubleSided = Pipelines.PrepassSolidDoubleSidedPipeline,
+    };
+}
+
+[[nodiscard]] inline PrepassPipelineSet MaskedPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {.SingleSided = Pipelines.PrepassSingleSidedPipeline, .DoubleSided = Pipelines.PrepassDoubleSidedPipeline};
+}
+
+[[nodiscard]] inline PrepassPipelineSet NormalRoughnessPrepassOf(const RendererPipelines& Pipelines) noexcept {
+    return {
+        .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
+        .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
+    };
 }
 
 struct CustomSurfacePassPipelines {
@@ -134,6 +162,7 @@ struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Opaque;
     CustomSurfacePassPipelines OpaqueWithoutToon;
     CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines DepthOnly;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;
     // What they were made of: the SPIR-V in the order of CustomSurfaceEntryPoints.

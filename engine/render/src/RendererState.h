@@ -379,15 +379,28 @@ struct Renderer::ImplState {
         rhi::CommandList& PassCommand,
         const FrameState& F,
         const PbrPushConstants& Push,
+        const PrepassPipelineSet& Solid,
+        const PrepassPipelineSet& Masked,
         u32 FirstView
     );
-    void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void DrawPrepassHairStencil(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const PbrPushConstants& Push,
+        rhi::GraphicsPipelineHandle Pipeline
+    );
     void AddDepthPrepass(FrameState& F);
+    void AddNormalRoughnessPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
-    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
+    void DrawPrepassCustomSurfaces(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const PbrPushConstants& Push,
+        CustomSurfacePassPipelines CustomSurfacePipelineSet::* Pass,
+        const PrepassPipelineSet& Default
+    );
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
-    [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     [[nodiscard]] bool WantsTracedShadows() const;
     [[nodiscard]] bool WantsTracedRectLightShadows() const;
     [[nodiscard]] bool WantsRaysToHitCharacters() const;
