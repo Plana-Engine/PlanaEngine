@@ -41,19 +41,85 @@ const core::TypeDescriptor& WeatherConditions::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& WeatherComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<WeatherComponent>(
+namespace {
+
+// A set value is described once, by the condition it replaces, so the two cannot drift apart.
+void DescribeSetValuesAsConditions(core::TypeDescriptor& Weather) {
+    const core::TypeDescriptor& Conditions = WeatherConditions::DescribeType();
+    const WeatherConditions Defaults{};
+    for (core::FieldDescriptor& Set : Weather.Fields) {
+        const core::FieldDescriptor* const Replaced =
+            Set.ValueWhenSet.has_value() ? Conditions.FindField(Set.JsonKey) : nullptr;
+        if (Replaced == nullptr) {
+            continue;
+        }
+        Set.Description = Replaced->Description;
+        Set.Flags = Replaced->Flags;
+        Set.Minimum = Replaced->Minimum;
+        Set.Maximum = Replaced->Maximum;
+        Set.Step = Replaced->Step;
+        Set.SliderMinimum = Replaced->SliderMinimum;
+        Set.SliderMaximum = Replaced->SliderMaximum;
+        Set.ValueWhenSet = Replaced->ReadJson(&Defaults, core::FieldFilter::Saved);
+    }
+}
+
+core::TypeDescriptor DescribeWeather() {
+    using Self = WeatherComponent;
+    core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
             "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy "
-            "ground follow by themselves. Change Kind at any time, the weather turns over ChangeSec"
+            "ground follow by themselves. Kind gives every value, and a value set here takes the place of the Kind's: "
+            "Rain with SnowPerHourMm 2 is sleet, Clear with PuddleFillRatio 1 is the street after the rain. Change "
+            "Kind at any time, the weather turns over ChangeSec; a value that changes alone counts at once"
         )
-            .Field("Kind", &WeatherComponent::Kind)
+            .Field("Kind", &Self::Kind)
             .Describe("What the weather is, or is turning into")
-            .Field("ChangeSec", &WeatherComponent::ChangeSec)
+            .Field("ChangeSec", &Self::ChangeSec)
             .Describe("Seconds until a change of Kind is complete; snow and puddles take longer to come and go")
             .AtLeast(0.0)
+            .Field("CloudCoverRatio", &Self::CloudCoverRatio)
+            .Field("CloudTransmittanceRatio", &Self::CloudTransmittanceRatio)
+            .Field("CloudColor", &Self::CloudColor)
+            .Field("RainPerHourMm", &Self::RainPerHourMm)
+            .Field("SnowPerHourMm", &Self::SnowPerHourMm)
+            .Field("FogDensityPerM", &Self::FogDensityPerM)
+            .Field("DustDensityPerM", &Self::DustDensityPerM)
+            .Field("WindSpeedMps", &Self::WindSpeedMps)
+            .Field("LightningsPerSec", &Self::LightningsPerSec)
+            .Field("GroundWetnessRatio", &Self::GroundWetnessRatio)
+            .Describe("Keeps open ground this wet, whatever falls (0 = dry, 1 = soaked)")
+            .Range(0.0, 1.0)
+            .Field("PuddleFillRatio", &Self::PuddleFillRatio)
+            .Describe("Keeps the puddles this full, whatever falls (0 = none, 1 = full)")
+            .Range(0.0, 1.0)
+            .Field("SnowCoverRatio", &Self::SnowCoverRatio)
+            .Describe("Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white)")
+            .Range(0.0, 1.0)
             .Build();
+    DescribeSetValuesAsConditions(Descriptor);
     return Descriptor;
+}
+
+}  // namespace
+
+const core::TypeDescriptor& WeatherComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor = DescribeWeather();
+    return Descriptor;
+}
+
+WeatherConditions ApplySetValues(const WeatherConditions& OfKind, const WeatherComponent& Scene) noexcept {
+    return WeatherConditions{
+        .CloudCoverRatio = Scene.CloudCoverRatio.value_or(OfKind.CloudCoverRatio),
+        .CloudTransmittanceRatio = Scene.CloudTransmittanceRatio.value_or(OfKind.CloudTransmittanceRatio),
+        .CloudColor = Scene.CloudColor.value_or(OfKind.CloudColor),
+        .RainPerHourMm = Scene.RainPerHourMm.value_or(OfKind.RainPerHourMm),
+        .SnowPerHourMm = Scene.SnowPerHourMm.value_or(OfKind.SnowPerHourMm),
+        .FogDensityPerM = Scene.FogDensityPerM.value_or(OfKind.FogDensityPerM),
+        .DustDensityPerM = Scene.DustDensityPerM.value_or(OfKind.DustDensityPerM),
+        .WindSpeedMps = Scene.WindSpeedMps.value_or(OfKind.WindSpeedMps),
+        .LightningsPerSec = Scene.LightningsPerSec.value_or(OfKind.LightningsPerSec),
+    };
 }
 
 f32 LightningBrightness(f32 AgeSec, u32 Seed) noexcept {
@@ -164,10 +230,13 @@ const core::TypeDescriptor& WeatherRuntimeComponent::DescribeType() {
         using Self = WeatherRuntimeComponent;
         return core::TypeBuilder<Self>("The weather at this moment, between two kinds or settled")
             .Field("Started", &Self::Started)
-            .Field("ChangingTo", &Self::ChangingTo)
-            .Field("ChangeElapsedSec", &Self::ChangeElapsedSec)
+            .Field("Following", &Self::Following)
+            .Field("ChangeFraction", &Self::ChangeFraction)
             .Field("ChangedFrom", &Self::ChangedFrom)
             .Field("Now", &Self::Now)
+            .Field("AgeSec", &Self::AgeSec)
+            .Field("GustScale", &Self::GustScale)
+            .Field("SpellScale", &Self::SpellScale)
             .Field("GroundWetnessRatio", &Self::GroundWetnessRatio)
             .Field("PuddleFillRatio", &Self::PuddleFillRatio)
             .Field("SnowCoverRatio", &Self::SnowCoverRatio)

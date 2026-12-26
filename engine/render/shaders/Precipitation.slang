@@ -16,7 +16,7 @@ import PbrCommon;
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "LightAtPoint.slang"
-#include "SkyCover.slang"
+#include "WeatherSurface.slang"
 
 static const float2 QuadCorners[6] = {
     float2(-1.0, -1.0), float2(1.0, -1.0), float2(1.0, 1.0),
@@ -48,6 +48,14 @@ float3 HashDrop(uint Index) {
     return float3(V >> 8u) * (1.0 / 16777216.0);
 }
 
+// Rain and snow come down in sheets that drift along with the wind. Where a sheet is thin, some drops are left out.
+bool IsInSheet(GpuSceneGlobals Globals, float3 P, float Place) {
+    static const float SheetM = 8.0;
+    static const float ThinnestRatio = 0.5;
+    const float3 InPattern = P + Globals.PatternOriginAndTime.xyz - Push.TravelAndBoxM.xyz;
+    return Place < lerp(ThinnestRatio, 1.0, smoothstep(0.25, 0.7, GroundNoise(InPattern.xz, SheetM, 31u)));
+}
+
 DropVertexOutput HiddenDrop() {
     DropVertexOutput Out;
     Out.Position = float4(2.0, 2.0, 2.0, 1.0);
@@ -77,7 +85,7 @@ DropVertexOutput MakeSplash(GpuSceneGlobals Globals, uint Index, float2 Corner) 
     const float3 Position = Ground * (1.0 - 0.02 / max(DistanceM, 0.1)) + Side * (Corner.x * RadiusM) +
                             float3(0.0, (Corner.y + 1.0) * RadiusM, 0.0);
     const float ViewDepth = -mul(Globals.CameraRelativeView, float4(Position, 1.0)).z;
-    if (Fade <= 0.0 || ViewDepth <= Globals.CameraParams.x) {
+    if (Fade <= 0.0 || ViewDepth <= Globals.CameraParams.x || !IsInSheet(Globals, Ground, frac(Seed.z * 13.0))) {
         return HiddenDrop();
     }
     DropVertexOutput Out;
@@ -198,11 +206,18 @@ DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
         Center += float3(cos(Turn), 0.3 * sin(Turn * 1.7), sin(Turn)) * (0.06 + 0.12 * More.z);
     }
 
-    const float ViewDepth = -mul(Globals.CameraRelativeView, float4(Center, 1.0)).z;
+    const float3 InView = mul(Globals.CameraRelativeView, float4(Center, 1.0)).xyz;
+    const float ViewDepth = -InView.z;
     const float DistanceM = length(Center);
     const float Fade = saturate((0.5 * Push.TravelAndBoxM.w - DistanceM) / (0.15 * Push.TravelAndBoxM.w)) *
-                       saturate((DistanceM - Push.NearestM) / 0.3);
-    if (ViewDepth <= Globals.CameraParams.x || Fade <= 0.0) {
+                       saturate(DistanceM - Push.NearestM);
+    if (ViewDepth <= Globals.CameraParams.x || Fade <= 0.0 || !IsInSheet(Globals, Center, frac(More.y * 13.0))) {
+        return HiddenDrop();
+    }
+    // Most of the box lies beside and behind the camera: such drops need no light.
+    const float HalfLengthM = 0.5 * length(Velocity) * Push.VelocityAndStreakSec.w;
+    const float2 HalfViewM = ViewDepth * Globals.CameraParams.z * float2(Globals.CameraParams.w, 1.0);
+    if (any(abs(InView.xy) > HalfViewM + HalfLengthM + 0.1)) {
         return HiddenDrop();
     }
     const float Open = SampleSkyOpenness(Globals, Center, 0.0);
@@ -212,15 +227,14 @@ DropVertexOutput VertexMain(uint VertexId : SV_VertexID) {
 
     // Too thin for a pixel, a drop is drawn a pixel wide and as much fainter.
     const float PixelM = ViewDepth * 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
-    const float RadiusM = Push.RadiusM * (0.6 + 0.8 * More.z);
+    // Most drops are small and few are large.
+    const float RadiusM = Push.RadiusM * (0.45 + 1.35 * More.z * More.z);
     const float DrawnRadiusM = max(RadiusM, 0.5 * PixelM);
-    const float3 Along = Velocity * Push.VelocityAndStreakSec.w;
-    const float HalfLengthM = 0.5 * length(Along);
     const float3 ToCamera = -Center / DistanceM;
     const float3 Axis = normalize(Velocity);
     const float3 Side = normalize(cross(Axis, ToCamera));
     const float3 Up = Push.Shape == PrecipitationSnow ? cross(ToCamera, Side) : Axis;
-    const float DrawnHalfLengthM = max(HalfLengthM, DrawnRadiusM);
+    const float DrawnHalfLengthM = max(HalfLengthM * (0.5 + More.x), DrawnRadiusM);
     const float3 Position = Center + Side * (Corner.x * DrawnRadiusM) + Up * (Corner.y * DrawnHalfLengthM);
     const float Coverage = (RadiusM / DrawnRadiusM) * (Push.Shape == PrecipitationSnow ? RadiusM / DrawnRadiusM : 1.0);
 
@@ -249,7 +263,7 @@ DropFragmentOutput FragmentMain(DropVertexOutput Input) {
     const float2 Inside = 1.0 - Input.Corner * Input.Corner;
     float Shape = Inside.x * Inside.y;
     if (Push.Shape == PrecipitationSnow) {
-        Shape = saturate(1.6 * (1.0 - dot(Input.Corner, Input.Corner)));
+        Shape = saturate(1.2 * (1.0 - dot(Input.Corner, Input.Corner)));
     } else if (Push.Shape == PrecipitationSplash) {
         Shape = SplashShape(Input.Corner, Input.SeedAndAge.xyz, Input.SeedAndAge.w);
     }
@@ -265,6 +279,8 @@ DropFragmentOutput FragmentMain(DropVertexOutput Input) {
     }
     DropFragmentOutput Out;
     Out.Color = float4(Color * Alpha, 1.0 - Alpha);
-    Out.Reactive = float4(Alpha, 0.0, 0.0, 1.0 - Alpha);
+    // A faint streak is gone the next frame: blended with the frames before, it would vanish.
+    const float Reactive = saturate(Alpha * 8.0);
+    Out.Reactive = float4(Reactive, 0.0, 0.0, 1.0 - Reactive);
     return Out;
 }

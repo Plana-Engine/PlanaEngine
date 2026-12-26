@@ -282,6 +282,8 @@ struct EnvironmentComponent {
     core::Degrees WindYawDeg{0.0f};
     f32 WindGustStrength = 0.6f;
 
+    [[nodiscard]] core::Vec3 GetWindDirection() const noexcept;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

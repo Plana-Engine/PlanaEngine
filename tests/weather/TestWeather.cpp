@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <string>
 
 #include "TestConsoleSilence.h"
@@ -29,7 +30,10 @@ struct WeatherGame {
     runtime::Runtime Engine;
     world::EntityId Sky{};
 
-    explicit WeatherGame(WeatherKind Kind) {
+    explicit WeatherGame(WeatherKind Kind)
+        : WeatherGame(weather::WeatherComponent{.Kind = Kind}) {}
+
+    explicit WeatherGame(const weather::WeatherComponent& Weather) {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-weather-test");
         Config.DeterministicFrameDeltaSec = 1.0 / TicksPerSec;
         REQUIRE(Engine.Initialize(Config));
@@ -39,7 +43,7 @@ struct WeatherGame {
         World.AddOrReplace<world::CameraComponent>(Camera);
         World.AddOrReplace<world::ProjectionComponent>(Camera);
         Sky = World.Spawn("Weather");
-        World.AddOrReplace<weather::WeatherComponent>(Sky).Kind = Kind;
+        World.AddOrReplace<weather::WeatherComponent>(Sky, Weather);
         Step(1);
     }
 
@@ -111,6 +115,101 @@ TEST_CASE("A new kind of weather comes gradually and the ground follows more slo
     CHECK(Game.Now().Now.RainPerHourMm == 0.0f);
     CHECK(Game.Now().GroundWetnessRatio == 0.0f);
     CHECK(Game.Now().PuddleFillRatio == 0.0f);
+}
+
+TEST_CASE("A value that the scene sets takes the place of the kind's own", "[weather][runtime]") {
+    const weather::WeatherConditions Rain = weather::WeatherTuningParams{}.Rain;
+    WeatherGame Game(WeatherKind::Rain);
+    auto& Weather = Game.Engine.GetWorld().Get<weather::WeatherComponent>(Game.Sky);
+    Weather.SnowPerHourMm = 2.0f;
+    Weather.FogDensityPerM = 0.0f;
+    Game.Step(1);
+    CHECK(Game.Now().Now.RainPerHourMm == Rain.RainPerHourMm);
+    CHECK(Game.Now().Now.SnowPerHourMm == 2.0f);
+    CHECK(Game.Now().Now.FogDensityPerM == 0.0f);
+    CHECK(Game.Now().Now.CloudCoverRatio == Rain.CloudCoverRatio);
+
+    Weather.SnowPerHourMm.reset();
+    Game.Step(1);
+    CHECK(Game.Now().Now.SnowPerHourMm == 0.0f);
+
+    // Another time to change in does not start a finished change again.
+    Weather = weather::WeatherComponent{.Kind = WeatherKind::Snow, .ChangeSec = 1.0f};
+    Game.Step(2 * TicksPerSec);
+    Weather.ChangeSec = 30.0f;
+    Game.Step(1);
+    CHECK(Game.Now().Now == weather::WeatherTuningParams{}.Snow);
+    Weather = weather::WeatherComponent{.Kind = WeatherKind::Rain, .ChangeSec = 0.0f};
+    Game.Step(1);
+
+    // A set value comes as gradually as the kind that changes with it, and stays.
+    Weather = weather::WeatherComponent{.Kind = WeatherKind::Clear, .ChangeSec = 10.0f, .PuddleFillRatio = 0.5f};
+    const f32 FillBefore = Game.Now().PuddleFillRatio;
+    Game.Step(5 * TicksPerSec);
+    CHECK(Game.Now().PuddleFillRatio == Approx((FillBefore + 0.5f) * 0.5f).margin(0.02));
+    Game.Step(500 * TicksPerSec);
+    CHECK(Game.Now().PuddleFillRatio == 0.5f);
+    CHECK(Game.Now().GroundWetnessRatio == 0.0f);
+    CHECK(Game.Now().Now == weather::WeatherTuningParams{}.Clear);
+}
+
+TEST_CASE("The street after the rain is clear weather with full puddles from the start", "[weather][runtime]") {
+    weather::WeatherComponent AfterRain{.Kind = WeatherKind::Clear};
+    AfterRain.PuddleFillRatio = 1.0f;
+    AfterRain.GroundWetnessRatio = 1.0f;
+    WeatherGame Game(AfterRain);
+    CHECK(Game.Now().PuddleFillRatio == 1.0f);
+    CHECK(Game.Now().GroundWetnessRatio == 1.0f);
+    CHECK(Game.Now().Now.RainPerHourMm == 0.0f);
+}
+
+TEST_CASE("Wind comes in gusts and rain in spells around the strength of the weather", "[weather][runtime]") {
+    WeatherGame Game(WeatherKind::Storm);
+    CHECK(Game.Now().GustScale == Approx(1.0f).margin(0.02));
+    constexpr u32 AgeSec = 300;
+    f32 WindSum = 0.0f;
+    f32 WeakestGust = 1.0f;
+    f32 StrongestGust = 1.0f;
+    f32 LightestSpell = 1.0f;
+    f32 HeaviestSpell = 1.0f;
+    f32 LargestStep = 0.0f;
+    f32 Before = 1.0f;
+    for (u32 Tick = 0; Tick < AgeSec * TicksPerSec; ++Tick) {
+        Game.Step(1);
+        const weather::WeatherRuntimeComponent& Now = Game.Now();
+        WindSum += Now.GustScale;
+        WeakestGust = std::min(WeakestGust, Now.GustScale);
+        StrongestGust = std::max(StrongestGust, Now.GustScale);
+        LightestSpell = std::min(LightestSpell, Now.SpellScale);
+        HeaviestSpell = std::max(HeaviestSpell, Now.SpellScale);
+        LargestStep = std::max(LargestStep, std::abs(Now.GustScale - Before));
+        Before = Now.GustScale;
+        REQUIRE(glm::length(Now.WindVelocityMps) == Approx(Now.Now.WindSpeedMps * Now.GustScale));
+    }
+    INFO("gusts " << WeakestGust << " to " << StrongestGust << ", spells " << LightestSpell << " to " << HeaviestSpell);
+    CHECK(WindSum / (AgeSec * TicksPerSec) == Approx(1.0f).margin(0.1));
+    CHECK(WeakestGust < 0.75f);
+    CHECK(StrongestGust > 1.35f);
+    CHECK(StrongestGust < 2.0f);
+    CHECK(LightestSpell < 0.75f);
+    CHECK(HeaviestSpell > 1.3f);
+    CHECK(LargestStep < 0.05f);
+}
+
+TEST_CASE("The weather blows where the wind of the environment blows, as unevenly", "[weather][runtime]") {
+    WeatherGame Game(WeatherKind::Storm);
+    CHECK(Game.Now().WindVelocityMps.z < -1.0f);
+
+    world::World& World = Game.Engine.GetWorld();
+    const world::EntityId Sky = World.Spawn("Sky");
+    World.AddOrReplace<world::EnvironmentComponent>(
+        Sky,
+        world::EnvironmentComponent{.WindYawDeg = core::Degrees{-90.0f}, .WindGustStrength = 0.0f}
+    );
+    Game.Step(10 * TicksPerSec);
+    const weather::WeatherRuntimeComponent& Now = Game.Now();
+    CHECK(Now.WindVelocityMps.x == Approx(Now.Now.WindSpeedMps));
+    CHECK(Now.WindVelocityMps.z == Approx(0.0f).margin(1e-3));
 }
 
 TEST_CASE("Weather reaches the render scene, and a scene without it draws none", "[weather][runtime]") {

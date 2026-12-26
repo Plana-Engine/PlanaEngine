@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 #include "plana/core/Math.h"
@@ -27,6 +28,23 @@ struct WeatherComponent {
     WeatherKind Kind = WeatherKind::Clear;
     f32 ChangeSec = 20.0f;
 
+    // A value that is set takes the place of the kind's own.
+    std::optional<f32> CloudCoverRatio;
+    std::optional<f32> CloudTransmittanceRatio;
+    std::optional<core::Vec3> CloudColor;
+    std::optional<f32> RainPerHourMm;
+    std::optional<f32> SnowPerHourMm;
+    std::optional<f32> FogDensityPerM;
+    std::optional<f32> DustDensityPerM;
+    std::optional<f32> WindSpeedMps;
+    std::optional<f32> LightningsPerSec;
+    // A value that is set takes the place of what rain and snow leave on the ground.
+    std::optional<f32> GroundWetnessRatio;
+    std::optional<f32> PuddleFillRatio;
+    std::optional<f32> SnowCoverRatio;
+
+    [[nodiscard]] bool operator==(const WeatherComponent&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -43,9 +61,13 @@ struct WeatherConditions {
     f32 WindSpeedMps = 0.0f;
     f32 LightningsPerSec = 0.0f;
 
+    [[nodiscard]] bool operator==(const WeatherConditions&) const = default;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The kind's own conditions with the values that the scene sets.
+[[nodiscard]] WeatherConditions ApplySetValues(const WeatherConditions& OfKind, const WeatherComponent& Scene) noexcept;
 [[nodiscard]] WeatherConditions Blend(const WeatherConditions& From, const WeatherConditions& To, f32 Share) noexcept;
 
 struct WeatherTuningParams {
@@ -58,22 +80,23 @@ struct WeatherTuningParams {
         .CloudCoverRatio = 1.0f,
         .CloudTransmittanceRatio = 0.75f,
         .CloudColor = {0.70f, 1.00f, 1.50f},
-        .FogDensityPerM = 0.032f
+        .FogDensityPerM = 0.045f,
+        .WindSpeedMps = 0.8f,
     };
     WeatherConditions Rain{
         .CloudCoverRatio = 1.0f,
         .CloudTransmittanceRatio = 0.4f,
         .CloudColor = {0.60f, 1.00f, 1.65f},
         .RainPerHourMm = 8.0f,
-        .FogDensityPerM = 0.0015f,
+        .FogDensityPerM = 0.005f,
         .WindSpeedMps = 2.5f,
     };
     WeatherConditions Storm{
         .CloudCoverRatio = 1.0f,
-        .CloudTransmittanceRatio = 0.17f,
+        .CloudTransmittanceRatio = 0.12f,
         .CloudColor = {0.50f, 0.96f, 1.85f},
         .RainPerHourMm = 40.0f,
-        .FogDensityPerM = 0.007f,
+        .FogDensityPerM = 0.006f,
         .WindSpeedMps = 8.0f,
         .LightningsPerSec = 0.1f,
     };
@@ -90,11 +113,11 @@ struct WeatherTuningParams {
         .CloudTransmittanceRatio = 0.55f,
         .CloudColor = {0.80f, 1.00f, 1.36f},
         .SnowPerHourMm = 8.0f,
-        .FogDensityPerM = 0.05f,
-        .WindSpeedMps = 9.0f,
+        .FogDensityPerM = 0.03f,
+        .WindSpeedMps = 12.0f,
     };
     WeatherConditions Sandstorm{
-        .CloudCoverRatio = 0.6f,
+        .CloudCoverRatio = 1.0f,
         .CloudTransmittanceRatio = 0.4f,
         .CloudColor = {1.55f, 0.95f, 0.42f},
         .DustDensityPerM = 0.07f,
@@ -118,10 +141,16 @@ struct WeatherRuntimeComponent {
     using RuntimeOf = WeatherComponent;
 
     bool Started = false;
-    WeatherKind ChangingTo = WeatherKind::Clear;
-    f32 ChangeElapsedSec = 0.0f;
+    WeatherComponent Following{};
+    // How far the change of kind has come, from 0 to 1.
+    f32 ChangeFraction = 1.0f;
     WeatherConditions ChangedFrom{};
     WeatherConditions Now{};
+
+    // Gusts and spells: how strong the wind and what falls are at this moment, around 1.
+    f64 AgeSec = 0.0;
+    f32 GustScale = 1.0f;
+    f32 SpellScale = 1.0f;
 
     // What the weather has left on open ground, each from 0 to 1.
     f32 GroundWetnessRatio = 0.0f;

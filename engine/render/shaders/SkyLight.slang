@@ -68,7 +68,9 @@ float CloudRelief(GpuSceneGlobals Globals, float3 Direction) {
         Octave = float2(0.8 * Octave.x - 0.6 * Octave.y, 0.6 * Octave.x + 0.8 * Octave.y) * 2.07 + 11.0;
         Share *= 0.5;
     }
-    return lerp(1.0, lerp(0.68, 1.34, smoothstep(0.28, 0.76, Height)), Seen);
+    // The less light comes through, the darker the thick parts stand out against the thin ones.
+    const float Thickest = lerp(0.28, 0.68, saturate(Globals.CloudTransmittance * 2.5));
+    return lerp(1.0, lerp(Thickest, 1.34, smoothstep(0.28, 0.76, Height)), Seen);
 }
 
 // A closed sky glows where it meets the land, as light comes in below the edge of the clouds. Below the horizon the

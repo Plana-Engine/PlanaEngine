@@ -99,6 +99,17 @@
       }
     },
     {
+      "name": "StreetReflection",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/weather_showcase/street_reflection.prefab.json"
+        },
+        "Transform": {
+          "position": [0, 3.4, 8.2]
+        }
+      }
+    },
+    {
       "name": "Shelter",
       "components": {
         "Prefab": {

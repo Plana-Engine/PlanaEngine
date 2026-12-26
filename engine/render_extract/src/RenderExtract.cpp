@@ -1652,16 +1652,16 @@ void ExtractWeather(RenderExtractContext& Context) {
     const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
         weather::LightningBrightness(Weather.LightningAgeSec - BehindSec, Weather.LightningSeed);
     Context.Scene.Weather = render::RenderWeatherSettings{
-        .RainMmPerHour = Weather.Now.RainPerHourMm,
-        .SnowMmPerHour = Weather.Now.SnowPerHourMm,
+        .RainMmPerHour = Weather.Now.RainPerHourMm * Weather.SpellScale,
+        .SnowMmPerHour = Weather.Now.SnowPerHourMm * Weather.SpellScale,
         .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
         .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
         .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
         .RainVelocityMps = Weather.RainVelocityMps,
         .SnowVelocityMps = Weather.SnowVelocityMps,
         .WindVelocityMps = Weather.WindVelocityMps,
-        .FogDensityPerM = Weather.Now.FogDensityPerM,
-        .DustDensityPerM = Weather.Now.DustDensityPerM,
+        .FogDensityPerM = Weather.Now.FogDensityPerM * Weather.SpellScale,
+        .DustDensityPerM = Weather.Now.DustDensityPerM * Weather.GustScale,
         .GroundWetness = Weather.GroundWetnessRatio,
         .PuddleFill = Weather.PuddleFillRatio,
         .SnowCover = Weather.SnowCoverRatio,
@@ -1809,8 +1809,7 @@ render::RenderWind MakeWind(const RenderExtractContext& Context, const world::En
         static_cast<f64>(Context.Scene.SimTick) - 1.0 + std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0),
         0.0
     );
-    const core::Vec3 Toward =
-        glm::angleAxis(core::ToRadians(Environment.WindYawDeg).Value, core::Axis::Up) * core::Axis::Forward;
+    const core::Vec3 Toward = Environment.GetWindDirection();
     return render::RenderWind{
         .VelocityMps = core::Vec2{Toward.x, Toward.z} * std::max(Environment.WindSpeedMps, 0.0f),
         .Gustiness = std::clamp(Environment.WindGustStrength, 0.0f, 1.0f),
