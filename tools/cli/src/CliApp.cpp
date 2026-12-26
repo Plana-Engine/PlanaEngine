@@ -410,8 +410,13 @@ enum class ExitCode : i32 {
     bool StoppedRestartedProcess = false;
     if (Options.RestartedProcess.has_value() &&
         !platform::WaitForProcessExit(*Options.RestartedProcess, std::chrono::seconds(60))) {
-        platform::StopProcess(*Options.RestartedProcess);
-        StoppedRestartedProcess = true;
+        StoppedRestartedProcess = platform::StopProcess(*Options.RestartedProcess);
+        if (!StoppedRestartedProcess) {
+            PLANA_LOG_WARN(
+                "The restarted process {} has not ended; its agent port may be taken",
+                *Options.RestartedProcess
+            );
+        }
     }
 
     runtime::Runtime EngineRuntime;

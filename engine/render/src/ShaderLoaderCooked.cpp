@@ -64,6 +64,7 @@ namespace {
 
 std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
     std::vector<LoadedShader> Shaders;
+    Shaders.reserve(Recipes.size());
     for (const ShaderRecipe& Recipe : Recipes) {
         Shaders.push_back(ReadCookedShader(*Impl->Files, CookedShaderFileName(Recipe)));
     }
@@ -73,6 +74,7 @@ std::vector<LoadedShader> ShaderLoader::Load(std::span<const ShaderRecipe> Recip
 
 std::vector<LoadedShader> ShaderLoader::LoadCustomSurface(std::string_view CustomShaderPath) {
     std::vector<LoadedShader> Shaders;
+    Shaders.reserve(CustomSurfaceEntryPoints.size());
     for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
         Shaders.push_back(ReadCookedShader(*Impl->Files, CookedCustomShaderFileName(CustomShaderPath, EntryPoint)));
     }
