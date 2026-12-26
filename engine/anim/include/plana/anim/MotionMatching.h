@@ -39,6 +39,8 @@ struct MotionFeatureWeights {
 
 struct MotionFeatureJoints {
     i32 Hips = -1;
+    i32 LeftUpperArm = -1;
+    i32 RightUpperArm = -1;
     i32 LeftFoot = -1;
     i32 RightFoot = -1;
 };
@@ -112,6 +114,8 @@ struct MotionPhaseRules {
     f32 StartingSpeedRatio = 0.6f;
 };
 
+// AimClips holds one flag for each clip, or nothing. The root of an aim clip faces where the shoulders do, and
+// aim clips do not change how the features of the others are scaled.
 [[nodiscard]] MotionDatabase BuildMotionDatabase(
     const asset::SkeletonAssetData& Skeleton,
     const MotionFeatureJoints& Joints,
@@ -121,6 +125,7 @@ struct MotionPhaseRules {
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
     const MotionPhaseRules& PhaseRules,
+    std::span<const u8> AimClips = {},
     f32 SampleRateHz = 30.0f
 );
 
@@ -166,12 +171,15 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 [[nodiscard]] MotionTrajectoryQuery PredictGroundTrajectory(
     core::Vec2 Velocity,
     core::Vec2 Intent,
+    std::optional<core::Radians> FacingYawRad,
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 );
 
 struct MotionShownPose {
     core::Mat4 HipsModel{1.0f};
+    // Empty: the hips tell where the body faces.
+    std::optional<f32> FacingYawRad;
     core::Vec3 LeftFootM{0.0f};
     core::Vec3 RightFootM{0.0f};
     core::Vec3 PreviousHipsM{0.0f};
@@ -191,6 +199,8 @@ void BuildMotionQuery(
 // Where the player asks to go, seen from the character. No speed asks to stand.
 struct MotionGoal {
     f32 TurnRad = 0.0f;
+    // The character goes this way while it faces TurnRad. Empty: it faces its way.
+    std::optional<f32> TravelRad;
     f32 SpeedMps = 0.0f;
 };
 
@@ -209,6 +219,8 @@ struct MotionArrivalRules {
 struct MotionArrival {
     f32 AfterSec = 0.0f;
     f32 TurnLeftRad = 0.0f;
+    // How far the clip's way is off the asked one, once the character faces as asked.
+    f32 TravelLeftRad = 0.0f;
 };
 
 // When the clip moves as the goal asks; nothing when it never does.
@@ -312,6 +324,7 @@ struct LocomotionTrajectoryState {
 
 struct MotionWorldGoal {
     f32 YawRad = 0.0f;
+    std::optional<f32> TravelYawRad;
     f32 SpeedMps = 0.0f;
 };
 

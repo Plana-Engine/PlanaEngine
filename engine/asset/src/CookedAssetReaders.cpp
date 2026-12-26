@@ -15,6 +15,7 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/asset/Terrain.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -626,6 +627,33 @@ core::Result<AnimationAssetData> ReadCookedAnimation(
         }
     }
     return Animation;
+}
+
+core::Result<TerrainAssetData> ReadCookedTerrain(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath
+) {
+    PLANA_PROFILE_SCOPE("Asset::ReadCookedTerrain");
+    const core::Result<LoadedAssetContainer> Container = ReadContainer(Vfs, CookedPath, {AssetKind::Terrain});
+    if (!Container) {
+        return core::Fail(Container.error());
+    }
+    TerrainAssetData Terrain{};
+    Terrain.LogicalPath = std::string(LogicalKey);
+    Terrain.ContentHash = Container->ContentHash();
+    ContainerChunkReader Reader(*Container);
+    Terrain.Header = Reader.Header<TerrainHeaderBinaryDescription>(ChunkTerrainHeader);
+    const u64 SampleCount = static_cast<u64>(Terrain.Header.SampleCountX) * Terrain.Header.SampleCountZ;
+    Terrain.Heights = Reader.Array<u16>(ChunkTerrainHeights, SampleCount);
+    Terrain.LayerWeightsRgba8 = Reader.Array<u32>(ChunkTerrainLayers, SampleCount);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (const core::Result<void> Checked = CheckTerrainHeader(Terrain.Header); !Checked) {
+        return core::Fail(Checked.error());
+    }
+    return Terrain;
 }
 
 }  // namespace plana::asset

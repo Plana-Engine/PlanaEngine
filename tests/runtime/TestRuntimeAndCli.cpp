@@ -760,6 +760,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.sound_settings",
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
+            "gameplay.state_screens",
             "gameplay.apply_pause_exit",
             "gameplay.apply_state_exit",
             "gameplay.apply_state_enter",

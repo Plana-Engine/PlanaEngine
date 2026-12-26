@@ -70,6 +70,7 @@ enum class ColliderShapeKind : u8 {
     Cylinder = 3,
     ConvexHull = 4,
     StaticTriangleMesh = 5,
+    Terrain = 6,
 };
 
 struct PhysicsQueryFilter {

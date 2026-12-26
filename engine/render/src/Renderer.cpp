@@ -531,6 +531,7 @@ core::Json Renderer::Inspect() const {
              {"indirect_draw_max_count", Impl->LastStats.IndirectDrawMaxCount},
              {"shadow_cascades_rendered", Impl->LastStats.ShadowCascadesRendered},
              {"triangles_submitted", Impl->LastStats.TrianglesSubmitted},
+             {"mesh_copies", Impl->LastStats.MeshCopies},
              {"debug_lines_submitted", Impl->LastStats.DebugLinesSubmitted},
              {"overlay_draw_calls", Impl->LastStats.OverlayDrawCalls},
              {"uploaded_asset_bytes", Impl->LastStats.UploadedAssetBytes},
