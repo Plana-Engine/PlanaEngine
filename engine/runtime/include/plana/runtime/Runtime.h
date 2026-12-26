@@ -322,6 +322,9 @@ public:
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
     void PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept;
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
+    // Looks along an axis of the world without perspective, with Pivot in the middle; turning the camera ends it.
+    void ViewAlong(const core::Vec3& Direction, const core::WorldPosition64& Pivot) noexcept;
+    void ViewInPerspective() noexcept;
     void ZoomViewerCamera(f32 WheelSteps) noexcept;
     void ScaleViewerCameraSpeed(f32 WheelSteps) noexcept;
     void PanViewerCamera(core::Vec2 MousePixels) noexcept;
@@ -366,8 +369,12 @@ public:
     );
     // The scene as its file has it now, without the unsaved edits; empty when no file is loaded.
     [[nodiscard]] core::Result<void> ReadSavedScene(world::World& Out) const;
+    // The same, kept until a file is written or loaded; null when the scene file cannot be read.
+    [[nodiscard]] const world::World* FindSavedScene() const;
     // OnlyEntities and the edits SaveScene has to save with them.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
+    // Saving the scene also writes the prefab files its edited instances come from. No entities = all.
+    [[nodiscard]] std::vector<std::string> ListPrefabFilesOfSave(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     // Goes from the open scene's edits to these: the world gets only what differs, so what the game did stays.

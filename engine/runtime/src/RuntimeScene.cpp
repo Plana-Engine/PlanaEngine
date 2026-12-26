@@ -1133,12 +1133,42 @@ core::Result<void> Runtime::ReadSavedScene(world::World& Out) const {
     return Self->LoadScratchWorld(Out, *Root, {});
 }
 
+const world::World* Runtime::FindSavedScene() const {
+    std::optional<Impl::SavedScene>& Read = Self->SavedSceneRead;
+    const world::SceneEditSet& Edits = Self->SceneEdits;
+    if (!Read.has_value() || Read->Opening != Edits.GetOpening() || Read->FileRevision != Edits.GetFileRevision()) {
+        Read = Impl::SavedScene{
+            .Opening = Edits.GetOpening(),
+            .FileRevision = Edits.GetFileRevision(),
+            .Entities = std::make_unique<world::World>(Self->ActiveWorld.GetDeterministicSeed()),
+        };
+        if (!ReadSavedScene(*Read->Entities)) {
+            Read->Entities.reset();
+        }
+    }
+    return Read->Entities.get();
+}
+
 core::Result<std::vector<core::Uuid>> Runtime::ListSavedWith(std::span<const core::Uuid> OnlyEntities) const {
     const core::Result<core::Json> Root = Self->ReadLoadedSceneFile();
     if (!Root) {
         return core::Fail(Root.error());
     }
     return Self->SceneEdits.ListSavedWith(*Root, OnlyEntities);
+}
+
+std::vector<std::string> Runtime::ListPrefabFilesOfSave(std::span<const core::Uuid> OnlyEntities) const {
+    world::SceneEditSet Saved = OnlyEntities.empty() ? Self->SceneEdits : world::SceneEditSet{};
+    for (const core::Uuid& Id : OnlyEntities) {
+        Saved.SetEntityEdits(Id, *Self->SceneEdits.FindEntityEdits(Id));
+    }
+    std::vector<std::string> Paths;
+    if (const auto Planned = world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, Saved); Planned) {
+        for (const world::PrefabPatchBack& Patch : *Planned) {
+            Paths.push_back(Patch.Prefab.GetPath());
+        }
+    }
+    return Paths;
 }
 
 // A prefab file just saved reloaded its instances over the edits of them that are still unsaved.
@@ -1166,6 +1196,7 @@ core::Result<std::vector<core::Uuid>> Runtime::Impl::ReloadPrefab(
     const core::PrefabPath& Path,
     const core::Json& Root
 ) {
+    SavedSceneRead.reset();
     std::vector<world::EntityId> Lifted;
     if (core::Result<void> Reloaded = ActiveWorld.GetPrefabs().Reload(ActiveWorld, Path, Root, &Lifted); !Reloaded) {
         return core::Fail(std::move(Reloaded).error());
@@ -1494,6 +1525,7 @@ void Runtime::Impl::MoveViewerCameraTo(std::string_view ScenePath) {
     ViewerCameraScene = std::string(ScenePath);
     const auto Known = ViewerCameraPlaces.find(ScenePath);
     ViewerCamera.Placed = Known != ViewerCameraPlaces.end();
+    ViewerCamera.Lens = {};
     if (ViewerCamera.Placed) {
         ViewerCamera.Pose = Known->second;
         ++ViewerCamera.CutSerial;
@@ -1596,6 +1628,7 @@ void Runtime::Impl::ChooseRandomSeed() {
 
 void Runtime::Impl::ResetAfterWorldReplacement() {
     ++SceneGeneration;
+    SavedSceneRead.reset();
     Physics.ResetSimulationState();
     Animation.DropSharedCaches();
     ActiveWorld.SetResource(anim::AnimationWorldState{});
@@ -1607,7 +1640,6 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     SceneEdits.Clear();
     SceneEdits.SetOpening(SceneGeneration);
     Preview.reset();
-    ViewerCamera.FovY.reset();
     LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);

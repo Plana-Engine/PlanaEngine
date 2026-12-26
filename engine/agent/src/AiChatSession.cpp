@@ -13,6 +13,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Utf8Text.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -29,19 +30,6 @@ constexpr i32 AcpProtocolVersion = 1;
 constexpr i32 AuthRequiredErrorCode = -32000;
 constexpr i32 MethodNotFoundErrorCode = -32601;
 constexpr std::string_view ContextLinePrefix = "[Plana Editor";
-
-[[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
-    if (Text.size() <= MaxCharacters) {
-        return Text;
-    }
-    std::size_t Cut = MaxCharacters;
-    while (Cut > 0 && (static_cast<u8>(Text[Cut]) & 0xC0u) == 0x80u) {
-        --Cut;
-    }
-    Text.resize(Cut);
-    Text += " ...";
-    return Text;
-}
 
 [[nodiscard]] std::vector<std::string_view> SplitLines(std::string_view Text) {
     std::vector<std::string_view> Lines;
@@ -1011,7 +999,11 @@ struct AiChatSession::ImplState {
     void ApplyToolCall(const core::Json& Update) {
         StreamingEntry.reset();
         ReplayUserEntry.reset();
-        Push(AiChatEntryKind::ToolCall, ToolTitle(KeepToolCall(Update)), Shorten(ToolInputText(Update)));
+        Push(
+            AiChatEntryKind::ToolCall,
+            ToolTitle(KeepToolCall(Update)),
+            core::ShortenUtf8(ToolInputText(Update), MaxDetailCharacters)
+        );
         ApplyToolStatus(Update);
     }
 
@@ -1025,7 +1017,12 @@ struct AiChatSession::ImplState {
         StreamingEntry.reset();
         const std::string Title = ToolTitle(ToolCalls[Id]);
         ToolCalls.erase(Id);
-        Push(AiChatEntryKind::ToolResult, Title, Shorten(ToolOutputText(Update)), Status == "failed");
+        Push(
+            AiChatEntryKind::ToolResult,
+            Title,
+            core::ShortenUtf8(ToolOutputText(Update), MaxDetailCharacters),
+            Status == "failed"
+        );
     }
 
     void ApplySessionUpdate(const core::Json& Params) {
@@ -1057,7 +1054,7 @@ struct AiChatSession::ImplState {
         Push(
             AiChatEntryKind::PermissionRequest,
             ToolTitle(ToolCall),
-            Shorten(DescribeToolCall(ToolCall), MaxQuestionCharacters)
+            core::ShortenUtf8(DescribeToolCall(ToolCall), MaxQuestionCharacters)
         );
         AiChatEntry& Entry = Entries.back();
         if (Params.Contains("options") && Params["options"].IsArray()) {

@@ -1,5 +1,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <span>
+#include <thread>
+#include <vector>
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <array>
@@ -647,4 +651,55 @@ TEST_CASE(
     CHECK(glm::distance(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}), View.MinPixels) < 0.01f);
     Test.Session.Shutdown();
     CHECK(Test.Engine.GameViewToWindow(core::Vec2{0.0f, 0.0f}) == core::Vec2{0.0f, 0.0f});
+}
+
+TEST_CASE("plana::editor a drag over the 3D view selects what stands in its box", "[editor][viewport]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.4);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::World& World = Test.Engine.GetWorld();
+    const core::Vec2 LeftAt = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Left).Position);
+    const core::Vec2 RightAt = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Right).Position);
+    const auto DragBox = [&Test](core::Vec2 From, core::Vec2 To, bool Ctrl) {
+        Test.Pointer(From, true, true, Ctrl);
+        Test.Pointer(To, true, false, Ctrl);
+        Test.Pointer(To, false, true, Ctrl);
+    };
+    const auto Selected = [&Test] {
+        const std::span<const world::EntityId> All = Test.Session.GetSelectedEntities();
+        return std::vector(All.begin(), All.end());
+    };
+    const core::Vec2 Around{60.0f, 60.0f};
+    DragBox(LeftAt - Around, RightAt + Around, false);
+    CHECK(Selected() == std::vector{Left, Right});
+    DragBox(RightAt - Around, RightAt + Around, false);
+    CHECK(Selected() == std::vector{Right});
+    DragBox(LeftAt - Around, LeftAt + Around, true);
+    CHECK(Selected() == std::vector{Right, Left});
+}
+
+TEST_CASE("plana::editor another click at the same place selects what is behind", "[editor][viewport]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    const world::EntityId Front = Test.SpawnBox("front", 0.0);
+    const world::EntityId Behind = Test.SpawnBox("behind", 0.0);
+    world::World& World = Test.Engine.GetWorld();
+    world::TransformComponent Farther = std::as_const(World).Get<world::TransformComponent>(Behind);
+    Farther.Position = Farther.Position.Translated(core::DVec3{Test.View().Camera.Forward});
+    World.AddOrReplace<world::TransformComponent>(Behind, Farther);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const core::Vec2 At = Test.PixelsOf(std::as_const(World).Get<world::GlobalTransformComponent>(Front).Position);
+    Test.Click(At);
+    CHECK(Test.Session.GetSelectedEntity() == Front);
+    Test.Click(At);  // a double click
+    CHECK(Test.Session.GetSelectedEntity() == Front);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    Test.Click(At);
+    CHECK(Test.Session.GetSelectedEntity() == Behind);
 }

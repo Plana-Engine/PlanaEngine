@@ -178,6 +178,13 @@ struct Runtime::Impl {
     std::string LastLoadedSceneText;
     core::Json LoadedSave;
     world::SceneEditSet SceneEdits;
+    // Read when first asked for; gone when the scene file or a prefab may have changed.
+    struct SavedScene {
+        u64 Opening = 0;
+        u64 FileRevision = 0;
+        std::unique_ptr<world::World> Entities;
+    };
+    std::optional<SavedScene> SavedSceneRead;
     u64 SceneGeneration = 0;
 
     std::unique_ptr<render::Renderer> RendererLayer;
@@ -360,7 +367,8 @@ struct Runtime::Impl {
         std::optional<f64> SeekSec;  // until a tick takes it
     };
     std::optional<SequencePreviewState> Preview;
-    [[nodiscard]] core::Degrees GameCameraFovY() const;
+    // Of the game camera, for pictures of the game taken from another place.
+    [[nodiscard]] world::ProjectionComponent FindGameLens() const;
     bool Initialized = false;
 
     struct SceneFileForEdits {

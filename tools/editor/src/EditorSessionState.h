@@ -11,6 +11,7 @@
 // this.
 
 #include <array>
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -102,6 +103,21 @@ struct EditorSession::ImplState {
     // Set while a drag that began on the 3D view moves the viewer camera.
     std::optional<core::WorldPosition64> OrbitPivot;
     bool PanningCamera = false;
+    // The last press on the 3D view that took no handle; a drag from it draws a box and selects what is inside.
+    struct ViewportPress {
+        core::Vec2 Pointer{0.0f, 0.0f};
+        std::chrono::steady_clock::time_point At;
+        // Selected already, and kept by a drag with Ctrl or Shift.
+        std::vector<world::EntityId> Kept;
+        bool Held = false;
+        bool Moved = false;
+    };
+    ViewportPress LastPress;
+    void SelectInBox(const ViewportView& View);
+    [[nodiscard]] world::EntityId ChooseAlongRay(std::span<const world::EntityId> Hits, bool SamePlace) const;
+    void ViewAlongAxis(const core::Vec3& Direction);
+    void ViewFromSelected();
+    void MoveSelectedToView();
     bool SnapOn = false;
     GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
     struct DraggedEntity {

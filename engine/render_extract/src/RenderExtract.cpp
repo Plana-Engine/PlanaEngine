@@ -70,15 +70,10 @@ void PlaceViewerCamera(
 
 void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& Viewer) {
     Scene.CameraCutKey = MakeCameraCutKey(world::EntityId{}, Viewer.CutSerial);
-    Scene.Camera.WorldOrigin = Viewer.Pose.Position;
-    Scene.Camera.Forward = Viewer.Pose.GetForward();
-    Scene.Camera.Up = Viewer.Pose.GetUp();
-    Scene.Camera.Orthographic = false;
-    if (Viewer.FovY.has_value()) {
-        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
-    }
-    Scene.Camera.FarPlane = std::max(Scene.Camera.FarPlane, Viewer.ReachM);
+    world::GlobalTransformComponent Pose{.Position = Viewer.Pose.Position, .Rotation = Viewer.Pose.Rotation};
+    Scene.Camera = MakeCameraData({.Pose = Pose, .Projection = Viewer.Lens}, Scene.Camera.AspectRatio);
     Scene.PostProcess.DepthOfField.Enabled = false;
+    Scene.PostProcess.MotionBlur.Enabled = false;
 }
 
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {

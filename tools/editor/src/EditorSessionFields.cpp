@@ -276,7 +276,7 @@ void EditorSession::ImplState::EndPointerDrag() {
     Particles.EndDrag();
     if (PointerDragging) {
         PointerDragging = false;
-        Editor.Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
+        Editor.Commands->EndUndoGroup(agent::EditSource::Human());
     }
 }
 

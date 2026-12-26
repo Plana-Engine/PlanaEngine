@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 
 #include "ViewportView.h"
 #include "plana/world/Entity.h"
@@ -23,9 +24,17 @@ struct SurfaceHit {
 // The first drawn surface the ray hits, the preview stage's too.
 [[nodiscard]] std::optional<SurfaceHit> FindSurfaceAlongRay(runtime::Runtime& Engine, const WorldRay& Ray);
 
-// The entity whose drawn mesh the ray hits first, as posed now; invalid when it hits none. The
-// preview stage around an open prefab is passed through.
-[[nodiscard]] world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray);
+// The entities whose drawn mesh the ray hits, as posed now, the nearest first. The preview stage around an open prefab
+// is passed through.
+[[nodiscard]] std::vector<world::EntityId> ListEntitiesAlongRay(runtime::Runtime& Engine, const WorldRay& Ray);
+
+// The entities standing in the box on screen, each part of a prefab instance as the whole instance.
+[[nodiscard]] std::vector<world::EntityId> ListEntitiesInBox(
+    runtime::Runtime& Engine,
+    const ViewportView& View,
+    core::Vec2 Corner,
+    core::Vec2 OtherCorner
+);
 
 // A click on part of a prefab instance selects the whole instance first, and the part itself when the instance or one
 // of its parts is already selected.

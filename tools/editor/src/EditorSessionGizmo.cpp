@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -9,6 +11,7 @@
 
 #include "EditorSessionState.h"
 #include "EntitySelection.h"
+#include "ShapePainter.h"
 #include "ViewportPicking.h"
 #include "plana/render/Renderer.h"
 #include "plana/world/Components.h"
@@ -48,6 +51,22 @@ core::Mat3 FindParentSpace(const world::World& World, world::EntityId Entity) {
     const core::Mat3 Space = RotationAndScale(ParentPose->Rotation, ParentPose->Scale);
     const auto* const Socket = World.TryGet<world::BoneSocketRuntimeComponent>(Entity);
     return Socket != nullptr && Socket->Found ? Space * RotationAndScale(Socket->Rotation, Socket->Scale) : Space;
+}
+
+// A press that moves less is a click.
+constexpr f32 ClickSpreadPixels = 3.0f;
+constexpr std::chrono::milliseconds SlowestDoubleClick{500};
+
+void DrawSelectionBox(core::UiDrawList& Out, const ViewportView& View, core::Vec2 From, core::Vec2 To) {
+    constexpr u32 EdgeColor = 0xFFFFFFFFu;
+    constexpr u32 FillColor = 0x20FFFFFFu;
+    const std::array Corners = {From, core::Vec2{To.x, From.y}, To, core::Vec2{From.x, To.y}};
+    PaintOnView(Out, View, [&Corners](ShapePainter& Painter) {
+        Painter.AddConvex(Corners, FillColor);
+        for (usize Index = 0; Index < Corners.size(); ++Index) {
+            Painter.AddLine(Corners[Index], Corners[(Index + 1u) % Corners.size()], 1.0f, EdgeColor);
+        }
+    });
 }
 
 constexpr std::array<f32, 8> MoveStepsM = {0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 5.0f, 10.0f};
@@ -111,6 +130,11 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     if (!Pointer.has_value() || !View.has_value()) {
         return;
     }
+    LastPress.Held = LastPress.Held && PointerDown;
+    if (LastPress.Held) {
+        SelectInBox(*View);
+        return;
+    }
     if (Gizmo.GetDraggedHandle().has_value()) {
         const bool Snapping = SnapOn !=
             (Input.IsKeyDown(platform::KeyCode::LeftControl) || Input.IsKeyDown(platform::KeyCode::RightControl));
@@ -141,14 +165,24 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         return;
     }
     world::World& World = Editor.RuntimePtr->GetWorld();
-    const world::EntityId Hit = FindEntityAlongRay(*Editor.RuntimePtr, View->RayThrough(*Pointer));
+    const std::vector<world::EntityId> Hits = ListEntitiesAlongRay(*Editor.RuntimePtr, View->RayThrough(*Pointer));
     if (EntityLinks.IsWaitingForClick()) {
-        if (Hit.IsValid()) {
-            EntityLinks.Link(ChooseClicked(World, Hit, world::EntityId{}));
+        if (!Hits.empty()) {
+            EntityLinks.Link(ChooseClicked(World, Hits.front(), world::EntityId{}));
         }
         return;
     }
     const SelectionChange Change = ReadSelectionChange(Input);
+    const auto Now = std::chrono::steady_clock::now();
+    // A double click means one thing, not the one behind it.
+    const bool SamePlace = Change == SelectionChange::Replace && Now - LastPress.At > SlowestDoubleClick &&
+        glm::distance(LastPress.Pointer, *Pointer) < ClickSpreadPixels;
+    const world::EntityId Hit = ChooseAlongRay(Hits, SamePlace);
+    const std::span<const world::EntityId> Selected = Editor.Selection.GetAll();
+    LastPress = {.Pointer = *Pointer, .At = Now, .Kept = {}, .Held = true};
+    if (Change != SelectionChange::Replace) {
+        LastPress.Kept.assign(Selected.begin(), Selected.end());
+    }
     // Ctrl and Shift pick whole instances until a part of one is picked.
     const world::EntityId Active = Editor.Selection.GetActive();
     const bool PicksParts = Change == SelectionChange::Replace || !World.Has<world::PrefabComponent>(Active);
@@ -160,6 +194,78 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     } else if (Clicked.IsValid()) {
         Editor.Selection.Add(Clicked);
     }
+}
+
+// The nearest one; pressed at the same place again, the one behind what is selected there.
+world::EntityId EditorSession::ImplState::ChooseAlongRay(std::span<const world::EntityId> Hits, bool SamePlace) const {
+    if (Hits.empty()) {
+        return {};
+    }
+    const auto Selected = std::ranges::find(Hits, Editor.Selection.GetActive());
+    if (!SamePlace || Selected == Hits.end()) {
+        return Hits.front();
+    }
+    return std::next(Selected) == Hits.end() ? Hits.front() : *std::next(Selected);
+}
+
+void EditorSession::ImplState::SelectInBox(const ViewportView& View) {
+    const core::Vec2 Pointer = Editor.Shell.GetPointer().value_or(LastPress.Pointer);
+    LastPress.Moved = LastPress.Moved || glm::distance(Pointer, LastPress.Pointer) >= ClickSpreadPixels;
+    if (!LastPress.Moved) {
+        return;
+    }
+    std::vector<world::EntityId> Chosen = LastPress.Kept;
+    for (const world::EntityId Entity : ListEntitiesInBox(*Editor.RuntimePtr, View, LastPress.Pointer, Pointer)) {
+        if (!std::ranges::contains(Chosen, Entity)) {
+            Chosen.push_back(Entity);
+        }
+    }
+    if (!std::ranges::equal(Chosen, Editor.Selection.GetAll())) {
+        Editor.Selection.SetRange(std::move(Chosen));
+    }
+}
+
+void EditorSession::ImplState::ViewAlongAxis(const core::Vec3& Direction) {
+    if (!IsViewerCameraUsed()) {
+        return;
+    }
+    const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
+    constexpr f32 AheadM = 5.0f;
+    Editor.RuntimePtr->ViewAlong(
+        Direction,
+        FindOrbitPivot().value_or(View.Position.Translated(View.Rotation * core::Axis::Forward * AheadM))
+    );
+}
+
+void EditorSession::ImplState::ViewFromSelected() {
+    const auto* const Pose =
+        Editor.RuntimePtr->GetWorld().TryGet<world::GlobalTransformComponent>(Editor.Selection.GetActive());
+    if (Pose != nullptr && IsViewerCameraUsed()) {
+        Editor.RuntimePtr->PlaceViewerCamera(Pose->Position, Pose->Rotation);
+    }
+}
+
+// Shown in the Details rows of the active one alone, so only it moves.
+void EditorSession::ImplState::MoveSelectedToView() {
+    const runtime::ViewerCameraInfo View = Editor.RuntimePtr->GetViewerCameraInfo();
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const world::EntityId Active = Editor.Selection.GetActive();
+    const auto* const Local = World.TryGet<world::TransformComponent>(Active);
+    const auto* const Global = World.TryGet<world::GlobalTransformComponent>(Active);
+    const core::Mat3 Space = FindParentSpace(World, Active);
+    if (Local == nullptr || Global == nullptr || !View.Placed || glm::determinant(Space) == 0.0f) {
+        return;
+    }
+    const core::Quat ParentRotation = Global->Rotation * glm::inverse(Local->Rotation);
+    const core::WorldPosition64 Position = RoundForSaving(
+        Local->Position.Translated(glm::inverse(glm::dmat3{Space}) * View.Position.OffsetFrom(Global->Position))
+    );
+    Editor.EditComponent(
+        World.GetUuid(Active),
+        world::TransformComponent::DescribeType().Name,
+        {{"position", {Position.X, Position.Y, Position.Z}},
+         {"rotation", ToJsonArray(core::PitchYawRollDegOf(glm::inverse(ParentRotation) * View.Rotation))}}
+    );
 }
 
 std::vector<EditorSession::ImplState::DraggedEntity> EditorSession::ImplState::ListDraggedEntities() const {
@@ -268,6 +374,9 @@ void EditorSession::ImplState::DrawGizmo(core::UiDrawList& Out) const {
     if (View.has_value() && Pose.has_value()) {
         const std::optional<GizmoHandle> Dragged = Gizmo.GetDraggedHandle();
         TransformGizmo::Draw(Out, *View, *Pose, Handles, Dragged.has_value() ? Dragged : HoveredHandle);
+    }
+    if (View.has_value() && LastPress.Held && LastPress.Moved) {
+        DrawSelectionBox(Out, *View, LastPress.Pointer, Editor.Shell.GetPointer().value_or(LastPress.Pointer));
     }
 }
 

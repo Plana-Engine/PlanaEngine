@@ -75,7 +75,7 @@ void AiChatUndo::Forget() {
 }
 
 void AiChatUndo::EndWorldEdits() {
-    Commands.GetUndoStack().EndGroup(ChatSource());
+    Commands.EndUndoGroup(ChatSource());
 }
 
 void AiChatUndo::KeepFilesWrittenByPerson() {

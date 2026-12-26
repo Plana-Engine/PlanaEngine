@@ -112,7 +112,7 @@ void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
     }
     Undo.BeginGroup(agent::EditSource::Human());
     Edits();
-    Undo.EndGroup(agent::EditSource::Human());
+    Commands->EndUndoGroup(agent::EditSource::Human());
 }
 
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {

@@ -390,6 +390,18 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::FocusSelection:
             FocusSelection();
             return;
+        case ShortcutCommand::ViewPerspective:
+            Editor.RuntimePtr->ViewInPerspective();
+            return;
+        case ShortcutCommand::ViewTop:
+            ViewAlongAxis(-core::Axis::Up);
+            return;
+        case ShortcutCommand::ViewFront:
+            ViewAlongAxis(core::Axis::Forward);
+            return;
+        case ShortcutCommand::ViewSide:
+            ViewAlongAxis(-core::Axis::Right);
+            return;
         case ShortcutCommand::GizmoMove:
             SetGizmoMode(GizmoMode::Move);
             return;

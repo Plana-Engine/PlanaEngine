@@ -105,6 +105,9 @@ public:
         return TuningFieldsBefore;
     }
 
+    // The scene's edits of these entities no longer list what their file holds already.
+    void ForgetUnchanged(runtime::Runtime& TargetRuntime) const;
+
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
 
     // Newest: every later step is taken back already.
@@ -116,6 +119,8 @@ private:
     struct ComponentBefore {
         bool Existed = false;
         core::Json Fields = core::Json::MakeObject();
+        // What the scene kept in the fields that play had moved on from it.
+        core::Json SceneFields = core::Json::MakeObject();
         core::Json Removed;
     };
     struct EntityBefore {
@@ -210,7 +215,7 @@ private:
 
 class UndoStack {
 public:
-    static constexpr usize MaxSteps = 100;
+    static constexpr usize MaxSteps = 1000;
 
     u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
     void EndGroup(const EditSource& Source);

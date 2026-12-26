@@ -225,3 +225,58 @@ TEST_CASE("An edit of an entity the file lost outside stays unsaved", "[agent][o
     Game.Do("scene_discard", {{"uuids", {Yard::PostUuid}}});
     CHECK_FALSE(Game.HasEdits());
 }
+
+TEST_CASE("A value set back to the file's is no unsaved change", "[agent][unsaved]") {
+    Yard Game;
+    OpenToPlay(Game);
+    SECTION("typed back") {
+        Game.MoveTo(Yard::PostUuid, 1.0);
+        CHECK(Game.HasEdits());
+        Game.MoveTo(Yard::PostUuid, 0.0);
+    }
+    SECTION("renamed back") {
+        const std::string Name = Game.Do("entity_get", {{"uuid", Yard::PostUuid}}).StringOr("name");
+        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", "Pole"}});
+        CHECK(Game.HasEdits());
+        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", Name}});
+    }
+    SECTION("undone after a save, then redone") {
+        Game.MoveTo(Yard::PostUuid, 1.0);
+        Game.Do("scene_save");
+        CHECK(Game.Undo()["problems"].IsEmpty());
+        CHECK(Game.HasEdits());
+        CHECK(Game.Do("edit_redo")["problems"].IsEmpty());
+    }
+    CHECK_FALSE(Game.HasEdits());
+}
+
+TEST_CASE("Undoing an edit made in Play leaves the scene what it had, not what play made of it", "[agent][play_stop]") {
+    Yard Game;
+    OpenToPlay(Game);
+    Game.PlayAndPause(3);
+    world::World& World = Game.GetEngine().GetWorld();
+    const core::Uuid Post = test::ValueOf(core::Uuid::Parse(Yard::PostUuid));
+    // As a system would.
+    World.AddOrReplace<world::TransformComponent>(
+        World.FindEntityByUuid(Post),
+        world::TransformComponent{.Position = core::WorldPosition64{4.0, 0.0, 0.0}}
+    );
+    Game.MoveTo(Yard::PostUuid, 9.0);
+    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.GetX(Yard::PostUuid) == 4.0);
+    CHECK_FALSE(Game.HasEdits());
+    Game.Do("sim_stop");
+    CHECK(Game.GetX(Yard::PostUuid) == 0.0);
+}
+
+TEST_CASE("Who made a change stays known after Stop", "[agent][scene_changes][play_stop]") {
+    Yard Game;
+    OpenToPlay(Game);
+    Game.MoveAsAgent(Yard::PostUuid, 3.0);
+    Game.PlayAndPause(3);
+    Game.Do("sim_stop");
+    const core::Json Change = Game.Do("scene_changes")["entities"][0]["changes"][0];
+    CHECK(Change["by"] == "agent");
+    CHECK(Change["in_file"] == "[0.0,0.0,0.0]");
+    CHECK(Change["now"] == "[3.0,0.0,0.0]");
+}

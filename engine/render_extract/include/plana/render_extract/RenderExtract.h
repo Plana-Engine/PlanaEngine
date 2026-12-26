@@ -33,8 +33,8 @@ struct ViewerCameraState {
     bool Placed = false;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
-    std::optional<core::Degrees> FovY;  // unset: the game camera's
-    f32 ReachM = 0.0f;  // drawn at least this far, also where the game camera's far plane is nearer
+    // Its own lens: what is set on the game camera shows in the game.
+    world::ProjectionComponent Lens;
     u32 CutSerial = 0;
 };
 

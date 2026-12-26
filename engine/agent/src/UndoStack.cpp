@@ -70,6 +70,31 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Value != nullptr ? core::ToCompactJsonText(*Value) : "-";
 }
 
+// What a save would write for the component; nothing for one the scene does not have.
+[[nodiscard]] core::Json ReadSceneFields(
+    const runtime::Runtime& SourceRuntime,
+    const core::Uuid& Id,
+    std::string_view Component,
+    const world::SceneEditSet::EntityEdits& Edits
+) {
+    core::Json Fields = core::Json::MakeObject();
+    if (Edits.Spawned || Edits.RemovedComponents.contains(std::string(Component))) {
+        return Fields;
+    }
+    const world::World* const Saved = SourceRuntime.FindSavedScene();
+    const world::IComponentPool* const Pool = Saved != nullptr ? Saved->FindPoolByName(Component) : nullptr;
+    const world::EntityId InFile = Saved != nullptr ? Saved->FindEntityByUuid(Id) : world::EntityId{};
+    if (Pool != nullptr && InFile.IsValid() && Pool->Contains(InFile)) {
+        Fields = Pool->SerializeEntityJson(InFile, core::FieldFilter::Saved).value_or(core::Json::MakeObject());
+    }
+    if (const auto Changed = Edits.ChangedFields.find(std::string(Component)); Changed != Edits.ChangedFields.end()) {
+        for (const auto& [Field, Value] : Changed->second.Members()) {
+            Fields[Field] = Value;
+        }
+    }
+    return Fields;
+}
+
 [[nodiscard]] std::optional<std::vector<u8>> ReadPrefabFileBytes(
     const platform::VirtualFileSystem& Vfs,
     const std::string& LogicalPath
@@ -159,9 +184,28 @@ void UndoStep::BeforeComponentFields(
         return;
     }
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
+    std::optional<core::Json> InScene;
     for (const std::string& Field : Fields) {
-        if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
-            Reader.Read(Field, Before.Fields[Field]);
+        if (!Reader.Has(Field) || Before.Fields.Contains(Field)) {
+            continue;
+        }
+        Reader.Read(Field, Before.Fields[Field]);
+        if (!InScene.has_value()) {
+            InScene = ReadSceneFields(SourceRuntime, Record.Id, Component, SceneEditsBefore.at(Record.Id));
+        }
+        if (const core::Json* const Kept = InScene->Find(Field); Kept != nullptr && *Kept != Before.Fields[Field]) {
+            Before.SceneFields[Field] = *Kept;
+        }
+    }
+}
+
+void UndoStep::ForgetUnchanged(runtime::Runtime& TargetRuntime) const {
+    if (SceneEditsBefore.empty() || !IsOfCurrentScene(TargetRuntime)) {
+        return;
+    }
+    if (const world::World* const Saved = TargetRuntime.FindSavedScene(); Saved != nullptr) {
+        for (const auto& [Id, Before] : SceneEditsBefore) {
+            TargetRuntime.GetSceneEdits().ForgetUnchanged(*Saved, Id);
         }
     }
 }
@@ -682,6 +726,9 @@ void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const
                 }
             }
             SceneEdits.RecordFields(RestoredWorld, Entity, Component, Fields);
+            if (!Values.SceneFields.IsEmpty()) {
+                SceneEdits.ReplaceRecordedFields(Before.Id, core::Json{{Component, Values.SceneFields}});
+            }
         }
         if (Before.Name.has_value()) {
             SceneEdits.RecordName(RestoredWorld, Entity);
@@ -768,6 +815,7 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result, 
         RestoreEntities(TargetRuntime, Result);
         RecordRestoredAsSceneEdits(TargetRuntime);
     }
+    ForgetUnchanged(TargetRuntime);
     RestorePrefabFiles(TargetRuntime, false, Inverse, Result);
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {

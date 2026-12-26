@@ -488,6 +488,7 @@ core::Result<void> Runtime::RenderAndCaptureFromView(
     Viewer.Enabled = true;
     Viewer.Placed = true;
     Viewer.Pose = View;
+    Viewer.Lens = Self->FindGameLens();
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
     render::RenderScene Shown = Scene;
@@ -539,6 +540,7 @@ void Runtime::StartFrameRecording(
         Viewer.Enabled = true;
         Viewer.Placed = true;
         Viewer.Pose = *View;
+        Viewer.Lens = Self->FindGameLens();
         ++Viewer.CutSerial;
     }
 }

@@ -102,6 +102,10 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     if (Kind == EditorDialog::SavePath) {
         const std::string& LoadedPath = Editor.RuntimePtr->GetLoadedScenePath();
         Dialog.Text = LoadedPath.empty() ? MakeNewScenePath() : LoadedPath;
+        Dialog.SharedPrefabs.clear();
+        for (const std::string& Path : Editor.RuntimePtr->ListPrefabFilesOfSave({})) {
+            Dialog.SharedPrefabs += (Dialog.SharedPrefabs.empty() ? "" : ", ") + Path;
+        }
         Dialog.EditText();
     } else if (Kind == EditorDialog::Rename) {
         const auto* const Name =
@@ -617,6 +621,12 @@ void EditorSession::ImplState::UpdateDialog() {
             Line(Editor.Translate("editor.dialog.save_scene_to"));
             State.ShowField = true;
             ShowDialogPath(State);
+            if (!Dialog.SharedPrefabs.empty()) {
+                Line(
+                    Editor.Translate("editor.dialog.saves_prefabs", {{"prefabs", Dialog.SharedPrefabs}}),
+                    "editor_question"
+                );
+            }
             if (CompleteDialogPath() == Dialog.ReplaceAskedFor) {
                 Line(Editor.Translate("editor.dialog.replace_question"), "editor_question");
                 State.Confirm = Editor.Translate("editor.dialog.replace");

@@ -218,6 +218,33 @@ void EditorSession::ImplState::AskForNewChat(std::optional<usize> Agent) {
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
+        CommandRow("editor.item.view_perspective", ShortcutCommand::ViewPerspective, true),
+        CommandRow("editor.item.view_top", ShortcutCommand::ViewTop),
+        CommandRow("editor.item.view_front", ShortcutCommand::ViewFront),
+        CommandRow("editor.item.view_side", ShortcutCommand::ViewSide),
+        ShellMenuRow{
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.view_from_selected",
+                    .Disabled = !HasSelected() || !IsViewerCameraUsed(),
+                    .GroupStart = true,
+                },
+            .Run =
+                [this] {
+                    ViewFromSelected();
+                },
+        },
+        ShellMenuRow{
+            .Item =
+                EditorMenuItem{
+                    .Label = "editor.item.move_to_view",
+                    .Disabled = !HasSelected() || !IsViewerCameraUsed(),
+                },
+            .Run =
+                [this] {
+                    MoveSelectedToView();
+                },
+        },
         CommandRow("editor.item.capture_viewport", ShortcutCommand::CaptureViewport, true),
         CommandRow(
             IsRecording() ? "editor.item.stop_recording" : "editor.item.record_viewport",

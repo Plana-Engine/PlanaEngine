@@ -75,6 +75,10 @@ private:
         GizmoHandle Handle = GizmoHandle::Center;
         GizmoPose Start{};
         core::Vec2 StartPointer{0.0f, 0.0f};
+        // Where the ring was grabbed, from its middle; nothing for one seen from its edge, which ScreenDirection turns.
+        std::optional<core::DVec3> Grabbed;
+        // How far the drag has turned, over whole turns too.
+        f64 TurnedRad = 0.0;
         // The way on screen that turns or grows the entity, one unit long.
         core::Vec2 ScreenDirection{1.0f, 0.0f};
         bool Moved = false;
