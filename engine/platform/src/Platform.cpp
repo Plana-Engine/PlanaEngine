@@ -419,6 +419,8 @@ struct Platform::ImplState {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
+    // Where the window goes when it leaves the maximized state.
+    WindowPlacement UnmaximizedPlacement{};
     SDL_DialogFileFilter OpenDialogFilter{};
     struct OpenedGamepad {
         SDL_Gamepad* Handle = nullptr;
@@ -494,6 +496,33 @@ struct Platform::ImplState {
                 Name != nullptr ? Name : "Unknown device"
             );
         }
+    }
+
+    void ReadUnmaximizedPlacement() {
+        WindowPlacement& Read = UnmaximizedPlacement;
+        SDL_GetWindowPosition(SdlWindow, &Read.X, &Read.Y);
+        SDL_GetWindowSize(SdlWindow, &Read.Width, &Read.Height);
+    }
+
+    void PlaceWindow(const WindowPlacement& Asked) {
+        const SDL_Rect Rect{.x = Asked.X, .y = Asked.Y, .w = Asked.Width, .h = Asked.Height};
+        SDL_Rect Room{};
+        if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForRect(&Rect), &Room)) {
+            return;
+        }
+        i32 Top = 0;
+        i32 Left = 0;
+        i32 Bottom = 0;
+        i32 Right = 0;
+        SDL_GetWindowBordersSize(SdlWindow, &Top, &Left, &Bottom, &Right);
+        UnmaximizedPlacement.Width = std::min(Asked.Width, Room.w - Left - Right);
+        UnmaximizedPlacement.Height = std::min(Asked.Height, Room.h - Top - Bottom);
+        const i32 LastX = Room.x + Room.w - Right - UnmaximizedPlacement.Width;
+        const i32 LastY = Room.y + Room.h - Bottom - UnmaximizedPlacement.Height;
+        UnmaximizedPlacement.X = std::clamp(Asked.X, Room.x + Left, LastX);
+        UnmaximizedPlacement.Y = std::clamp(Asked.Y, Room.y + Top, LastY);
+        SDL_SetWindowSize(SdlWindow, UnmaximizedPlacement.Width, UnmaximizedPlacement.Height);
+        SDL_SetWindowPosition(SdlWindow, UnmaximizedPlacement.X, UnmaximizedPlacement.Y);
     }
 
     void RefreshPixelSize() {
@@ -728,6 +757,8 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
         Impl->SdlInitialized = false;
         return core::Fail(core::ErrorCode::DeviceLost, Reason);
     }
+
+    Impl->ReadUnmaximizedPlacement();
 
     i32 ActualWidth = 0;
     i32 ActualHeight = 0;
@@ -1121,6 +1152,63 @@ void Platform::SetWindowTitle([[maybe_unused]] const std::string& Title) noexcep
         SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
     }
 #endif
+}
+
+std::optional<WindowPlacement> Platform::GetWindowPlacement() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return std::nullopt;
+    }
+    const SDL_WindowFlags Flags = SDL_GetWindowFlags(Impl->SdlWindow);
+    if ((Flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIDDEN)) != 0) {
+        return std::nullopt;
+    }
+    const bool Maximized = (Flags & SDL_WINDOW_MAXIMIZED) != 0;
+    if (!Maximized) {
+        Impl->ReadUnmaximizedPlacement();
+    }
+    WindowPlacement Placement = Impl->UnmaximizedPlacement;
+    Placement.Maximized = Maximized;
+    return Placement;
+#else
+    return std::nullopt;
+#endif
+}
+
+void Platform::SetWindowPlacement([[maybe_unused]] const WindowPlacement& Placement) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow == nullptr) {
+        return;
+    }
+    if (Placement.Maximized && (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_MAXIMIZED) != 0) {
+        Impl->UnmaximizedPlacement = Placement;
+        return;
+    }
+    SDL_RestoreWindow(Impl->SdlWindow);
+    Impl->PlaceWindow(Placement);
+    if (Placement.Maximized) {
+        SDL_MaximizeWindow(Impl->SdlWindow);
+    }
+#endif
+}
+
+void Platform::SetSmallestWindowSize([[maybe_unused]] u32 Width, [[maybe_unused]] u32 Height) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->SdlWindow != nullptr) {
+        SDL_SetWindowMinimumSize(Impl->SdlWindow, static_cast<i32>(Width), static_cast<i32>(Height));
+    }
+#endif
+}
+
+f32 Platform::GetDisplayScale() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    // 0 when SDL cannot tell.
+    if (const f32 Scale = Impl->SdlWindow != nullptr ? SDL_GetWindowDisplayScale(Impl->SdlWindow) : 0.0f;
+        Scale > 0.0f) {
+        return Scale;
+    }
+#endif
+    return 1.0f;
 }
 
 void Platform::SetWindowFullScreen([[maybe_unused]] bool FullScreen) noexcept {

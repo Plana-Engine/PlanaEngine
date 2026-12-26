@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -15,6 +16,7 @@
 #include "ContentBrowser.h"
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
+#include "EditorLayout.h"
 #include "EnvironmentMixerPanel.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
@@ -161,6 +163,21 @@ core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs)
         }
     }
     return Shell;
+}
+
+// Each panel a splitter resizes: its name and the length it changes.
+void EachSplitPanel(world::World& Shell, const std::function<void(const std::string&, ui::UiLength&)>& Visit) {
+    Shell.Each<ui::SplitterComponent, world::ChildOfComponent>(
+        [&](world::EntityId, const ui::SplitterComponent& Splitter, const world::ChildOfComponent& Child) {
+            const world::EntityId Panel = Shell.Resolve(Splitter.Target);
+            const auto* const Name = Shell.TryGet<world::NameComponent>(Panel);
+            const auto* const Row = Shell.TryGet<ui::NodeComponent>(Shell.Resolve(Child.Parent));
+            auto* const Node = Shell.TryGet<ui::NodeComponent>(Panel);
+            if (Name != nullptr && Row != nullptr && Node != nullptr) {
+                Visit(Name->Name, Row->FlexDirection == ui::UiFlexDirection::Row ? Node->Width : Node->Height);
+            }
+        }
+    );
 }
 
 }  // namespace
@@ -353,10 +370,11 @@ void EditorShell::Update(f64 DeltaSec) {
     }
     ui::UiWorld& Ui = *Self->Ui;
     const core::Vec2 DisplayPixels = Self->Engine->GetDisplaySizePixels();
-    // One shell pixel is one display pixel at every window size.
+    // The shell is as large as the desktop's other programs at every window size.
     if (auto* Scale = Ui.GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
         Scale->ReferenceWidthPixels = std::max(DisplayPixels.x, 1.0f);
         Scale->ReferenceHeightPixels = std::max(DisplayPixels.y, 1.0f);
+        Scale->UserScale = Self->Engine->GetPlatform().GetDisplayScale();
     }
     if (!Ui.Update(
             ui::UiFrameOptions{
@@ -540,6 +558,54 @@ void EditorShell::SelectPage(std::string_view Page) {
     if (Region == Shell.FindEntityByName(BottomPanelTabs)) {
         GetResource().BottomPanelShown = true;
     }
+}
+
+void EditorShell::SaveLayout(EditorLayout& Layout) const {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    Layout.PanelSizes.clear();
+    EachSplitPanel(Shell, [&Layout](const std::string& Name, const ui::UiLength& Size) {
+        if (Size.Kind == ui::UiLength::Unit::Px) {
+            Layout.PanelSizes.emplace(Name, Size.Value);
+        }
+    });
+    Layout.SelectedTabs.clear();
+    Shell.Each<ui::TabsComponent, world::NameComponent>(
+        [&Layout](world::EntityId, const ui::TabsComponent& Tabs, const world::NameComponent& Name) {
+            Layout.SelectedTabs.emplace(Name.Name, Tabs.Selected.GetText());
+        }
+    );
+    Layout.BottomPanelShown = Self->State.TryGetResource<EditorShellResource>()->BottomPanelShown;
+}
+
+void EditorShell::RestoreLayout(const EditorLayout& Layout) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    EachSplitPanel(Shell, [&Layout](const std::string& Name, ui::UiLength& Size) {
+        if (const auto Kept = Layout.PanelSizes.find(Name); Kept != Layout.PanelSizes.end()) {
+            Size = ui::UiLength::Px(Kept->second);
+        }
+    });
+    // By the pages there are, so a tab that is gone leaves the starting one selected.
+    Shell.Each<ui::TabPageComponent, world::ChildOfComponent>(
+        [&](world::EntityId, const ui::TabPageComponent& Page, const world::ChildOfComponent& Child) {
+            const world::EntityId Region = Shell.Resolve(Child.Parent);
+            const auto* const Name = Shell.TryGet<world::NameComponent>(Region);
+            auto* const Tabs = Shell.TryGet<ui::TabsComponent>(Region);
+            if (Name == nullptr || Tabs == nullptr) {
+                return;
+            }
+            const auto Kept = Layout.SelectedTabs.find(Name->Name);
+            if (Kept != Layout.SelectedTabs.end() && Kept->second == Page.Name.GetText()) {
+                Tabs->Selected = Page.Name;
+            }
+        }
+    );
+    GetResource().BottomPanelShown = Layout.BottomPanelShown;
 }
 
 bool EditorShell::IsMenuOpen() const noexcept {

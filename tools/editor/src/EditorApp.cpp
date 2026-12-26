@@ -167,6 +167,11 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);
+    NextLayoutCheckInSec -= FrameContext.FrameDeltaSec;
+    if (NextLayoutCheckInSec <= 0.0) {
+        NextLayoutCheckInSec = 1.0;
+        RememberLayout();
+    }
     const bool BottomShown = Editor.Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Editor.Shell.GetSelectedTab("tools");
     if (BottomShown && BottomTab == "output_log"_id) {
@@ -372,6 +377,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->PauseIfEditorStart();
     ShowEditorGuides(TargetRuntime, true, true);
     Impl->PreferencesWindow.Start(platform::Utf8ToPath(Config.PreferencesFile), Config.OsLanguages);
+    Impl->RestoreLayout();
 
     const std::filesystem::path PreferredChatDirectory = Config.AiChatStateDirectory.empty()
         ? GetDefaultAiChatStateDirectory()
@@ -433,7 +439,8 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Commands,
         Impl->Editor.Shell,
         Impl->UiLinearSampler,
-        Config.EditorExecutablePath
+        Config.EditorExecutablePath,
+        Impl->Layout.EngineContentShown
     );
     Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
@@ -468,6 +475,7 @@ void EditorSession::Shutdown() {
 
     Impl->Relaunch.Stop();
     Impl->EndPointerDrag();
+    Impl->RememberLayout();
     Impl->Editor.Commands->SetPersonPresent(false);
     Impl->Editor.Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {

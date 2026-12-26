@@ -131,6 +131,8 @@ struct EditorShellResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct EditorLayout;
+
 inline constexpr std::string_view EditorShellScreen = "engine://editor/ui/shell.ui.json";
 
 class EditorShell {
@@ -171,6 +173,9 @@ public:
     // Lays out and draws the shell over the whole display.
     void Update(f64 DeltaSec);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+    // The sizes, tabs and shown panels a person changed, and back.
+    void SaveLayout(EditorLayout& Layout) const;
+    void RestoreLayout(const EditorLayout& Layout);
     // The texture the shell's TextureNodes named Name show, such as "viewport".
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
     // The shapes the shell's DrawingNodes named Name show.

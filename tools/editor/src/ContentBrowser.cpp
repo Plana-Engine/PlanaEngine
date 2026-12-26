@@ -196,13 +196,15 @@ ContentBrowserPanel::ContentBrowserPanel(
     agent::EditorCommandRegistry& InCommands,
     EditorShell& InShell,
     rhi::SamplerHandle InThumbnailSampler,
-    std::string ExecutablePath
+    std::string ExecutablePath,
+    bool InShowEngineContent
 )
     : Commands(InCommands)
     , Shell(InShell)
     , RuntimePtr(&InCommands.GetRuntime())
     , Thumbnails(InCommands.GetRuntime(), InThumbnailSampler, std::move(ExecutablePath), PictureSize)
-    , Scan(std::make_shared<FileScan>(InCommands.GetRuntime().GetVfs())) {}
+    , Scan(std::make_shared<FileScan>(InCommands.GetRuntime().GetVfs()))
+    , ShowEngineContent(InShowEngineContent) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RuntimePtr->GetJobSystem().Wait(ScanJob);

@@ -30,6 +30,7 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EditorContext.h"
+#include "EditorLayout.h"
 #include "EntityLinkPicker.h"
 #include "EnvironmentMixerPanel.h"
 #include "FieldRows.h"
@@ -69,6 +70,9 @@ struct EditorSession::ImplState {
         : Config(std::move(InConfig)) {}
 
     const EditorConfig Config;
+    // As it was last written.
+    EditorLayout Layout;
+    f64 NextLayoutCheckInSec = 0.0;
     EditorContext Editor;
     bool Initialized = false;
     u64 InputCallbackId = 0;
@@ -201,6 +205,13 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
     }};
+
+    // What the next start brings back (EditorSessionLayout.cpp).
+    [[nodiscard]] std::filesystem::path GetLayoutFile() const;
+    void RestoreLayout();
+    void RememberLayout();
+    // The scenes of this game opened before the one that is open.
+    [[nodiscard]] std::vector<std::string> ListRecentScenes() const;
 
     // Frame hooks (EditorApp.cpp).
     void OnBeforeRender(const runtime::FrameContext& FrameContext);

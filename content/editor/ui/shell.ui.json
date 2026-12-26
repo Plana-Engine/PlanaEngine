@@ -2550,9 +2550,11 @@
           "parent": "body"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
           "flex_grow_factor": 1,
-          "flex_shrink_factor": 1
+          "flex_shrink_factor": 1,
+          "min_width": "240px"
         }
       }
     },
@@ -2563,8 +2565,10 @@
           "parent": "center"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
-          "flex_grow_factor": 1
+          "flex_grow_factor": 1,
+          "min_height": "120px"
         }
       }
     },
@@ -2617,7 +2621,7 @@
         },
         "Node": {
           "flex_direction": "Row",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "height": "280px"
         },
         "UiBind": {
@@ -3193,7 +3197,7 @@
         },
         "Node": {
           "flex_direction": "Column",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "width": "460px"
         }
       }
@@ -3939,7 +3943,7 @@
         },
         "Node": {
           "flex_direction": "Column",
-          "flex_shrink_factor": 0,
+          "flex_shrink_factor": 1,
           "height": "36%"
         },
         "Tabs": {
@@ -4065,8 +4069,10 @@
           "parent": "right"
         },
         "Node": {
+          "flex_basis": "0px",
           "flex_direction": "Column",
-          "flex_grow_factor": 1
+          "flex_grow_factor": 1,
+          "min_height": "80px"
         },
         "Tabs": {
           "selected": "details"

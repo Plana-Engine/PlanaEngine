@@ -344,6 +344,7 @@
   "editor.item.point_light": "포인트 라이트",
   "editor.item.preferences": "에디터 개인설정...",
   "editor.item.ramp": "경사로",
+  "editor.item.recent_scene": "{text} 열기",
   "editor.item.record_viewport": "뷰포트 녹화",
   "editor.item.rect_light": "렉트 라이트",
   "editor.item.redo": "다시 실행",

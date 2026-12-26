@@ -32,7 +32,7 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
-    return {
+    std::vector<ShellMenuRow> Rows{
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.load_scene"},
             .Run =
@@ -71,13 +71,32 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                 },
         },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
+    };
+    bool First = true;
+    for (const std::string& Scene : ListRecentScenes()) {
+        Rows.push_back(
+            ShellMenuRow{
+                .Item =
+                    EditorMenuItem{
+                        .Label = "editor.item.recent_scene",
+                        .Text = DescribeFileName(Scene),
+                        .GroupStart = std::exchange(First, false),
+                    },
+                .Run = [this, Scene] {
+                    PickScene(Scene);
+                },
+            }
+        );
+    }
+    Rows.push_back(
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.exit", .GroupStart = true},
             .Run = [this] {
                 AskToQuit();
             },
-        },
-    };
+        }
+    );
+    return Rows;
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {

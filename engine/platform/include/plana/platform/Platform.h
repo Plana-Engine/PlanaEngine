@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -35,6 +36,17 @@ struct WindowDescription {
     bool Hidden = false;
     bool VulkanSurface = false;
     WindowSafeArea HeadlessSafeArea{};
+};
+
+// Where a window lies on the desktop while it is not maximized, in the desktop's coordinates.
+struct WindowPlacement {
+    i32 X = 0;
+    i32 Y = 0;
+    i32 Width = 0;
+    i32 Height = 0;
+    bool Maximized = false;
+
+    bool operator==(const WindowPlacement&) const = default;
 };
 
 struct TextInputRequest {
@@ -103,6 +115,13 @@ public:
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
     void SetWindowTitle(const std::string& Title) noexcept;
+    // Nothing without a window, or while it is minimized or full screen.
+    [[nodiscard]] std::optional<WindowPlacement> GetWindowPlacement() const noexcept;
+    // A window that would lie outside every display opens on the main one, and one too large for its display shrinks.
+    void SetWindowPlacement(const WindowPlacement& Placement) noexcept;
+    void SetSmallestWindowSize(u32 Width, u32 Height) noexcept;
+    // How much larger the desktop shows text and buttons than at 100 %.
+    [[nodiscard]] f32 GetDisplayScale() const noexcept;
     void SetWindowFullScreen(bool FullScreen) noexcept;
     [[nodiscard]] bool IsWindowFullScreen() const noexcept;
     void SetFullScreenKeyEnabled(bool Enabled) noexcept;

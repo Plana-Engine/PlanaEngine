@@ -84,7 +84,8 @@ public:
         agent::EditorCommandRegistry& InCommands,
         EditorShell& InShell,
         rhi::SamplerHandle InThumbnailSampler,
-        std::string ExecutablePath
+        std::string ExecutablePath,
+        bool InShowEngineContent
     );
     ~ContentBrowserPanel();
 
@@ -99,6 +100,9 @@ public:
     void RunAction(const ui::UiRequestedAction& Action);
     // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
     void OpenFileWindow(const std::string& Path);
+    [[nodiscard]] bool IsEngineContentShown() const noexcept {
+        return ShowEngineContent;
+    }
     [[nodiscard]] const std::string& GetStatus() const noexcept {
         return StatusLine;
     }
@@ -137,7 +141,7 @@ private:
     core::JobHandle ScanJob;
     // On the NowSec clock.
     f64 NextScanSec = 0.0;
-    bool ShowEngineContent = false;
+    bool ShowEngineContent;
     bool ShowingContents = false;
     std::string StatusLine;
     FileWindows Windows{Shell};
