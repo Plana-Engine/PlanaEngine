@@ -6,12 +6,11 @@ use crate::error::Result;
 use crate::files::{self, CookedFile, MODEL_EXTENSIONS, path_text};
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::json::Json;
-use crate::{audio, bail, json_object, log, material, texture};
+use crate::{audio, bail, fbx, json_object, log, material, texture};
 
 pub const USAGE: &str = include_str!("usage.txt");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "each one is a switch of the command line")]
 pub struct Options {
     pub input: String,
     pub output: String,
@@ -311,6 +310,12 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     let cooked = match extension.as_str() {
         ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
         ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => cook_image(options, file).map(|()| Vec::new()),
+        _ if options.list_textures => {
+            let textures = fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
+            let found: Vec<String> = textures.found.iter().map(|texture| path_text(texture)).collect();
+            print!("{}", json_object! { "found": found, "missing": textures.missing }.to_canonical_text());
+            return Ok(Vec::new());
+        }
         _ if material::is_material_file_name(&name) => cook_material(options, file),
         _ => {
             let source = ModelSource { file: file.to_path_buf(), prefix: options.prefix.clone() };

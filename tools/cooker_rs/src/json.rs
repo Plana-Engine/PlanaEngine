@@ -170,6 +170,14 @@ impl Json {
     pub fn at(&self, index: usize) -> &Json {
         self.elements().get(index).unwrap_or(&NULL)
     }
+    /// # Panics
+    /// When there is no such element.
+    pub fn at_mut(&mut self, index: usize) -> &mut Json {
+        match self {
+            Json::Array(elements) => &mut elements[index],
+            _ => panic!("writing an element of a JSON value that is not an array"),
+        }
+    }
     pub fn elements(&self) -> &[Json] {
         match self {
             Json::Array(elements) => elements,
