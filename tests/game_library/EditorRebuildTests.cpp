@@ -149,6 +149,8 @@ void MakeRepository(const fs::path& Repository) {
     WriteText(Repository / "AGENTS.md", "test\n");
     WriteText(Repository / "CMakePresets.json", "{}\n");
     WriteText(Repository / ".gitignore", "/build/\n");
+    // As in the real repository; without it Git for Windows restores files with CRLF.
+    WriteText(Repository / ".gitattributes", "* text=auto eol=lf\n");
     WriteText(Repository / "notes.txt", "before\n");
     WriteText(Repository / "engine" / "Code.cpp", "int Value = 1;\n");
     const std::string Target = platform::PathToUtf8(OwnExecutable().stem());
