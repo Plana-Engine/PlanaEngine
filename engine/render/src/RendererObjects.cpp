@@ -346,26 +346,16 @@ void Renderer::ImplState::ResolveSceneAssets(const RenderScene& Scene) {
     const auto LoadTexture = [this](const std::string& Path) {
         AssetCache.ResolveTexture(*Assets, Path, false);
     };
-    const auto MakePipelines = [this](const GpuSubmeshDrawSlice& Slice) {
-        ResolveCustomSurfacePipelines(AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex));
-    };
     const core::WorldPosition64& Origin = Scene.Camera.WorldOrigin;
     for (const RenderObject& Object : Scene.Objects) {
-        const MeshWinding Winding = MakeObjectFrame(Object, Origin, Origin).Winding;
         if (Object.CookedMeshPath.IsEmpty()) {
-            MakePipelines(ResolveProceduralSlice(
-                Object.MeshKind,
-                Object.UseBindlessChecker,
-                Object.MaterialOverridePath.GetText(),
-                Winding,
-                false
-            ));
+            if (!Object.MaterialOverridePath.IsEmpty()) {
+                AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath.GetText(), false);
+            }
             continue;
         }
-        std::ranges::for_each(
-            AssetCache.ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Winding, false),
-            MakePipelines
-        );
+        const MeshWinding Winding = MakeObjectFrame(Object, Origin, Origin).Winding;
+        AssetCache.ResolveCookedMesh(*Assets, Object.CookedMeshPath, Object.MaterialOverridePath, Winding, false);
     }
     for (const RenderParticleEmitter& Emitter : Scene.ParticleEmitters) {
         if (!Emitter.MeshPath.empty()) {

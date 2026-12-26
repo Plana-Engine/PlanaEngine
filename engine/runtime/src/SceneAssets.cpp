@@ -50,6 +50,7 @@ void SceneAssets::Clear() {
     SeenPaths.clear();
     Loading.clear();
     Loaded.clear();
+    CustomShaders.clear();
 }
 
 void SceneAssets::AddWorld(const world::World& SourceWorld) {
@@ -134,6 +135,10 @@ void SceneAssets::AddWhatIsNamedBy(const Lease& Asset) {
         if (const asset::MaterialAssetPtr Data = Assets.GetMaterial(Material->Get())) {
             for (const std::string& Path : Data->TexturePaths.BySlot) {
                 Add(Path);
+            }
+            const std::string& Shader = Data->CustomShaderPath;
+            if (!Shader.empty() && !std::ranges::contains(CustomShaders, Shader)) {
+                CustomShaders.push_back(Shader);
             }
         }
     }
