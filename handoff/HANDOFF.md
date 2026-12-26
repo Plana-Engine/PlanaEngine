@@ -5,14 +5,18 @@ This folder never goes into a pull request.
 Written on the PC (RTX 5080) before it is turned off.
 All work sits in local commits that are not in main; the commit that holds this branch as a parent keeps them alive.
 
-## State of 2026-12-26 13:05 KST (newest)
+## State of 2026-12-26 13:55 KST (newest)
 
-- #1218 (`claude/physical-sky`, 30cbffee0) is open with squash auto-merge. Windows suite passed on 78dc58e8a, Linux on 233bb8539.
-- `claude/sky-clouds` on top of it: high clouds, horizon towers, `SkyColors`. The texture is made and committed as
-  `content/skies/cloud_towers.png` (script beside it). Trial branch: tmp-sky-weather, weather link = 1c8700ee9. No scene can set CloudCover before the
-  weather is in main; pictures come from a local trial branch with the weather branch merged, never pushed.
-  Next: build, tests, before/after pictures for the owner, then a pull request.
-- `claude/depth-first`: parked, never built or measured. After the clouds.
+- #1218 (the computed sky) is in main (e6287be5), its local branches are gone.
+- `claude/flat-color-lods` FIRST: the mannequin's levels stuck near 8,600 triangles, because all its texture coordinates lie
+  on one point and the texture weight became a million. Fix and test committed. To do: build, see that the mannequin recooks by
+  itself (then AssetSchemaVersion stays 5, else it becomes 7), pictures at 4 to 64 m (scratch/lodpics/shots.py), goldens, open
+  the pull request (standing yes for graphics), tell the coordinator the number.
+- `claude/sky-clouds`: the owner said "put it in as it is" on 12-26 13:51 KST. Main is merged in. No change of look. To do: full
+  suites on Windows and Linux, GPU time on our turn, Korean text with the page
+  https://claude.ai/artifact/D3gY3XK3xp3Dhdf2Ej16gz. It opens after the weather pull request is in main. Then cherry-pick 1c8700ee9
+  and 111d2e1d5 (the link to the weather) from the local trial branch `tmp-sky-weather`.
+- `claude/depth-first`: main merged in, never built or measured. After the two above. Then cascade levels by texel size.
 
 ## State of 2026-12-25 22:00 KST
 
