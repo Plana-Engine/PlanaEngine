@@ -1,5 +1,6 @@
 //! Prefabs: files of entities that a scene or a system places as a whole.
 
+pub mod authoring;
 mod instance;
 mod reload;
 mod template;

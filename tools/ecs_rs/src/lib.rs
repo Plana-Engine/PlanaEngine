@@ -23,6 +23,7 @@ pub mod scheduler;
 pub mod string_id;
 pub mod system;
 pub mod time;
+pub mod tuning_file;
 pub mod uuid;
 pub mod view;
 pub mod world;

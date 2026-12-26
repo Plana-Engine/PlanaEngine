@@ -1,0 +1,634 @@
+//! What an editor does with prefabs: make one from entities, copy entities, and tell the edits that belong to a
+//! prefab's file from the scene's own.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use super::variant::{check_variants, erase_entities, make_prefab_file, read_whole_prefab};
+use super::{Prefab, PrefabTemplate, is_instance_root_component};
+use crate::asset_path::PrefabPath;
+use crate::bail;
+use crate::components::{ChildOf, Name};
+use crate::entity::EntityId;
+use crate::error::{Error, ErrorCode, Result, ResultContext};
+use crate::files::Files;
+use crate::json::Json;
+use crate::json_object;
+use crate::links::{change_links, find_changed_fields, is_link_field, parent_of_entry, parse_link, uuid_of_entry};
+use crate::reflect::FieldFilter;
+use crate::scene::edits::{EntityEdits, SceneEditSet};
+use crate::scene::{SCHEMA_VERSION, clear_runtime_links, scene_components_of};
+use crate::uuid::Uuid;
+use crate::world::{MAX_PARENT_DEPTH, World};
+
+type Renamed = BTreeMap<String, String>;
+
+fn change_strings(value: &mut Json, change: &mut impl FnMut(&str) -> Option<String>) {
+    match value {
+        Json::String(text) => {
+            if let Some(changed) = change(text) {
+                *text = changed;
+            }
+        }
+        Json::Array(elements) => elements.iter_mut().for_each(|element| change_strings(element, change)),
+        Json::Object(members) => members.values_mut().for_each(|member| change_strings(member, change)),
+        _ => {}
+    }
+}
+
+fn rename_strings(value: &mut Json, renamed: &Renamed) {
+    change_strings(value, &mut |text| renamed.get(text).cloned());
+}
+
+fn uuid_of(source: &World, entity: EntityId) -> Uuid {
+    source.entities().uuid(entity).unwrap_or_default()
+}
+
+pub fn make_local_uuid(entity: Uuid) -> Uuid {
+    Uuid::from_name(&format!("prefab-local:{entity}"))
+}
+
+pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json> {
+    if !source.entities().is_alive(root) {
+        return Err(Error::new(ErrorCode::NotFound, "the entity to save as a prefab does not exist"));
+    }
+    let entities = source.with_descendants(&[root]);
+    let in_instances: BTreeSet<_> = source
+        .comp::<Prefab>()
+        .iter()
+        .flat_map(|(root, _)| {
+            source.prefab_instance_members(root).into_iter().chain(std::iter::once(uuid_of(source, root)))
+        })
+        .collect();
+    let mut renamed = Renamed::new();
+    for &entity in &entities {
+        let uuid = uuid_of(source, entity);
+        if in_instances.contains(&uuid) {
+            let message =
+                format!("entity {uuid} belongs to a prefab instance; prefabs cannot hold other prefabs yet");
+            return Err(Error::new(ErrorCode::Unsupported, message));
+        }
+        renamed.insert(uuid.to_string(), make_local_uuid(uuid).to_string());
+    }
+
+    let mut entries = Json::array();
+    for &entity in &entities {
+        let full = source.entity_to_json(entity, FieldFilter::Saved);
+        let mut kept = scene_components_of(source, entity, full.get("components"));
+        if entity == root {
+            kept.erase("ChildOf");
+            if kept.contains("Transform") {
+                kept.set("Transform", Json::object());
+            }
+        }
+        let mut outside = None;
+        change_strings(&mut kept, &mut |text| {
+            let linked = parse_link(text)?;
+            let inside = renamed.get(text).cloned();
+            if inside.is_none() && outside.is_none() && source.entities().find_by_uuid(linked).is_some() {
+                outside = Some(text.to_owned());
+            }
+            inside
+        });
+        let uuid = uuid_of(source, entity).to_string();
+        if let Some(outside) = outside {
+            bail!(
+                "entity {uuid} refers to entity {outside} outside the selection; a prefab can only link inside itself"
+            );
+        }
+        entries.push(json_object! { "uuid": &renamed[&uuid], "name": full.str_or("name", ""), "components": kept });
+    }
+
+    let mut prefab = json_object! { "schema_version": SCHEMA_VERSION, "entities": entries };
+    if !source.required_game_module.is_empty() {
+        prefab.set("required_game_module", &source.required_game_module);
+    }
+    Ok(prefab)
+}
+
+/// The links, by entity and component, that go to what moved to another UUID.
+pub fn find_moved_links(source: &World, moved: &BTreeMap<Uuid, Uuid>) -> Vec<(EntityId, Json)> {
+    let mut linking = Vec::new();
+    for entity in source.entities().all() {
+        if moved.contains_key(&uuid_of(source, entity)) {
+            continue;
+        }
+        let whole = source.entity_to_json(entity, FieldFilter::Editable);
+        let before = whole.get("components");
+        let mut after = before.clone();
+        change_links(source, &mut after, |_, _, text| moved.get(&parse_link(text)?).map(Uuid::to_string));
+        let mut changed = Json::object();
+        for (component, fields) in after.members() {
+            let fields = find_changed_fields(source, component, before.get(component), fields);
+            if !fields.is_empty() {
+                changed.set(component, fields);
+            }
+        }
+        if !changed.is_empty() {
+            linking.push((entity, changed));
+        }
+    }
+    linking
+}
+
+pub struct InstanceInfo {
+    pub root: EntityId,
+    pub prefab: PrefabPath,
+    /// The entity's UUID in the prefab file; the root of an instance whose prefab is missing has none.
+    pub local_uuid: Option<Uuid>,
+    pub live_instance_count: usize,
+}
+
+/// The instance that the entity is the root or a part of; an entity put under a part belongs to none.
+pub fn find_instance_of(source: &World, entity: EntityId) -> Option<InstanceInfo> {
+    let mut root = entity;
+    let mut depth = 0;
+    let marker = loop {
+        if let Some(marker) = source.get::<Prefab>(root) {
+            break marker;
+        }
+        if depth == MAX_PARENT_DEPTH {
+            return None;
+        }
+        depth += 1;
+        root = source.entities().resolve(&source.get::<ChildOf>(root)?.parent)?;
+    };
+    let local_uuid = source.prefabs.find(&marker.path).and_then(|template| {
+        let (root, uuid) = (uuid_of(source, root), uuid_of(source, entity));
+        let part = template.entities.iter().find(|part| template.instance_uuid(root, part.uuid) == uuid)?;
+        Some(part.uuid)
+    });
+    if root != entity && local_uuid.is_none() {
+        return None;
+    }
+    let live_instance_count = source.comp::<Prefab>().iter().filter(|(_, other)| other.path == marker.path).count();
+    Some(InstanceInfo { root, prefab: marker.path.clone(), local_uuid, live_instance_count })
+}
+
+fn find_shared_part(source: &World, entity: EntityId) -> Option<InstanceInfo> {
+    find_instance_of(source, entity).filter(|instance| instance.root != entity)
+}
+
+pub fn is_instance_part(source: &World, entity: EntityId) -> bool {
+    find_shared_part(source, entity).is_some()
+}
+
+pub fn record_destroyed_with(edits: &mut SceneEditSet, source: &World, entity: EntityId, removed: &[EntityId]) {
+    if find_shared_part(source, entity).is_some_and(|instance| removed.contains(&instance.root)) {
+        edits.record_discarded(uuid_of(source, entity));
+    } else {
+        edits.record_destroyed(source, entity);
+    }
+}
+
+pub fn check_part_stays_in_instance(
+    source: &World,
+    part: EntityId,
+    components: &Json,
+    removed_components: &[String],
+) -> Result<()> {
+    let Some(instance) = find_shared_part(source, part).filter(|_| !source.is_spawned_at_runtime(part)) else {
+        return Ok(());
+    };
+    let is_inside = |uuid| {
+        let linked = source.entities().find_by_uuid(uuid);
+        linked.and_then(|linked| find_instance_of(source, linked)).is_some_and(|other| other.root == instance.root)
+    };
+    let needs_parent = "it needs a parent inside the instance";
+    let mut problem =
+        removed_components.iter().any(|removed| removed == "ChildOf").then(|| needs_parent.to_owned());
+    change_links(source, &mut components.clone(), |component, label, text| {
+        match parse_link(text) {
+            None if component == "ChildOf" => problem = Some(needs_parent.to_owned()),
+            Some(linked) if !is_inside(linked) => {
+                problem = Some(format!("its {component}.{label} can only name an entity of the same instance"));
+            }
+            _ => {}
+        }
+        None
+    });
+    let Some(problem) = problem else { return Ok(()) };
+    let message = format!(
+        "entity {} is a part of an instance of '{}', which every instance shares: {problem}",
+        uuid_of(source, part),
+        instance.prefab.as_str()
+    );
+    Err(Error::new(ErrorCode::Refused, message))
+}
+
+/// Refuses to remove a part of an instance that another part still names.
+pub fn check_parts_can_go(source: &World, removed: &[EntityId]) -> Result<()> {
+    for &part in removed {
+        let Some(instance) = find_instance_of(source, part).filter(|instance| !removed.contains(&instance.root))
+        else {
+            continue;
+        };
+        let part_text = uuid_of(source, part).to_string();
+        let parts = source.prefab_instance_members(instance.root);
+        let parts = parts.into_iter().filter_map(|uuid| source.entities().find_by_uuid(uuid));
+        for member in parts.chain(std::iter::once(instance.root)).filter(|member| !removed.contains(member)) {
+            let mut whole = source.entity_to_json(member, FieldFilter::Saved);
+            let mut link = None;
+            if let Some(components) = whole.find_mut("components") {
+                change_links(source, components, |component, label, text| {
+                    if text == part_text {
+                        link = Some(format!("{component}.{label}"));
+                    }
+                    None
+                });
+            }
+            if let Some(link) = link {
+                let message = format!(
+                    "entity {part_text} is a part of an instance of '{}', and {link} of its part '{}' still names it; \
+                     clear that first",
+                    instance.prefab.as_str(),
+                    whole.str_or("name", "")
+                );
+                return Err(Error::new(ErrorCode::Refused, message));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn copy_entities(source: &World, roots: &[EntityId]) -> Result<Json> {
+    let mut listed = BTreeSet::new();
+    let mut entities = Json::array();
+    for &root in roots {
+        if is_instance_part(source, root) {
+            let message = "this entity is a part of a prefab instance; duplicate the instance's root, or add the part \
+                           to the prefab";
+            return Err(Error::new(ErrorCode::Unsupported, message));
+        }
+        for original in source.with_descendants(&[root]) {
+            if !listed.insert(original) {
+                bail!("an entity to duplicate is under another one of them, which copies it already");
+            }
+            let whole = source.entity_to_json(original, FieldFilter::Saved);
+            let components = whole.find("components").cloned().unwrap_or_else(Json::object);
+            entities.push(json_object! {
+                "uuid": uuid_of(source, original).to_string(),
+                "name": whole.str_or("name", ""),
+                "root": original == root,
+                "components": components,
+            });
+        }
+    }
+    Ok(json_object! { "entities": entities })
+}
+
+#[derive(Default)]
+pub struct EntityCopies {
+    pub roots: Vec<EntityId>,
+    pub all: Vec<EntityId>,
+}
+
+/// Makes all of the copies, or none.
+pub fn paste_entities(target: &mut World, copied: &Json, parent_of_orphans: Option<EntityId>) -> Result<EntityCopies> {
+    let mut renamed = Renamed::new();
+    for entity in copied.get("entities").elements() {
+        let Some(uuid) = Uuid::parse(entity.str_or("uuid", "")).filter(|_| entity.get("components").is_object())
+        else {
+            bail!("a copied entity has no uuid or no components");
+        };
+        if renamed.contains_key(&uuid.to_string()) {
+            continue;
+        }
+        let copy = Uuid::new_random();
+        renamed.insert(uuid.to_string(), copy.to_string());
+        let prefab = PrefabPath::new(entity.get("components").get("Prefab").str_or("path", ""));
+        if let Some(template) = target.prefabs.find(&prefab) {
+            for part in &template.entities[1..] {
+                let of = |root| template.instance_uuid(root, part.uuid).to_string();
+                renamed.entry(of(uuid)).or_insert_with(|| of(copy));
+            }
+        }
+    }
+    if renamed.is_empty() {
+        bail!("there are no entities to paste");
+    }
+    let new_uuids: BTreeSet<_> = renamed.values().cloned().collect();
+
+    let mut copies = EntityCopies::default();
+    for entity in copied.get("entities").elements() {
+        let pasted = paste_entity(target, entity, &renamed, &new_uuids, parent_of_orphans, &mut copies);
+        if let Err(refused) = pasted {
+            copies.all.iter().rev().for_each(|&copy| target.despawn(copy));
+            return Err(refused);
+        }
+    }
+    target.sync_transforms();
+    Ok(copies)
+}
+
+fn paste_entity(
+    target: &mut World,
+    entity: &Json,
+    renamed: &Renamed,
+    new_uuids: &BTreeSet<String>,
+    parent_of_orphans: Option<EntityId>,
+    copies: &mut EntityCopies,
+) -> Result<()> {
+    let mut components = entity.get("components").clone();
+    // In this order: a link inside the copy leads to the copy, also when the game spawned the original.
+    rename_strings(&mut components, renamed);
+    clear_runtime_links(target, &mut components);
+    // Copied from another scene, or deleted since.
+    let mut parent_is_gone = false;
+    change_links(target, &mut components, |component, _, text| {
+        let linked = parse_link(text)?;
+        if new_uuids.contains(&linked.to_string()) || target.entities().find_by_uuid(linked).is_some() {
+            return None;
+        }
+        parent_is_gone |= component == "ChildOf";
+        Some(Uuid::default().to_string())
+    });
+    let is_root = entity.get("root").as_bool().unwrap_or(false);
+    if parent_is_gone {
+        components.erase("ChildOf");
+    }
+    if is_root && !components.contains("ChildOf") {
+        if let Some(parent) = parent_of_orphans.and_then(|parent| target.entities().uuid(parent)) {
+            components.set("ChildOf", json_object! { "parent": parent.to_string() });
+        }
+    }
+    // Upper-case text names the same UUID, and `renamed` has the lower-case one.
+    let copy = Uuid::parse(entity.str_or("uuid", "")).and_then(|uuid| Uuid::parse(renamed.get(&uuid.to_string())?));
+    // The parts under a root go by the root's name, so only the root needs one of its own.
+    let name = entity.str_or("name", "");
+    let name = if is_root { target.make_unique_name(name) } else { name.to_owned() };
+    let Some(created) = copy.and_then(|copy| target.spawn_with_uuid(&name, copy)) else {
+        bail!("'{}' is copied twice", entity.str_or("uuid", ""));
+    };
+    copies.all.push(created);
+    if is_root {
+        copies.roots.push(created);
+    }
+    target.patch_components_json(created, &components, FieldFilter::Saved)
+}
+
+pub fn duplicate_entities(target: &mut World, roots: &[EntityId]) -> Result<EntityCopies> {
+    let copied = copy_entities(target, roots)?;
+    paste_entities(target, &copied, None)
+}
+
+/// Where an entity stands in the prefab of its instance.
+#[derive(Clone)]
+struct Place {
+    root: Uuid,
+    template: Rc<PrefabTemplate>,
+    local: Uuid,
+}
+
+impl Place {
+    fn is_root(&self) -> bool {
+        self.template.root().uuid == self.local
+    }
+}
+
+type InstanceIndex = BTreeMap<Uuid, Place>;
+
+fn index_instance(source: &World, files: &dyn Files, root: Uuid, prefab: &PrefabPath, index: &mut InstanceIndex) {
+    let template = match source.prefabs.find(prefab) {
+        Some(template) => template.clone(),
+        None => match PrefabTemplate::read_file(source, files, prefab) {
+            Ok(template) => Rc::new(template),
+            Err(_) => return,
+        },
+    };
+    for part in &template.entities {
+        let place = Place { root, template: template.clone(), local: part.uuid };
+        index.insert(template.instance_uuid(root, part.uuid), place);
+    }
+}
+
+fn index_live_instances(source: &World, files: &dyn Files) -> InstanceIndex {
+    let mut index = InstanceIndex::new();
+    for (root, prefab) in source.comp::<Prefab>().iter() {
+        index_instance(source, files, uuid_of(source, root), &prefab.path, &mut index);
+    }
+    index
+}
+
+fn index_scene_instances(source: &World, files: &dyn Files, scene: &Json) -> InstanceIndex {
+    let mut index = InstanceIndex::new();
+    for entry in scene.get("entities").elements() {
+        let prefab = entry.get("components").find("Prefab");
+        if let (Some(prefab), Some(root)) = (prefab, uuid_of_entry(entry)) {
+            index_instance(source, files, root, &PrefabPath::new(prefab.str_or("path", "")), &mut index);
+        }
+    }
+    index
+}
+
+/// A part put back under an instance after the prefab lost it is one of the instance's again.
+fn index_parts_put_back(edits: &SceneEditSet, index: &mut InstanceIndex) {
+    loop {
+        let found = edits.iter().find_map(|(uuid, recorded)| {
+            let local = recorded.prefab_local_uuid.filter(|_| !index.contains_key(&uuid))?;
+            let place = Place { local, ..index.get(&parent_of_entry(&recorded.header)?)?.clone() };
+            (place.template.instance_uuid(place.root, local) == uuid).then_some((uuid, place))
+        });
+        let Some((uuid, place)) = found else { break };
+        index.insert(uuid, place);
+    }
+}
+
+/// Of the edits of an instance's root, what stays in the scene and what goes to the prefab.
+fn split_root_edits(source: &World, place: &Place, recorded: &EntityEdits) -> (EntityEdits, EntityEdits) {
+    let parts = &place.template.entities[1..];
+    let members: BTreeSet<_> =
+        parts.iter().map(|part| place.template.instance_uuid(place.root, part.uuid).to_string()).collect();
+    let split = |components: &BTreeMap<String, Json>| {
+        let (mut stay, mut to_prefab) = (Json::object(), Json::object());
+        for (component, fields) in components {
+            if is_instance_root_component(component) {
+                stay.set(component, fields.clone());
+                continue;
+            }
+            if fields.members().is_empty() {
+                to_prefab.set(component, Json::object());
+            }
+            for (key, value) in fields.members() {
+                let links_out = is_link_field(source, component, key)
+                    && !value.as_str().is_some_and(|text| members.contains(text));
+                let side = if links_out { &mut stay } else { &mut to_prefab };
+                side.entry_object(component).set(key, value.clone());
+            }
+        }
+        (stay, to_prefab)
+    };
+    let (removed_here, removed_in_prefab) =
+        recorded.removed_components.iter().cloned().partition(|component| is_instance_root_component(component));
+    let mut stay = EntityEdits {
+        changed_fields: BTreeMap::new(),
+        removed_components: removed_here,
+        prefab_local_uuid: None,
+        destroyed: false,
+        ..recorded.clone()
+    };
+    let changed = if recorded.spawned {
+        match recorded.header.find("components") {
+            Some(components) => {
+                let (kept, to_prefab) = split(components.members());
+                stay.header.set("components", kept);
+                to_prefab
+            }
+            None => Json::object(),
+        }
+    } else {
+        let (kept, to_prefab) = split(&recorded.changed_fields);
+        stay.changed_fields.clone_from(kept.members());
+        to_prefab
+    };
+    let to_prefab = EntityEdits {
+        changed_fields: changed.members().clone(),
+        removed_components: removed_in_prefab,
+        recorded_at: recorded.recorded_at.clone(),
+        ..EntityEdits::default()
+    };
+    (stay, to_prefab)
+}
+
+/// The one place that decides which edits belong to a prefab file: these leave `edits`, the scene's own stay.
+fn take_edits_of_prefabs(source: &World, instances: &InstanceIndex, edits: &mut SceneEditSet) -> SceneEditSet {
+    let mut taken = SceneEditSet::default();
+    let mut remaining = edits.clone();
+    for (uuid, recorded) in edits.iter() {
+        let Some(place) = instances.get(&uuid) else { continue };
+        if recorded.spawned && !place.is_root() && recorded.prefab_local_uuid.is_none() {
+            continue;
+        }
+        let (stay, to_prefab) = if place.is_root() {
+            split_root_edits(source, place, recorded)
+        } else {
+            (EntityEdits::default(), recorded.clone())
+        };
+        if !to_prefab.is_empty() {
+            taken.set(uuid, to_prefab);
+            remaining.set(uuid, stay);
+        }
+    }
+    *edits = remaining;
+    taken
+}
+
+pub struct PatchBack {
+    pub prefab: PrefabPath,
+    pub new_file: Json,
+    pub instance_count: usize,
+    /// Values that two instances set differently, of which the newer stays.
+    pub overruled_count: usize,
+}
+
+#[derive(Default)]
+struct PrefabFileEdits {
+    edits: SceneEditSet,
+    overruled_count: usize,
+}
+
+/// The prefab files with what the instances of the world change in them. The edits that went there leave `edits`; all
+/// stay when one of the files cannot take them.
+pub fn take_patch_backs(source: &World, files: &dyn Files, edits: &mut SceneEditSet) -> Result<Vec<PatchBack>> {
+    let mut instances = index_live_instances(source, files);
+    index_parts_put_back(edits, &mut instances);
+    let mut instance_counts = BTreeMap::<&str, usize>::new();
+    let mut to_local = BTreeMap::<Uuid, Renamed>::new();
+    for (uuid, place) in &instances {
+        *instance_counts.entry(place.template.path.as_str()).or_default() += usize::from(place.is_root());
+        to_local.entry(place.root).or_default().insert(uuid.to_string(), place.local.to_string());
+    }
+    let mut remaining = edits.clone();
+    let mut by_file = BTreeMap::<&str, PrefabFileEdits>::new();
+    for (uuid, to_prefab) in take_edits_of_prefabs(source, &instances, &mut remaining).iter() {
+        let place = &instances[&uuid];
+        let mut local = to_prefab.clone();
+        rename_strings(&mut local.header, &to_local[&place.root]);
+        local.changed_fields.values_mut().for_each(|fields| rename_strings(fields, &to_local[&place.root]));
+        let merged = by_file.entry(place.template.path.as_str()).or_default();
+        if let Some(earlier) = merged.edits.find(place.local) {
+            let mut both = earlier.clone();
+            merged.overruled_count += both.merge_newer(&local);
+            local = both;
+        }
+        merged.edits.set(place.local, local);
+    }
+    let patches = by_file
+        .into_iter()
+        .map(|(path, merged)| {
+            let prefab = PrefabPath::new(path);
+            let new_file = patch_prefab_file(source, files, &prefab, &merged.edits)?;
+            let instance_count = instance_counts[path];
+            Ok(PatchBack { prefab, new_file, instance_count, overruled_count: merged.overruled_count })
+        })
+        .collect::<Result<_>>()?;
+    *edits = remaining;
+    Ok(patches)
+}
+
+fn patch_prefab_file(source: &World, files: &dyn Files, prefab: &PrefabPath, edits: &SceneEditSet) -> Result<Json> {
+    let path = prefab.as_str();
+    let parsed = files.read_json(path).context("prefab instance edits cannot be saved")?;
+    if !parsed.is_object() {
+        bail!("prefab instance edits cannot be saved: '{path}' is not a JSON object");
+    }
+    let mut whole = read_whole_prefab(source, files, prefab, &parsed).context(path)?;
+    if let Some(missing) = edits.apply_to(&mut whole).first() {
+        let message = format!(
+            "prefab file '{path}' no longer has entity {missing}, which an instance in the scene changed; reload the \
+             scene, then edit again"
+        );
+        return Err(Error::new(ErrorCode::NotFound, message));
+    }
+    let destroyed = edits.iter().filter(|(_, recorded)| recorded.destroyed).map(|(uuid, _)| uuid);
+    erase_entities(&mut whole, destroyed.collect());
+    let file = make_prefab_file(source, files, prefab, whole).context(path)?;
+    PrefabTemplate::read_json(source, files, prefab, &file)
+        .and_then(|checked| source.check_instances_can_hold(prefab, &checked.root().components))
+        .context(format!("instance edits cannot be saved into prefab '{path}'"))?;
+    check_variants(source, files, prefab, &file).context(format!("prefab '{path}'"))?;
+    Ok(file)
+}
+
+/// Takes out the edits that a scene cannot hold.
+pub fn take_instance_edits(source: &World, files: &dyn Files, edits: &mut SceneEditSet) -> SceneEditSet {
+    take_edits_of_prefabs(source, &index_live_instances(source, files), edits)
+}
+
+pub fn apply_instance_edits(target: &mut World, instance_edits: &SceneEditSet) -> Result<()> {
+    for (uuid, edits) in instance_edits.iter().filter(|(_, edits)| !edits.destroyed) {
+        let context = format!("instance entity {uuid}");
+        let Some(entity) = target.entities().find_by_uuid(uuid) else {
+            return Err(Error::new(ErrorCode::NotFound, format!("{context} is not in the scene")));
+        };
+        if edits.header.contains("name") {
+            target.insert(entity, Name { name: edits.header.str_or("name", "").to_owned() });
+        }
+        let components = Json::Object(edits.changed_fields.clone());
+        target.patch_components_json(entity, &components, FieldFilter::Saved).context(&context)?;
+        let removed: Vec<_> = edits.removed_components.iter().cloned().collect();
+        target.remove_components_by_name(entity, &removed).context(context)?;
+    }
+    for (uuid, _) in instance_edits.iter().filter(|(_, edits)| edits.destroyed) {
+        if let Some(entity) = target.entities().find_by_uuid(uuid) {
+            target.despawn(entity);
+        }
+    }
+    Ok(())
+}
+
+pub struct EditedScene {
+    pub scene: Json,
+    pub instance_edits: SceneEditSet,
+    pub skipped: Vec<Uuid>,
+}
+
+pub fn put_edits_into_scene(source: &World, files: &dyn Files, mut scene: Json, mut edits: SceneEditSet) -> EditedScene {
+    // The edits themselves add instances and change prefab paths, so only the edited scene names every instance.
+    let mut with_all_edits = scene.clone();
+    edits.apply_to(&mut with_all_edits);
+    let instances = index_scene_instances(source, files, &with_all_edits);
+    let instance_edits = take_edits_of_prefabs(source, &instances, &mut edits);
+    let skipped = edits.apply_to(&mut scene);
+    EditedScene { scene, instance_edits, skipped }
+}

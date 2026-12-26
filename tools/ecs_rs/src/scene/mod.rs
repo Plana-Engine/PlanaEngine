@@ -1,6 +1,7 @@
 //! Scene files: how a world is written, read, and changed while it runs when its file changes.
 
 mod difference;
+pub mod edits;
 mod file_form;
 mod reload;
 
