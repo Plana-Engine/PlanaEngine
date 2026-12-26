@@ -5,6 +5,8 @@
 #include <ranges>
 
 #include "RendererState.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/LocalLightOrder.h"
 #include "plana/render/ProbeGiPlan.h"
 
@@ -38,6 +40,9 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     DeviceConfig.EnableSwapchain = Config.EnableSwapchain;
     DeviceConfig.EnableVSync = Config.EnableVSync;
     DeviceConfig.TargetPlatform = Config.TargetPlatform;
+    if (const std::string UserData = platform::VirtualFileSystem::GetUserDataDirectory("plana"); !UserData.empty()) {
+        DeviceConfig.PipelineCacheFile = platform::Utf8ToPath(UserData) / "gpu_pipelines.cache";
+    }
 
     if (core::Result<void> DeviceUp = Impl->RhiDevice.Initialize(DeviceConfig); !DeviceUp) {
         return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));

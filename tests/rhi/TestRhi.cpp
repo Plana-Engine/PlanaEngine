@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "plana/cli/CliApp.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
@@ -43,6 +45,57 @@ TEST_CASE("FIFO presentation asks only for the frames in flight; unlocked presen
     CHECK(GetSwapchainImageCount(false, 2, 0, 2) == 3u);
     CHECK(GetSwapchainImageCount(false, 2, 2, 2) == 2u);
     CHECK(GetSwapchainImageCount(false, 3, 8, 2) == 4u);
+}
+
+TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used", "[rhi]") {
+    const plana::test::ScopedTemporaryDirectory Temporary("plana_pipeline_cache");
+    const std::filesystem::path File = Temporary.Path / "folder" / "pipelines.cache";
+    plana::rhi::ShaderCompiler Compiler;
+    REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
+    const plana::rhi::CompiledShaderBlob Blob = Compiler.Compile(
+        plana::rhi::ShaderCompileRequest{
+            .ModuleName = "PipelineCacheTest",
+            .SourceCode = R"(
+                [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutBuffers[];
+                [shader("compute")]
+                [numthreads(1, 1, 1)]
+                void ComputeMain(uint3 Id : SV_DispatchThreadID) { OutBuffers[0][Id.x] = Id.x; }
+            )",
+            .EntryPoint = "ComputeMain",
+            .Stage = plana::rhi::ShaderStage::Compute,
+        }
+    );
+    REQUIRE(Blob.Success);
+
+    const auto StartAndMakePipeline = [&]() -> std::optional<plana::u64> {
+        plana::rhi::Device Device;
+        if (!Device.Initialize(plana::rhi::DeviceConfig{.PipelineCacheFile = File})) {
+            return std::nullopt;
+        }
+        const plana::rhi::ShaderHandle Shader =
+            Device.CreateShader(Blob.SpirvWords, plana::rhi::ShaderStage::Compute, Blob.Reflection.SpirvEntryPoint);
+        const plana::rhi::PipelineHandles Pipelines =
+            Device.CreatePipelines({}, std::vector{plana::rhi::ComputePipelineDescription{.ComputeShader = Shader}});
+        CHECK(Pipelines.Compute[0].IsValid());
+        const std::optional<plana::u64> LoadedBytes = Device.Inspect()["loaded_pipeline_cache_bytes"].AsU64();
+        CHECK(Device.GetValidationStats().ErrorCount == 0u);
+        return LoadedBytes;
+    };
+
+    const std::optional<plana::u64> First = StartAndMakePipeline();
+    if (!First) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    CHECK(First == 0u);
+    REQUIRE(std::filesystem::exists(File));
+    CHECK(StartAndMakePipeline() > 0u);
+
+    plana::core::Result<std::vector<plana::u8>> Bytes = plana::platform::ReadFileBytes(File);
+    REQUIRE(Bytes);
+    Bytes->front() ^= 1u;
+    REQUIRE(plana::platform::WriteFileAtomic(File, *Bytes));
+    CHECK(StartAndMakePipeline() == 0u);
+    CHECK(StartAndMakePipeline() > 0u);
 }
 
 TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge blocks included", "[rhi]") {
@@ -582,13 +635,20 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
 
     const plana::rhi::ShaderHandle CsShader =
         Device.CreateShader(CsBlob.SpirvWords, plana::rhi::ShaderStage::Compute, CsBlob.Reflection.SpirvEntryPoint);
-    const plana::rhi::ComputePipelineHandle ComponentPipe = Device.CreateComputePipeline(
-        plana::rhi::ComputePipelineDescription{
-            .ComputeShader = CsShader,
-            .PushConstantBytes = 8,
-            .DebugName = "InlineComputePipe",
-        }
+    const plana::rhi::ComputePipelineDescription InlinePipe{
+        .ComputeShader = CsShader,
+        .PushConstantBytes = 8,
+        .DebugName = "InlineComputePipe",
+    };
+    const plana::rhi::PipelineHandles Pipes = Device.CreatePipelines(
+        std::vector{plana::rhi::GraphicsPipelineDescription{.DebugName = "NoVertexShader"}},
+        std::vector{plana::rhi::ComputePipelineDescription{.DebugName = "NoShader"}, InlinePipe}
     );
+    REQUIRE(Pipes.Graphics.size() == 1u);
+    CHECK_FALSE(Pipes.Graphics[0].IsValid());
+    REQUIRE(Pipes.Compute.size() == 2u);
+    CHECK_FALSE(Pipes.Compute[0].IsValid());
+    const plana::rhi::ComputePipelineHandle ComponentPipe = Pipes.Compute[1];
     REQUIRE(ComponentPipe.IsValid());
 
     constexpr plana::u32 ElementCount = 64;
