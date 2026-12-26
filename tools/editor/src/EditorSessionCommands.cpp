@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -297,42 +298,28 @@ bool EditorSession::ImplState::RequireSelected() {
 }
 
 bool EditorSession::ImplState::ActsOnScene(ShortcutCommand Command) {
-    switch (Command) {
-        case ShortcutCommand::RenameSelected:
-        case ShortcutCommand::DuplicateSelected:
-        case ShortcutCommand::DeleteSelected:
-        case ShortcutCommand::SelectAll:
-        case ShortcutCommand::CopySelected:
-        case ShortcutCommand::CutSelected:
-        case ShortcutCommand::PasteCopied:
-        case ShortcutCommand::FocusSelection:
-        case ShortcutCommand::GizmoMove:
-        case ShortcutCommand::GizmoRotate:
-        case ShortcutCommand::GizmoScale:
-            return true;
-        default:
-            return false;
-    }
+    using enum ShortcutCommand;
+    constexpr std::array SceneOnly{SelectAll, PasteCopied, FocusSelection, GizmoMove, GizmoRotate, GizmoScale};
+    return NeedsSelected(Command) || std::ranges::contains(SceneOnly, Command);
+}
+
+bool EditorSession::ImplState::NeedsSelected(ShortcutCommand Command) {
+    using enum ShortcutCommand;
+    constexpr std::array OfSelected{RenameSelected, DuplicateSelected, DeleteSelected, CopySelected, CutSelected};
+    return std::ranges::contains(OfSelected, Command);
 }
 
 bool EditorSession::ImplState::CanRunCommand(ShortcutCommand Command) const {
-    switch (Command) {
-        case ShortcutCommand::Undo:
-            return Editor.Commands->GetUndoStack().TryGetNextUndo() != nullptr;
-        case ShortcutCommand::Redo:
-            return Editor.Commands->GetUndoStack().TryGetNextRedo() != nullptr;
-        case ShortcutCommand::RenameSelected:
-        case ShortcutCommand::DuplicateSelected:
-        case ShortcutCommand::DeleteSelected:
-        case ShortcutCommand::CopySelected:
-        case ShortcutCommand::CutSelected:
-            return HasSelected();
-        case ShortcutCommand::SelectAll:
-        case ShortcutCommand::PasteCopied:
-            return !Effect.IsOpen();
-        default:
-            return true;
+    if (Command == ShortcutCommand::Undo) {
+        return Editor.Commands->GetUndoStack().TryGetNextUndo() != nullptr;
     }
+    if (Command == ShortcutCommand::Redo) {
+        return Editor.Commands->GetUndoStack().TryGetNextRedo() != nullptr;
+    }
+    if (Command == ShortcutCommand::SelectAll || Command == ShortcutCommand::PasteCopied) {
+        return !Effect.IsOpen();
+    }
+    return !NeedsSelected(Command) || HasSelected();
 }
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {

@@ -312,7 +312,8 @@ void PreferencesPanel::RunAction(const ui::UiRequestedAction& Action) {
     } else if (Action.Action == "editor.key_reset_all"_id) {
         CapturingKey.reset();
         if (KeysBeforeReset.has_value()) {
-            Editor.Preferences.Keys = *std::exchange(KeysBeforeReset, std::nullopt);
+            Editor.Preferences.Keys = *KeysBeforeReset;
+            KeysBeforeReset.reset();
             Note = Editor.Translate("editor.preferences.keys_restored");
         } else {
             KeysBeforeReset = Editor.Preferences.Keys;

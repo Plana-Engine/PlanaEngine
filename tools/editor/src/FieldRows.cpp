@@ -173,7 +173,19 @@ Limits FindTypedLimits(const core::FieldDescriptor& Field) {
         case core::FieldKind::Float32:
             Range = {.Minimum = std::numeric_limits<f32>::lowest(), .Maximum = std::numeric_limits<f32>::max()};
             break;
-        default:
+        case core::FieldKind::Bool:
+        case core::FieldKind::Float64:
+        case core::FieldKind::String:
+        case core::FieldKind::Vector2:
+        case core::FieldKind::Vector3:
+        case core::FieldKind::Vector4:
+        case core::FieldKind::Quaternion:
+        case core::FieldKind::WorldPosition64:
+        case core::FieldKind::EntityRef:
+        case core::FieldKind::Enum:
+        case core::FieldKind::Array:
+        case core::FieldKind::Object:
+        case core::FieldKind::StringId:
             break;
     }
     return {

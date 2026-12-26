@@ -311,6 +311,7 @@ struct EditorSession::ImplState {
     void SetGizmoMode(GizmoMode Mode);
     // Changes what an open window may cover.
     [[nodiscard]] static bool ActsOnScene(ShortcutCommand Command);
+    [[nodiscard]] static bool NeedsSelected(ShortcutCommand Command);
     [[nodiscard]] bool IsPointerOnWindow() const;
     void DeleteSelected();
     // A Content Browser file was picked last, so a key that edits the picked entity must not reach the entity.

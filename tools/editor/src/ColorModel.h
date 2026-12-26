@@ -36,6 +36,6 @@ struct PickedColor {
 // "#ff8000", with two more digits when the color has an alpha.
 [[nodiscard]] std::string ToHexText(const PickedColor& Color, bool WithAlpha);
 // Color with what Text names, which may leave the '#' and the alpha out; nothing when Text is not such a color.
-[[nodiscard]] std::optional<PickedColor> ReadHexText(std::string_view Text, const PickedColor& Color);
+[[nodiscard]] std::optional<PickedColor> ReadHexText(std::string_view Typed, const PickedColor& Color);
 
 }  // namespace plana::editor

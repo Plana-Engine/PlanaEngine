@@ -174,7 +174,7 @@ struct FieldRowSource {
 // as 80, 180, 180), so these are shown for as long as the rotation is still theirs.
 class TypedAngles {
 public:
-    void Remember(const FieldRowSource& Row, const core::Json& Angles);
+    void Remember(const FieldRowSource& Row, const core::Json& Typed);
     void Show(FieldRowSource& Row) const;
 
 private:

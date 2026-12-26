@@ -195,6 +195,7 @@ void EditorSession::ImplState::BeginGizmoDrag(
         .Entities = ListDraggedEntities(),
     };
     std::vector<core::Uuid> Held;
+    Held.reserve(GizmoStart.Entities.size());
     for (const DraggedEntity& Dragged : GizmoStart.Entities) {
         Held.push_back(Editor.RuntimePtr->GetWorld().GetUuid(Dragged.Entity));
     }

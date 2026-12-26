@@ -748,8 +748,8 @@ void EditorSession::ImplState::UpdateDialog() {
 }
 
 void EditorSession::ImplState::ConfirmDialog() {
-    const std::optional<std::string> FilePath = CompleteDialogPath();
-    if (Dialog.AsksForPath() && !FilePath.has_value()) {
+    const std::string FilePath = CompleteDialogPath().value_or(std::string{});
+    if (Dialog.AsksForPath() && FilePath.empty()) {
         Dialog.Error = Editor.Translate("editor.dialog.no_file_name");
         return;
     }
@@ -788,17 +788,17 @@ void EditorSession::ImplState::ConfirmDialog() {
             Dialog.RunChoice(Dialog.GetPicked());
             break;
         case EditorDialog::MakePrefab:
-            MakePrefabOfTarget(*FilePath);
+            MakePrefabOfTarget(FilePath);
             break;
         case EditorDialog::MakePrefabVariant:
-            MakePrefabVariant(*FilePath);
+            MakePrefabVariant(FilePath);
             break;
         case EditorDialog::SavePath:
             if (FilePath != Editor.RuntimePtr->GetLoadedScenePath() && FilePath != Dialog.ReplaceAskedFor &&
-                Editor.RuntimePtr->GetVfs().Exists(*FilePath)) {
-                Dialog.ReplaceAskedFor = *FilePath;
+                Editor.RuntimePtr->GetVfs().Exists(FilePath)) {
+                Dialog.ReplaceAskedFor = FilePath;
                 Dialog.Kind = EditorDialog::SavePath;
-            } else if (const core::Result<void> Saved = SaveSceneAs(*FilePath); !Saved) {
+            } else if (const core::Result<void> Saved = SaveSceneAs(FilePath); !Saved) {
                 KeepDialog(EditorDialog::SavePath, Saved.error().Message);
             } else if (AfterUnsaved != nullptr) {
                 SaveUnsavedAndGoOn();
@@ -807,11 +807,11 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::LoadScene:
             if (Dialog.HasMatches()) {
                 Dialog.RunChoice(Dialog.GetPicked());
-            } else if (const core::Result<core::Json> File = Editor.RuntimePtr->GetVfs().ReadJson(*FilePath); !File) {
+            } else if (const core::Result<core::Json> File = Editor.RuntimePtr->GetVfs().ReadJson(FilePath); !File) {
                 // Before the question about unsaved changes, which would be asked for nothing.
                 KeepDialog(EditorDialog::LoadScene, File.error().Message);
             } else {
-                PickScene(*FilePath);
+                PickScene(FilePath);
             }
             break;
         case EditorDialog::UndoReply:
