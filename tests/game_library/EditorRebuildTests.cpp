@@ -84,10 +84,11 @@ struct ProgramRun {
     const fs::path& WorkingDirectory
 ) {
     platform::ChildProcess Process;
-    REQUIRE(Process.Start(
+    const core::Result<void> Started = Process.Start(
         {.ExecutablePath = Program, .Arguments = std::move(Arguments)},
         platform::PathToUtf8(WorkingDirectory)
-    ));
+    );
+    REQUIRE(Started);
     ProgramRun Run;
     const auto TakeLines = [&] {
         for (const std::vector<std::string>& Lines : {Process.TakeOutputLines(), Process.TakeErrorLines()}) {
