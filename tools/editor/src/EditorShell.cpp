@@ -16,7 +16,6 @@
 #include "DetailsPanel.h"
 #include "DialogPanel.h"
 #include "EnvironmentMixerPanel.h"
-#include "FieldRows.h"
 #include "HelpPanel.h"
 #include "OutlinerPanel.h"
 #include "OutputLogPanel.h"
@@ -139,49 +138,6 @@ std::span<const ShellPanel> GetPanels() {
     return Panels;
 }
 
-// Every action the shell, its panels and their field rows send; EditorSession handles each one.
-std::vector<core::StringId> ListActions() {
-    std::vector<core::StringId> Names = {
-        "editor.file_menu"_id,
-        "editor.edit_menu"_id,
-        "editor.create_menu"_id,
-        "editor.view_menu"_id,
-        "editor.visualization"_id,
-        "editor.show"_id,
-        "editor.window_menu"_id,
-        "editor.help_menu"_id,
-        "editor.play_options_menu"_id,
-        "editor.snap_menu"_id,
-        "editor.gizmo_move"_id,
-        "editor.gizmo_rotate"_id,
-        "editor.gizmo_scale"_id,
-        "editor.gizmo_axes"_id,
-        "editor.gizmo_snap"_id,
-        "editor.save"_id,
-        "editor.undo"_id,
-        "editor.redo"_id,
-        "editor.play_pause"_id,
-        "editor.stop"_id,
-        "editor.step"_id,
-        "editor.capture"_id,
-        "editor.record"_id,
-        "editor.drop_prefab"_id,
-        "editor.bottom_panel_hide"_id,
-        "editor.bottom_panel_ai_chat"_id,
-        "editor.bottom_panel_content_browser"_id,
-        "editor.bottom_panel_output_log"_id,
-        "editor.bottom_panel_changes"_id,
-        "editor.bottom_panel_timeline"_id,
-        "editor.bottom_panel_profiler"_id,
-        "editor.details_search"_id,
-    };
-    std::ranges::copy(FieldRowActions, std::back_inserter(Names));
-    for (const ShellPanel& Panel : GetPanels()) {
-        std::ranges::copy(Panel.Actions, std::back_inserter(Names));
-    }
-    return Names;
-}
-
 // shell.ui.json with the entities of every panel's screen after its own.
 core::Result<core::Json> ReadShellScreen(const platform::VirtualFileSystem& Vfs) {
     core::Result<core::Json> Shell = Vfs.ReadJson(EditorShellScreen);
@@ -227,7 +183,7 @@ EditorShell::~EditorShell() {
     Shutdown();
 }
 
-core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
+core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine, std::vector<core::StringId> ActionNames) {
     render::Renderer* Renderer = Engine.TryGetRenderer();
     if (Renderer == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the Editor shell needs the renderer");
@@ -259,7 +215,7 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
         return core::Fail(std::move(Registered).error().WithContext("Editor shell UI"));
     }
     Ui.SetGameWorld(&Self->State);
-    Ui.SetActionNames(ListActions());
+    Ui.SetActionNames(std::move(ActionNames));
     if (core::Result<void> Styles = Ui.LoadStyles(); !Styles) {
         return core::Fail(std::move(Styles).error().WithContext("Editor shell styles"));
     }
@@ -567,30 +523,6 @@ void EditorShell::SelectPage(std::string_view Page) {
     if (Region == Shell.FindEntityByName(BottomPanelTabs)) {
         GetResource().BottomPanelShown = true;
     }
-}
-
-bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 6> PanelButtons = {{
-        {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
-        {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
-        {"editor.bottom_panel_output_log"_id, "page_output_log"},
-        {"editor.bottom_panel_changes"_id, "page_changes"},
-        {"editor.bottom_panel_timeline"_id, "page_timeline"},
-        {"editor.bottom_panel_profiler"_id, "page_profiler"},
-    }};
-    EditorShellResource& State = GetResource();
-    if (Action.Action == "editor.bottom_panel_hide"_id) {
-        State.BottomPanelShown = false;
-        return true;
-    }
-    for (const auto& [Name, Page] : PanelButtons) {
-        if (Action.Action != Name) {
-            continue;
-        }
-        SelectPage(Page);
-        return true;
-    }
-    return false;
 }
 
 bool EditorShell::IsMenuOpen() const noexcept {

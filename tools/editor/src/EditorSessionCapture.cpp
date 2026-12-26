@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "EditorSessionState.h"
+#include "EntityRows.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/agent/Screenshot.h"
 #include "plana/core/Json.h"
@@ -18,7 +19,7 @@ namespace {
 
 // "campfire" of "engine://particles/campfire.particle.json"; "scene" while nothing is loaded.
 [[nodiscard]] std::string RecordingName(std::string_view LoadedPath) {
-    const std::string_view File = LoadedPath.substr(LoadedPath.find_last_of('/') + 1u);
+    const std::string_view File = FileName(LoadedPath);
     const std::string_view Name = File.substr(0, File.find('.'));
     return Name.empty() ? "scene" : std::string(Name);
 }
