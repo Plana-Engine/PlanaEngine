@@ -469,10 +469,10 @@ TEST_CASE("A character that disappears makes no other build its ray mesh again",
         if (Index > 0u) {
             ColumnStage::AddDeformed(WithoutFirst, PositionOf(Index), PoseOf(Index));
             Stage.AddExpected(Expected, PositionOf(Index), PoseOf(Index));
-            WithoutFirst.Objects.back().ForcedLodLevel = Index % 2u;
-            Expected.Objects.back().ForcedLodLevel = Index % 2u;
+            WithoutFirst.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
+            Expected.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
         }
-        Four.Objects.back().ForcedLodLevel = Index % 2u;
+        Four.Objects.back().ForcedLodLevel = static_cast<i32>(Index % 2u);
     }
     constexpr u32 FirstBuildFrames = 4;
     Stage.DrawFrames(Four, FirstBuildFrames);
