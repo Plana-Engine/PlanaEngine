@@ -51,6 +51,8 @@ struct RenderEyeLook {
     f32 PupilScale = 1.0f;
     f32 Catchlight = 1.0f;
     f32 Tremble = 0.0f;
+
+    bool operator==(const RenderEyeLook&) const = default;
 };
 
 struct RenderObject {
