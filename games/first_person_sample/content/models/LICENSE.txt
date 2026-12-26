@@ -1,0 +1,2 @@
+Everything in this folder was made for Plana Engine and is CC0 1.0 (public domain).
+  rock_chip: scripts/content/generate_rock_chip.py

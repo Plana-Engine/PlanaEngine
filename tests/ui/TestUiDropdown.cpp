@@ -196,6 +196,18 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Click(OnKorean).Actions == Actions{{.Action = "settings.apply"_id}});
 }
 
+TEST_CASE("A dropdown's list stays on the screen", "[ui][dropdown]") {
+    LanguageWorld Test;
+    Test.Ui.GetWorld().Get<ui::NodeComponent>(Test.Find("row")).Top = ui::UiLength::Px(1000.0f);
+    Test.Update();
+    const ui::NodeRuntimeComponent& Button = Test.Placed("language");
+    Test.Click(Button.PositionPixels + (Button.SizePixels * 0.5f));
+    Test.Update();
+    const ui::NodeRuntimeComponent& List = Test.Placed("popup");
+    REQUIRE(List.Shown);
+    CHECK(List.PositionPixels.y + List.SizePixels.y <= 1080.0f);
+}
+
 TEST_CASE("A second click on an open dropdown closes it", "[ui][dropdown]") {
     LanguageWorld Test;
     Test.Click(OnDropdown);

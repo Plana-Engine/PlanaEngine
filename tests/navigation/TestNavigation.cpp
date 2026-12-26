@@ -1,15 +1,20 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <string>
+#include <utility>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
@@ -144,6 +149,39 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Idle);
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
+    Engine.Shutdown();
+}
+
+TEST_CASE("Paths follow the walls that were moved before the play", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    const auto FindCornerCount = [&World] {
+        const auto* const Navigation = std::as_const(World).TryGetResource<navigation::NavigationState>();
+        REQUIRE(Navigation->TryGetMesh() != nullptr);
+        const auto Local = [Navigation](core::WorldPosition64 Place) {
+            return core::Vec3{Place.OffsetFrom(Navigation->GetOrigin())};
+        };
+        return Navigation->TryGetMesh()->FindPath(Local({-3.0, 0.0, -3.0}), Local({3.0, 0.0, -3.0})).size();
+    };
+    REQUIRE(FindCornerCount() > 2u);
+
+    const world::EntityId Wall = World.FindEntityByName("Wall");
+    REQUIRE(Engine.EditEntityComponents(
+        Wall,
+        {{"Transform", {{"position", {0.0, 50.0, 0.0}}}}},
+        core::FieldFilter::Editable
+    ));
+    const std::array<std::string, 1> Moved = {"position"};
+    Engine.GetSceneEdits().RecordFields(World, Wall, "Transform", Moved);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(FindCornerCount() == 2u);
     Engine.Shutdown();
 }
 

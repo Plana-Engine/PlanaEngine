@@ -591,7 +591,7 @@ void UiWorld::SetDrawing(core::StringId Name, UiDrawing Drawing) {
     }
 }
 
-bool UiWorld::EditText(std::string_view EntityName, std::string Text) {
+bool UiWorld::EditText(std::string_view EntityName, std::optional<std::string> Text) {
     world::World& Ui = Self->Entities;
     const world::EntityId Field = Ui.FindEntityByName(EntityName);
     auto* Input = Field.IsValid() ? Ui.TryGet<TextInputComponent>(Field) : nullptr;
@@ -600,7 +600,9 @@ bool UiWorld::EditText(std::string_view EntityName, std::string Text) {
     if (Input == nullptr || State == nullptr || Focus == nullptr) {
         return false;
     }
-    Input->Text = std::move(Text);
+    if (Text.has_value()) {
+        Input->Text = *std::move(Text);
+    }
     State->Editing = true;
     State->CaretByte = static_cast<u32>(Input->Text.size());
     State->AnchorByte = State->CaretByte;

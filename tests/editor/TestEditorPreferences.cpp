@@ -326,6 +326,7 @@ TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed mi
         }
     ));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click("deselect");
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
     // The field of the second row, under the language.
     const auto TypeMinutes = [&](std::string_view Shown, std::string_view Text) {
@@ -371,6 +372,7 @@ TEST_CASE("The Editor follows the system language until a person picks one", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.ActionOf("undo") == KoreanUndo);
 
+    Test.Click("deselect");
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
     render::ImageRgba8 Shot{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
@@ -385,6 +387,7 @@ TEST_CASE("The Editor follows the system language until a person picks one", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.ActionOf("undo") == EnglishUndo);
 
+    Test.Click("deselect");
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
     Test.PickLanguage(1u);
     CHECK(Test.ActionOf("undo") == KoreanUndo);

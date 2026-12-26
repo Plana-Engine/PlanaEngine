@@ -351,15 +351,15 @@ void AddTextEditPresses(const platform::InputFrame& Previous, platform::InputFra
 
 // Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
 [[nodiscard]] core::Result<u64> StepFramesWithInputs(
-    runtime::Runtime& Engine,
+    EditorCommandRegistry& Commands,
     u64 Frames,
     const std::vector<platform::InputFrame>& Inputs
 ) {
     for (u64 Frame = 0; Frame < Frames; ++Frame) {
         if (Frame < Inputs.size()) {
-            Engine.GetPlatform().InjectInput(Inputs[Frame]);
+            Commands.GetRuntime().GetPlatform().InjectGameInput(Inputs[Frame]);
         }
-        core::Result<runtime::FrameEnd> Ended = Engine.StepFrame();
+        core::Result<runtime::FrameEnd> Ended = Commands.StepFrame();
         if (!Ended) {
             return core::Fail(std::move(Ended).error().WithContext(std::format("frame {} of {}", Frame + 1u, Frames)));
         }
@@ -419,8 +419,19 @@ core::Json BuildObservation(EditorCommandRegistry& Commands, const SimObservePar
     return Out;
 }
 
+// A rewind replays its ticks over several frames and pauses at their end by itself.
+core::Result<void> CheckNotRewinding(const runtime::Runtime& TargetRuntime) {
+    if (TargetRuntime.GetRewindTimeline().Seeking) {
+        return core::Fail(core::ErrorCode::Refused, "a rewind is replaying its ticks; it pauses when it is done");
+    }
+    return {};
+}
+
 core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const SimStepParams& Params) {
     runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    if (core::Result<void> Free = CheckNotRewinding(TargetRuntime); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const u64 Frames = Params.Frames;
     core::Result<StagedInputs> Staged = StageInputs(Params.Inputs, TargetRuntime);
     if (!Staged) {
@@ -439,9 +450,16 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
     TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
-    core::Result<u64> Executed = StepFramesWithInputs(TargetRuntime, Frames, Staged->Frames);
+    core::Result<u64> Executed = StepFramesWithInputs(Commands, Frames, Staged->Frames);
     if (!Executed) {
         return core::Fail(std::move(Executed).error());
+    }
+    if (Commands.IsStopAsked()) {
+        TargetRuntime.DropSimulationSteps();
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("the person stopped sim_step after {} of {} frames", *Executed, Frames)
+        );
     }
     const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
     core::Json Response{
@@ -468,6 +486,9 @@ core::Result<core::Json> HandleSimStep(EditorCommandRegistry& Commands, const Si
 }
 
 core::Result<core::Json> HandleSimSetPaused(EditorCommandRegistry& Commands, const SimSetPausedParams& Params) {
+    if (core::Result<void> Free = CheckNotRewinding(Commands.GetRuntime()); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const bool Previous = Commands.GetRuntime().IsSimulationPaused();
     Commands.GetRuntime().SetSimulationPaused(Params.Paused);
     return core::Json{{"paused", Params.Paused}, {"previous_paused", Previous}};
@@ -481,7 +502,7 @@ core::Result<core::Json> HandleSimRewind(EditorCommandRegistry& Commands, const 
     }
     constexpr u32 MaxFrames = 100000;
     for (u32 Frame = 0; Frame < MaxFrames && TargetRuntime.GetRewindTimeline().Seeking; ++Frame) {
-        core::Result<runtime::FrameEnd> Ended = TargetRuntime.StepFrame();
+        core::Result<runtime::FrameEnd> Ended = Commands.StepFrame();
         if (!Ended) {
             return core::Fail(std::move(Ended).error().WithContext("the rewind stopped while it replayed its ticks"));
         }
@@ -521,8 +542,12 @@ core::Result<core::Json> HandleSequencePreview(EditorCommandRegistry& Commands, 
     // The next tick takes the jump, and clips may still load after it.
     constexpr u32 MaxFrames = 600;
     for (u32 Frame = 0; Frame < MaxFrames && (Frame == 0 || !IsShown()); ++Frame) {
-        if (!TargetRuntime.StepFrame()) {
-            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the sequence loaded");
+        core::Result<runtime::FrameEnd> Ended = Commands.StepFrame();
+        if (!Ended) {
+            return core::Fail(std::move(Ended).error().WithContext("waiting for the sequence"));
+        }
+        if (*Ended == runtime::FrameEnd::Quit) {
+            return core::Fail(core::ErrorCode::Cancelled, "the engine stopped while the sequence loaded");
         }
     }
     const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
