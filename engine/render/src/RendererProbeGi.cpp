@@ -83,6 +83,8 @@ ProbeGiLightInputs Renderer::ImplState::GatherProbeGiLightInputs() const {
         .CameraExposure = ActiveScene.CameraExposure,
         .CameraExposureEv100 = ActiveScene.PostProcess.CameraExposureEv100,
         .Environment = ActiveScene.Environment,
+        .LightningIlluminance = ActiveScene.Weather.LightningIlluminance,
+        .LightningDirection = ActiveScene.Weather.LightningDirection,
         .Gi = ActiveScene.PostProcess.Gi,
         .Advanced = ActiveScene.PostProcess.Advanced,
         .Objects = {},

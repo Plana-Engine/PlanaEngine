@@ -474,6 +474,8 @@ struct ProbeGiLightInputs {
     f32 CameraExposure = 0.0f;
     f32 CameraExposureEv100 = 0.0f;
     RenderEnvironmentSettings Environment{};
+    f32 LightningIlluminance = 0.0f;
+    core::Vec3 LightningDirection{0.0f};
     RenderGiSettings Gi{};
     RenderAdvancedSettings Advanced{};
     std::vector<RenderObject> Objects;
