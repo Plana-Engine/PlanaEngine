@@ -1068,49 +1068,18 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
     );
 }
 
-core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
-    const core::Vec3 ScaleA{
-        glm::length(core::Vec3(A[0])),
-        glm::length(core::Vec3(A[1])),
-        glm::length(core::Vec3(A[2]))
-    };
-    const core::Vec3 ScaleB{
-        glm::length(core::Vec3(B[0])),
-        glm::length(core::Vec3(B[1])),
-        glm::length(core::Vec3(B[2]))
-    };
-    constexpr f32 MinScale = 1.0e-6f;
-    const bool Degenerate = glm::any(glm::lessThan(glm::min(ScaleA, ScaleB), core::Vec3{MinScale}));
-    if (Degenerate || glm::determinant(core::Mat3(A)) < 0.0f || glm::determinant(core::Mat3(B)) < 0.0f) {
-        return A + (B - A) * Alpha;
-    }
-    const core::Quat RotationA = glm::quat_cast(
-        core::Mat3{core::Vec3(A[0]) / ScaleA.x, core::Vec3(A[1]) / ScaleA.y, core::Vec3(A[2]) / ScaleA.z}
-    );
-    const core::Quat RotationB = glm::quat_cast(
-        core::Mat3{core::Vec3(B[0]) / ScaleB.x, core::Vec3(B[1]) / ScaleB.y, core::Vec3(B[2]) / ScaleB.z}
-    );
-    const core::Vec3 Scale = glm::mix(ScaleA, ScaleB, Alpha);
-    core::Mat4 Blended = glm::mat4_cast(core::SlerpShortest(RotationA, RotationB, Alpha));
-    Blended[0] *= Scale.x;
-    Blended[1] *= Scale.y;
-    Blended[2] *= Scale.z;
-    Blended[3] = glm::mix(A[3], B[3], Alpha);
-    return Blended;
-}
-
-// The matrices to blend from while a frame lies between two ticks. Empty when the latest ones are drawn as they are.
-std::span<const core::Mat4> FindTickStartMatrices(
+// The palette to blend from while a frame lies between two ticks; the latest one when that is drawn as it is.
+const world::SkinningPalette* FindTickStartPalette(
     const RenderExtractContext& Context,
     world::EntityId PoseOwner,
-    usize JointCount
+    const world::SkinningPalette* Latest
 ) {
     const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
-    if (Previous == nullptr || Previous->SkinningMatrices.size() != JointCount ||
+    if (Previous == nullptr || Previous->SkinningMatrices.Get().size() != Latest->Get().size() ||
         world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
-        return {};
+        return Latest;
     }
-    return Previous->SkinningMatrices;
+    return &Previous->SkinningMatrices;
 }
 
 struct PoseSource {
@@ -1329,58 +1298,72 @@ std::vector<world::EntityId> ListPoseOwners(std::span<const SkinnedDraw> Draws) 
     return Owners;
 }
 
-void ExtractBonePalettes(
+// Frames between the same ticks get the same list, and the poses a tick starts from are the list of the tick before.
+std::shared_ptr<const render::BonePaletteList> ShareBonePalettes(
+    core::JobSystem& Jobs,
+    render::MotionHistoryCache& Motion,
+    std::span<const world::EntityId> PoseOwners,
+    std::span<const world::SkinningPalette* const> Palettes
+) {
+    std::vector<render::BonePaletteSlice> Slices;
+    Slices.reserve(PoseOwners.size());
+    u32 MatrixCount = 0;
+    for (usize Pose = 0; Pose < PoseOwners.size(); ++Pose) {
+        const auto Count = static_cast<u32>(Palettes[Pose]->Get().size());
+        Slices.push_back({
+            .PoseKey = PoseOwners[Pose].Pack64(),
+            .Revision = Palettes[Pose]->GetRevision(),
+            .Offset = MatrixCount,
+            .Count = Count,
+        });
+        MatrixCount += Count;
+    }
+    if (std::shared_ptr<const render::BonePaletteList> Made = Motion.FindBonePalettes(Slices)) {
+        return Made;
+    }
+    std::shared_ptr<render::BonePaletteList> List = Motion.TakeBonePalettes();
+    List->Slices = std::move(Slices);
+    List->Matrices.resize(MatrixCount);
+    const auto CopyRange = [&](u32 Begin, u32 End) {
+        for (u32 Pose = Begin; Pose < End; ++Pose) {
+            std::ranges::copy(Palettes[Pose]->Get(), List->Matrices.begin() + List->Slices[Pose].Offset);
+        }
+    };
+    constexpr u32 PosesPerJob = 32;
+    const auto PoseCount = static_cast<u32>(PoseOwners.size());
+    if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
+        Jobs.Wait(Jobs.ParallelFor(PoseCount, PosesPerJob, CopyRange));
+    } else {
+        CopyRange(0u, PoseCount);
+    }
+    return List;
+}
+
+void ExtractPoses(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
     std::span<const world::EntityId> PoseOwners
 ) {
-    PLANA_PROFILE_SCOPE("RenderExtract::ExtractBonePalettes");
-    struct Blend {
-        std::span<const core::Mat4> From;
-        std::span<const core::Mat4> To;
-    };
-    std::vector<Blend> Blends;
-    Blends.reserve(PoseOwners.size());
-    const std::shared_ptr<render::BonePaletteList> Palettes = Motion.TakeBonePalettes();
-    Palettes->Slices.clear();
-    u32 MatrixCount = 0;
+    PLANA_PROFILE_SCOPE("RenderExtract::ExtractPoses");
+    std::vector<const world::SkinningPalette*> From;
+    std::vector<const world::SkinningPalette*> To;
+    From.reserve(PoseOwners.size());
+    To.reserve(PoseOwners.size());
     for (const world::EntityId Owner : PoseOwners) {
-        const std::span<const core::Mat4> Latest = anim::FindSkinningPalette(Context.ActiveWorld, Owner);
-        const auto Count = static_cast<u32>(Latest.size());
-        Palettes->Slices.push_back({.PoseKey = Owner.Pack64(), .Offset = MatrixCount, .Count = Count});
-        Blends.push_back({.From = FindTickStartMatrices(Context, Owner, Count), .To = Latest});
-        MatrixCount += Count;
+        const world::SkinningPalette* const Latest = &anim::FindShownPose(Context.ActiveWorld, Owner)->SkinningMatrices;
+        From.push_back(FindTickStartPalette(Context, Owner, Latest));
+        To.push_back(Latest);
     }
-    Palettes->Matrices.resize(MatrixCount);
-
-    const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
-    const auto WriteRange = [&](u32 Begin, u32 End) {
-        for (u32 Pose = Begin; Pose < End; ++Pose) {
-            const auto& [From, To] = Blends[Pose];
-            const auto Out = std::span(Palettes->Matrices).subspan(Palettes->Slices[Pose].Offset, To.size());
-            if (From.empty()) {
-                std::ranges::copy(To, Out.begin());
-                continue;
-            }
-            for (usize Joint = 0; Joint < To.size(); ++Joint) {
-                Out[Joint] = BlendSkinningMatrix(From[Joint], To[Joint], Alpha);
-            }
-        }
-    };
-    constexpr u32 PosesPerJob = 32;
     core::JobSystem& Jobs = Context.ActiveWorld.GetResource<core::JobSystem>();
-    const auto PoseCount = static_cast<u32>(Blends.size());
-    if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(PoseCount, PosesPerJob, WriteRange));
-    } else {
-        WriteRange(0u, PoseCount);
-    }
-    Context.Scene.BonePalettes = Palettes;
-    Context.Scene.PreviousBonePalettes = Motion.GetPreviousBonePalettes();
+    Context.Scene.Poses.From = ShareBonePalettes(Jobs, Motion, PoseOwners, From);
+    Context.Scene.Poses.To = ShareBonePalettes(Jobs, Motion, PoseOwners, To);
+    Context.Scene.Poses.Alpha = static_cast<f32>(std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0));
+    Context.Scene.PreviousPoses = Motion.GetPreviousPoses();
+    Motion.RecordPoses(Context.Scene.Poses);
 }
 
 void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::RenderObject& Object) {
-    const render::BonePaletteSlice* const Palette = Scene.BonePalettes->Find(PoseKey);
+    const render::BonePaletteSlice* const Palette = Scene.Poses.To->Find(PoseKey);
     if (Palette == nullptr || Palette->Count == 0u) {
         return;
     }
@@ -1388,7 +1371,7 @@ void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::Rende
     Object.BonePaletteOffset = Palette->Offset;
     Object.BoneCount = Palette->Count;
     const render::BonePaletteSlice* const Previous =
-        Scene.PreviousBonePalettes != nullptr ? Scene.PreviousBonePalettes->Find(PoseKey) : nullptr;
+        Scene.PreviousPoses.To != nullptr ? Scene.PreviousPoses.To->Find(PoseKey) : nullptr;
     if (Previous != nullptr && Previous->Count == Palette->Count) {
         Object.PreviousBonePaletteOffset = Previous->Offset;
     }
@@ -1464,7 +1447,7 @@ void ExtractSkinnedMeshes(
         return;
     }
     const std::vector<world::EntityId> PoseOwners = ListPoseOwners(Draws);
-    ExtractBonePalettes(Context, Motion, PoseOwners);
+    ExtractPoses(Context, Motion, PoseOwners);
     for (const SkinnedDraw& Draw : Draws) {
         AppendSkinnedMeshObjects(Context, Motion, SceneToon, Draw);
     }

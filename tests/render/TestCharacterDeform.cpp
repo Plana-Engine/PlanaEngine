@@ -224,8 +224,10 @@ struct ColumnStage {
         render::RenderObject Object = MakeObject(DeformedColumn, Position);
         Object.HasSkinning = true;
         Object.BoneCount = 2;
-        Object.BonePaletteOffset = AppendPalette(Scene.BonePalettes, Current);
-        Object.PreviousBonePaletteOffset = AppendPalette(Scene.PreviousBonePalettes, Previous);
+        Object.BonePaletteOffset = AppendPalette(Scene.Poses.To, Current);
+        Object.PreviousBonePaletteOffset = AppendPalette(Scene.PreviousPoses.To, Previous);
+        Scene.Poses.From = Scene.Poses.To;
+        Scene.PreviousPoses.From = Scene.PreviousPoses.To;
         Object.HasPreviousTransform = true;
         Object.PreviousWorldPosition = Position;
         Object.MorphChannelOffset = static_cast<u32>(Scene.MorphChannels.size());
@@ -315,6 +317,39 @@ TEST_CASE("Characters that share a mesh are each drawn in their own pose", "[ren
     test::SaveTestImage("character_deform_expected", ExpectedImage);
     CHECK(DifferentShare(DeformedImage, ExpectedImage) <= EdgePixelShare);
     CHECK(DifferentShare(DeformedImage, Stage.Draw(Straight)) > VisibleShare);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("Frames between two ticks draw the pose between them", "[render][skinning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping pose blend test");
+    }
+    const core::WorldPosition64 Center{0.0, 0.0, 0.0};
+    const Pose Before = BentPose(-0.3f);
+    const Pose After = BentPose(0.9f);
+    render::RenderScene Between = ColumnStage::MakeScene();
+    ColumnStage::AddDeformed(Between, Center, After);
+    Between.Poses.From.reset();
+    const u32 Offset = ColumnStage::AppendPalette(Between.Poses.From, Before);
+    REQUIRE(Offset == Between.Objects.back().BonePaletteOffset);
+    // The second frame finds the bones of both ticks on the GPU.
+    for (const f32 Alpha : {0.25f, 0.75f}) {
+        CAPTURE(Alpha);
+        Between.Poses.Alpha = Alpha;
+        render::RenderScene Expected = ColumnStage::MakeScene();
+        const Pose Blended{
+            .LowerBone = Before.LowerBone + (After.LowerBone - Before.LowerBone) * Alpha,
+            .UpperBone = Before.UpperBone + (After.UpperBone - Before.UpperBone) * Alpha,
+        };
+        Stage.AddExpected(Expected, Center, Blended);
+        render::RenderScene Latest = ColumnStage::MakeScene();
+        Stage.AddExpected(Latest, Center, After);
+        const render::ImageRgba8 BetweenImage = Stage.Draw(Between);
+        CHECK(DifferentShare(BetweenImage, Stage.Draw(Expected)) <= EdgePixelShare);
+        CHECK(DifferentShare(BetweenImage, Stage.Draw(Latest)) > VisibleShare);
+    }
     Stage.ShutdownCleanly();
 }
 
