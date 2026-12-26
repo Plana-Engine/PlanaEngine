@@ -21,8 +21,8 @@ struct AiChatRebuildResult {
     std::string LogTail;
 };
 
-// Where the file is that this engine was started from at Executable. A build moves it and puts another in its place, and
-// a program running from that one would keep the next build from replacing it.
+// Where the file is that this engine was started from at Executable. A build moves it and puts another in its place,
+// and a program running from that one would keep the next build from replacing it.
 [[nodiscard]] std::filesystem::path FindRunningExecutable(const std::filesystem::path& Executable);
 
 class AiChatRebuild {
