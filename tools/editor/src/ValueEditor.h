@@ -4,6 +4,7 @@
 // the pointer. It works on what the field's row shows (a color, or a list of [life, value] keys) and only says what the
 // value should become; the Editor sends that through the same command as any other row's edit.
 
+#include <array>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -54,6 +56,15 @@ struct LifeKey {
 class ValueEditor {
 public:
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.value_close"_id,
+        "editor.value_remove_key"_id,
+        "editor.value_restore"_id,
+        "editor.value_life"_id,
+        "editor.value_number"_id,
+        "editor.value_hex"_id,
+        "editor.value_brightness"_id,
+    };
 
     // Opens on the value of Opened, or closes when it is already open on it.
     void Toggle(const FieldRowSource& Opened);
@@ -65,7 +76,7 @@ public:
     // Takes over what the row shows this frame.
     void SetValue(const core::Json& Shown);
     // The shown value the pointer asks for: a press on the panel starts a drag that lasts until the button is let go.
-    [[nodiscard]] std::optional<core::Json> FollowPointer(const EditorShell& Shell, bool PointerDown);
+    [[nodiscard]] std::optional<core::Json> FollowPointer(const EditorShell& Shell);
     // The shown value that Action, one of the panel's fields and buttons, asks for.
     [[nodiscard]] std::optional<core::Json> ReadEdit(const ui::UiRequestedAction& Action);
     // Fills the panel, or hides it when it is closed.
@@ -89,11 +100,13 @@ private:
     [[nodiscard]] bool HasAlpha() const;
     [[nodiscard]] core::Vec4 GetColor() const;
     [[nodiscard]] ShownRange FindRange() const;
-    [[nodiscard]] std::optional<Part> FindPart(const EditorShell& Shell, core::Vec2 Pointer) const;
+    [[nodiscard]] static Part FindHeldPart(const EditorShell& Shell);
     void SelectKey(usize Index);
     // The value with the picked color, or with the selected key at Life and Value.
     [[nodiscard]] std::optional<core::Json> ChangeColor(const PickedColor& Color);
     [[nodiscard]] core::Json MoveKey(f64 Life, core::Json KeyValue) const;
+    // Where the graph shows Key's handle, in display pixels.
+    [[nodiscard]] core::Vec2 FindHandle(const ui::UiNodeRect& Graph, const LifeKey& Key) const;
     [[nodiscard]] std::optional<core::Json> PressKeys(const EditorShell& Shell, core::Vec2 Pointer);
     [[nodiscard]] std::optional<core::Json> DragKey(const EditorShell& Shell, core::Vec2 Pointer) const;
 
@@ -105,8 +118,7 @@ private:
     PickedColor Picked;
     // The color as it was when it was opened.
     std::optional<core::Vec4> Before;
-    Part Dragged = Part::None;
-    bool WasDown = false;
+    std::optional<Part> Dragged;
     // Where the pointer took the key hold, from the key's middle.
     core::Vec2 GrabOffset{0.0f, 0.0f};
     // The graph does not rescale while a key is dragged.

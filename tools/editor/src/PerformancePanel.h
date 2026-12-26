@@ -1,11 +1,13 @@
 #pragma once
 
+#include <array>
 #include <string_view>
 #include <vector>
 
 #include "PanelRows.h"
 #include "ShellPanel.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiWorld.h"
 
@@ -39,6 +41,10 @@ public:
         : Editor(InEditor) {}
 
     [[nodiscard]] static ShellPanel DescribePanel();
+    static constexpr std::array Actions = {
+        "editor.frame_bar"_id,
+        "editor.report_button"_id,
+    };
 
     static constexpr f32 MinBarPitchPixels = 4.0f;
     static constexpr usize MaxBarCount = 120;

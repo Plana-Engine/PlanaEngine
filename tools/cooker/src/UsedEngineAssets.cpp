@@ -11,6 +11,7 @@
 #include "CookerFiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/SeaShoreCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/AssetPath.h"
@@ -100,7 +101,7 @@ struct GameFile {
 [[nodiscard]] bool IsLoadedOnlyCooked(std::string_view Name) {
     const std::string Extension = ToLowerAscii(PathToUtf8(Utf8ToPath(Name).extension()));
     return IsImageSourceExtension(Extension) || std::ranges::contains(ModelExtensions, Extension) ||
-        IsMaterialInstanceFileName(Name) || IsWaterFlowFileName(Name);
+        IsMaterialInstanceFileName(Name) || IsWaterFlowFileName(Name) || IsSeaShoreFileName(Name);
 }
 
 [[nodiscard]] bool IsAsset(const ContentFolder& Engine, std::string_view Name) {

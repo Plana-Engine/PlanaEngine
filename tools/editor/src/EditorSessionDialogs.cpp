@@ -16,6 +16,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -41,9 +42,15 @@ namespace {
     return File.empty() ? "prefab" : File;
 }
 
+void AddLine(EditorDialogResource& State, std::string Text, std::string Style = "editor_body") {
+    State.Lines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
+}
+
 }  // namespace
 
 void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
+    // The shell takes no pointer and no text while only the 3D view shows.
+    SetImmersive(false);
     Dialog.Kind = Kind;
     if (Kind == EditorDialog::SavePath) {
         const std::string& LoadedPath = Editor.RuntimePtr->GetLoadedScenePath();
@@ -85,6 +92,7 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
             Kind == EditorDialog::SearchCommands   ? ListCommandChoices()
                 : Kind == EditorDialog::LoadScene  ? ListSceneChoices()
                 : Kind == EditorDialog::PickEntity ? EntityLinks.ListChoices()
+                : Kind == EditorDialog::PickAgent  ? ListAgentChoices()
                 : Kind == EditorDialog::PickJoint  ? Details.GetBoneRows().ListJointChoices()
                 : Effect.Path.empty()              ? Details.ListAddableComponents()
                                                    : ListEffectAdditions()
@@ -99,6 +107,10 @@ std::string_view EditorSession::ImplState::GetNewFileMount() const {
 }
 
 void EditorSession::ImplState::OpenForSelected(EditorDialog Kind) {
+    if (Kind == EditorDialog::MakePrefab && Editor.RuntimePtr->HasPlayStarted()) {
+        Editor.StatusBanner = Editor.Translate("editor.status.stop_before_prefab");
+        return;
+    }
     if (Editor.RuntimePtr->GetWorld().IsAlive(Editor.Selection.GetActive()) ||
         (Kind == EditorDialog::AddComponent && !Effect.Path.empty())) {
         OpenDialog(Kind);
@@ -190,7 +202,7 @@ void EditorSession::ImplState::ListLeftover(EditorDialogResource& State) const {
         return;
     }
     const auto Line = [&State](std::string Text) {
-        State.Lines.push_back(EditorReportItem{.Label = std::move(Text), .Style = "editor_body"});
+        AddLine(State, std::move(Text));
     };
     Line(Editor.Translate("editor.dialog.leftover"));
     if (const usize Entities = Leftover->CountEntities(); Entities > 0u) {
@@ -223,6 +235,9 @@ void EditorSession::ImplState::RecoverLeftoverEdits() {
     if (const usize Skipped = (*Recovered)["skipped_edit_entities"].Size(); Skipped > 0u) {
         Editor.StatusBanner += "; " + Editor.Translate("editor.status.restore_skipped", {{"count", Skipped}});
     }
+    if ((*Recovered)["others_waiting"] != 0u) {
+        Editor.StatusBanner += "; " + Editor.Translate("editor.status.restore_others");
+    }
     for (const core::Json& Problem : (*Recovered)["problems"].Elements()) {
         Editor.StatusBanner += std::format("; {}", *Problem.AsString());
     }
@@ -233,7 +248,7 @@ void EditorSession::ImplState::ListUnsaved(EditorDialogResource& State) const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const agent::UnsavedWork Work = agent::FindUnsavedWork(*Editor.RuntimePtr, UnsavedStep);
     const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
-        State.Lines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
+        AddLine(State, std::move(Text), std::move(Style));
     };
     for (const runtime::UnsavedScene& Unsaved : Work.Scenes) {
         const auto& Edits = Unsaved.Edits.GetEntityEdits();
@@ -283,15 +298,12 @@ void EditorSession::ImplState::SaveUnsavedAndGoOn() {
         OpenDialog(EditorDialog::SavePath);
         return;
     }
-    SaveSceneAndModifiedTuning();
-    if (UnsavedStep == agent::WorkLostBy::Quitting) {
-        SaveMaterials();
-    }
+    SaveAll();
     if (UnsavedStep != agent::WorkLostBy::LeavingOpenScene && Editor.RuntimePtr->GetSceneEdits().IsEmpty() &&
         !Editor.RuntimePtr->ListUnsavedScenes().empty()) {
         // Left are the edits of the scene Play began in, which can be saved once it is open again.
         ReturnToEditing();
-        SaveSceneAndModifiedTuning();
+        SaveAll();
     }
     GoOnIfAllSaved();
 }
@@ -346,6 +358,51 @@ bool EditorSession::ImplState::CanLoadScene() const {
     return Dialog.Kind == EditorDialog::LoadScene && (Dialog.HasMatches() || Dialog.Text.ends_with(".json"));
 }
 
+void EditorSession::ImplState::DescribeImport(EditorDialogResource& State) const {
+    const std::string& Source = ImportQueue.front();
+    State.Title = Editor.Translate("editor.dialog.import_asset");
+    AddLine(State, platform::PathToUtf8(platform::Utf8ToPath(Source).filename()));
+    const std::optional<agent::AssetImportKind> Kind = FindImportKind(Source);
+    if (!Kind.has_value()) {
+        AddLine(
+            State,
+            agent::ExplainRefusedImport(platform::PathToUtf8(platform::Utf8ToPath(Source).extension())),
+            "editor_error"
+        );
+        State.ShowConfirm = false;
+    } else {
+        AddLine(
+            State,
+            Editor.Translate(
+                "editor.dialog.import_to",
+                {{"kind", agent::AssetImportKindName(*Kind)}, {"path", "game://<folder>/<name>"}}
+            )
+        );
+        State.ShowField = true;
+        if (*Kind == agent::AssetImportKind::Model) {
+            AddLine(
+                State,
+                Editor.Translate("editor.dialog.import_prefab_note", {{"folder", "game://prefabs/"}}),
+                "editor_muted"
+            );
+        }
+        if (ImportConfirmed) {
+            AddLine(State, Editor.Translate("editor.dialog.importing"), "editor_question");
+        } else if (!Dialog.Error.empty()) {
+            AddLine(State, Dialog.Error, "editor_error");
+        }
+        State.Confirm = Editor.Translate("editor.dialog.import");
+        State.ConfirmDisabled = Dialog.Text.empty() || ImportConfirmed;
+    }
+    if (ImportQueue.size() > 1u) {
+        AddLine(
+            State,
+            Editor.Translate("editor.dialog.import_more", {{"count", ImportQueue.size() - 1u}}),
+            "editor_muted"
+        );
+    }
+}
+
 void EditorSession::ImplState::UpdateDialog() {
     auto& State = Editor.Shell.GetResource<EditorDialogResource>();
     State.Shown = Dialog.IsOpen();
@@ -361,9 +418,11 @@ void EditorSession::ImplState::UpdateDialog() {
     State.ConfirmDisabled = false;
     State.ShowDiscard = Dialog.Kind == EditorDialog::Unsaved || Dialog.Kind == EditorDialog::Recover;
     State.Discard = Dialog.Kind == EditorDialog::Recover ? "editor.dialog.discard_kept" : "editor.dialog.discard";
-    State.ShowCancel = Dialog.Kind != EditorDialog::Recover;
+    // The kept changes need an answer, unless their scene does not open.
+    State.ShowCancel = Dialog.Kind != EditorDialog::Recover || !Dialog.Error.empty();
+    State.Cancel = Dialog.Kind == EditorDialog::Recover ? "editor.dialog.later" : "editor.dialog.cancel";
     const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
-        State.Lines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
+        AddLine(State, std::move(Text), std::move(Style));
     };
     switch (Dialog.Kind) {
         case EditorDialog::None:
@@ -373,7 +432,7 @@ void EditorSession::ImplState::UpdateDialog() {
             Line(std::format("'{}'", HandoffCandidateScene));
             Line(Editor.Translate("editor.dialog.handoff_module", {{"module", HandoffCandidateModule}}));
             const core::Result<std::filesystem::path> ExePath = FindHandoffExecutable(HandoffCandidateModule);
-            State.ShowConfirm = ExePath.has_value();
+            State.ShowConfirm = ExePath.has_value() && !Handoff.has_value();
             if (!ExePath) {
                 Line(
                     Editor.Translate("editor.dialog.handoff_failed", {{"reason", ExePath.error().Message}}),
@@ -381,7 +440,14 @@ void EditorSession::ImplState::UpdateDialog() {
                 );
                 break;
             }
-            Line(Editor.Translate("editor.dialog.handoff_program", {{"program", ExePath->filename().string()}}));
+            const std::string Program = platform::PathToUtf8(ExePath->filename());
+            Line(Editor.Translate(
+                Handoff.has_value() ? "editor.handoff.reopening" : "editor.dialog.handoff_program",
+                {{"program", Program}}
+            ));
+            if (!Dialog.Error.empty()) {
+                Line(Dialog.Error, "editor_error");
+            }
             State.Confirm = Editor.Translate("editor.dialog.ok");
             break;
         }
@@ -407,6 +473,15 @@ void EditorSession::ImplState::UpdateDialog() {
                 State.Confirm = Editor.Translate("editor.dialog.save");
             }
             State.ConfirmDisabled = Dialog.Text.empty();
+            break;
+        case EditorDialog::PickAgent:
+            State.Title = Editor.Translate("editor.dialog.pick_agent");
+            State.ShowField = true;
+            State.Hint = "editor.dialog.search_hint";
+            State.ShowChoices = true;
+            Dialog.UpdateChoices(State);
+            State.Confirm = Editor.Translate("editor.dialog.choose");
+            State.ConfirmDisabled = !Dialog.HasMatches();
             break;
         case EditorDialog::AddComponent:
         case EditorDialog::PickJoint:
@@ -453,12 +528,13 @@ void EditorSession::ImplState::UpdateDialog() {
             ListLeftover(State);
             if (!Dialog.Error.empty()) {
                 Line(Dialog.Error, "editor_error");
+                Line(Editor.Translate("editor.dialog.leftover_later"));
             }
             State.Confirm = Editor.Translate("editor.dialog.restore");
             break;
         case EditorDialog::UndoReply: {
             constexpr usize ShownFiles = 10;
-            const std::vector<std::string> Files = ChatPanel->ListFilesToUndo();
+            const std::vector<std::string> Files = ChatPanel->GetUndo().ListFiles();
             State.Title = Editor.Translate("editor.dialog.undo_reply");
             Line(Editor.Translate("editor.dialog.undo_reply_files"));
             for (const std::string& File : Files | std::views::take(ShownFiles)) {
@@ -473,6 +549,11 @@ void EditorSession::ImplState::UpdateDialog() {
             State.Confirm = Editor.Translate("editor.item.undo");
             break;
         }
+        case EditorDialog::NewChat:
+            State.Title = Editor.Translate("editor.dialog.new_chat");
+            Line(Editor.Translate("editor.dialog.new_chat_note"));
+            State.Confirm = Editor.Translate("editor.chat.new");
+            break;
         case EditorDialog::MakePrefab:
             State.Title = Editor.Translate("editor.dialog.make_prefab");
             Line(Editor.Translate("editor.dialog.make_prefab_as"));
@@ -503,45 +584,9 @@ void EditorSession::ImplState::UpdateDialog() {
             State.Confirm = Editor.Translate("editor.dialog.rename");
             State.ConfirmDisabled = Dialog.Text.empty();
             break;
-        case EditorDialog::Import: {
-            const std::string& Source = ImportQueue.front();
-            State.Title = Editor.Translate("editor.dialog.import_asset");
-            Line(platform::PathToUtf8(platform::Utf8ToPath(Source).filename()));
-            const std::optional<agent::AssetImportKind> Kind = FindImportKind(Source);
-            if (!Kind.has_value()) {
-                Line(
-                    agent::ExplainRefusedImport(platform::PathToUtf8(platform::Utf8ToPath(Source).extension())),
-                    "editor_error"
-                );
-                State.ShowConfirm = false;
-            } else {
-                Line(Editor.Translate(
-                    "editor.dialog.import_to",
-                    {{"kind", agent::AssetImportKindName(*Kind)}, {"path", "game://<folder>/<name>"}}
-                ));
-                State.ShowField = true;
-                if (*Kind == agent::AssetImportKind::Model) {
-                    Line(
-                        Editor.Translate("editor.dialog.import_prefab_note", {{"folder", "game://prefabs/"}}),
-                        "editor_muted"
-                    );
-                }
-                if (ImportConfirmed) {
-                    Line(Editor.Translate("editor.dialog.importing"), "editor_question");
-                } else if (!Dialog.Error.empty()) {
-                    Line(Dialog.Error, "editor_error");
-                }
-                State.Confirm = Editor.Translate("editor.dialog.import");
-                State.ConfirmDisabled = Dialog.Text.empty() || ImportConfirmed;
-            }
-            if (ImportQueue.size() > 1u) {
-                Line(
-                    Editor.Translate("editor.dialog.import_more", {{"count", ImportQueue.size() - 1u}}),
-                    "editor_muted"
-                );
-            }
+        case EditorDialog::Import:
+            DescribeImport(State);
             break;
-        }
     }
 }
 
@@ -558,7 +603,11 @@ void EditorSession::ImplState::ConfirmDialog() {
             break;
         case EditorDialog::Handoff:
             AskAboutUnsaved(agent::WorkLostBy::Quitting, [this] {
-                ShowFailure(RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule));
+                if (const core::Result<void> Started =
+                        RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+                    !Started) {
+                    ShowHandoffFailure(Started.error().Message);
+                }
             });
             break;
         case EditorDialog::Unsaved:
@@ -571,6 +620,7 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::PickEntity:
         case EditorDialog::PickJoint:
         case EditorDialog::SearchCommands:
+        case EditorDialog::PickAgent:
             Dialog.RunChoice(Dialog.GetPicked());
             break;
         case EditorDialog::MakePrefab:
@@ -601,6 +651,9 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::UndoReply:
             ChatPanel->UndoLastReply();
             break;
+        case EditorDialog::NewChat:
+            ChatPanel->StartNewChat(NewChatAgent);
+            break;
         case EditorDialog::Rename:
             if (!Dialog.Text.empty()) {
                 Editor.EditComponent(
@@ -627,7 +680,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             return;
         }
         const bool CanConfirm = Dialog.Kind == EditorDialog::Handoff
-            ? FindHandoffExecutable(HandoffCandidateModule).has_value()
+            ? !Handoff.has_value() && FindHandoffExecutable(HandoffCandidateModule).has_value()
             : !(NeedsText && Dialog.Text.empty()) && CanImport;
         if (CanConfirm) {
             ConfirmDialog();
@@ -638,10 +691,12 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         if (Dialog.Kind == EditorDialog::Import && !ImportConfirmed) {
             ImportQueue.pop_front();
         }
-        // The kept changes need an answer: no edit is kept while they wait.
-        if (!ImportConfirmed && Dialog.Kind != EditorDialog::Recover) {
-            Dialog.Kind = EditorDialog::None;
+        if (!ImportConfirmed && (Dialog.Kind != EditorDialog::Recover || !Dialog.Error.empty())) {
+            Handoff.reset();
             AfterUnsaved = nullptr;
+            if (std::exchange(Dialog.Kind, EditorDialog::None) == EditorDialog::Recover) {
+                Editor.RunAsPerson("scene_recover", {{"put_off", true}});
+            }
         }
     } else if (Action.Action == "editor.dialog_field"_id) {
         if (Dialog.Text != Action.Text) {
@@ -655,7 +710,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         Dialog.ClickChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Unsaved) {
         Dialog.Kind = EditorDialog::None;
-        for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {
+        for (const std::string& Path : Editor.RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
             Editor.RunAsPerson("particle_reset", {{"path", Path}});
         }
         RunAfterUnsaved();

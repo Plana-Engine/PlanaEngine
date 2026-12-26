@@ -20,6 +20,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/LevelFiles.h"
 #include "plana/cooker/MaterialCooker.h"
+#include "plana/cooker/SeaShoreCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -43,6 +44,7 @@ std::string GetCookerUsageText() {
            "                             or one .ies light profile (cooked to a linear lookup texture)\n"
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
            "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
+           "                             or one .shore.json beach (when waves get to it, over a cooked terrain model)\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -392,6 +394,44 @@ i32 RunMaterialCook(
     return 0;
 }
 
+i32 RunSeaShoreCook(
+    const CookerCliOptions& Options,
+    const std::filesystem::path& InPath,
+    const CookWarnings& Warnings
+) {
+    const core::Result<SeaShoreCookSummary> Cooked = CookSeaShoreFile(
+        PathToUtf8(InPath),
+        Options.OutputCookedDirectory,
+        SeaShoreCookOptions{.ForceRecook = Options.ForceRecook, .LogicalKey = Options.LogicalPrefix}
+    );
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"ok", true},
+            {"sea_shore_key", Cooked->LogicalKey},
+            {"cooked_path", Cooked->CookedRelativePath},
+            {"manifest_path", Cooked->ManifestPath},
+            {"cell_count_x", Cooked->CellCountX},
+            {"cell_count_z", Cooked->CellCountZ},
+            {"level_count", Cooked->LevelCount},
+        };
+        PrintReport(std::move(Report), Warnings);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked sea shore '{}' -> {} ({} x {} cells, {} levels)",
+            Cooked->LogicalKey,
+            Cooked->CookedRelativePath,
+            Cooked->CellCountX,
+            Cooked->CellCountZ,
+            Cooked->LevelCount
+        );
+    }
+    return 0;
+}
+
 i32 RunWaterFlowCook(
     const CookerCliOptions& Options,
     const std::filesystem::path& InPath,
@@ -631,6 +671,9 @@ i32 RunFileCook(
     }
     if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
         return RunWaterFlowCook(Options, File, Warnings);
+    }
+    if (IsSeaShoreFileName(PathToUtf8(File.filename()))) {
+        return RunSeaShoreCook(Options, File, Warnings);
     }
     return RunGltfCook(
         Options,

@@ -4,6 +4,7 @@
 #include <array>
 #include <format>
 #include <memory>
+#include <ranges>
 #include <utility>
 
 #include "DialogPanel.h"
@@ -37,7 +38,7 @@ namespace {
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
@@ -106,12 +107,10 @@ std::vector<const world::IComponentPool*> ListDetailsPools(const world::World& W
 }  // namespace
 
 ShellPanel DetailsPanel::DescribePanel() {
-    static constexpr std::array Actions = {"editor.add_component"_id, "editor.open_prefab"_id};
     return {
         .Screen = "engine://editor/ui/panels/details.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorDetailsResource>,
-        .Actions = Actions,
     };
 }
 
@@ -126,6 +125,12 @@ void DetailsPanel::Update() {
     const world::EntityId SelectedEntity = Editor.Selection.GetActive();
     State.CanAdd = WorldRef.IsAlive(SelectedEntity);
     State.CanOpenPrefab = false;
+    EditedEntities.clear();
+    for (const world::EntityId Entity : std::views::reverse(Editor.Selection.GetAll())) {
+        if (WorldRef.IsAlive(Entity)) {
+            EditedEntities.push_back(WorldRef.GetUuid(Entity));
+        }
+    }
     if (!WorldRef.IsAlive(SelectedEntity)) {
         State.Title = Editor.Translate("editor.details.nothing_selected");
         State.Note = Editor.Translate("editor.details.select_hint");
@@ -154,6 +159,10 @@ void DetailsPanel::Update() {
                                                             {{"prefab", Prefab}, {"count", Instance->LiveInstanceCount}}
                                                         )
                                                       : std::string(Prefab);
+    }
+    // The preview stage around an open prefab says so itself.
+    if (WorldRef.IsSpawnedAtRuntime(SelectedEntity) && !Editor.RuntimePtr->IsPreviewStageShown()) {
+        State.Note = Editor.Translate("editor.details.made_by_game");
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
@@ -185,6 +194,7 @@ void DetailsPanel::Update() {
 void DetailsPanel::ShowRows(FieldRows Shown) {
     Rows = std::move(Shown);
     Rows.KeepMatching(Search);
+    Rows.WriteKeys();
     DrawValuePreviews("details", Rows, Editor.Shell);
     Editor.Shell.GetResource<EditorDetailsResource>().Rows = std::move(Rows.Items);
 }
@@ -201,7 +211,6 @@ std::vector<DialogChoice> DetailsPanel::ListAddableComponents() {
         return {};
     }
     const std::vector<const world::IComponentPool*> Present = World.GetEntityComponentPools(Entity);
-    const core::Uuid Id = World.GetUuid(Entity);
     std::vector<DialogChoice> Choices;
     for (const core::TypeDescriptor* const Component : World.GetRegisteredComponents()) {
         const world::IComponentPool* const Pool = World.FindPoolByName(Component->Name);
@@ -212,14 +221,47 @@ std::vector<DialogChoice> DetailsPanel::ListAddableComponents() {
             DialogChoice{
                 .Label = Component->Name,
                 .Detail = Component->Description,
-                .Run = [this, Id, Name = Component->Name] {
-                    Editor.EditComponent(Id, Name, core::Json::MakeObject());
+                .Run = [this, Name = Component->Name] {
+                    AddToEditedEntities(Name);
                 },
             }
         );
     }
     std::ranges::sort(Choices, {}, &DialogChoice::Label);
     return Choices;
+}
+
+void DetailsPanel::AddToEditedEntities(const std::string& ComponentName) {
+    Editor.RunAsOneStep([&] {
+        const world::World& World = Editor.RuntimePtr->GetWorld();
+        for (const core::Uuid& Id : EditedEntities) {
+            const world::IComponentPool* const Pool = World.FindPoolByName(ComponentName);
+            if (Pool != nullptr && Pool->GetRaw(World.FindEntityByUuid(Id)) == nullptr) {
+                Editor.EditComponent(Id, ComponentName, core::Json::MakeObject());
+            }
+        }
+    });
+}
+
+std::vector<FieldRowSource> DetailsPanel::ListEditedRows(const FieldRowSource& Row) const {
+    std::vector<FieldRowSource> Edited = {Row};
+    if (Row.OwnerKind != FieldOwnerKind::Component || EditedEntities.empty() || Row.Entity != EditedEntities.front()) {
+        return Edited;
+    }
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const world::IComponentPool* const Pool = World.FindPoolByName(Row.Owner);
+    for (const core::Uuid& Id : EditedEntities | std::views::drop(1)) {
+        const void* const Component = Pool != nullptr ? Pool->GetRaw(World.FindEntityByUuid(Id)) : nullptr;
+        if (Component == nullptr) {
+            continue;
+        }
+        FieldRowSource& Other = Edited.emplace_back(Row);
+        Other.Entity = Id;
+        if (Row.Field != nullptr) {
+            Other.ReadField(*Row.Field, Component);
+        }
+    }
+    return Edited;
 }
 
 void DetailsPanel::AddMaterialRows(FieldRows& Shown) {

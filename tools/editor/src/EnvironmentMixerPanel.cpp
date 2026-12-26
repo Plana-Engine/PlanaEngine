@@ -51,7 +51,6 @@ ShellPanel EnvironmentMixerPanel::DescribePanel() {
         .Screen = "engine://editor/ui/panels/environment_mixer.ui.json",
         .Parent = "details",
         .RegisterResource = &RegisterPanelResource<EditorEnvironmentMixerResource>,
-        .Actions = {},
     };
 }
 
@@ -62,6 +61,7 @@ void EnvironmentMixerPanel::Update(std::string_view Search, const FieldSections&
     Rows = FieldRows{};
     AddLookRows(Sections);
     Rows.KeepMatching(Search);
+    Rows.WriteKeys();
     DrawValuePreviews("env_mixer", Rows, Editor.Shell);
     Editor.Shell.GetResource<EditorEnvironmentMixerResource>().Rows = std::move(Rows.Items);
 }
@@ -76,13 +76,16 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
     // The entities the renderer takes the scene's light from. What a camera does to the picture is in its Details.
     const world::EntityId Sun = FindSun(WorldRef);
     const world::EntityId Sky = WorldRef.Find<world::EnvironmentComponent>();
-    const std::array<LookSection, 4> Looks{{
+    const std::array<LookSection, 5> Looks{{
         {.Label = Editor.Translate("editor.env_mixer.sun"),
          .Entity = Sun,
          .Component = world::DirectionalLightComponent::DescribeType().Name},
         {.Label = Editor.Translate("editor.env_mixer.sky"),
          .Entity = Sky,
          .Component = world::EnvironmentComponent::DescribeType().Name},
+        {.Label = Editor.Translate("editor.env_mixer.sky_atmosphere"),
+         .Entity = Sky,
+         .Component = render_extract::SkyAtmosphereComponent::DescribeType().Name},
         {.Label = Editor.Translate("editor.env_mixer.fog"),
          .Entity = Sky,
          .Component = render_extract::FogComponent::DescribeType().Name},

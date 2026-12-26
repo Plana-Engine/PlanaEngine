@@ -1,5 +1,6 @@
 #include "plana/agent/UnsavedEditsFile.h"
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
@@ -23,7 +25,18 @@ namespace plana::agent {
 
 namespace {
 
-[[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ReadLeftover(const std::string& Text) {
+// "unsaved_edits_engine.json" -> "unsaved_edits_engine.put_off_1.json"
+constexpr const char* PutOffMark = ".put_off_";
+
+[[nodiscard]] core::Result<std::string> ReadText(const std::filesystem::path& File) {
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(File);
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
+    }
+    return std::string(Bytes->begin(), Bytes->end());
+}
+
+[[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ParseLeftover(std::string_view Text) {
     const core::Result<core::Json> Root = core::Json::Parse(Text);
     if (!Root) {
         return core::Fail(Root.error());
@@ -62,7 +75,7 @@ namespace {
         {"scene_edits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
         {"tunings", std::move(Tunings)},
         {"materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
-        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
+        {"particle_effects", SourceRuntime.GetParticleEffectEdits().DescribeUnsaved()},
     };
 }
 
@@ -73,25 +86,70 @@ usize UnsavedEditsFile::Leftover::CountEntities() const {
     return Entities != nullptr ? Entities->Size() : 0u;
 }
 
+core::Result<UnsavedEditsFile::Leftover> UnsavedEditsFile::Read(const std::filesystem::path& File) {
+    const core::Result<std::string> Text = ReadText(File);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    core::Result<Leftover> Parsed = ParseLeftover(*Text);
+    if (Parsed) {
+        Parsed->File = File;
+    }
+    return Parsed;
+}
+
+std::vector<std::filesystem::path> UnsavedEditsFile::ListKept(const std::filesystem::path& InFile) {
+    std::vector<std::filesystem::path> Files;
+    std::error_code Error;
+    if (std::filesystem::exists(InFile, Error)) {
+        Files.push_back(InFile);
+    }
+    const std::string PutOffStart = platform::PathToUtf8(InFile.stem()) + PutOffMark;
+    for (const auto& Entry : std::filesystem::directory_iterator(InFile.parent_path(), Error)) {
+        if (platform::PathToUtf8(Entry.path().filename()).starts_with(PutOffStart)) {
+            Files.push_back(Entry.path());
+        }
+    }
+    std::ranges::sort(Files);
+    return Files;
+}
+
 void UnsavedEditsFile::Open(std::filesystem::path InFile) {
     *this = {};
     File = std::move(InFile);
-    std::error_code Error;
-    if (!std::filesystem::exists(File, Error)) {
-        return;
+    Others = ListKept(File);
+    OfferNext();
+}
+
+void UnsavedEditsFile::OfferAlso(
+    std::vector<std::filesystem::path> Files,
+    std::vector<platform::ExclusiveFileLock> Marks
+) {
+    std::ranges::move(Files, std::back_inserter(Others));
+    std::ranges::move(Marks, std::back_inserter(OtherMarks));
+    if (!Found.has_value()) {
+        OfferNext();
     }
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(File);
-    Written = Bytes ? std::string(Bytes->begin(), Bytes->end()) : std::string();
-    core::Result<Leftover> Read = Bytes ? ReadLeftover(Written) : core::Fail(Bytes.error());
-    if (!Read) {
-        PLANA_LOG_WARN(
-            "The last run's unsaved edits in '{}' cannot be read: {}",
-            platform::PathToUtf8(File),
-            Read.error().Message
-        );
-        return;
+}
+
+void UnsavedEditsFile::OfferNext() {
+    Found.reset();
+    while (!Others.empty() && !Found.has_value()) {
+        const std::filesystem::path Next = std::move(Others.front());
+        Others.erase(Others.begin());
+        if (core::Result<Leftover> Kept = Read(Next); Kept) {
+            Found = *std::move(Kept);
+        } else {
+            PLANA_LOG_WARN(
+                "The last run's unsaved edits in '{}' cannot be read: {}",
+                platform::PathToUtf8(Next),
+                Kept.error().Message
+            );
+        }
     }
-    Found = *std::move(Read);
+    if (!Found.has_value()) {
+        OtherMarks.clear();
+    }
 }
 
 void UnsavedEditsFile::Close() {
@@ -191,7 +249,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
     for (std::string& Problem : runtime::RestoreMaterialOverrides(TargetRuntime, Found->Materials)) {
         Problems.PushBack(std::move(Problem));
     }
-    for (std::string& Problem : TargetRuntime.RestoreUnsavedParticleEffects(Found->ParticleEffects)) {
+    for (std::string& Problem : TargetRuntime.GetParticleEffectEdits().RestoreUnsaved(Found->ParticleEffects)) {
         Problems.PushBack(std::move(Problem));
     }
     core::Json Result{
@@ -200,18 +258,52 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         {"skipped_edit_entities", std::move(SkippedJson)},
         {"tunings", std::move(TuningNames)},
         {"materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
-        {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
+        {"particle_effects", TargetRuntime.GetParticleEffectEdits().ListUnsaved()},
         {"problems", std::move(Problems)},
+        {"others_waiting", Others.size()},
     };
-    Found.reset();
+    // From here on these are this run's own unsaved edits.
+    std::error_code Error;
+    std::filesystem::rename(Found->File, File, Error);
+    if (Error) {
+        PLANA_LOG_WARN(
+            "'{}' stays although its edits are back: {}",
+            platform::PathToUtf8(Found->File),
+            Error.message()
+        );
+    }
+    Written = ReadText(File).value_or(std::string());
+    Others.clear();
+    OfferNext();
     return Result;
 }
 
 void UnsavedEditsFile::DiscardLeftover() {
-    Found.reset();
-    if (const core::Result<void> Done = Write({}); !Done) {
-        PLANA_LOG_WARN("The last run's unsaved edits will be offered again: {}", Done.error().Message);
+    if (Found.has_value()) {
+        std::error_code Error;
+        std::filesystem::remove(Found->File, Error);
+        if (Error) {
+            PLANA_LOG_WARN("The last run's unsaved edits will be offered again: {}", Error.message());
+        }
+        OfferNext();
     }
+}
+
+void UnsavedEditsFile::PutOffLeftover() {
+    if (Found.has_value() && Found->File == File) {
+        std::filesystem::path PutOff;
+        std::error_code Error;
+        for (u32 Number = 1; PutOff.empty() || std::filesystem::exists(PutOff, Error); ++Number) {
+            PutOff = File;
+            PutOff.replace_filename(platform::PathToUtf8(File.stem()) + std::format("{}{}.json", PutOffMark, Number));
+        }
+        std::filesystem::rename(File, PutOff, Error);
+        if (Error) {
+            PLANA_LOG_WARN("The unsaved edits cannot be put off: {}", Error.message());
+            return;
+        }
+    }
+    OfferNext();
 }
 
 }  // namespace plana::agent

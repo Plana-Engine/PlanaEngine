@@ -138,7 +138,7 @@ bool IsBehindWall(
             Emitter,
             OcclusionEmitterClearanceM,
             {
-                .LayerMask = Physics.LayerBit(physics::DefaultPhysicsLayer),
+                .LayerMask = Physics.WallLayerMask(),
                 .IgnoreEntities = std::span<const world::EntityId>(&EmitterEntity, 1u),
             }
         )
@@ -388,7 +388,7 @@ void SoundPlayer::StopUnheardLoops(PlaySoundsWorld& World, const world::GlobalTr
         const world::EntityId Entity = World.Resolve(Voice.Emitter);
         const auto* Ambient = World.TryGet<world::AmbientSoundComponent>(Entity);
         const auto* Place = World.TryGet<world::GlobalTransformComponent>(Entity);
-        if (Ambient != nullptr && Ambient->Looping && Ambient->Cue.IsSet() && Place != nullptr &&
+        if (Ambient != nullptr && Ambient->Looping && Ambient->Cue == Voice.Cue && Place != nullptr &&
             MixAtListener(Listener, Place->Position, Voice.Attenuation).Gain > 0.0f) {
             return false;
         }

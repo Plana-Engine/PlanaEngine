@@ -27,7 +27,8 @@ class VirtualFileSystem;
 
 namespace plana::rhi {
 class Device;
-}
+enum class FramePurpose : u8;
+}  // namespace plana::rhi
 
 namespace plana::render {
 
@@ -167,6 +168,8 @@ public:
     // Frames after which the image of an unchanging scene no longer shows what was drawn before. Known once one frame
     // of the scene is drawn.
     [[nodiscard]] u32 CountSettleFrames() const noexcept;
+    // Leaves out the frames for light that the last call has already settled.
+    [[nodiscard]] core::Result<void> RenderUntilSettled();
 
     [[nodiscard]] rhi::Device& GetDevice() noexcept;
     [[nodiscard]] const rhi::Device& GetDevice() const noexcept;
@@ -178,6 +181,8 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
+    [[nodiscard]] core::Result<FrameDraw> DrawFrame(bool Capture, CaptureSource Source, rhi::FramePurpose Purpose);
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

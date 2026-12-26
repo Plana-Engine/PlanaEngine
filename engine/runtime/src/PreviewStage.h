@@ -18,5 +18,7 @@ void SpawnPreviewStage(world::World& TargetWorld, const EntityBounds& Subject);
 
 // The effect playing toward up on a day or night floor, whichever shows it better, over and over when it plays once.
 void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEffectDescription& Effect);
+// For an effect that an edit may have made play once, or go on.
+void UpdateParticlePreview(world::World& TargetWorld, const particles::ParticleEffectDescription& Effect);
 
 }  // namespace plana::runtime

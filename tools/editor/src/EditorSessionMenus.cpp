@@ -212,6 +212,35 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     return Rows;
 }
 
+std::vector<DialogChoice> EditorSession::ImplState::ListAgentChoices() {
+    std::vector<DialogChoice> Choices;
+    for (const AiChatAgentChoice& Agent : ChatPanel->ListAgents()) {
+        const usize Index = Choices.size();
+        const bool Selected = Agent.Selected;
+        Choices.push_back({
+            .Label = Agent.Name,
+            .Detail = Selected    ? Editor.Translate("editor.chat.agent_selected")
+                : Agent.Installed ? std::string()
+                                  : Editor.Translate("editor.chat.agent_missing"),
+            .Run = [this, Index, Selected] {
+                if (!Selected) {
+                    AskForNewChat(Index);
+                }
+            },
+        });
+    }
+    return Choices;
+}
+
+void EditorSession::ImplState::AskForNewChat(std::optional<usize> Agent) {
+    NewChatAgent = Agent;
+    if (ChatPanel->HasConversation()) {
+        OpenDialog(EditorDialog::NewChat);
+    } else {
+        ChatPanel->StartNewChat(Agent);
+    }
+}
+
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
@@ -407,6 +436,9 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
             break;
     }
     State.StatusButtonsShown = !State.BottomPanelShown;
+    const usize FileProblems = Editor.RuntimePtr->GetFileProblems().size();
+    State.FileProblemsShown = FileProblems > 0u;
+    State.FileProblems = Editor.Translate("editor.status.file_problems", {{"count", FileProblems}});
     State.Status = Editor.StatusBanner;
     const auto AddStatus = [&State](std::string_view Part) {
         State.Status += State.Status.empty() ? "" : "  |  ";
@@ -433,87 +465,6 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
             "editor.status.module_missing",
             {{"module", Editor.RuntimePtr->GetWorld().GetRequiredGameModule()}}
         ));
-    }
-}
-
-void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
-        {"editor.file_menu"_id, ShellMenu::File},
-        {"editor.edit_menu"_id, ShellMenu::Edit},
-        {"editor.create_menu"_id, ShellMenu::Create},
-        {"editor.view_menu"_id, ShellMenu::View},
-        {"editor.visualization"_id, ShellMenu::Visualization},
-        {"editor.show"_id, ShellMenu::Show},
-        {"editor.window_menu"_id, ShellMenu::Window},
-        {"editor.help_menu"_id, ShellMenu::Help},
-        {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
-        {"editor.snap_menu"_id, ShellMenu::Snap},
-    }};
-    if (Action.Action == "editor.deselect"_id) {
-        Editor.Selection.Clear();
-        Outliner.SelectFirstEntity(false);
-    } else if (Action.Item.has_value()) {
-        RunFieldRowAction(Action);
-        Performance.RunAction(Action);
-    }
-    if (ChatPanel != nullptr) {
-        ChatPanel->RunAction(Action, MakeChatContext());
-        if (Action.Action == "editor.chat_undo"_id) {
-            if (ChatPanel->ListFilesToUndo().empty()) {
-                ChatPanel->UndoLastReply();
-            } else {
-                OpenDialog(EditorDialog::UndoReply);
-            }
-        }
-    }
-    EditOpenValue(Action);
-    RunDialogAction(Action);
-    if (Action.Action == "editor.preferences_open"_id) {
-        ShowWindow(EditorWindow::Preferences);
-    } else if (Action.Action == "editor.window_close"_id) {
-        ShowWindow(EditorWindow::None);
-    }
-    PreferencesWindow.RunAction(Action);
-    ProjectSettings.RunAction(Action);
-    HelpWindow.RunAction(Action);
-    if (Action.Action == "editor.open_prefab"_id) {
-        OpenSelectedPrefab();
-    } else if (Action.Action == "editor.add_component"_id) {
-        OpenForSelected(EditorDialog::AddComponent);
-    } else if (Action.Action == "editor.gizmo_axes"_id) {
-        Handles.LocalAxes = !Handles.LocalAxes;
-    } else if (Action.Action == "editor.gizmo_snap"_id) {
-        SnapOn = !SnapOn;
-    }
-    if (ContentBrowser != nullptr) {
-        ContentBrowser->RunAction(Action);
-        if (Action.Action == "editor.drop_prefab"_id) {
-            DropFileOnViewport(Action.Text);
-        }
-    }
-    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 11> ToolbarActions = {{
-        {"editor.save"_id, ShortcutCommand::SaveScene},
-        {"editor.undo"_id, ShortcutCommand::Undo},
-        {"editor.redo"_id, ShortcutCommand::Redo},
-        {"editor.gizmo_move"_id, ShortcutCommand::GizmoMove},
-        {"editor.gizmo_rotate"_id, ShortcutCommand::GizmoRotate},
-        {"editor.gizmo_scale"_id, ShortcutCommand::GizmoScale},
-        {"editor.play_pause"_id, ShortcutCommand::TogglePause},
-        {"editor.stop"_id, ShortcutCommand::StopPlay},
-        {"editor.step"_id, ShortcutCommand::StepOneTick},
-        {"editor.capture"_id, ShortcutCommand::CaptureViewport},
-        {"editor.record"_id, ShortcutCommand::ToggleRecording},
-    }};
-    for (const auto& [Name, Command] : ToolbarActions) {
-        if (Action.Action == Name) {
-            RunCommand(Command);
-        }
-    }
-    for (const auto& [Name, Menu] : MenuActions) {
-        const std::vector<ShellMenuRow>& Rows = ShellMenus[static_cast<usize>(Menu)];
-        if (Action.Action == Name && Action.Item.has_value() && *Action.Item < Rows.size()) {
-            Rows[*Action.Item].Run();
-        }
     }
 }
 

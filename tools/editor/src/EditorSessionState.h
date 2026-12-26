@@ -3,10 +3,11 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionFields.cpp (editing fields in the pages that list
-// them), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and moving entities in it) and
-// EditorSessionParticles.cpp (an open particle effect and recording). What only one panel uses is in the panel's class,
-// not here. Only the Editor's own sources include this.
+// shell's menus), EditorSessionActions.cpp (what answers each action of the shell's screens), EditorSessionDialogs.cpp,
+// EditorSessionFields.cpp (editing fields in the pages that list them), EditorSessionViewport.cpp (the 3D view) and
+// EditorSessionGizmo.cpp (selecting and moving entities in it) and EditorSessionParticles.cpp (an open particle effect
+// and recording). What only one panel uses is in the panel's class, not here. Only the Editor's own sources include
+// this.
 
 #include <array>
 #include <deque>
@@ -17,6 +18,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -80,6 +82,8 @@ struct EditorSession::ImplState {
     bool RevealOpenValue = false;
     bool PointerDown = false;
     bool PointerDragging = false;
+    // Undo in the middle of a drag takes the drag back; the pointer then does nothing until it is released.
+    bool PointerDragCancelled = false;
     // The gizmo over the selected entity, and what it moves in while snapping.
     TransformGizmo Gizmo;
     GizmoSettings Handles;
@@ -105,7 +109,10 @@ struct EditorSession::ImplState {
         std::vector<DraggedEntity> Entities;
     };
     GizmoDragStart GizmoStart;
-    bool WasRunning = true;
+    // The selection, kept by uuid for when Play, Stop or a rewind loads the scene again.
+    std::vector<core::Uuid> SelectedIds;
+    u64 SelectedInGeneration = 0;
+    u64 SelectedInOpening = 0;
     world::DebugDrawParams HiddenDebugDraw;
     bool CaptureAsked = false;
     u64 BuiltFrames = 0;
@@ -128,12 +135,18 @@ struct EditorSession::ImplState {
     std::string HandoffCandidateModule;
     // The prefab the Make Prefab Variant dialog is about.
     std::string VariantBase;
-    std::optional<platform::ProcessLaunchRequest> PendingHandoff;
+    // The Editor started for that scene, until it has opened it; then this one closes.
+    std::optional<u32> Handoff;
     // The shell's menus; each frame's rows answer the next frame's clicks.
     enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
+    // A menu was open when the frame's keys came, so they are not shortcuts.
+    bool MenuTakesKeys = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
+    using ActionHandler = std::function<void(const ui::UiRequestedAction&)>;
+    // What answers each action of the shell's screens. A screen that names any other action does not load.
+    std::unordered_map<core::StringId, ActionHandler, core::StringIdHasher> ActionHandlers;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
@@ -151,6 +164,8 @@ struct EditorSession::ImplState {
     DialogPanel Dialog{Editor};
     EntityLinkPicker EntityLinks{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
+    // Of AiChatPanel::ListAgents, for the new chat the person is asked about; none keeps the one there is.
+    std::optional<usize> NewChatAgent;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance{Editor};
     ChangesPanel UnsavedChanges{Editor};
@@ -190,6 +205,8 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const;
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
+    void UpdateHandoff();
+    void ShowHandoffFailure(std::string Reason);
     // Opens a scene once unsaved changes are settled, or asks to reopen in the game it needs.
     void PickScene(const std::string& ScenePath);
     void AskToReopenInGame(const std::string& ScenePath, std::string Module);
@@ -204,16 +221,20 @@ struct EditorSession::ImplState {
     // Entity ids change when the world is made again; uuids stay.
     [[nodiscard]] std::vector<core::Uuid> ListSelectedIds();
     void SelectIds(std::span<const core::Uuid> Ids);
+    // Play, Stop, a rewind or new game code loaded the open scene again since RememberSelection.
+    [[nodiscard]] bool IsSelectionOfReloadedScene() const;
+    void KeepSelectionOfReloadedScene();
+    void RememberSelection();
     // Returns what the status bar says about the scene.
     [[nodiscard]] core::Result<std::string> SaveLoadedScene();
     // game://scenes/untitled.scene.json, or with the first free number.
     [[nodiscard]] std::string MakeNewScenePath() const;
     // Saves the scene to another file and goes on in that one.
     [[nodiscard]] core::Result<void> SaveSceneAs(const std::string& Path);
-    void SaveMaterials();
+    [[nodiscard]] core::Result<void> OpenSavedEffect(const std::string& LeftPath, const std::string& Path);
     // The status bar says what was saved and what was not.
-    void SaveSceneAndModifiedTuning();
-    void SaveEffectsAndTuning(std::string_view SceneText);
+    void SaveAll();
+    void SaveAllButTheScene(std::string_view SceneText);
 
     // Play control and shortcut commands (EditorSessionCommands.cpp).
     void ShowFailure(const core::Result<void>& Done);
@@ -246,9 +267,15 @@ struct EditorSession::ImplState {
     // Opens the prefab the selected entity is an instance of in its own Editor window.
     void OpenSelectedPrefab();
     // Runs a command for each topmost selected entity as one undo step, and gives what each that worked returned.
-    [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
+    // Runs the command for each entity that MakeParams gives parameters for, as one undo step.
+    std::vector<core::Json> EditEachSelected(
+        std::string_view CommandName,
+        const std::function<std::optional<core::Json>(world::EntityId)>& MakeParams
+    );
     void DuplicateSelected();
     void DeleteSelected();
+    // A Content Browser file was picked last, so a key that edits the picked entity must not reach the entity.
+    [[nodiscard]] bool IsForPickedFile(ShortcutCommand Command);
     // Create menu: spawns an entity (a built-in primitive's mesh path, or empty) with these components where the
     // middle of the 3D view hits the scene, and selects it.
     void CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components);
@@ -256,7 +283,14 @@ struct EditorSession::ImplState {
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);
 
-    // Shell menus and buttons (EditorSessionMenus.cpp).
+    // What answers each action (EditorSessionActions.cpp).
+    void RegisterActions();
+    void RegisterMenuActions();
+    void RegisterOutlinerActions();
+    void Handle(core::StringId Name, ActionHandler Run);
+    void Handle(std::span<const core::StringId> Names, const ActionHandler& Run);
+
+    // Shell menus (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
@@ -265,11 +299,13 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
+    [[nodiscard]] std::vector<DialogChoice> ListAgentChoices();
+    // Asks first when it would end a conversation.
+    void AskForNewChat(std::optional<usize> Agent);
     void UpdateMenus(EditorShellResource& State);
     // Every row of every menu, for the command search.
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState(f64 FrameDeltaSec);
-    void RunShellAction(const ui::UiRequestedAction& Action);
     void RunActions(const std::vector<ui::UiRequestedAction>& Actions);
     // Sends the value still being typed in a field, so that a save or a question about unsaved work counts it.
     void FinishTyping();
@@ -296,6 +332,7 @@ struct EditorSession::ImplState {
     // again by itself.
     void AskAboutLeftoverEdits();
     void ListLeftover(EditorDialogResource& State) const;
+    void DescribeImport(EditorDialogResource& State) const;
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
@@ -308,13 +345,20 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // What a person does in the Outliner and in the field rows of Details, Env. Mixer and Project Settings
+    // What a person does in the field rows of Details, Env. Mixer and Project Settings
     // (EditorSessionFields.cpp).
-    [[nodiscard]] bool RunOutlinerRowAction(const ui::UiRequestedAction& Action);
+    void AttachEntities(std::string_view DraggedUuid, const core::Uuid& Parent);
     void RunFieldButton(const FieldRowSource& Row);
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
+    // Writes what ReadEdit makes of the field's value in every entity Details edits at once.
+    void EditField(
+        const FieldRowSource& Row,
+        bool ByDrag,
+        const std::function<std::optional<core::Json>(const FieldRowSource&)>& ReadEdit
+    );
+    void RemoveComponent(const FieldRowSource& Row);
     // Makes Row's field show Shown.
     void WriteFieldValue(const FieldRowSource& Row, core::Json Shown);
     // Opens the list of entities for a link's row, or waits for a click on one in the 3D view.
@@ -333,8 +377,8 @@ struct EditorSession::ImplState {
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
     void BeginPointerDrag(std::vector<core::Uuid> Held);
     void EndPointerDrag();
-    // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
-    [[nodiscard]] bool RunPanelAction(const ui::UiRequestedAction& Action);
+    // False when the drag had changed nothing yet, so there is nothing to undo.
+    [[nodiscard]] bool CancelPointerDrag();
 
     // The particle effect that is open by itself (EditorSessionParticles.cpp).
     // Reads the open effect for this frame; false while something else is open.

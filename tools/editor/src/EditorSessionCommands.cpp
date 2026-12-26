@@ -1,12 +1,14 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "ContentBrowser.h"
 #include "EditorSessionState.h"
+#include "ThumbnailCache.h"
 #include "ViewMenu.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/EntityBounds.h"
@@ -57,8 +59,6 @@ void EditorSession::ImplState::ReturnToEditing() {
     if (!Stopped) {
         return;
     }
-    Editor.Selection.Clear();
-    Outliner.SelectFirstEntity(false);
     Editor.StatusBanner = Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped");
     if (const core::Json* const Skipped = Stopped->Find("skipped_edit_entities");
         Skipped != nullptr && !Skipped->IsEmpty()) {
@@ -68,9 +68,7 @@ void EditorSession::ImplState::ReturnToEditing() {
 
 void EditorSession::ImplState::RunActions(const std::vector<ui::UiRequestedAction>& Actions) {
     for (const ui::UiRequestedAction& Action : Actions) {
-        if (!Editor.Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
-            RunShellAction(Action);
-        }
+        ActionHandlers.at(Action.Action)(Action);
     }
 }
 
@@ -111,8 +109,18 @@ EditorPlayState EditorSession::ImplState::CurrentPlayState() const {
 }
 
 void EditorSession::ImplState::StepOneTick() {
+    const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
+    if (Rewind.Seeking) {
+        return;
+    }
     if (!Editor.RuntimePtr->IsSimulationPaused()) {
         SetPaused(true);
+        return;
+    }
+    // Inside the recorded play a step forward stays on it; at its end it plays one new tick.
+    if (const f64 TickSec = Editor.RuntimePtr->GetConfig().GetFixedTimestepSec();
+        CurrentPlayState() == EditorPlayState::Paused && Rewind.CurrentSec + (TickSec * 0.5) < Rewind.LengthSec) {
+        RewindTo(Rewind.CurrentSec + TickSec);
         return;
     }
     // The running engine takes the tick on its next frame: no frame runs inside this call.
@@ -214,7 +222,6 @@ void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request
         return;
     }
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
-    const f64 TickSec = Editor.RuntimePtr->GetConfig().GetFixedTimestepSec();
     switch (Request.Action) {
         case TimelineRequest::Kind::Seek:
             RewindTo(Request.SeekSec);
@@ -229,13 +236,7 @@ void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request
             RunCommand(ShortcutCommand::TogglePause);
             return;
         case TimelineRequest::Kind::StepForward:
-            // Inside the recorded play a step forward stays on it; at its end it plays one new tick.
-            if (CurrentPlayState() == EditorPlayState::Paused &&
-                Rewind.CurrentSec + (TickSec * 0.5) < Rewind.LengthSec) {
-                RewindTo(Rewind.CurrentSec + TickSec);
-            } else {
-                StepOneTick();
-            }
+            StepOneTick();
             return;
         case TimelineRequest::Kind::ToEnd:
             if (CurrentPlayState() == EditorPlayState::Paused) {
@@ -288,10 +289,14 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             if (Editor.RuntimePtr->GetLoadedScenePath().empty()) {
                 OpenDialog(EditorDialog::SavePath);
             } else {
-                SaveSceneAndModifiedTuning();
+                SaveAll();
             }
             return;
         case ShortcutCommand::TogglePause:
+            if (Editor.RuntimePtr->GetRewindTimeline().Seeking) {
+                Editor.StatusBanner = Editor.Translate("editor.status.wait_for_rewind");
+                return;
+            }
             SetPaused(!Editor.RuntimePtr->IsSimulationPaused());
             return;
         case ShortcutCommand::StopPlay:
@@ -364,7 +369,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
                 SetImmersive(false);
                 Editor.Shell.SelectPage("page_ai_chat");
                 ViewportFocused = false;
-                ChatPanel->StartNewChatAndFocus();
+                AskForNewChat(std::nullopt);
             }
             return;
         case ShortcutCommand::ReleaseViewportFocus:
@@ -377,6 +382,9 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
 }
 
 void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::string_view Label) {
+    if (PointerDragging && !CancelPointerDrag()) {
+        return;
+    }
     const core::Result<core::Json> Done = Editor.InvokeAsPerson(CommandName);
     if (!Done) {
         return;
@@ -387,42 +395,50 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
     }
 }
 
-std::vector<core::Json> EditorSession::ImplState::EditEachSelected(std::string_view CommandName) {
-    std::vector<core::Uuid> Ids;
+std::vector<core::Json> EditorSession::ImplState::EditEachSelected(
+    std::string_view CommandName,
+    const std::function<std::optional<core::Json>(world::EntityId)>& MakeParams
+) {
+    std::vector<core::Json> Edits;
     const world::World& World = Editor.RuntimePtr->GetWorld();
     for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
-        Ids.push_back(World.GetUuid(Entity));
-    }
-    // During a pointer drag these edits belong to the drag's step.
-    agent::UndoStack& Undo = Editor.Commands->GetUndoStack();
-    const bool OwnStep = !Undo.HasOpenGroup(agent::EditSource::Human());
-    if (OwnStep) {
-        Undo.BeginGroup(agent::EditSource::Human());
-    }
-    std::vector<core::Json> Done;
-    for (const core::Uuid& Id : Ids) {
-        if (core::Result<core::Json> Edited = Editor.InvokeAsPerson(CommandName, {{"uuid", Id.ToString()}})) {
-            Done.push_back(std::move(*Edited));
+        if (std::optional<core::Json> Params = MakeParams(Entity)) {
+            (*Params)["uuid"] = World.GetUuid(Entity).ToString();
+            Edits.push_back(*std::move(Params));
         }
     }
-    if (OwnStep) {
-        Undo.EndGroup(agent::EditSource::Human());
-    }
+    std::vector<core::Json> Done;
+    Editor.RunAsOneStep([&] {
+        for (const core::Json& Params : Edits) {
+            if (core::Result<core::Json> Edited = Editor.InvokeAsPerson(CommandName, Params)) {
+                Done.push_back(std::move(*Edited));
+            }
+        }
+    });
     return Done;
 }
 
 void EditorSession::ImplState::DuplicateSelected() {
-    const std::vector<core::Json> Copies = EditEachSelected("entity_duplicate");
-    if (Copies.empty()) {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
+    const std::vector<world::EntityId> Selected = Editor.Selection.ListTopmost(World);
+    if (Selected.empty()) {
+        return;
+    }
+    core::Json Params{{"uuid", World.GetUuid(Selected.front()).ToString()}, {"with_uuids", core::Json::MakeArray()}};
+    for (const world::EntityId Entity : Selected | std::views::drop(1)) {
+        Params["with_uuids"].PushBack(World.GetUuid(Entity).ToString());
+    }
+    const core::Result<core::Json> Copied = Editor.InvokeAsPerson("entity_duplicate", Params);
+    if (!Copied) {
         return;
     }
     Editor.Selection.Clear();
-    for (const core::Json& Copy : Copies) {
-        Editor.Selection.Add(FindEntityOf(Editor.RuntimePtr->GetWorld(), Copy));
+    for (const core::Json& Root : (*Copied)["root_uuids"].Elements()) {
+        Editor.Selection.Add(FindEntityOf(World, core::Json{{"uuid", Root}}));
     }
-    Editor.StatusBanner = Copies.size() == 1u
-        ? Editor.Translate("editor.status.duplicated", {{"name", Copies.front().StringOr("name")}})
-        : Editor.Translate("editor.status.duplicated_several", {{"count", Copies.size()}});
+    Editor.StatusBanner = Selected.size() == 1u
+        ? Editor.Translate("editor.status.duplicated", {{"name", Copied->StringOr("name")}})
+        : Editor.Translate("editor.status.duplicated_several", {{"count", Selected.size()}});
 }
 
 void EditorSession::ImplState::CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components) {
@@ -440,8 +456,21 @@ void EditorSession::ImplState::CreateEntity(std::string_view Name, std::string_v
     }
 }
 
+bool EditorSession::ImplState::IsForPickedFile(ShortcutCommand Command) {
+    const bool EditsPicked = Command == ShortcutCommand::RenameSelected ||
+        Command == ShortcutCommand::DuplicateSelected || Command == ShortcutCommand::DeleteSelected;
+    if (!EditsPicked || ContentBrowser->GetPicked().empty()) {
+        return false;
+    }
+    Editor.StatusBanner =
+        Editor.Translate("editor.status.file_picked", {{"name", DescribeFileName(ContentBrowser->GetPicked())}});
+    return true;
+}
+
 void EditorSession::ImplState::DeleteSelected() {
-    const std::vector<core::Json> Removed = EditEachSelected("entity_despawn");
+    const std::vector<core::Json> Removed = EditEachSelected("entity_despawn", [](world::EntityId) {
+        return core::Json::MakeObject();
+    });
     if (Removed.empty()) {
         return;
     }
@@ -458,19 +487,17 @@ void EditorSession::ImplState::DeleteSelected() {
 }
 
 std::optional<runtime::EntityBounds> EditorSession::ImplState::MeasureSelectedBounds() const {
+    const world::World& World = Editor.RuntimePtr->GetWorld();
     std::optional<runtime::EntityBounds> Bounds;
-    for (const world::EntityId& Entity : Editor.Selection.GetAll()) {
-        const std::optional<runtime::EntityBounds> One = runtime::MeasureEntityBounds(
-            Editor.RuntimePtr->GetWorld(),
+    for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
+        const std::optional<runtime::EntityBounds> Part = runtime::MeasureEntityBounds(
+            World,
             Editor.RuntimePtr->GetAssetManager(),
-            {&Entity, 1}
+            World.CollectWithDescendants(Entity)
         );
-        if (!One.has_value()) {
-            continue;
+        if (Part.has_value()) {
+            Bounds = Bounds.has_value() ? Bounds->JoinedWith(*Part) : *Part;
         }
-        Bounds = Bounds.has_value()
-            ? runtime::EntityBounds{.Min = glm::min(Bounds->Min, One->Min), .Max = glm::max(Bounds->Max, One->Max)}
-            : *One;
     }
     return Bounds;
 }

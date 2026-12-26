@@ -13,6 +13,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
@@ -23,6 +24,9 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/PathText.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/render/GpuAssetCache.h"
 #include "plana/render/Renderer.h"
@@ -42,6 +46,7 @@ TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][a
           "ui/Icon.PNG",
           "materials/wet.stone.material.json",
           "water/stream.water.json",
+          "water/beach.shore.json",
           "audio/step.wav",
           "videos/intro.mp4"}) {
         INFO(Cooked);
@@ -80,6 +85,9 @@ constexpr std::string_view PaintKey = "game://materials/paint.tga";
 class RecookSession {
 public:
     explicit RecookSession(runtime::GraphicsMode Graphics) {
+        Start(Graphics);
+    }
+    void Start(runtime::GraphicsMode Graphics) {
         // The build cooks a game's first assets; here the running engine does.
         std::filesystem::create_directories(Game.Path / "models" / "floor");
         std::filesystem::create_directories(Game.Path / "materials");
@@ -102,6 +110,13 @@ public:
     }
     RecookSession(const RecookSession&) = delete;
     RecookSession& operator=(const RecookSession&) = delete;
+
+    // What a person sees after closing the engine and starting it again.
+    void Restart(const std::function<void()>& WhileClosed) {
+        Engine.Shutdown();
+        WhileClosed();
+        Start(runtime::GraphicsMode::Disabled);
+    }
 
     // A floor of Quads 10 m squares, one above the other from HeightM up.
     void WriteFloor(f32 HeightM, u32 Quads = 1) const {
@@ -192,9 +207,9 @@ public:
             Engine.StepFrame();
     }
 
-    [[nodiscard]] f64 FloorHeightM() const {
+    [[nodiscard]] f64 FloorHeightM(f64 X = 0.5) const {
         const physics::RaycastHit Hit = Engine.GetPhysicsWorld().RaycastClosest(
-            {.Origin = {0.5, 50.0, 0.25}, .Direction = -core::Axis::Up, .MaxDistance = 100.0}
+            {.Origin = {X, 50.0, 0.25}, .Direction = -core::Axis::Up, .MaxDistance = 100.0}
         );
         return Hit.Hit ? 50.0 - Hit.Distance : -1000.0;
     }
@@ -337,6 +352,59 @@ TEST_CASE("A changed engine texture is cooked and swapped while the engine runs"
     }
     CHECK(Engine.GetAssetManager().ResolveCookedPath(Key) != Key);
     Engine.Shutdown();
+}
+
+TEST_CASE("A source changed while nothing ran is cooked at the next start", "[runtime][asset][cooker]") {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    Session.WriteFloor(1.0f);
+    Session.WritePaint(4, 200);
+    REQUIRE(Session.StepUntilCooked(2u));
+    const std::filesystem::path Stamps = Session.Game.Path / "cooked" / "source_stamps.json";
+    REQUIRE(Session.StepUntil([&] {
+        return std::filesystem::exists(Stamps);
+    }));
+
+    Session.Restart([&] {
+        Session.WritePaint(4, 90);
+    });
+    REQUIRE(Session.Started);
+    REQUIRE(Session.StepUntilCooked(1u));
+    asset::AssetManager& Assets = Session.Engine.GetAssetManager();
+    const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
+    const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+    REQUIRE(Texture != nullptr);
+    CHECK(i32{Texture->Mips.front().Pixels.front()} == 90);
+}
+
+TEST_CASE("A collider takes a whole model of several meshes", "[runtime][asset][physics][cooker]") {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    Session.WriteFloor(1.0f);
+    // The same mesh once more, 20 m to the side and 4 m up. The cooker turns glTF +X to the engine's -X.
+    const std::filesystem::path Gltf = Session.Game.Path / "models" / "floor" / "floor.gltf";
+    core::Json Model = test::ReadJsonFile(Gltf);
+    Model["scenes"][0]["nodes"] = core::Json::MakeArray({0, 1});
+    Model["nodes"] = core::Json::MakeArray({
+        {{"name", "low"}, {"mesh", 0}},
+        {{"name", "high"}, {"mesh", 0}, {"translation", {20.0, 4.0, 0.0}}},
+    });
+    std::ofstream(Gltf) << core::ToCompactJsonText(Model);
+    REQUIRE(Session.StepUntilCooked(1u));
+
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Stairs = World.Spawn("stairs");
+    World.AddOrReplace<world::TransformComponent>(Stairs);
+    World.AddOrReplace<physics::ColliderComponent>(
+        Stairs,
+        physics::ColliderComponent{
+            .Shape = physics::ColliderShapeKind::StaticTriangleMesh,
+            .MeshAssetPath = core::MeshPath(core::PathText{FloorKey}),
+        }
+    );
+    REQUIRE(Session.Engine.StepFrames(2) == 2);
+    CHECK(Session.FloorHeightM() == Catch::Approx(1.0).margin(0.01));
+    CHECK(Session.FloorHeightM(-19.5) == Catch::Approx(5.0).margin(0.01));
 }
 
 TEST_CASE("A sound changed while the game runs plays its new version", "[runtime][asset][audio][cooker]") {

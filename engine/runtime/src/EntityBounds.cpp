@@ -58,7 +58,7 @@ void AddCookedMesh(asset::AssetManager& Assets, const std::string& MeshPath, con
         }
         return Box;
     }
-    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(MeshPath);
+    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(MeshPath);
     if (Model == nullptr || Model->Nodes.empty()) {
         AddCookedMesh(Assets, MeshPath, core::Mat4{1.0f}, Box);
         return Box;
@@ -106,9 +106,8 @@ std::optional<EntityBounds> MeasureEntityBounds(
         }
         for (u32 Corner = 0; Corner < 8u; ++Corner) {
             const core::DVec3 Point = Origin + core::DVec3{Global->Rotation * (Global->Scale * Box.GetCorner(Corner))};
-            Bounds = Bounds.has_value()
-                ? EntityBounds{.Min = glm::min(Bounds->Min, Point), .Max = glm::max(Bounds->Max, Point)}
-                : EntityBounds{.Min = Point, .Max = Point};
+            const EntityBounds Around{.Min = Point, .Max = Point};
+            Bounds = Bounds.has_value() ? Bounds->JoinedWith(Around) : Around;
         }
     }
     if (!Bounds.has_value() && FirstPosition.has_value()) {
