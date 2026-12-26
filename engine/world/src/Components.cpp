@@ -834,6 +834,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
+            .Field("Sequence", &SequencePlayerRuntimeComponent::Sequence)
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)

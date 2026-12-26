@@ -2009,6 +2009,9 @@ u32 Runtime::PollHotReload() {
         }
         Reloaded += Self->ReloadChangedFile(Event.LogicalPath, Event.Content) ? 1u : 0u;
     }
+    if (Reloaded > 0u) {
+        Self->DropCookedMaterialLooks();
+    }
     Self->Stats.HotReloadEventsApplied += Reloaded;
     return Reloaded;
 }

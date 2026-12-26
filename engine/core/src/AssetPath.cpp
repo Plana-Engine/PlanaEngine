@@ -111,10 +111,7 @@ Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
         return Refuse("use forward slashes");
     }
     if (!TextAfterAnyPrefix(Path, {"engine://", "game://"})) {
-        return Refuse(
-            "it does not name its content root; write it as 'engine://...' or 'game://...' "
-            "(python scripts/content/migrate_scenes.py converts old scenes)"
-        );
+        return Refuse("it does not name its content root; write it as 'engine://...' or 'game://...'");
     }
     const std::string_view Suffix = RequiredFileSuffix(Kind);
     if (!Path.ends_with(Suffix)) {

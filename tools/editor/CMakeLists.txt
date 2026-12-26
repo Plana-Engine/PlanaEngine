@@ -28,6 +28,7 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionViewport.cpp
     src/EditorShell.cpp
     src/EntityLinkPicker.cpp
+    src/EntityNotes.cpp
     src/EntityRows.cpp
     src/EntitySelection.cpp
     src/EnvironmentMixerPanel.cpp

@@ -30,6 +30,7 @@
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
+#include "plana/world/DrawnSun.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
@@ -334,32 +335,24 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
 }
 
 void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
+    const world::EntityId Sun = world::FindDrawnSun(Context.ActiveWorld);
+    if (!Sun.IsValid()) {
+        return;
+    }
     render::RenderScene& Scene = Context.Scene;
-    std::optional<core::Uuid> Sun;
-    EachVisible<world::DirectionalLightComponent>(
-        Context,
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& LightTransform,
-            const world::DirectionalLightComponent& Light) {
-            // Entity ids change when a scene is loaded again; uuids do not.
-            const core::Uuid Id = Context.ActiveWorld.GetUuid(Entity);
-            if (Sun.has_value() && *Sun < Id) {
-                return;
-            }
-            Sun = Id;
-            const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
-            const core::Quat Rotation =
-                (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
-            const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
-            Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
-            Scene.Environment.SunColor = SunColor;
-            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-            Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
-            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-        }
-    );
+    const auto& Light = Context.ActiveWorld.Get<world::DirectionalLightComponent>(Sun);
+    const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Sun);
+    const core::Quat Rotation = (Keyed != nullptr && Keyed->RotationKeyed)
+        ? Keyed->Rotation
+        : Context.ActiveWorld.Get<world::GlobalTransformComponent>(Sun).Rotation;
+    const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
+    Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+    Scene.Environment.SunColor = SunColor;
+    Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+    Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+    Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
+    Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+    Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
 }
 
 void ExtractRectLights(RenderExtractContext& Context, f32 Exposure) {

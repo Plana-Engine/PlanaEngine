@@ -57,7 +57,31 @@ void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& C
         Params["keep_world_transform"] = ComponentName == world::ChildOfComponent::DescribeType().Name;
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
+    core::Json Before = ReadComponent(Entity, ComponentName);
     RunAsPerson("entity_patch", Params);
+    NewEdits.push_back(
+        {.Entity = Entity,
+         .Component = ComponentName,
+         .Before = std::move(Before),
+         .After = ReadComponent(Entity, ComponentName)}
+    );
+}
+
+core::Json EditorContext::ReadComponent(const core::Uuid& Entity, const std::string& ComponentName) const {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::IComponentPool* const Pool = World.FindPoolByName(ComponentName);
+    return Pool != nullptr
+        ? Pool->SerializeEntityJson(World.FindEntityByUuid(Entity), core::FieldFilter::Editable).value_or(core::Json{})
+        : core::Json{};
+}
+
+void EditorContext::ReportReturnedEdit() {
+    for (const ComponentEdit& Edit : std::exchange(NewEdits, {})) {
+        if (RuntimePtr->IsSimulationPaused() && Edit.Before != Edit.After &&
+            ReadComponent(Edit.Entity, Edit.Component) == Edit.Before) {
+            ShowStatus(Translate("editor.status.edit_returned", {{"component", Edit.Component}}));
+        }
+    }
 }
 
 std::string EditorContext::DescribeSaved(std::string_view Name, const core::Json& Saved) const {

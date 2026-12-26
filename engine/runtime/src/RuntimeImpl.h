@@ -167,6 +167,7 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    // Saved, and not yet seen in the cooked material.
     std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
@@ -452,6 +453,8 @@ struct Runtime::Impl {
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
     void WatchAssetSources();
+    // Shows the cooked materials again whose cooked look is now what was saved.
+    void DropCookedMaterialLooks();
     void UpdateAssetRecook();
     [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
     [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);

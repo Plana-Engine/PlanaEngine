@@ -10,8 +10,10 @@
 #include "DialogPanel.h"
 #include "EditorContext.h"
 #include "EntityLinkPicker.h"
+#include "EntityNotes.h"
 #include "EntityRows.h"
 #include "ValueEditor.h"
+#include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/asset/MaterialRule.h"
@@ -185,6 +187,9 @@ void DetailsPanel::Update() {
     // The preview stage around an open prefab says so itself.
     if (WorldRef.IsSpawnedAtRuntime(SelectedEntity) && !Editor.RuntimePtr->IsPreviewStageShown()) {
         State.Note = Editor.Translate("editor.details.made_by_game");
+    }
+    for (const std::string& Note : ListEntityNotes(Editor, SelectedEntity)) {
+        State.Note += (State.Note.empty() ? "" : "\n") + Note;
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
@@ -364,8 +369,10 @@ void DetailsPanel::AddMaterialRows(FieldRows& Shown) {
         const std::string_view Name =
             Failed || Material->SourceName.empty() ? FileName(Path) : std::string_view(Material->SourceName);
         const std::string Label = Failed ? Editor.Translate("editor.details.material_failed", {{"name", Name}})
-            : Unsaved.Contains(Path)     ? Editor.Translate("editor.details.material_changed", {{"name", Name}})
-                                         : std::string(Name);
+            : !agent::CheckMaterialCanBeSaved(*Editor.RuntimePtr, Path, Material->SourceName)
+            ? Editor.Translate("editor.details.material_unsavable", {{"name", Name}})
+            : Unsaved.Contains(Path) ? Editor.Translate("editor.details.material_changed", {{"name", Name}})
+                                     : std::string(Name);
         if (!Shown.AddGroup(std::format("{}/{}", Header, Path), Label, Sections) || Failed) {
             continue;
         }

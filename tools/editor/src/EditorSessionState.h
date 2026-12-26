@@ -175,6 +175,7 @@ struct EditorSession::ImplState {
     enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
+    u64 EditsInReflections = 0;
     // A menu was open when the frame's keys came, so they are not shortcuts.
     bool MenuTakesKeys = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;

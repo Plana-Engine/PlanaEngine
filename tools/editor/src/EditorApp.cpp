@@ -149,6 +149,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     KeepSelectionOfReloadedScene();
     Editor.Selection.ForgetDead(Editor.RuntimePtr->GetWorld());
+    Editor.ReportReturnedEdit();
     const bool HasFocus = Editor.RuntimePtr->GetPlatform().HasWindowFocus();
     if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus); HasFocus && !HadFocus) {
         PreferencesWindow.Read();
@@ -164,6 +165,10 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndPointerDrag();
         PointerDragCancelled = false;
         Timeline.EndDrag();
+        const u64 Edits = Editor.RuntimePtr->GetSceneEdits().GetRecordCount();
+        if (std::exchange(EditsInReflections, Edits) != Edits) {
+            Editor.RuntimePtr->TryGetRenderer()->RecaptureReflectionProbes();
+        }
     }
     UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);

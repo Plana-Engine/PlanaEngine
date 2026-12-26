@@ -15,6 +15,7 @@
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/asset/MaterialRule.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/CameraShake.h"
@@ -25,6 +26,7 @@
 #include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/SceneLoading.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/runtime/MaterialOverrides.h"
 #include "plana/water/Water.h"
 #include "plana/weather/Weather.h"
 #include "plana/world/SystemScheduler.h"
@@ -183,6 +185,22 @@ std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides
 
 void Runtime::SetSavedMaterialLook(std::string_view MaterialPath, core::Json Look) {
     Self->SavedMaterialLooks.insert_or_assign(std::string(MaterialPath), std::move(Look));
+}
+
+void Runtime::Impl::DropCookedMaterialLooks() {
+    std::erase_if(SavedMaterialLooks, [this](const auto& Saved) {
+        const auto& [Path, Look] = Saved;
+        asset::MaterialBinaryDescription Cooked{};
+        std::string SourceName;
+        if (!LoadCookedMaterial(Assets, Path, Cooked, SourceName) ||
+            asset::DescribeMaterialRuleFields(Cooked) != Look) {
+            return false;
+        }
+        if (DescribeMaterialLook(Owner, Path) == Look) {
+            ResetMaterialOverrides(Owner, Path);
+        }
+        return true;
+    });
 }
 
 core::Json Runtime::GetSavedMaterialLook(std::string_view MaterialPath) const {

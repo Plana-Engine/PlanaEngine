@@ -593,6 +593,7 @@ void Runtime::Impl::PublishTickResources(
             .Deterministic = Clock.Deterministic || IsSceneLoading(),
             .PausedByGame = Time.PausedByGame,
             .PreviewsSequence = PreviewPlays,
+            .SceneStarted = SceneStarted,
         }
     );
 }
