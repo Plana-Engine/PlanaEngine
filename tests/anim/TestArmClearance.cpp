@@ -90,10 +90,11 @@ struct HandPositions {
 
 }  // namespace
 
-TEST_CASE("A retargeted clip keeps the hands of a wide body outside it", "[anim][retarget]") {
+TEST_CASE("A retargeted clip keeps the hands of a wide body outside it and close to it", "[anim][retarget]") {
     constexpr f32 BodyRadiusM = 0.15f;
     const HandPositions Hands = PlayOn(MakeRig(2u, 0.12f, BodyRadiusM));
     CHECK(Hands.RightM.x >= BodyRadiusM + HandRadiusM - 0.002f);
+    CHECK(Hands.RightM.x < BodyRadiusM + HandRadiusM + 0.017f);
     CHECK(Hands.LeftM.x == Catch::Approx(-Hands.RightM.x).margin(1e-4));
     CHECK(Hands.RightM.z == Catch::Approx(0.0f).margin(1e-4));
 }

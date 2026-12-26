@@ -639,6 +639,9 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     CookedMaterials.push_back({
         .LogicalPath = MaterialData.LogicalPath,
         .IsToon = MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon,
+        .AlphaCutoff = MaterialData.Description.AlphaMode == asset::MaterialAlphaMode::Mask
+            ? std::optional{MaterialData.Description.AlphaCutoff}
+            : std::nullopt,
     });
     return {};
 }

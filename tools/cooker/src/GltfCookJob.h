@@ -160,6 +160,12 @@ private:
     [[nodiscard]] core::Result<void> ReadMesh(usize MeshIndex);
     [[nodiscard]] core::Result<void> SaveMeshes();
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
+    // How much of each triangle the alpha cutout leaves.
+    [[nodiscard]] core::Result<std::vector<f32>> DrawnShares(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices
+    );
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<void> AddEmission(
@@ -232,6 +238,8 @@ private:
     struct CookedGltfMaterial {
         std::string LogicalPath;
         bool IsToon = false;
+        // The base color alpha below which nothing is drawn. Absent when the material cuts nothing away.
+        std::optional<f32> AlphaCutoff;
     };
     std::vector<CookedGltfMaterial> CookedMaterials;
     std::string DefaultMaterialPath;

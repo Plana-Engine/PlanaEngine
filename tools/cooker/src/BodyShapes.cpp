@@ -340,6 +340,7 @@ void AppendBodyPoints(
     std::span<const asset::PbrStaticVertex> Vertices,
     std::span<const asset::SkinnedVertexBinary> SkinVertices,
     std::span<const u32> Indices,
+    std::span<const f32> DrawnShares,
     std::vector<BodyPoint>& OutPoints
 ) {
     const usize First = OutPoints.size();
@@ -352,14 +353,16 @@ void AppendBodyPoints(
         });
     }
     const std::span<BodyPoint> Added = std::span{OutPoints}.subspan(First);
-    for (const auto& Corners : Indices | std::views::chunk(3)) {
+    for (const auto& [Corners, DrawnShare] : std::views::zip(Indices | std::views::chunk(3), DrawnShares)) {
         const core::Vec3& CornerM = Added[Corners[0]].PositionM;
-        const f32 AreaM2 = 0.5f *
+        const f32 AreaM2 = DrawnShare * 0.5f *
             glm::length(glm::cross(Added[Corners[1]].PositionM - CornerM, Added[Corners[2]].PositionM - CornerM));
         for (const u32 Corner : Corners) {
             Added[Corner].AreaM2 += AreaM2 / 3.0f;
         }
     }
+    const auto Undrawn = std::ranges::remove(Added, 0.0f, &BodyPoint::AreaM2);
+    OutPoints.resize(OutPoints.size() - Undrawn.size());
 }
 
 std::vector<asset::BodyShapeDescription> MeasureBodyShapes(

@@ -35,17 +35,18 @@ constexpr f32 FlatEndBulgeRatio = 0.35f;
     std::span<const JointCapsule> Body,
     const core::Vec3& CenterM,
     f32 RadiusM,
+    f32 SoftnessM,
     const core::Vec3& Direction
 ) {
     f32 MovedM = 0.0f;
     for (i32 Step = 0; Step < SolveIterations; ++Step) {
         f32 DeepestM = 0.0f;
         for (const JointCapsule& Capsule : Body) {
-            DeepestM = std::max(DeepestM, DepthM(Capsule, CenterM + Direction * MovedM) + RadiusM + SoftContactM);
+            DeepestM = std::max(DeepestM, DepthM(Capsule, CenterM + Direction * MovedM) + RadiusM + SoftnessM);
         }
         MovedM += DeepestM;
     }
-    return MovedM < 2.0f * SoftContactM ? MovedM * MovedM / (4.0f * SoftContactM) : MovedM - SoftContactM;
+    return MovedM < 2.0f * SoftnessM ? MovedM * MovedM / (4.0f * SoftnessM) : MovedM - SoftnessM;
 }
 
 [[nodiscard]] core::Quat TurnBetween(const core::Vec3& From, const core::Vec3& To) {
@@ -107,9 +108,11 @@ ArmClearanceRig BuildArmClearanceRig(
         }
         std::vector<JointSphere>& Spheres = Rig.Arms[IsLeftArm ? 0 : 1].Spheres;
         const core::Vec3 MiddleM = (Shape.StartM + Shape.EndM) * 0.5f;
-        const f32 MiddleRadiusM = (Shape.StartRadiusM + Shape.EndRadiusM) * 0.5f;
+        const bool IsHand = Shape.Bone == HumanoidBoneId::LeftHand || Shape.Bone == HumanoidBoneId::RightHand;
+        // A sleeve gives way to the clothes it rests on, so only the middle of a forearm stays outside the body.
+        const f32 MiddleRadiusM = IsHand ? (Shape.StartRadiusM + Shape.EndRadiusM) * 0.5f : 0.0f;
         Spheres.push_back({.Joint = Joint, .CenterM = MiddleM, .RadiusM = MiddleRadiusM});
-        if (Shape.Bone == HumanoidBoneId::LeftHand || Shape.Bone == HumanoidBoneId::RightHand) {
+        if (IsHand) {
             Spheres.push_back({.Joint = Joint, .CenterM = Shape.StartM, .RadiusM = Shape.StartRadiusM});
             Spheres.push_back({.Joint = Joint, .CenterM = Shape.EndM, .RadiusM = Shape.EndRadiusM});
         }
@@ -156,6 +159,8 @@ void KeepArmsOutOfBody(
         const core::Vec3 ToOwnSide = glm::normalize(ShoulderM - ShouldersM[1 - Side]);
         core::Quat Swing{1.0f, 0.0f, 0.0f, 0.0f};
         for (i32 Iteration = 0; Iteration < SolveIterations; ++Iteration) {
+            // Soft pushes in every round would add up to a wide gap.
+            const f32 SoftnessM = Iteration == 0 ? SoftContactM : 0.0f;
             bool Moved = false;
             for (const JointSphere& Sphere : Arm.Spheres) {
                 const core::Vec3 ReachM = Swing * (ToModel(Sphere.Joint, Sphere.CenterM) - ShoulderM);
@@ -163,7 +168,7 @@ void KeepArmsOutOfBody(
                 const core::Vec3 FromHipsM = CenterM - HipsM;
                 const core::Vec3 Direction =
                     glm::normalize(FromHipsM - Up * glm::dot(FromHipsM, Up) + ToOwnSide * OwnSideBiasM);
-                const core::Vec3 PushM = Direction * PushOutM(Body, CenterM, Sphere.RadiusM, Direction);
+                const core::Vec3 PushM = Direction * PushOutM(Body, CenterM, Sphere.RadiusM, SoftnessM, Direction);
                 if (glm::dot(PushM, PushM) < 1e-8f || glm::dot(ReachM, ReachM) < 1e-6f) {
                     continue;
                 }

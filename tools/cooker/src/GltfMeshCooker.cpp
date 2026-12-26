@@ -21,39 +21,53 @@ namespace plana::cooker {
 
 namespace {
 
-core::Vec3 SrgbTexelToLinear(const DecodedImageRgba& Image, core::Vec2 Uv) {
+std::span<const u8, 4> TexelAt(const DecodedImageRgba& Image, core::Vec2 Uv) {
     const auto Wrap = [](f32 Coordinate, u32 Size) {
         const f32 Fraction = Coordinate - std::floor(Coordinate);
         return std::min(static_cast<u32>(Fraction * static_cast<f32>(Size)), Size - 1u);
     };
     const usize Texel = (static_cast<usize>(Wrap(Uv.y, Image.Height)) * Image.Width + Wrap(Uv.x, Image.Width)) * 4u;
+    return std::span{Image.PixelsRgba8}.subspan(Texel).first<4>();
+}
+
+core::Vec3 SrgbTexelToLinear(std::span<const u8, 4> Texel) {
     return core::Vec3{
-        core::SrgbByteToLinear(Image.PixelsRgba8[Texel]),
-        core::SrgbByteToLinear(Image.PixelsRgba8[Texel + 1u]),
-        core::SrgbByteToLinear(Image.PixelsRgba8[Texel + 2u]),
+        core::SrgbByteToLinear(Texel[0]),
+        core::SrgbByteToLinear(Texel[1]),
+        core::SrgbByteToLinear(Texel[2]),
     };
 }
 
 constexpr core::Vec3 LuminanceWeights{0.2126f, 0.7152f, 0.0722f};
 
-// The emission of a triangle of 1 square meter with this sRGB texture, sampled about once per texel.
-EmissionSum SampleTriangle(const DecodedImageRgba& Image, core::Vec3 Nits, core::Vec2 A, core::Vec2 B, core::Vec2 C) {
+// Visits about every texel of the triangle with these UVs. Returns the share of the triangle that one visit stands for.
+template <typename Visit>
+f32 VisitTexels(const DecodedImageRgba& Image, core::Vec2 A, core::Vec2 B, core::Vec2 C, const Visit& OnTexel) {
     constexpr f32 MaxSteps = 512.0f;
     const core::Vec2 Size{static_cast<f32>(Image.Width), static_cast<f32>(Image.Height)};
     const f32 LongestEdge = std::max({glm::length((B - A) * Size), glm::length((C - A) * Size), 1.0f});
     const u32 Steps = static_cast<u32>(std::ceil(std::min(LongestEdge, MaxSteps)));
-    EmissionSum Sum;
-    const f32 SampleShare = 2.0f / static_cast<f32>(Steps * (Steps + 1u));
     for (u32 Row = 0; Row < Steps; ++Row) {
         for (u32 Column = 0; Column < Steps - Row; ++Column) {
             const f32 WeightB = (static_cast<f32>(Row) + (1.0f / 3.0f)) / static_cast<f32>(Steps);
             const f32 WeightC = (static_cast<f32>(Column) + (1.0f / 3.0f)) / static_cast<f32>(Steps);
-            const core::Vec3 Sample = Nits * SrgbTexelToLinear(Image, A + (B - A) * WeightB + (C - A) * WeightC);
-            const f32 Luminance = glm::dot(Sample, LuminanceWeights);
-            Sum.NitsM2 += Sample * SampleShare;
-            Sum.SquaredLuminanceM2 += Luminance * Luminance * SampleShare;
+            OnTexel(TexelAt(Image, A + (B - A) * WeightB + (C - A) * WeightC));
         }
     }
+    return 2.0f / static_cast<f32>(Steps * (Steps + 1u));
+}
+
+// The emission of a triangle of 1 square meter with this sRGB texture.
+EmissionSum SampleTriangle(const DecodedImageRgba& Image, core::Vec3 Nits, core::Vec2 A, core::Vec2 B, core::Vec2 C) {
+    EmissionSum Sum;
+    const f32 Share = VisitTexels(Image, A, B, C, [&](std::span<const u8, 4> Texel) {
+        const core::Vec3 Sample = Nits * SrgbTexelToLinear(Texel);
+        const f32 Luminance = glm::dot(Sample, LuminanceWeights);
+        Sum.NitsM2 += Sample;
+        Sum.SquaredLuminanceM2 += Luminance * Luminance;
+    });
+    Sum.NitsM2 *= Share;
+    Sum.SquaredLuminanceM2 *= Share;
     return Sum;
 }
 
@@ -642,6 +656,46 @@ core::Result<void> GltfCookJob::AddEmission(
     return {};
 }
 
+core::Result<std::vector<f32>> GltfCookJob::DrawnShares(
+    const fastgltf::Primitive& Primitive,
+    std::span<const asset::PbrStaticVertex> Vertices,
+    std::span<const u32> Indices
+) {
+    std::vector<f32> Shares(Indices.size() / 3u, 1.0f);
+    if (!Primitive.materialIndex.has_value()) {
+        return Shares;
+    }
+    const std::optional<f32> Cutoff = CookedMaterials[*Primitive.materialIndex].AlphaCutoff;
+    const auto& BaseColor = Gltf.materials[*Primitive.materialIndex].pbrData.baseColorTexture;
+    if (!Cutoff.has_value() || !BaseColor.has_value()) {
+        return Shares;
+    }
+    const core::Result<const DecodedImageRgba*> Image = DecodeGltfTextureImage(BaseColor->textureIndex);
+    if (!Image) {
+        return core::Fail(Image.error());
+    }
+    if (*Image == nullptr || (*Image)->PixelsRgba8.empty()) {
+        return Shares;
+    }
+    const auto UvOf = [&](u32 Index) {
+        return glm::make_vec2(Vertices[Index].Uv0.data());
+    };
+    for (const auto& [Share, Corners] : std::views::zip(Shares, Indices | std::views::chunk(3))) {
+        f32 Drawn = 0.0f;
+        const f32 TexelShare = VisitTexels(
+            **Image,
+            UvOf(Corners[0]),
+            UvOf(Corners[1]),
+            UvOf(Corners[2]),
+            [&](std::span<const u8, 4> Texel) {
+                Drawn += static_cast<f32>(Texel[3]) >= *Cutoff * 255.0f ? 1.0f : 0.0f;
+            }
+        );
+        Share = Drawn * TexelShare;
+    }
+    return Shares;
+}
+
 core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
     const std::optional<PrimitiveAccessors> Accessors = FindTriangleAccessors(Gltf, Primitive);
     if (!Accessors.has_value()) {
@@ -693,7 +747,11 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
         if (Work.Skin != nullptr && !Work.Skin->JointToModel.empty()) {
             MoveToModelSpace(Work.Skin->JointToModel, SkinVertices, Vertices, Morph.TargetMajorDeltas);
         }
-        AppendBodyPoints(Vertices, SkinVertices, Indices, BodyPoints);
+        const core::Result<std::vector<f32>> Shares = DrawnShares(Primitive, Vertices, Indices);
+        if (!Shares) {
+            return core::Fail(Shares.error());
+        }
+        AppendBodyPoints(Vertices, SkinVertices, Indices, *Shares, BodyPoints);
         Append(Mesh.SkinVertices, SkinVertices);
     }
     Append(Mesh.Vertices, Vertices);
